@@ -60,6 +60,7 @@
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopRejectionWords.cs" />
+        <Compile Include="ui/WorkshopBuildWords.cs" />
         <Compile Include="ui/UndoWords.cs" />
         <Compile Include="ui/BenchPoints.cs" />
         <Compile Include="ui/ConnectionKinds.cs" />
@@ -74,6 +75,8 @@
         <Compile Include="ui/BenchView.cs" />
         <Compile Include="ui/SocketMarks.cs" />
         <Compile Include="ui/StrandOffers.cs" />
+        <Compile Include="ui/StrandStarts.cs" />
+        <Compile Include="ui/WorkshopStrandWords.cs" />
         <Compile Include="ui/WorkshopBenchPress.cs" />
         <Compile Include="ui/WorkshopStrands.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />

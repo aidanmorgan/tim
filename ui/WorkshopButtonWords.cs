@@ -13,14 +13,15 @@ public partial class Workshop
     /// <summary>Stands in the place of the status line, whose own words stay as they are.</summary>
     private Label _buttonWords = null!;
     private WorkshopButton? _spokenOf;
-    private string _statusBefore = "";
+    /// <summary>How much the status line had said when the player came to the button.</summary>
+    private int _saidBefore;
 
     /// <summary>Words that the page says while the player rests on the button are newer than the button's, so they are shown.</summary>
     private void ShowButtonWords()
     {
         var button = ButtonAtHand();
-        if (button != _spokenOf) (_spokenOf, _statusBefore) = (button, _status.Text);
-        var words = button?.Words is { } known && _status.Text == _statusBefore && !StatusIsNeeded
+        if (button != _spokenOf) (_spokenOf, _saidBefore) = (button, _status.Said);
+        var words = button?.Words is { } known && _status.Said == _saidBefore && !StatusIsNeeded
             ? $"{known.Name}: {(button.Disabled ? WhyOff(button) : known.Does)}." : null;
         if (words is not null) _buttonWords.Text = words;
         (_buttonWords.Visible, _status.Visible) = (words is not null, words is null);

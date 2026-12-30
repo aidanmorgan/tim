@@ -24,7 +24,7 @@ public sealed class StateLatchElementDeclaration : ISignalElement, ISupplyElemen
     public ElementMetadata Metadata => new(
         Id: "latch",
         Category: ElementCategory.Control,
-        DisplayName: "Set/Reset latch",
+        DisplayName: "Latch",
         Description: "Set closes the electrical contact; Reset opens it. Reset wins simultaneous triggers. Remembers its state without power, but needs a connected supply to power another device.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 24,

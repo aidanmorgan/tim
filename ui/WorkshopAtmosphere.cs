@@ -42,9 +42,7 @@ public partial class Workshop
             var previous = World.Construction;
             var proposed = previous with { Atmosphere = selected };
             proposed.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, proposed)) return false;
-            if (!_workshopUiRemoved) _status.Text = "Atmosphere updated.";
-            return true;
+            return await SubmitUndoableConstruction(previous, proposed, "Atmosphere updated.");
         }
         catch (Exception error)
         {

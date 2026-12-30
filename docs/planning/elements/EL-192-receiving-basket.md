@@ -11,7 +11,7 @@ Rewritten on 22 November 2026 as one current text, checked against `elements/Rec
 | ID / name / type | EL-192 · Receiving basket · Gravity |
 | Anchor | [requirements.md#element-192](../requirements.md#element-192) (task `sequence-task-745`); [named-elements entry](../invest/named-elements.md#element-192); scope source [campaign element coverage](../requirements.md#campaign-element-coverage) |
 | Owner key / slice | S296; `named-el-192` |
-| Refines | [CAT-004 basket](CAT-004-basket.md) ([requirement](../requirements.md#current-cat-004)); catalogue title "Receiver". Goal identities that read its capture: [EL-120](EL-120-quantity-goal.md) to [EL-123](EL-123-protected-end-state-goal.md) |
+| Refines | [CAT-004 basket](CAT-004-basket.md) ([requirement](../requirements.md#current-cat-004)); catalogue title "Basket" (the package is `Receiver`). Goal identities that read its capture: [EL-120](EL-120-quantity-goal.md) to [EL-123](EL-123-protected-end-state-goal.md) |
 | Row and outcome | "Physical open container supports cargo and exposes an actual containment goal." Outcome: "A ball beside or passing over it does not satisfy capture." |
 | Status | Delivered through package `basket`; its own outcome is executed; one CAT-004 clause is open (Disposition). Further work is blocked on the engine programme (owner decision 3a), in particular `ENGINE-SENSOR-VOLUMES` and `ENGINE-CAPABILITY-INSTANCES`, and runs after it (owner decision 22) |
 

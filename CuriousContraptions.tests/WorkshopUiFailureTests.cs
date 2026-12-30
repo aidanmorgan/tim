@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -6,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CuriousContraptions.Tests;
 
-// Story 9R.0 F7: a UI handler's declared refusal is a typed rejection showing its message; anything else is a defect,
+// Story 9R.0 F7: a UI handler's declared refusal is a typed rejection with the words for its reason; anything else is a defect,
 // a whole-exception typed fault, and the status line says what to do without the exception. Diagnostic controls run serialized
 // (xunit.runner.json: parallelizeTestCollections=false).
 public sealed class WorkshopUiFailureTests
@@ -18,22 +19,78 @@ public sealed class WorkshopUiFailureTests
         return (status, Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(diagnostics.Snapshot())));
     }
 
-    public static TheoryData<Exception> Refusals() => new()
+    private const string Developers = "Compiled identity storage is exhausted.";
+
+    public static TheoryData<Exception, string> Refusals() => new()
     {
-        new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited."),
-        new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, "Compiled identity storage is exhausted."),
-        new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
+        { new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, Developers), "This part belongs to the puzzle and stays as it is." },
+        { new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, Developers), "This machine cannot take any more parts." },
+        { new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, Developers),
+            "This save comes from another version of the game and cannot be opened." },
+        { new WorkshopSaveRejectedException(WorkshopSaveRejection.UnknownElement, Developers), "This save uses a part that this game does not have." },
+        { new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
+            "It is not clear whether this was done. If the machine no longer answers, reload the page." },
     };
 
+    // failure: the page shows the message of the exception, which is written for the log.
     [Theory]
     [MemberData(nameof(Refusals))]
-    public void ADeclaredRefusalIsATypedRejectionShowingItsMessage(Exception refusal)
+    public void ADeclaredRefusalIsATypedRejectionInWordsForThePlayer(Exception refusal, string words)
     {
         var (status, diagnostic) = Report(refusal);
-        Assert.Equal(refusal.Message, status);
+        Assert.Equal(words, status);
         Assert.Equal(WorkshopFaultKind.Rejection, diagnostic.Kind);
         Assert.Equal(refusal.GetType().FullName, diagnostic.ExceptionType);
     }
+
+    // failure: a refusal without words of its own shows the message of its exception, such as "Absent rope endpoint.".
+    [Fact]
+    public void EveryReasonOfARefusedEditHasItsOwnWords()
+    {
+        var reasons = Enum.GetValues<WorkshopEditRejection>().Where(reason => reason != WorkshopEditRejection.None).ToArray();
+        var words = reasons.Select(reason => Report(new WorkshopEditRejectedException(reason, Developers)).Status).ToArray();
+        Assert.All(words, text => Assert.DoesNotContain(Developers, text, StringComparison.Ordinal));
+        PlainWords.AssertPlain(words, "a refused edit");
+        Assert.Equal(words.Length, words.Distinct().Count());
+    }
+
+    /// <summary>Everything that can refuse a Load: each rule of an edit, each check of a save, and the settings of a part.</summary>
+    public static IEnumerable<Exception> RefusedLoads() =>
+    [
+        .. Enum.GetValues<WorkshopEditRejection>().Where(reason => reason != WorkshopEditRejection.None)
+            .Select(reason => new WorkshopEditRejectedException(reason, Developers)),
+        .. Enum.GetValues<WorkshopSaveRejection>().Where(reason => reason != WorkshopSaveRejection.None)
+            .Select(reason => new WorkshopSaveRejectedException(reason, Developers)),
+        Setting(null), Setting(new("reach"))
+    ];
+
+    private static WorkshopSaveRejectedException Setting(ParameterId? parameter) =>
+        new(WorkshopSaveRejection.OutOfRange, Developers) { Setting = new(new("fan"), parameter) };
+
+    // failure: a player who presses Load reads "There are no more of these parts to place.", or the message that is written for the log.
+    [Fact]
+    public void ARefusedLoadSpeaksOfTheSave()
+    {
+        var words = RefusedLoads().Select(refusal => WorkshopUiFailure.Report(refusal, new WorkshopDiagnostics(), RefusedRequest.Load)).ToArray();
+        Assert.All(words, text => Assert.Contains("this save", text, StringComparison.OrdinalIgnoreCase));
+        Assert.All(words, text => Assert.DoesNotContain(Developers, text, StringComparison.Ordinal));
+        PlainWords.AssertPlain(words, "a refused Load");
+    }
+
+    // failure: a lesson that has changed since the save was made is spoken of like a press on a part.
+    [Theory]
+    [InlineData(WorkshopEditRejection.PuzzleSettings)]
+    [InlineData(WorkshopEditRejection.InventoryExceeded)]
+    [InlineData(WorkshopEditRejection.InventoryUnsupported)]
+    public void ASaveOfALessonThatHasChangedSaysSo(WorkshopEditRejection reason) => Assert.Equal("This save does not fit this lesson any more.",
+        WorkshopUiFailure.Report(new WorkshopEditRejectedException(reason, Developers), new WorkshopDiagnostics(), RefusedRequest.Load));
+
+    // failure: the player cannot tell which setting of the save it is, or what it may be.
+    [Theory]
+    [InlineData("reach", "This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m.")]
+    [InlineData(null, "This save cannot be loaded: the settings of the part \"Fan\" are not those that it has in this game.")]
+    public void ASettingThatDoesNotFitIsNamedAsOnThePage(string? parameter, string words) =>
+        Assert.Equal(words, Report(Setting(parameter is null ? null : new(parameter))).Status);
 
     // A real rule's refusal reaches the handler typed, with its reason and message.
     [Fact]

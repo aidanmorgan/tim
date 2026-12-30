@@ -3,10 +3,7 @@
     "id": "first_principles",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "First principles",
     "subtitle": "01 / Gravity & direction",
-    "description": "Guide the orange ball into the green receiver. Place the two ramps to build a path through the air.",
-    "hint": "Start with a gentle slope below the ball. Use the second ramp to continue the journey toward the receiver.",
     "inventory": [
       {
         "part": "ramp",
@@ -535,10 +532,8 @@
     "presentation": {
       "order": 0,
       "title": "First principles",
-      "task": "Guide the orange ball into the green receiver. Place the two ramps to build a path through the air.",
-      "hint": "Start with a gentle slope below the ball. Use the second ramp to continue the journey toward the receiver.",
-      "status": "Place and rotate both ramps. Manual placement; physical nudging is not yet supported.",
-      "precision_status": "Receiver assistance updated. Ramp placement remains manual."
+      "task": "Place the two ramps so that the ball rolls into the basket.",
+      "hint": "Put the first ramp under the ball and tilt it a little towards the basket. Let the second one carry on where the first one ends."
     }
   },
   {
@@ -978,10 +973,7 @@
     "id": "spring_forward",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "Spring forward",
     "subtitle": "02 / Stored energy",
-    "description": "Catch the falling ball's energy in a springboard and return it toward the basket.",
-    "hint": "Place the springboard below the ball and tilt it clockwise. Compression stores some of the fall's energy; release sends the ball toward the lower basket.",
     "inventory": [
       {
         "part": "spring",
@@ -1442,10 +1434,8 @@
     "presentation": {
       "order": 6,
       "title": "Spring forward",
-      "task": "Catch the falling ball’s energy in a springboard and return it toward the receiver.",
-      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or place it near the ball and set Pressed at start.",
-      "status": "Place and tilt the springboard. Pressed at start is optional stored energy; release needs no wire.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Let the springboard throw the falling ball into the basket.",
+      "hint": "Stand the springboard under the ball and tilt it a little towards the basket."
     }
   },
   {
@@ -1664,10 +1654,7 @@
     "id": "domino_effect",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "The domino effect",
     "subtitle": "04 / Chain reactions",
-    "description": "Make the fixed end domino fall. Fill the gap with four dominoes.",
-    "hint": "Stand the tiles on a surface and leave gaps short enough for each falling tile to hit the next.",
     "inventory": [
       {
         "part": "domino",
@@ -2370,10 +2357,8 @@
     "presentation": {
       "order": 2,
       "title": "The domino effect",
-      "task": "Make the fixed end domino fall and light the lamp. Fill the gap with four dominoes and connect the end domino to the lamp.",
-      "hint": "Stand four tiles between the ball and the fixed end domino, one metre apart, so each falling tile strikes the next. Connect the end domino to the lamp.",
-      "status": "Stand the four dominoes between the ball and the end domino, then connect the end domino to the lamp.",
-      "precision_status": "Difficulty recorded. Domino placement remains manual."
+      "task": "Make the last domino fall and light the lamp.",
+      "hint": "Stand four dominoes in a row between the ball and the last domino, one metre from middle to middle. Connect the last domino to the lamp with the Signal tool."
     }
   },
   {
@@ -3017,10 +3002,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "fixture_1",
-    "title": "A little sidekick",
     "subtitle": "05 / Round rebounds",
-    "description": "Use the pinball bumper to kick the orange ball back up the slope and into the receiver.",
-    "hint": "The ball rolls down the slope. Stand the bumper at its foot, so that it kicks the ball back up.",
     "inventory": [
       {
         "part": "bumper",
@@ -3466,10 +3448,8 @@
     "presentation": {
       "order": 3,
       "title": "A little sidekick",
-      "task": "Use the pinball bumper to kick the orange ball back up the slope and into the receiver.",
-      "hint": "The ball rolls down the slope. Stand the bumper at its foot, so that it kicks the ball back up.",
-      "status": "Stand the bumper at the foot of the slope. Run shows the kick; Back to building lets you try again.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Kick the ball back up the slope and into the basket.",
+      "hint": "The ball rolls down the slope. Stand the bumper at its foot."
     }
   },
   {
@@ -3477,10 +3457,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "fixture_1",
-    "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
-    "description": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-    "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
     "inventory": [
       {
         "part": "bumper",
@@ -3926,10 +3903,8 @@
     "presentation": {
       "order": 4,
       "title": "Bounce into depth",
-      "task": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-      "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
-      "status": "Stand the bumper at the low end of the slope. Run shows the kick; Back to building lets you try again.",
-      "precision_status": "Receiver assistance updated. Placement remains manual.",
+      "task": "Kick the ball up the slope into the basket at the back.",
+      "hint": "You see the slope from its side. Stand the bumper at its lower end.",
       "view": {
         "azimuth": 1.2,
         "elevation": 0.48
@@ -3941,10 +3916,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "fixture_1",
-    "title": "Build the rebound",
     "subtitle": "07 / Build a barrier",
-    "description": "Kick the ball back up the slope, and build the wall that stops it over the receiver.",
-    "hint": "Stand the bumper at the foot of the slope and the wall just behind the receiver. A thicker wall is easier to hit.",
     "inventory": [
       {
         "part": "wall",
@@ -4490,10 +4462,8 @@
     "presentation": {
       "order": 5,
       "title": "Build the rebound",
-      "task": "Kick the ball back up the slope, and build the wall that stops it over the receiver.",
-      "hint": "Stand the bumper at the foot of the slope and the wall just behind the receiver. A thicker wall is easier to hit.",
-      "status": "Stand the bumper at the foot of the slope and the wall behind the receiver. Run shows the route.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Kick the ball back up the slope and stop it over the basket.",
+      "hint": "Stand the bumper at the foot of the slope and the wall just behind the basket. A thicker wall is easier to hit."
     }
   },
   {
@@ -7661,10 +7631,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "fixture_1",
-    "title": "Wait for it",
     "subtitle": "23a / Delayed commands",
-    "description": "Light the lamp only after the delay box finishes its countdown.",
-    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
     "inventory": [
       {
         "part": "delay",
@@ -8185,10 +8152,8 @@
     "presentation": {
       "order": 1,
       "title": "Wait for it",
-      "task": "Light the lamp only after the delay box finishes its countdown.",
-      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
-      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Back to building lets you try again.",
-      "precision_status": "Switch sensitivity updated. Delay placement remains manual."
+      "task": "Light the lamp one second after the ball hits the switch.",
+      "hint": "Place the Delay. Take the Signal tool. Connect the switch to the Delay, then the Delay to the lamp."
     }
   },
   {
@@ -8625,10 +8590,7 @@
     "id": "clear_pipe",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "Through the looking tube",
     "subtitle": "21 / Hollow routes",
-    "description": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
-    "hint": "Tilt the tube downhill toward the basket. Its cream mouths are open; the clear walls keep the ball inside without adding speed.",
     "inventory": [
       {
         "part": "pipe",
@@ -9087,20 +9049,15 @@
     "presentation": {
       "order": 8,
       "title": "Through the looking tube",
-      "task": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
-      "hint": "Tilt the tube downhill toward the basket. Its cream mouths are open; the clear walls keep the ball inside without adding speed.",
-      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Back to building lets you try again.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Guide the falling ball through the pipe into the basket.",
+      "hint": "Hold the upper end of the pipe under the ball and tilt it down towards the basket."
     }
   },
   {
     "id": "gentle_bend",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "A gentle turn",
     "subtitle": "21a / Hollow routes",
-    "description": "Guide the falling ball toward the basket with a 45-degree bend.",
-    "hint": "Turn the first mouth upward under the ball. The second mouth sends it down and left; gravity carries it through the curve.",
     "inventory": [
       {
         "part": "pipe_bend_45",
@@ -9557,20 +9514,15 @@
     "presentation": {
       "order": 9,
       "title": "A gentle turn",
-      "task": "Guide the falling ball toward the basket with a 45-degree bend.",
-      "hint": "Turn the first mouth upward under the ball. The second mouth sends it down and left; gravity carries it through the curve.",
-      "status": "Turn the first mouth upward under the ball. The second mouth sends it down and left; gravity carries it through the curve.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Turn the falling ball towards the basket with the bend.",
+      "hint": "Point one opening up, under the ball. The other one sends the ball down to the left."
     }
   },
   {
     "id": "quarter_bend",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "Around the corner",
     "subtitle": "22 / Hollow routes",
-    "description": "Use a 90-degree bend to turn a vertical fall into a sideways delivery.",
-    "hint": "Point one mouth upward and the other toward the left-hand basket. The curve redirects motion, but does not add speed.",
     "inventory": [
       {
         "part": "pipe_bend_90",
@@ -10027,20 +9979,15 @@
     "presentation": {
       "order": 10,
       "title": "Around the corner",
-      "task": "Use a 90-degree bend to turn a vertical fall into a sideways delivery.",
-      "hint": "Point one mouth upward and the other toward the left-hand basket. The curve redirects motion, but does not add speed.",
-      "status": "Point one mouth upward and the other toward the left-hand basket. The curve redirects motion, but does not add speed.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Send the falling ball sideways into the basket.",
+      "hint": "Point one opening up, under the ball, and the other to the left, towards the basket."
     }
   },
   {
     "id": "joined_pipe",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "Meet in the middle",
     "subtitle": "22a / Joined routes",
-    "description": "Join a short straight tube to the fixed bend so the falling ball reaches the receiver.",
-    "hint": "Shorten the tube to fit, turn it downhill, then bring its lower mouth near the bend's upper mouth. A small move aligns the openings; the ball needs a continuous route.",
     "inventory": [
       {
         "part": "pipe",
@@ -10565,10 +10512,8 @@
     "presentation": {
       "order": 11,
       "title": "Meet in the middle",
-      "task": "Join a short straight tube to the fixed bend so the falling ball reaches the receiver.",
-      "hint": "Shorten the tube to fit, turn it downhill, then bring its lower mouth near the bend's upper mouth. A small move aligns the openings; the ball needs a continuous route.",
-      "status": "Resize the pipe to fit, tilt it downhill, then move its lower mouth onto the bend's upper mouth.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Join the pipe to the bend so that the ball reaches the basket.",
+      "hint": "Choose Resize and make the pipe shorter. Tilt it, then move its lower end to the upper opening of the bend."
     }
   },
   {
@@ -13201,10 +13146,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "payload",
-    "title": "Wind, then release",
     "subtitle": "41 / Stored energy",
-    "description": "Wind the spring, then release it to send the orange ball into the basket.",
-    "hint": "Place the spring beneath the orange ball, leaning slightly toward the basket. Wire battery to motor, belt motor to spring, and connect switch to delay to spring. The signal releases energy; it does not supply it.",
     "inventory": [
       {
         "part": "wound_spring",
@@ -14041,10 +13983,8 @@
     "presentation": {
       "order": 58,
       "title": "Wind, then release",
-      "task": "Wind the spring, then release it to send the orange ball into the basket.",
-      "hint": "Place the spring beneath the orange ball, leaning slightly toward the basket. Wire battery to motor, belt motor to spring, and connect switch to delay to spring. The signal releases energy; it does not supply it.",
-      "status": "Place the spring, then connect winding power and a separate release signal.",
-      "precision_status": "Receiver and switch assistance updated. Placement remains manual."
+      "task": "Wind the spring, then let it shoot the ball into the basket.",
+      "hint": "Put the spring under the ball, leaning a little towards the basket. Power: battery to motor. Belt: motor to spring. Signal: switch to Delay, then Delay to spring."
     }
   },
   {
@@ -14052,10 +13992,7 @@
     "availability": "Playable",
     "run_seconds": 30,
     "interaction_target": "payload",
-    "title": "Saved for later",
     "subtitle": "41a / Stored energy",
-    "description": "Use a brief burst of motor power to wind the spring. Its stored energy can deliver the ball after the motor stops.",
-    "hint": "Put a hold timer between battery and motor. Belt motor to spring. Connect switch to delay, then delay to both the timer and the three-second delay. Connect the three-second delay to the spring. Watch the motor stop before the latch opens.",
     "inventory": [
       {
         "part": "hold_timer",
@@ -15049,10 +14986,8 @@
     "presentation": {
       "order": 59,
       "title": "Saved for later",
-      "task": "Use a brief burst of motor power to wind the spring. Its stored energy can deliver the ball after the motor stops.",
-      "hint": "Put a hold timer between battery and motor. Belt motor to spring. Connect switch to delay, then delay to both the timer and the three-second delay. Connect the three-second delay to the spring. Watch the motor stop before the latch opens.",
-      "status": "Place the Hold timer, then connect timed winding power, the belt and the switch's release chain.",
-      "precision_status": "Receiver and switch assistance updated. Placement remains manual."
+      "task": "Run the motor only briefly. The spring shoots the ball after it has stopped.",
+      "hint": "Place the Hold timer. Power: battery to Hold timer, Hold timer to motor. Belt: motor to spring. Signal: switch to the first Delay; first Delay to the Hold timer and to the second Delay; second Delay to spring."
     }
   },
   {
@@ -15271,10 +15206,7 @@
     "id": "ready_to_rebound",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "Ready to rebound",
     "subtitle": "03a / Energy already stored",
-    "description": "This springboard is already compressed. Place a basket to catch the ball when its stored energy is released.",
-    "hint": "Watch the ball's short upward arc, then put the basket beneath its descent. The spring releases on Run; it needs no wire and does not recharge itself.",
     "inventory": [
       {
         "part": "basket",
@@ -15825,20 +15757,15 @@
     "presentation": {
       "order": 7,
       "title": "Ready to rebound",
-      "task": "Place a receiver to catch the ball when the compressed springboard releases on Run.",
-      "hint": "The compressed springboard releases when Run begins. Place the receiver in the ball’s path.",
-      "status": "The springboard starts compressed. Place the receiver beneath the ball’s descent.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "Place the basket where the ball comes down.",
+      "hint": "The springboard is pressed and lets go when you press Run. Watch where the ball falls, then put the basket there."
     }
   },
   {
     "id": "burst_of_motion",
     "availability": "Playable",
     "run_seconds": 30,
-    "title": "A change of lift",
     "subtitle": "09a / Impact & gas",
-    "description": "Pop the rising balloon by placing the bowling ball above it.",
-    "hint": "A strong impact opens the envelope. Gas escapes and the balloon falls.",
     "inventory": [
       {
         "part": "bowling",
@@ -16206,10 +16133,8 @@
     "presentation": {
       "order": 14,
       "title": "A change of lift",
-      "task": "Pop the rising balloon by placing the bowling ball above it.",
-      "hint": "A strong impact opens the envelope. Gas escapes and the balloon falls.",
-      "status": "Place the bowling ball above the balloon, then Run.",
-      "precision_status": "Placement remains manual."
+      "task": "Burst the rising balloon.",
+      "hint": "Place the bowling ball high above the balloon, so that it lands on it hard."
     }
   }
 ]

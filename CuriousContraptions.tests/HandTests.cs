@@ -174,7 +174,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void APressWhereTheStrandBeganSaysWhatToDo() => OnPage(1366, 650, 1, (scene, _) =>
     {
-        Lay(scene, ("battery", -3, 3), ("ball", 1, 3));
+        Lay(scene, ("battery", -3, 3), ("ball", 1, 3), ("motor", 4, 5));
         TakeTool(scene, "Power");
         var start = MarkAt(scene, "Power", SocketAt(scene, 1, "Supply")).At;
         foreach (var where in new[] { BetweenMarks(scene, "Power", 1), start })

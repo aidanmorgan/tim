@@ -455,11 +455,11 @@ public sealed class PlacementPoseTests
     {
         foreach (var (refusal, text) in new[]
         {
-            (PlacementRefusal.OutsideBench, "Placement rejected: the part would reach outside the bench there."),
-            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining the other part there would take this part outside the bench."),
-            (PlacementRefusal.RestOutsideBench, "Placement rejected: resting there would lift the part outside the bench."),
-            (PlacementRefusal.IntoPart, "Placement rejected: resting there would push the part into another part."),
-            (PlacementRefusal.NoRoom, "There is no room for this part here. Point at a free place, or move something first.")
+            (PlacementRefusal.OutsideBench, "The part would stick out over the edge of the bench here."),
+            (PlacementRefusal.SnapOutsideBench, "Joined to that part, this one would stick out over the edge of the bench."),
+            (PlacementRefusal.RestOutsideBench, "Standing here, the part would reach too high."),
+            (PlacementRefusal.IntoPart, "There is no room here. Another part is in the way."),
+            (PlacementRefusal.NoRoom, "There is no room here. Point at a free place, or move something first.")
         })
             Assert.Equal(text, WorkshopBenchPlacement.RefusalMessage(refusal));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.None));

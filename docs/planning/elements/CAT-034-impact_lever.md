@@ -7,7 +7,7 @@ This is the CAT-034 spec for the Impact lever. Sections 1 to 3 and 5 to 9 descri
 | Field | Value |
 | --- | --- |
 | CAT ID | CAT-034 |
-| Kind | `impact_lever`, catalogue title "Impact Lever" |
+| Kind | `impact_lever`, catalogue title "Impact lever" |
 | Requirement anchor | [CAT-034](../requirements.md#current-cat-034); retained behaviour [sequence-task-307 / todo-409](../requirements.md#sequence-task-307) |
 | Mapped identities | None. No EL, TH, RAD or GAP identity in [named-elements.md](../invest/named-elements.md) names an impact lever, teeter-totter or fulcrum beam. |
 | Roadmap story | 10.3 Balanced Impact Lever and Pivot Fulcrum (Epic 10), with 10.3a and 10.3b |
@@ -33,7 +33,7 @@ This table is the current declaration (`elements/ImpactLever/ImpactLeverElementD
 | Ports | `TieA` at (−1.8, 0, 0), normal −X, and `TieB` at (1.8, 0, 0), normal +X; both domain Rope, Bidirectional, attachment `Load`, owned by the beam body (package body 1) | `:39`–`:63` |
 | Stores, events, payload | none | `:73`, `:79` |
 | Presentation | body pose: `Visual/Beam` follows package body 1; no curve; pick radius 2 m | `:29`–`:35` |
-| Palette | category Motion, order 34, colour (0.4, 0.72, 0.79), display name "Impact Lever" | `:14`–`:27` |
+| Palette | category Motion, order 34, colour (0.4, 0.72, 0.79), display name "Impact lever" | `:14`–`:27` |
 
 **Art and solidity.** The package is in the visible-solid table ([visible-solid remainder part A](../../../_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md), row A7a). From [`spec-engine-art-solidity.md`](../../../_bmad-output/implementation-artifacts/spec-engine-art-solidity.md) (row `impact_lever`): base, fulcrum, both stops and `Beam/Visual_Beam` are solid and each has its collider. `Beam/Visual_Inset` (3.38 × 0.82 m) and `Beam/Visual_Mark_0`–`3` (0.035 × 0.3 m) were boxes raised 8–10 mm above the beam's top face with no collider; they are now flat `QuadMesh` printing facing up (`impact_lever.tscn:35`–`:41`, `:108`–`:126`), keeping their names, materials and X and Z positions and extents (the test holds them to within 5 mm of the old boxes laterally, which excludes a mark moved, resized or missing, and the height above the face to 0.5 mm): the inset at y 0.1202 and the marks at y 0.1204 on the beam's top face (y 0.12), 0.2 and 0.4 mm above it, the marks above the inset. No raised volume remains. The collider set and the beam's motion are unchanged. The harvest art table's separate "Pin" (gold cylinder r 0.18 along Z) is not drawn in the delivered scene.
 

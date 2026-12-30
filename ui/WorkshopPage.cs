@@ -6,6 +6,23 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
+/// <summary>The status line. It counts what is said, so that the page knows whether its last words still stand without reading them.</summary>
+public partial class StatusLine : Label
+{
+    /// <summary>How many times something was said. The same words said again count again: they answer something new.</summary>
+    public int Said { get; private set; }
+
+    public new string Text
+    {
+        get => base.Text;
+        set
+        {
+            base.Text = value;
+            Said++;
+        }
+    }
+}
+
 /// <summary>Puts the controls where <see cref="PageLayout"/> says, and the bench in the part of the page that they leave free.</summary>
 public partial class Workshop
 {
@@ -85,10 +102,12 @@ public partial class Workshop
     }
 
     /// <summary>A line of words in the box of the status line.</summary>
-    private Label HintLine(string name)
+    private T HintLine<T>(string name) where T : Label, new()
     {
-        var line = Paragraph("", 14, Navy, Vector2.Zero);
-        (line.Name, line.HorizontalAlignment, line.MouseFilter) = (name, HorizontalAlignment.Center, Control.MouseFilterEnum.Ignore);
+        var line = new T { Name = name, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        line.AddThemeFontSizeOverride("font_size", 14);
+        line.AddThemeColorOverride("font_color", Navy);
         _statusBox.AddChild(line);
         return line;
     }

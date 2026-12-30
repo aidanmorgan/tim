@@ -26,7 +26,7 @@ This document says how a player connects parts, sees what is connected, changes 
 ### 1. The tools at the top
 
 1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds. On a page too narrow for the whole row, first the title gives way, then the key numbers on the buttons; no button overlaps another or leaves the page.
-2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind among its parts, on the bench and in its list, can fit together. A socket that a setting can switch on counts for this. The Free workshop shows all.
+2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind on two different parts, on the bench and in its list, can fit together. A socket that a setting can switch on counts for this. The Free workshop shows all.
 3. A press on the button takes the tool, and a second press puts it away. Taking a tool lets go of the selected part and its panel. `Escape` first gives up everything that still waits for its turn, and the status line says so; when nothing waits, it goes one step back each time: the strand in hand, the chosen strand, the tool. Choosing a part from the list, Run and another lesson put it away too. During Run the tools are not shown.
 4. While a tool is taken, every point of its kind on every part shows at once, no part has to be chosen first. The strands of the kind stand out, and all other parts and strands fade. Parts cannot be dragged then. In the front view the points and presses are those of the chosen layer, with a tool and without; the other parts are pale and take no press. A strand in hand stays when the layer is changed, so it can go from one layer to another.
 5. A mark stands on its socket and keeps one size at every zoom. A press within 24 layout units of its middle takes it. Marks that would stand closer than 48 units move apart, each with a thin line to its place. Where a mark would have to stand more than 96 units from its socket, one mark with the number of the part's points stands on the part instead, and a press on it spreads them with their names. A socket that a setting has switched off has no mark.
@@ -37,16 +37,16 @@ This document says how a player connects parts, sees what is connected, changes 
 
 1. Click the point where the strand begins, giving or taking, then the next point. The strand is in hand as soon as the button goes down, so dragging does the same: let go on a point or a part, it counts as a press there; let go over a panel, within 10 units of where it began, on the empty bench or on the part it started from, it stays in hand. The game puts the giving end first when it makes the connection.
 2. While a strand is in hand it runs to the pointer. Points that fit stay lit, the others fade. The strand snaps to a lit point within 24 units. In a large machine the points are judged one after the other: one that is not judged yet is neither lit nor faded, and can still be chosen.
-3. A press on a part takes its point where only one fits. With more than one, the part's points show with their names and nothing is chosen: the game never chooses between two. A press on a part with none says why (rule 6). This is the same with nothing in hand, where every point of the kind that is switched on counts. A strand stays in hand until its second point is pressed. From then on the connection is asked for, and nothing done with the hand changes it: no press on the empty bench, no further press and no other tool. If it has to wait, the status line says so. Undo and Remove pressed after it are done after it, so Undo takes back that connection. If it is refused in its turn, what waits behind it is not done, the page says both, and the strand comes back to a free hand.
+3. A press on a part takes its point where only one fits. With more than one, the part's points show with their names and nothing is chosen: the game never chooses between two. A press on a part with none says why (rule 6). This is the same with nothing in hand, where every point counts that can begin a strand: one that fits a point of another part on the bench. The others are faint. When no point can begin, the status line says so: "Nothing here can be joined by a rope yet. Put down Weight first." names one part of the list that fits a point that is already on the bench. Where none does, as on an empty bench, it names two that fit each other: "Put down Weight and Pulley first." "Every rope that fits here is laid." stands there once strands of the kind are laid. A press where nothing can begin says why, and a point that is full or already connected says that first, whatever else is on the bench. A strand stays in hand until its second point is pressed. From then on the connection is asked for, and nothing done with the hand changes it: no press on the empty bench, no further press and no other tool. If it has to wait, the status line says so. Undo and Remove pressed after it are done after it, so Undo takes back that connection. If it is refused in its turn, what waits behind it is not done, the page says both, and the strand comes back to a free hand.
 4. On the part a strand started from, only a point takes it, never the body. The point is judged like any other. A second press on the starting point changes nothing. After a press on that body or point the status line says that the strand begins there.
 5. A cord or a belt ends at its second point. The tool stays taken, so the next strand can begin at once.
-6. A press on empty bench puts the strand in hand away; without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
+6. A press on empty bench puts the strand in hand away, as `Escape` does, and the status line says so: "The rope is put away. Choose where a new one starts." Without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
 7. Each finished strand is one step of Undo, and the status line says what Undo took back. Run, Undo, Remove and Save first put away a strand that has no second point yet.
 
 <a id="ropes"></a>
 ### 3. A rope across several parts
 
-1. **Over a guide the rope goes on by itself.** After a click on a pulley the strand stays in hand, over any number of them, until it reaches a tie.
+1. **Over a guide the rope goes on by itself.** After a click on a pulley the strand stays in hand, over any number of them, until it reaches a tie. The status line says so, and it names the pulley where an end is left loose, or says that both ends are. If the player has begun something else before the answer comes, nothing is put into the hand.
 2. **At a tie the rope is tied and finished.** Two ends are then two clicks. If it went on by itself there, every such rope would need a third press to stop. With one knot both ways take four presses, with two knots this way takes six and the other five; most ropes have two ends.
 3. **A click on a knot goes on from it.** The next section begins there, so a double click on a tie ties the rope and goes on at once. This works for the knot just made and for any other. `Escape` or a press on empty bench then stops at the knot. Sections laid on from one another without a break are one step of Undo.
 4. **What it does.** Over a guide the rope slides: when one leg gets shorter another gets longer. At a knot it does not: each section pulls on the part by itself and has its own length. A tie holds any number of ropes. A guide holds one rope.
@@ -102,13 +102,13 @@ The first of these that lies under the press. With a tool: a panel or button; an
 | The power input is supplied | "Electric motor already gets power from Battery." |
 | The turning input is driven | "Conveyor is already turned by Electric motor." |
 | The turning output drives something | "Electric motor already turns Conveyor." |
-| A rope end is taken, or a guide is full | "A rope is already tied here." |
+| A rope end is taken, or a guide is full | "Weight already has a rope." / "Pulley already has a rope running over it." |
 | A second signal beside a lasting one | "This already follows a signal that stays on." |
 | A lasting signal where short ones arrive | "This already gets short signals. One that stays on needs it alone." |
 | A rope too short or too long | "These are too close for a rope." / "These are too far apart for a rope." |
 | A rope that closes a ring | "A rope needs two ends." |
 | A rope that meets one part twice | "This rope would meet Impact lever twice." |
-| A loop that cannot settle | "This would never settle." |
+| A loop that cannot settle | "This wire would make a loop that never stops switching. Connect it to another part." |
 | A second power source down the wire | "Bumper takes power from one source only." Slice 3 finds other words for a part that only two power stores may not feed, such as Electric motor: two batteries may feed it. |
 | A power store that cannot feed this | "<part> cannot run on stored power." |
 
@@ -131,7 +131,9 @@ A fault that no player can cause has its own defect value and no words. The valu
 <a id="keyboard"></a>
 ### 9. Keyboard
 
-`1` to `4` take a tool, except while a number is typed. With a tool, `Tab` and `Shift+Tab` go through the points that can be taken and the strands of the kind, and `Enter` takes or connects. Without one they go from part to part. `Escape` goes one step back ([rule 1.3](#points)). The words beside a point are the words a pointer would show.
+1. `1` to `4` take a tool, except while a number is typed. `Escape` goes one step back ([rule 1.3](#points)).
+2. `Tab` and `Shift+Tab` go through the page in one order, also during a Run, and leave out what is hidden or switched off. The place where the keyboard is has a ring that is always seen. A list is one stop with the arrow keys inside. `Enter` presses; `Space` is Run and Back to building everywhere. A mouse press leaves no ring and does not keep the keyboard. The order and the details are in the [contract of `PLAY-FOCUS`](../../_bmad-output/implementation-artifacts/spec-play-clear.md#play-focus).
+3. The bench is one stop too. The arrow keys go from part to part, or with a tool through the points that can be taken and the strands of the kind, to the nearest one in that direction on the page. `Enter` chooses, takes or connects. The words beside a point are the words a pointer would show.
 
 <a id="numbers"></a>
 ### 10. Numbers
@@ -164,6 +166,14 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 3. **Pause and then Step,** pressed at once, are both done. However late the answer comes, the status line then says whether the machine stands or runs.
 4. **Every lesson, a loaded machine and the Free workshop open in the angled view.** The front view is only an option that the player picks. A Run and the way back keep the player's camera.
 
+<a id="kept"></a>
+### 13. The machine is kept
+
+1. What the player has built is never lost by a reload or by choosing another level. The browser keeps one machine for each level and one for the Free workshop by itself, after every accepted change. The game opens where the player was, with the machine as he left it, ready to build.
+2. "Start again" in the Menu puts the level back as it was at first, as one step of Undo.
+3. Save and Load are for a machine that the player puts away on purpose. Keeping never touches it.
+4. If the browser cannot keep the machine, or a kept one cannot be opened, the page says so once and the game goes on.
+
 <a id="generic"></a>
 ## Nothing names a part
 
@@ -190,7 +200,7 @@ The save holds the length on each connection already; it is there for any strand
 <a id="delivery"></a>
 ## Delivery
 
-The four slices of the tools come first, in this order, because they give a player the most:
+The slices of the tools give a player the most. The table lists all slices of connecting; the order after `PLAY-TOOLS` stands below it.
 
 | Slice | Rules | What it deletes |
 | :--- | :--- | :--- |
@@ -203,9 +213,24 @@ The four slices of the tools come first, in this order, because they give a play
 | `PLAY-CHAIN` A hanging chain ([spec](../../_bmad-output/implementation-artifacts/spec-play-chain.md)) | A fifth tool, Chain `5` | The rope without a material |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
-| `PLAY-CONNECT-6` Help and keyboard | 8, 9 but for the keys of the tools | Lesson hints that explain the controls |
+| `PLAY-CONNECT-6` Help and the bench by keyboard | 8, 9.3 | Lesson hints that explain the controls |
 | `PLAY-POSE` Height and turn in a lesson | 11 | Hints that leave the height or the turn to guessing |
 
-Each of the four can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
+Each slice of the tools can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
+
+The order after `PLAY-TOOLS` (30 December 2026): `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-NEXT`, `PLAY-CONTRAST`, `PLAY-STRANDS`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. First the page can be read and its strands can be seen; then comes what the owner asked for in so many words, strands over several parts and their lengths.
+
+Eight of them are small slices for what a new player stumbles over ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)):
+
+| Slice | What it brings | What it deletes |
+| :--- | :--- | :--- |
+| `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens; only points that can begin a strand look like it, and a rope stays in hand at a pulley (1.2, 2.3, 2.6, 3.1) | Two of a lesson's texts and the doubles of three; developers' sentences; a tool that only one part could use with itself |
+| `PLAY-KEEP` | 13 | A bench that is empty after a reload or another level |
+| `PLAY-NEXT` | A Run that did not solve the lesson says why, from the declared goal; a solved lesson leads to the next; the list shows what is solved | A Run that ends with the same sentence whether or not it solved the lesson |
+| `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
+| `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
+| `PLAY-CUES` | Upright lines, metre marks, the distance to the nearest part | |
+| `PLAY-PREPARED` | A lesson that comes with connections already made | Four of the seven connections that "Saved for later" asks for |
+| `PLAY-FOCUS` | 9.2 | Controls that `Tab` cannot reach |
 
 Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, with mouse and keyboard at the [page sizes](#scope). The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).
