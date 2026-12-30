@@ -43,6 +43,7 @@ public sealed class WorkshopStartupRefusalTests(NativeSceneFixture godot)
             Assert.Equal(FaultSite.Startup, fault.Site);
             Assert.Contains("Workshop observation requires a browser document.", fault.Detail, StringComparison.Ordinal);
             Assert.Contains(nameof(PlatformNotSupportedException), fault.Detail, StringComparison.Ordinal);
+            godot.Errors.Expect("Workshop observation requires a browser document.");
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
         Assert.Empty(godot.Errors.Drain());

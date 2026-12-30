@@ -28,7 +28,11 @@ public readonly record struct WorkshopPort(PortId Id, PortRole Role, SocketPrese
         Availability is not { } selection || instance.Parameters[selection.Parameter] == selection.Option;
 }
 public readonly record struct WorkshopConnection(GpuBodyId Source, PortId Output, GpuBodyId Target,
-    PortId Input, WorkshopConnectionDomain Domain, float? RopeLength = null);
+    PortId Input, WorkshopConnectionDomain Domain, float? RopeLength = null)
+{
+    /// <summary>Whether both join the same sockets in the same order, whatever their lengths.</summary>
+    public bool Joins(WorkshopConnection other) => this with { RopeLength = other.RopeLength } == other;
+}
 
 /// <summary>Immutable authored edges; neither storage nor connection validation executes activation. There is no connection limit
 /// (Story 9R.5b). What may be connected is <see cref="ConnectionAdmission"/>'s question.</summary>

@@ -142,11 +142,19 @@ public partial class Workshop : Node3D
         }
     }
 
+    /// <summary>Writes a defect of the page or of a worker, with its whole text, to the engine's error log, which a browser shows in its
+    /// console. The journal alone is seen by nobody outside the page.</summary>
+    private static void LogDefect(WorkshopDiagnostic record)
+    {
+        if (record is WorkshopFaultDiagnostic { Kind: WorkshopFaultKind.Fault } fault) GD.PushError($"Workshop fault at {fault.Site}: {fault.Detail}");
+        else if (record is WorkshopTickFailureDiagnostic tick) GD.PushError($"Workshop tick failed: {tick.Fault}, answered {tick.Result}");
+    }
+
     private async Task StartWorkshop()
     {
         var core = CoreProvider();
         var bundle = RuntimeProviders.Bundle();
-        var diagnostics = core.CreateDiagnostics();
+        var diagnostics = core.CreateDiagnostics(LogDefect);
         _core = core; _bundle = bundle; Diagnostics = diagnostics;
         var unavailable = "INTERFACE UNAVAILABLE";
         try

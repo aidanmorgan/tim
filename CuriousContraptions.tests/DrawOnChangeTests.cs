@@ -48,7 +48,7 @@ public sealed partial class PalettePlacementTests
     /// typed has the whole bench drawn again in every frame.</summary>
     [Theory]
     [MemberData(nameof(RestingMoments))]
-    public void ARestingToolIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
+    public void ARestingPageIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("weight", 4, 3), ("rope_anchor", 4, 6));
         Ended(scene.ChangeConnectionAsync(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
@@ -475,7 +475,15 @@ public sealed partial class PalettePlacementTests
             // An earlier test can have left the pointer where this one moves it to.
             case PictureChange.GhostMoved: Choose(scene, new("wall")); Hover(new(600, 450)); break;
             case PictureChange.Undone: Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Turn 90°"); break;
-            case PictureChange.Loaded: Action(scene, "Save"); Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Remove"); break;
+            case PictureChange.Loaded:
+                // Only a part that was put down can be saved: the page has given out its number.
+                Install(scene, scene.World.Construction with { Instances = new() });
+                PlaceAt(scene, new("wall"), new(-2, 3, 0));
+                Action(scene, "Save");
+                Assert.Equal("Construction saved in this browser.", Status(scene));
+                Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+                Action(scene, "Remove");
+                break;
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Running); break;
             case PictureChange.LayerChanged: Action(scene, "Front view"); break;
             case PictureChange.PointerOnAButton: Hover(new(1300, 500)); break;

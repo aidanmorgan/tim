@@ -46,7 +46,7 @@ starting pose, and no delivered part has such a socket on a moving body.
 | 4 | Anchor to Weight, and anchor to anchor over a Pulley, stay as they are | A regression of the single-body case | Existing rope tests in `WorkshopIntegrationHarnessTests` |
 | 5 | A rope from a lever tilted 0, +30 or -30 degrees to a Rope anchor or a Weight is as long as its gap, and the lever rests when the Run starts | A slack rope, or a lever that jumps | `ARopeTiedToATiltedBeamIsAsLongAsItsGapAndLeavesTheBeamAtRest` |
 | 6 | The same over a Pulley, span by span | A first span 6 cm short, which turns the lever | `ARopeFromATiltedBeamOverAPulleyIsAsLongAsItsGapsAndLeavesTheBeamAtRest` |
-| 7 | Tilting the lever after tying keeps the rope's length; tying again measures it | A tilt that follows another rule than a move | `TiltingTheBeamAfterTyingKeepsTheRopesLengthUntilItIsTiedAgain` |
+| 7 | The rope follows a lever that is tilted after tying, as after a move ([PLAY-MOVE-PULLEY](spec-play-move-pulley.md)) | A tilt that follows another rule than a move | `ARopeFollowsTheBeamThatIsTiltedAfterTying` |
 
 Rows 1 and 3 run with the connection made in either direction, row 2 has one rope in each direction, and row 5 measures both ways.
 

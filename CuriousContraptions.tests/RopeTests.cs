@@ -1032,19 +1032,38 @@ public sealed class RopeTests
         Refused(WorkshopEditRejection.MalformedConnection, shorter with { Target = new(99) });
     }
 
+    /// <summary>A rope has at least 0.05 m. failure: a part cannot be moved nearer than that, or its rope counts as loose afterwards and
+    /// does not follow the next move.</summary>
     [Fact]
-    public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
+    public void AnEditThatLeavesHardlyAnyWayKeepsTheShortestRope()
+    {
+        var before = Hanging();
+        WorkshopConstruction LoweredBy(WorkshopConstruction machine, float way) => RopeLengths.Follow(RuntimeTestServices.Core.Geometry, machine,
+            machine with { Instances = machine.Instances.With(WeightTests.Placed(2, 0, 6 - .57710344f - way, 0, 4f)) }).Construction;
+
+        var close = LoweredBy(before, .03f);
+        close.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
+        Assert.Equal(.05f, close.Connections[0].RopeLength);
+
+        Assert.InRange(LoweredBy(close, 1f).Connections[0].RopeLength!.Value, .999f, 1.001f);
+        Assert.InRange(LoweredBy(close, .5f).Connections[0].RopeLength!.Value, .499f, .501f);
+    }
+
+    /// <summary>failure: a rope keeps the length of its old place after its Weight was moved nearer and made heavier, a save loses the new
+    /// length, or a rope that is laid from its other end is longer.</summary>
+    [Fact]
+    public void AFollowedLengthIsSavedAndTheSameFromEitherEnd()
     {
         var original = Hanging(false);
         var measured = TiedLeg(original.Instances, 1, 2);
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
-        var changed = withRope with { Instances = withRope.Instances.With(moved) };
+        var (changed, grew) = RopeLengths.Follow(RuntimeTestServices.Core.Geometry, withRope, withRope with { Instances = withRope.Instances.With(moved) });
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = TiedLeg(changed.Instances, 1, 2);
-        Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
+        Assert.False(grew);
+        Assert.True(changed.Connections[0].RopeLength < measured.RopeLength - 1f);
+        Assert.Equal(TiedLeg(changed.Instances, 1, 2).RopeLength, changed.Connections[0].RopeLength);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
         var reversed = TiedLeg(original.Instances, 2, 1);

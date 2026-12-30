@@ -72,6 +72,7 @@ public sealed partial class PalettePlacementTests
             var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.Equal(FaultSite.Presentation, fault.Site);
             Assert.Contains("The page's own clock ran backwards.", fault.Detail, StringComparison.Ordinal);
+            godot.Errors.Expect("The page's own clock ran backwards.");
         }
         finally { Release(scene); }
     }

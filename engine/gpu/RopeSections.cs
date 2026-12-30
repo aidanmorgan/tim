@@ -39,10 +39,13 @@ public static class RopeSections
     {
         var stored = route.Spans.Select(span => span.RopeLength!.Value).ToArray();
         if (!route.Complete) return stored;
-        var ways = Ways(geometry, instances, route)
-            .Select(way => Math.Clamp(way, RopeTopology.Admission.Shortest, RopeTopology.Admission.Longest)).ToArray();
+        var ways = AsShortAsFits(geometry, instances, route);
         return stored.Sum() < ways.Sum() ? ways : stored;
     }
+
+    /// <summary>The way of each leg within the limits of a leg: the shortest lengths that this rope can have.</summary>
+    internal static float[] AsShortAsFits(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route) =>
+        [.. Ways(geometry, instances, route).Select(way => Math.Clamp(way, RopeTopology.Admission.Shortest, RopeTopology.Admission.Longest))];
 
     /// <summary>A rope of one leg on its own, as long as its way, which is straight: no wheel lies between its two points. It says nothing
     /// of whether the rope fits.</summary>
