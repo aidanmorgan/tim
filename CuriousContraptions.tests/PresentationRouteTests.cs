@@ -2842,6 +2842,35 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         finally { shadows.Free(); part.Free(); }
     }
 
+    /// <summary>One part moves and is lost from the drawing, because another part cannot be measured in that picture. failure: the outline of
+    /// the moved part stays at its old place in every later picture.</summary>
+    [Fact]
+    public void AnOutlineThatWasNotDrawnIsDrawnInTheNextPicture()
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var (moved, other) = (registry.Create(new("rope_anchor")), registry.Create(new("rope_anchor")));
+        var shadows = new PlacementShadows();
+        try
+        {
+            foreach (var node in new Node[] { moved, other, shadows }) godot.Tree.Root.AddChild(node);
+            shadows.Follow([moved, other], null, null, true);
+            moved.Position = new(4f, 0f, 0f);
+            godot.Tree.Root.RemoveChild(other);
+            var eye = other.GetNode<MeshInstance3D>("Visual_Eye");
+            other.MoveArtwork(eye, eye.Transform.Translated(Vector3.Up));
+            Assert.Throws<ArgumentException>(() => shadows.Follow([moved, other], null, null, true));
+            _ = godot.Errors.Drain(); // Godot reports the place of a part that hangs nowhere.
+            godot.Tree.Root.AddChild(other);
+
+            shadows.Follow([moved, other], null, null, true);
+
+            var right = Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(moved)).End.X;
+            Assert.InRange(PalettePlacementTests.DashEnds(shadows).Max(end => end.X), right - .001f, right + .001f);
+        }
+        finally { shadows.Free(); moved.Free(); other.Free(); }
+    }
+
     private static Aabb AuthoredRootBounds(MachinePart part, IEnumerable<string> contributors)
     {
         Aabb? bounds = null;

@@ -35,36 +35,63 @@ public sealed partial class PalettePlacementTests
         for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw an unchanged bench");
     });
 
-    public enum ToolMoment { NoneTaken, Taken, PointerOnAPoint, StrandInHand, StrandAtAPoint, Refused }
+    public enum RestingMoment
+    {
+        NoToolTaken, ToolTaken, PointerOnAPoint, StrandInHand, StrandAtAPoint, Refused, MenuOpen, LessonOpen, FrontView, FrontViewWithATool,
+        PartWithNumbers, ButtonWords, WordsOfAnOffButton, NumberField, ToolAndMenu, NamesOfPoints, WireUndone, Paused
+    }
 
-    /// <summary>The tools for connections, with a wire of another kind on the bench, while the pointer stands still. The next move is drawn.
-    /// failure: a tool, a strand in hand or the words beside it have the whole bench drawn again in every frame.</summary>
+    public static TheoryData<RestingMoment> RestingMoments() => new(Enum.GetValues<RestingMoment>());
+
+    /// <summary>A page with a wire on the bench, after the player did one thing and while the pointer stands still. The change is drawn, and so
+    /// is the next move of a strand in hand. failure: a tool, a strand in hand, words beside the pointer, an open panel or a number that is
+    /// typed has the whole bench drawn again in every frame.</summary>
     [Theory]
-    [InlineData(ToolMoment.NoneTaken)]
-    [InlineData(ToolMoment.Taken)]
-    [InlineData(ToolMoment.PointerOnAPoint)]
-    [InlineData(ToolMoment.StrandInHand)]
-    [InlineData(ToolMoment.StrandAtAPoint)]
-    [InlineData(ToolMoment.Refused)]
-    public void ARestingToolIsNotDrawnAgain(ToolMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
+    [MemberData(nameof(RestingMoments))]
+    public void ARestingToolIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("weight", 4, 3), ("rope_anchor", 4, 6));
         Ended(scene.ChangeConnectionAsync(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
         MoveTo(scene, EmptyBench(scene));
-        if (moment != ToolMoment.NoneTaken) TakeTool(scene, "Rope");
+        Settle(scene);
+        if (moment is RestingMoment.ToolTaken or RestingMoment.PointerOnAPoint or RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint
+            or RestingMoment.Refused) TakeTool(scene, "Rope");
         var (weight, anchor) = (SocketAt(scene, 3, "Tie"), SocketAt(scene, 4, "Tie"));
         switch (moment)
         {
-            case ToolMoment.PointerOnAPoint: MoveTo(scene, weight); break;
-            case ToolMoment.StrandInHand: Press(scene, weight); MoveTo(scene, EmptyBench(scene)); break;
-            case ToolMoment.StrandAtAPoint: Press(scene, weight); MoveTo(scene, anchor); break;
-            case ToolMoment.Refused: Press(scene, BodyAt(scene, 1)); break;
+            case RestingMoment.NoToolTaken or RestingMoment.ToolTaken: break;
+            case RestingMoment.PointerOnAPoint: MoveTo(scene, weight); break;
+            case RestingMoment.StrandInHand: Press(scene, weight); MoveTo(scene, EmptyBench(scene)); break;
+            case RestingMoment.StrandAtAPoint: Press(scene, weight); MoveTo(scene, anchor); break;
+            case RestingMoment.Refused: Press(scene, BodyAt(scene, 1)); break;
+            case RestingMoment.MenuOpen: Action(scene, "Menu"); break;
+            case RestingMoment.LessonOpen: Open(scene, PuzzleCatalogue.Playable[0]); break;
+            case RestingMoment.FrontView: Action(scene, "Front view"); TypeDepth(scene, "2"); break;
+            case RestingMoment.FrontViewWithATool: Action(scene, "Front view"); TakeTool(scene, "Power"); break;
+            case RestingMoment.PartWithNumbers: Assert.Empty(Select(scene, PartOf(scene, 1))); break;
+            case RestingMoment.ButtonWords: MoveTo(scene, Middle(ActionButton(scene, "Menu"))); break;
+            case RestingMoment.WordsOfAnOffButton:
+                Action(scene, "Menu"); Frame(scene);
+                var off = ActionButton(scene, "Pause");
+                Assert.True(off.Disabled);
+                MoveTo(scene, Middle(off)); break;
+            case RestingMoment.NumberField:
+                Action(scene, "Menu"); Action(scene, "Fine rotate"); Frame(scene);
+                var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+                field.GrabFocus(); field.Text = "1"; // It can stand below the visible part of the list, where no click reaches it.
+                Assert.True(field.HasFocus()); break;
+            case RestingMoment.ToolAndMenu: TakeTool(scene, "Belt"); Action(scene, "Menu"); break;
+            case RestingMoment.NamesOfPoints: TakeTool(scene, "Power"); Press(scene, BodyAt(scene, 2)); break;
+            case RestingMoment.WireUndone: Assert.Empty(Undo(scene)); break;
+            case RestingMoment.Paused: Phase(scene, WorkshopSimulationPhase.Running); Phase(scene, WorkshopSimulationPhase.Paused); break;
+            default: throw new ArgumentOutOfRangeException(nameof(moment));
         }
+        Assert.Equal(moment != RestingMoment.NoToolTaken, Draws(scene));
         Settle(scene);
 
         for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw an unchanged bench");
 
-        if (moment is not (ToolMoment.StrandInHand or ToolMoment.StrandAtAPoint)) return;
+        if (moment is not (RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint)) return;
         var next = EmptyBench(scene) + new Vector2(60, -20);
         Hover(next);
         Assert.True(Draws(scene), "the moved strand was not drawn");
