@@ -3,6 +3,8 @@
 set -u
 
 input=$(cat)
+# The Bash matcher also fires for Monitor, which runs in the background and may sleep between checks.
+[ "$(printf '%s' "$input" | jq -r '.tool_name')" = "Monitor" ] && exit 0
 [ "$(printf '%s' "$input" | jq -r '.tool_input.run_in_background // false')" = "true" ] && exit 0
 
 if printf '%s' "$input" | jq -r '.tool_input.command // empty' |
