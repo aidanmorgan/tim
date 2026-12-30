@@ -139,7 +139,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 303 | [EL-100](../EL-100-vacuum-nozzle.md) | Vacuum nozzle | `vacuum_nozzle` | 27a |
 | 304 | [EL-108](../EL-108-powered-airlift.md) | Powered airlift | `airlift` | 28c |
 | 305 | [EL-055](../EL-055-mechanical-brake.md) | Mechanical brake (TH-05 is a criterion on it) | `mechanical_brake` | 33a |
-| 306 | [EL-233](../EL-233-generator.md) | Generator | `generator` | 34 |
+| 306 | [EL-233](../EL-233-generator.md) | Generator | `dynamo` | 34 |
 | 307 | [EL-234](../EL-234-mouse-motor.md) | Mouse motor | `mouse_motor` | 34a |
 | 308 | [GAP-04](../GAP-04-driven-wheel.md) | Driven wheel | `driven_wheel` | 37 |
 | 309 | [EL-237](../EL-237-boxing-glove.md) | Boxing glove | `boxing_glove` | 41b |
