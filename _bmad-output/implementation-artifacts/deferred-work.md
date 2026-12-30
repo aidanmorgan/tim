@@ -1334,6 +1334,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** recorded by the coordinator as an open question (30 December 2026).
 - **status:** open.
 
+### A box shot down onto a rough floor is gripped less than full sliding friction would (strong parts, 30 December 2026)
+
+- **source:** the new check of `ShotEnergyTests` in the strong parts, then worked out on paper at the coordinator's request; no trace was run.
+- **summary:** a 1 kg box of 0.25 m, shot at 45° down along a floor with a friction of .5 from a 114 J store, leaves at 12.15 m/s. On a smooth floor it leaves at 15.10 m/s. Full sliding friction would leave .71 of that, 10.68 m/s; the box keeps .80.
+- **not the cause:** the rule that a kick's friction is not carried into the next substep ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). After the shot's own substep the floor carries only the weight, so correct friction takes at most .5 · 9.81 / 480 = .010 m/s in each substep, .03 m/s in the three that are left. The missing 1.47 m/s belongs to the shot's own substep.
+- **cause, by the arithmetic:** the Kick pass solves friction in one sweep between two exact solves, and the second does not correct it.
+  - The sweep takes the box as free to turn. Its contact then stops sliding with 1 / 2.5 = .4 of the push along the floor, less than the .5 that friction allows. The exact solve after it holds the box flat, so it slides on, but friction is not raised again.
+  - The sweep also sees only the push of the first exact solve, which stops at the target speed (16.97 N·s along the floor). The push then grows to 19.49 N·s against the friction.
+  - So friction is .4 · 16.97 = 6.79 N·s of 19.49, .348 and not .5. The 114 J then give √(228 · .652) = 12.19 m/s, and the weight's friction over the four substeps takes .04: 12.15 m/s, as measured. The same sum for the ball of `ABallShotAlongARoughFloorRolls` gives 12.85 m/s and a rim speed of 12.10 m/s; measured 12.84 and 12.11. Worked out on paper from three measured speeds; no run traced.
+- **what it could need:** friction solved again after the push has grown and the box is held flat. That is a change to the kernel's single sweep, so it belongs with the contact slice below. No visible fault is known: the box is a little faster than it should be, and the store still pays for all it gives.
+- **status:** open.
+
 ### Balls pinched together gain energy in ticks without a kick (strong parts, 30 December 2026)
 
 - **source:** the blind review of the strong parts at `5273e2d7`, which saw gains of at most 1.7 % in 3 random scenes; measured further in the closing repair.
