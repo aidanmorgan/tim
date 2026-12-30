@@ -10,15 +10,16 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    private const ulong Battery = 1, Command = 2, Paddle = 3, Ball = 4, Extra = 5;
+    private const ulong Battery = 1, Command = 2, Bat = 3, Ball = 4, Extra = 5;
     private const float Raised = .873f;     // the upper stop, 50°
     private const float Same = .05f;        // spec §5: an angle that reads as unchanged (rad)
 
-    private static WorkshopGenericInstance Placed(params (string, float)[] set) => Part("flipper", Paddle, new(0, 3, 0), null, set);
+    private static WorkshopGenericInstance Placed(params (string, float)[] set) => Part("flipper", Bat, new(0, 3, 0), null, set);
     private static IWorkshopInstance[] Supplies() => [Part("battery", Battery, new(-3, 3, 0)), Part("battery", Command, new(-6, 3, 0))];
-    private static readonly WorkshopConnection Supplied = Feed(Battery, Paddle), Commanded = Feed(Command, Paddle, input: "StrikeIn");
-    /// <summary>A ball resting on the level paddle, <paramref name="along"/> metres from the pivot.</summary>
-    private static WorkshopGenericInstance Resting(float along) => Part("ball", Ball, new(along, 3 + .1f + .34f, 0));
+    private static readonly WorkshopConnection Supplied = Feed(Battery, Bat), Commanded = Feed(Command, Bat, input: "StrikeIn");
+    private const float Top = 3.18f;        // the bat's level upper edge
+    /// <summary>A ball resting on the level bat, <paramref name="along"/> metres from the pivot.</summary>
+    private static WorkshopGenericInstance Resting(float along, string ball = "ball", float radius = .34f) => Part(ball, Ball, new(along, Top + radius, 0));
 
     private async Task<(float Angle, float Ball)> Strike(float along, bool paid = true, bool struck = true, params (string, float)[] set)
     {
@@ -27,16 +28,16 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
         var (angle, fastest) = (0f, 0f);
         await machine.Advance(Hz * 3 / 4, () =>
         {
-            angle = MathF.Max(angle, machine.Joint(Paddle).Coordinate);
+            angle = MathF.Max(angle, machine.Joint(Bat).Coordinate);
             if (machine.Velocity(Ball).Y > 0) fastest = MathF.Max(fastest, machine.Velocity(Ball).Length()); // thrown, not falling
         });
-        output.WriteLine($"ball at {along} m, paid {paid}, struck {struck}: paddle {angle:F3} rad, ball {fastest:F3} m/s, battery {machine.Paid(Battery):F2} J, command {machine.Paid(Command):F2} J");
+        output.WriteLine($"ball at {along} m, paid {paid}, struck {struck}: bat {angle:F3} rad, ball {fastest:F3} m/s, battery {machine.Paid(Battery):F2} J, command {machine.Paid(Command):F2} J");
         Assert.True(.5f * fastest * fastest <= machine.Paid(Battery) + .5f, $"the 1 kg ball took {.5f * fastest * fastest} J of the {machine.Paid(Battery)} J paid");
         Assert.Equal(0f, machine.Paid(Command));
         return (angle, fastest);
     }
 
-    // F1. A command with supply throws the ball resting on the paddle; a command alone or a supply alone moves nothing.
+    // F1. A command with supply throws the ball resting on the bat; a command alone or a supply alone moves nothing.
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -47,13 +48,44 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
         if (paid && struck)
         {
             Assert.InRange(angle, Raised - Same, Raised + Same);
-            Assert.True(ball > 3f, $"the ball left at only {ball} m/s");
+            Assert.True(ball > 2f, $"the ball left at only {ball} m/s");
         }
         else Assert.InRange(angle, -Same, Same);
     }
 
+    // F10. What a player sees on the default settings and a default Battery: one strike throws a ball lying near the tip into the air. The
+    // two light ones rise higher than the .65 m that the bat itself carries that spot (failure: a push and no hit); the Bowling ball visibly
+    // rises (failure: a bat that it holds down, as at 5 rad/s on this Battery).
+    [Theory]
+    [InlineData("tennis", .25f, .68f)]
+    [InlineData("ball", .34f, .68f)]
+    [InlineData("bowling", .28f, .2f)]
+    public async Task OneStrikeThrowsARestingBall(string ball, float radius, float least)
+    {
+        await using var machine = await Start([.. Supplies(), Placed(), Resting(.85f, ball, radius)], Supplied, Commanded);
+        var (from, highest) = (machine.At(Ball).Y, float.MinValue);
+        await machine.Advance(Hz, () => highest = MathF.Max(highest, machine.At(Ball).Y));
+        output.WriteLine($"{ball}: rose {highest - from:F3} m");
+        Assert.True(highest - from > least, $"the {ball} rose only {highest - from} m");
+    }
+
+    // F11. Upside down the bat hangs a little open under its own weight, too little to read as a strike, and a strike still throws it to the
+    // stop (failure: a spring too weak to bring the bat home, which left it 25° open).
+    [Fact]
+    public async Task UpsideDownItStaysNearHomeAndStillStrikes()
+    {
+        await using var machine = await Start([.. Supplies(), Part("flipper", Bat, new(0, 3, 0), Turn(Vector3.UnitZ, 180))], Supplied, Commanded);
+        await machine.Enable(Command, false);
+        await machine.Advance(3 * Hz);
+        output.WriteLine($"hangs {machine.Joint(Bat).Coordinate:F3} rad open");
+        Assert.InRange(machine.Joint(Bat).Coordinate, 0f, Raised / 3);
+        await machine.Enable(Command, true);
+        await machine.Advance(Hz);
+        Assert.InRange(machine.Joint(Bat).Coordinate, Raised - Same, Raised + Same);
+    }
+
     // F1, settings. On a default Battery both ends of the speed range still lift the ball to the stop, and the strongest Battery makes the
-    // fastest setting throw it at least half as high again (failure: a setting that does nothing, or that leaves the paddle stuck).
+    // fastest setting throw it at least half as high again (failure: a setting that does nothing, or that leaves the bat stuck).
     [Fact]
     public async Task EverySpeedLiftsTheBallAndAStrongerBatteryThrowsItHigher()
     {
@@ -62,8 +94,8 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
             await using var machine = await Start([Part("battery", Battery, new(-3, 3, 0), null, ("power_limit", watts)), Supplies()[1],
                 Placed(("strike_speed", speed)), Resting(.8f)], Supplied, Commanded);
             var (from, highest, angle) = (machine.At(Ball).Y, float.MinValue, 0f);
-            await machine.Advance(Hz, () => (highest, angle) = (MathF.Max(highest, machine.At(Ball).Y), MathF.Max(angle, machine.Joint(Paddle).Coordinate)));
-            output.WriteLine($"{speed} rad/s on {watts} W: paddle {angle:F3} rad, ball rose {highest - from:F3} m, paid {machine.Paid(Battery):F2} J");
+            await machine.Advance(Hz, () => (highest, angle) = (MathF.Max(highest, machine.At(Ball).Y), MathF.Max(angle, machine.Joint(Bat).Coordinate)));
+            output.WriteLine($"{speed} rad/s on {watts} W: bat {angle:F3} rad, ball rose {highest - from:F3} m, paid {machine.Paid(Battery):F2} J");
             Assert.InRange(angle, Raised - Same, Raised + Same);
             return highest - from;
         }
@@ -78,7 +110,7 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     {
         async Task<float> Thrown(float along)
         {
-            await using var machine = await Start([.. Supplies(), Placed(), Part("tennis", Ball, new(along, 3.1f + .25f, 0))], Supplied, Commanded);
+            await using var machine = await Start([.. Supplies(), Placed(), Resting(along, "tennis", .25f)], Supplied, Commanded);
             var (from, highest) = (machine.At(Ball).Y, float.MinValue);
             await machine.Advance(Hz, () => highest = MathF.Max(highest, machine.At(Ball).Y));
             output.WriteLine($"{along} m from the pivot: ball rose {highest - from:F3} m");
@@ -88,7 +120,7 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
         Assert.True(tip > 1.5f * hinge, $"the tip threw the ball {tip} m up, the hinge {hinge} m");
     }
 
-    // F3. While the command is held the paddle stays up; when the supply goes, or the command, it comes back to rest.
+    // F3. While the command is held the bat stays up; when the supply goes, or the command, it comes back to rest.
     [Theory]
     [InlineData(Battery)]
     [InlineData(Command)]
@@ -96,43 +128,43 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     {
         await using var machine = await Start([.. Supplies(), Placed()], Supplied, Commanded);
         await machine.Advance(Hz);
-        await machine.Advance(2 * Hz, () => Assert.InRange(machine.Joint(Paddle).Coordinate, Raised - Same, Raised + Same));
+        await machine.Advance(2 * Hz, () => Assert.InRange(machine.Joint(Bat).Coordinate, Raised - Same, Raised + Same));
         await machine.Enable(cut, false);
         await machine.Advance(2 * Hz);
-        Assert.InRange(machine.Joint(Paddle).Coordinate, -Same, Same);
-        Assert.InRange(machine.Joint(Paddle).Speed, -Same, Same);
+        Assert.InRange(machine.Joint(Bat).Coordinate, -Same, Same);
+        Assert.InRange(machine.Joint(Bat).Speed, -Same, Same);
     }
 
-    // F4. A slab over the sweep stops the paddle at it, and the blocked drive draws next to nothing: under 1.2 J in a second, against the
+    // F4. A slab over the sweep stops the bat at it, and the blocked drive draws next to nothing: under 1.2 J in a second, against the
     // 120 J the same drive draws when it turns (failure: a blocked flipper that drains its Battery as if it swung).
     [Fact]
-    public async Task ABlockedPaddleStopsAndIsNotChargedAsIfItSwung()
+    public async Task ABlockedBatStopsAndIsNotChargedAsIfItSwung()
     {
         await using var machine = await Start([.. Supplies(), Placed(), Part("wall", Extra, new(1.1f, 3.6f, 0), Turn(Vector3.UnitX, 90), ("width", 1f), ("height", 1f))], Supplied, Commanded);
         await machine.Advance(Hz);
-        var (angle, paid) = (machine.Joint(Paddle).Coordinate, machine.Paid(Battery));
+        var (angle, paid) = (machine.Joint(Bat).Coordinate, machine.Paid(Battery));
         Assert.InRange(angle, .1f, Raised / 2);
-        await machine.Advance(Hz, () => Assert.InRange(machine.Joint(Paddle).Coordinate, angle - Same, angle + Same));
+        await machine.Advance(Hz, () => Assert.InRange(machine.Joint(Bat).Coordinate, angle - Same, angle + Same));
         output.WriteLine($"blocked at {angle:F3} rad, drew {machine.Paid(Battery) - paid:F3} J in 1 s");
-        Assert.True(machine.Paid(Battery) - paid < 1.2f, $"the blocked paddle drew {machine.Paid(Battery) - paid} J in a second");
+        Assert.True(machine.Paid(Battery) - paid < 1.2f, $"the blocked bat drew {machine.Paid(Battery) - paid} J in a second");
     }
 
-    // A table that falls 15° toward +Z, with the flipper standing on it so that the raised paddle lies across the slope and the lowered one
-    // points down it. A ball starts up the slope from the paddle.
+    // A table that falls 15° toward +Z, with the flipper standing on it so that the raised bat lies across the slope and the lowered one
+    // points down it. A ball starts up the slope from the bat.
     private static readonly Quaternion Slope = Turn(Vector3.UnitX, 15);
     private static Vector3 OnTable(float across, float above, float down) => new Vector3(0, 3, 0) + Vector3.Transform(new(across, above, down), Slope);
     private static IWorkshopInstance[] Table() => [.. Supplies(),
         Part("wall", Extra, OnTable(0, -.125f, 0), Slope * Turn(Vector3.UnitX, 90), ("width", 8f), ("height", 6f)),
-        Part("flipper", Paddle, OnTable(0, .41f, 0), Slope * Turn(Vector3.UnitY, -45) * Turn(Vector3.UnitX, -90)), Part("ball", Ball, OnTable(.55f, .34f, -1.5f))];
+        Part("flipper", Bat, OnTable(0, .41f, 0), Slope * Turn(Vector3.UnitY, -45) * Turn(Vector3.UnitX, -90)), Part("ball", Ball, OnTable(.55f, .34f, -1.5f))];
     private static float Down(Machine machine) => Vector3.Dot(machine.At(Ball) - OnTable(0, 0, 0), Vector3.Transform(Vector3.UnitZ, Slope));
 
-    // F2. The raised paddle stops a rolling ball and holds it for as long as the command is held; released, it lets the ball by.
+    // F2. The raised bat stops a rolling ball and holds it for as long as the command is held; released, it lets the ball by.
     [Fact]
     public async Task AHeldCommandHoldsTheBall()
     {
         await using var machine = await Start(Table(), Supplied, Commanded);
         await machine.Advance(3 * Hz);
-        output.WriteLine($"held at {Down(machine):F3} m down the table, paddle {machine.Joint(Paddle).Coordinate:F3} rad");
+        output.WriteLine($"held at {Down(machine):F3} m down the table, bat {machine.Joint(Bat).Coordinate:F3} rad");
         Assert.InRange(Down(machine), -1f, 0f);
         await machine.Enable(Command, false);
         await machine.Advance(3 * Hz);
@@ -151,7 +183,7 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     {
         IWorkshopInstance[] parts = [.. Table()[..1], .. Table()[2..], .. Struck(20, 21, new(-6, 1, -4)), Part("delay", 22, new(-9, 1, -4), null, ("delay_seconds", delay)),
             Part("hold_timer", 23, new(-9, 3, -4), null, ("hold_seconds", .25f))];
-        WorkshopConnection[] wires = [Supplied, Feed(Battery, 23), Feed(23, Paddle, input: "StrikeIn"), Signal(22, 23), .. wired ? [Signal(21, 22)] : Array.Empty<WorkshopConnection>()];
+        WorkshopConnection[] wires = [Supplied, Feed(Battery, 23), Feed(23, Bat, input: "StrikeIn"), Signal(22, 23), .. wired ? [Signal(21, 22)] : Array.Empty<WorkshopConnection>()];
         await using var machine = await Start(parts, wires);
         var fastest = 0f;
         var before = Down(machine);
@@ -165,7 +197,7 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
         else Assert.True(Down(machine) > 1f, $"the ball ended {Down(machine)} m down the table");
     }
 
-    // F8. Reset lowers the paddle with nothing left over, and the saved machine strikes the same way.
+    // F8. Reset lowers the bat with nothing left over, and the saved machine strikes the same way.
     [Fact]
     public async Task ResetAndASaveKeepTheMachine()
     {
@@ -174,9 +206,9 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
         await using var machine = await Start(Reloaded(authored));
         for (var run = 0; run < 2; run++)
         {
-            Assert.True(await machine.Until(Hz, () => machine.Joint(Paddle).Coordinate > Raised - Same), $"run {run}: the paddle did not strike");
+            Assert.True(await machine.Until(Hz, () => machine.Joint(Bat).Coordinate > Raised - Same), $"run {run}: the bat did not strike");
             await machine.Run.Reset();
-            Assert.Equal((0f, 0f, false), (machine.Joint(Paddle).Coordinate, machine.Joint(Paddle).Speed, machine.Joint(Paddle).SupplyClosed));
+            Assert.Equal((0f, 0f, false), (machine.Joint(Bat).Coordinate, machine.Joint(Bat).Speed, machine.Joint(Bat).SupplyClosed));
             await machine.Run.Run();
         }
     }
@@ -186,13 +218,13 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     public void WrongConnectionsAndSettingsAreRefused()
     {
         IWorkshopInstance[] parts = [Placed(), Part("switch", Battery, new(-3, 3, 0)), Part("motor", Command, new(-6, 3, 0))];
-        RefusesConnection(parts, Signal(Battery, Paddle, input: "StrikeIn"));
-        RefusesConnection(parts, new(new(Command), new PortId("Drive"), new(Paddle), new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical));
+        RefusesConnection(parts, Signal(Battery, Bat, input: "StrikeIn"));
+        RefusesConnection(parts, new(new(Command), new PortId("Drive"), new(Bat), new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical));
         RefusesValue("flipper", "strike_speed", 1.9f);
         RefusesValue("flipper", "strike_speed", 8.1f);
     }
 
-    // The lamp is printed on the front cheek.
+    // The lamp is printed on the front post.
     [Fact]
     public void TheMarkingsArePrinted() => AssertPrinted(godot, "flipper", ("Visual/Lamp", new(0, 0, .37f), Vector3.UnitZ));
 }

@@ -246,9 +246,11 @@ public sealed class VisibleSolidColliderTests
         [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Collar", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
             .. new[] { "Knuckles", "Fingers", "Hand", "Thumb", "ThumbTip", "ThumbRoot", "Cuff", "Band", "Lace0", "Lace1" }.Select(name => $"Visual/Glove/{name}")], null, [],
             ["Visual/Indicator", "Visual/Track", "Visual/Remaining/Bar"], ["Visual/Glove"], Spanned: ["Visual/Arm"]),
-        // EL-222 Flipper: the paddle, its hub and its tip turn on their own body; the axle passes through the hub; the lamp is printed.
-        [new PartId("flipper")] = new(["Visual/Foot", "Visual/CheekFront", "Visual/CheekBack", "Visual/Axle", "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
-            "Visual/Paddle/Board", "Visual/Paddle/Hub", "Visual/Paddle/Tip"], null, [], ["Visual/Lamp"], ["Visual/Paddle"]),
+        // EL-222 Flipper: the tapered bat and the rubber round its edge turn on their own body; the axle passes through the hub; the lamp is printed.
+        [new PartId("flipper")] = new(["Visual/Foot", "Visual/PostFront", "Visual/PostBack", "Visual/BossFront", "Visual/BossBack", "Visual/Axle",
+            "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
+            .. new[] { "RubberHub", "RubberTip", "RubberTop", "RubberBottom", "BatHub", "BatTip", "BatTop", "BatBottom", "BatMiddle" }.Select(name => $"Visual/Bat/{name}")],
+            null, [], ["Visual/Lamp"], ["Visual/Bat"]),
         // EL-234 Mouse motor: the wheel turns on its hinge (its own body); the mouse sits on the cage and is solid; the lamp, the bars and the
         // stamina marks are printed on the cage, the spokes on the wheel's face.
         [new PartId("mouse_motor")] = new(["Visual/Foot", "Visual/Cage", "Visual/Pad", "Visual/Bearing", "Visual/MouseBody", "Visual/MouseHead",

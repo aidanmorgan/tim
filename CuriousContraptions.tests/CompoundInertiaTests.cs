@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    public static readonly string[] Parts = ["boxing_glove"];
+    public static readonly string[] Parts = ["boxing_glove", "flipper"];
     public static TheoryData<string> Names => [.. Parts];
     private const float Step = .005f;
 

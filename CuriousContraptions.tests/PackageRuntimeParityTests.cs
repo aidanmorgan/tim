@@ -646,7 +646,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "flipper" =>
             [
-                ("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 5f, Generic(new("flipper"), "strike_speed"), [])
+                ("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 3f, Generic(new("flipper"), "strike_speed"), [])
             ],
             "mouse_motor" =>
             [
