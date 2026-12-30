@@ -23,7 +23,8 @@ public partial class Workshop : Node3D
     private CanvasLayer _canvas = null!;
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
-    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private StatusLine _status = null!;
+    private Label _title = null!, _task = null!,_detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
     private readonly WorkshopSpeedWatch _speed = new();
     /// <summary>The wall time of a display frame.</summary>
     internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
@@ -413,7 +414,7 @@ public partial class Workshop : Node3D
         _mainActions.AddChild(_time);
         _statusBox = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         _statusBox.AddThemeStyleboxOverride("panel", HintGround());
-        (_status, _buttonWords) = (HintLine("WorkshopStatus"), HintLine("ButtonWords"));
+        (_status, _buttonWords) = (HintLine<StatusLine>("WorkshopStatus"), HintLine<Label>("ButtonWords"));
         _buttonWords.Visible = false;
         _canvas.AddChild(_statusBox);
         _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 13, Muted, Vector2.Zero);
@@ -441,7 +442,7 @@ public partial class Workshop : Node3D
         AddPlaybackControls(_optionsContents);
         AddAtmosphereControl(_optionsContents);
         _optionsContents.AddChild(Text("Difficulty", 14));
-        _precisionText = Text("Balanced");
+        _precisionText = Text(Word(LessonDifficulty.Balanced));
         _optionsContents.AddChild(_precisionText);
         _precision = new HSlider { MinValue = 0, MaxValue = 100, Value = 45 };
         HearPrecision();
@@ -467,7 +468,7 @@ public partial class Workshop : Node3D
         _openingTask = null;
         Select(null);
         CreatePreview(id);
-        _status.Text = BuildStatus;
+        SayWhatCanBeDone();
     }
     private void Select(MachinePart? part)
     {
@@ -619,7 +620,7 @@ public partial class Workshop : Node3D
         }
         var hadPart = _selected is not null;
         Select(PartAt(aim));
-        if (hadPart || _selected is not null) _status.Text = BuildStatus; // A press on the empty bench with nothing chosen says nothing new.
+        if (hadPart || _selected is not null) SayWhatCanBeDone(); // A press on the empty bench with nothing chosen says nothing new.
         if (_selected is not { Locked: false }) return true;
         if (!atOnce) { if (lifts == _lifts) SayNotDone(WorkshopRejectionWords.StillWorking); return true; }
         _dragging = true;
@@ -663,7 +664,7 @@ public partial class Workshop : Node3D
             RefreshPalette();
             RefreshLayers();
             _dragging = false;
-            _status.Text = BuildStatus;
+            SayWhatCanBeDone();
         }
         catch (Exception error)
         {
@@ -888,7 +889,7 @@ public partial class Workshop : Node3D
         RefreshRecoveryControls();
         _state.Text = _gpuPending ? OneMoment : "BUILD MODE";
         _precision.Editable = true;
-        _status.Text = BuildStatus;
+        SayWhatCanBeDone();
     }
     /// <summary>A change that takes longer than this is spoken of by itself.</summary>
     private static readonly TimeSpan SlowCheck = TimeSpan.FromSeconds(1);
@@ -987,7 +988,8 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         return FetchAsync();
     });
-    private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.";
+    private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.",
+        MachineStays = "Your machine stays as it is.";
     /// <summary>True when the stored construction is on the bench.</summary>
     private async Task<bool> FetchAsync()
     {
@@ -1007,7 +1009,7 @@ public partial class Workshop : Node3D
             var priorRevision = World.Construction.Revision;
             _gpuPending = false;
             submitted = true;
-            var accepted = await SubmitConstruction(saved.Construction);
+            var accepted = await SubmitConstruction(saved.Construction, RefusedRequest.Load);
             // Authority may have committed even if subsequent scene restoration failed.
             applied = World.Construction.Revision.Value > priorRevision.Value &&
                 World.Construction.Instances.Equals(saved.Construction.Instances) &&
@@ -1026,10 +1028,10 @@ public partial class Workshop : Node3D
         }
         catch (Exception error)
         {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
+            var failure = WorkshopUiFailure.Report(error, Diagnostics, RefusedRequest.Load);
             if (!_workshopUiRemoved) SayNotDone(applied ? LoadedInPart
                 : submitted ? "It is not clear whether the save was loaded. Reload the page."
-                : "Your machine stays as it is. " + failure);
+                : $"{failure} {MachineStays}");
             return false;
         }
         finally { FinishFileEdit(); }

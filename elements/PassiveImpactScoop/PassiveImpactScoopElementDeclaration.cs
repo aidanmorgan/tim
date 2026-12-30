@@ -6,7 +6,7 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Elements.PassiveImpactScoop;
 
-/// <summary>The Passive impact scoop (EL-223, docs/planning/elements/EL-223-passive-impact-scoop.md §2): a static frame on two feet,
+/// <summary>The Ball scoop (EL-223, docs/planning/elements/EL-223-passive-impact-scoop.md §2): a static frame on two feet,
 /// carrying a curved guide and two perch rails, and one passive limited hinge whose moving body is a light finger cup. A ball rolling
 /// in at about 5.5 m/s swings the cup up on its own momentum; the guide turns the ball off the rising cup, over its top and onto the
 /// perch rails above its entry height, and the empty cup falls back. A slower ball falls out of the cup's front through the open floor,

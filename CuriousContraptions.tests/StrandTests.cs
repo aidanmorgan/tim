@@ -424,7 +424,7 @@ public sealed partial class PalettePlacementTests
         var edits = client.EditCount;
         Connect(2, 1);
         Assert.Equal(settles ? (2, edits + 1) : (1, edits), (scene.World.Construction.Connections.Count, client.EditCount));
-        Assert.StartsWith(settles ? "Connected: " : "This would never settle.", Status(scene), StringComparison.Ordinal);
+        Assert.StartsWith(settles ? "Connected: " : "This wire would make a loop that never stops switching. Connect it to another part.", Status(scene), StringComparison.Ordinal);
         Assert.Empty(Undo(scene));
         Assert.Equal(settles ? 1 : 0, scene.World.Construction.Connections.Count);
     });

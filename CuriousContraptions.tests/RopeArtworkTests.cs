@@ -309,7 +309,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     private static (string Words, bool Usable)[] CutButtons(Workshop scene) =>
         [.. Descendants(scene).OfType<Control>().Where(control => control.Visible)
             .Select(control => control switch { Button button => (button.Text, !button.Disabled), Label label => (label.Text, false), _ => ("", false) })
-            .Where(choice => choice.Item1 is "Cut rope" or "Cut in a moment" or "Rope cut")];
+            .Where(choice => choice.Item1 is "Cut rope" or "Cut in a moment" or "Cut when the machine goes on" or "Rope cut")];
 
     private static void Press(Workshop scene, int rope) =>
         Descendants(scene).OfType<Button>().Where(button => button.Text == "Cut rope").ElementAt(rope).EmitSignal(BaseButton.SignalName.Pressed);

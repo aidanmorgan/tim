@@ -76,7 +76,7 @@ public partial class Workshop
             _marksSeen = seen;
             PaintMarks(hovered);
             FadeParts(taken);
-            if (taken is { } domain) SayWhereItStarts(domain);
+            if (taken is not null) SayWhereItStarts();
         }
         PaintHand(hovered);
     }
@@ -198,7 +198,11 @@ public partial class Workshop
         _strandBegan = null;
         var press = TakenAt(AimAt(at), _markPlaces);
         if (press.Target == BenchTarget.Bench) PutStrandAway(domain);
-        else if (_tools.Held is { } held) Join(held, press, at);
+        else if (_tools.Held is { } held)
+        {
+            if (IsWhereItBegins(held, press)) _strandBegan = at; // From here it can be dragged as well as clicked on.
+            Join(held, press, at);
+        }
         else if (press.Target == BenchTarget.Point) BeginAt([.. _marks[press.Index].Sockets.Select(socket => _points[socket])], at, domain);
         else
         {
@@ -225,20 +229,21 @@ public partial class Workshop
         if (press.Target != BenchTarget.Bench) Join(held, press, at);
     }
 
+    /// <summary>Whether this is the point, or the part, where the strand in hand begins. On that part only another point takes the strand.</summary>
+    private bool IsWhereItBegins(ConnectionEnd held, TakenPlace press) => press.Part is { } part ? part.AuthoredId == held.Part
+        : _marks[press.Index].Sockets is [var only] && _points[only].End == held;
+
     private void Join(ConnectionEnd held, TakenPlace press, Vector2 at)
     {
-        if (press.Part is { } part)
+        if (IsWhereItBegins(held, press)) _status.Text = WordsAtItsStart(held);
+        else if (press.Part is { } part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
+        else
         {
-            // On the part it began at only a point takes a strand.
-            if (part.AuthoredId != held.Part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
-            else _status.Text = WordsAtItsStart(held);
-            return;
+            var sockets = _marks[press.Index].Sockets;
+            var point = _points[sockets[0]];
+            if (sockets.Length > 1) ShowNames(point.Part);
+            else AskToJoin(held, point.Part, at, machine => machine.Ask(new ConnectionPair(held, point.End)));
         }
-        var sockets = _marks[press.Index].Sockets;
-        var point = _points[sockets[0]];
-        if (sockets.Length > 1) ShowNames(point.Part);
-        else if (point.End != held) AskToJoin(held, point.Part, at, machine => machine.Ask(new ConnectionPair(held, point.End)));
-        else _status.Text = WordsAtItsStart(held);
     }
 
     /// <summary>The second point completes what the player asks for: the strand leaves the hand, and nothing done with the hand afterwards

@@ -984,8 +984,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut in a moment", Visible: true });
-            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut in a moment" or "Cut rope", Visible: true });
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut when the machine goes on", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut when the machine goes on" or "Cut rope", Visible: true });
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();

@@ -44,13 +44,14 @@ public partial class Workshop
         : _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, site.Owner, site.Lane, site.Source, site.Joint);
 
     /// <summary>What a control shows: an enable toggle names the change one click makes; a scalar shows its parameter, the committed
-    /// value and the parameter's units. Either adds "(in a moment)" while an accepted change is pending.</summary>
+    /// value and the parameter's units. Either adds when an accepted change comes that is still pending.</summary>
     private string RunControlText(RunControlSite site)
     {
         var intent = RunControlIntent(site);
         var queued = site.Row is { } r && (_runWishes.ValueOf(r.Id) is not null || _runControlQueued.ContainsKey(r.Id));
         return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
-            : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (in a moment)" : "");
+            : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) +
+            (!queued ? "" : StandsStill ? " (when the machine goes on)" : " (in a moment)");
     }
 
     private string ScalarText(RunControlSite site) =>
@@ -152,8 +153,9 @@ public partial class Workshop
         }
         _numberRefused = true;
         number.Show(RunControlIntent(site).Scalar);
-        Refuse(WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange,
-            $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}."), Diagnostics));
+        var limits = $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}.";
+        _ = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, limits), Diagnostics);
+        Refuse(limits);
     }
 
     /// <summary>The number row of a control hears what the machine has now, unless the player has asked for another value since.</summary>
@@ -184,7 +186,7 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                if (accepted) _status.Text = subject + " changed.";
+                if (accepted) _status.Text = StandsStill ? $"{subject} changes when the machine goes on." : $"{subject} changed.";
                 else TellRefusal(result.Result);
             }
         }

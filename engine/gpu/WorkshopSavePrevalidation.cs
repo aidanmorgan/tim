@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Wire;
 
@@ -118,21 +117,21 @@ internal static class WorkshopSavePrevalidation
         try { _ = WorkshopAuthoringFlatBuffers.DecodeParameters(r, part); }
         catch (WireFaultException)
         {
-            var setting = WhatDoesNotFit(part, r);
-            throw new WorkshopSaveRejectedException(WorkshopSaveRejection.OutOfRange, "This save cannot be loaded: " + setting) { Setting = setting };
+            var refused = OutsideItsLimits(part, r);
+            throw new WorkshopSaveRejectedException(WorkshopSaveRejection.OutOfRange, "This save cannot be loaded: " + (refused is { } setting
+                ? $"parameter '{setting.Value}' of part {r.Id} is outside its declared limits."
+                : $"part {r.Id} does not carry the declared parameters of '{part.Value}'.")) { Setting = new(part, refused) };
         }
     }
 
-    /// <summary>The setting that is refused, by the names and the limits that its part shows.</summary>
-    private static string WhatDoesNotFit(PartId part, InstanceRecord r)
+    /// <summary>The first declared setting whose saved value its part does not allow; null when there is none.</summary>
+    private static ParameterId? OutsideItsLimits(PartId part, InstanceRecord r)
     {
-        var shown = DeclaredPhysics.Of(part).Metadata;
-        foreach (var setting in shown.Parameters)
+        foreach (var setting in DeclaredPhysics.Of(part).Metadata.Parameters)
             for (var i = 0; i < r.ParametersLength; i++)
                 if (r.Parameters(i) is { } stored && stored.Key == setting.Key && (stored.Value < setting.Minimum || stored.Value > setting.Maximum))
-                    return string.Create(CultureInfo.InvariantCulture,
-                        $"\"{setting.Label}\" of the part \"{shown.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}{ParameterUnitLabels.After(setting.Unit)}.");
-        return $"the settings of the part \"{shown.DisplayName}\" are not those that it has in this game.";
+                    return new(setting.Key);
+        return null;
     }
 
     // ---------- connections and the puzzle ----------

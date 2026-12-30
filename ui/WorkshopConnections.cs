@@ -39,7 +39,7 @@ public partial class Workshop
         {
             var cut = IsCut(rope);
             var asked = cut || _runWishes.HasCut(rope) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope));
-            state.Text = cut ? "Rope cut" : "Cut in a moment";
+            state.Text = cut ? "Rope cut" : StandsStill ? "Cut when the machine goes on" : "Cut in a moment";
             (button.Visible, state.Visible) = (!asked, asked);
         }
     }

@@ -193,7 +193,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(1093, 520)]
     public void TheStatusLineShowsAllItsWords(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
-        var status = Assert.IsType<Label>(Named(scene, "WorkshopStatus"));
+        var status = Assert.IsType<StatusLine>(Named(scene, "WorkshopStatus"));
         foreach (var lesson in PuzzleCatalogue.Playable)
         {
             Open(scene, lesson);

@@ -1,4 +1,5 @@
 using System;
+using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
@@ -52,6 +53,9 @@ public sealed class WorkshopSaveRejectedException : Exception
 
     public WorkshopSaveRejection Reason { get; }
 
-    /// <summary>Which setting of a part does not fit, by the names and the limits that the player sees; null for any other refusal.</summary>
-    public string? Setting { get; init; }
+    /// <summary>Which settings of a part do not fit; null for any other refusal.</summary>
+    public RefusedSetting? Setting { get; init; }
 }
+
+/// <summary>A saved part whose settings do not fit: the one that is outside its limits, or none where they are not those of the part.</summary>
+public readonly record struct RefusedSetting(PartId Part, ParameterId? Parameter);

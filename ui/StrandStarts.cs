@@ -1,17 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
 /// <summary>Whether a strand can begin at a point.</summary>
 /// <param name="Begins">Some point of another part fits it.</param>
-/// <param name="Why">When it cannot begin although a point of another part is of its kind: the refusal that tells the player most. That the
-/// point has all that it can hold comes first, and then that the strand would close a loop that never settles.</param>
-internal readonly record struct StrandStart(bool Begins, ConnectionRefusal? Why);
+/// <param name="Why">When it cannot begin: what of this point itself stands in the way. That it is full comes first, then that it is joined to
+/// a point that it would otherwise fit, and then that the strand would close a loop that never stops switching.</param>
+internal readonly record struct StrandStart(bool Begins, WorkshopEditRejection? Why);
 
 /// <summary>Which points of one machine can begin a strand, asked of the one rule of what fits. It is worked out a portion at a time, so that
 /// a large machine does not hold up the page.</summary>
@@ -51,35 +49,31 @@ internal sealed class StrandStarts(ISupplyQueries supply, WorkshopConstruction m
     private void Step(ConnectionEnd start)
     {
         if (!_asked.TryGetValue(start, out var question))
-            _asked.Add(start, question = new(start, HoldsOneRope(start), _admission.Offers(start).GetEnumerator()));
+            _asked.Add(start, question = new(start, _admission.Full(start), _admission.Offers(start).GetEnumerator()));
         question.Step();
         if (question.Answer is not null) Count++;
     }
 
-    private bool HoldsOneRope(ConnectionEnd start) => DeclaredPorts.Current
-        .Attachment(machine.Instances.Single(part => part.Id == start.Part).PartId, start.Socket).Role is not (RopeAttachmentRole.None or RopeAttachmentRole.Guide);
-
-    /// <summary>One point is asked about the others in their order, until one of another part fits.</summary>
-    private sealed class Question(ConnectionEnd start, bool holdsOneRope, IEnumerator<ConnectionOffer> offers)
+    /// <summary>One point is asked about itself, and then about the others in their order, until one of another part fits.</summary>
+    private sealed class Question(ConnectionEnd start, WorkshopEditRejection? full, IEnumerator<ConnectionOffer> offers)
     {
-        private ConnectionRefusal? _full, _loop;
+        private bool _joined, _loop;
 
         public StrandStart? Answer { get; private set; }
 
         public void Step()
         {
-            if (!offers.MoveNext()) { Answer = new(false, _full ?? _loop); return; }
+            if (full is not null) { Answer = new(false, full); return; }
+            if (!offers.MoveNext())
+            {
+                Answer = new(false, _joined ? WorkshopEditRejection.AlreadyConnected : _loop ? WorkshopEditRejection.NonmonotoneFeedback : null);
+                return;
+            }
             var (other, answer) = offers.Current;
             if (other.Part == start.Part) return;
             if (answer.Refusal is not { } refusal) Answer = new(true, null);
-            else if (IsFull(refusal)) _full ??= refusal;
-            else if (refusal.Cause == WorkshopEditRejection.NonmonotoneFeedback) _loop ??= refusal;
+            else if (refusal.Cause == WorkshopEditRejection.AlreadyConnected) _joined = true;
+            else if (refusal.Cause == WorkshopEditRejection.NonmonotoneFeedback) _loop = true;
         }
-
-        /// <summary>Whether this point is the one with no room left. Two ends that are joined already are refused as joined, before anyone asks
-        /// for room; a rope end that is joined has none.</summary>
-        private bool IsFull(ConnectionRefusal refusal) => refusal.Cause == WorkshopEditRejection.AlreadyConnected ? holdsOneRope
-            : !refusal.Connections.IsEmpty && (refusal.Fault == ConnectionFault.First && refusal.First == start ||
-                refusal.Fault == ConnectionFault.Second && refusal.Second == start);
     }
 }

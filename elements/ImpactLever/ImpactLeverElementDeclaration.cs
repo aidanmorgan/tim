@@ -6,7 +6,7 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Elements.ImpactLever;
 
-/// <summary>The Impact Lever (CAT-034): a static base with fulcrum and end stops carrying a balanced dynamic beam
+/// <summary>The Impact lever (CAT-034): a static base with fulcrum and end stops carrying a balanced dynamic beam
 /// on a revolute hinge constraint. Falling loads turn one end and fling payloads upward at the other. End rope sockets
 /// allow rope-driven lifting.</summary>
 public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometryElement

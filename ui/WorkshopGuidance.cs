@@ -420,7 +420,7 @@ public partial class Workshop
         ClearPreview();
         Select(null);
         RefreshLayerAppearance();
-        if (_status != null && CanEdit) _status.Text = BuildStatus;
+        if (_status != null && CanEdit) SayWhatCanBeDone();
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -660,7 +660,7 @@ public partial class Workshop
         {
             var held = _rotationGizmo.Dragging;
             _rotationGizmo.End(cancel);
-            if (held && Builds) _status.Text = BuildStatus;
+            if (held && Builds) SayWhatCanBeDone();
         }
         RefreshLayers();
     }

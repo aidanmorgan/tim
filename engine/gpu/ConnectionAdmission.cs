@@ -78,6 +78,9 @@ public sealed class ConnectionAdmission
     public IEnumerable<ConnectionOffer> Offers(ConnectionEnd held) =>
         _machine.Ends.Select(other => new ConnectionOffer(other, _machine.Ask(new(held, other), _allowed)));
 
+    /// <summary>Why this end takes no further connection, whatever is at the other end; null while it may take one.</summary>
+    public WorkshopEditRejection? Full(ConnectionEnd end) => _machine.Full(end);
+
     /// <summary>What letting go on a part means: every connection to one of its sockets that fits, or else the cause of the socket that
     /// came nearest to fitting, the first declared one between equals.</summary>
     public ConnectionAnswer Drop(ConnectionEnd held, GpuBodyId part)
@@ -127,10 +130,12 @@ internal static class ConnectionCauses
         (WorkshopEditRejection.RopeTooLong, "These are too far apart for a rope."),
         (WorkshopEditRejection.RopeClosesRing, "A rope needs two ends."),
         (WorkshopEditRejection.RopeMeetsBodyTwice, "A rope can meet a part only once."),
-        (WorkshopEditRejection.NonmonotoneFeedback, "This would never settle."),
+        (WorkshopEditRejection.NonmonotoneFeedback, "This wire would make a loop that never stops switching. Connect it to another part."),
         (WorkshopEditRejection.SecondPowerSource, "This would bring a second power source to a part that takes only one."),
         (WorkshopEditRejection.StoreRouteTarget, "A part further along this wire cannot run on stored power."),
     ];
+
+    public static bool Has(WorkshopEditRejection cause) => Ordered.Any(row => row.Cause == cause);
 
     public static int Place(WorkshopEditRejection cause)
     {

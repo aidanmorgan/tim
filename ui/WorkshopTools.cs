@@ -67,7 +67,7 @@ public partial class Workshop
         if (again) return;
         _openingTask = null;
         _tools.Take(domain);
-        _status.Text = BuildStatus;
+        SayWhatCanBeDone();
     });
 
     /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>

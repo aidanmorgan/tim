@@ -15,8 +15,11 @@ public partial class Workshop
     private StrandStarts? _starts;
     /// <summary>Rises whenever a point has been judged, so that the marks are drawn again.</summary>
     private int _judgements;
-    /// <summary>What the line last said about where a strand can start.</summary>
-    private string? _startWords;
+    /// <summary>The state of the status line when it last said where a strand can start; null when it last said something else that can be
+    /// done.</summary>
+    private int? _startSaid;
+    /// <summary>Whether the last accepted change made a rope longer.</summary>
+    private bool _ropeGrew;
 
     private StrandStarts Starts => _starts?.IsFor(World.Construction) == true ? _starts : _starts = new(_core.Supply, World.Construction);
 
@@ -50,14 +53,14 @@ public partial class Workshop
         else Refuse(points.Select(WhyItCannotBegin).FirstOrDefault(why => why is not null) ?? NothingFitsYet, at);
     }
 
-    private string? WhyItCannotBegin(ToolPoint point) => Starts.Answer(point.End).Why is not { } why ? null
-        : point.Port.Domain == WorkshopConnectionDomain.Rope ? RopeIsFull(point.End) : ConnectionCauses.Text(why.Cause);
+    private string? WhyItCannotBegin(ToolPoint point) => Starts.Answer(point.End).Why is { } why ? WhyNot(why, point.End) : null;
 
-    private string RopeIsFull(ConnectionEnd end) => TitleOf(end.Part) + (IsGuide(end) ? " already has a rope running over it." : " already has a rope.");
+    /// <summary>Why two points are not connected.</summary>
+    private string WhyRefused(ConnectionRefusal refusal) => WhyNot(refusal.Cause, refusal.Fault == ConnectionFault.First ? refusal.First : refusal.Second);
 
-    /// <summary>Why two points are not connected. A rope names the part that has no room.</summary>
-    private string WhyRefused(ConnectionRefusal refusal) => refusal.Cause == WorkshopEditRejection.RopeEndTaken
-        ? RopeIsFull(refusal.Fault == ConnectionFault.First ? refusal.First : refusal.Second) : ConnectionCauses.Text(refusal.Cause);
+    /// <summary>The words for a cause that lies with this end. A rope names the part that has no room.</summary>
+    private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause != WorkshopEditRejection.RopeEndTaken ? ConnectionCauses.Text(cause)
+        : TitleOf(end.Part) + (IsGuide(end) ? " already has a rope running over it." : " already has a rope.");
 
     /// <summary>What a taken tool asks for, or that it has nothing to do here.</summary>
     private string StartWords(WorkshopConnectionDomain domain) => NothingToStart(domain) ?? AskForStart(domain);
@@ -72,18 +75,24 @@ public partial class Workshop
         var strand = ConnectionKinds.Of(domain).Strand;
         if (World.Construction.Connections.Any(link => link.Domain == domain && _points.Any(point => IsEndOf(link, point.End))))
             return $"Every {strand} that fits {(_buildView ? "at this depth" : "here")} is laid.";
-        var advice = LessonTools.FirstPair(World.Registry.Ports, domain, _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)) is var (one, other)
-            ? $" Put down {World.Registry.Definitions[one].Title} or {World.Registry.Definitions[other].Title} first." : "";
-        return $"Nothing {(_buildView ? "at this depth" : "here")} can be joined by a {strand} yet.{advice}";
+        return $"Nothing {(_buildView ? "at this depth" : "here")} can be joined by a {strand} yet.{WhatToPutDown(domain)}";
+    }
+
+    /// <summary>The first part of the list that fits a point which is there and has room, and two parts of the list only when there is none.</summary>
+    private string WhatToPutDown(WorkshopConnectionDomain domain)
+    {
+        PartId[] list = [.. _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)];
+        ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point =>
+            new ConnectionSocket((WorkshopGenericInstance)World.Construction.Instances.Single(part => part.Id == point.End.Part), point.Port))];
+        string Title(PartId part) => World.Registry.Definitions[part].Title;
+        return LessonTools.FirstPartner(World.Registry.Ports, domain, list, there) is { } partner ? $" Put down {Title(partner)} first."
+            : LessonTools.FirstPair(World.Registry.Ports, domain, list) is var (one, other) ? $" Put down {Title(one)} and {Title(other)} first." : "";
     }
 
     /// <summary>The line follows what is found out about the points, as long as it still says where a strand can start.</summary>
-    private void SayWhereItStarts(WorkshopConnectionDomain domain)
+    private void SayWhereItStarts()
     {
-        if (_tools.Held is not null || _tools.Named is not null) return;
-        var words = StartWords(domain);
-        if (_status.Text == _startWords || _status.Text == AskForStart(domain)) _status.Text = words;
-        _startWords = words;
+        if (_tools.Held is null && _tools.Named is null && _startSaid == _status.Changes) SayWhatCanBeDone();
     }
 
     /// <summary>What the player can do with the strand in hand.</summary>
@@ -98,7 +107,7 @@ public partial class Workshop
 
     /// <summary>What has become of the strand that the player has put away.</summary>
     private string PutAwayWords(ConnectionEnd held, WorkshopConnectionDomain domain) => RunsOver(held)
-        ? $"The rope ends loose at {TitleOf(held.Part)}. Click {TitleOf(held.Part)} to go on."
+        ? $"{LooseWords(LooseEndsOf(World.Construction.Connections.First(link => IsEndOf(link, held))), held)} Click {TitleOf(held.Part)} to go on."
         : $"The {ConnectionKinds.Of(domain).Strand} is put away. Choose where a new one starts.";
 
     /// <summary>Puts the strand in hand and the names away. False when there was neither.</summary>
@@ -108,7 +117,8 @@ public partial class Workshop
         var words = _tools.Held is { } held ? PutAwayWords(held, domain) : null;
         _tools.LetGo();
         _reason = null;
-        _status.Text = words ?? StartWords(domain);
+        if (words is null) SayWhatCanBeDone();
+        else _status.Text = words;
         return true;
     }
 
@@ -125,6 +135,7 @@ public partial class Workshop
     /// <param name="handAsLeft">The state of the hand after the press that asked for this.</param>
     private async Task<bool> LayAsync(ConnectionEnd held, WorkshopConnection link, int handAsLeft)
     {
+        _ropeGrew = false;
         if (!await ReconnectAsync(link, true)) return false;
         if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
         ConnectionEnd source = new(link.Source, link.Output), target = new(link.Target, link.Input);
@@ -133,9 +144,9 @@ public partial class Workshop
         if (loose.Contains(reached) && _tools.Changes == handAsLeft && _line.Next is null && CanEdit)
         {
             _tools.Hold(reached);
-            _status.Text = _status.Text == RopeGrew ? $"{RopeGrew} {BuildStatus}" : BuildStatus;
+            _status.Text = _ropeGrew ? $"{RopeGrew} {BuildStatus}" : BuildStatus;
         }
-        else _status.Text += LooseWords(loose, reached);
+        else if (loose.Length > 0) _status.Text += " " + LooseWords(loose, reached);
         return true;
     }
 
@@ -148,12 +159,9 @@ public partial class Workshop
         return [.. new[] { rope.Attachments[0], rope.Attachments[^1] }.Select(end => new ConnectionEnd(end.Body, end.Socket)).Where(IsGuide)];
     }
 
-    private string LooseWords(ConnectionEnd[] loose, ConnectionEnd reached) => loose switch
-    {
-        [] => "",
-        [var only] => only == reached ? $" The rope ends loose at {TitleOf(only.Part)}." : $" The other end is still loose at {TitleOf(only.Part)}.",
-        _ => " Both ends are still loose."
-    };
+    /// <summary>The words for a rope with one loose end or two, told from the end that the player has just <paramref name="reached"/>.</summary>
+    private string LooseWords(ConnectionEnd[] loose, ConnectionEnd reached) => loose is not [var only] ? "Both ends are still loose."
+        : only == reached ? $"The rope ends loose at {TitleOf(only.Part)}." : $"The other end is still loose at {TitleOf(only.Part)}.";
 
     /// <summary>The connection that the row at hand takes away: the row under the pointer or the one that the keyboard has reached.</summary>
     private WorkshopConnection? ConnectionAtHand()

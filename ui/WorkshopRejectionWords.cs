@@ -1,4 +1,7 @@
 using System;
+using System.Globalization;
+using System.Linq;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -20,28 +23,74 @@ internal static class WorkshopRejectionWords
     public const string NothingToSet = "This part has nothing to set.";
     public const string ChooseMovable = "Choose a part that can be moved first.";
 
-    /// <summary>The words of a declared refusal that reached the page as an exception. The log keeps its message.</summary>
-    public static string OfThrown(Exception refusal) => refusal switch
+    // Said of a save, whether its own check or a rule of the machine refuses it.
+    private const string SaveOfAnotherVersion = "This save comes from another version of the game and cannot be opened.";
+    private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
+    private const string SaveWithWrongConnection = "This save connects parts in a way that this game does not allow.";
+
+    /// <summary>The words of a declared refusal that reached the page as an exception, for what was asked. Its message goes to the log
+    /// alone.</summary>
+    public static string OfThrown(Exception refusal, RefusedRequest request = RefusedRequest.Edit) => refusal switch
     {
         WorkshopTransportException => "It is not clear whether this was done. If the machine no longer answers, reload the page.",
-        WorkshopEditRejectedException edit => edit.Reason switch
-        {
-            WorkshopEditRejection.FixedPart => FixedPart,
-            WorkshopEditRejection.IdentityExhausted => MachineFull,
-            WorkshopEditRejection.PuzzleSettings => "The lesson does not allow this, so nothing changed.",
-            WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
-            WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
-            WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
-            WorkshopEditRejection.SaveSettingsMismatch => "This save comes from another version of the game and cannot be opened.",
-            // Every other rule says itself what a player can do, with the limits or the parts that it is about.
-            _ => edit.Message
-        },
-        WorkshopSaveRejectedException { Setting: { } setting } => "This save cannot be loaded: " + setting,
-        WorkshopSaveRejectedException { Reason: WorkshopSaveRejection.UnknownElement } => "This save uses a part that this game does not have.",
-        WorkshopSaveRejectedException { Reason: WorkshopSaveRejection.InvalidConnection } => "This save connects parts in a way that this game does not allow.",
-        WorkshopSaveRejectedException => "This save is damaged and cannot be opened.",
+        WorkshopEditRejectedException edit => request == RefusedRequest.Load ? OfSavedMachine(edit.Reason) : OfEdit(edit.Reason),
+        WorkshopSaveRejectedException { Setting: { } setting } => "This save cannot be loaded: " + OfSetting(setting),
+        WorkshopSaveRejectedException save => OfSave(save.Reason),
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a declared refusal has words.")
     };
+
+    private static string OfEdit(WorkshopEditRejection reason) => reason switch
+    {
+        WorkshopEditRejection.FixedPart => FixedPart,
+        WorkshopEditRejection.NotConfigurable => NothingToSet,
+        WorkshopEditRejection.OutOfRange => OutsideRange,
+        WorkshopEditRejection.IdentityExhausted => MachineFull,
+        WorkshopEditRejection.PuzzleSettings => "The lesson does not allow this, so nothing changed.",
+        WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
+        WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
+        WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
+        WorkshopEditRejection.SaveSettingsMismatch => SaveOfAnotherVersion,
+        WorkshopEditRejection.InitialOverlap => "Two parts would start inside each other. Move one of them away.",
+        WorkshopEditRejection.LogicInputsExceeded => "This part has more inputs than the game can use.",
+        // What is left are the causes of a refused connection, which throw for any other value.
+        _ => ConnectionCauses.Text(reason)
+    };
+
+    /// <summary>Why the saved machine is not put on the bench. The player has changed nothing, so the words are about the save.</summary>
+    private static string OfSavedMachine(WorkshopEditRejection reason) => reason switch
+    {
+        WorkshopEditRejection.SaveSettingsMismatch => SaveOfAnotherVersion,
+        WorkshopEditRejection.UnsupportedPart => SaveWithUnknownPart,
+        WorkshopEditRejection.InitialOverlap => "In this save two parts start inside each other.",
+        WorkshopEditRejection.IdentityExhausted => "This save has more parts than a machine can take.",
+        WorkshopEditRejection.FixedPart or WorkshopEditRejection.NotConfigurable or WorkshopEditRejection.OutOfRange or
+            WorkshopEditRejection.PuzzleSettings or WorkshopEditRejection.InventoryUnsupported or WorkshopEditRejection.InventoryExceeded or
+            WorkshopEditRejection.LogicInputsExceeded => "This save does not fit this lesson any more.",
+        _ when ConnectionCauses.Has(reason) => SaveWithWrongConnection,
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
+    };
+
+    private static string OfSave(WorkshopSaveRejection reason) => reason switch
+    {
+        WorkshopSaveRejection.UnknownElement => SaveWithUnknownPart,
+        WorkshopSaveRejection.InvalidConnection => SaveWithWrongConnection,
+        WorkshopSaveRejection.NotBase64 or WorkshopSaveRejection.Truncated or WorkshopSaveRejection.TrailingBytes or
+            WorkshopSaveRejection.UnknownIdentifier or WorkshopSaveRejection.VerifierRejected or WorkshopSaveRejection.MissingField or
+            WorkshopSaveRejection.UndefinedEnum or WorkshopSaveRejection.NonFinite or WorkshopSaveRejection.OutOfRange or
+            WorkshopSaveRejection.DuplicateInstance or WorkshopSaveRejection.UnresolvedReference or WorkshopSaveRejection.InvalidAllocator =>
+            "This save is damaged and cannot be opened.",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
+    };
+
+    /// <summary>The settings that do not fit, by the names and the limits that their part shows.</summary>
+    private static string OfSetting(RefusedSetting refused)
+    {
+        var part = DeclaredPhysics.Of(refused.Part).Metadata;
+        if (refused.Parameter is not { } parameter) return $"the settings of the part \"{part.DisplayName}\" are not those that it has in this game.";
+        var setting = part.Parameters.Single(declared => declared.Key == parameter.Value);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"\"{setting.Label}\" of the part \"{part.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}{ParameterUnitLabels.After(setting.Unit)}.");
+    }
 
     /// <summary>The words of a request that was not carried out. One that a newer request took over names no reason of its own.</summary>
     public static string Of(WorkshopCommandResult result) =>

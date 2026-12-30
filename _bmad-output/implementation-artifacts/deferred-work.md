@@ -1295,7 +1295,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
 - **owner and destination:** slice PLAY-WORDS of `spec-play-clear.md`, which has taken in the draft `spec-placement-cues.md`.
-- **status:** done by PLAY-WORDS, point 4 (`TheLineSaysWhatCanBeDoneAfterEachStep`).
+- **status:** done by PLAY-WORDS, point 4 (`TheLineSaysWhatCanBeDoneWithAPart`, `TheLineSaysWhatCanBeDoneWithATool`, `AnEditPutsTheWordsOfAnUndoAway`, `BackAtBuildingTheLineSaysWhatCanBeDone`).
 
 ### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
 
@@ -1314,4 +1314,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** Chrome, a stand-in for Pages with 1,500 kB/s for all answers together and 0.4 s for each, 26 December 2026. With two tabs 0.7 to 1.6 s apart the site was asked twice for `godot.wasm` in each of five runs, and both tabs played after 41 to 55 s. With three tabs it was asked three times: 46, 69 and 69 s. One tab beside a running game took 37 s. It is older than the repair.
 - **what it could need:** the downloading tab already holds a browser lock with the build's name, so a second tab could wait for that lock before it asks for the file. It would then also wait for a tab whose download has stalled.
 - **decision:** the coordinator decides later (26 December 2026).
+- **status:** open.
+
+### The page finds out what its status line says by comparing sentences (PLAY-WORDS, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, review point 7 of `b782a007`.
+- **summary:** three places compare the text of the status line with a sentence that was kept. `_refusedWords` (`ui/WorkshopPresses.cs`, `ui/WorkshopButtonWords.cs`) tells whether a refusal still stands, `_statusBefore` (`ui/WorkshopButtonWords.cs`) whether the page spoke while the pointer rested on a button, and `ShowWaiting` (`ui/WorkshopGpu.cs`) whether its own words are still there. The same sentence written a second time counts as nothing new.
+- **what it needs:** the places read state. `StatusLine.Changes` in `ui/WorkshopPage.cs` already counts what the page has said, and the words of a strand in hand use it.
+- **decision:** deferred by the coordinator on 30 December 2026: the board edge repair changes the same memory of a refusal, so it is done after both are on main.
+- **owner and destination:** the first change of the status line after both are on main.
 - **status:** open.

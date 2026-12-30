@@ -3,6 +3,9 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
+/// <summary>What the player asked for when it was refused: a change of the machine, or the machine that is saved.</summary>
+public enum RefusedRequest { Edit, Load }
+
 /// <summary>
 /// How a Workshop UI handler reports an exception it caught. A declared refusal is an ordinary outcome: it is logged
 /// as a typed UI rejection and its words are shown. Anything else is a defect: it is logged whole
@@ -22,14 +25,14 @@ public static class WorkshopUiFailure
         return error is WorkshopEditRejectedException or WorkshopTransportException or WorkshopSaveRejectedException;
     }
 
-    /// <summary>Records the failure on its channel and returns the status-line text to show the player.</summary>
-    public static string Report(Exception error, IWorkshopDiagnostics diagnostics)
+    /// <summary>Records the failure on its channel and returns the status-line text to show the player, for what was asked.</summary>
+    public static string Report(Exception error, IWorkshopDiagnostics diagnostics, RefusedRequest request = RefusedRequest.Edit)
     {
         ArgumentNullException.ThrowIfNull(error);
         if (IsRejection(error))
         {
             diagnostics.Rejection(error);
-            return WorkshopRejectionWords.OfThrown(error);
+            return WorkshopRejectionWords.OfThrown(error, request);
         }
         diagnostics.Fault(FaultSite.UiHandler, error);
         return WorkshopRejectionWords.Defect;

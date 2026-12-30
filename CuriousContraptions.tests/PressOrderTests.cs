@@ -275,7 +275,7 @@ public sealed partial class PalettePlacementTests
             store.Bytes = SaveFixture.Forged(new(new(2), WorkshopCadenceSettings.Default(),
                 new(fan with { Parameters = new(new Dictionary<ParameterId, float>(fan.Parameters.ToDictionary()) { [new("reach")] = .05f }) })), 5000);
             Action(scene, "Load");
-            Assert.Equal("Your machine stays as it is. This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m.", Status(scene));
+            Assert.Equal("This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m. Your machine stays as it is.", Status(scene));
             Assert.Equal((0, 0), (client.EditCount, scene.World.Construction.Instances.Count));
         }
         finally { Release(scene); }

@@ -69,7 +69,7 @@ public sealed partial class PalettePlacementTests
             scene._Process(0);
             Assert.Equal(WorkshopSimulationPhase.Starting, scene.World.WorkshopPhase);
             Assert.All(PaletteRows(scene), row => Assert.True(row.Disabled));
-            var status = Assert.IsType<Label>(Named(scene, "WorkshopStatus"));
+            var status = Assert.IsType<StatusLine>(Named(scene, "WorkshopStatus"));
             var waiting = status.Text;
 
             if (end == WorkshopSimulationPhase.Building) Action(scene, "↶ Reset");

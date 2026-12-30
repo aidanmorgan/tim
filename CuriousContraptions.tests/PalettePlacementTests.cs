@@ -2050,7 +2050,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             store.Bytes = SaveFixture.Forged(lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(PuzzleInventoryTests.Ramp, 2),
                 new(PuzzleInventoryTests.Wall, 2)]) } }, 5000);
             Action(scene, "Load");
-            Assert.Equal("Your machine stays as it is. The lesson does not allow this, so nothing changed.", VisibleStatus(scene));
+            Assert.Equal("This save does not fit this lesson any more. Your machine stays as it is.", VisibleStatus(scene));
             Assert.Equal(prior, scene.World.Construction);
             Assert.Equal(requests, client.EditCount);
 
@@ -2798,11 +2798,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Phase(scene, phase);
                 Refresh(scene);
                 Assert.DoesNotContain(Descendants<Button>(choices), button => button.Text == "Settings");
-                Single(phase == WorkshopSimulationPhase.Running ? "Disable supply" : "Disable supply (in a moment)").EmitSignal(Button.SignalName.Pressed);
-                Assert.False(Single("Enable supply (in a moment)").Disabled);
-                Single("Enable supply (in a moment)").EmitSignal(Button.SignalName.Pressed);
-                Single("Disable supply (in a moment)");
-                Assert.Equal("Supply changed.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
+                var running = phase == WorkshopSimulationPhase.Running;
+                var when = running ? " (in a moment)" : " (when the machine goes on)"; // What is asked of a paused machine waits.
+                Single(running ? "Disable supply" : "Disable supply" + when).EmitSignal(Button.SignalName.Pressed);
+                Assert.False(Single("Enable supply" + when).Disabled);
+                Single("Enable supply" + when).EmitSignal(Button.SignalName.Pressed);
+                Single("Disable supply" + when);
+                Assert.Equal(running ? "Supply changed." : "Supply changes when the machine goes on.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
                 Assert.Equal(authored, scene.World.Construction);
             }
             var control = Assert.Single(client.RunControls).Id;
@@ -5076,10 +5078,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var button = reset ? ActionButton(scene, "↶ Reset") : RunButton(scene);
             if (reset) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             var before = scene.World.WorkshopPhase;
-            const string refusal = "Two parts share one place. Move one of them.";
-            client.NextFailure = new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, refusal);
+            client.NextFailure = new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, "Compiled bodies overlap.");
             button.EmitSignal(Button.SignalName.Pressed);
-            Assert.Equal((before, refusal), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            Assert.Equal((before, "Two parts would start inside each other. Move one of them away."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
 
             client.NextFailure = new InvalidOperationException("internal cause");
             button.EmitSignal(Button.SignalName.Pressed);
@@ -5401,7 +5402,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             var before = scene.World.Construction;
             // The edit client is faked: it answers the Vacuum edit with the refusal Construct's admission gives when the vacuum envelope
-            // reaches a moving part (its player text), so this test covers the picker's handling, not the admission rule.
+            // reaches a moving part (its text for the log), so this test covers the picker's handling, not the admission rule.
             const string refused = "A part would start inside a moving part or a hollow wall. Move it clear.";
             client.NextFailure = fault ? new InvalidOperationException("atmosphere transport defect") :
                 new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, refused);
@@ -5417,7 +5418,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(fault ? WorkshopFaultKind.Fault : WorkshopFaultKind.Rejection, diagnostic.Kind);
             Assert.Contains(fault ? "atmosphere transport defect" : refused, diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Equal(fault ? "Something went wrong, and it was logged. Press Back to building." : refused, Status(scene));
+            Assert.Equal(fault ? "Something went wrong, and it was logged. Press Back to building."
+                : "Two parts would start inside each other. Move one of them away.", Status(scene));
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);

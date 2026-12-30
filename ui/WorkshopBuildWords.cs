@@ -13,4 +13,11 @@ public partial class Workshop
         : _tools.Taken is { } domain ? _tools.Held is { } held ? HeldWords(held, domain) : StartWords(domain)
         : _selected is { } part ? part.Locked ? WorkshopRejectionWords.FixedPart : "Drag the part to slide it, or choose Move or Turn."
         : _openingTask ?? RestingWords;
+
+    /// <summary>Says what the player can do next. Where a strand can start is said anew when more is known, until something else is said.</summary>
+    private void SayWhatCanBeDone()
+    {
+        _status.Text = BuildStatus;
+        _startSaid = _tools is { Taken: not null, Held: null } ? _status.Changes : null;
+    }
 }

@@ -54,7 +54,7 @@ public partial class Workshop
         _optionsPanel.Visible = _objectivePanel.Visible = false;
         OfferTools();
         if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
-        _precisionText.Text = PrecisionWord(PrecisionInput(_precision.Value));
+        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
         _openingTask = presentation?.Task;
         SetBuildUi(); RefreshPalette(); RefreshLayers();
         SetLayer(0f); SetBuildView(false);
@@ -91,19 +91,31 @@ public partial class Workshop
     {
         var value = PrecisionInput(_precision.Value);
         if (World.Construction.Puzzle.Id.IsAuthored) AskNumber(Difficulty, () => ChangePrecisionAsync(value), ShowPrecision);
-        else _precisionText.Text = PrecisionWord(value);
+        else _precisionText.Text = Word(DifficultyOf(value));
     }
 
     private void ShowPrecision() => _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
 
-    private const string Forgiving = "Forgiving", Balanced = "Balanced", Precise = "Precise";
-    private static string PrecisionWord(float value) => value < 33 ? Forgiving : value > 66 ? Precise : Balanced;
-    /// <summary>What the new difficulty means, for every lesson alike.</summary>
-    private static string PrecisionWords(string word) => word switch
+    private enum LessonDifficulty { Forgiving, Balanced, Precise }
+
+    private static LessonDifficulty DifficultyOf(float value) =>
+        value < 33 ? LessonDifficulty.Forgiving : value > 66 ? LessonDifficulty.Precise : LessonDifficulty.Balanced;
+
+    private static string Word(LessonDifficulty difficulty) => difficulty switch
     {
-        Forgiving => word + ": easier to solve.",
-        Precise => word + ": harder to solve.",
-        _ => word + "."
+        LessonDifficulty.Forgiving => "Forgiving",
+        LessonDifficulty.Balanced => "Balanced",
+        LessonDifficulty.Precise => "Precise",
+        _ => throw new ArgumentOutOfRangeException(nameof(difficulty), difficulty, "Not a difficulty.")
+    };
+
+    /// <summary>What the new difficulty means, for every lesson alike.</summary>
+    private static string Meaning(LessonDifficulty difficulty) => difficulty switch
+    {
+        LessonDifficulty.Forgiving => "Forgiving: easier to solve.",
+        LessonDifficulty.Balanced => "Balanced.",
+        LessonDifficulty.Precise => "Precise: harder to solve.",
+        _ => throw new ArgumentOutOfRangeException(nameof(difficulty), difficulty, "Not a difficulty.")
     };
 
     private async Task<bool> ChangePrecisionAsync(float value)
@@ -115,8 +127,7 @@ public partial class Workshop
         {
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
             if (!await SubmitConstruction(candidate)) return false;
-            _precisionText.Text = PrecisionWord(value);
-            _status.Text = PrecisionWords(_precisionText.Text);
+            (_precisionText.Text, _status.Text) = (Word(DifficultyOf(value)), Meaning(DifficultyOf(value)));
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); return false; }

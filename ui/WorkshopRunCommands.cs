@@ -66,7 +66,7 @@ public partial class Workshop
                     taken = await answer;
                 }
                 // Its own words still stand there when no answer has replaced them.
-                else if (_status.Text == WishWords(next.Kind)) ReconcileCommittedUi();
+                else if (_wishTold == (next.Kind, _status.Changes)) ReconcileCommittedUi();
             }
             catch (Exception error) { HandlerFailed(nameof(ServeWishesAsync), error); }
             _runWishes.Answered(taken);
@@ -110,16 +110,27 @@ public partial class Workshop
         _ => throw new System.Diagnostics.UnreachableException("This command is not one that the player gives to the machine.")
     };
 
-    private static string? WishWords(WorkshopCommandKind kind) => kind switch
+    /// <summary>Whether the line leaves the machine paused with no step to come, so that a change waits until the player goes on.</summary>
+    private bool StandsStill => _runWishes.PhaseAfter(World.WorkshopPhase) == WorkshopSimulationPhase.Paused && !_runWishes.Has(WorkshopCommandKind.Step);
+
+    private string? WishWords(WorkshopCommandKind kind) => kind switch
     {
         WorkshopCommandKind.Reset => "Going back to building.",
         WorkshopCommandKind.Pause => "Pausing.",
         WorkshopCommandKind.Resume => "Resuming.",
         WorkshopCommandKind.Step => "Taking one step.",
-        WorkshopCommandKind.CutRope => "The rope is cut in a moment.",
+        WorkshopCommandKind.CutRope => StandsStill ? "The rope is cut when the machine goes on." : "The rope is cut in a moment.",
         _ => null
     };
-    private void TellWish(WorkshopCommandKind kind) { if (WishWords(kind) is { } words) _status.Text = words; }
+
+    /// <summary>The wish that the status line told last, and the state of the line then.</summary>
+    private (WorkshopCommandKind Kind, int Changes)? _wishTold;
+    private void TellWish(WorkshopCommandKind kind)
+    {
+        if (WishWords(kind) is not { } words) return;
+        _status.Text = words;
+        _wishTold = (kind, _status.Changes);
+    }
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on
     /// every frame. A button whose wish has no answer yet looks pressed. The selected part's panel is drawn anew only when it changes

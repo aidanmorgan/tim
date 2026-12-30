@@ -110,11 +110,11 @@ public partial class Workshop
     }
 
     /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
-    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => _line.UnderWay is null
+    private Task<bool> SubmitConstruction(WorkshopConstruction construction, RefusedRequest request = RefusedRequest.Edit) => _line.UnderWay is null
         ? throw new InvalidOperationException("A change was submitted without its turn.")
-        : CanEdit ? SubmitConstructionAsync(construction) : Task.FromResult(false);
+        : CanEdit ? SubmitConstructionAsync(construction, request) : Task.FromResult(false);
 
-    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction)
+    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction, RefusedRequest request)
     {
         try
         {
@@ -145,13 +145,14 @@ public partial class Workshop
         // (WorkshopUiFailure.Report). Selected pose edits capture their proposal and settle their preview before submission.
         catch (Exception error)
         {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
+            var failure = WorkshopUiFailure.Report(error, Diagnostics, request);
             if (_workshopUiRemoved) return false;
             if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
             else
             {
                 _state.Text = "BUILD MODE";
-                Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
+                if (request == RefusedRequest.Load) SayNotDone(error is WorkshopEditRejectedException ? $"{failure} {MachineStays}" : failure);
+                else Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
             }
             return false;
         }
@@ -180,7 +181,9 @@ public partial class Workshop
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
         PushUndo(previous);
         FollowDepth(previous, undo: false);
-        _status.Text = grew ? RopeGrew : said ?? BuildStatus;
+        _ropeGrew = grew;
+        if ((grew ? RopeGrew : said) is { } words) _status.Text = words;
+        else SayWhatCanBeDone();
         return true;
     }
     private const string RopeGrew = "The rope was too short for this and is longer now.";
@@ -219,7 +222,7 @@ public partial class Workshop
             finally { restorePreview(); }
 
             if (proposed != previous) return await SubmitUndoableConstruction(previous, proposed);
-            _status.Text = BuildStatus;
+            SayWhatCanBeDone();
             return true;
         }
         catch (Exception error)
