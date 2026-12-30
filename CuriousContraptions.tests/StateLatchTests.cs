@@ -54,7 +54,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         registry.Load();
         var def = registry.Definitions[new PartId("latch")];
         Assert.Equal("latch", def.Id);
-        Assert.Equal("Set/Reset latch", def.Title);
+        Assert.Equal("Latch", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Control, def.Category);
 
         var part = registry.Create(new PartId("latch"));

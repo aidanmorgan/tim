@@ -224,7 +224,7 @@ public sealed partial class PalettePlacementTests
             Action(scene, "Save");
             Action(scene, "Front view");
             Action(scene, "Load");
-            Assert.Equal("Construction loaded. Ready to run.", Status(scene));
+            Assert.Equal("Loaded.", Status(scene));
             Assert.True(IsAngled(scene), "the loaded machine is shown flat");
             Assert.Empty(godot.Errors.Drain());
         }

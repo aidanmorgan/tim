@@ -75,7 +75,7 @@ public sealed class JoinedPipeTests
     public void FixturesKnotsAndInventoryEqualTheContent()
     {
         var level = Content();
-        Assert.Equal("Meet in the middle", level.GetProperty("title").GetString());
+        Assert.Equal("Meet in the middle", level.GetProperty("presentation").GetProperty("title").GetString());
         Assert.Equal(["pipe"], level.GetProperty("inventory").EnumerateArray().Select(entry => entry.GetProperty("part").GetString()!).ToArray());
         Assert.Equal(1, level.GetProperty("inventory").EnumerateArray().Single(row => row.GetProperty("part").GetString() == "pipe").GetProperty("count").GetInt32());
 

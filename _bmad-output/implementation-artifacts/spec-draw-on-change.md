@@ -47,6 +47,8 @@ context:
 | Arrows, rings or size handles chosen, another zoom or size | the handles | `TheHandlesAreDrawnWhereAClickTakesHoldOfThem` |
 | Pale parts of the front view | `PartOpacity` writes their materials, and only when the opacity is another one | `WhatThePlayerChangesIsDrawn`: another depth; `TheFrontViewPalesThePartsAtOtherDepths` |
 | Connecting two parts | strands and knots | `WiresAreDrawnWithTheirParts`, `AWireEndsAtThePartsThatAreThere` |
+| A point that cannot begin turns faint | the marks are drawn again when a point has been judged | `APointThatCannotBeginIsDrawnWhenItTurnsFaint` |
+| A row of the panel shows its strand | the strands' materials: the one that is meant is solid, the others pale | `AStrandIsDrawnWhenItsRowIsPointedAt` |
 | Undo, Load, Reset | new or moved parts, strands | `WhatThePlayerChangesIsDrawn`; the two tests of the wires |
 | Run and its end | parts, palette, clock | `WhatThePlayerChangesIsDrawn` |
 | Animation of parts while building | animated values | `AnAnimatedValueIsDrawnWhenItChanges`: each property that a part declares, and not when the value is the same |

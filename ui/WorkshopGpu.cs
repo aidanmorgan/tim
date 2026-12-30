@@ -110,17 +110,17 @@ public partial class Workshop
     }
 
     /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
-    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => _line.UnderWay is null
+    private Task<bool> SubmitConstruction(WorkshopConstruction construction, RefusedRequest request = RefusedRequest.Edit) => _line.UnderWay is null
         ? throw new InvalidOperationException("A change was submitted without its turn.")
-        : CanEdit ? SubmitConstructionAsync(construction) : Task.FromResult(false);
+        : CanEdit ? SubmitConstructionAsync(construction, request) : Task.FromResult(false);
 
-    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction)
+    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction, RefusedRequest request)
     {
         try
         {
             CancelPosePreview();
             _gpuPending = true;
-            _state.Text = "CHECKING PLACEMENT";
+            _state.Text = OneMoment;
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
             if (_workshopUiRemoved) return false;
@@ -132,13 +132,12 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    Refuse(WorkshopRejectionWords.Of(result.Result));
+                    TellNotBuilt(WorkshopRejectionWords.Of(result.Result, request), request, WorkshopRejectionWords.RefusesTheMachine(result.Result));
                 }
                 return false;
             }
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
-            if (_status.Text == _refusedWords) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
@@ -146,17 +145,26 @@ public partial class Workshop
         // (WorkshopUiFailure.Report). Selected pose edits capture their proposal and settle their preview before submission.
         catch (Exception error)
         {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
+            var failure = WorkshopUiFailure.Report(error, Diagnostics, request);
             if (_workshopUiRemoved) return false;
             if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
             else
             {
                 _state.Text = "BUILD MODE";
-                Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
+                var overlap = request == RefusedRequest.Edit ? WorkshopBenchPlacement.OverlapMessage(World, construction, error) : null;
+                TellNotBuilt(overlap ?? failure, request, error is WorkshopEditRejectedException);
             }
             return false;
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+    }
+
+    /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the
+    /// player made it. A Load has no place on the bench, and where the saved machine itself is refused, the player reads that his own stays.</summary>
+    private void TellNotBuilt(string words, RefusedRequest request, bool machineRefused)
+    {
+        if (request == RefusedRequest.Edit) Refuse(words);
+        else SayNotDone(machineRefused ? $"{words} {MachineStays}" : words);
     }
 
     /// <summary>After an accepted change the depth in use follows the one part that the change touched, so that the front view shows that part and a
@@ -172,7 +180,8 @@ public partial class Workshop
     }
 
     /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
-    /// words for the edit, if it has any; a rope that had to grow is told instead.</summary>
+    /// words for the edit; without any the line says what can be done now, so that no older words stand. A rope that had to grow is told
+    /// instead.</summary>
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null)
     {
         if (proposed == previous) return false;
@@ -180,9 +189,12 @@ public partial class Workshop
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
         PushUndo(previous);
         FollowDepth(previous, undo: false);
-        if ((grew ? "The rope was too short for this and is longer now." : said) is { } words) _status.Text = words;
+        _ropeGrew = grew;
+        if ((grew ? RopeGrew : said) is { } words) _status.Text = words;
+        else SayWhatCanBeDone();
         return true;
     }
+    private const string RopeGrew = "The rope was too short for this and is longer now.";
 
     private Task<bool> CommitSelectedPosition(MachinePart part, Vector3 position)
     {
@@ -210,14 +222,16 @@ public partial class Workshop
             {
                 if (!CanEdit || _selected is not { } part) return true;
                 if (part.Locked)
-                    throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
+                    throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, WorkshopRejectionWords.FixedPart);
                 var snap = dock ? MoveSnap(part) : null;
                 proposed = previous.WithInstance(_bundle, World.CaptureInstance(part.PartId, part.AuthoredId,
                     snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions));
             }
             finally { restorePreview(); }
 
-            return proposed == previous || await SubmitUndoableConstruction(previous, proposed);
+            if (proposed != previous) return await SubmitUndoableConstruction(previous, proposed);
+            SayWhatCanBeDone();
+            return true;
         }
         catch (Exception error)
         {

@@ -21,7 +21,7 @@ public partial class Workshop
             var id = _puzzleChoices[index];
             var count = id.IsAuthored ? (ulong)PuzzleCatalogue.Definition(id).Placements.Length : 0;
             if (_nextId.Value > ulong.MaxValue - count)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, "Puzzle identities are exhausted.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, WorkshopRejectionWords.MachineFull);
             var nextId = new GpuBodyId(_nextId.Value + count);
             var candidate = id.IsAuthored
                 ? PuzzleCatalogue.Create(_core.Supply, _bundle, id, World.Construction.Revision, World.Construction.Settings,
@@ -54,10 +54,10 @@ public partial class Workshop
         _optionsPanel.Visible = _objectivePanel.Visible = false;
         OfferTools();
         if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
-        _precisionText.Text = PrecisionWord(PrecisionInput(_precision.Value));
+        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
+        _openingTask = presentation?.Task;
         SetBuildUi(); RefreshPalette(); RefreshLayers();
         SetLayer(0f); SetBuildView(false);
-        if (presentation is not null) _status.Text = presentation.Status;
     }
 
     private static float PrecisionInput(double value)
@@ -91,16 +91,32 @@ public partial class Workshop
     {
         var value = PrecisionInput(_precision.Value);
         if (World.Construction.Puzzle.Id.IsAuthored) AskNumber(Difficulty, () => ChangePrecisionAsync(value), ShowPrecision);
-        else
-        {
-            _precisionText.Text = PrecisionWord(value);
-            _status.Text = "Free Workshop keeps the capture region's settings unchanged.";
-        }
+        else _precisionText.Text = Word(DifficultyOf(value));
     }
 
     private void ShowPrecision() => _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
 
-    private static string PrecisionWord(float value) => value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
+    private enum LessonDifficulty { Forgiving, Balanced, Precise }
+
+    private static LessonDifficulty DifficultyOf(float value) =>
+        value < 33 ? LessonDifficulty.Forgiving : value > 66 ? LessonDifficulty.Precise : LessonDifficulty.Balanced;
+
+    private static string Word(LessonDifficulty difficulty) => difficulty switch
+    {
+        LessonDifficulty.Forgiving => "Forgiving",
+        LessonDifficulty.Balanced => "Balanced",
+        LessonDifficulty.Precise => "Precise",
+        _ => throw new ArgumentOutOfRangeException(nameof(difficulty), difficulty, "Not a difficulty.")
+    };
+
+    /// <summary>What the new difficulty means, for every lesson alike.</summary>
+    private static string Meaning(LessonDifficulty difficulty) => difficulty switch
+    {
+        LessonDifficulty.Forgiving => "Forgiving: easier to solve.",
+        LessonDifficulty.Balanced => "Balanced.",
+        LessonDifficulty.Precise => "Precise: harder to solve.",
+        _ => throw new ArgumentOutOfRangeException(nameof(difficulty), difficulty, "Not a difficulty.")
+    };
 
     private async Task<bool> ChangePrecisionAsync(float value)
     {
@@ -111,8 +127,7 @@ public partial class Workshop
         {
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
             if (!await SubmitConstruction(candidate)) return false;
-            _precisionText.Text = PrecisionWord(value);
-            _status.Text = PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).PrecisionStatus;
+            (_precisionText.Text, _status.Text) = (Word(DifficultyOf(value)), Meaning(DifficultyOf(value)));
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); return false; }

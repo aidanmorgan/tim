@@ -13,6 +13,8 @@ internal sealed class ConnectionTools
     public ConnectionEnd? Held { get; private set; }
     /// <summary>The part whose points show their names, because the player has to choose between them.</summary>
     public GpuBodyId? Named { get; private set; }
+    /// <summary>Rises with everything the player does with a tool or the strand. While it stays the same he has begun nothing else.</summary>
+    public int Changes { get; private set; }
 
     /// <summary>Another machine brings its own tools, and none is taken.</summary>
     public void Offer(ImmutableArray<WorkshopConnectionDomain> shown)
@@ -32,13 +34,13 @@ internal sealed class ConnectionTools
     public void Hold(ConnectionEnd start)
     {
         if (Taken is null) throw new InvalidOperationException("A strand needs its tool.");
-        (Held, Named) = (start, null);
+        (Held, Named, Changes) = (start, null, Changes + 1);
     }
 
-    public void Name(GpuBodyId part) => Named = part;
+    public void Name(GpuBodyId part) => (Named, Changes) = (part, Changes + 1);
 
     /// <summary>Puts the strand away. The tool stays.</summary>
-    public void LetGo() => (Held, Named) = (null, null);
+    public void LetGo() => (Held, Named, Changes) = (null, null, Changes + 1);
 
     public void PutAway()
     {

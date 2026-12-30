@@ -39,7 +39,7 @@ public partial class Workshop
         {
             var cut = IsCut(rope);
             var asked = cut || _runWishes.HasCut(rope) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope));
-            state.Text = cut ? "Rope cut" : "Cut queued";
+            state.Text = cut ? "Rope cut" : StandsStill ? "Cut when the machine goes on" : "Cut in a moment";
             (button.Visible, state.Visible) = (!asked, asked);
         }
     }
@@ -87,7 +87,8 @@ public partial class Workshop
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
             ShowPartButton(new(part.PartId, part.AuthoredId, link),
-                () => SignalButton(ConnectionKinds.DisconnectLabel(link.Domain), () => ChangeConnection(link, false)));
+                () => SignalButton(link.Source == part.AuthoredId ? ConnectionKinds.RemoveLabel(link.Domain, true, TitleOf(link.Target))
+                    : ConnectionKinds.RemoveLabel(link.Domain, false, TitleOf(link.Source)), () => ChangeConnection(link, false)));
         }
     }
     private void ChangeConnection(WorkshopConnection link, bool add) => ChangeConnectionAsync(link, add);
@@ -135,9 +136,10 @@ public partial class Workshop
     {
         public Vector3 InWorld => Part.ToGlobal(Socket);
     }
-    private readonly record struct DrawnConnection(WorkshopConnectionDomain Domain, DrawnEnd Source, DrawnEnd Target,
+    private readonly record struct DrawnConnection(WorkshopConnection Link, DrawnEnd Source, DrawnEnd Target,
         (RopeSpanId Span, bool FromSource)? Rope);
     private DrawnConnection[] _drawnConnections = [];
+    private WorkshopConnection[] _drawnBelts = [];
     private InstalledParts? _drawnConnectionsOf;
 
     /// <summary>The connections that are drawn from their ends. Their parts, sockets and rope spans change only when a construction is installed,
@@ -156,8 +158,9 @@ public partial class Workshop
         var drawn = new List<DrawnConnection>();
         foreach (var link in construction.Connections)
             if (link.Domain != WorkshopConnectionDomain.Mechanical) // Drawn from its wheels.
-                drawn.Add(new(link.Domain, End(link.Source, link.Output), End(link.Target, link.Input),
+                drawn.Add(new(link, End(link.Source, link.Output), End(link.Target, link.Input),
                     link.Domain == WorkshopConnectionDomain.Rope ? World.RopeOf(link) : null));
+        _drawnBelts = [.. MechanicalLinkCompiler.DrawnLinks(construction)];
         _drawnConnectionsOf = World.InstalledParts;
         return _drawnConnections = [.. drawn];
     }
@@ -179,9 +182,10 @@ public partial class Workshop
             AddChild(_connectionArtwork);
         }
         var segmentCount = 0; var knotCount = 0;
-        foreach (var (domain, source, target, rope) in DrawnConnections())
+        var atHand = ConnectionAtHand();
+        foreach (var (link, source, target, rope) in DrawnConnections())
         {
-            var look = StrandLookOf(domain);
+            var look = StrandLookOf(link.Domain, atHand?.Joins(link));
             if (rope is not var (span, fromSource))
             {
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, source.InWorld, target.InWorld, look, true);
@@ -205,17 +209,18 @@ public partial class Workshop
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start, look);
             if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end, look);
         }
-        DrawMechanicalLinks(ref segmentCount, ref knotCount);
+        DrawMechanicalLinks(atHand, ref segmentCount, ref knotCount);
         for (var i = segmentCount; i < _connectionSegments.Count; i++) _connectionSegments[i].Visible = false;
         for (var i = knotCount; i < _connectionKnots.Count; i++) _connectionKnots[i].Visible = false;
-
     }
-    private void DrawMechanicalLinks(ref int segmentCount, ref int knotCount)
+    private void DrawMechanicalLinks(WorkshopConnection? atHand, ref int segmentCount, ref int knotCount)
     {
         var artwork = _connectionArtwork ?? throw new InvalidOperationException("Connection artwork is absent.");
-        var look = StrandLookOf(WorkshopConnectionDomain.Mechanical);
+        int? meant = atHand is { } link ? Array.FindIndex(_drawnBelts, belt => belt.Joins(link)) : null; // Less than 0 for a row about no belt.
         foreach (var geometry in World.MechanicalFrames)
         {
+            var look = StrandLookOf(WorkshopConnectionDomain.Mechanical,
+                meant is { } belt ? belt >= 0 && geometry.Target.Value == MechanicalLinkGeometry.TargetBase + (ulong)belt : null);
             for (var index = 1; index < geometry.Points.Length; index++)
                 DrawConnectionSegment(artwork, ref segmentCount, GeometryPoint(geometry.Points[index - 1]),
                     GeometryPoint(geometry.Points[index]), look, true);
@@ -242,12 +247,6 @@ public partial class Workshop
         foreach (var p in DeclaredPorts.Current.Of(partId))
             if (p.Id == socket && p.AttachmentRole == RopeAttachmentRole.Guide) return true;
         return false;
-    }
-
-    private StrandLook StrandLookOf(WorkshopConnectionDomain domain)
-    {
-        var kind = ConnectionKinds.Of(domain);
-        return new(kind.Colour with { A = StrandOpacity(domain) }, kind.StrandRadius);
     }
 
     private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, StrandLook look, bool visible)

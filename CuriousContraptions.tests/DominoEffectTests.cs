@@ -103,7 +103,7 @@ public sealed class DominoEffectTests
     {
         using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")));
         var level = source.RootElement.EnumerateArray().Single(p => p.GetProperty("id").GetString() == "domino_effect");
-        Assert.Equal("The domino effect", level.GetProperty("title").GetString());
+        Assert.Equal("The domino effect", level.GetProperty("presentation").GetProperty("title").GetString());
         Assert.Equal(4, level.GetProperty("inventory").EnumerateArray().Single(row => row.GetProperty("part").GetString() == "domino").GetProperty("count").GetInt32());
         var end = level.GetProperty("placements").EnumerateArray().Select(row => row.GetProperty("instance")).Single(row => row.GetProperty("part").GetString() == "domino");
         Assert.Equal("domino", end.GetProperty("part").GetString());

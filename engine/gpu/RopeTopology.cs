@@ -77,8 +77,8 @@ public static class RopeTopology
             return spans;
         }
 
-        /// <summary>An end holds one rope and a guide two.</summary>
-        private SpanRefusal? Full(Endpoint endpoint) => _adjacent.TryGetValue(endpoint, out var spans) &&
+        /// <summary>Why no further span fits this endpoint; null while it has room. An end holds one rope and a guide two.</summary>
+        public SpanRefusal? Full(Endpoint endpoint) => _adjacent.TryGetValue(endpoint, out var spans) &&
             spans.Count >= (attachment(endpoint).Role == RopeAttachmentRole.Guide ? 2 : 1)
             ? new(WorkshopEditRejection.RopeEndTaken, endpoint, [.. spans],
                 [.. spans.Select(span => Other(span, endpoint).Body).Distinct().OrderBy(part => part.Value)])

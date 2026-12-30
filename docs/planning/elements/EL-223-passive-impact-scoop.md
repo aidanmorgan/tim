@@ -36,7 +36,7 @@ Rewritten 19 December 2026 from the [adopted design](#el-223-adopted-design) and
 - **Hinge.** `RevoluteTravel.Limited`, −5° to 80°; no spring; friction torque 0.05 N·m; initial angle 0; no drive; the bodies do not collide with each other. The empty swing settles where its centre of mass is under the pivot (−2.96°), within its friction band of ±1.76°.
 - **Parameters, ports, stores, signal nodes.** None.
 - **Presentation.** The swing body binding (`Visual/Swing`) only.
-- **Palette.** Motion, "Passive impact scoop", order 130 ([palette allocation](readiness/palette-allocation.md)). Metadata colour is the Motion cyan.
+- **Palette.** Motion, "Ball scoop", order 130 ([palette allocation](readiness/palette-allocation.md)). Metadata colour is the Motion cyan.
 
 ### Art and solidity
 

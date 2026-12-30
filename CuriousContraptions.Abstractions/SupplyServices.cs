@@ -26,6 +26,8 @@ public interface ISupplyAdmission
 {
     /// <summary>Why <paramref name="edge"/> does not fit the present graph; null when it fits. The graph does not change.</summary>
     SupplyEdgeRefusal? Refusal(SupplyEdge edge);
+    /// <summary>Whether <paramref name="target"/> takes one supplier and has it, so that no further edge to it fits.</summary>
+    bool IsSupplied(SupplyNodeId target);
     /// <summary>Adds an edge that <see cref="Refusal"/> admits.</summary>
     void Add(SupplyEdge edge);
 }
