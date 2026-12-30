@@ -19,7 +19,7 @@ public partial class Workshop
         {
             if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
             var level = _puzzleChoices[index];
-            return await OpenLevelAsync(level, await _keeper.ReadAsync(level));
+            return await OpenLevelAsync(level, await Fetched(_keeper.ReadAsync(level)));
         }
         catch (Exception error)
         {

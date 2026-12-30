@@ -38,3 +38,25 @@ The new version is about 30 ms slower at a reload, and its slowest readings lie 
 **The rare fault of the test renderer** was not reproduced in two tries; what is known stands in [deferred work](../deferred-work.md).
 
 **Checks on the code of `3b857a4e`:** the affected, registration, scan and static-gate classes, the four tool test projects and the worker classes, 0 failed and 0 skipped; policy with maintainability, lint and the commit hook pass.
+
+## Entry 2 — repair of both reviews (31 December 2026, implementation owner)
+
+Repairs the findings on `e7e3dadb`. The code is the commit that adds this entry.
+
+| Finding | Native test (`KeepingTests`) | Chrome, Release build |
+| :--- | :--- | :--- |
+| A: a second window's newer machine was overwritten | `ALevelOpensWithWhatAnotherWindowMadeOfIt` | Two tabs over one store, then a change and a reload |
+| B, C: a slow read lost the kept machine | `AMachineThatComesLateIsWaitedFor`, `OneMachineThatCannotBeFetchedIsToldEachTimeAndCostsNoOther` | An answer after 3 s, at the start and in the picker; no answer at all, told at each opening, and the stored machine is there after a reload |
+| D: what became of the stored machine | `ALevelOpensWhateverTheBrowserKeeps` | Storage that refuses, is silent, or throws |
+| E: a refused kept machine (Capacity, InvalidConstruction) | `AKeptMachineThatIsRefusedGivesWayToTheLevel` | none |
+| 1: Load without Undo | `OneUndoBringsBackWhatALoadReplaced`, `EachLevelKeepsItsOwnMachine` | Load from a lesson, one Undo, a reload |
+| 2: empty Save | `SaveReplacesAMachineOnlyByAMachine` | The sentence without "Load opens" |
+| 3: one failed write stopped the others | `OneMachineThatCannotBeFetchedIsToldEachTimeAndCostsNoOther` | none |
+| 4: edits after an opening that did not get through (they were accepted) | `AMachineThatDidNotGetThroughAtTheStartIsStillKept` | none |
+| Start again: difficulty, older steps, one part | `StartAgainPutsTheLevelBackAndUndoBringsTheMachine` | none |
+
+**One defect that only Chrome showed.** When the browser drops a request instead of answering it, the .NET runtime cancels it, and the level did not open. The store now reports that as no answer. Played with an answer held back for ever and with one dropped.
+
+**Chrome:** on the final build, 14 checks of the two silences and the 26 checks of Entry 1, none missing. The other 18 checks (empty Save, two tabs, Load, late answer) were played on the build before the fix above, which only changes how a cancelled request is reported; none missing. **Opening time,** in turns with `634e90b7`: first visit 5,122 and 5,209 ms (before: 5,070 and 5,149), reload 1,848 to 1,912 ms (before: 1,846 to 1,928).
+
+**Checks:** 5,676 tests of the game in the affected, registration, scan and static-gate classes. One failed: the scan for half-precision names met the word "Half" in a new test comment. The comment is reworded, and that scan and the page tests pass on the result. The four tool test projects (398, 140, 378 and 28) and the worker classes (754) pass; 0 skipped; policy with maintainability and lint pass.

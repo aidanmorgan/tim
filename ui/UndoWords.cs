@@ -17,8 +17,6 @@ internal static class UndoWords
 
     private static string? OfParts(WorkshopInstances undone, WorkshopInstances back, Func<PartId, string> title)
     {
-        // A press places or removes one part. Only a level that starts again exchanges more of them.
-        if (undone.Count(part => back.All(other => other.Id != part.Id)) + back.Count(part => undone.All(other => other.Id != part.Id)) > 1) return "Start again";
         if (undone.FirstOrDefault(part => back.All(other => other.Id != part.Id)) is { } placed) return $"{title(placed.PartId)} placed";
         if (back.FirstOrDefault(part => undone.All(other => other.Id != part.Id)) is { } removed) return $"{title(removed.PartId)} removed";
         if (undone.Zip(back).FirstOrDefault(pair => !pair.First.Equals(pair.Second)) is not ({ } after, { } before)) return null;

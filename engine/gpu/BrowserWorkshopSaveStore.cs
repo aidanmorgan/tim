@@ -19,7 +19,8 @@ internal readonly record struct StoredPlace
     public static StoredPlace MachineOf(PuzzleId level) => new() { Kind = StoredKind.KeptMachine, Level = level };
 }
 
-/// <summary>Browser durable storage only; no simulation or animation authority. What the storage refuses is an <see cref="IOException"/>.</summary>
+/// <summary>Browser durable storage only; no simulation or animation authority. What the storage refuses is an <see cref="IOException"/>;
+/// an answer that can no longer come is a <see cref="TimeoutException"/>.</summary>
 internal interface IWorkshopSaveStore
 {
     Task Save(StoredPlace place, byte[] bytes);
@@ -42,6 +43,7 @@ internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
             await SaveBytes(bytes, Key(place));
         }
         catch (JSException error) { throw new IOException("The browser did not store this.", error); }
+        catch (TaskCanceledException error) { throw NoAnswer(error); }
     }
 
     public async Task<string> Load(StoredPlace place)
@@ -52,7 +54,11 @@ internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
             return await LoadBytes(Key(place));
         }
         catch (JSException error) { throw new IOException("The browser did not give what is stored.", error); }
+        catch (TaskCanceledException error) { throw NoAnswer(error); }
     }
+
+    // The runtime cancels a request whose answer the browser has dropped.
+    private static TimeoutException NoAnswer(TaskCanceledException dropped) => new("The browser dropped the request to its storage.", dropped);
 
     /// <summary>The key of what the page keeps by itself; null is the player's own save.</summary>
     private static string? Key(StoredPlace place) => place.Kind switch

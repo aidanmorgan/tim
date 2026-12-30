@@ -758,8 +758,8 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
         Select(null);
-        var undone = World.Construction;
-        var accepted = await SubmitConstruction(_undo[^1]);
+        var (undone, step) = (World.Construction, _undo[^1]);
+        var accepted = await SubmitConstruction(step);
         if (_workshopUiRemoved) return false;
         if (accepted)
         {
@@ -768,7 +768,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers();
         if (!accepted) return false;
-        _status.Text = UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
+        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -941,7 +941,7 @@ public partial class Workshop : Node3D
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         // There is one save, and nobody means to replace a machine by nothing.
-        else if (World.Construction.Instances.Count == 0) SayNotDone(EmptyNotSaved);
+        else if (World.Construction.Instances.Count == 0) return SayEmptyAsync();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
         else return StoreAsync();
         return Task.FromResult(true);
@@ -1005,6 +1005,7 @@ public partial class Workshop : Node3D
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
             if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
+            if (await MachineOfAsync(saved.Construction.Puzzle.Id) is not { } replaced) return false;
             // SubmitConstruction owns the existing GPU admission and installation barrier.
             var priorRevision = World.Construction.Revision;
             _gpuPending = false;
@@ -1022,8 +1023,7 @@ public partial class Workshop : Node3D
                 if (applied) _status.Text = LoadedInPart;
                 return false;
             }
-            PresentOtherMachine();
-            _status.Text = "Loaded.";
+            PresentLoaded(replaced);
             return true;
         }
         catch (Exception error)

@@ -312,7 +312,7 @@ public sealed partial class PalettePlacementTests
             var sent = client.EditCount;
             loading.SetResult();
             Assert.Equal((saved, sent + 1), (Battery(scene, "capacity"), client.EditCount));
-            Assert.Equal("Loaded.", Status(scene));
+            Assert.Equal("Loaded. Undo brings your machine back.", Status(scene));
         }
         finally { Release(scene); }
     });

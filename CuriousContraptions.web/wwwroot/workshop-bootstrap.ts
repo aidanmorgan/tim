@@ -40,6 +40,7 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.LoadingSimulation]: 'Getting the simulation ready',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
+    [LoadingStage.FetchingMachine]: 'Fetching your machine from this browser',
     [LoadingStage.NewBuild]: workshopStart.loadingNewBuild,
     [LoadingStage.OtherTabs]: 'Close the other tabs of this game. The updated game then starts here by itself'
 };

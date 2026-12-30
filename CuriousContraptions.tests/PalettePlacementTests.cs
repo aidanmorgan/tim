@@ -365,8 +365,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var plate = PlacedParts.Plate(new(1), 0, height, 0, .5f);
-            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2)));
-            Action(scene, "Load");
+            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
+            Open(scene, default); // A level that opens with its kept machine has nothing to undo.
             Choose(scene, new PartId("ball"));
             var before = scene.World.Construction;
             var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
@@ -722,8 +722,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 world.Construction.Settings, new(1), new(.5f));
             // A non-maximal next body ID passes the editor's own ID gate but overflows compiled identity space.
             var next = new GpuBodyId(ulong.MaxValue - 1);
-            store.Bytes = WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next));
-            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Load")));
+            store.Replace(lesson.Puzzle.Id, WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
+            Open(scene, lesson.Puzzle.Id); // A level that opens with its kept machine has nothing to undo.
             var loaded = world.Construction;
             Assert.Equal(lesson.Puzzle, loaded.Puzzle);
             Assert.Equal(AtmospherePreset.Standard, loaded.Atmosphere);
@@ -1981,7 +1981,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void UndoWithEmptyLoadedHistoryCancelsActiveSlide()
+    public void UndoWithEmptyHistoryCancelsActiveSlide()
     {
         var id = new PartId("spring");
         var store = new MemoryStore();
@@ -1991,10 +1991,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var entry = InstallOffsetBoard(scene);
             using var scope = DeclaredPhysics.Scoped([entry]);
             var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
-            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
-                new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2)));
-            Action(scene, "Load");
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            // A level that opens with its kept machine has nothing to undo.
+            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+                new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2))));
+            Open(scene, default);
+            Assert.Equal(AsLeft, VisibleStatus(scene));
             var (part, child, span) = PresentOffsetBoard(scene, client, entry);
             var art = (part.Transform, child.Transform, span.Transform);
             var immutable = scene.World.Construction;
@@ -3887,7 +3888,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(1f, part.Dimensions.X);
                     CheckBoardSpan(plate, coil, .14f);
                 });
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            Assert.Equal("Loaded. Undo brings your machine back.", VisibleStatus(scene));
             Assert.True(transport.Committed.Revision.Value > authority.Value);
             Assert.Same(part, Assert.Single(scene.World.Parts));
             Assert.Equal(saved.Instances, scene.World.Construction.Instances);
@@ -3898,9 +3899,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             CheckNewWidth();
             PresentBrowserTerminal(scene, transport);
             CheckBoardSpan(plate, coil, .0775f);
-            await scene.UndoAsync();
-            Assert.Equal(requests + 1, transport.SentCommands);
-            Assert.Equal(saved.Instances, scene.World.Construction.Instances);
+            await scene.UndoAsync(); // The resize that the Load ended is no step of its own.
+            Assert.Equal(requests + 2, transport.SentCommands);
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
             Assert.Empty(godot.Errors.Drain());
 
             void CheckNewWidth()
@@ -6341,6 +6342,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         public PlacementAnswer Answer { get; set; } = answer;
         public Exception? NextFailure { get; set; }
+        /// <summary>Refuses the next command alone, for this reason.</summary>
+        public WorkshopRejection? RefusesNextFor { get; set; }
         /// <summary>The reason that a <see cref="PlacementAnswer.Rejected"/> answer names.</summary>
         public WorkshopRejection RejectedFor { get; set; } = WorkshopRejection.InvalidConstruction;
         public bool HoldNextCompletion { get; set; }
@@ -6426,6 +6429,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted),
                 _ => new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
             };
+            if (RefusesNextFor is { } reason) (RefusesNextFor, result) = (null, new(WorkshopCommandOutcome.Rejected, reason));
             if (result.Outcome == WorkshopCommandOutcome.Rejected) Phase = predecessor; // A refused command changes nothing.
             if (Answer == PlacementAnswer.Exhausted) Revision = new(ulong.MaxValue);
             if (WorkshopCommandResultRules.AuthorityCommandPhase(kind) == predecessor && Revision.Value >= ulong.MaxValue - 1)

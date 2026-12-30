@@ -25,6 +25,7 @@ internal static class WorkshopRejectionWords
 
     // Said of the machine that the browser keeps by itself.
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
+    public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
     public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
     private const string LevelNotBuilt = "This level cannot be opened.";
 

@@ -23,6 +23,14 @@ internal sealed class MemoryStore : IWorkshopSaveStore
     public Task? KeptWritesReady { get; set; }
     public Task? KeptReadsReady { get; set; }
     public bool RefusesToKeep { get; set; }
+    /// <summary>The one level whose machine cannot be read or written.</summary>
+    public PuzzleId? Damaged { get; set; }
+
+    private void Admit(StoredPlace place)
+    {
+        if (RefusesToKeep || (Damaged is { } level && place == StoredPlace.MachineOf(level)))
+            throw new IOException("This store refuses what the page keeps.");
+    }
 
     /// <summary>Puts other bytes in the place of the machine that is kept of a level.</summary>
     public void Replace(PuzzleId level, byte[] bytes) => _kept[StoredPlace.MachineOf(level)] = bytes;
@@ -36,7 +44,7 @@ internal sealed class MemoryStore : IWorkshopSaveStore
             return;
         }
         await (KeptWritesReady ?? Task.CompletedTask);
-        if (RefusesToKeep) throw new IOException("This store refuses what the page keeps.");
+        Admit(place);
         _kept[place] = bytes;
     }
 
@@ -48,7 +56,7 @@ internal sealed class MemoryStore : IWorkshopSaveStore
             return Convert.ToBase64String(Bytes);
         }
         await (KeptReadsReady ?? Task.CompletedTask);
-        if (RefusesToKeep) throw new IOException("This store refuses what the page keeps.");
+        Admit(place);
         return Convert.ToBase64String(_kept.GetValueOrDefault(place) ?? []);
     }
 }

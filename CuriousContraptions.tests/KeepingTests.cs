@@ -8,7 +8,9 @@ namespace CuriousContraptions.Tests;
 public sealed partial class PalettePlacementTests
 {
     private const string AsLeft = "Your machine is as you left it.", NotKept = "This browser does not keep your machine. A reload loses it.",
-        FromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
+        FromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.",
+        NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.",
+        Fetching = "Fetching your machine from this browser. One moment.";
     /// <summary>What the page writes to the browser's log for us when it tells the player <see cref="NotKept"/>.</summary>
     private const string Unkept = "Workshop fault at UiHandler: System.";
 
@@ -51,7 +53,8 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>Opens the page in the browser of this store, plays on it and shuts it.</summary>
-    private void Visit(MemoryStore store, Action<Workshop> play, IWorkshopClient? client = null, HandClock? clock = null, double startTakes = 0) => OnPageOf(() =>
+    /// <param name="start">What happens while the page waits for the browser at its start.</param>
+    private void Visit(MemoryStore store, Action<Workshop> play, IWorkshopClient? client = null, HandClock? clock = null, Action<Workshop>? start = null) => OnPageOf(() =>
     {
         var scene = new Workshop { Name = "Workshop", SaveStore = store, KeepingClock = clock ?? new HandClock() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
@@ -60,7 +63,7 @@ public sealed partial class PalettePlacementTests
         scene.SearchClock = new SearchClock();
         godot.Tree.Root.AddChild(scene);
         scene.SetProcess(false);
-        clock?.Pass(startTakes);
+        start?.Invoke(scene);
         Ended(scene.Startup);
         return scene;
     }, 1366, 650, 1, play);
@@ -154,13 +157,15 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>Save replaces an older save by a machine, but never by an empty bench. failure: a player who presses Save where Load used to be
-    /// loses the saved machine; Load then brings an empty bench.</summary>
+    /// loses the saved machine; Load then brings an empty bench. Before the first save nobody is promised one.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void SaveReplacesAMachineOnlyByAMachine(bool emptied) => InTurn(() => Visit(MemoryStore.NewBrowser(), scene =>
     {
         Open(scene, default);
+        Action(scene, "Save");
+        Assert.Equal("The bench is empty, so nothing was saved.", Status(scene));
         PlaceAt(scene, new("ball"), new(-2, 3, 0));
         Action(scene, "Save");
         var wanted = scene.World.Construction;
@@ -179,8 +184,8 @@ public sealed partial class PalettePlacementTests
     }));
 
     /// <summary>M2. Each level brings its own machine back, in this visit and after a reload, and none of it touches the save that the player made.
-    /// What a Load brings is kept like any other change. failure: a look at another lesson costs the machine, or the next Load brings a
-    /// machine that was never saved.</summary>
+    /// What a Load brings is kept like any other change, and what it replaced comes back by Undo. failure: a look at another lesson costs the
+    /// machine, or the next Load brings a machine that was never saved.</summary>
     [Fact]
     public void EachLevelKeepsItsOwnMachine() => InTurn(() =>
     {
@@ -210,7 +215,20 @@ public sealed partial class PalettePlacementTests
             Action(scene, "Load");
             AssertSameMachine(saved, scene.World.Construction);
         });
-        Visit(store, scene => AssertLeft(scene, saved));
+        Visit(store, scene =>
+        {
+            AssertLeft(scene, saved);
+            Open(scene, lesson);
+            Action(scene, "Load"); // The same machine stands there already, so nothing is replaced.
+            Assert.Equal("Loaded.", Status(scene));
+            PlaceAt(scene, new("lamp"), new(2, 3, 0));
+            free = scene.World.Construction;
+            Open(scene, lesson);
+            Action(scene, "Load");
+            Assert.Empty(Undo(scene));
+            AssertSameMachine(free, scene.World.Construction);
+        });
+        Visit(store, scene => AssertLeft(scene, free));
 
         static void AssertLeft(Workshop scene, WorkshopConstruction machine)
         {
@@ -220,8 +238,9 @@ public sealed partial class PalettePlacementTests
     });
 
     /// <summary>M3. "Start again" puts the level back as it was at first, one Undo brings the machine back, and a reload shows what stood last. It is
-    /// off while nothing has been changed, and during a run. failure: a player who spoiled a lesson cannot begin anew, or one press on
-    /// "Start again" costs the machine.</summary>
+    /// off while nothing has been changed, and during a run. The difficulty that the player chose is no change and stays, and so do his older
+    /// steps of Undo. failure: a player who spoiled a lesson cannot begin anew, one press on "Start again" costs the machine or what he could
+    /// undo before it, or the lesson is suddenly easier.</summary>
     [Theory]
     [InlineData("first_principles", "ramp")]
     [InlineData(null, "ball")]
@@ -235,7 +254,11 @@ public sealed partial class PalettePlacementTests
         {
             Open(scene, level);
             atFirst = PartCount(scene);
+            Assert.Single(Descendants<HSlider>(scene)).Value = 80;
+            Frame(scene);
             Assert.True(StartAgainButton(scene).Disabled);
+            var difficulty = scene.World.Construction.Puzzle.Precision;
+            if (level.IsAuthored) Assert.Equal(.8f, difficulty.Value, .005f); // The nearest step of the slider.
             PlaceAt(scene, new(part), new(0, 4, 0));
             PlaceAt(scene, new(part), new(3, 4, 0));
             machine = scene.World.Construction;
@@ -247,11 +270,22 @@ public sealed partial class PalettePlacementTests
             Action(scene, "Start again");
             Assert.Equal((level, atFirst), (scene.World.Construction.Puzzle.Id, PartCount(scene)));
             Assert.Equal("Started again. Undo brings your machine back.", Status(scene));
+            Assert.Equal(difficulty, scene.World.Construction.Puzzle.Precision);
             Frame(scene);
             Assert.True(StartAgainButton(scene).Disabled);
+            UndoesStartAgain();
             Assert.Empty(Undo(scene));
-            AssertSameMachine(machine, scene.World.Construction);
-            Assert.Equal("Undone: Start again.", Status(scene));
+            Assert.Equal(atFirst + 1, PartCount(scene));
+            machine = scene.World.Construction;
+            Action(scene, "Start again");
+            UndoesStartAgain();
+
+            void UndoesStartAgain()
+            {
+                Assert.Empty(Undo(scene));
+                AssertSameMachine(machine, scene.World.Construction);
+                Assert.Equal("Undone: Start again.", Status(scene));
+            }
         });
         Visit(store, scene =>
         {
@@ -287,54 +321,245 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene => AssertSameMachine(last, scene.World.Construction));
     });
 
-    public enum Trouble { Refuses, NeverAnswers, OtherVersion }
+    public enum Trouble { NoStore, Refused, Silent, OtherVersion }
 
-    /// <summary>M5. Whatever is wrong with what the browser keeps, a level opens within a second, the page says so once, and building and Run work.
-    /// Keeping works again as soon as the browser does. The store that refuses and the one that never answers are conditions of the test.
-    /// failure: the game does not start, the player is told at every change, or he loses a machine without having been told.</summary>
+    /// <summary>M5. Whatever is wrong with what the browser keeps, a level opens, the page says so, and building and Run work. A machine that the
+    /// browser has and does not give is still there after a reload; only one that this game cannot read is replaced. The stores that refuse and the
+    /// one that never answers are conditions of the test. failure: the game does not start, the player is told at every change, or his first
+    /// change replaces a machine that he has not seen.</summary>
     [Theory]
-    [InlineData(Trouble.Refuses, NotKept)]
-    [InlineData(Trouble.NeverAnswers, NotKept)]
+    [InlineData(Trouble.NoStore, NotKept)]
+    [InlineData(Trouble.Refused, NotFetched)]
+    [InlineData(Trouble.Silent, NotFetched)]
     [InlineData(Trouble.OtherVersion, FromElsewhere)]
     public void ALevelOpensWhateverTheBrowserKeeps(Trouble trouble, string words) => InTurn(() =>
     {
         var (store, clock, lesson) = (MemoryStore.NewBrowser(), new HandClock(), PuzzleCatalogue.Playable[0]);
         var atFirst = 0;
+        WorkshopConstruction stored = default, changed = default;
         Visit(store, scene =>
         {
             atFirst = PartCount(scene);
             PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            stored = scene.World.Construction;
         });
-        store.RefusesToKeep = trouble == Trouble.Refuses;
-        if (trouble == Trouble.NeverAnswers) (store.KeptReadsReady, store.KeptWritesReady) = (new TaskCompletionSource().Task, new TaskCompletionSource().Task);
+        store.RefusesToKeep = trouble == Trouble.NoStore;
+        if (trouble == Trouble.Refused) store.Damaged = lesson;
+        if (trouble == Trouble.Silent) store.KeptReadsReady = new TaskCompletionSource().Task;
         if (trouble == Trouble.OtherVersion) store.Replace(lesson, [1, 2, 3, 4]);
 
-        WorkshopConstruction last = default;
         Visit(store, scene =>
         {
             Assert.Equal((lesson, atFirst), (scene.World.Construction.Puzzle.Id, PartCount(scene)));
             Assert.Equal($"{words} {TaskOf(lesson)}", Status(scene));
-            Change("ramp", 0);
+            Change(0);
             Press(scene, Middle(RunButton(scene)));
             Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
             Action(scene, "↶ Reset");
             Frame(scene);
             Assert.DoesNotContain(words, Status(scene), StringComparison.Ordinal);
-
-            (store.RefusesToKeep, store.KeptWritesReady, store.KeptReadsReady) = (false, null, null);
-            clock.Pass(10); // A write that never ends is given up.
-            Change("ramp", 3);
-            last = scene.World.Construction;
+            (store.RefusesToKeep, store.Damaged, store.KeptReadsReady) = (false, null, null);
+            Change(3);
+            changed = scene.World.Construction;
             if (trouble != Trouble.OtherVersion) godot.Errors.Expect(Unkept);
 
-            void Change(string part, float x)
+            void Change(float x)
             {
-                PlaceAt(scene, new(part), new(x, 4, 0));
+                PlaceAt(scene, new("ramp"), new(x, 4, 0));
                 Frame(scene);
                 Assert.DoesNotContain(words, Status(scene), StringComparison.Ordinal);
             }
-        }, clock: clock, startTakes: 1);
-        Visit(store, scene => AssertSameMachine(last, scene.World.Construction));
+        }, clock: clock, start: _ => clock.Pass(10));
+        Visit(store, scene => AssertSameMachine(trouble == Trouble.OtherVersion ? changed : stored, scene.World.Construction));
+    });
+
+    /// <summary>M5, the control. While one machine cannot be fetched, the player reads it each time that he opens this level, and every other level is
+    /// kept. failure: he builds on where nothing is kept without having been told, or one broken place costs all other machines.</summary>
+    [Fact]
+    public void OneMachineThatCannotBeFetchedIsToldEachTimeAndCostsNoOther() => InTurn(() =>
+    {
+        var (store, lesson) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0]);
+        WorkshopConstruction free = default;
+        Visit(store, scene =>
+        {
+            store.Damaged = lesson;
+            PlaceAt(scene, new("ramp"), new(0, 4, 0)); // Its write is refused, and tried again from now on.
+            Open(scene, default);
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            free = scene.World.Construction;
+            godot.Errors.Expect(Unkept);
+        });
+        Visit(store, scene =>
+        {
+            AssertSameMachine(free, scene.World.Construction);
+            for (var time = 0; time < 2; time++)
+            {
+                Open(scene, lesson);
+                Assert.Equal($"{NotFetched} {TaskOf(lesson)}", Status(scene));
+                godot.Errors.Expect(Unkept);
+                Open(scene, default);
+                Assert.Equal(AsLeft, Status(scene));
+            }
+        });
+    });
+
+    /// <summary>M5. A machine that comes after some seconds is waited for, at the start and in the level list, and the player reads what for. What he
+    /// builds then stands on the machine that came. failure: the level opens without the machine, and the first change replaces it.</summary>
+    [Fact]
+    public void AMachineThatComesLateIsWaitedFor() => InTurn(() =>
+    {
+        var (store, clock, lesson) = (MemoryStore.NewBrowser(), new HandClock(), PuzzleCatalogue.Playable[0]);
+        WorkshopConstruction inLesson = default, free = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            inLesson = scene.World.Construction;
+            Open(scene, default);
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            free = scene.World.Construction;
+        });
+        var answer = Hold();
+        Visit(store, scene =>
+        {
+            AssertCame(scene, free);
+            answer = Hold();
+            var picker = Assert.IsAssignableFrom<OptionButton>(Named(scene, "LevelPicker"));
+            picker.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+            ComeLate(scene);
+            AssertCame(scene, inLesson);
+            PlaceAt(scene, new("ramp"), new(3, 4, 0));
+            inLesson = scene.World.Construction;
+        }, clock: clock, start: ComeLate);
+        Visit(store, scene => AssertCame(scene, inLesson));
+
+        TaskCompletionSource Hold()
+        {
+            var ready = new TaskCompletionSource();
+            store.KeptReadsReady = ready.Task;
+            return ready;
+        }
+        void ComeLate(Workshop scene)
+        {
+            clock.Pass(.9);
+            Assert.NotEqual(Fetching, Status(scene));
+            clock.Pass(.2);
+            Assert.Equal(Fetching, Status(scene));
+            clock.Pass(8);
+            store.KeptReadsReady = null;
+            answer.SetResult();
+        }
+        static void AssertCame(Workshop scene, WorkshopConstruction machine)
+        {
+            AssertSameMachine(machine, scene.World.Construction);
+            Assert.Equal(AsLeft, Status(scene));
+        }
+    });
+
+    /// <summary>Two windows of one browser. A level opens with what the other window made of it since. failure: the first window brings its own older
+    /// machine back, and its next change replaces an hour of work.</summary>
+    [Fact]
+    public void ALevelOpensWithWhatAnotherWindowMadeOfIt() => InTurn(() =>
+    {
+        var (store, lesson) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0]);
+        Visit(store, one =>
+        {
+            PlaceAt(one, new("ramp"), new(0, 4, 0));
+            Open(one, default);
+            WorkshopConstruction newer = default;
+            Visit(store, other =>
+            {
+                Open(other, lesson);
+                PlaceAt(other, new("ramp"), new(3, 4, 0));
+                newer = other.World.Construction;
+            });
+            Open(one, lesson);
+            AssertSameMachine(newer, one.World.Construction);
+        });
+    });
+
+    /// <summary>A kept machine that the simulation refuses gives way to the level as it is at first, which can be played, and the player reads why.
+    /// failure: the level does not open at all, or the bench is empty without a word.</summary>
+    [Theory]
+    [InlineData(WorkshopRejection.InvalidConstruction, FromElsewhere)]
+    [InlineData(WorkshopRejection.Capacity, "Your last machine here is now too large for this device.")]
+    public void AKeptMachineThatIsRefusedGivesWayToTheLevel(WorkshopRejection reason, string words) => InTurn(() =>
+    {
+        var (store, lesson, client) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0], new PlacementClient(PlacementAnswer.Applied));
+        Visit(store, scene =>
+        {
+            var atFirst = PartCount(scene);
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            Open(scene, default);
+            client.RefusesNextFor = reason;
+            Open(scene, lesson);
+            Assert.Equal((atFirst, $"{words} {TaskOf(lesson)}"), (PartCount(scene), Status(scene)));
+            PlaceAt(scene, new("ramp"), new(3, 4, 0));
+            Assert.Equal(atFirst + 1, PartCount(scene));
+        }, client);
+    });
+
+    /// <summary>A kept machine that does not get through at the start leaves an empty bench. The player is told, and a part that he places there does
+    /// not replace the machine. failure: the first part costs the whole machine of the free workshop.</summary>
+    [Fact]
+    public void AMachineThatDidNotGetThroughAtTheStartIsStillKept() => InTurn(() =>
+    {
+        var (store, reads, client) = (new MemoryStore(), new TaskCompletionSource(), new PlacementClient(PlacementAnswer.Applied));
+        WorkshopConstruction machine = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            machine = scene.World.Construction;
+        });
+        store.KeptReadsReady = reads.Task;
+        Visit(store, scene =>
+        {
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.EndsWith(NotFetched, Status(scene), StringComparison.Ordinal);
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            Assert.Equal(1, PartCount(scene));
+        }, client, start: _ =>
+        {
+            client.RefusesNextFor = WorkshopRejection.Transport;
+            reads.SetResult();
+        });
+        Visit(store, scene => AssertSameMachine(machine, scene.World.Construction));
+    });
+
+    /// <summary>One Undo brings back the machine that a Load replaced: the one on the bench, or, when the save belongs to another level, the one that
+    /// was kept there. The machine of the lesson that was left stays with its lesson. failure: Load, pressed in a lesson, costs the player the
+    /// machine of the Free workshop.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OneUndoBringsBackWhatALoadReplaced(bool fromALesson) => InTurn(() =>
+    {
+        var (store, lesson) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0]);
+        WorkshopConstruction replaced = default, inLesson = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            inLesson = scene.World.Construction;
+            Open(scene, default);
+            PlaceAt(scene, new("ball"), new(-2, 3, 0));
+            Action(scene, "Save");
+            var saved = scene.World.Construction;
+            Action(scene, "Start again");
+            foreach (var x in new[] { -4, 0, 4 }) PlaceAt(scene, new("lamp"), new(x, 3, 0));
+            replaced = scene.World.Construction;
+            if (fromALesson) Open(scene, lesson);
+            Action(scene, "Load");
+            AssertSameMachine(saved, scene.World.Construction);
+            Assert.Equal("Loaded. Undo brings your machine back.", Status(scene));
+            Assert.Empty(Undo(scene));
+            AssertSameMachine(replaced, scene.World.Construction);
+            Assert.Equal("Undone: Load.", Status(scene));
+        });
+        Visit(store, scene =>
+        {
+            AssertSameMachine(replaced, scene.World.Construction);
+            Open(scene, lesson);
+            AssertSameMachine(inLesson, scene.World.Construction);
+        });
     });
 
     /// <summary>M5, the control. A browser that stops keeping is told of at that change and not at the next one, and again when it stops a second
