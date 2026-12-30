@@ -9,6 +9,9 @@ namespace CuriousContraptions.Tests;
 
 public sealed class RopeTests
 {
+    /// <summary>A stall guard for answers that are on their way; it measures nothing.</summary>
+    private static readonly TimeSpan Stall = TimeSpan.FromSeconds(60);
+
     private static WorkshopConstruction Hanging(bool connected = true, float length = 3f)
     {
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
@@ -220,7 +223,7 @@ public sealed class RopeTests
         var target = anotherSpan ? routed[1].Id : routed[0].Id;
 
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -289,7 +292,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var (routed, separate) = CutRoutes(transport.Committed);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var controls = transport.ScheduleControls.Count;
         var tickRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -368,7 +371,7 @@ public sealed class RopeTests
         var (routed, separate) = CutRoutes(transport.Committed);
         var before = ReadFrom(client);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tick = transport.AdvanceWithHeldDelivery(release.Task, () => { }, () => transport.ReleasePhysicalRead());
@@ -447,7 +450,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -683,7 +686,7 @@ public sealed class RopeTests
         var span = Assert.Single(transport.Committed.Presentation.Ropes.ToArray());
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;

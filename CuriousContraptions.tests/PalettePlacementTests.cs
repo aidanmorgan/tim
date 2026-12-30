@@ -1467,7 +1467,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         async void HearTheEnd() => await scene.Ask(_ => Task.FromResult(true));
     }
 
-    private static readonly TimeSpan EditorDeadline = TimeSpan.FromSeconds(5);
+    /// <summary>A stall guard for an operation that is on its way; it measures nothing. The clock runs on while a busy computer gives the test no
+    /// turn.</summary>
+    private static readonly TimeSpan EditorDeadline = TimeSpan.FromSeconds(60);
 
     private static Task WaitForEditorSettlement(Task operation) =>
         operation.WaitAsync(EditorDeadline, TestContext.Current.CancellationToken);

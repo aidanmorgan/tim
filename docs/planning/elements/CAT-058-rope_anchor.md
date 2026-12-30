@@ -125,9 +125,9 @@ Capability families: see the CAT-058 row of the [general-engine element map](../
 Requirement row: [CAT-058](../requirements.md#current-cat-058); story 10.2.
 
 - **Chrome UI recipe.** In free play, place a Rope anchor high on the bench and a Weight below it using the toolbox and move gizmo; connect anchor `tie` → weight `tie` with the contextual wiring control (rope domain). Verify the placed configuration and the typed rope connection from the committed read, not the scene.
-- **Positive.** Run: the Weight hangs from the anchor on a taut rope; the route length equals the measured connect-time length.
+- **Positive.** Run: the Weight hangs from the anchor on a taut rope; the rope is as long as its way.
 - **Negative/control.** An unconnected Weight falls to the bench; a rope from a Weight to a lone Pulley (incomplete route) is dashed and carries no tension.
-- **Boundaries.** Slack start (weight moved closer after connecting, if the UI keeps the length — Open question 1), wrong-endpoint and branching/cycle admission rejected atomically, angled and pulley routes, force reaction on the load.
+- **Boundaries.** Slack start (only a rope that is stored longer than its way; one as short as fits stays so when the weight is moved closer), wrong-endpoint and branching/cycle admission rejected atomically, angled and pulley routes, force reaction on the load.
 - **Run/Reset.** Reset restores exact endpoint identities, span lengths and weight pose; a second Run replays the same committed result.
 - **Save/Load.** Save and reload preserve `tie` endpoints and `rope_length` values; unknown sockets or domains reject.
 - **Integrations.** Pendulum with CAT-067 (story 10.4), pulley routes with CAT-053, tether over CAT-065.
@@ -140,7 +140,7 @@ Requirement row: [CAT-058](../requirements.md#current-cat-058); story 10.2.
 
 Resolved entry decisions — coordinator,30October2026. These are explicit implementation decisions, not a claim of a new owner answer. They settle the former blockers; the [10.2b contract](../../../_bmad-output/implementation-artifacts/spec-10-2b-rope-tie-load.md#design-notes) supplies the current command/read and numerical details.
 
-1. Connect-time world Tie distance sets per-span length, inclusive0.05–200m. Moves and mass edits preserve it; reconnect remeasures. Zero, missing, nonfinite and outside values refuse. No separate length editor in10.2b.
+1. A leg is as long as its way when it is laid, 0.05 to 200 m inclusive, and follows every edit by [How long a strand is](../../design/player-experience.md#length). Zero, missing, nonfinite and outside values refuse. The length editor comes with [PLAY-LENGTHS](../../../_bmad-output/implementation-artifacts/spec-play-lengths.md).
 2. Massless, tension-only/inextensible gameplay uses the shared projected soft-constraint law. Explicitly extend the existing contact regularization policy (60Hz, damping ratio10) to the new length row through effective-mass spring/damping coefficients. This is numerical conditioning, not a rope material or elastic-energy store. Verify gameplay support, release and energy behavior; do not inherit historical precision pins or a second solver.
 3. The rope has no mass. It is solid (owner decision, 22 November 2026), but the delivered rope has no collider yet: a recorded visible-solid defect owned by `ENGINE-CONNECTION-MATERIALS`, which gives every thick strand a collider from its declared material. Until then a body passes through a drawn rope. Slack sag is a length-matched drawing driven by committed attachments and does no physical work; how a solid slack strand hangs is that story's to define.
 4. Anchor uses the sourced restitution1, threshold0.1m/s, friction0.3 and rolling0; static mass0. Existing full3D placement rotations transform collider, Tie and art. No separate wall-mount attachment mechanic is added.
