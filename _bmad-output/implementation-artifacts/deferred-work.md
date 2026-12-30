@@ -1316,13 +1316,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** the coordinator decides later (26 December 2026).
 - **status:** open.
 
-### A kick near the foot of a Ramp uses more energy than the game before it (strong parts, 30 December 2026)
+### A kick near the foot of a Ramp is a little slower than in the game before it (strong parts, 30 December 2026)
 
 - **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
-- **summary:** an upright Bumper at 8 m/s stands on the bench just past the foot of a Ramp. In some of these scenes the Basketball now takes more energy from the store and yet leaves slower than on main `8b58acd9`.
-- **evidence:** 0.9 m past a 30° foot, 30 December 2026: 5.00 m/s for 22 J on main, 4.80 m/s for 32 J here. The difference at the foot is at most 19 %, and the store is then empty.
-- **what it could need:** one of these kicks traced on both builds. The cause is not known.
-- **decision:** the slower kick is accepted by the coordinator (30 December 2026); the energy use is an open question.
+- **summary:** an upright Bumper at 8 m/s stands on the bench just past the foot of a Ramp. In some of these scenes the Basketball leaves slower than on main `8b58acd9`, and the store is charged more.
+- **evidence:** 0.9 m past a 30° foot, 30 December 2026: 5.00 m/s and 22 J charged on main, 4.80 m/s and 32 J charged here. The two charges do not measure the same thing: main charges a kick at its target speed, this slice charges the energy the kick gives. So they do not show that a kick now uses more energy. The difference in speed at the foot is at most 19 %, and the store is then empty.
+- **what it could need:** one of these kicks traced on both builds, with the energy given measured in the same way on both. Why the ball is slower is not known.
+- **decision:** the slower kick is accepted by the coordinator (30 December 2026).
 - **status:** open.
 
 ### A Tennis ball leaves a Bumper at a Ramp's foot faster than its strength (strong parts, 30 December 2026)
@@ -1341,6 +1341,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** 400 random scenes of 3 to 8 balls of 0.02 to 20 kg, thrown at up to 20 m/s among fixed bodies in a closed box **without any store**, 400 ticks each, 30 December 2026: in 19 scenes, 42 ticks in all, the energy rose by more than 2 %, at worst by 22.5 % (seed 177: 29.8 J, tick 110; seed 199: 165.7 J, tick 89). A light ball can gain much speed: 0.03 kg goes from 1.9 to 22 m/s in one tick (seed 178). Main `3ad98036` gives the same figures in the same scenes, so the published game has the fault. In 1,320 scenes with stores the same fault shows two or more ticks after the last kick, on main in 36 scenes and here in 30 ([run log](run-logs/strong-parts.md)).
 - **saved scenes:** seeds 197 (ticks 36 to 42, at most 46.65 J of 582 J), 191 (tick 77, 46.10 J of 783 J), 217 (tick 24, 40.77 J of 520 J), 199 (tick 89, 37.30 J of 166 J) and 178 (tick 10, 29.10 J of 544 J) of the scenes without a store, built by `Machine(seed, false)` in [the saved probe](evidence-strong-parts/GainCompare.cs.txt); and seed 11 with stores, `Machine(11, true)` (ticks 160 to 162: 31.65, 52.73 and 13.01 J of 542 J).
 - **traced (seed 11):** a ball of 0.034 kg in the corner of two walls is pressed by a ball of 12 kg that spins fast. All of the gain is work of the friction rows in the Relax pass, at the light ball's contacts with both walls and with the heavy ball: their impulses hardly change from substep to substep while the sliding turns round, so friction pushes along the motion. Nearly all of the energy goes to the heavy ball. The normal, rolling, bounce and kick parts add nothing.
+- **also for this slice, kicks that pay almost nothing:** when other bodies touch the ball, now and then a kick pays under 2 % of what the same kick pays on the ball alone: 12 of 10,462 random runs at `80a91517`, 25 at `5273e2d7`. Three of them would have paid a real kick alone: seeds 1939 (51 J) and 3368 (14.7 J) with fixed kickers, and 4216 (29.5 J) with moving ones. A player would see a kick missing now and then in a pile. The scenes are the blind reviewer's, `Neighbours(movingOwner)` in [the saved probe](evidence-strong-parts/Neighbours.cs.txt). The cause was not looked for, and it may not be the one below.
 - **what it could need:** friction that follows the sliding of a light body between heavier ones within the substep. A first place to look: the exact re-solve of a pass keeps the friction of the sweep before it ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). That cause is not proven, and the gain was not measured against the *Island Energy* row of the same document.
 - **decision:** its own contact slice, high in the order (coordinator, 30 December 2026).
 - **status:** open.

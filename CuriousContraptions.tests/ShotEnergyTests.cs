@@ -86,13 +86,14 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
     }
 
     /// <summary>A payload that rests with its weight on its launcher's floor, shot <paramref name="degrees"/> away from straight up.</summary>
-    private static Rig OnItsFloor(float friction, float degrees, float store)
+    private static Rig OnItsFloor(float friction, float degrees, float store, bool ball = false)
     {
         var scene = new LawScene(false);
         var material = new LawMaterial(0f, 0f, friction, 0f);
         // A 1 mm seated overlap selects the closed contact row.
         var frame = scene.StaticBox(new(0f, 3f, 0f), new(3f, .1f, 3f), material: material, colliderOffset: new(0f, -.224f, 0f));
-        var payload = scene.Box(new(0f, 3f, 0f), new(HalfSide), Mass, material);
+        var payload = ball ? scene.Sphere(new(0f, 3f, 0f), HalfSide, Mass, material, default, default, 0f, LawScene.Gravity)
+            : scene.Box(new(0f, 3f, 0f), new(HalfSide), Mass, material);
         return new(scene, frame, [Launcher(scene, frame, payload, store, degrees)], [(payload, Mass)], -LawScene.Gravity);
     }
 
@@ -123,6 +124,20 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
         var payload = rough.Rig.Bodies[0].Id;
         Assert.True(rough.End[payload].Velocity.X < .9f * smooth.End[payload].Velocity.X);
         Assert.InRange(rough.Gained, 0f, rough.Paid[0]);
+    }
+
+    // A ball of the box's width in the same shot rolls away (failure: a shot that the floor slows without turning the ball, 0). To roll,
+    // a ball needs a grip of 2/7 of an equal push; .5 is more, so its rim turns as fast as it moves, clockwise as it goes along +X. On
+    // the smooth floor nothing turns it. .5 of its speed lies between the two.
+    [Fact]
+    public void ABallShotAlongARoughFloorRolls()
+    {
+        var smooth = Shoot(() => OnItsFloor(0f, 135f, 114f, ball: true));
+        var rough = Shoot(() => OnItsFloor(.5f, 135f, 114f, ball: true));
+        static float Rim(Outcome shot) => -shot.End[shot.Rig.Bodies[0].Id].Angular.Z * HalfSide;
+        var speed = rough.End[rough.Rig.Bodies[0].Id].Velocity.X;
+        Assert.True(speed > 1f, "the ball is launched along the floor");
+        Assert.True(Rim(rough) - Rim(smooth) > .5f * speed);
     }
 
     // Two payloads on one taut rope, the left one shot away from the right one and the right one shot up in the same substep: at rest the

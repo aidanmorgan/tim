@@ -1,0 +1,95 @@
+using System.Numerics;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>The blind reviewer's random kicks among neighbours, from the review of the strong parts: DEAD names a seed whose kick pays
+/// under 2 % of what it pays on the ball alone.</summary>
+public sealed class SpProbeRepair(ITestOutputHelper output)
+{
+    private static float Paid(LawState s) => PhysicsGpuAbi.ReadEnergyStores(s.World).Sum(v => v.Released.Value);
+    private static double Kinetic(LawBody b, float m, float r) => .5 * m * (b.Speed * b.Speed + .4 * r * r * b.Spin * b.Spin);
+
+    /// <summary>A ball hits one or two launchers among random neighbours, joined by contacts, ropes or slides; one tick, no gravity. The
+    /// motion gained never passes what the stores paid, and the kick is there whenever the ball alone would get it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Neighbours(bool movingOwner)
+    {
+        int runs = 0, kicked = 0, dead = 0, weak = 0, free = 0, over = 0, shown = 0; double worst = 0;
+        for (var seed = 1; seed <= 6000; seed++)
+        {
+            float Build(bool alone, out double gained, out float total, out Vector3 leave)
+            {
+                var rng = new Random(seed);
+                float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+                var scene = new LawScene(false);
+                var rough = seed % 3 == 0 ? R(0f, .6f) : 0f;
+                LawMaterial Mat() => new(R(0f, .95f), .1f, rough, 0f);
+                var moving = new List<(GpuBodyId Id, float M, float R)>();
+                var r = .2f; var m = MathF.Pow(10f, R(-1.5f, 1.2f));
+                var ball = scene.Sphere(default, r, m, Mat(), new(R(-2f, 2f), -R(.3f, 6f), 0f), rough > 0f ? new(0f, 0f, R(-20f, 20f)) : default, 0f, 0f);
+                moving.Add((ball, m, r));
+                total = 0f;
+                for (var i = 0; i < 1 + seed % 2; i++)
+                {
+                    var angle = seed % 2 == 0 ? R(-.2f, .2f) : (i == 0 ? -1f : 1f) * R(.1f, 1.1f);
+                    var n = new Vector3(MathF.Sin(angle), MathF.Cos(angle), 0f);
+                    var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -angle);
+                    var store = MathF.Pow(10f, R(-.5f, 2.3f)); var mo = MathF.Pow(10f, R(-.5f, 1.5f));
+                    GpuBodyId owner;
+                    if (movingOwner)
+                    {
+                        owner = scene.Sphere(-n * (r + .2002f), .2f, mo, Mat(), n * R(0f, 1f), default, 0f, 0f);
+                        moving.Add((owner, mo, .2f));
+                    }
+                    else owner = scene.StaticBox(-n * (r + .1002f), new(.12f, .1f, .3f), turn, Mat());
+                    scene.ContactWork(owner, new(BodyTargetKind.NamedBody, ball), R(2f, 20f), store, .05f, 480);
+                    total += store;
+                }
+                if (!alone)
+                    for (var i = 0; i < 1 + seed % 3; i++)
+                    {
+                        var angle = -.9f + .9f * i + R(-.15f, .15f);
+                        var n = new Vector3(MathF.Sin(angle), MathF.Cos(angle), 0f);
+                        var mb = MathF.Pow(10f, R(-1.7f, 1.4f));
+                        var link = rng.Next(3);
+                        var slack = rng.Next(2) == 0 ? 0f : R(0f, .012f);
+                        var place = link == 0 ? n * (r + .15f + slack) : link == 1 ? n * -2.5f + new Vector3(0f, 0f, 1f) : n * 1.2f;
+                        var b = scene.Sphere(place, .15f, mb, Mat(), n * R(-3f, 8f), default, 0f, 0f);
+                        moving.Add((b, mb, .15f));
+                        if (link == 1) scene.Tensile(ball, b, place.Length() + slack);
+                        if (link == 2)
+                        {
+                            var q = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -angle);
+                            scene.Prismatic(ball, b, new(place, q), new(Vector3.Zero, q), -slack, 1f, 0f, 0f, ConnectedCollision.Disabled);
+                        }
+                    }
+                LawWorld world;
+                world = scene.Admit();
+                var before = moving.Sum(x => Kinetic(world.Initial(x.Id), x.M, x.R));
+                var end = world.Step(1);
+                gained = moving.Sum(x => Kinetic(end[x.Id], x.M, x.R)) - before;
+                leave = end[ball].Velocity;
+                foreach (var v in PhysicsGpuAbi.ReadEnergyStores(end.World)) if (!(v.Energy.Value >= 0f)) over++;
+                return Paid(end);
+            }
+            float single, paid, total; double gain; Vector3 leave;
+            try { single = Build(true, out _, out _, out _); paid = Build(false, out gain, out total, out leave); }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException) { continue; }
+            runs++;
+            if (paid > total * 1.0001f + 1e-4f) over++;
+            var excess = gain - paid;
+            if (excess > .02 * Math.Max(paid, .05)) { free++; if (excess > worst) worst = excess; if (shown++ < 10) output.WriteLine($"FREE seed {seed}: gained {gain:F4} paid {paid:F4} alone {single:F4} stores {total:F2}"); }
+            if (single < .3f) continue;
+            kicked++;
+            if (paid < .02f * single) { dead++; if (dead <= 8) output.WriteLine($"DEAD seed {seed}: paid {paid:F5} alone {single:F3} leave {leave}"); }
+            else if (paid < .3f * single) weak++;
+        }
+        output.WriteLine($"NEIGHBOURS movingOwner {movingOwner}: runs {runs} kicked-alone {kicked} dead {dead} weak {weak} free-energy {free} worst {worst:F3} J over/negative {over}");
+    }
+}
