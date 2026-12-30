@@ -33,7 +33,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G9 (Boxing glove), F1–F11 (Flipper), M1–M7 (Mouse motor), D1–D8 (Trap door) and A1–A9 with A1b (Reload shuttle).
+**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G10 (Boxing glove), F1–F11 (Flipper), M1–M8 (Mouse motor), D1–D9 (Trap door) and A1–A10 with A1b (Reload shuttle).
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -42,19 +42,19 @@ deferred: []
 ## State
 
 - All six are built. None was dropped.
-- Merged with main at `634e90b7`. The last code commit is `cf3adaf2`; its checks and their totals are in [run log E6](run-logs/spec-element-batch-2.md#e6-on-the-new-main).
+- Merged with main at `634e90b7`. The last code commit is `66fca41d`; its checks and their totals are in [run log E7](run-logs/spec-element-batch-2.md#e7-repair-of-the-first-review).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
-- Independent review, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
+- The first review's findings are repaired. The reviewers' check of the repair, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
 
-| Element | Package id | Commit | Shape, strength or sockets reworked | Tests |
-| --- | --- | --- | --- | --- |
-| [EL-233 Generator](../../docs/planning/elements/EL-233-generator.md) | `dynamo` | `dc4d5b6d` | | `GeneratorTests` |
-| [EL-237 Boxing glove](../../docs/planning/elements/EL-237-boxing-glove.md) | `boxing_glove` | `162295b1` | `205084d0` | `BoxingGloveTests` |
-| [EL-222 Flipper](../../docs/planning/elements/EL-222-pinball-flipper.md) | `flipper` | `8b79d0ce` | `69a949d1` | `FlipperTests` |
-| [EL-234 Mouse motor](../../docs/planning/elements/EL-234-mouse-motor.md) | `mouse_motor` | `4dcd6e76` | `182eb815` | `MouseMotorTests` |
-| [EL-238 Trap door](../../docs/planning/elements/EL-238-selective-trap-door.md) | `trap_door` | `cc355723` | | `TrapDoorTests` |
-| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `ReloadShuttleTests` |
+| Element | Package id | Commit | Shape, strength or sockets reworked | Review repair | Tests |
+| --- | --- | --- | --- | --- | --- |
+| [EL-233 Generator](../../docs/planning/elements/EL-233-generator.md) | `dynamo` | `dc4d5b6d` | | | `GeneratorTests` |
+| [EL-237 Boxing glove](../../docs/planning/elements/EL-237-boxing-glove.md) | `boxing_glove` | `162295b1` | `205084d0` | `8a1a1cea` | `BoxingGloveTests` |
+| [EL-222 Flipper](../../docs/planning/elements/EL-222-pinball-flipper.md) | `flipper` | `8b79d0ce` | `69a949d1` | `8508e43b` | `FlipperTests` |
+| [EL-234 Mouse motor](../../docs/planning/elements/EL-234-mouse-motor.md) | `mouse_motor` | `4dcd6e76` | `182eb815` | `239b73ac` | `MouseMotorTests` |
+| [EL-238 Trap door](../../docs/planning/elements/EL-238-selective-trap-door.md) | `trap_door` | `cc355723` | | `97dfebb9` | `TrapDoorTests` |
+| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d` | `ReloadShuttleTests` |
 
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
 
@@ -79,7 +79,7 @@ A red padded fist with a thumb and a laced cuff, on a sliding arm from its housi
 
 1. Place a Boxing glove, a Ball on the bench just in front of it, a Battery, and an Impact switch with a ball above it. Connect the Battery to the glove's Power in with Power, and the switch to the glove's Punch with Signal. Run.
 2. See the ball hit the switch, the glove punch, the Ball fly off and the glove return. Its lamp and time bar show while the set time runs.
-3. Raise Punch speed and Run again. The Ball leaves faster.
+3. Raise Punch speed and the Battery's Most power, and Run again. The Ball leaves faster. (On a default Battery a faster punch pushes less hard, as the description says.)
 4. Remove the Battery connection and Run again. Nothing punches.
 
 **Strike:** see [the strike figures](#strike-figures). **Return:** its spring holds it home in every direction, pointed down included (0.000 m out).
@@ -118,9 +118,9 @@ An open running wheel with rungs on a stand, a mouse inside it and a belt wheel 
 
 ### EL-238 Trap door
 
-Light balls roll across. A heavy ball tips the door and drops through, and two counterweights shut it again.
+Light balls roll across. A heavy ball tips the door and drops through, and two counterweights shut it again. The entry is the end with the weights.
 
-1. Place a Trap door, tilted about 3° down toward its exit, and a Ball on its entry sill. Run. The Ball rolls across.
+1. Place a Trap door, tilted about 3° down away from its weights, and a Ball on the sill at the weights' end. Run. The Ball rolls across.
 2. Replace the Ball with a Bowling ball and Run. The door tips, the ball drops through and the door shuts.
 3. Raise the Counterweight, and see the gold bar on the front weight grow. A ball that used to drop now crosses.
 
@@ -136,18 +136,18 @@ A sliding pocket takes one waiting ball at a time to an outlet. It waits while i
 3. Reset, put a Wall across the outlet and Run. The first Ball stays on the coral pad with its lamp lit, and the pocket waits at home with the second.
 4. Remove the wall, switch the Send Battery off and Run. No ball is fed.
 
-**Decisions:** the walls and shutter stand 0.48 m high so that the pocket passes under the waiting ball. Higher walls jammed on a heavy second ball; at 0.48 m three Bowling balls feed one by one. The five sockets stand apart: Power in, Send and Launcher back along the front edge, Pocket home on the collar and Pocket out on the outlet's rail. The pad keeps its reading for 0.6 s after a ball leaves, which stops a rocking ball from restarting the stroke. "Not occupied" is an exclusive-or with the live supply, since a supply logic node needs two inputs.
-**Limits:** it needs to stand upright, within about 10°, as its description tells the player. On the weakest force (10 N) a 6 kg ball stalls it; 20 N feeds it.
+**Decisions:** the walls and shutter stand 0.43 m high, and the collar comes down to them on three sides, so that the pocket passes under the waiting ball however the queue leans. The five sockets stand apart: Power in, Send and Launcher back along the front edge, Pocket home on the collar and Pocket out on the outlet's rail. The pad keeps its reading for 0.6 s after a ball leaves, which stops a rocking ball from restarting the stroke. "Not occupied" is an exclusive-or with the live supply, since a supply logic node needs two inputs.
+**Limits:** it needs to stand upright, within about 10°, as its description tells the player. It takes balls 0.62 to 0.78 m across, the owner's range: Basketball, Soccer ball and Cannonball, all of them fed at every setting. A Bowling ball (0.56 m) is too small: a leaning queue of them can wedge the pocket at any force, and the description says that it can.
 
 ### One machine with all six
 
 Positions are the parts' middles in metres (x, y, z), with every other part standing on the bench.
 
 1. Mouse motor (−6.5, −2.5) under a Bowling ball at height 1.6, and a Generator (−4.5, −2.5), joined with Belt.
-2. Reload shuttle at (−1.5, 3, −2.5) with a Bowling ball in its collar. Connect the Generator's Power out to Power in, Send and Launcher back.
+2. Reload shuttle at (−1.5, 3, −2.5) with a Cannonball above its collar, at height 4.3. Connect the Generator's Power out to Power in, Send and Launcher back.
 3. Trap door at (2.3, 1.6, −2.5), a Wall turned side-on at (3.05, 2.86, −2.5) to stop the ball on the door, and an Impact switch below at (2.5, −2.5).
 4. Battery (−6, 3), connected to a Boxing glove (−3, 2.5), a Flipper (3, 2.5) and the switch. Connect the switch's Signal out to Punch and its Power out to Strike. A Ball stands at (−1, 2.5), and another above the bat at (3.8, 0.5, 2.5).
-5. Run. The mouse turns the Generator, which powers the shuttle; the shuttle feeds its ball to the door; the door tips; the ball lands on the switch at about 5 seconds; the glove punches one Ball away and the Flipper throws the other.
+5. Run. The mouse turns the Generator, which powers the shuttle; the shuttle feeds its ball to the door; the door tips; the ball lands on the switch after 4 to 5 seconds; the glove punches one Ball away and the Flipper throws the other.
 
 ## Doubts the brief asked to settle
 

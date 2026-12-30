@@ -116,3 +116,48 @@ The supply switched at most once. Two generators in a chain gave 25.75 J, then 1
 | Web build and pack check | Passed |
 
 **Not measured:** the coming cognitive-complexity rule (S3776), which this tree does not have. The packages add no loop and almost no branch.
+
+## E7 Repair of the first review
+
+31 December 2026. One repair of both reviews, on `e2d0c678`. `origin/main` had not moved from `634e90b7`.
+
+| Commit | Repair |
+| --- | --- |
+| `239b73ac` | The Mouse motor's lamp follows its drive, so it is dark over a still wheel; the empty-stamina test asserts it. The trigger is tested just outside its range |
+| `8a1a1cea` | Boxing glove: "Time held out" names the setting; the description says that a faster punch needs a stronger Battery, with a test; the joint's authored values are tested |
+| `8508e43b` | Flipper: the same sentence and test; the throw floors are .75 m, about midway between a carried ball (.65) and the measured throws (.84 and .86) |
+| `97dfebb9` | Trap door: the description names the entry; a light and a heavy ball are tested from the wrong end; the second ball is shown to meet the door while it opens and while it swings back |
+| `66fca41d` | Reload shuttle: walls and shutter .43 m high, the collar brought down to them on three sides, new mass and inertia, Force 40 to 120 N with 60 as default, the ball sizes in the description, tests of leaning queues |
+
+**The Bowling ball stays outside the shuttle's range.** The review asked for queues of Bowling balls that never jam. Three shapes and forces up to 160 N did not achieve it: a ball .56 m across wedges between the rear wall's top and the collar's outlet side. The work stopped there and the shuttle keeps the owner's range, .62 to .78 m, which its description names.
+
+| Queue of three, 12 leans each | Clean |
+| --- | --- |
+| Bowling balls, 1 m/s | 1 at 20 N, 3 at 40 N, 8 at 80 N, 11 at 100, 120 and 160 N |
+| Cannonballs, 1 m/s | 8 at 20 N, 12 from 40 N |
+| Balls in the range, .1 to 6 kg, at the lowest, default and highest settings | 504 of 504, one ball at a time, the slowest in 7.8 s |
+
+**Slips.** The first Trap door heights for the second ball never met the turning door (2 failures of 348). The heights were measured again and the class passed.
+
+**Played on a local web build of `66fca41d`, headless Chrome, mouse only.** No console problem.
+
+| Machine | Seen |
+| --- | --- |
+| Shuttle, two leaning Cannonballs | Both fed, one per stroke |
+| Shuttle, two leaning Bowling balls | Both fed, one per stroke. This lean is a kind one; see the table above |
+| Settings panels | Glove: Reach, Punch speed, Time held out. Shuttle: Speed, Force (40 to 120 N, at 60), Lightest ball |
+| All six, now with a Cannonball in the shuttle | The full chain, the glove and Flipper striking at about 4.5 s |
+
+**Checks**, on the code of `66fca41d`, run before its parts were committed.
+
+| Check | Result |
+| --- | --- |
+| Gate builds with compiler logs, solution build | 0 warnings, 0 errors |
+| Own, affected, guard and registration classes | 2,652/0/0 |
+| `Coverage.Tests`, whole project | 140/0/0 |
+| Maintainability and coupling | 0 violations, canaries reported |
+| Lint, `git diff --check` | Passed |
+| Web build and pack check | Passed |
+| The five commit hooks | 180/0/0 each |
+
+S3776 is still not measured.
