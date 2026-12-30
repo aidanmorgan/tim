@@ -66,8 +66,9 @@ internal sealed partial class WorkshopPhysicsEngine
     /// L8: the ledger charge, the capture reactions' records, the airflow receivers' debits, the shaft allowances' records, the
     /// <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
     /// stores and sources (<see cref="CommitRowLedger"/>) and the joints' impulse observations; the committed velocities, each body's
-    /// spin carried across its free rotation (<see cref="CarryMomentum"/>) and nothing of its velocity pointing out of the world where
-    /// it is held at the edge (<see cref="PositionEdge"/>), are written back to the bodies; and the components that have come to rest are
+    /// spin carried across its free rotation (<see cref="CarryMomentum"/>), and at the edge of the world nothing of its velocity
+    /// pointing outwards and the rest of its motion faded while the edge holds it (<see cref="PositionEdge"/>), are written back to the
+    /// bodies; and the components that have come to rest are
     /// set aside (<see cref="StoreSettledIslands"/>). Its ledger payers are the world's stores and the tick's lane grants, opened before
     /// L2S.</summary>
     private void AdvanceRowSubstep(Span<byte> world)
@@ -103,7 +104,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _contactWorkReleases.Commit(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable.Approach,
             _rowPasses.Impulse, _contactWorkMarks);
         CarryMomentum();
-        for (var i = 0; i < _dynamicBodies.Count; i++) _rowBodies.Velocity[i] = PositionEdge.Kept(_dynamicBodies[i], _rowBodies.Velocity[i]);
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+            (_rowBodies.Velocity[i], _rowBodies.Spin[i]) = PositionEdge.Kept(_dynamicBodies[i], _rowBodies.Velocity[i], _rowBodies.Spin[i], dt);
         WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
         ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,
             _rowPasses.Impulse, _rowBodies, _integratedVelocity, _integratedSpin, dt);

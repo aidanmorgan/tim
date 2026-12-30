@@ -57,6 +57,9 @@ internal sealed class SimBody
     public Quaternion Q0;
     // Rates actually integrated over this motion piece, before post-integration contact recovery.
     public Vector3 MotionV, MotionW;
+    /// <summary>Whether the edge of the world held the body in this substep's integration (<see cref="PositionEdge"/>; substep scratch, not
+    /// committed).</summary>
+    public bool HeldAtEdge;
     // Advance-local integration scratch, reset from committed input for every pooled body.
     public Quaternion TickStartRotation;
     public Quaternion TickRelativeRotation;
