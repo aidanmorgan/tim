@@ -1098,7 +1098,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** live playtest: a Basketball that rolls off the front slows and stops in mid-air after about 16 s.
 - **rationale:** a change of the shared physics scene, outside the opening view.
 - **destination:** its own story, owner this lane, after the second page commit.
-- **status:** open.
+- **status:** done with BENCH-EDGE (`spec-bench-edge.md`, 30 December 2026): the bench is solid where it is drawn (`WorkbenchSolids`), what falls comes to rest at the edge of the world (`PositionEdge`), and the page says so.
 
 ### HOLLOW-PAIR-COST: one exact test of two pipe walls that nearly touch holds a frame (lesson-goal-hotfix, 25 December 2026)
 
@@ -1321,8 +1321,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, review point 7 of `b782a007`.
 - **summary:** two places compare the text of the status line with a sentence that was kept. `_refusedWords` (`ui/WorkshopPresses.cs`, `ui/WorkshopButtonWords.cs`) tells whether a refusal still stands, and `ShowWaiting` (`ui/WorkshopGpu.cs`) whether its own words are still there. The same sentence written a second time counts as nothing new. The review of `044426dd` found no fault that a player can meet in either.
 - **what it needs:** the places read state. `StatusLine.Said` in `ui/WorkshopPage.cs` counts everything the page says, a repeated sentence as well; the words of a button and of a strand in hand use it.
-- **decision:** deferred by the coordinator on 30 December 2026: the board edge repair changes the same memory of a refusal, so it is done after both are on main.
-- **owner and destination:** the first change of the status line after both are on main.
+- **a third place since the board edge repair (`9fb885f3`):** `RefreshPhysicsObservation` (`ui/Workshop.cs`) tells a fallen part only when the line does not hold `_refusedWords`. It is meant so: a refusal is read first.
+- **decision:** deferred by the coordinator on 30 December 2026 until the board edge repair and PLAY-WORDS have met.
+- **owner and destination:** `PLAY-KEEP`, the next slice that changes the status line.
 - **status:** open.
 
 ### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
@@ -1332,6 +1333,32 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
 - **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
 - **owner and destination:** `PLAY-KEEP`.
+- **status:** open.
+
+### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; the limit is stated in `docs/design/hollow-sdf-geometry.md` §3, "Flat faces of thin solids".
+- **summary:** where a solid cylinder is well inside a box or another cylinder, the contact can say too little depth or point the wrong way, because the deepest edge or rim tells its own shortest way out and not the pair's. The plain case is a thin disc with an edge more than halfway through it.
+- **evidence:** the informed reviewer's 60,000 random poses against a distance and depth in double precision. Wrong means that moving by the contact's depth and way leaves more than 2 mm and a tenth of the depth. Of 24,990 overlaps with a box deeper than 1 mm, 2,154 are wrong (3,148 before the slice's kernel repair); of 24,425 between two cylinders, 3,437 (4,488 before). 5,374 of these 5,591 are 20 mm deep or more. Between 1 and 5 mm it is 5 of 685 and between 5 and 10 mm 33 of 993, the same poses in number as before the repair. The blind reviewer's example: a disc of 0.21 by 0.015 m half length, 19.8 mm in a box's edge, is said to be 10.2 mm deep the opposite way. In the implementer's walks out of a round board's edge, in steps of 2 mm, the contact's way sometimes turns back on the step before, from 3 mm deep; out of a straight edge a Weight's body does so only deeper than 60 mm.
+- **in play:** the closing reviewer threw a Weight down onto a second Weight that stands at the bench's right edge, 600 times. In 2 throws a Weight sank deeper into the bench's edge than the 5 mm that the design allows (`docs/design/physics-core-and-soa.md`, Temporary Penetration): throw 165 (seed 5365) 19.05 mm, over 5 mm for 17 ticks; throw 230 (seed 5430) 24.55 mm, 51 ticks. In the traced one, 165, it came free by itself and fell as it should. The kernel before the slice's two repairs (57f5d4a3) gives the same depths. Of 400 gentle drops at the edge none passed 5 mm; the deepest was 2.1 mm. The path is `CylinderBoxClosest`. Likely cause, not proven: the direction of the deepest contact switches by about 90 degrees while the depth grows. Since the end of a cylinder on a box is held at four points of its rim (the slice's last repair) none of the same 600 throws passes 5.5 mm. That does not close this entry: `CylinderBoxClosest` is unchanged, and the poses are judged as before.
+- **to reproduce:** the standing Weight is upright up to 0.3 m inside the edge at x = 8.4 m; the other starts 1.6 to 2.6 m above the bench top within 0.5 m of it in x and z, turned at random, at up to 6 m/s downwards and up to 2 m/s in x and z. Throw n draws from `new Random(5200 + n)`. The probes `ZrBcMany.cs.txt` and `ZrBcTrace.cs.txt` are in the git-ignored `.tools/bench/` of the bench-edge worktree.
+- **why it can wait:** it is rare, it was there before the slice, and a start with parts in each other is refused.
+- **what it could need:** the pair's own depth where a feature's way does not free the pair, for two cylinders as for a cylinder and a box.
+- **owner:** a new slice, `ENGINE-CYLINDER-BOX-EDGE`, among the next contact repairs.
+- **decision:** the coordinator, 30 December 2026: it does not block; recorded here.
+- **status:** open.
+
+### A loaded cylinder creeps on a sloping box (bench-edge, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; found by the closing reviewer of `739c87d8`.
+- **summary:** a cylinder of 1 kg stands on a fixed box that slopes by 8 degrees, friction 0.5, with a box of 1.5 kg on top. In about a third of the set-ups it slides slowly down and never comes to rest. The design allows 2 mm in 60 s (`docs/design/physics-core-and-soa.md`, Creep).
+- **evidence:** 60 set-ups, radius 8 to 35 cm, 8 s each. 21 are still awake at 8 s, and the farthest has moved 11.4 mm since the 2 s mark. On a plane with the same slope it is 0 of 60, and without the load 0 of 60.
+- **older than the slice:** main `40e465fa`, without this slice, gives 21 of 60 and up to 11.7 mm; `f6bec17e` the same.
+- **also seen:** on level boxes a few standing cylinders stay awake, 6 of 840 set-ups against 3 of 840 before the slice; each moves less than 0.15 mm in 6 s.
+- **to reproduce:** `Stand` in the reviewer's probe, `ZzCap.cs.txt` in the git-ignored `.tools/bench/` of the bench-edge worktree. Set-up n draws from `new Random(100 + n)`.
+- **cause:** not examined.
+- **owner:** `ENGINE-HEAP-CREEP`, the repair of bodies that creep at rest. Its notes are so far only on the branch `prototype/rows-in-place` (`prototype-notes/story-engine-heap-creep.md`).
+- **decision:** the coordinator, 30 December 2026: it does not block; recorded here.
 - **status:** open.
 
 ### A kick near the foot of a Ramp is a little slower than in the game before it (strong parts, 30 December 2026)
@@ -1415,4 +1442,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what protects the game now:** the check on the exported pack refuses a missing scene, icon or glyph.
 - **likely home:** the next change to the publish step.
 - **owner:** the lint lane.
+- **status:** open.
+
+### A bench test fails now and then on two errors of Godot's test renderer (plain words, 31 December 2026)
+
+- **source:** the implementer's run of the affected classes, on the merge of `9fb885f3` into `play-words`.
+- **summary:** a test of `PalettePlacementTests` can fail on two errors that Godot prints together: `Parameter "material" is null` (`material_set_shader`, in the dummy renderer that the tests use) and `Condition "p_elem->_root != this" is true` (`self_list.h`). No check of the test itself fails.
+- **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
+- **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
+- **likely home:** a slice of its own on who frees the materials that the parts make.
+- **owner:** unassigned.
 - **status:** open.

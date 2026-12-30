@@ -49,7 +49,7 @@ internal static class LawTile
 /// <summary>Declared contact material of one law-test body (the same lanes ContactMaterialDeclaration admits).</summary>
 internal readonly record struct LawMaterial(float Restitution, float Threshold, float Friction, float Rolling)
 {
-    /// <summary>The compiler's workbench plane material (WorkshopPhysicsCompiler).</summary>
+    /// <summary>The compiler's bench material (WorkshopPhysicsCompiler).</summary>
     public static LawMaterial Bench => new(1f, .1f, .3f, 0f);
     public static LawMaterial Domino => LawTile.Material;
     public static LawMaterial Ball(LawBall ball) =>
@@ -93,6 +93,14 @@ internal sealed partial class LawScene
         var index = _bodies.FindIndex(value => value.Id == body);
         if (index < 0) throw new ArgumentException("Missing fixture body.");
         _bodies[index] = _bodies[index] with { Owner = owner };
+    }
+
+    /// <summary>Gives <paramref name="body"/> a steady acceleration (m/s²) in any direction in place of its gravity.</summary>
+    public void Pull(GpuBodyId body, Vector3 acceleration)
+    {
+        var index = _bodies.FindIndex(value => value.Id == body);
+        if (index < 0) throw new ArgumentException("Missing fixture body.");
+        _bodies[index] = _bodies[index] with { Gravity = new(acceleration.X, acceleration.Y, acceleration.Z) };
     }
 
     private GpuMaterialId Material(LawMaterial value)

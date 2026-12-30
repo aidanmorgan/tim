@@ -84,6 +84,7 @@
         <Compile Include="ui/RunWishes.cs" />
         <Compile Include="ui/WorkshopButtonWords.cs" />
         <Compile Include="ui/WorkshopConnections.cs" />
+        <Compile Include="ui/WorkshopFallenParts.cs" />
         <Compile Include="ui/WorkshopConfiguration.cs" />
         <Compile Include="ui/WorkshopAtmosphere.cs" />
         <Compile Include="ui/WorkshopPuzzle.cs" />

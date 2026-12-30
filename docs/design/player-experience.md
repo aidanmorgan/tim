@@ -218,14 +218,15 @@ The slices of the tools give a player the most. The table lists all slices of co
 
 Each slice of the tools can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
 
-The order after `PLAY-TOOLS` (30 December 2026): `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-CONTRAST`, `PLAY-STRANDS`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. First the page can be read and its strands can be seen; then comes what the owner asked for in so many words, strands over several parts and their lengths.
+The order after `PLAY-TOOLS` (30 December 2026): `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-NEXT`, `PLAY-CONTRAST`, `PLAY-STRANDS`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. First the page can be read and its strands can be seen; then comes what the owner asked for in so many words, strands over several parts and their lengths.
 
-Seven of them are small slices for what a new player stumbles over ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)):
+Eight of them are small slices for what a new player stumbles over ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)):
 
 | Slice | What it brings | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens; only points that can begin a strand look like it, and a rope stays in hand at a pulley (1.2, 2.3, 2.6, 3.1) | Two of a lesson's texts and the doubles of three; developers' sentences; a tool that only one part could use with itself |
 | `PLAY-KEEP` | 13 | A bench that is empty after a reload or another level |
+| `PLAY-NEXT` | A Run that did not solve the lesson says why, from the declared goal; a solved lesson leads to the next; the list shows what is solved | A Run that ends with the same sentence whether or not it solved the lesson |
 | `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
 | `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
 | `PLAY-CUES` | Upright lines, metre marks, the distance to the nearest part | |

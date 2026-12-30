@@ -138,10 +138,10 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
     [Fact]
     public void WorkbenchCapacity_AdmitsPipeBendsWithoutColliderLimit()
     {
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_90"), new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1))), new(1, 2)).World;
-        Assert.Equal((1 + 1, 0, 5 + 1, 0, 0, 0), (world.Bodies, world.Dynamic, world.Colliders, world.Triggers, world.ContactWorks, world.ElectricalSources));
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_90"), new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1)));
+        var world = scene.World;
+        Assert.Equal((1 + 1, 0, 5, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
 
         // 2 pipe_bend_90: validates cleanly with unbounded colliders
         var twoBends = new WorkshopInstances(
@@ -273,13 +273,13 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
         var bend = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_90"), new(3), 0, 4, 0, 0, 0, -0.7071068f, 0.7071068f);
         var placed = construction.WithInstance(RuntimeTestServices.Bundle, bend);
 
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, placed, new(1, 2));
+        var (scene, colliders) = PlayRun.Compiled(placed);
 
-        // Plane (1) + Ball (1) + Receiver (1) + PipeBend90 (1) = 4 bodies
+        // Bench (1) + Ball (1) + Receiver (1) + PipeBend90 (1) = 4 bodies
         Assert.Equal(4, scene.Bodies.Length);
 
-        // Plane (1) + Ball sphere (1; its seam is printed) + Receiver 5 boxes (5) + PipeBend90 arc, 2 stubs and 2 collars (5) = 12 colliders
-        Assert.Equal(12, scene.Colliders.Length);
+        // Ball sphere (1; its seam is printed) + Receiver 5 boxes (5) + PipeBend90 arc, 2 stubs and 2 collars (5) = 11 colliders beside the bench's
+        Assert.Equal(11, colliders.Length);
         Assert.Equal(new[] { ColliderShapeKind.Sphere },
             scene.Colliders.ToArray().Where(c => c.Body == new GpuBodyId(1)).Select(c => c.Shape));
 

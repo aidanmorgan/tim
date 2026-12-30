@@ -118,7 +118,7 @@ public sealed class RowKernelLoadRatioTests
     }
 
     /// <summary>A heavy 20 cm cube dropped 1 m (its bottom 1 m above the light cube's top) onto a light 20 cm cube resting on the static
-    /// bench plane, both inelastic; each tick reports the floor contact's and the cubes' contact's depths from the committed corners.</summary>
+    /// floor of the law scene, both inelastic; each tick reports the floor contact's and the cubes' contact's depths from the committed corners.</summary>
     private static (LawWorld World, GpuBodyId Light, GpuBodyId Heavy) Drop(float heavy, float light, bool heavyFirst)
     {
         const float half = .1f;
