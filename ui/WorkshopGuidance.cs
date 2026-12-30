@@ -70,7 +70,7 @@ public partial class Workshop
         var quick = new GridContainer { Columns = 2 };
         quick.AddChild(WordButton("↶ Tilt", () => AskToBuild(() => Rotate(new(0, 0, 5)))));
         quick.AddChild(WordButton("Tilt ↷", () => AskToBuild(() => Rotate(new(0, 0, -5)))));
-        quick.AddChild(WordButton("Turn 90°",() => AskToBuild(() => Rotate(new(0, -90, 0)))));
+        quick.AddChild(WordButton("Turn 90°", () => AskToBuild(() => Rotate(new(0, -90, 0)))));
         advanced.AddChild(quick);
         var height = new HBoxContainer();
         height.AddChild(Text("Height", 14));

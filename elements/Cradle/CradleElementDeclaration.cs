@@ -19,7 +19,7 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
     public ElementMetadata Metadata => new(
         Id: "cradle",
         Category: ElementCategory.Motion,
-        DisplayName: "Capture cradle",
+        DisplayName: "Ball cradle",
         Description: "Holds a ball that settles in it. Open one end and a gate can let the ball out.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 105,

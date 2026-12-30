@@ -24,6 +24,8 @@ public sealed class WorkshopUiFailureTests
     {
         { new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, Developers), "This part belongs to the puzzle and stays as it is." },
         { new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, Developers), "This machine cannot take any more parts." },
+        { new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, Developers),
+            "This save comes from another version of the game and cannot be opened." },
         { new WorkshopSaveRejectedException(WorkshopSaveRejection.UnknownElement, Developers), "This save uses a part that this game does not have." },
         { new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
             "It is not clear whether this was done. If the machine no longer answers, reload the page." },

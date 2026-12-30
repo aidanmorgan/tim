@@ -19,7 +19,7 @@ public sealed class PassiveImpactScoopElementDeclaration : IHingeElement, IScene
     public ElementMetadata Metadata => new(
         Id: "passive_impact_scoop",
         Category: ElementCategory.Motion,
-        DisplayName: "Passive impact scoop",
+        DisplayName: "Ball scoop",
         Description: "A fast ball swings the hanging cup up and is turned onto the perch above its entry.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 130,

@@ -14,7 +14,7 @@ internal static class WorkshopRejectionWords
     public const string OutsideRange = "This number is outside the range shown.";
 
     // Also said by the page itself, before anything is asked of the machine.
-    public const string FixedPart= "This part belongs to the puzzle and stays as it is.";
+    public const string FixedPart = "This part belongs to the puzzle and stays as it is.";
     public const string NoMoreOfThese = "There are no more of these parts to place.";
     public const string MachineFull = "This machine cannot take any more parts.";
     public const string NothingToSet = "This part has nothing to set.";
@@ -32,6 +32,7 @@ internal static class WorkshopRejectionWords
             WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
             WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
             WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
+            WorkshopEditRejection.SaveSettingsMismatch => "This save comes from another version of the game and cannot be opened.",
             // Every other rule says itself what a player can do, with the limits or the parts that it is about.
             _ => edit.Message
         },

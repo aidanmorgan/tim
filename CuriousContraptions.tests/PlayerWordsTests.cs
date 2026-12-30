@@ -109,4 +109,57 @@ public sealed class PlayerWordsTests
     }
 
     private static bool IsIdentifier(string word) => word.Contains('_', StringComparison.Ordinal) || word.Skip(1).Any(char.IsUpper);
+
+    /// <summary>PLAY-WORDS, W2: everything that the page takes from data or says for the value of an enum. failure: a lesson speaks of nudging, a
+    /// part is called "Receiver", or a refusal names a construction.</summary>
+    [Fact]
+    public void WhatIsWrittenInDataAndForEachReasonIsPlain()
+    {
+        PlainWords.AssertPlain(PuzzleCatalogue.Playable.Select(PuzzleCatalogue.Presentation).SelectMany(lesson => new[] { lesson.Title, lesson.Task, lesson.Hint }), "a lesson");
+        PlainWords.AssertPlain(TestBundle.Entries.SelectMany(entry => entry.Ports.Select(port => port.Presentation.Label)
+            .Concat(entry.Metadata.Parameters.Select(parameter => parameter.Label)).Append(entry.Metadata.DisplayName)), "a part");
+        PlainWords.AssertPlain(Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
+        {
+            var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
+            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
+        }), "a refusal of the machine");
+        PlainWords.AssertPlain(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage), "a refused place");
+        PlainWords.AssertPlain(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)), "a refused connection");
+        PlainWords.AssertPlain(Enum.GetValues<WorkshopConnectionDomain>().Select(domain => ConnectionKinds.RemoveLabel(domain, true, "Weight")), "a row of the panel");
+    }
+
+    /// <summary>Control for W2: the sentences that the page had before. failure: the rule lets them come back.</summary>
+    [Theory]
+    [InlineData("Placement rejected: the part would reach outside the bench there.")]
+    [InlineData("There is no room for this part here. Point at a free place, or move something out of the way.")]
+    [InlineData("Fixed puzzle instances cannot be edited.")]
+    [InlineData("This part has no editable parameters.")]
+    [InlineData("Part identity is exhausted.")]
+    [InlineData("Puzzle identities are exhausted.")]
+    [InlineData("Select a movable part, choose a layer, then move it here.")]
+    [InlineData("Select a movable part first.")]
+    [InlineData("Choose a part to place, or select a movable part first.")]
+    [InlineData("Paused. Step advances one tick; Resume continues from here.")]
+    [InlineData("12.00 s elapsed. Press Back to building to change the machine.")]
+    [InlineData("Cut queued. It takes effect on the next physical step.")]
+    [InlineData("WAITING FOR WORKER")]
+    [InlineData("Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.")]
+    [InlineData("CHECKING PLACEMENT")]
+    [InlineData("OPERATION TIMED OUT")]
+    [InlineData("SIMULATION STOPPED")]
+    [InlineData("Construction saved in this browser.")]
+    [InlineData("Load acknowledgement is incomplete; recover the session.")]
+    [InlineData("The session cannot acknowledge another save.")]
+    [InlineData("No construction has been saved in this browser.")]
+    [InlineData("This save uses different simulation settings.")]
+    [InlineData("Free Workshop keeps the capture region's settings unchanged.")]
+    [InlineData("Receiver")]
+    [InlineData("PowerIn")]
+    [InlineData("interval_seconds")]
+    public void AnOldSentenceIsFound(string words) => Assert.NotNull(PlainWords.Fault(words));
+
+    /// <summary>The line at the foot of the page has room for so much. failure: the task of a lesson hangs below the window.</summary>
+    [Fact]
+    public void ATaskIsAtMostNinetyCharactersLong() =>
+        Assert.All(PuzzleCatalogue.Playable.Select(PuzzleCatalogue.Presentation), lesson => Assert.InRange(lesson.Task.Length, 1, 90));
 }

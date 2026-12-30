@@ -886,7 +886,7 @@ public partial class Workshop : Node3D
     {
         ShowRunButton();
         RefreshRecoveryControls();
-        _state.Text = _gpuPending ? OneMoment :"BUILD MODE";
+        _state.Text = _gpuPending ? OneMoment : "BUILD MODE";
         _precision.Editable = true;
         _status.Text = BuildStatus;
     }
@@ -1002,7 +1002,7 @@ public partial class Workshop : Node3D
             // codec's typed refusal.
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
             if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save comes from another version of the game and cannot be opened.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
             // SubmitConstruction owns the existing GPU admission and installation barrier.
             var priorRevision = World.Construction.Revision;
             _gpuPending = false;

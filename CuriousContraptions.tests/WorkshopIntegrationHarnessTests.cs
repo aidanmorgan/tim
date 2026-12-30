@@ -749,7 +749,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             // on the pending check.
             Assert.True(HasLabel(scene, "That does not fit: the Basketball would overlap another Basketball."));
             Assert.True(HasLabel(scene, "BUILD MODE"));
-            Assert.False(HasLabel(scene, "CHECKING PLACEMENT"));
+            Assert.False(HasLabel(scene, "ONE MOMENT"));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
@@ -984,8 +984,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut queued", Visible: true });
-            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut queued" or "Cut rope", Visible: true });
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut in a moment", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut in a moment" or "Cut rope", Visible: true });
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();

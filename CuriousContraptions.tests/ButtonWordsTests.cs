@@ -139,7 +139,7 @@ public sealed partial class PalettePlacementTests
             Point(scene, Middle(ActionButton(scene, "Save")));
             Assert.StartsWith("Save: ", Shown(scene).Text, StringComparison.Ordinal);
             Press(scene, Middle(ActionButton(scene, "Save")));
-            Assert.Equal("Construction saved in this browser.", Shown(scene).Text);
+            Assert.Equal("Saved in this browser.", Shown(scene).Text);
         }
         finally { Release(scene); }
     });
@@ -170,7 +170,18 @@ public sealed partial class PalettePlacementTests
             return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
         })
             .Concat(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage))
-            .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)));
+            .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)))
+            .Concat(PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Task))
+            .Concat([
+                WorkshopRejectionWords.FixedPart, WorkshopRejectionWords.NoMoreOfThese, WorkshopRejectionWords.MachineFull,
+                WorkshopRejectionWords.NothingToSet, WorkshopRejectionWords.ChooseMovable,
+                "Nothing at this depth can be joined by a power wire yet. Put down Exactly one gate or Repeating clock first.",
+                "The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.",
+                "The rope ends loose at Pulley. Click Pulley to go on.",
+                "Connected: Rope anchor to Pulley. The other end is still loose at Pulley.",
+                "The Run is over after 12 s. Press Back to building to change the machine.",
+                "It is not clear whether the save was loaded. Reload the page."
+            ]);
         foreach (var refusal in refusals.Distinct())
         {
             StatusLabel(scene).Text = refusal + " What was still waiting is not done.";

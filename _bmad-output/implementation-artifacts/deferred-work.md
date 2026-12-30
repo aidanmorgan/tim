@@ -1295,7 +1295,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
 - **owner and destination:** slice PLAY-WORDS of `spec-play-clear.md`, which has taken in the draft `spec-placement-cues.md`.
-- **status:** open.
+- **status:** done by PLAY-WORDS, point 4 (`TheLineSaysWhatCanBeDoneAfterEachStep`).
 
 ### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
 
@@ -1305,7 +1305,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
 - **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
 - **owner and destination:** slice PLAY-WORDS of `spec-play-clear.md` (point 5), which has taken in the draft `spec-placement-cues.md`.
-- **status:** open.
+- **status:** done by PLAY-WORDS (`ThePartInHandKeepsItsNameAfterAnUndo`).
 
 ### On a slow line a second tab downloads the engine again (tabs during an update, 26 December 2026)
 

@@ -16,7 +16,7 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
     public ElementMetadata Metadata => new(
         Id: "impact_lever",
         Category: ElementCategory.Motion,
-        DisplayName: "Impact Lever",
+        DisplayName: "Impact lever",
         Description: "A passive hinged beam flings payloads upward when struck by falling weights.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 34,

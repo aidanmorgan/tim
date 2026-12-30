@@ -17,7 +17,7 @@ public sealed class ClearPipeLevelTests
     {
         using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")));
         var level = source.RootElement.EnumerateArray().Single(p => p.GetProperty("id").GetString() == "clear_pipe");
-        Assert.Equal("Through the looking tube", level.GetProperty("title").GetString());
+        Assert.Equal("Through the looking tube", level.GetProperty("presentation").GetProperty("title").GetString());
         Assert.Equal(1, level.GetProperty("inventory").EnumerateArray().Single(row => row.GetProperty("part").GetString() == "pipe").GetProperty("count").GetInt32());
 
         var construction = Lesson(0f);

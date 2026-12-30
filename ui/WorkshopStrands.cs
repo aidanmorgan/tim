@@ -15,7 +15,6 @@ public partial class Workshop
     private const float StaysInHand = 10;
     /// <summary>A reason stands until the pointer has gone this far.</summary>
     private const float ReasonStays = BenchPoints.Apart;
-    private const string BeginsHere = "This is where it begins. Choose where it ends. Escape puts it away.";
 
     /// <summary>A point of the taken tool's kind. The only one of its part goes by the part's name.</summary>
     private readonly record struct ToolPoint(ConnectionEnd End, MachinePart Part, WorkshopPort Port, Vector2 At, bool Only)
@@ -66,22 +65,18 @@ public partial class Workshop
     {
         var taken = Builds ? _tools.Taken : null;
         if (_tools.Held is { } start && !World.Parts.Any(part => part.AuthoredId == start.Part)) _tools.LetGo();
-        if (_tools.Held is not { } held) _offers = null;
-        else
-        {
-            if (_offers?.IsFor(World.Construction, held) != true) _offers = new(_core.Supply, World.Construction, held);
-            _offers.Judge(JudgingTime);
-        }
         if (_reason is { } reason && _pointer.DistanceTo(reason.Pointer) > ReasonStays) _reason = null;
         PlaceMarks(taken);
+        JudgePoints(taken);
         int? hovered = taken is not null && GetViewport().GuiGetHoveredControl() is null &&
             BenchPoints.Press(_pointer, _markPlaces, []) is { Target: BenchTarget.Point } near ? near.Index : null;
-        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _offers?.Count ?? 0, hovered);
+        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, hovered);
         if (seen != _marksSeen)
         {
             _marksSeen = seen;
             PaintMarks(hovered);
             FadeParts(taken);
+            if (taken is { } domain) SayWhereItStarts(domain);
         }
         PaintHand(hovered);
     }
@@ -143,10 +138,11 @@ public partial class Workshop
     }
 
     /// <summary>With a strand in hand the points that fit are lit and the others faint; one that is not judged yet is neither. With nothing
-    /// in hand the point under the pointer is lit.</summary>
+    /// in hand a point that cannot begin a strand is faint, and another is lit under the pointer.</summary>
     private MarkLook LookOf(SocketMark mark, bool hovered)
     {
-        if (_offers is null) return hovered ? MarkLook.Lit : MarkLook.Plain;
+        if (_offers is null)
+            return mark.Sockets.All(socket => CannotBegin(_points[socket].End)) ? MarkLook.Faint : hovered ? MarkLook.Lit : MarkLook.Plain;
         var (fits, open) = (false, false);
         foreach (var socket in mark.Sockets)
         {
@@ -201,23 +197,13 @@ public partial class Workshop
     {
         _strandBegan = null;
         var press = TakenAt(AimAt(at), _markPlaces);
-        if (press.Target == BenchTarget.Bench)
-        {
-            _tools.LetGo();
-            _status.Text = StartWords(domain);
-        }
+        if (press.Target == BenchTarget.Bench) PutStrandAway(domain);
         else if (_tools.Held is { } held) Join(held, press, at);
-        else if (press.Target == BenchTarget.Point)
-        {
-            var sockets = _marks[press.Index].Sockets;
-            if (sockets.Length == 1) Begin(_points[sockets[0]].End, at, domain);
-            else ShowNames(_points[sockets[0]].Part);
-        }
+        else if (press.Target == BenchTarget.Point) BeginAt([.. _marks[press.Index].Sockets.Select(socket => _points[socket])], at, domain);
         else
         {
             var points = PointsOf(press.Part!, domain, BenchView.Of(_camera)).ToArray();
-            if (points.Length == 1) Begin(points[0].End, at, domain);
-            else if (points.Length > 1) ShowNames(press.Part!);
+            if (points.Length > 0) BeginAt(points, at, domain);
             else Refuse(WhyNone(press.Part!, domain), at);
         }
     }
@@ -226,7 +212,7 @@ public partial class Workshop
     {
         _tools.Hold(start);
         _strandBegan = at;
-        _status.Text = EndWords(domain);
+        _status.Text = HeldWords(start, domain);
     }
 
     /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it. Over a panel nothing can.</summary>
@@ -245,14 +231,14 @@ public partial class Workshop
         {
             // On the part it began at only a point takes a strand.
             if (part.AuthoredId != held.Part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
-            else _status.Text = BeginsHere;
+            else _status.Text = WordsAtItsStart(held);
             return;
         }
         var sockets = _marks[press.Index].Sockets;
         var point = _points[sockets[0]];
         if (sockets.Length > 1) ShowNames(point.Part);
         else if (point.End != held) AskToJoin(held, point.Part, at, machine => machine.Ask(new ConnectionPair(held, point.End)));
-        else _status.Text = BeginsHere;
+        else _status.Text = WordsAtItsStart(held);
     }
 
     /// <summary>The second point completes what the player asks for: the strand leaves the hand, and nothing done with the hand afterwards
@@ -261,13 +247,14 @@ public partial class Workshop
     {
         var (tool, end) = (_tools.Taken, part.AuthoredId);
         _tools.LetGo();
+        var handAsLeft = _tools.Changes;
         if (!_line.IsEmpty) _status.Text = "This is connected as soon as the last change is done.";
         AskToBuild(async () =>
         {
             if (!IsThere(held.Part) || !IsThere(end)) { SayNotDone("This part is no longer there, so nothing was connected."); return false; }
             var answer = question(ConnectionAdmission.Prepare(_core.Supply, World.Construction));
-            if (answer.Refusal is { } refusal) { Refuse(ConnectionCauses.Text(refusal.Cause), at); return false; }
-            if (answer.Connections.Length == 1) return await ReconnectAsync(answer.Connections[0], true);
+            if (answer.Refusal is { } refusal) { Refuse(WhyRefused(refusal), at); return false; }
+            if (answer.Connections.Length == 1) return await LayAsync(held, answer.Connections[0], handAsLeft);
             if (TakeBack()) ShowNames(part);
             else SayNotDone($"{part.Definition.Title} has more than one point, so nothing was connected.");
             return false;
@@ -321,7 +308,4 @@ public partial class Workshop
         return ConnectionCauses.Text(ports.Length == 0 ? WorkshopEditRejection.PartHasNoSocket
             : ports.Any(port => port.Domain == domain) ? WorkshopEditRejection.InactivePort : WorkshopEditRejection.SocketKindDiffers);
     }
-
-    private static string StartWords(WorkshopConnectionDomain domain) => $"{ConnectionKinds.Of(domain).Word}: choose where it starts. Escape leaves the tool.";
-    private static string EndWords(WorkshopConnectionDomain domain) => $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
 }

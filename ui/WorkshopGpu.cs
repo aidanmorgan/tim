@@ -180,9 +180,10 @@ public partial class Workshop
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
         PushUndo(previous);
         FollowDepth(previous, undo: false);
-        _status.Text = grew ? "The rope was too short for this and is longer now." : said ?? BuildStatus;
+        _status.Text = grew ? RopeGrew : said ?? BuildStatus;
         return true;
     }
+    private const string RopeGrew = "The rope was too short for this and is longer now.";
 
     private Task<bool> CommitSelectedPosition(MachinePart part, Vector3 position)
     {

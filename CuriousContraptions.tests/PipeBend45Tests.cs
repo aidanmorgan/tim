@@ -185,7 +185,7 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
     {
         using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")));
         var level = source.RootElement.EnumerateArray().Single(p => p.GetProperty("id").GetString() == "gentle_bend");
-        Assert.Equal("A gentle turn", level.GetProperty("title").GetString());
+        Assert.Equal("A gentle turn", level.GetProperty("presentation").GetProperty("title").GetString());
         Assert.Equal(1, level.GetProperty("inventory").EnumerateArray().Single(row => row.GetProperty("part").GetString() == "pipe_bend_45").GetProperty("count").GetInt32());
 
         var construction = Lesson(0f);

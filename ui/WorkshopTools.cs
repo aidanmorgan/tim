@@ -40,10 +40,7 @@ public partial class Workshop
     private bool StepBack()
     {
         if (_tools.Taken is not { } domain) return false;
-        if (_tools.Held is null && _tools.Named is null) { CancelTool(); return true; }
-        _tools.LetGo();
-        _reason = null;
-        _status.Text = StartWords(domain);
+        if (!PutStrandAway(domain)) CancelTool();
         return true;
     }
 
@@ -68,8 +65,9 @@ public partial class Workshop
         var again = _tools.Taken == domain;
         CancelTool();
         if (again) return;
+        _openingTask = null;
         _tools.Take(domain);
-        _status.Text = StartWords(domain);
+        _status.Text = BuildStatus;
     });
 
     /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>

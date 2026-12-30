@@ -204,7 +204,7 @@ public sealed partial class PalettePlacementTests
         }
 
         Button? DisconnectButton() =>
-            Descendants<Button>(Choices(scene)).FirstOrDefault(button => button.Text.StartsWith("Disconnect", StringComparison.Ordinal));
+            Descendants<Button>(Choices(scene)).FirstOrDefault(button => button.Text == "Remove power to Toy cannon");
 
         bool ChosenAgain()
         {
@@ -306,7 +306,7 @@ public sealed partial class PalettePlacementTests
             var sent = client.EditCount;
             loading.SetResult();
             Assert.Equal((saved, sent + 1), (Battery(scene, "capacity"), client.EditCount));
-            Assert.Equal("Construction loaded. Ready to run.", Status(scene));
+            Assert.Equal("Loaded.", Status(scene));
         }
         finally { Release(scene); }
     });
@@ -329,7 +329,7 @@ public sealed partial class PalettePlacementTests
             NextKey(scene);
             button.EmitSignal(Button.SignalName.Pressed);
             loading.SetResult();
-            Assert.Equal("Construction loaded. Ready to run.", Status(scene));
+            Assert.Equal("Loaded.", Status(scene));
         }
         finally { Release(scene); }
     });
@@ -405,7 +405,7 @@ public sealed partial class PalettePlacementTests
             Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Assert.Empty(Select(scene, battery));
             var edits = client.EditCount;
-            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power");
+            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon");
             Twice(() => disconnect.EmitSignal(Button.SignalName.Pressed));
             Assert.Equal((0, edits + 1), (scene.World.Construction.Connections.Count, client.EditCount));
             Assert.StartsWith("Disconnected: ", Status(scene), StringComparison.Ordinal);
@@ -413,7 +413,7 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("battery"))));
             Twice(() => Action(scene, "Remove"));
             Assert.Equal(new PartId("cannon"), Assert.Single(scene.World.Construction.Instances).PartId);
-            Assert.NotEqual("Select a movable part first.", Status(scene));
+            Assert.NotEqual("Choose a part that can be moved first.", Status(scene));
         }
         finally { Release(scene); }
 

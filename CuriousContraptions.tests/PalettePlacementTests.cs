@@ -383,7 +383,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (!admitted)
             {
                 Assert.False(shown.Visible);
-                Assert.Equal("Placement rejected: the part would reach outside the bench there.", Status(scene));
+                Assert.Equal("The part would stick out over the edge of the bench here.", Status(scene));
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
                 Assert.Empty(Undo(scene));
@@ -676,7 +676,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(priorSends)).Kind);
-                Assert.Equal("Construction saved in this browser.", VisibleStatus(scene));
+                Assert.Equal("Saved in this browser.", VisibleStatus(scene));
                 var savedWorld = scene.World;
                 return WorkshopSaveCodec.Decode(savedWorld.Core.Codecs.Commands, savedWorld.Core.Supply, savedWorld.Bundle,
                     savedWorld.Registry.Elements, store.Bytes).NextBodyId;
@@ -758,7 +758,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             var pose = new ComposedPlacement(BenchPoint, Quaternion.Identity, null, PlacementRefusal.None);
             await scene.Ask(_ => scene.PlaceAsync(basket, pose with { Refusal = PlacementRefusal.OutsideBench }));
-            Assert.Equal("Placement rejected: the part would reach outside the bench there.", VisibleStatus(scene));
+            Assert.Equal("The part would stick out over the edge of the bench here.", VisibleStatus(scene));
             Assert.Equal(faults, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
 
             // If the first refusal consumes the ID, the next attempt stops at the editor's distinct exhaustion message.
@@ -766,7 +766,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var sent = client.Commands.Count;
                 await scene.Ask(_ => scene.PlaceAsync(basket, pose));
-                Assert.Equal(refused.Message, VisibleStatus(scene));
+                Assert.Equal("This machine cannot take any more parts.", VisibleStatus(scene));
                 var reported = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Skip(faults.Length + attempt));
                 Assert.Equal(WorkshopFaultKind.Rejection, reported.Kind);
                 Assert.Equal(FaultSite.UiHandler, reported.Site);
@@ -790,7 +790,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(sent)).Kind);
-                Assert.Equal("Construction saved in this browser.", VisibleStatus(scene));
+                Assert.Equal("Saved in this browser.", VisibleStatus(scene));
                 var saved = WorkshopSaveCodec.Decode(world.Core.Codecs.Commands, world.Core.Supply, world.Bundle,
                     world.Registry.Elements, store.Bytes);
                 Assert.Equal(next, saved.NextBodyId);
@@ -1603,7 +1603,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Assert.Equal("Puzzle identities are exhausted.", Status(scene));
+            Assert.Equal("This machine cannot take any more parts.", Status(scene));
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);
             Action(scene, "Save");
@@ -2013,7 +2013,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
                 new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2)));
             Action(scene, "Load");
-            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            Assert.Equal("Loaded.", VisibleStatus(scene));
             var (part, child, span) = PresentOffsetBoard(scene, client, entry);
             var art = (part.Transform, child.Transform, span.Transform);
             var immutable = scene.World.Construction;
@@ -2050,13 +2050,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             store.Bytes = SaveFixture.Forged(lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(PuzzleInventoryTests.Ramp, 2),
                 new(PuzzleInventoryTests.Wall, 2)]) } }, 5000);
             Action(scene, "Load");
-            Assert.Equal("Your machine stays as it is. Authored puzzle settings changed.", VisibleStatus(scene));
+            Assert.Equal("Your machine stays as it is. The lesson does not allow this, so nothing changed.", VisibleStatus(scene));
             Assert.Equal(prior, scene.World.Construction);
             Assert.Equal(requests, client.EditCount);
 
             store.Bytes = SaveFixture.Forged(lesson, 5000);
             Action(scene, "Load");
-            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            Assert.Equal("Loaded.", VisibleStatus(scene));
             Assert.Equal(lesson.Puzzle.Inventory, scene.World.Construction.Puzzle.Inventory);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -2798,11 +2798,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Phase(scene, phase);
                 Refresh(scene);
                 Assert.DoesNotContain(Descendants<Button>(choices), button => button.Text == "Settings");
-                Single(phase == WorkshopSimulationPhase.Running ? "Disable supply" : "Disable supply (queued)").EmitSignal(Button.SignalName.Pressed);
-                Assert.False(Single("Enable supply (queued)").Disabled);
-                Single("Enable supply (queued)").EmitSignal(Button.SignalName.Pressed);
-                Single("Disable supply (queued)");
-                Assert.Equal("Supply change accepted for the next physics step.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
+                Single(phase == WorkshopSimulationPhase.Running ? "Disable supply" : "Disable supply (in a moment)").EmitSignal(Button.SignalName.Pressed);
+                Assert.False(Single("Enable supply (in a moment)").Disabled);
+                Single("Enable supply (in a moment)").EmitSignal(Button.SignalName.Pressed);
+                Single("Disable supply (in a moment)");
+                Assert.Equal("Supply changed.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
                 Assert.Equal(authored, scene.World.Construction);
             }
             var control = Assert.Single(client.RunControls).Id;
@@ -2881,8 +2881,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             EndTyping(scene);
             var row = Assert.Single(client.RunControls);
             Assert.Equal([new WorkshopRunControl(owner, row.Id, RunControlValue.Of(12f))], client.Controls);
-            Assert.Equal("Speed change accepted for the next physics step.", Status());
-            Assert.Equal("Speed: 6 rad/s (queued)", Value().Text);
+            Assert.Equal("Speed changed.", Status());
+            Assert.Equal("Speed: 6 rad/s (in a moment)", Value().Text);
             Assert.Equal(authored, scene.World.Construction);
             // The field shows the queued value, and ending it again sends nothing.
             Assert.Equal("12", Field().Text);
@@ -3822,7 +3822,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     return Task.CompletedTask;
                 });
             await undone;
-            Assert.Equal("No construction has been saved in this browser. What was still waiting is not done.", VisibleStatus(scene));
+            Assert.Equal("Nothing is saved in this browser yet. What was still waiting is not done.", VisibleStatus(scene));
             Assert.False(PaletteButton(scene, id).Disabled);
             Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
             Assert.Equal(requests, client.EditCount);
@@ -3873,7 +3873,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(1f, part.Dimensions.X);
                     CheckBoardSpan(plate, coil, .14f);
                 });
-            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            Assert.Equal("Loaded.", VisibleStatus(scene));
             Assert.True(transport.Committed.Revision.Value > authority.Value);
             Assert.Same(part, Assert.Single(scene.World.Parts));
             Assert.Equal(saved.Instances, scene.World.Construction.Instances);
@@ -4642,7 +4642,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                         Assert.NotEmpty(store.Bytes);
                         break;
                     case PendingEditorCommand.Load:
-                        Assert.Equal("No construction has been saved in this browser.", VisibleStatus(scene));
+                        Assert.Equal("Nothing is saved in this browser yet.", VisibleStatus(scene));
                         Assert.Equal(requests, client.Commands.Count);
                         break;
                     case PendingEditorCommand.Reset:
@@ -4981,8 +4981,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Slow(() => Press("↶ Reset"), CancelReply.NotAsked);
                 Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, Status(scene)));
             }
-            // Without a new answer the page says again what the machine does.
-            client.TransportState = WorkshopTransportState.Backpressure;
+            // After a wait without a new answer the page says again what can be done now.
+            client.TransportState = WorkshopTransportState.TimedOut;
             scene._Process(0);
             Assert.NotEqual(Refused, Status(scene));
             client.TransportState = WorkshopTransportState.Ready;
@@ -5050,7 +5050,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, VisibleStatus(scene)));
             client.Answer = PlacementAnswer.Applied;
             Action(scene, "Pause");
-            Assert.Equal((WorkshopSimulationPhase.Paused, "Paused. Step advances one tick; Resume continues from here."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            Assert.Equal((WorkshopSimulationPhase.Paused, "Paused. Resume goes on. Step goes on by a moment."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
 
             client.Answer = PlacementAnswer.Rejected;
             ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
@@ -5908,7 +5908,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             PointAt(rim);
             Assert.True(preview.Visible);
             Assert.Empty(Click(scene, rim));
-            Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
+            Assert.Equal("There is no room here. Point at a free place, or move something first.", VisibleStatus(scene));
             Assert.Equal(2, scene.World.Parts.Count);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -6103,7 +6103,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 if (!quick) LetGo();
                 for (var step = 0; step < 5000 && Opacity(part) < own; step++) scene._Process(frame);
-                Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
+                Assert.Equal("There is no room here. Point at a free place, or move something first.", VisibleStatus(scene));
             }
             Assert.InRange(part.Position.DistanceTo(start), 0f, .002f);
             Assert.Equal(own, Opacity(part));

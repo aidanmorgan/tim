@@ -92,7 +92,7 @@ DRAW-ON-CHANGE draws a picture only when something is written to it, and equal v
 3. **One sentence after a change of difficulty,** for all lessons: "Forgiving: easier to solve." / "Balanced." / "Precise: harder to solve." In the Free workshop, where the slider changes nothing, it is not shown.
 4. **`BuildStatus` alone says what can be done now.** After a part is chosen the line still says "Choose a part to place it …" today; then it says "Drag the part to slide it, or choose Move or Turn.", and for a fixed part "This part belongs to the puzzle and stays as it is." Choosing a part, putting one down, `Escape`, going back to building, a change of tool and the end of a drag use it. News of a Run, of a drag under way, and a refusal keep their own sentences.
 5. **After an Undo the part in hand keeps its name** above the button that puts it away.
-6. **One name for one thing.** The part "Receiver" is called "Basket", as four lessons already call it. "Impact Lever" becomes "Impact lever", "Passive impact scoop" becomes "Ball scoop", "Set/Reset latch" becomes "Latch". These are display names in the packages; the identities stay.
+6. **One name for one thing.** The part "Receiver" is called "Basket", as four lessons already call it. "Impact Lever" becomes "Impact lever", "Passive impact scoop" becomes "Ball scoop", "Set/Reset latch" becomes "Latch", and "Capture cradle", which came to the list after this contract, becomes "Ball cradle". These are display names in the packages; the identities stay.
 7. **The names of points and settings stay where PLAY-CONNECT-1a put them:** declared by each package. Nothing gets a second list of names.
 8. **First of all, "Saved for later" is tried without its own part.** Before any text is changed, a native test plays the lesson with its stored solution less the Hold timer, and one wire from battery to motor. What happens is written into this contract, under [PLAY-PREPARED](#play-prepared): the date, the commit, won or not, and when the ball arrived. A lesson that can be solved without its own part teaches nothing. This slice only finds out and records; the repair is in `PLAY-PREPARED`, with the test that keeps it.
 
@@ -102,8 +102,8 @@ From the playtest of `c310faeb`. It is the second commit of the slice, after the
 
 9. **Only a point that can begin a strand looks like one.** A point can begin when at least one point of another part on the bench fits it, asked of the one rule (`ConnectionAdmission`). The others are faint. It is judged a portion at a time, as with a strand in hand, and stops at the first point that fits; until then the mark stays plain.
    - A press on a part with several points counts only those that can begin. After switch to Delay, a press on the Delay takes "Signal out" at once. "Delay has more than one point. Choose one." comes only when two can begin.
-   - A press where nothing can begin says why at the pointer. If the point is full, its own sentence: "Weight already has a rope." Otherwise: "Nothing on the bench fits here yet."
-10. **A tool with nothing to do says so.** When no point on the bench can begin, the line says one of two things in place of "choose where it starts". With no strand of the kind yet: "Nothing here can be joined by a rope yet. Put down Weight or Pulley first." With some: "Every rope that fits here is laid." The other kinds read "a power wire", "a signal wire", "a belt", from the table of kinds. The two parts named are the first two different ones of the list that have a socket of the kind and can fit together; if the list has none, the second sentence of the first text is left out. In the front view "at this depth" is added.
+   - A press where nothing can begin says why at the pointer. If the point is full, its own sentence: "Weight already has a rope." If a signal wire from it could only close a loop that never settles: "This would never settle." Otherwise: "Nothing on the bench fits here yet."
+10. **A tool with nothing to do says so.** When no point on the bench can begin, the line says one of two things in place of "choose where it starts". With no strand of the kind yet: "Nothing here can be joined by a rope yet. Put down Weight or Pulley first." With some: "Every rope that fits here is laid." The other kinds read "a power wire", "a signal wire", "a belt", from the table of kinds. The two parts named are the first two different ones of the list that have a socket of the kind and can fit together; if the list has none, the second sentence of the first text is left out. A part of which none is left is not named. In the front view: "Nothing at this depth can be joined by a rope yet. …" and "Every rope that fits at this depth is laid."
 11. **Putting a strand away is said:** "The rope is put away. Choose where a new one starts." This is the same for a press on the empty bench and for `Escape`. A press on the empty bench with nothing in hand changes nothing and keeps the line.
 12. **At a pulley the rope stays in hand.** When a rope has been tied to a guide that has a free side, it goes on from there: "The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose." It goes on over any number of guides.
     - **What ends it:** a part that holds the end, such as a Weight ("Connected: Pulley to Weight."); `Escape` or a press on the empty bench ("The rope ends loose at Pulley. Click Pulley to go on."); another tool, a part from the list, Undo, Save or Run.
@@ -125,7 +125,7 @@ From the playtest of `c310faeb`. It is the second commit of the slice, after the
 | Wait for it | Light the lamp one second after the ball hits the switch. | Place the Delay. Take the Signal tool. Connect the switch to the Delay, then the Delay to the lamp. |
 | The domino effect | Make the last domino fall and light the lamp. | Stand four dominoes in a row between the ball and the last domino, one metre from middle to middle. Connect the last domino to the lamp with the Signal tool. |
 | A little sidekick | Kick the ball back up the slope and into the basket. | The ball rolls down the slope. Stand the bumper at its foot. |
-| Bounce into depth | Kick the ball up the slope into the basket at the back. | Hold the right mouse button and drag to see the slope from the side. Stand the bumper at its lower end. |
+| Bounce into depth | Kick the ball up the slope into the basket at the back. | You see the slope from its side. Stand the bumper at its lower end. |
 | Build the rebound | Kick the ball back up the slope and stop it over the basket. | Stand the bumper at the foot of the slope and the wall just behind the basket. A thicker wall is easier to hit. |
 | Spring forward | Let the springboard throw the falling ball into the basket. | Stand the springboard under the ball and tilt it a little towards the basket. |
 | Ready to rebound | Place the basket where the ball comes down. | The springboard is pressed and lets go when you press Run. Watch where the ball falls, then put the basket there. |
@@ -160,12 +160,15 @@ How high and how far turned a part has to stand is the work of `PLAY-POSE`. It m
 | "Construction saved in this browser." | "Saved in this browser." |
 | "Load acknowledgement is incomplete; recover the session." | "It is not clear whether the save was loaded. Reload the page." |
 | "Construction stored. Session acknowledgement is incomplete; do not retry automatically." / "… is indeterminate: …" | "Saved in this browser." The missing answer goes to the log only. |
-| "The session cannot acknowledge another save." | "Your last save is still being written. Try again in a moment." |
+| "The session cannot acknowledge another save." | "This machine cannot be saved any more." (Its counter of saves is used up; no save is under way.) |
 | "No construction has been saved in this browser." | "Nothing is saved in this browser yet." |
 | "This save uses different simulation settings." | "This save comes from another version of the game and cannot be opened." |
 | "Construction loaded. Ready to run." | "Loaded." |
 | "Construction loaded; scene restoration is incomplete." / "Construction loaded; presentation could not finish." | "Loaded, but not everything can be shown. Reload the page." |
 | "Free Workshop keeps the capture region's settings unchanged." | Goes, by point 3. |
+| The text of an exception after a refused edit | One sentence for each kind of refusal: "The lesson does not allow this, so nothing changed.", "This lesson does not use this part.", "There are no more of these parts to place.", "This game does not have this part." |
+| The text of an exception after a refused Load | "This save uses a part that this game does not have.", "This save connects parts in a way that this game does not allow.", otherwise "This save is damaged and cannot be opened." |
+| "Undone: …" after a later slide, turn or removal | What can be done now (point 4). "The rope was too short for this and is longer now." stands before it. |
 
 The tool bar settled when the words about Pause come; "tick" is still in them and goes here.
 
