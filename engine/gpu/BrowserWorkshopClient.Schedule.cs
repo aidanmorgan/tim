@@ -172,7 +172,7 @@ public sealed partial class BrowserWorkshopClient
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication with { Endpoint = prepared.Endpoint.Read };
         _schedule = schedule;
-        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Scene, prepared.Endpoint.Read);
+        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Endpoint.Read);
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
         if (prepared.Owner is { } owner)

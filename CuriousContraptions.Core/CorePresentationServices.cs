@@ -24,7 +24,7 @@ public sealed class CorePresentationServices : IPresentationServices
         ValidateSceneRead(response.Read, scene);
         ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
     }
-    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
+    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
     {
         ValidateReadOwner(session, schedule, response);

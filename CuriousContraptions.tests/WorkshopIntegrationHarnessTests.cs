@@ -519,7 +519,7 @@ public sealed class WorkshopIntegrationHarnessTests
 
     private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint, WorkshopCadenceSettings settings)
     {
-        var schedule = new WorkshopSchedule(settings,endpoint.Cadence,
+        var schedule = new WorkshopSchedule(settings, endpoint.Cadence,
             new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, WorldPlayback.Building));
         var control = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         WorkshopScheduleWire.WriteCommit(prepare with { Kind = ScheduleControlKind.Commit }, schedule, control);
