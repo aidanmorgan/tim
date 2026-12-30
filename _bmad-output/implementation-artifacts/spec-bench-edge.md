@@ -51,7 +51,7 @@ Only the height `WorkshopConstruction.WorkbenchSurface` is shared. All else is w
 | 9. Camera | Unchanged; it does not follow | The bench is where the player builds. In the opening view a falling part is out of the picture after about 1.3 s (calculated) |
 | 10. Goal | Unchanged. It reads captures, signals and breaks. One that was reached stays reached | A fallen ball cannot reach a Receiver |
 
-The sentence is worked out on the page from the committed poses: a loose body wholly below the base's underside. The engine sends nothing new and no part is named in code; the name is the part's display name. Two of a kind: "Basketball 2 fell off the bench", by the rule the status line already has for naming parts, or without a number if it has none. If several fall in one second, the last one stands. The goal's sentence always wins over it.
+The sentence is worked out on the page from the committed poses: a loose body wholly below the base's underside. The engine sends nothing new and no part is named in code; the name is the part's display name. Two of a kind: "Basketball 2 fell off the bench", by the rule the status line already has for naming parts, or without a number if it has none. If several fall in one second, the last one stands. The words of a refusal stay until the next press, and the fall is told after them. Once the goal is reached no fall is told.
 
 ## The edge of the world brakes
 
@@ -72,11 +72,23 @@ A part tied to the machine by a rope or belt hangs from it over the edge and nev
 
 A box costs more than the plane: a box on a box is a search over 15 axes and a clipped face, against eight corners. On the other side the plane met the search box of every part, also of those far above it. Sleeping parts cost nothing in either case.
 
-Measure once, before and after, on the machines of 131, 133 and 142 parts that the playtest and speed lanes use: time per tick while it moves, and after it has come to rest. If the moving machine gets more than a tenth slower, report it to the coordinator before publication. Do not bring the plane back.
+The limit: a moving machine gets no more than a tenth slower. The plane does not come back.
+
+**Far edges.** The board alone made the machine of 142 parts 54 % slower. The cause was not the search over 15 axes but the fine search for the point of a box edge nearest a ring, tube, frustum or cylinder: every pair searched all twelve edges, also bench edges metres away. So this slice also changes the contact search, for every box and every such part: an edge farther away than any contact of the tick can be is left out. The bound stands in [Hollow SDF Geometry §3](../../docs/design/hollow-sdf-geometry.md#pair-rules), Far edges. It changes no contact: 60,000 random poses and three machines gave the same contacts and places in every digit with it and without.
+
+**Measured** on 30 December 2026, `e186d760` against `40e3c7bc`: processor time per tick over the first two seconds and from 10 to 12 s, median and range of ten runs a side, taken in turns.
+
+| Parts | Moving before | Moving now | At rest before | At rest now |
+| :--- | :--- | :--- | :--- | :--- |
+| 33 | 0.57 ms (0.44 to 0.77) | 0.59 ms (0.48 to 0.69) | 0.45 ms | 0.44 ms |
+| 131 | 3.96 ms (3.73 to 4.10) | 3.09 ms (2.78 to 3.67) | 0.82 ms | 0.82 ms |
+| 142 | 3.51 ms (3.08 to 3.79) | 3.59 ms (2.91 to 3.74) | 0.61 ms | 0.53 ms |
+
+The machine of 133 parts could not be measured: its save has no Run length and is refused. The one of 33 parts takes its place.
 
 ## Who is affected
 
-**Lessons.** All given and answer places in `content/puzzles.json` were checked: none lies beyond ±7 m or ±4 m, and none below the bench. Not one lesson has to be changed for its places. Whether a ball rolls off during a lesson can only be seen in a Run. The likely ones are "Wait for it", "Wind, then release", "Saved for later", "The domino effect" and "Spring forward", each after its ball has done its work. `LaunchLessonSolveTests` replays the stored answers and decides.
+**Lessons.** All given and answer places in `content/puzzles.json` were checked: none lies beyond ±7 m or ±4 m, and none below the bench. Not one lesson has to be changed for its places. In Runs of 29 s with the stored answer, at each of the three precisions, no lesson drops a part off the bench and every one reaches its goal. `LaunchLessonSolveTests` replays the stored answers.
 
 **Saves.** No committed save with a part beyond the board was found; the binary fixtures were not decoded. Players' own saves are in their browsers.
 
@@ -85,7 +97,7 @@ Measure once, before and after, on the machines of 131, 133 and 142 parts that t
 | Group | Where | What to do |
 | :--- | :--- | :--- |
 | Loose parts that start beyond the board: at least 37 | `SignalRouteTests` 23, `SignalNodeNetworkTests` 3, `InteractionTargetTests` 2, `MemoryGuardTests` 2; one each in `ElectricalNand`, `ElectricalNor`, `ElectricalOr`, `ElectricalXor`, `HoldTimer`, `ShownTicks` and `WorkshopPhysicsEngineTests` | Those that fall onto a switch or into a Receiver need no bench. Any that needs ground moves onto the board |
-| Rows of parts past the edge | `NoFixedCapacityTests` | Dominoes and gates that stand on the bench move onto the board or get closer rows; its subject is the number, not the place |
+| Rows of parts past the edge | `NoFixedCapacityTests` | Unchanged. Its tests check numbers, Reset and saving, which need no ground under the parts |
 | Tests that find the bench by its `Plane` | `CompoundMassAndRollingTests` 315, `WorkshopBumperTests` 192, `PackageRuntimeParityTests` 89 and 836, `ClutchGeneralityTests` 333, `WeightTests` 611 | Ask for the bench's body |
 | Balls that roll far on the real bench | `PlayRun.RollsOffARamp` in the Soccer ball, Pool ball and Cannonball tests; rolling cases in `WeightTests`, `ConveyorTests`, `WorkshopPhysicsEngineTests` | The ramp's balls go at most 7.6 m in the four seconds measured (calculated without friction), and the edge is at 8.4 m. The others: see in the round |
 | Law tests with a plane of their own | `WorkshopPhysicsLawTests` and others | Unchanged. `Plane` stays a shape of the engine, as Physics Core lists it |
@@ -113,19 +125,22 @@ What a player sees, in the angled view, with human controls only:
 | A ball that leaves the bench with 2 m/s and 10 rad/s | Asleep within 12 s; sleeping work as in the machine without it | A ball that spins in free air, not at the edge, keeps its spin: a brake that acts everywhere |
 | The two edge tests of `a2398289` | A sleeper whose load turns wakes and moves off; one drawn inwards never sleeps | The slide of the first is worked out anew from the law |
 | Solids and picture | For each row of `WorkbenchSolids` the compiled collider has its place and size | A second list |
-| Fallen sentence | Once per part, by display name; gone after Reset | A part on the bench, and one hanging over the edge by a rope, give none |
+| Fallen sentence | Once per part, by display name; gone after Reset; of two parts the later stands | A part on the bench, and one hanging over the edge by a rope, give none |
+| Fallen sentence and other words | None after the goal is reached; after a refusal only with the next press | The same fall before the goal is told: news over the words the player needs |
+| A ring and a cylinder at a box edge | A contact 1 mm inside the margin and none 1 mm outside; thrown at an edge, slow, fast and turning, they stop where they touch; over an edge they rest; a ring stays on a thin pole | The same throw beside the edge goes past: an edge left out that is within reach |
 
 Because the shared scene changes, one full local round runs, once, at the end.
 
 ## Order
 
-After ENGINE-RESTING-ISLANDS. It needs no slice of the page. Two commits in one publication: first the brake at the edge of the world, then the board. The other way round, every ball that falls would stay awake.
+After ENGINE-RESTING-ISLANDS. It needs no slice of the page. Three steps in one publication, each a commit, with the repairs of the review after them: the brake at the edge of the world, the far edges, the board. With the board first, every ball that falls would stay awake and every ring on the bench would be dear.
 
-It touches `WorkshopConstruction`, `WorkshopPhysicsCompiler`, `CompiledIdentityMap` (one identity per solid), `PositionEdge`, `Workbench`, the drawing of the bench and the status line. `Workshop.cs` gets shorter, since the studs leave it. The design changes first: Physics Core §7 Position, and Workbench in the visual design, which so far names neither base nor studs as solid.
+It touches the contact search (`HollowContactQuery`, `WorkshopCollisionKernels`), `WorkshopConstruction`, `WorkshopPhysicsCompiler`, `CompiledIdentityMap` (one identity per solid), `PositionEdge`, `Workbench`, the drawing of the bench and the status line. `Workshop.cs` gets shorter, since the studs leave it. The design changes first: Physics Core §7 Position, and Workbench in the visual design, which so far names neither base nor studs as solid.
 
 **It deletes** the plane of the bench with its identities, the four studs in `Workshop.cs` and the two boxes in `Workbench`.
 
 ## Open
 
 - For the owner: nothing.
-- Not known without a Run: the cost, which lessons drop a ball, how calmly parts rest on a box in place of the plane, and whether the farthest zoom shows a body at the edge of the world.
+- Rest on a box in place of the plane: as calm. In the machines of 33 and 142 parts as many bodies sleep after 12 s as on the plane, 14 and 60; in the one of 131 parts 68 in place of 69, with two parts off the bench. Three Weights fall asleep about half a second later.
+- Not looked at in a browser: whether a body at the edge of the world, 64 m down, can be seen. Calculated, it is far outside the opening view, but inside the picture at the farthest zoom of an upright phone when the player looks down steeply.

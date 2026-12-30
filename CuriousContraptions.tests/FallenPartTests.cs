@@ -12,7 +12,93 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
     // Defects: the player does not learn why the ball is gone; or the page says it again and again over newer words, also of a part that
     // lies on the bench (the Bowling ball) or hangs over the edge by a rope (the Weight, 3 m below its anchor and so below the bench).
     [Fact]
-    public async Task APartThatFallsOffTheBenchIsNamedOnceInEachRun()
+    public Task APartThatFallsOffTheBenchIsNamedOnceInEachRun() => Play(new(new(2), WorkshopCadenceSettings.Default(),
+        new([PlayRun.Part("ball", 101, new(9.5f, 1, 0)), PlayRun.Part("bowling", 102, new(0, 0, 0)),
+            PlayRun.Part("rope_anchor", 103, new(10, 1, 3)), PlayRun.Part("weight", 104, new(10, -3, 3))]),
+        Connections: new([new(new(103), new PortId("Tie"), new(104), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f)])), async page =>
+    {
+        for (var run = 0; run < 2; run++)
+        {
+            await page.Run();
+            await page.Until(() => page.Status == Fell);
+
+            page.Press("Pause");
+            await page.Until(() => page.Phase == WorkshopSimulationPhase.Paused && page.Status != Fell);
+            page.Press("Resume");
+            await page.Until(() => page.Phase == WorkshopSimulationPhase.Running);
+            var drawn = page.Scene.World.DisplaySimulationTime;
+            await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(drawn) > .5f);
+            Assert.DoesNotContain("fell off", page.Status, StringComparison.Ordinal);
+
+            page.Press("↶ Reset");
+            await page.Until(() => page.Phase == WorkshopSimulationPhase.Building);
+            Assert.DoesNotContain("fell off", page.Status, StringComparison.Ordinal);
+        }
+    });
+
+    // Defect: a part that falls later is never named, or the first name comes back over it. The Bowling ball starts 9 m higher and so falls
+    // past the bench about a second after the Basketball.
+    [Fact]
+    public Task OfSeveralPartsTheLastToFallIsNamedLast() => Play(PlayRun.Scene(PlayRun.Part("bowling", 101, new(9.5f, 10, 2)),
+        PlayRun.Part("ball", 102, new(9.5f, 1, -2))), async page =>
+    {
+        await page.Run();
+        await page.Until(() => page.Status == Fell);
+        await page.Until(() => page.Status == "The Bowling ball fell off the bench.");
+        await page.Until(() => page.Height(101) < -20);
+        Assert.Equal("The Bowling ball fell off the bench.", page.Status);
+    });
+
+    // Defect: the sentence takes the place of a refusal that the player has not read. The worker refuses the press on Pause while the ball is
+    // still in the air; the ball falls past the bench, and is named only after the next press.
+    [Fact]
+    public Task ARefusalStandsBeforeTheSentenceUntilTheNextPress() => Play(PlayRun.Scene(PlayRun.Part("ball", 101, new(9.5f, 3, 0))), async page =>
+    {
+        await page.Run();
+        page.Transport.RewriteNextDispatch = command => command with { Kind = WorkshopCommandKind.CutRope, Cut = new(ulong.MaxValue) };
+        page.Press("Pause");
+        await page.Until(() => page.Status.StartsWith("Playback rejected", StringComparison.Ordinal));
+        Assert.True(page.Height(101) > 0, "the ball fell before the refusal came");
+        await page.Until(() => page.Height(101) < -10);
+        Assert.StartsWith("Playback rejected", page.Status, StringComparison.Ordinal);
+
+        page.Press("Pause");
+        await page.Until(() => page.Status == Fell);
+    });
+
+    // Defect: a machine that has reached its goal is told of what falls off afterwards, as if something had gone wrong. The lesson is the one
+    // whose balloon a Bowling ball bursts after 0.7 s, with a second Bowling ball that falls beside the bench from 8 m and passes it after
+    // about 1.4 s. Control: without the first ball the goal is not reached, and the same fall is told.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnceTheGoalIsReachedNoFallIsTold(bool reached)
+    {
+        var content = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json"), TestContext.Current.CancellationToken))!.AsArray();
+        content.Single(lesson => lesson!["id"]!.GetValue<string>() == "burst_of_motion")!["inventory"]![0]!["count"] = 2;
+        await Play(PlayRun.Scene(), async page =>
+        {
+            // The page installs the shipped lessons when it starts, so this one takes their place only now.
+            using var catalogue = PuzzleCatalogue.Scoped(PuzzleCatalogue.ReadDefinitions(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                content.ToJsonString()));
+            var lesson = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("burst_of_motion"), new(3),
+                WorkshopCadenceSettings.Default(), new(101), new(1f));
+            if (!reached) lesson = lesson.WithoutInstance(lesson.Instances.Single(part => !part.Locked).Id);
+            await page.Scene.World.ReplaceConstruction(lesson.WithInstance(RuntimeTestServices.Bundle, PlayRun.Part("bowling", 201, new(9.5f, 8, 0))));
+            await page.Run();
+            var told = false;
+            await page.Until(() =>
+            {
+                told |= page.Status.Contains("fell off", StringComparison.Ordinal);
+                return page.Height(201) < -10;
+            });
+            Assert.Equal(reached ? WorkshopGoalPhase.Solved : WorkshopGoalPhase.Waiting, page.Scene.World.GoalPhase);
+            Assert.Equal(!reached, told);
+        });
+    }
+
+    private async Task Play(WorkshopConstruction machine, Func<Page, Task> play)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var scene = new Workshop { Name = "Workshop" };
@@ -23,37 +109,34 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         {
             await scene.Startup;
             scene.SetProcess(false); scene.World.SetProcess(false);
-            await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(),
-                new([PlayRun.Part("ball", 101, new(9.5f, 1, 0)), PlayRun.Part("bowling", 102, new(0, 0, 0)),
-                    PlayRun.Part("rope_anchor", 103, new(10, 1, 3)), PlayRun.Part("weight", 104, new(10, -3, 3))]),
-                Connections: new([new(new(103), new PortId("Tie"), new(104), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f)])));
-            for (var run = 0; run < 2; run++)
-            {
-                Press("▶  Run machine");
-                await Until(() => scene.World.WorkshopPhase == WorkshopSimulationPhase.Running);
-                await Until(() => Status() == Fell);
-
-                Press("Pause");
-                await Until(() => scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused && Status() != Fell);
-                Press("Resume");
-                await Until(() => scene.World.WorkshopPhase == WorkshopSimulationPhase.Running);
-                var drawn = scene.World.DisplaySimulationTime;
-                await Until(() => scene.World.DisplaySimulationTime.SecondsSince(drawn) > .5f);
-                Assert.DoesNotContain("fell off", Status(), StringComparison.Ordinal);
-
-                Press("↶ Reset");
-                await Until(() => scene.World.WorkshopPhase == WorkshopSimulationPhase.Building);
-                Assert.DoesNotContain("fell off", Status(), StringComparison.Ordinal);
-            }
+            await scene.World.ReplaceConstruction(machine);
+            await play(new(godot, scene, transport));
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
         Assert.Empty(godot.Errors.Drain());
+    }
 
-        string Status() => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
-        void Press(string label) => Assert.Single(All<Button>(), button => button.Text == label ||
+    private sealed class Page(NativeSceneFixture godot, Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
+    {
+        public Workshop Scene => scene;
+        public WorkshopActivationAnimationTests.NativeClient Transport => transport;
+        public WorkshopSimulationPhase Phase => scene.World.WorkshopPhase;
+        public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
+
+        /// <summary>The height of a part's body in the picture's tick (m).</summary>
+        public float Height(ulong part) => scene.World.WorkshopRead.Bodies.TryGet(new(part), out var body)
+            ? (body.Body.Cell.Y + body.Body.Local.Y) / 16f : throw new InvalidOperationException($"No body {part}.");
+
+        public void Press(string label) => Assert.Single(All<Button>(), button => button.Text == label ||
             (button.HasMeta("action_label") && button.GetMeta("action_label").AsString() == label)).EmitSignal(BaseButton.SignalName.Pressed);
-        IEnumerable<T> All<T>() where T : Node => scene.FindChildren("*", "", true, false).OfType<T>().Where(node => !node.IsQueuedForDeletion());
-        async Task Until(Func<bool> shown)
+
+        public async Task Run()
+        {
+            Press("▶  Run machine");
+            await Until(() => Phase == WorkshopSimulationPhase.Running);
+        }
+
+        public async Task Until(Func<bool> shown)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (true)
@@ -64,10 +147,12 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
                 godot.Engine.Iteration();
                 scene.World._Process(0); scene._Process(0);
                 if (shown()) return;
-                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"The page stays at {scene.World.WorkshopPhase}, \"{Status()}\".");
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"The page stays at {Phase}, \"{Status}\".");
                 await Task.Delay(1, TestContext.Current.CancellationToken);
             }
         }
+
+        private IEnumerable<T> All<T>() where T : Node => scene.FindChildren("*", "", true, false).OfType<T>().Where(node => !node.IsQueuedForDeletion());
     }
 
     // Defect: the picture of the bench and its solid are two lists, and one of them changes alone. Every solid is drawn at its place, in

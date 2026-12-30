@@ -985,8 +985,10 @@ public partial class Workshop : Node3D
             RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
         }
         KeepRefusalReadable();
+        if (_refusal is not null) _readRefusal = _refusal;
         if (_runWishes.IsEmpty) _refusal = null;
-        if (_refusal is null) TellFallenParts();
+        // A refusal in the line of words is read first: what fell is told once other words have taken its place.
+        if (_status.Text != _readRefusal) TellFallenParts();
     }
 
     private void ShowHint()
