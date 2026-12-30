@@ -197,3 +197,46 @@ S3776 is still not measured.
 | Lint, `git diff --check` | Passed |
 | Web build and pack check | Passed |
 | The commit hook | 180/0/0 |
+
+## E9 Closing repair of the Reload shuttle
+
+31 December 2026, on `5202b1b3`, commit `db6c94a5`. The blind review found that three heavy balls that settle before Send comes on could stop the pocket for good at the default Force. `origin/main` was still `634e90b7`.
+
+**Repair.** Force runs from 160 to 240 N and starts at 180 N; it was 40 to 120 N, starting at 60 N. The description now says that the shuttle wants a Battery of its own, and how many balls the collar holds. Declaration data only.
+
+**Settled queues.** Send off for 4 s, then on, with the ordinary Battery; 32 starts for each ball, queue and speed. The balls were Cannonballs, .62 m of 6 kg and .78 m of 6 kg. Runs in which the pocket stopped for good:
+
+| Force | Queues, speeds | Runs | Stopped |
+| --- | --- | --- | --- |
+| 40 N | 3; 1 m/s | 96 | 11: Cannonball 7, .62 m 4 |
+| 60 N | 3; 1 m/s | 96 | 10: Cannonball 6, .62 m 4 |
+| 80 N | 2 to 5; .5, 1 and 2 m/s | 1,152 | 53: Cannonball 18, .62 m 35; two of them with .62 m queues of three at .5 and 1 m/s |
+| 100 N | 3 to 5, without .78 m; .5, 1 and 2 m/s | 576 | 5, all at 2 m/s |
+| 120, 160, 180 and 240 N | 2 to 5; .5, 1 and 2 m/s | 1,152 each | 0 |
+
+120 N held in 576 further starts of three. The lowest setting is 160 N, a third above that.
+
+**The other side, at the new forces.**
+
+| Case | Result |
+| --- | --- |
+| Settled queues | No ball thrown over the collar, and never two in a stroke. At most 82 J for three balls |
+| Loose queues of three, Send on from the start | None stopped; 60 N stopped once. Balls spilling as they fall, and an odd two in a stroke, are as common at 60 N as at 240 N |
+| Supply cut for 3 s at eleven points of travel; three balls, three speeds; 120, 160 and 240 N | 297 runs, none stopped |
+| Generator turned by a Motor, two Cannonballs | Both fed in 5.1 s at 180 N, 5.2 s at 60 N |
+| Generator turned by a Mouse motor | The first ball fed at 2.25 s; the mouse runs down before a second |
+| Battery shared with a Powered gate, 180 N | The gate opens .52 m, against 1.55 m alone |
+
+**Remaining case.** At any Force, a ball that never got into the collar can rest on its rim with the pocket empty at home: 3 of 32 for three balls of .62 m, 2 of 32 for four Cannonballs, 8 of 32 for five. The description says so.
+
+**Played on a local web build of this code, headless Chrome, mouse and keyboard only.** Three Cannonballs settled in the collar with the Send Battery off. "Enable supply" was then pressed: all three were fed one at a time in about 9 s, and the pocket went home. No console problem.
+
+| Check | Result |
+| --- | --- |
+| Gate builds with compiler logs, solution build | 0 warnings, 0 errors |
+| Own, affected, guard and registration classes | 2,659/0/0 |
+| `Coverage.Tests`, whole project | 140/0/0 |
+| Maintainability and coupling | 0 violations, canaries reported |
+| Lint, `git diff --check` | Passed |
+| Web build and pack check | Passed |
+| The commit hook | 180/0/0 |

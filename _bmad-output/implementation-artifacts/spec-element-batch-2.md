@@ -42,7 +42,7 @@ deferred: []
 ## State
 
 - All six are built. None was dropped.
-- Merged with main at `634e90b7`. The last code commit is `cbf357c5`; its checks and their totals are in [run log E8](run-logs/spec-element-batch-2.md#e8-second-repair-of-the-reload-shuttle).
+- Merged with main at `634e90b7`. The last code commit is `db6c94a5`; its checks and their totals are in [run log E9](run-logs/spec-element-batch-2.md#e9-closing-repair-of-the-reload-shuttle).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
 - The first review's findings are repaired. The reviewers' check of the repair, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
@@ -54,7 +54,7 @@ deferred: []
 | [EL-222 Flipper](../../docs/planning/elements/EL-222-pinball-flipper.md) | `flipper` | `8b79d0ce` | `69a949d1` | `8508e43b` | `FlipperTests` |
 | [EL-234 Mouse motor](../../docs/planning/elements/EL-234-mouse-motor.md) | `mouse_motor` | `4dcd6e76` | `182eb815` | `239b73ac` | `MouseMotorTests` |
 | [EL-238 Trap door](../../docs/planning/elements/EL-238-selective-trap-door.md) | `trap_door` | `cc355723` | | `97dfebb9` | `TrapDoorTests` |
-| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d`, `cbf357c5` | `ReloadShuttleTests` |
+| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d`, `cbf357c5`, `db6c94a5` | `ReloadShuttleTests` |
 
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
 
