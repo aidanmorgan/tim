@@ -12,7 +12,7 @@
 | Disposition | **Delivered as a single element in element batch 2.** Not a duplicate of the Linear pusher (CAT-039): one pulse gives one timed punch with a cooldown, the glove springs back, and there are no extend, retract or limit ports. |
 | Package | id `boxing_glove`, directory `elements/BoxingGlove/` |
 | Related | [CAT-039 Linear pusher](CAT-039-linear_pusher.md), [CAT-051 Powered gate](CAT-051-powered_gate.md) (sprung supplied slider), [CAT-033 Hold timer](CAT-033-hold_timer.md) (window), [EL-222 Pinball flipper](EL-222-pinball-flipper.md) |
-| Status | Built with native proof (`BoxingGloveTests`, rows G1–G9) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
+| Status | Built with native proof (`BoxingGloveTests`, rows G1–G10) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
 
 ## 2. Declaration
 
@@ -29,15 +29,15 @@ Shape: the Powered gate's sprung, fixed-target slider (`elements/PoweredGate/Pow
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |
 | `reach` | Real, m | 0.3–1.2 | 0.8 | Reject, build-only | Spans one ball lane; the spring at the longest reach (12 N) stays under the 160 N effort |
-| `punch_speed` | Real, m/s | 2–8 | 4 | Reject | A punch, not a shove: a default Battery brings the glove to it over the 0.4 m in front of a ball. Faster settings need a stronger Battery |
-| `cooldown_seconds` | Real, s | 0.3–5 | 0.6 | Reject | Seconds, not ticks (D10). The default exceeds the 0.3 s default stroke; a window shorter than the stroke gives a short punch, which is physical |
+| `punch_speed` | Real, m/s | 2–8 | 4 | Reject | A punch, not a shove: a default Battery brings the glove to it over the 0.4 m in front of a ball. Faster settings need a stronger Battery, as the description says. Measured, a Basketball 0.4 m in front: it leaves at 3.17 m/s at 4 and 2.57 m/s at 8 on a default Battery, and at 4.00 and 5.11 m/s on 480 W |
+| `cooldown_seconds` | Real, s | 0.3–5 | 0.6 | Reject | Shown as "Time held out", because the glove stays out for all of it. Seconds, not ticks (D10). The default exceeds the 0.3 s default stroke; a window shorter than the stroke gives a short punch, which is physical |
 
 | Port | Domain | Direction, role, kind | Position (m) |
 | --- | --- | --- | --- |
 | `PowerIn` | Electrical | Input, PowerIn | (−0.4, −0.2, 0.3) |
 | `ActivationIn` | Signal | Input, ActivationIn, Pulse | (−0.4, 0.2, 0.3) |
 
-- **Presentation.** Glove body binding; indicator colour from `CommittedTimerActive` (slate to gold, as the Hold timer); cooldown bar from `CommittedTimerRemaining`.
+- **Presentation.** Glove body binding; indicator colour from `CommittedActuatorDrive` (slate to gold, as the Motor lamp), so a signal to a glove without power lights nothing; cooldown bar from `CommittedTimerRemaining`.
 - **Palette.** Power, "Boxing glove"; order 309 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
 ### Art and solidity
@@ -79,7 +79,7 @@ Counts: 9 present, 0 untested, 0 narrower, 0 missing.
 ### Engine conformance (owner addendum, 22 November 2026)
 
 - **Declaration data only; generic laws.** A static housing, one sprung slider with a supplied fixed-target drive, one timer node, one contact and two ports: the Powered gate's slider commanded by the Hold timer's window. The punch is the drive law within its declared speed, effort and power; the cooldown is the timer rule; the return is the spring law; the shove is rigid contact. No element code, callback or engine branch.
-- **Three layers.** Colliders (physics): hidden `col_` proxies, one for each solid drawn, and the arm's clipped extrusion. Visuals: the art nodes, none a collider. Animation: indicator and cooldown bar are bindings from committed timer state. What moves each art node: housing, nothing (static body 0); glove and its cuff, body 1's pose; arm, the clipped extrusion spanning the housing and the glove's pose; indicator and cooldown bar, driver bindings only.
+- **Three layers.** Colliders (physics): hidden `col_` proxies, one for each solid drawn, and the arm's clipped extrusion. Visuals: the art nodes, none a collider. Animation: the indicator is a binding from the committed drive, the cooldown bar from committed timer state. What moves each art node: housing, nothing (static body 0); glove and its cuff, body 1's pose; arm, the clipped extrusion spanning the housing and the glove's pose; indicator and cooldown bar, driver bindings only.
 - **Flat state.** 2 bodies; 16 colliders; 1 prismatic joint; 1 drive; 0 sensors; 1 timer node; 1 contact; 1 consumer; 0 stores; 1 body-pose, 1 span and 5 driver bindings.
 - **Performance.** The Linear pusher's primitive count. The housing is a static body. A homed glove sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; so does a glove held at `reach`, its fixed-target drive having arrived (target 0). The timer closing or opening the supply contact wakes it through the row rule. The part adds no sleep rule. The glove moves at 4 m/s by default and 8 m/s at most; thin targets rely on the engine's speculative contacts ([numeric authority](../../design/physics-core-and-soa.md)). (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 - **One-way flow, typing, tests.** Physics → animation → renderer; nothing writes back. Closed sets are enums, ids typed, values f32. Every acceptance row is a scenario on the production simulation.
@@ -97,12 +97,13 @@ Tolerances: speed asserted as a floor or ratio, never a value; position ±0.02 m
 
 | Row | Given / When | Then | Control and boundary | Test |
 | --- | --- | --- | --- | --- |
-| G1 | A Ball 0.4 m in front of the glove, a default Battery, one pulse | The ball leaves along +X at 2 m/s or more | Control: no pulse, or a pulse with no supply: the ball moves less than 0.01 m. A Tennis ball and a Basketball are more than 3 m off two seconds after the strike, a Bowling ball more than 1 m | `BoxingGloveTests.OnePulseGivesOnePunch`, `BoxingGloveTests.APunchSendsARestingBallOff` |
+| G1 | A Ball 0.4 m in front of the glove, a default Battery, one pulse | The ball leaves along +X at 2 m/s or more | Control: no pulse, or a pulse with no supply: the ball moves less than 0.01 m and the lamp stays dark. A Tennis ball and a Basketball are more than 3 m off two seconds after the strike, a Bowling ball more than 1 m | `BoxingGloveTests.OnePulseGivesOnePunch`, `BoxingGloveTests.APunchSendsARestingBallOff` |
 | G9 | The glove turned to point up, down and backwards, one pulse | It waits at home, punches, and is home again within 2 s | — | `BoxingGloveTests.ItStaysHomeWhicheverWayItPoints` |
 | G2 | A second pulse inside the window; a third after it | One extension for the first two pulses, a second for the third | Boundary: window 0.3 s and 5 s, measured to ±1 tick | `BoxingGloveTests.ItIgnoresAPulseUntilTheCooldownEnds`, `BoxingGloveTests.TheCooldownIsAsLongAsItIsSet` |
 | G3 | Ball offset sideways by both radii plus 0.05 m | Untouched | Control: the aligned ball is struck | `BoxingGloveTests.OnePulseGivesOnePunch` |
 | G4 | Wall 0.2 m in front | Glove stops at the wall, Blocked, no penetration, then returns | Control: no wall, full reach | `BoxingGloveTests.ABlockedGloveStallsAndReturns` |
-| G5 | Any punch | Ball kinetic energy ≤ the energy its Battery paid + 0.5 J | Control: `punch_speed` 8 throws the ball at least half as fast again as 2, on a 480 W Battery | `BoxingGloveTests.ThePunchIsPaidForAndFollowsItsSpeedSetting` |
+| G5 | Any punch | Ball kinetic energy ≤ the energy its Battery paid + 0.5 J | Control: on a 480 W Battery `punch_speed` 8 throws the ball at least half as fast again as 2, and at least a fifth faster than the default 4 | `BoxingGloveTests.ThePunchIsPaidForAndFollowsItsSpeedSetting` |
+| G10 | The compiled slider at the default settings | Limits 0 to 0.8 m, spring 10 N/m and 1 N·s/m, frame (0.96, 0, 0) along +X, no contact between glove and housing | — | `BoxingGloveTests.ItsSliderIsTheAuthoredOne` |
 | G6 | Clock → glove beside a moving Conveyor | It punches repeatedly and knocks the passing ball off the lane | Control: clock unpowered, the ball rides on | `BoxingGloveTests.AClockTimesPunchesAcrossALane` |
 | G7 | Reset mid-punch; Save, Load | Glove home, timer ready, no stale punch on the next Run; parameters and wires restored | — | `BoxingGloveTests.ResetMidPunchLeavesNoStalePunch` |
 | G8 | Electrical wire into `ActivationIn`; Pressure plate level into `ActivationIn`; each value just outside its range | Refused | — | `BoxingGloveTests.WrongConnectionsAndSettingsAreRefused` |

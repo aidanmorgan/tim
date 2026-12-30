@@ -18,11 +18,11 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
     private static readonly Quaternion Axis = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "boxing_glove", ElementCategory.Power, "Boxing glove",
-        "A signal throws the glove out and holds it there for the set time; then a spring brings it home. It ignores signals until that time is over. It needs power.",
+        "A signal throws the glove out and holds it there for the set time; then a spring brings it home. It ignores signals until that time is over. It needs power, and a faster punch needs a stronger Battery.",
         new(.851f, .42f, .345f, 1f), 309, "res://elements/BoxingGlove/icon.svg", ScenePath: "res://elements/BoxingGlove/boxing_glove.tscn",
         [new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .3f, 1.2f, .8f, []),
          new("punch_speed", "Punch speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2f, 8f, 4f, []),
-         new("cooldown_seconds", "Time between punches", ParameterUnit.Second, ParameterKind.Real, .3f, 5f, .6f, [])]);
+         new("cooldown_seconds", "Time held out", ParameterUnit.Second, ParameterKind.Real, .3f, 5f, .6f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -59,15 +59,17 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
         [new(new(Window, SupplyTerminal.Output), new(Drive, SupplyTerminal.PowerIn))],
         [new(PowerIn, new(Window, SupplyTerminal.PowerIn))]);
 
+    /// <summary>The bar is the time left; the lamp is gold only while the glove is driven, so a glove without power counts but stays dark.</summary>
     public ElementPresentation Presentation => new(1f, PresentationAxes.None,
-        [Timer("Visual/Remaining", PresentationProperty.ScaleX, PresentationDriver.CommittedTimerRemaining, .001f, 1f),
-         Timer("Visual/Remaining", PresentationProperty.Visible, PresentationDriver.CommittedTimerActive, 0f, 1f),
-         Timer("Visual/Indicator", PresentationProperty.AlbedoRed, PresentationDriver.CommittedTimerActive, .333f, .969f),
-         Timer("Visual/Indicator", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedTimerActive, .396f, .796f),
-         Timer("Visual/Indicator", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedTimerActive, .451f, .322f)],
+        [Bound("Visual/Remaining", PresentationProperty.ScaleX, PresentationDriver.CommittedTimerRemaining, .001f, 1f, signal: Strike),
+         Bound("Visual/Remaining", PresentationProperty.Visible, PresentationDriver.CommittedTimerActive, 0f, 1f, signal: Strike),
+         Bound("Visual/Indicator", PresentationProperty.AlbedoRed, PresentationDriver.CommittedActuatorDrive, .333f, .969f, actuator: Slide),
+         Bound("Visual/Indicator", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedActuatorDrive, .396f, .796f, actuator: Slide),
+         Bound("Visual/Indicator", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedActuatorDrive, .451f, .322f, actuator: Slide)],
         [new("Visual/Glove", new(1), Vector3.Zero)],
         [new("Visual/Glove", Vector3.Zero, "Visual/Arm", new(.4f, 0, 0), .56f)], []);
 
-    private static PresentationBinding Timer(string node, PresentationProperty property, PresentationDriver driver, float ready, float active) =>
-        new(node, property, driver, PresentationValueMapping.Identity, ready, active, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: Strike);
+    private static PresentationBinding Bound(string node, PresentationProperty property, PresentationDriver driver, float ready, float active,
+        SignalNodeId? signal = null, CoordinateReference? actuator = null) =>
+        new(node, property, driver, PresentationValueMapping.Identity, ready, active, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: signal, Actuator: actuator);
 }

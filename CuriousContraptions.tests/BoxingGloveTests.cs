@@ -23,7 +23,8 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
     private static readonly WorkshopConnection[] Wired = [Feed(Battery, Glove), Signal(Trigger, Glove)];
 
     // G1, G3. One activation throws the glove into the ball in front of it, which leaves along the punch at walking pace or faster. With no
-    // activation, no supply, or the ball standing beside the glove's path, the ball is not touched.
+    // activation, no supply, or the ball standing beside the glove's path, the ball is not touched. The lamp lights with the punch and not with
+    // a signal to a glove that has no power.
     [Theory]
     [InlineData(true, true, 0f, true)]
     [InlineData(false, true, 0f, false)]
@@ -35,15 +36,17 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
         await using var machine = await Start([.. Powered(), Ball(.4f, aside)], wires);
         var from = machine.At(Target);
         var fastest = Vector3.Zero;
-        var reached = 0f;
+        var (reached, lit) = (0f, false);
         await machine.Advance(2 * Hz, () =>
         {
             reached = MathF.Max(reached, machine.Joint(Glove).Coordinate);
+            lit |= machine.Lit(Glove, "Visual/Indicator");
             if (machine.Velocity(Target).X > fastest.X) fastest = machine.Velocity(Target);
         });
         output.WriteLine($"glove reached {reached:F3} m, ball {fastest}, moved {Vector3.Distance(from, machine.At(Target)):F4} m, paid {machine.Paid(Battery):F2} J");
         if (triggered && supplied) Assert.True(reached > .75f, $"the glove reached only {reached} m of its 0.8 m");
         else Assert.InRange(reached, -Still, Still);
+        Assert.Equal(triggered && supplied, lit);
         if (struck)
         {
             Assert.True(fastest.X > 2f, $"the ball left at {fastest}");
@@ -142,13 +145,15 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
         Assert.InRange(machine.Joint(Glove).Coordinate, -Still, .05f);
     }
 
-    // G5. The ball never carries off more energy than the Battery paid, and a faster setting throws it faster.
+    // G5. The ball never carries off more energy than the Battery paid. With the strongest Battery a faster setting throws it faster, over the
+    // whole range and from the default up; a default Battery cannot pay for that, as the description says (failure: a Punch speed that never
+    // makes a punch stronger).
     [Fact]
     public async Task ThePunchIsPaidForAndFollowsItsSpeedSetting()
     {
-        async Task<float> Thrown(float speed)
+        async Task<float> Thrown(float speed, float watts)
         {
-            await using var machine = await Start([.. Powered(("punch_speed", speed))[1..], Part("battery", Battery, new(-3, Bench + 1, 0), null, ("power_limit", 480f)), Ball(.4f)], Wired);
+            await using var machine = await Start([.. Powered(("punch_speed", speed))[1..], Part("battery", Battery, new(-3, Bench + 1, 0), null, ("power_limit", watts)), Ball(.4f)], Wired);
             var fastest = 0f;
             await machine.Advance(2 * Hz, () =>
             {
@@ -156,12 +161,18 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
                 fastest = MathF.Max(fastest, v);
                 Assert.True(.5f * 1f * v * v <= machine.Paid(Battery) + .5f, $"a {.5f * v * v} J ball for {machine.Paid(Battery)} J"); // the Ball is 1 kg
             });
-            output.WriteLine($"{speed} m/s: ball {fastest:F3} m/s, paid {machine.Paid(Battery):F2} J");
+            output.WriteLine($"{speed} m/s on {watts} W: ball {fastest:F3} m/s, paid {machine.Paid(Battery):F2} J");
             return fastest;
         }
-        var (slow, fast) = (await Thrown(2f), await Thrown(8f));
+        var (slow, usual, fast) = (await Thrown(2f, 480f), await Thrown(4f, 480f), await Thrown(8f, 480f));
         Assert.True(fast > 1.5f * slow, $"a 2 m/s punch threw the ball at {slow} m/s, an 8 m/s punch at {fast}");
+        Assert.True(fast > 1.2f * usual, $"a 4 m/s punch threw the ball at {usual} m/s, an 8 m/s punch at {fast}");
     }
+
+    // The housing's slider at the default settings, as authored: out to 0.8 m on a spring of 10 N/m with 1 N·s/m, from 0.96 m in front of the
+    // part's middle, along its +X.
+    [Fact]
+    public void ItsSliderIsTheAuthoredOne() => AssertSlider("boxing_glove", 0f, .8f, 10f, 1f, new(.96f, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f));
 
     // G6. A Clock times the glove beside a moving Conveyor: it punches again and again, and the ball that rides past is knocked off the lane
     // sideways. With the Clock unpowered the ball rides on.
