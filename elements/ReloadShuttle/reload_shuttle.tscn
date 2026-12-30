@@ -200,39 +200,39 @@ position = Vector3(1.4, -1, -0.5)
 shape = SubResource("Shape_Rail")
 
 [node name="col_socket_power" type="CollisionShape3D" parent="."]
-position = Vector3(-1.2, -0.06, 0.6)
+position = Vector3(-1.25, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_advance" type="CollisionShape3D" parent="."]
-position = Vector3(-0.7, -0.06, 0.6)
+position = Vector3(-0.22, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_returned" type="CollisionShape3D" parent="."]
-position = Vector3(-0.2, -0.06, 0.6)
+position = Vector3(0.8, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_home" type="CollisionShape3D" parent="."]
-position = Vector3(-0.3, 0.6, 0.6)
+position = Vector3(-0.5, 1.1, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_delivered" type="CollisionShape3D" parent="."]
-position = Vector3(1.4, -0.06, 0.6)
+position = Vector3(2.3, -1, 0.55)
 shape = SubResource("Shape_Socket")
 
 [node name="Loc_Port_PowerIn" type="Node3D" parent="."]
-position = Vector3(-1.2, -0.06, 0.6)
+position = Vector3(-1.25, -0.06, 0.6)
 
 [node name="Loc_Port_AdvanceIn" type="Node3D" parent="."]
-position = Vector3(-0.7, -0.06, 0.6)
+position = Vector3(-0.22, -0.06, 0.6)
 
 [node name="Loc_Port_ReturnedIn" type="Node3D" parent="."]
-position = Vector3(-0.2, -0.06, 0.6)
+position = Vector3(0.8, -0.06, 0.6)
 
 [node name="Loc_Port_HomeOut" type="Node3D" parent="."]
-position = Vector3(-0.3, 0.6, 0.6)
+position = Vector3(-0.5, 1.1, 0.6)
 
 [node name="Loc_Port_DeliveredOut" type="Node3D" parent="."]
-position = Vector3(1.4, -0.06, 0.6)
+position = Vector3(2.3, -1, 0.55)
 
 [node name="Visual" type="Node3D" parent="."]
 
@@ -306,37 +306,37 @@ position = Vector3(1.4, -1, -0.5)
 mesh = SubResource("Mesh_Rail")
 
 [node name="Socket_PowerIn" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-1.2, -0.06, 0.6)
+position = Vector3(-1.25, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_AdvanceIn" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.7, -0.06, 0.6)
+position = Vector3(-0.22, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_ReturnedIn" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.2, -0.06, 0.6)
+position = Vector3(0.8, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_HomeOut" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.3, 0.6, 0.6)
+position = Vector3(-0.5, 1.1, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_DeliveredOut" type="MeshInstance3D" parent="Visual"]
-position = Vector3(1.4, -0.06, 0.6)
+position = Vector3(2.3, -1, 0.55)
 mesh = SubResource("Mesh_Socket")
 
 [node name="MovingLamp" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0.6, -0.06, 0.6002)
+position = Vector3(0.96, -0.06, 0.6002)
 quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
 mesh = SubResource("Mesh_Lamp")
 
 [node name="AboardLamp" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0.8, -0.06, 0.6002)
+position = Vector3(1.12, -0.06, 0.6002)
 quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
 mesh = SubResource("Mesh_Lamp")
 
 [node name="OutletLamp" type="MeshInstance3D" parent="Visual"]
-position = Vector3(1, -0.06, 0.6002)
+position = Vector3(1.28, -0.06, 0.6002)
 quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
 mesh = SubResource("Mesh_Lamp")
 

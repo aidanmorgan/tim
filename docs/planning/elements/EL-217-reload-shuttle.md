@@ -31,13 +31,13 @@ Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs`: a static fram
 
 | Port | Name shown | Domain | Direction, role | Position (m) | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `PowerIn` | Power in | Electrical | Input, PowerIn | (−1.2, −0.06, 0.6) | Supply |
-| `AdvanceIn` | Send | Electrical | Input, PowerIn | (−0.7, −0.06, 0.6) | Feed command (a level) |
-| `ReturnedIn` | Launcher back | Electrical | Input, PowerIn | (−0.2, −0.06, 0.6) | Launcher has returned |
-| `HomeOut` | Pocket home | Electrical | Output, Supply | (−0.3, 0.6, 0.6), on the front post | Pocket at home |
-| `DeliveredOut` | Pocket out | Electrical | Output, Supply | (1.4, −0.06, 0.6), past the drop hole | Pocket over the outlet |
+| `PowerIn` | Power in | Electrical | Input, PowerIn | (−1.25, −0.06, 0.6) | Supply |
+| `AdvanceIn` | Send | Electrical | Input, PowerIn | (−0.22, −0.06, 0.6) | Feed command (a level) |
+| `ReturnedIn` | Launcher back | Electrical | Input, PowerIn | (0.8, −0.06, 0.6) | Launcher has returned |
+| `HomeOut` | Pocket home | Electrical | Output, Supply | (−0.5, 1.1, 0.6), on the collar | Pocket at home |
+| `DeliveredOut` | Pocket out | Electrical | Output, Supply | (2.3, −1, 0.55), on the outlet's rail | Pocket over the outlet |
 
-The three inputs stand half a metre apart on the deck's front. Each output stands where the pocket is when it is on, so a player tells the five apart by place as well as by name.
+The three inputs stand a metre apart in a row on the deck's front, and each output stands where the pocket is when it is on. On the opening page every mark therefore keeps its own place (they need 48 pixels between them), so a player tells the five apart by place as well as by name.
 
 - **Signal nodes.** Two passages, one across the pocket at home ("arrived") and one under the drop hole ("left"), set and reset a memory: a ball is aboard. A contact load on the outlet pad, minimum mass from `minimum_mass`, release hold 0.6 s, so a ball a wall sends back up the chute still counts as at the outlet; the pocket is still on its way home then, so the hold costs no time.
 - **Supply graph.** `go` = `AdvanceIn` and `ReturnedIn` and a ball aboard and not outlet-loaded. `go` is the drive's positive command, not-`go` the negative one. A logic node has at least two inputs, so each "not" is an exclusive-or with the always-on supply. Without a supply neither command holds and the drive locks. `HomeOut` and `DeliveredOut` are endpoint contacts. No store.

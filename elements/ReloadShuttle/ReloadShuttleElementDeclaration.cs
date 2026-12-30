@@ -47,13 +47,15 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
                 PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, Positive, Negative))
     ];
 
+    /// <summary>The inputs in a row along the deck, the outputs where the pocket is: on the collar and on the outlet's rail. Each stands far enough
+    /// from the others for its mark on the opening page to keep its own place.</summary>
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-1.2f, -.06f, .6f), Vector3.UnitZ),
-        new(AdvanceIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Send"), null, new(-.7f, -.06f, .6f), Vector3.UnitZ),
-        new(ReturnedIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Launcher back"), null, new(-.2f, -.06f, .6f), Vector3.UnitZ),
-        new(HomeOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket home"), null, new(-.3f, .6f, .6f), Vector3.UnitZ),
-        new(DeliveredOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket out"), null, new(1.4f, -.06f, .6f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-1.25f, -.06f, .6f), Vector3.UnitZ),
+        new(AdvanceIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Send"), null, new(-.22f, -.06f, .6f), Vector3.UnitZ),
+        new(ReturnedIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Launcher back"), null, new(.8f, -.06f, .6f), Vector3.UnitZ),
+        new(HomeOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket home"), null, new(-.5f, 1.1f, .6f), Vector3.UnitZ),
+        new(DeliveredOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket out"), null, new(2.3f, -1f, .55f), Vector3.UnitZ)
     ];
 
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.Passage, Arrived), new(SimulationEventKind.Passage, Left),
