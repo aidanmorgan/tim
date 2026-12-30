@@ -1,0 +1,28 @@
+id: no-enum-name-comparison
+valid:
+  - class C { bool M(Kind k) => k == Kind.Ball; }
+  - class C { string M(Kind k) => k.ToString(); }
+  - class C { string M(Kind k) => "a" + k.ToString(); }
+  - class C { bool M(Kind k) => k is Kind.Ball; }
+  - 'class C { int M(Kind k) => k switch { Kind.Ball => 1, _ => 0 }; }'
+invalid:
+  - class C { bool M(Kind k) => k.ToString() == "Ball"; }
+  - class C { bool M(Kind k) => k.ToString() != "Ball"; }
+  - class C { bool M(Kind k) => "Ball" == k.ToString(); }
+  - class C { bool M(Kind k) => "Ball" != k.ToString(); }
+  - class C { bool M(Kind k) => k.ToString("G") == "Ball"; }
+  - class C { bool M(Kind? k) => k?.ToString() == "Ball"; }
+  - class C { bool M(Kind k) => (k.ToString()) == "Ball"; }
+  - class C { bool M(string k) => k == nameof(Kind.Ball); }
+  - class C { bool M(string k) => nameof(Kind.Ball) != k; }
+  - class C { bool M(Kind k) => Enum.GetName(k) == "Ball"; }
+  - class C { bool M(Kind k) => k.ToString() is "Ball"; }
+  - class C { bool M(Kind k) => System.Enum.GetName(k) == "Ball"; }
+  - class C { bool M(Kind k) => k.ToString().Equals("Ball"); }
+  - class C { bool M(Kind k) => "Ball".Equals(k.ToString()); }
+  - class C { bool M(Kind k) => string.Equals(k.ToString(), "Ball"); }
+  - class C { bool M(string k) => k is nameof(Kind.Ball); }
+  - 'class C { void M(string k) { switch (k) { case nameof(Kind.Ball): break; } } }'
+  - 'class C { int M(string k) => k switch { nameof(Kind.Ball) => 1, _ => 0 }; }'
+  - 'class C { void M(Kind k) { switch (k.ToString()) { case "Ball": break; } } }'
+  - 'class C { int M(Kind k) => k.ToString() switch { "Ball" => 1, _ => 0 }; }'

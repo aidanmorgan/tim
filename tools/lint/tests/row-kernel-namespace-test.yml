@@ -1,0 +1,7 @@
+id: row-kernel-namespace
+valid:
+  - namespace CuriousContraptions.Simulation.Rows; class C { }
+  - namespace CuriousContraptions.Simulation.Rows { class C { } }
+invalid:
+  - namespace CuriousContraptions.Simulation; class C { }
+  - class C { }

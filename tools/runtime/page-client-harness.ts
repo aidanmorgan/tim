@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { HarnessPort } from './event-worker-harness.js';
+import { HarnessPort } from './harness-port.js';
 import { WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
