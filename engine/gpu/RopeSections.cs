@@ -1,35 +1,27 @@
+using System;
 using System.Linq;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>How long the way of a rope is while its parts stand where they are placed. It is the path that is drawn and solved
-/// (<see cref="RopeGeometry.EvaluateRoute"/>): straight between the wheels and along the arc on each.</summary>
+/// <summary>How long the way of a rope is while its parts stand where they are placed. It is the path that is solved
+/// (<see cref="ICoreGeometry.EvaluateRopeRoute"/>): straight between the wheels and along the arc on each.</summary>
 public static class RopeSections
 {
     /// <summary>The way of each leg of a rope in metres, in the order of its spans; together they are the way of the rope. The arc on a
     /// guide belongs half to the leg on each side of it. A rope that ends at a guide goes straight to its socket.</summary>
-    public static float[] Ways(WorkshopInstances instances, RopeTopology.Route route)
+    public static float[] Ways(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route)
     {
-        WorkshopGenericInstance Part(RopeTopology.Endpoint point) => (WorkshopGenericInstance)instances.Single(part => part.Id == point.Body);
-        Vector3 Point(RopeTopology.Endpoint point)
+        var guides = route.Attachments[1..^1].Select(end =>
         {
-            var (body, local) = Start(Part(point), point.Socket);
-            return body.Position + Vector3.Transform(local, body.Orientation);
-        }
-
-        var workspace = new RopeRouteWorkspace();
-        var guides = workspace.PrepareGuides(route.Spans.Length - 1);
-        for (var i = 0; i < guides.Length; i++)
-        {
-            var part = Part(route.Attachments[i + 1]);
-            var port = DeclaredPorts.Current.Of(part.PartId).ToArray().Single(port => port.Id == route.Attachments[i + 1].Socket);
+            var part = Part(instances, end);
+            var port = DeclaredPorts.Current.Of(part.PartId).ToArray().Single(port => port.Id == end.Socket);
             var (body, _) = Start(part, port.Id);
-            guides[i] = new(body.Position, body.Orientation, port.GuideRadius, port.GuideOffset);
-        }
-        var (from, to) = (Point(route.Attachments[0]), Point(route.Attachments[^1]));
-        var arcs = RopeGeometry.EvaluateRoute(from, to, guides, workspace).Arcs.Span;
+            return new RouteGuideFrame(body.Position, body.Orientation, port.GuideRadius, port.GuideOffset);
+        }).ToArray();
+        var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));
+        var arcs = geometry.EvaluateRopeRoute(from, to, guides).Arcs.Span;
         var ways = new float[route.Spans.Length];
         for (var i = 0; i < ways.Length; i++)
         {
@@ -40,7 +32,20 @@ public static class RopeSections
         return ways;
     }
 
-    /// <summary>A rope of one leg between two points, as long as its way. It says nothing of whether the rope fits.</summary>
+    /// <summary>The length of each leg as the machine starts. A rope between two ends is never shorter than its way: where the stored
+    /// lengths are together shorter, each leg gets its way, within the limits of a leg. What is stored does not change. A rope with an
+    /// open end holds nothing and keeps its lengths.</summary>
+    internal static float[] StartLengths(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route)
+    {
+        var stored = route.Spans.Select(span => span.RopeLength!.Value).ToArray();
+        if (!route.Complete) return stored;
+        var ways = Ways(geometry, instances, route)
+            .Select(way => Math.Clamp(way, RopeTopology.Admission.Shortest, RopeTopology.Admission.Longest)).ToArray();
+        return stored.Sum() < ways.Sum() ? ways : stored;
+    }
+
+    /// <summary>A rope of one leg on its own, as long as its way, which is straight: no wheel lies between its two points. It says nothing
+    /// of whether the rope fits.</summary>
     public static WorkshopConnection Leg(WorkshopInstances instances, WorkshopConnection ends)
     {
         void Require(GpuBodyId owner, PortId socket)
@@ -52,7 +57,16 @@ public static class RopeSections
         }
         Require(ends.Source, ends.Output);
         Require(ends.Target, ends.Input);
-        return ends with { RopeLength = Ways(instances, new([new(ends.Source, ends.Output), new(ends.Target, ends.Input)], [ends], Complete: false))[0] };
+        return ends with { RopeLength = Vector3.Distance(Point(instances, new(ends.Source, ends.Output)), Point(instances, new(ends.Target, ends.Input))) };
+    }
+
+    private static WorkshopGenericInstance Part(WorkshopInstances instances, RopeTopology.Endpoint end) =>
+        (WorkshopGenericInstance)instances.Single(part => part.Id == end.Body);
+
+    private static Vector3 Point(WorkshopInstances instances, RopeTopology.Endpoint end)
+    {
+        var (body, local) = Start(Part(instances, end), end.Socket);
+        return body.Position + Vector3.Transform(local, body.Orientation);
     }
 
     /// <summary>The body that carries a socket as the machine starts, and the socket in its frame. A jointed body starts where the

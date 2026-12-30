@@ -10,7 +10,7 @@ public sealed class RopeSectionTests
 {
     private static readonly PortId Tie = new("Tie");
     private const float Groove = .4f, GrooveDepth = .12f, WheelHeight = 5f;
-    /// <summary>1 cm: a quarter of the drawn rope's width. The straight distance to the top of the wheel is 0.2 m shorter for each leg.</summary>
+    /// <summary>1 cm, half a unit of the page in the opening view: a load pulled in by that is not seen to move. The straight distance to the top of the wheel is 0.2 m shorter for each leg.</summary>
     private const float Seen = .01f;
 
     private static WorkshopGenericInstance Part(string id, ulong body, float x, float y, float z) =>
@@ -21,7 +21,7 @@ public sealed class RopeSectionTests
     private static WorkshopConnection Link(ulong source, ulong target, float length = 1f) =>
         new(new(source), Tie, new(target), Tie, WorkshopConnectionDomain.Rope, length);
 
-    private static float[] Ways(WorkshopInstances parts, params WorkshopConnection[] links) => RopeSections.Ways(parts,
+    private static float[] Ways(WorkshopInstances parts, params WorkshopConnection[] links) => RopeSections.Ways(RuntimeTestServices.Core.Geometry, parts,
         Assert.Single(RopeTopology.Compile(links, end => DeclaredPorts.Current.Attachment(parts.Single(part => part.Id == end.Body).PartId, end.Socket))));
 
     private static void AssertWays(float[] expected, float[] actual)
