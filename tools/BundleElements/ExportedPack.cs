@@ -3,7 +3,8 @@ using CuriousContraptions.Bundle;
 
 namespace CuriousContraptions.BundleElements;
 
-/// <summary>The files of an exported Godot pack (<c>godot.pck</c>), read to prove that the catalogue it ships can load. The game opens
+/// <summary>The files of an exported Godot pack (<c>godot.pck</c>), read to prove that the catalogue it ships can load
+/// and that it carries no npm package. The game opens
 /// each icon and port glyph as a raw file, but an export replaces an imported file with its converted form, so a pack can hold the
 /// bundle and still lack a file the bundle names.</summary>
 public sealed class ExportedPack
@@ -13,6 +14,7 @@ public sealed class ExportedPack
     private const uint RelativeFileBase = 2; // The only pack flag an unencrypted export sets.
     private const string BundleFile = "elements/elements.bundle.json";
     private const string Scheme = "res://";
+    private const string NpmPackages = "node_modules/";
 
     private readonly Dictionary<string, (long Offset, int Size)> _files = new(StringComparer.Ordinal);
     private readonly Stream _pack;
@@ -62,6 +64,11 @@ public sealed class ExportedPack
         }
         return missing;
     }
+
+    /// <summary>Every file in the pack that belongs to an installed npm package. The build installs them for its own tools, and
+    /// Godot packs them unless each export preset leaves their folder out.</summary>
+    public IReadOnlyList<string> NpmPackageFiles() =>
+        [.. _files.Keys.Where(file => file.StartsWith(NpmPackages, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
 
     private bool Holds(string resource) => resource.StartsWith(Scheme, StringComparison.Ordinal) && _files.ContainsKey(resource[Scheme.Length..]);
 }

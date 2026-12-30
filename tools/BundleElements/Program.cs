@@ -4,7 +4,8 @@ using CuriousContraptions.BundleElements;
 
 // Build-time generator (Story 9A.4): BundleElements --root <repository> --out <file> [--out <file>]. Each failure is written in
 // MSBuild's canonical error form, so the build that runs it fails naming the package and the field.
-// Publish check: BundleElements --check-pack <godot.pck> fails naming every file the exported catalogue needs and the pack lacks.
+// Publish check: BundleElements --check-pack <godot.pck> fails naming every file the exported catalogue needs and the pack lacks,
+// and every npm package file the pack holds.
 const string Usage = "use --root <dir> --out <file>, or --check-pack <file>";
 string? root = null;
 string? pack = null;
@@ -38,10 +39,13 @@ catch (CuriousContraptions.Abstractions.EngineProviderException error)
 if (pack is not null)
 {
     IReadOnlyList<string> missing;
+    IReadOnlyList<string> npm;
     try
     {
         using var file = File.OpenRead(pack);
-        missing = new ExportedPack(file).MissingCatalogueFiles(services);
+        var exported = new ExportedPack(file);
+        missing = exported.MissingCatalogueFiles(services);
+        npm = exported.NpmPackageFiles();
     }
     catch (Exception error) when (error is IOException or InvalidDataException or JsonException or OverflowException)
     {
@@ -49,8 +53,9 @@ if (pack is not null)
         return 1;
     }
     foreach (var detail in missing) Console.Error.WriteLine($"BundleElements : error BUNDLE000 : {detail}");
-    if (missing.Count > 0) return 1;
-    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names");
+    foreach (var file in npm) Console.Error.WriteLine($"BundleElements : error BUNDLE000 : '{file}' belongs to an npm package and must not be in the pack");
+    if (missing.Count > 0 || npm.Count > 0) return 1;
+    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names and no npm package");
     return 0;
 }
 var generated = BundleGenerator.Generate(services, root!);

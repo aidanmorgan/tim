@@ -59,6 +59,30 @@ public sealed class ExportedCatalogueFileTests
         Assert.StartsWith(named + ":", Assert.Single(new ExportedPack(broken).MissingCatalogueFiles(services)), StringComparison.Ordinal);
     }
 
+    /// <summary>Architecture guard. Defect: the build installs npm packages in the repository root, and an export packs them into the
+    /// game. Correct: every preset leaves them out.</summary>
+    [Fact]
+    public void EveryPresetLeavesNpmPackagesOut()
+    {
+        var excludes = Filters(TestRepository.Read("export_presets.cfg"), "exclude_filter");
+        Assert.NotEmpty(excludes);
+        Assert.All(excludes, filter => Assert.True(Matches(filter, "res://node_modules/@scope/tool/package.json")));
+    }
+
+    /// <summary>Defect: a pack that carries npm packages passes the publish check. Correct: the check names each of their files,
+    /// and no file of the game.</summary>
+    [Fact]
+    public void NpmPackageFilesInAPackAreReportedByName()
+    {
+        using var pack = Pack(new Dictionary<string, string>
+        {
+            ["elements/Fixture/icon.svg"] = "<svg/>",
+            ["node_modules/tool/package.json"] = "{}",
+            ["package.json"] = "{}"
+        });
+        Assert.Equal(["node_modules/tool/package.json"], new ExportedPack(pack).NpmPackageFiles());
+    }
+
     /// <summary>Defect: a file the check cannot read counts as complete. Correct: it is refused.</summary>
     [Fact]
     public void AFileThatIsNotAPackIsRefused()
