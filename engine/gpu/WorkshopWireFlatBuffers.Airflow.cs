@@ -43,6 +43,7 @@ public static partial class WorkshopWireFlatBuffers
         W.AirflowSourceDeclarationRecord.AddOrigin(b, W.Vec3f.CreateVec3f(b, source.Origin.X, source.Origin.Y, source.Origin.Z));
         W.AirflowSourceDeclarationRecord.AddAxis(b, W.Vec3f.CreateVec3f(b, source.Axis.X, source.Axis.Y, source.Axis.Z));
         W.AirflowSourceDeclarationRecord.AddReach(b, source.Reach);
+        W.AirflowSourceDeclarationRecord.AddOutletRadius(b, source.OutletRadius);
         W.AirflowSourceDeclarationRecord.AddTerminalRadius(b, source.TerminalRadius);
         W.AirflowSourceDeclarationRecord.AddFlowSpeed(b, source.FlowSpeed);
         W.AirflowSourceDeclarationRecord.AddMaximumForce(b, source.MaximumForce);
@@ -67,7 +68,7 @@ public static partial class WorkshopWireFlatBuffers
         var origin = Required(row.Origin, "airflow origin");
         var axis = Required(row.Axis, "airflow axis");
         return new(new(row.Id), new(row.Owner), new(row.Frame), new(origin.X, origin.Y, origin.Z),
-            new(axis.X, axis.Y, axis.Z), row.Reach, row.TerminalRadius, row.FlowSpeed, row.MaximumForce,
+            new(axis.X, axis.Y, axis.Z), row.Reach, row.OutletRadius, row.TerminalRadius, row.FlowSpeed, row.MaximumForce,
             row.MaximumPower, row.PressureScale,
             Enumerable.Range(0, row.InternalOccludersLength).Select(i => new GpuColliderId(row.InternalOccluders(i))).ToImmutableArray(),
             new(ObservationEnum<ContinuousWorkInputKind>(row.InputKind), new(row.Store), new(row.Electrical),

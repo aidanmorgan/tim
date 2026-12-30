@@ -124,7 +124,7 @@ public sealed class AirflowShaftRatingTests
     }
 
     private static AirflowSourceDeclaration ShaftSource(float force, float power, float torque, float shaftPower) =>
-        new(new(1), new(1), new(1), System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitX, 5f, 1f, 12f, force, power, 1f, [],
+        new(new(1), new(1), new(1), System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitX, 5f, .5f, 1f, 12f, force, power, 1f, [],
             new ContinuousWorkInput(ContinuousWorkInputKind.Coordinate, default, default, new(5), 1, true)
                 { ShaftTorque = torque, ShaftPower = shaftPower });
 

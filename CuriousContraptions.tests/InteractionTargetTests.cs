@@ -193,8 +193,8 @@ public sealed class InteractionTargetTests
         WorkshopPhysicsEngineTests.StepWorld(nonTargetWorld, 2 * TicksPerSecond, (tick, world, interactions) =>
         {
             var available = BinaryPrimitives.ReadSingleLittleEndian(world.AsSpan(nonTargetLayout.EnergyStoreOffset(0) + PhysicsGpuAbi.EnergyStoreBalanceOffset));
-            // The default Bumper's whole preload, 1 kg · (8 m/s)² = 64 J (CAT-015 §8), never touched by a non-target.
-            Assert.Equal(64f, available);
+            // The default Bumper's whole preload, ½ · 1 kg · (8 m/s)² = 32 J (CAT-015 §8), never touched by a non-target.
+            Assert.Equal(32f, available);
             var count = BinaryPrimitives.ReadUInt32LittleEndian(world.AsSpan(nonTargetStore + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset));
             Assert.Equal(0u, count);
         });
@@ -213,7 +213,7 @@ public sealed class InteractionTargetTests
         });
         Assert.True(targetPaid, "the target ball reaches the Bumper and triggers paid work");
         var finalAvailable = BinaryPrimitives.ReadSingleLittleEndian(targetWorld.AsSpan(targetLayout.EnergyStoreOffset(0) + PhysicsGpuAbi.EnergyStoreBalanceOffset));
-        Assert.True(finalAvailable < 64f);
+        Assert.True(finalAvailable < 32f);
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class InteractionTargetTests
         var (reads, ledgers) = await WorkshopIntegrationHarness.ObserveAccounting(construction, 60);
         Assert.All(reads, read =>
         {
-            Assert.Equal(64f, read.EnergyStores[0].Energy.Value); // the whole 64 J preload (CAT-015 §8)
+            Assert.Equal(32f, read.EnergyStores[0].Energy.Value); // the whole 32 J preload (CAT-015 §8)
             for (var i = 0; i < read.Activations.Count; i++)
                 Assert.Equal(ActivationPhase.Clear, read.Activations[i].Phase);
         });

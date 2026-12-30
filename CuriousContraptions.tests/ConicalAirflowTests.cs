@@ -6,14 +6,19 @@ namespace CuriousContraptions.Tests;
 public sealed class ConicalAirflowTests
 {
     [Fact]
-    public void ConeHasOpenAxialAndRadialBoundaries()
+    public void TheJetIsAsWideAsItsOutletAndEndsAtItsReach()
     {
-        // Reach 8 m and terminal radius 4 m imply a radius of 2 m halfway down the cone.
-        Assert.True(ConicalAirflow.Contains(new(4, 1, 0), Vector3.UnitX, 8, 4));
-        Assert.False(ConicalAirflow.Contains(new(4, 2, 0), Vector3.UnitX, 8, 4));
-        Assert.False(ConicalAirflow.Contains(Vector3.Zero, Vector3.UnitX, 8, 4));
-        Assert.False(ConicalAirflow.Contains(new(8, 0, 0), Vector3.UnitX, 8, 4));
-        Assert.False(ConicalAirflow.Contains(new(-1, 0, 0), Vector3.UnitX, 8, 4));
+        // Reach 8 m, outlet radius 2 m and terminal radius 4 m: 3 m wide halfway. A jet that starts at a point is 2 m wide there and
+        // almost nothing at the outlet.
+        Assert.True(ConicalAirflow.Contains(new(.25f, 1.9f, 0), Vector3.UnitX, 8, 2, 4));
+        Assert.True(ConicalAirflow.Contains(new(4, 2.9f, 0), Vector3.UnitX, 8, 2, 4));
+        Assert.False(ConicalAirflow.Contains(new(4, 3, 0), Vector3.UnitX, 8, 2, 4));
+        Assert.False(ConicalAirflow.Contains(Vector3.Zero, Vector3.UnitX, 8, 2, 4));
+        Assert.False(ConicalAirflow.Contains(new(8, 0, 0), Vector3.UnitX, 8, 2, 4));
+        Assert.False(ConicalAirflow.Contains(new(-1, 0, 0), Vector3.UnitX, 8, 2, 4));
+        // The other way round it narrows evenly, 3 m halfway again.
+        Assert.True(ConicalAirflow.Contains(new(4, 2.9f, 0), Vector3.UnitX, 8, 4, 2));
+        Assert.False(ConicalAirflow.Contains(new(4, 3, 0), Vector3.UnitX, 8, 4, 2));
     }
 
     [Fact]

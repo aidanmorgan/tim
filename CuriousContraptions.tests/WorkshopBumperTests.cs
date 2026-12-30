@@ -201,8 +201,8 @@ public sealed class WorkshopBumperTests
         Assert.Equal(new BodyTargetSet(BodyTargetKind.AllDynamic, default), work.Targets);
         Assert.True(work.Targets.Contains(new(1), scene.Bodies.ToArray().Single(body => body.Id == new GpuBodyId(1)).Classes));
         Assert.Equal(new ContactSpeed(8f), work.TargetSpeed);
-        // CAT-015 §8: the preload is the launch balance 1 kg · strength², 64 J at the default 8 m/s.
-        Assert.Equal(new Joules(64), Assert.Single(scene.EnergyStores.ToArray()).InitialEnergy);
+        // CAT-015 §8: the preload is the launch work ½ · 1 kg · strength², 32 J at the default 8 m/s.
+        Assert.Equal(new Joules(32), Assert.Single(scene.EnergyStores.ToArray()).InitialEnergy);
         Assert.Equal(new ContactSpeed(.05f), work.Threshold);
         Assert.Equal(72u, work.CooldownPhysicalSteps);
     }
@@ -219,7 +219,7 @@ public sealed class WorkshopBumperTests
             Assert.Equal(save, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes));
             var bumper = Assert.IsType<WorkshopGenericInstance>(save.Construction.Instances[1]);
             Assert.Equal((float)strength, Assert.Single(bumper.Parameters).Value);
-            Assert.Equal(1f * strength * strength, // CAT-015 §8: preload 1 kg · strength²
+            Assert.Equal(.5f * strength * strength, // CAT-015 §8: preload ½ · 1 kg · strength²
                 Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, save.Construction, new(1, 2)).EnergyStores.ToArray()).InitialEnergy.Value);
         }
         foreach (var parameters in new (string, float)[][]

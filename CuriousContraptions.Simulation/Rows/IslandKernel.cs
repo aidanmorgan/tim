@@ -45,7 +45,7 @@ internal sealed class KernelResult
 }
 
 /// <summary>L6, the one kernel (Physics Core §5.5 kernel contract, §8 Solver Annex). Each call solves the rows the pass admits (pass
-/// mask holding the pass, not masked by L7): (1) an exact solve of the exact rows (every row but a <c>Coulomb</c> row: equality,
+/// mask holding the pass): (1) an exact solve of the exact rows (every row but a <c>Coulomb</c> row: equality,
 /// unilateral and box rows, and each <c>Declared</c> row as a compliant row J·v + γλ = b, its declared compliance γ = 1/(h(hk + c))
 /// on its own diagonal, carried as one extra degree of freedom of mass 1/γ that only its row reaches) by
 /// <see cref="ExactRowSolver"/>; (2) one projected sweep over the <c>Coulomb</c> blocks in canonical order, each bounded by the
@@ -79,7 +79,7 @@ internal sealed class IslandKernel
         var passBit = (RowPasses)(1 << (int)pass);
         for (var r = 0; r < rows; r++)
         {
-            _admitted[r] = (view.PassMask[r] & passBit) != 0 && !view.Masked[r];
+            _admitted[r] = (view.PassMask[r] & passBit) != 0;
             // A Declared row with no stiffness and no damping exerts nothing (its compliance is infinite): it is not solved.
             if (_admitted[r] && view.Softness[r] == RowSoftness.Declared &&
                 !(view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]) > 0f))

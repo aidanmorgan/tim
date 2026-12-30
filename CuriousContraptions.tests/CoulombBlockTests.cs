@@ -36,7 +36,7 @@ public sealed class CoulombBlockTests
                 var row = view.AddRow(RowSoftness.Rigid, RowBoundKind.Coulomb, RowPasses.Relax, 0f);
                 view.AddEntry(b, tangent, Vector3.Zero);
                 view.Coefficient[row] = Friction; view.CoulombBlock[row] = 1000 - 3 * b;
-                view.Masked[row] = tangent == Vector3.UnitZ && !secondTangent;
+                if (tangent == Vector3.UnitZ && !secondTangent) view.PassMask[row] = RowPasses.None;
                 view.SetNormalRows(row, [b], [1f]);
             }
         return view;

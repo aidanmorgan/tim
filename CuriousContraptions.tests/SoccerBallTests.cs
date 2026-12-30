@@ -75,15 +75,16 @@ public sealed class SoccerBallTests(NativeSceneFixture godot)
         Assert.True(soccer.Later > basketball.Later + .1f, $"later {soccer.Later} against {basketball.Later} m/s");
     }
 
-    // A8. It seats in the default Toy cannon and is fired, faster than the heavier Basketball. Defect: a ball too narrow for the chamber →
-    // never seated; the Basketball's mass copied in → no faster.
+    // A8. It seats in the default Toy cannon and is fired at the cannon's full 12 m/s, as the Basketball is, for less than half the
+    // charge (32 against 72 J). Defect: a ball too narrow for the chamber → never seated; the Basketball's mass copied in → the same charge.
     [Fact]
-    public async Task TheCannonFiresItFasterThanABasketball()
+    public async Task TheCannonFiresItAsFastAsABasketballForLessOfItsCharge()
     {
         var soccer = await CannonballTests.Fire(Soccer, powered: true);
         var basketball = await CannonballTests.Fire("ball", powered: true);
         Assert.Equal((true, 1u, FiniteWorkRequestResult.Fired), (soccer.Seated, soccer.Shots, soccer.Result));
-        Assert.True(soccer.Speed > basketball.Speed + 1, $"left at {soccer.Speed} against {basketball.Speed} m/s");
+        Assert.Equal(basketball.Speed, soccer.Speed, .3f);
+        Assert.True(soccer.Released < .6f * basketball.Released, $"took {soccer.Released} against {basketball.Released} J");
     }
 
     // A5. A Receiver catches it, and not when it is 3 m to the side.
