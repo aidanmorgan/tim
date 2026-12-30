@@ -832,7 +832,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene.ClientFactory = createClient;
         scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue; // How far a search gets in one frame never depends on the machine that runs the test.
         scene.SearchClock = new SearchClock(); // Nor does the time that a part waits for its place.
-        if (store is not null) scene.SaveStore = store;
+        scene.SaveStore = store ?? new MemoryStore();
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
@@ -1424,25 +1424,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             button.GetMeta("action_label").AsString() == label);
     private static void Action(Workshop scene, string label) =>
         ActionButton(scene, label).EmitSignal(Button.SignalName.Pressed);
-    private sealed class MemoryStore : IWorkshopSaveStore
-    {
-        public byte[] Bytes { get; set; } = [];
-        public Task? SaveReady { get; set; }
-        public Task? LoadReady { get; set; }
-
-        public async Task Save(byte[] bytes)
-        {
-            await (SaveReady ?? Task.CompletedTask);
-            Bytes = bytes;
-        }
-
-        public async Task<string> Load(int expectedBytes)
-        {
-            await (LoadReady ?? Task.CompletedTask);
-            return Convert.ToBase64String(Bytes);
-        }
-    }
-
     private sealed record EditorOperation(Task Completion, ExceptionDispatchInfo? InvocationFailure = null)
     {
         public TaskStatus? RetirementStatus { get; set; }
@@ -1603,7 +1584,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Assert.Equal("This machine cannot take any more parts.", Status(scene));
+            Assert.Equal(LevelRefused, Status(scene));
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);
             Action(scene, "Save");
@@ -3176,7 +3157,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
             var message = reason switch
             {
-                WorkshopRejection.InvalidConstruction => "This machine cannot be built like that, so nothing changed. Try another place or setting.",
+                WorkshopRejection.InvalidConstruction => LevelRefused,
                 WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
                 _ => "Something went wrong, and it was logged. Press Back to building."
             };
@@ -4666,7 +4647,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 switch (command)
                 {
                     case PendingEditorCommand.RefusedPuzzle:
-                        Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
+                        Assert.Equal(LevelRefused, VisibleStatus(scene));
                         break;
                     case PendingEditorCommand.Save:
                         Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(requests)).Kind);
@@ -5058,7 +5039,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         void Press(string text) => ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
     }
 
-    private const string Refused = "This machine cannot be built like that, so nothing changed. Try another place or setting.";
+    private const string Refused = "This machine cannot be built like that, so nothing changed. Try another place or setting.",
+        LevelRefused = "This level cannot be opened. Your machine stays as it is.";
 
     // Failure excluded: the page shows the state it goes back to over the reason, so a Run or Reset seems to do nothing.
     [Fact]

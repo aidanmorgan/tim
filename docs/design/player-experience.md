@@ -169,10 +169,12 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 <a id="kept"></a>
 ### 13. The machine is kept
 
-1. What the player has built is never lost by a reload or by choosing another level. The browser keeps one machine for each level and one for the Free workshop by itself, after every accepted change. The game opens where the player was, with the machine as he left it, ready to build.
-2. "Start again" in the Menu puts the level back as it was at first, as one step of Undo.
+1. What the player has built is never lost by a reload or by choosing another level. The browser keeps one machine for each level and one for the Free workshop by itself, after every accepted change, Undo, Load and "Start again". The game opens where the player was, with the machine as he built it, ready to build: "Your machine is as you left it." A Run is not continued, and Undo starts empty. A level without a changed machine opens with its task, and a browser that has kept nothing opens the first lesson.
+2. "Start again" in the Menu puts the level back as it was at first, at the difficulty that is set; in the Free workshop it empties the bench. It is one step of Undo, and off when nothing has been changed and during a Run.
 3. Save and Load are for a machine that the player puts away on purpose. Keeping never touches it.
-4. If the browser cannot keep the machine, or a kept one cannot be opened, the page says so once and the game goes on.
+4. Building never waits for the browser. If it cannot keep the machine, or gives no answer for a second when a level opens, the page says once: "This browser does not keep your machine. A reload loses it." The game goes on and tries again at the next change. After a write that worked, a new failure is told again.
+5. A kept machine that this version of the game cannot open is not converted. The level opens as at first with "Your last machine here comes from another version of the game and cannot be opened.", and the next change replaces it.
+6. With two tabs open, the last change counts, for each level by itself.
 
 <a id="generic"></a>
 ## Nothing names a part

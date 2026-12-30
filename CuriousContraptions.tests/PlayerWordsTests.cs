@@ -47,7 +47,7 @@ public sealed class PlayerWordsTests
     [Fact]
     public void ARefusedResetNamesOnlyWhatARunAllows()
     {
-        var words = WorkshopRejectionWords.OfReset(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity));
+        var words = WorkshopRejectionWords.OfReset(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), true);
         Assert.DoesNotContain("parts", words, StringComparison.Ordinal);
         Assert.Contains("Try again, or reload the page.", words, StringComparison.Ordinal);
     }
@@ -122,7 +122,7 @@ public sealed class PlayerWordsTests
         PlainWords.AssertPlain(Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
         {
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
-            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
+            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.OfReset(result, false), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
         }), "a refusal of the machine");
         PlainWords.AssertPlain(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage), "a refused place");
         PlainWords.AssertPlain(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)), "a refused connection");

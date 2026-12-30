@@ -43,7 +43,7 @@ public partial class Workshop : Node3D
     private PartId? _tool;
     private bool _dragging, _dragMoved, _orbiting, _inRun;
     private WorkshopSimulationPhase _displayedWorkshopPhase;
-    private (WorkshopTransportState Transport, string Words)? _waiting;
+    private (WorkshopTransportState Transport, int Said)? _waiting;
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
@@ -156,7 +156,7 @@ public partial class Workshop : Node3D
         var core = CoreProvider();
         var bundle = RuntimeProviders.Bundle();
         var diagnostics = core.CreateDiagnostics(LogDefect);
-        _core = core; _bundle = bundle; Diagnostics = diagnostics;
+        _core = core; _bundle = bundle; Diagnostics = diagnostics; _keeper = Keeper();
         var unavailable = "INTERFACE UNAVAILABLE";
         try
         {
@@ -190,6 +190,8 @@ public partial class Workshop : Node3D
             _gpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
+            await AskToBuild(OpenLastAsync);
+            if (_workshopUiRemoved) return;
             // Only a built interface is a started game: until here a failure still replaces the loading screen.
             await CompleteStartup();
         }
@@ -431,9 +433,9 @@ public partial class Workshop : Node3D
         var files = new HBoxContainer();
         files.AddChild(WordButton("Save", Save));
         files.AddChild(WordButton("Load", LoadSave));
-        _reset = WordButton("↶ Reset", ResetRun);
-        files.AddChild(_reset);
+        files.AddChild(_reset = WordButton("↶ Reset", ResetRun));
         _optionsContents.AddChild(files);
+        _optionsContents.AddChild(_startAgain = WordButton("Start again", StartAgain));
         AddPlaybackControls(_optionsContents);
         AddAtmosphereControl(_optionsContents);
         _optionsContents.AddChild(Text("Difficulty", 14));
@@ -460,7 +462,7 @@ public partial class Workshop : Node3D
         _placementRise = default;
         _previewScreen = null;
         _tool = id;
-        _openingTask = null;
+        _openingWords = null;
         Select(null);
         CreatePreview(id);
         SayWhatCanBeDone();
@@ -474,7 +476,7 @@ public partial class Workshop : Node3D
         RefreshConnectionChoices();
         // With no part selected the name is that of the part in hand, over the button that puts it away.
         if (part == null) { _detail.Text = _tool is { } inHand ? World.Registry.Definitions[inHand].Title : ""; return; }
-        _openingTask = null;
+        _openingWords = null;
         part.SetSelected(true);
         if (!_inRun) SetLayer(part.Position.Z);
         _detail.Text = part.Definition.Title + (part.Locked ? " · fixed" : "");
@@ -828,7 +830,7 @@ public partial class Workshop : Node3D
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return false;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result); return false; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result, Keeps); return false; }
             _runWishes.Close();
             if (!result.Applicable) return true;
             ResetUiAnimations(); _inRun = false; SetBuildUi();
@@ -898,7 +900,7 @@ public partial class Workshop : Node3D
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
-            _status.Text = "The machine no longer answers. Reload the page. Changes since your last save are lost.";
+            _status.Text = WorkshopRejectionWords.Disconnected(Keeps);
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)
@@ -921,7 +923,7 @@ public partial class Workshop : Node3D
         var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
         if (!_gpuPending && (settled || _waiting is not null))
         {
-            var answer = settled || _status.Text == _waiting?.Words ? null : _status.Text;
+            var answer = settled || _status.Said == _waiting?.Said ? null : _status.Text;
             _waiting = null;
             ShowCommittedUi(answer);
         }
@@ -930,8 +932,8 @@ public partial class Workshop : Node3D
         KeepRefusalReadable();
         if (!_runWishes.IsEmpty) return;
         _refusal = null;
-        // The answer to a press writes its own words, and a refusal is read first: what fell is told after both.
-        if (_status.Text != _refusedWords) TellFallenParts();
+        // The answer to a press writes its own words, and a refusal is read first: the news of the page come after both.
+        if (!ShowsRefusal) { TellFallenParts(); TellKeeping(); }
     }
 
     private void Save() => Ask(_ =>
@@ -950,7 +952,7 @@ public partial class Workshop : Node3D
         try
         {
             var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
-            await SaveStore.Save(bytes);
+            await SaveStore.Save(StoredPlace.OwnSave, bytes);
             stored = true;
             if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
@@ -986,8 +988,6 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         return FetchAsync();
     });
-    private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.",
-        MachineStays = "Your machine stays as it is.";
     /// <summary>True when the stored construction is on the bench.</summary>
     private async Task<bool> FetchAsync()
     {
@@ -995,7 +995,7 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var encoded = await SaveStore.Load(0);
+            var encoded = await SaveStore.Load(StoredPlace.OwnSave);
             if (_workshopUiRemoved) return false;
             if (encoded.Length == 0) { SayNotDone("Nothing is saved in this browser yet."); return false; }
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save

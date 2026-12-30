@@ -235,6 +235,15 @@ Two tabs: the last write counts, for each level by itself. The page does not say
 
 **In the code.** `IWorkshopSaveStore` gets the place it writes to: the player's own save, or the machine kept for a `PuzzleId`. The browser's store takes this as a key beside the one it has. `WorkshopSaveCodec.DecodeStored` checks a kept machine as it checks a save. The one call that keeps stands where every accepted construction passes, `SubmitConstructionAsync`. The kept level that was open last is a third key. No part and no lesson is named.
 
+**Settled while building (31 December 2026):**
+
+- The second of rule 8 begins when the rest of the start is ready, and in the picker when the level is chosen. Before that the busy page could not have taken an answer. A write has ten seconds; after them it counts as failed.
+- A machine changed since the page was opened comes back from memory, so the picker does not wait for the browser.
+- A kept machine that equals the level at first opens with the task, as an untouched level does. The difficulty is a choice and no change; "Start again" keeps it, and keeps the older steps of Undo.
+- In place of rule 9's last addition, "Your machine is kept." gives way to the sentence of rule 6, because the two contradict each other.
+- A kept machine that this device has no room for has its own sentence: "Your last machine here is now too large for this device."
+- A lesson or a difficulty that the simulation refuses has its own words, not those of a placed part.
+
 **Draws again:** the parts of another machine, as after Load. No row is added.
 
 ### Acceptance

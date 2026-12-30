@@ -1324,7 +1324,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **a third place since the board edge repair (`9fb885f3`):** `RefreshPhysicsObservation` (`ui/Workshop.cs`) tells a fallen part only when the line does not hold `_refusedWords`. It is meant so: a refusal is read first.
 - **decision:** deferred by the coordinator on 30 December 2026 until the board edge repair and PLAY-WORDS have met.
 - **owner and destination:** `PLAY-KEEP`, the next slice that changes the status line.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026). All three places compare `StatusLine.Said`; no kept sentence is left.
 
 ### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
 
@@ -1333,7 +1333,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
 - **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
 - **owner and destination:** `PLAY-KEEP`.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026): `RefusedRequest.Lesson` and `RefusedRequest.Difficulty` have their own words.
 
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
 
@@ -1450,6 +1450,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a test of `PalettePlacementTests` can fail on two errors that Godot prints together: `Parameter "material" is null` (`material_set_shader`, in the dummy renderer that the tests use) and `Condition "p_elem->_root != this" is true` (`self_list.h`). No check of the test itself fails.
 - **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
 - **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
+- **tried by PLAY-KEEP (31 December 2026), without showing the two errors:** a second thread that forces one collection after another, first while a bench test places and undoes every part of the catalogue (3 rounds of 60 s, 3,510 parts, 21,895 collections), then while the test makes, copies and drops bare materials (2 rounds). In round 2 of the materials (120,000 made, 11,759 collections) there were 1,272 errors, all "Handle is not initialized" from Godot's C# bridge; so were the 22 errors of the parts. That is a fault of collecting at full speed beside the binding, not this one, and it hides whatever comes after it. The trial is not kept.
+- **what the code shows:** a part's own copies of materials are released on the main thread when the part goes (`PartOpacity.Release`). The materials that the art, the shadows and the turning ring make are left to the collector.
+- **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
-- **owner:** unassigned.
+- **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
 - **status:** open.

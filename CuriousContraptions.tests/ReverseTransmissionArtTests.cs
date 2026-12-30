@@ -16,7 +16,7 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
     [InlineData(true)]
     public async Task NativeSceneAppliesWheelPosesConveyorWitnessAndEvaluatedLinkArtwork(bool rotated)
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask;
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(h));

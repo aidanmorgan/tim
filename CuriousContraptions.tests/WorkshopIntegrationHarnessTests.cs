@@ -798,7 +798,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
     private static bool HasLabel(Workshop scene, string text) => Descendants(scene).OfType<Label>().Any(label => label.Text == text);
     private static Workshop Scene()
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         return scene;
     }
