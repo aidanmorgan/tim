@@ -8,13 +8,13 @@ description: Publish an approved tim slice to main and prove it arrived, from pu
 One lane publishes at a time. Work in the slice's own worktree.
 
 1. **Token.** Get the publish token from the coordinator. Without it, stop.
-2. **Merge once.** `git fetch origin`, then merge `origin/main`. Never rebase or force-push. Keep both sides in shared documents.
+2. **Merge main.** `git fetch origin`, then merge `origin/main` if the lane does not already hold it. Never rebase or force-push. Keep both sides in shared documents.
 3. **Test the merge.** Run what the Proportionate testing table in `AGENTS.md` requires for the merged change. Use the `full-round` skill only where the table asks for a full round.
 4. **Approve.** An independent reviewer gives SnapshotApproval on the exact merged commit.
-5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2 and merge again. This is the only reason to merge twice.
+5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2 and merge again.
 6. **Prove it landed.** `git fetch origin` and check that `git merge-base --is-ancestor <commit> origin/main` succeeds. For a rule, also read it back with `git show origin/main:<file>`.
 7. **Update the launch checkout.** Fast-forward the primary checkout: `git -C <primary checkout> pull --ff-only`. If it has local changes, stop and ask; do not discard them.
-8. **Return the token.**
+8. **Return the token.** The coordinator then has every other open lane merge the new main ([Lanes stay current](../../../_bmad/custom/bmad-loop-protocol.md#lanes-stay-current)).
 9. **Deployment.** For a change to the game, wait with Monitor for the Pages run of this commit, or of the newer commit that overtook it. Repair or rerun a failed one.
 10. **Load the live page.** Open the deployed game in Chrome with Playwright. Using only a player's controls, check that it starts, place parts, run one machine that uses the change, and reset it. Then hand the commit to the reserved playtest lane for the full play.
 
