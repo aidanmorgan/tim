@@ -1509,6 +1509,8 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("if CSHARP_GATE_STAGED_HOOK=1 sh \"$staged_hook\" \"$@\"; then status=0; else status=$?; fi")]
     [InlineData("dotnet run --file \"$snapshot/tools/anvil/CheckStagedTests.cs\"")]
     [InlineData("pwd -P")]
+    [InlineData("(cd \"$snapshot\" && npm ci --ignore-scripts")]
+    [InlineData("anvil gate --only-checks lint --no-tui)")]
     [InlineData("--disable-parallel")]
     [InlineData("gate=\"-noAutoResponse\"")]
     [InlineData("gate_build() { log=\"$1\"; shift; dotnet build \"$@\" -nologo -v q --no-restore --no-incremental $gate \"-bl:$binlogs/$log.binlog\"; }")]
@@ -1523,6 +1525,36 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("RunConfiguration.TreatNoTestsAsError=true")]
     public void TheHookKeepsEachProtection(string fragment) =>
         Assert.Contains(fragment, Read(".githooks/pre-commit"), StringComparison.Ordinal);
+
+    // The comments are written in two parts because the search also reads this file.
+    [Theory]
+    [InlineData("Part.cs", "// an ordinary comment", 0)]
+    [InlineData("part.ts", "// an ordinary comment", 0)]
+    [InlineData("Part.cs", "// ast-grep" + "-ignore", 1)]
+    [InlineData("part.ts", "// oxlint" + "-disable-next-line", 1)]
+    [InlineData("part.ts", "/* eslint" + "-disable */", 1)]
+    [InlineData(null, "", 2)]
+    public void TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("lint-suppressions-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "source");
+            if (file is not null)
+            {
+                Directory.CreateDirectory(source);
+                File.WriteAllText(Path.Combine(source, file), text + "\n");
+            }
+            using var process = Process.Start(new ProcessStartInfo("sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), source])
+                { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException("Could not start sh.");
+            process.WaitForExit();
+            Assert.Equal(expected, process.ExitCode);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 
     [Theory]
     [InlineData("GATE: -noAutoResponse")]

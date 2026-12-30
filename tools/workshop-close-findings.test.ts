@@ -2,8 +2,6 @@ import { CloseFindingScenario } from './runtime/close-finding-scenario.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 
 // Blind hunter 13 (Story 9.4b): WorkshopDriver.close() threw from each suite's `finally`, replacing the test's own failure.

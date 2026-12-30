@@ -7,15 +7,9 @@ import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-rin
 import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { HarnessPort } from './harness-port.js';
 import { openFrame } from './wire-frame.js';
 
-export class HarnessPort {
-    readonly messages: unknown[] = [];
-    onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-    postMessage(message: unknown) { this.messages.push(message); }
-    start() {}
-    close() { this.onmessage = null; }
-}
 class HarnessMessageChannel {
     port1 = new HarnessPort();
     port2 = new HarnessPort();
