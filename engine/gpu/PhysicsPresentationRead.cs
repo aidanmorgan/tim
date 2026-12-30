@@ -128,11 +128,15 @@ public static partial class PhysicsGpuAbi
                 ? RopeState.Open
                 : (totalLength >= totalMax - 1e-3f || impulse > 0f ? RopeState.Taut : RopeState.Slack);
 
-            foreach (var item in ordered)
+            var lays = new RopeLay[ordered.Length];
+            if (!isCutOrIncomplete)
+                RopeGeometry.LaySpans(terminalA, terminalB, routeGuides, evaluated, geometry.States.Span, totalMax, routeState, lays);
+            for (var i = 0; i < ordered.Length; i++)
             {
-                var r = item.raw;
-                ropes[item.index] = new(r.Span.Id, r.Span.Route, r.Span.Order, r.Span.BodyA, r.Span.BodyB,
-                    r.From, r.To, r.Span.MaximumLength, r.Length, r.Integrity, routeState, r.CutSpan);
+                var r = ordered[i].raw;
+                // A cut or unfinished rope holds nothing and has no path: each span is shown between its two sockets.
+                ropes[ordered[i].index] = new(r.Span.Id, r.Span.Route, r.Span.Order, r.Span.BodyA, r.Span.BodyB, r.From, r.To,
+                    r.Span.MaximumLength, r.Length, r.Integrity, routeState, r.CutSpan, isCutOrIncomplete ? RopeLay.Straight(r.From, r.To) : lays[i]);
             }
         }
 

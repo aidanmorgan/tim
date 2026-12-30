@@ -16,7 +16,10 @@ public enum RopeTouch : uint { On = 1, Off = 2 }
 /// <summary>What a rope keeps of a wheel while the machine runs. A wheel's neighbours are the nearest points before and after it that the rope
 /// runs between: an end, or a wheel that it lies on. <see cref="Normal"/> is the unit axis about which the rope turns from the previous
 /// neighbour to the next, <see cref="Turn"/> compares that turning with the next wheel's. On the last wheel it is Same.</summary>
-public readonly record struct RouteGuideState(Vector3 Normal, RopeWay Way, RopeTurn Turn, RopeTouch Touch);
+public readonly record struct RouteGuideState(Vector3 Normal, RopeWay Way, RopeTurn Turn, RopeTouch Touch)
+{
+    public bool RopeLiesOn => Touch == RopeTouch.On;
+}
 
 /// <summary>Caller-owned demand-grown route scratch. A result's memory remains valid until this workspace is reused.</summary>
 public sealed class RopeRouteWorkspace

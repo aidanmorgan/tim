@@ -59,3 +59,23 @@ Microseconds a tick, optimised build, the lowest of six turns in which main and 
 
 - Choosing the state anew each time, or from the first touch only: more and larger jumps.
 - Carrying the length across a change of wheels, so that the jump goes into the rope's allowed length until the rope is loose. Calculated on top of the final form it keeps up to .22 m, for up to 26 s, and leaves up to .14 m at the end. A Weight at rest never loosens its rope, so it would hang that much lower for the rest of the Run, which a player would see.
+
+## E8. Run 1137, what the known limit looks like (30 December 2026)
+
+Accepted by the coordinator; no third repair. Two wheels whose planes are twisted against each other, and a swing: as the rope leaves one of them it is .247 m shorter at once. On the engine the same layout, with 4 kg and with .25 kg, never had its rope more than .004 m over its length and gained no energy. The largest jump of the length, beyond what the Weight itself moved, was .055 m, against 2.477 m on main. So the player would see the rope come off the wheel and, if it is tight, the Weight drawn on by up to a quarter of a metre in a moment; in the engine's run nothing of that was visible.
+
+## E9. Which layouts lead a rope from over the wheel to under it (W13)
+
+128 layouts on the engine, 15 s each: an anchor 2.2 m from the wheel's centre, raised by 0, 30, 60 or 80° and turned out of the wheel's plane by 0, 30, 60 or 90°; a 4 kg Weight 3 m below the centre at eight places, .5 or 1 m in front. The Weight is only let go: the swing comes from where it was put, and nothing pushes it. "Under" is the middle of the arc more than .2 of the radius below the centre.
+
+| Anchor raised by | Layouts | Rope slid from over to under |
+| :--- | :--- | :--- |
+| 0° or 30° | 64 | 0 |
+| 60° | 32 | 2 |
+| 80° | 32 | none that starts over the wheel; 15 that start level with its middle or a little under go further down |
+
+The two: turned by 30°, Weight 1 m to the right and .5 m in front; turned by 60°, Weight .5 m to the right and 1 m in front. In both the arc's middle goes from .11 of the radius above the centre to .48 below, after 2 s. So a player meets it only with an anchor steeply above the wheel and out of its plane, and a Weight on the anchor's side. Harder pushes were not searched.
+
+## E10. A Weight drawn up in front of the wheel (W10)
+
+18 layouts, 8 kg against .25, 1 or 4 kg, 4 s. The game refused eight at the start: all six with the Weight .5 m in front, and the two with 4 kg at .8 m. In the other ten the energy of the two together never rose above the start. The 4 kg cross to the far side and reach at most 4.7 m/s, 1 kg 14 m/s and .25 kg 26 m/s. So the lightest is flung fast, but only with what the fall of the 8 kg gives.

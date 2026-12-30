@@ -197,7 +197,7 @@ public partial class Workshop
             var start = new Vector3(committed.AttachmentA.X, committed.AttachmentA.Y, committed.AttachmentA.Z);
             var end = new Vector3(committed.AttachmentB.X, committed.AttachmentB.Y, committed.AttachmentB.Z);
             var state = committed.State;
-            var points = _core.Geometry.EvaluateRope(committed.AttachmentA, committed.AttachmentB, committed.MaximumLength, state);
+            var points = _core.Geometry.DrawRope(committed);
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
                     new(points[i].X, points[i].Y, points[i].Z), look, state != RopeState.Open || i % 2 == 1);

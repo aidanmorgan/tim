@@ -12,7 +12,7 @@ public sealed class CoreGeometry : ICoreGeometry
     public Vector3 HollowSupportNear(HollowSolidDeclaration declaration, Vector3 direction, Vector3 near) => Solid(declaration).SupportNear(direction, near);
     public bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop) => HollowContactQuery.Overlaps(partner, Solid(declaration), slop);
     public float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward) => HollowContactQuery.SurfaceDistance(partner, point, out surface, out outward);
-    public Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state) => RopeGeometry.Evaluate(from, destination, maximum, state);
+    public Vector3[] DrawRope(RopeSpanRead span) => RopeGeometry.Draw(span);
     public EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks) =>
         RopeGeometry.Lay(from, destination, guides, marks, new RopeRouteWorkspace());
 }

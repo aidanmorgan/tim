@@ -10,7 +10,7 @@ public static partial class RopeGeometry
 
     public static Vector3[] Evaluate(Vector3 from, Vector3 to, float maximum, RopeState state)
     {
-        if (!Finite(from) || !Finite(to) || !float.IsFinite(maximum) || maximum < .05f || maximum > 200f || !ClosedSet.IsDefined(state))
+        if (!Finite(from) || !Finite(to) || !float.IsFinite(maximum) || maximum < 0f || !ClosedSet.IsDefined(state))
             throw new ArgumentException("Invalid rope artwork input.");
         var points = new Vector3[Segments + 1];
         var chord = to - from;

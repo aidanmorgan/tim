@@ -53,7 +53,8 @@ public interface ICoreGeometry
     Vector3 HollowSupportNear(HollowSolidDeclaration declaration, Vector3 direction, Vector3 near);
     bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop);
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
-    Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state);
+    /// <summary>The points through which a span is drawn: its piece, straight or hanging, and the arc on the wheel after it.</summary>
+    Vector3[] DrawRope(RopeSpanRead span);
     /// <summary>The path of a tight rope over its guides, in their order, as it is laid when the machine starts: on the side of each guide
     /// where its mark lies. A mark is a direction from the guide's centre.</summary>
     EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks);

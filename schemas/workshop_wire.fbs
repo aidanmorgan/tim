@@ -1071,6 +1071,17 @@ table CompiledPresentationRecord {
     airflow: ulong = null;
 }
 
+// Where one span of a rope runs: a piece of the given length in metres from start to end, then an arc of sweep radians about axis round
+// centre, which is the wheel after the span. No sweep means no arc.
+struct RopeLayRecord {
+    start: Vec3f;
+    end: Vec3f;
+    length: float;
+    centre: Vec3f;
+    axis: Vec3f;
+    sweep: float;
+}
+
 table RopeSpanReadRecord {
     id: ulong;
     route: ulong;
@@ -1084,6 +1095,7 @@ table RopeSpanReadRecord {
     integrity: uint;
     state: uint;
     cut_span: ulong;
+    lay: RopeLayRecord;
 }
 
 table RopeGuideReadRecord {

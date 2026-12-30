@@ -1045,8 +1045,7 @@ public sealed class PutDownTests
             ReadOnlySpan<System.Numerics.Vector3> marks) => real.EvaluateRopeRoute(from, destination, guides, marks);
         public float SurfaceDistance(HollowPartner partner, System.Numerics.Vector3 point, out System.Numerics.Vector3 surface,
             out System.Numerics.Vector3 outward) => real.SurfaceDistance(partner, point, out surface, out outward);
-        public System.Numerics.Vector3[] EvaluateRope(System.Numerics.Vector3 from, System.Numerics.Vector3 destination, float maximum, RopeState state) =>
-            real.EvaluateRope(from, destination, maximum, state);
+        public System.Numerics.Vector3[] DrawRope(RopeSpanRead span) => real.DrawRope(span);
     }
 
     /// <summary>A pointer ray that does not look down meets no bench. failure: a part is put down far behind the player.</summary>

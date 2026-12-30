@@ -50,6 +50,7 @@ public sealed class RopeStartTests
     [InlineData(.5f, 1.2f, true)]
     [InlineData(1f, .5f, true)]
     [InlineData(-.5f, .5f, true)]
+    [InlineData(0f, .5f, true)]
     [InlineData(.5f, .5f, false)]
     public async Task AWeightThatNothingPullsStaysOnTheBench(float x, float share, bool wheel)
     {
@@ -110,16 +111,18 @@ public sealed class RopeStartTests
         return (Roped(share, Part("rope_anchor", 1, new(2.2f, Bench + .3f, -.06f)), Part("pulley", 2, new(0, Bench + 3, 0)), weight), Eye(weight, at));
     }
 
-    /// <summary>A heavy end lifts a light one by the length that it falls itself, also where the stored rope is too short.</summary>
+    /// <summary>A heavy end lifts a light one by the length that it falls itself, also where the stored rope is too short, and over a second
+    /// wheel that stands deeper than the first.</summary>
     [Theory]
-    [InlineData(.5f)]
-    [InlineData(1f)]
-    public async Task AHeavyEndPullsALightOneUpByAsMuchAsItFalls(float share)
+    [InlineData(.5f, 0f)]
+    [InlineData(1f, 0f)]
+    [InlineData(1f, 2f)]
+    public async Task AHeavyEndPullsALightOneUpByAsMuchAsItFalls(float share, float deeper)
     {
-        Vector3 heavyAt = new(-2.4f, 3.5f, 0), lightAt = new(2.4f, 2, 0);
+        Vector3 heavyAt = new(-2.4f, 3.5f, 0), lightAt = new(2.4f, 2, -deeper);
         var (heavy, light) = (Weight(1, heavyAt, 4), Weight(4, lightAt, 1));
         await using var world = await WorkshopIntegrationHarness.Running(
-            Roped(share, heavy, Part("pulley", 2, new(-2, 6, -.12f)), Part("pulley", 3, new(2, 6, -.12f)), light));
+            Roped(share, heavy, Part("pulley", 2, new(-2, 6, -.12f)), Part("pulley", 3, new(2, 6, -.12f - deeper)), light));
         var end = (await world.Advance(60))[^1];
         var fallen = Eye(heavy, heavyAt).Y - end.Presentation.Ropes.ToArray()[0].AttachmentA.Y;
         var risen = LastEye(end).Y - Eye(light, lightAt).Y;

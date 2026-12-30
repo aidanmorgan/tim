@@ -18,7 +18,7 @@ sources:
 
 # A rope lies in the plane of its two legs on a wheel
 
-Stage 1 is built. Every figure comes from a calculation outside the game, with points for the loads, unless it says otherwise.
+All three stages are built, except the pictures for the question of the turning wheel. Every figure comes from a calculation outside the game, with points for the loads, unless it says otherwise.
 
 ## Why
 
@@ -80,7 +80,7 @@ If the arc on the short way falls to nothing, the rope is straight and does not 
 
 While it is off the wheel, the wheel's state goes on following the rope that runs past it. So a wheel that is touched again takes its side and its turning from where the rope then is, not from where it left. Its turning, with or against its neighbours, changes only while the rope is clear of the wheel with the one turning and with the other. If the wheel lies in the way with either, it keeps the turning that it has. So the rope takes a wheel up when it first touches it, and never with a finished arc. After each move the rope drops the wheel that it touches least, or takes up the one that is most in its way, until neither is left.
 
-**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass.
+**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass. What a player sees of it: the rope comes off the twisted wheel and is at once up to a quarter of a metre shorter. If it is tight, the Weight is drawn on by up to that much in a moment; if it hangs loose, nothing is seen. The Weight never drops and gains no energy.
 
 ### 5. Several wheels
 
@@ -112,7 +112,9 @@ The pull at both eyes has size 1.0000 in all five, and is the derivative by cons
 
 ## Drawing
 
-The route function also gives the points of the path: tangent points and arcs in space. The page draws these for every tight rope over a wheel. Nothing is measured on the page.
+The route function also gives the points of the path: tangent points and arcs in space. The page draws these for every whole rope, tight or loose. What a loose rope is longer than its path hangs in the straight pieces, each by its share. Nothing is measured on the page.
+
+The path travels with each tick's read of the rope: for every span its piece, and the arc on the wheel after it. Between two ticks the page draws between the two paths. If the rope leaves or meets a wheel, or is cut, between them, it draws the earlier one.
 
 ## What changes in play
 
