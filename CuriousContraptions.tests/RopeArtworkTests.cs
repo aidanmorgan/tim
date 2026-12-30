@@ -201,25 +201,20 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         await AssertBeamRests(parts, Arm, tie, first, second);
     }
 
-    /// <summary>A rope keeps the length it was tied with when its part is moved, turned or configured, and is measured again only when it
-    /// is tied again.</summary>
+    /// <summary>The tie lies on the beam, and a setting tilts the beam. failure: the rope keeps the length for the level beam and hangs
+    /// loose.</summary>
     [Fact]
-    public Task TiltingTheBeamAfterTyingKeepsTheRopesLengthUntilItIsTiedAgain() => InWorkshop(async (scene, harness) =>
+    public Task ARopeFollowsTheBeamThatIsTiltedAfterTying() => InWorkshop(async (scene, harness) =>
     {
         var rope = Rope(Lever, TieB, new(2), Tie, true);
         await Build(scene, [TiltedLever(5, 0), Part("rope_anchor", 2, Arm, 9, -.18f)], rope);
         WorkshopConnection Tied() => Assert.Single(scene.World.Construction.Connections);
-        var level = Tied();
-        Assert.InRange(level.RopeLength!.Value, 3.99f, 4.01f);
+        Assert.InRange(Tied().RopeLength!.Value, 3.99f, 4.01f);
 
         await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(Lever, TiltedLever(5, 30).Parameters)); Frame(scene);
-        Assert.Equal(level, Tied());
-        AssertDrawn(scene, (TiltedTie(5, 30), new(Arm, 9, 0)));
-
-        await scene.ChangeConnectionAsync(level, false);
-        await scene.ChangeConnectionAsync(rope, true);
         // From (1.8 cos 30, 5 + 1.8 sin 30) to (1.8, 9).
         Assert.InRange(Tied().RopeLength!.Value, 3.10f, 3.12f);
+        AssertDrawn(scene, (TiltedTie(5, 30), new(Arm, 9, 0)));
     });
 
     private static WorkshopGenericInstance TiltedLever(float y, float degrees)
@@ -232,7 +227,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         new(arm * MathF.Cos(degrees * MathF.PI / 180f), y + arm * MathF.Sin(degrees * MathF.PI / 180f), 0);
 
     private static WorkshopConnection Measured(WorkshopInstances parts, GpuBodyId source, PortId output, GpuBodyId target, PortId input) =>
-        WorkshopConnections.MeasureRope(parts, source, target, output, input);
+        RopeSections.Leg(parts, new(source, output, target, input, WorkshopConnectionDomain.Rope));
 
     /// <summary>In the first second of the Run the beam's tie stays where it started, within 2 cm.</summary>
     private static async Task AssertBeamRests(WorkshopInstances parts, float arm, Vector3 tie, params WorkshopConnection[] ropes)

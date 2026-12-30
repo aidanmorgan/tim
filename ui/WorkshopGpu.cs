@@ -171,11 +171,16 @@ public partial class Workshop
         if ((undo || !keepsDepth) && World.Parts.FirstOrDefault(shown => shown.AuthoredId == now.Id) is { } part) SetLayer(part.Position.Z);
     }
 
-    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
+    /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
+    /// words for the edit, if it has any; a rope that had to grow is told instead.</summary>
+    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null)
     {
-        if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
+        if (proposed == previous) return false;
+        var (followed, grew) = RopeLengths.Follow(_core.Geometry, previous, proposed);
+        if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
         PushUndo(previous);
         FollowDepth(previous, undo: false);
+        if ((grew ? "The rope was too short for this and is longer now." : said) is { } words) _status.Text = words;
         return true;
     }
 

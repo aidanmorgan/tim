@@ -619,6 +619,7 @@ public static partial class WorkshopPhysicsCompiler
             for (var routeIndex = 0; routeIndex < routes.Length; routeIndex++)
             {
                 var route = routes[routeIndex];
+                var lengths = RopeSections.StartLengths(core.Geometry, construction.Instances, route);
                 for (var order = 0; order < route.Spans.Length; order++)
                 {
                     var a = route.Attachments[order]; var b = route.Attachments[order + 1];
@@ -634,7 +635,7 @@ public static partial class WorkshopPhysicsCompiler
                     tensile.Add(new(new((ulong)tensile.Count + 1), new((ulong)routeIndex + 1), (uint)order,
                         bodyA, DeclaredPorts.Current.LocalPosition(instanceA, a.Socket),
                         bodyB, DeclaredPorts.Current.LocalPosition(instanceB, b.Socket),
-                        route.Spans[order].RopeLength!.Value, route.Complete,
+                        lengths[order], route.Complete,
                         guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default));
                 }
             }

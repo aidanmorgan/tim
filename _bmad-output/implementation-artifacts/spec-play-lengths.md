@@ -30,11 +30,11 @@ A cord holds something back only if one of its ends can move. Of the parts of to
 ## Engine work
 
 **c1**
-1. **One function for the way** between two ties over their guides. It is the path that is drawn and solved, `RopeGeometry.EvaluateRoute`: tangents and the arcs on the wheels. Today `MeasureRope` adds the straight distances to the guide's socket, which is a different number. First write down the difference for both rope lessons. A stored rope keeps its stored length, so lessons and saved machines play as before; only a section that a player lays or edits is measured the new way.
+1. **One function for the way** between two ties over their guides, `RopeSections.Ways`. It is the path that is solved, `RopeGeometry.EvaluateRoute`: tangents and the arcs on the wheels. A stored rope keeps its stored length, but a rope is never shorter than its way: where the stored length is less, the Run starts with the way ([SPEC-rope-creep](spec-rope-creep.md)). Built.
 2. **A section's length is shared over its legs** in proportion to their ways, so that no leg is shorter than its own way. The way of a leg is its straight piece and half of the arc at each of its guides, so the legs together are the section. The solver reads only the sum. A leg keeps the limits of today, 0.05 to 200 m; the whole section is at most 200 m, which the number row enforces.
-3. **Every edit that moves a socket** (move, turn, resize, a setting, the mass of a Weight) gives each section that touches it its new length by the rule, in the same step of Undo: as short as fits is measured again, a set length stays, and grows to the way if it must. As short as fits means: at most 0.005 m, half of the last shown digit, longer than its way. Nothing is saved for it. One function does it for all these edits, from the construction before and the one after; it asks for no kind of edit.
-4. **The check "An immovable rope exceeds its authored length" goes** (`PhysicsDeclarations.ValidateTensile`). It compares the straight distance of single legs, so it would refuse a leg between two fixed parts that is shorter than that, though the rope as a whole is long enough. It is not moved to the route: a saved rope from anchor over pulley to anchor, measured the old way, would then no longer load. Nothing needs it: the solver gives a rope between two fixed ends no row (`CouplingRowAssembly.Span`), and rule 3 keeps every edited section long enough.
-5. **Loading** checks a stored length only against 0.05 and 200 m, never against the way. The rule applies to a section from its first change.
+3. **Every edit that moves a socket** (move, turn, resize, a setting, the mass of a Weight) gives each section that touches it its new length by the rule, in the same step of Undo: as short as fits is measured again, a set length stays, and grows to the way if it must. As short as fits means: at most 0.005 m, half of the last shown digit, longer than its way. Nothing is saved for it. One function does it for all these edits, from the construction before and the one after; it asks for no kind of edit. Built as `RopeLengths.Follow` ([SPEC-play-move-pulley](spec-play-move-pulley.md)), for whole ropes. A rope that gets or loses a leg or is joined to another follows the same rule: each leg of a loose rope keeps its length, each other leg gets its way.
+4. **The check "An immovable rope exceeds its authored length" is gone.** Nothing needs it.
+5. **Loading** checks a stored length only against 0.05 and 200 m, never against the way.
 
 **c2**
 
@@ -71,7 +71,7 @@ Native, real page and real engine.
 - **L3** − is off at the way; a smaller typed number becomes the way.
 - **L4** A tight rope is still tight after its part is moved nearer and farther. A rope with 1 m of slack keeps its length after a small move, and has exactly the way after a far one; the status line says so. One Undo takes back the move and the length. A second section of the same part follows its own rule.
 - **L5** Two sections at a knot have different lengths and each holds at its own.
-- **L6** Both rope lessons are solved by their stored answers as before, and a stored rope is not changed by loading it.
+- **L6** A stored rope is not changed by loading it; in a Run it is never shorter than its way. Both rope lessons are planned only and their start is refused as they are written; the two machines solve with the way as with the stored lengths once the Weight stands clear of the pulley ([figures](spec-rope-creep.md#the-two-rope-lessons)).
 - **L7** The drawn curve of a loose strand is as long as its length, within 1 %, and nowhere under the bench top.
 - **L8** (c2) A Domino with a signal cord of set length to a fixed lamp is stopped by it when it is pushed farther. Control: without a set length it goes on.
 - **L9** A cord between two fixed parts and a cord from a part to itself run with any length, with no fault and no force; power and signal arrive as without a length.
@@ -87,13 +87,13 @@ c1 changes the measure of every rope and c2 the compile of every connection: one
 
 ## Plan
 
-Written after reading the code on branch `play-tools`. Nothing here is built. Each stage is one commit that compiles and passes its tests.
+Written after reading the code on branch `play-tools`. Stages 1 and 3 are built by [SPEC-rope-creep](spec-rope-creep.md); nothing else is. Each stage is one commit that compiles and passes its tests.
 
 ### c1, ropes
 
 **Stage 1. The way of a section** (new `engine/gpu/RopeSections.cs`; L2, L6)
 - One function takes a construction and a route of `RopeTopology.Compile` and gives the way of each leg and their sum, from `RopeGeometry.EvaluateRoute` with the guide frames of the placed parts. An arc is halved between the legs on both sides of its guide.
-- First a table for both rope lessons: stored length, straight measure and way. It goes into this spec before anything else changes.
+- The table of stored lengths and ways for both rope lessons is in [SPEC-rope-creep](spec-rope-creep.md#the-two-rope-lessons).
 - `WorkshopConnections.Distance` and `MeasureRope` go. `MeasureRope` is called in about fifteen places of the tests and once on the page; a route without a guide keeps its number, so most of those tests keep theirs.
 
 **Stage 2. One rule for every edit** (`RopeSections`; L4, L5, L12, L13)

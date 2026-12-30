@@ -1467,7 +1467,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         async void HearTheEnd() => await scene.Ask(_ => Task.FromResult(true));
     }
 
-    private static readonly TimeSpan EditorDeadline = TimeSpan.FromSeconds(5);
+    /// <summary>A stall guard for an operation that is on its way; it measures nothing. The clock runs on while a busy computer gives the test no
+    /// turn.</summary>
+    private static readonly TimeSpan EditorDeadline = TimeSpan.FromSeconds(60);
 
     private static Task WaitForEditorSettlement(Task operation) =>
         operation.WaitAsync(EditorDeadline, TestContext.Current.CancellationToken);
@@ -1943,6 +1945,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var fault = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(FaultSite.UiHandler, fault.Site);
             Assert.Contains("metres", fault.Detail, StringComparison.Ordinal);
+            godot.Errors.Expect("metres");
             Assert.Equal("Something went wrong, and it was logged. Try again.", VisibleStatus(scene));
 
             HoldRelease(PlacementAnswer.Rejected);
@@ -2328,7 +2331,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Contains("worker disconnected", diagnostic.Detail, StringComparison.Ordinal);
             Assert.Equal("Something went wrong, and it was logged. Press Back to building.", Status(scene));
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
-            Assert.Empty(godot.Errors.Drain());
+            // failure: the page says that it was logged, and nobody outside it can read what.
+            Assert.Contains("worker disconnected", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
             Assert.Equal(accepted, scene.World.Construction);
         }
         finally { Release(scene); }
@@ -3180,6 +3184,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Empty(scene.World.Parts);
                 Assert.Equal(requests + 2, client.EditCount);
             }
+            if (!resettable) godot.Errors.Expect("The session has no identity left for the command Construct.");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -4430,6 +4435,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Contains(kind.ToString(), Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot())).Detail,
                 StringComparison.Ordinal);
             AssertTerminalRecovery(scene, client);
+            godot.Errors.Expect($"The session has no identity left for the command {kind}.");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -4545,6 +4551,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             reset.EmitSignal(Button.SignalName.Pressed);
             Assert.Equal(requests, client.Commands.Count);
             Assert.Empty(store.Bytes);
+            godot.Errors.Expect("The session has no identity left for the command Reset.");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -5080,6 +5087,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 (scene.World.WorkshopPhase, VisibleStatus(scene)));
             var fault = Assert.IsType<WorkshopFaultDiagnostic>(scene.Diagnostics.Snapshot()[^1]);
             Assert.Contains("internal cause", fault.Detail, StringComparison.Ordinal);
+            godot.Errors.Expect("internal cause");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -5413,6 +5421,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);
+            if (fault) godot.Errors.Expect("atmosphere transport defect");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

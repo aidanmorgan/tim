@@ -621,9 +621,6 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
                 a.Motion is not (RigidMotionKind.Static or RigidMotionKind.Dynamic) ||
                 b.Motion is not (RigidMotionKind.Static or RigidMotionKind.Dynamic))
                 throw new ArgumentException("Tensile span requires unique identities and admitted participants.");
-            if (span.Complete && a.Motion == RigidMotionKind.Static && b.Motion == RigidMotionKind.Static &&
-                System.Numerics.Vector3.Distance(Attachment(a, span.LocalA), Attachment(b, span.LocalB)) > span.MaximumLength)
-                throw new ArgumentException("An immovable rope exceeds its authored length.");
         }
         var sortedSpans = tensileSpans.ToArray();
         Array.Sort(sortedSpans, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
@@ -676,8 +673,4 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         if (id == 0 || id >= next || !identities.Add(id))
             throw new ArgumentException("Physical identities must be allocated once in the document.");
     }
-
-    private static System.Numerics.Vector3 Attachment(RigidBodyDeclaration body, System.Numerics.Vector3 local) =>
-        new System.Numerics.Vector3((body.Cell.X + body.Local.X) / 16f, (body.Cell.Y + body.Local.Y) / 16f, (body.Cell.Z + body.Local.Z) / 16f) +
-        System.Numerics.Vector3.Transform(local, new System.Numerics.Quaternion(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W));
 }

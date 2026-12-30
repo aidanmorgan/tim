@@ -1041,6 +1041,8 @@ public sealed class PutDownTests
             if (partner.Shape is ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum) HollowPairs++;
             return real.HollowOverlaps(partner, declaration, slop);
         }
+        public EvaluatedRopeRoute EvaluateRopeRoute(System.Numerics.Vector3 from, System.Numerics.Vector3 destination, ReadOnlySpan<RouteGuideFrame> guides) =>
+            real.EvaluateRopeRoute(from, destination, guides);
         public float SurfaceDistance(HollowPartner partner, System.Numerics.Vector3 point, out System.Numerics.Vector3 surface,
             out System.Numerics.Vector3 outward) => real.SurfaceDistance(partner, point, out surface, out outward);
         public System.Numerics.Vector3[] EvaluateRope(System.Numerics.Vector3 from, System.Numerics.Vector3 destination, float maximum, RopeState state) =>
