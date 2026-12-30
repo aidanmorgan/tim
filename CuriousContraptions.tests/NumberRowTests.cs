@@ -239,7 +239,7 @@ public sealed partial class PalettePlacementTests
             {
                 Assert.True(GodotObject.IsInstanceValid(options) && options.IsVisibleInTree(), "the rows were built anew");
                 Assert.Equal(Fan().Parameters[power.Availability!.Value.Parameter], options.Selected);
-                Assert.Equal(connected ? 1 : 0, Descendants<Button>(Choices(scene)).Count(button => button.Text == "Disconnect power"));
+                Assert.Equal(connected ? 1 : 0, Descendants<Button>(Choices(scene)).Count(button => button.Text == "Remove power from Battery"));
             }
         }
         finally { Release(scene); }
@@ -488,7 +488,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var before = Capacity();
         TypeByMouse(scene, Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity"), typed);
-        var disconnect = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power"));
+        var disconnect = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon"));
         var commands = client.Commands.Count;
         Mouse(disconnect, true);
         Assert.Equal(commands, client.Commands.Count);
@@ -720,7 +720,7 @@ public sealed partial class PalettePlacementTests
                 Action(scene, "Remove");
                 Assert.Empty(scene.World.Construction.Instances);
             }
-            named.AddRange(ConnectionKinds.InToolOrder.Select(ConnectionKinds.DisconnectLabel).Where(FromTheCode));
+            named.AddRange(ConnectionKinds.InToolOrder.Select(kind => ConnectionKinds.RemoveLabel(kind, false, "Battery")).Where(FromTheCode));
             Assert.Empty(named);
 
             void Read(PartId id) => named.AddRange(Descendants<Control>(Choices(scene)).SelectMany(Words).Where(FromTheCode).Select(text => $"{id}: {text}"));

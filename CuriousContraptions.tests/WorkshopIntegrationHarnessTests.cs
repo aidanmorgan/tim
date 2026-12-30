@@ -749,7 +749,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             // on the pending check.
             Assert.True(HasLabel(scene, "That does not fit: the Basketball would overlap another Basketball."));
             Assert.True(HasLabel(scene, "BUILD MODE"));
-            Assert.False(HasLabel(scene, "CHECKING PLACEMENT"));
+            Assert.False(HasLabel(scene, "ONE MOMENT"));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
@@ -977,15 +977,16 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             for (var i = 0; i < knots.Length; i++)
                 Assert.InRange(knots[i].Position.DistanceTo(new(expected[i].X, expected[i].Y, expected[i].Z)), 0f, .001f);
             Assert.True(knots[1].Position.DistanceTo(authoredKnots[1]) > .05f);
-            await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
+            Descendants(scene).OfType<Button>().Single(button => button.Text == "Pause").EmitSignal(BaseButton.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Paused, scene.World.WorkshopPhase);
             var part = scene.World.Parts.Single(item => item.AuthoredId == anchor.Id);
             var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
             using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut queued", Visible: true });
-            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut queued" or "Cut rope", Visible: true });
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut when the machine goes on", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut when the machine goes on" or "Cut rope", Visible: true });
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();

@@ -75,10 +75,12 @@ public sealed class SupplyAdmission : ISupplyAdmission
             !SupplyNodeRoutes.Connects(_nodes[from].Kind, _nodes[to].Kind, edge.Input) || !DeclaredOrdinal(edge, _nodes[to]))
             return new(SupplyTopologyRefusal.InvalidConnection, []);
         if (_edges.Contains(edge)) return new(SupplyTopologyRefusal.DuplicateConnection, [edge.Source]);
-        if (SupplyNodeRoutes.TryGet(_nodes[to].Kind, out var target) && target.SinglySupplied && _suppliers[to].Count != 0)
-            return new(SupplyTopologyRefusal.InputSupplied, [_nodes[_suppliers[to][0]].Id]);
+        if (IsSupplied(edge.Target)) return new(SupplyTopologyRefusal.InputSupplied, [_nodes[_suppliers[to][0]].Id]);
         return Feedback(from, to) ?? (edge.Input == SupplyTerminal.PowerIn ? Payment(from, to) : null);
     }
+
+    public bool IsSupplied(SupplyNodeId target) => _slots.TryGetValue(target, out var slot) && _suppliers[slot].Count != 0 &&
+        SupplyNodeRoutes.TryGet(_nodes[slot].Kind, out var route) && route.SinglySupplied;
 
     public void Add(SupplyEdge edge)
     {

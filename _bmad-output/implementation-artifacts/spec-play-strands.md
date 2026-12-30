@@ -4,7 +4,7 @@ title: 'Editing strands, ropes across several parts, knots (PLAY-STRANDS)'
 type: 'feature'
 created: '2026-12-25'
 status: 'ready'
-baseline_revision: 'main once it contains PLAY-TOOLS and the rope lane 131afa6c'
+baseline_revision: 'main once it contains PLAY-CONTRAST and the rope lane 131afa6c'
 companions:
   - '{project-root}/_bmad/custom/project-engineering-contract.md'
   - '{project-root}/_bmad/custom/element-free-engine-design.md'
@@ -50,7 +50,7 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 
 - "Disconnect" and "Cut rope" in the parts panel with `DisconnectLabel`, and all of `ConnectionChoices` once it is empty.
 - Any search for a rope by its two parts that the rope lane has left.
-- The rule that a tie holds one rope, in `RopeTopology`, in its tests, and in the pages [CAT-058](../../docs/planning/elements/CAT-058-rope_anchor.md) and [EL-205](../../docs/planning/elements/EL-205-rope.md). "A rope is already tied here." stays for a pulley that has its rope.
+- The rule that a tie holds one rope, in `RopeTopology`, in its tests, and in the pages [CAT-058](../../docs/planning/elements/CAT-058-rope_anchor.md) and [EL-205](../../docs/planning/elements/EL-205-rope.md). "Pulley already has a rope running over it." stays for a pulley that has its rope; "Weight already has a rope." goes.
 
 Every test that asserts `RopeEndTaken` on an anchor or a load now states the new rule; on a guide it stays.
 
@@ -92,6 +92,7 @@ Written after reading the code on branch `play-tools`. Nothing here is built. Ea
 - Laying on from a knot replaces the last step of Undo (decision 4). This needs one new operation of the Undo list: replace the last step if it is this strand's.
 
 **Stage 3. Legs in hand** (`ui/WorkshopStrands.cs`, `ui/StrandOffers.cs`; S1, S2, S5, S12)
+- [PLAY-WORDS](spec-play-clear.md#laying-strands-without-guessing) already keeps the rope in hand at a guide, with each leg sent by itself. This stage replaces that: one change and one step of Undo for the whole rope. Its sentences stay.
 - The tool holds the end in hand and the legs laid so far. `StrandOffers` is prepared for the construction with these legs.
 - A tie or putting away sends them all. Run, Undo, Remove and Save put away first and then wait in the same queue; Load and a lesson drop them.
 
@@ -100,7 +101,8 @@ Written after reading the code on branch `play-tools`. Nothing here is built. Ea
 - Remove, `Delete`, the marks at the ends and "Take out" on a knot.
 
 **Stage 5. Look and removal**
-- Navy edge, hanging curve and twin belts, which PLAY-TOOLS left out; dashes for an open rope.
+- A rope over a wheel is drawn along its rim: it meets the wheel where the engine's way touches it and follows the rim to where it leaves. `c310faeb` draws it straight to the top of the Pulley. Test: at a Pulley between two Weights every drawn point lies at least the wheel's radius from its axle, and both legs hang beside the wheel. Control: at a tie the rope ends at the socket.
+- Hanging curve and twin belts, which PLAY-TOOLS left out; dashes for an open rope. The navy edge is there from [PLAY-CONTRAST](spec-play-clear.md#play-contrast); new shapes of a strand use that one technique.
 - "Disconnect" and "Cut rope" leave the parts panel with `DisconnectLabel` and `ConnectionChoices`. Cutting in Run is a press on the rope, so stage 4 has to stand first.
 - CAT-058 and EL-205.
 

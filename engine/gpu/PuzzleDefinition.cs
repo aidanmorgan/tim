@@ -18,8 +18,8 @@ public readonly record struct CameraAngle(float Azimuth, float Elevation)
     public static CameraAngle Usual { get; } = new(.6f, .48f);
 }
 
-public sealed record PuzzlePresentation(int Order, string Title, string Task, string Hint,
-    string Status, string PrecisionStatus, CameraAngle View);
+/// <summary>What a player reads of a lesson: its title, what to do, and how to go about it.</summary>
+public sealed record PuzzlePresentation(int Order, string Title, string Task, string Hint, CameraAngle View);
 
 internal sealed record AuthoredPlacement(AuthoredSlot Slot, AuthoredInstanceTemplate Instance);
 internal readonly record struct AuthoredConnection(AuthoredSlot Source, PortId Output,
@@ -144,7 +144,7 @@ internal static class PuzzleDefinitionReader
         var fields = PuzzleContentReader.Fields(entry.Declaration, where);
         var runLength = ParseRunLength(fields, where);
         string[] optional = ["interaction_target"];
-        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "title", "subtitle", "description", "hint",
+        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "subtitle",
             "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation",
             .. optional.Where(fields.ContainsKey)]);
         AuthoredSlot? interactionTarget = fields.ContainsKey("interaction_target")
@@ -188,13 +188,11 @@ internal static class PuzzleDefinitionReader
         AuthoredInstanceReader.Require(profiles, where, "primary", "target", "placement", "secondary");
         var presentation = PuzzleContentReader.Fields(fields["presentation"], where);
         string[] ownView = ["view"];
-        AuthoredInstanceReader.Require(presentation, where, ["order", "title", "task", "hint", "status", "precision_status",
-            .. ownView.Where(presentation.ContainsKey)]);
+        AuthoredInstanceReader.Require(presentation, where, ["order", "title", "task", "hint", .. ownView.Where(presentation.ContainsKey)]);
         var order = AuthoredInstanceReader.Integer(presentation["order"], where + ".presentation.order");
         if (order < 0) throw PuzzleContentReader.Invalid(where, "presentation.order", "negative order");
         var display = new PuzzlePresentation(order, PuzzleContentReader.Text(presentation, "title", where),
             PuzzleContentReader.Text(presentation, "task", where), PuzzleContentReader.Text(presentation, "hint", where),
-            PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where),
             presentation.TryGetValue("view", out var view) ? ParseView(view, where + ".presentation.view") : CameraAngle.Usual);
         var definition = new PuzzleDefinition(entry, placements.ToImmutable(), solution.ToImmutable(), connections.ToImmutable(), inventory.ToImmutable(), authored.Goal, authored.Target,
             AuthoredInstanceReader.Boolean(fields["connections_allowed"], where + ".connections_allowed"), display,

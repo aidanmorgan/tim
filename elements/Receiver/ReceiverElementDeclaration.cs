@@ -41,7 +41,7 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
     public ElementMetadata Metadata => new(
         Id: "basket",
         Category: ElementCategory.Goals,
-        DisplayName: "Receiver",
+        DisplayName: "Basket",
         Description: "Catch and hold the named ball. The halo shows the current tolerance.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 2,

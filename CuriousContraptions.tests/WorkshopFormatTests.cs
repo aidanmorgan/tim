@@ -48,6 +48,8 @@ public sealed class WorkshopFormatTests
             ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
             // The sentences that tell the player a new version of the game has been published.
             ["CuriousContraptions.web/wwwroot/workshop-start.ts"] = ["version"],
+            // The sentence that tells the player where a save comes from that cannot be opened. The file has words and no format.
+            ["ui/WorkshopRejectionWords.cs"] = ["version"],
             // A handle's slot generation, so a stale handle cannot address a reused slot.
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],

@@ -128,6 +128,50 @@ public sealed partial class PalettePlacementTests
         });
     }
 
+    /// <summary>The points are judged one in a frame here, and those that cannot begin turn faint one after the other. failure: a point stays plain
+    /// on the screen after its judgement, or judged points have the bench drawn for ever.</summary>
+    [Fact]
+    public void APointThatCannotBeginIsDrawnWhenItTurnsFaint() => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        scene.JudgingTime = TimeSpan.Zero;
+        Lay(scene, ("battery", -4, 3), ("battery", 0, 3), ("battery", 4, 3));
+        TakeTool(scene, "Power");
+        var before = Faint();
+        for (var frame = 0; frame < 50 && before < 3; frame++)
+        {
+            RenderingServer.ForceDraw(false);
+            var drawn = Draws(scene);
+            if (Faint() != before) Assert.True(drawn, $"the point was not drawn in frame {frame}");
+            before = Faint();
+        }
+        Assert.Equal(3, before);
+        Settle(scene);
+        for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw judged points again");
+
+        int Faint() => Marks(scene, "Power").Count(mark => mark.Faint);
+    });
+
+    /// <summary>failure: the player points at a row of the panel and no rope stands out, or the bench is drawn for as long as he points.</summary>
+    [Fact]
+    public Task AStrandIsDrawnWhenItsRowIsPointedAt() => OnTheRealMachine(scene =>
+    {
+        LayRope(scene, RopeBench.OverAPulley);
+        Assert.Empty(Select(scene, PartOf(scene, 2)));
+        Frame(scene);
+        var row = Reveal(scene, Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith("Remove rope", StringComparison.Ordinal)));
+        Assert.Equal([1f], Strengths());
+        Settle(scene);
+
+        Hover(row);
+        Assert.True(Draws(scene), "the strand was not drawn");
+        Assert.Contains(Strengths(), alpha => alpha < 1f);
+        Settle(scene);
+        for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+
+        float[] Strengths() => [.. Descendants<Node3D>(scene).Single(node => node.Name == "WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
+            .Where(piece => piece.Visible).Select(piece => Assert.IsType<StandardMaterial3D>(piece.MaterialOverride).AlbedoColor.A).Distinct()];
+    });
+
     /// <summary>failure: the player does something and goes on looking at the old picture.</summary>
     [Theory]
     [MemberData(nameof(PictureChanges))]
@@ -480,7 +524,7 @@ public sealed partial class PalettePlacementTests
                 Install(scene, scene.World.Construction with { Instances = new() });
                 PlaceAt(scene, new("wall"), new(-2, 3, 0));
                 Action(scene, "Save");
-                Assert.Equal("Construction saved in this browser.", Status(scene));
+                Assert.Equal("Saved in this browser.", Status(scene));
                 Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
                 Action(scene, "Remove");
                 break;

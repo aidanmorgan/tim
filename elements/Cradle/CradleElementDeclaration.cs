@@ -5,7 +5,7 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Elements.Cradle;
 
-/// <summary>The Capture cradle (EL-216): two end boards between corner posts, with a low rail along each side. It holds what settles in it
+/// <summary>The Ball cradle (EL-216): two end boards between corner posts, with a low rail along each side. It holds what settles in it
 /// by contact alone. Its floor falls 5° toward a doorway in the +X end whose width is the player's; closed, the cradle keeps its cargo, and
 /// open, a separately placed gate can release it. The origin is the centre of the floor's top face.</summary>
 public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometryElement, IParameterizedGeometryElement
@@ -19,7 +19,7 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
     public ElementMetadata Metadata => new(
         Id: "cradle",
         Category: ElementCategory.Motion,
-        DisplayName: "Capture cradle",
+        DisplayName: "Ball cradle",
         Description: "Holds a ball that settles in it. Open one end and a gate can let the ball out.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 105,

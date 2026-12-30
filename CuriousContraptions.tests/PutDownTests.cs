@@ -725,7 +725,7 @@ public sealed class PutDownTests
     }
 
     /// <summary>The only room for a Pipe 1 m long is under the arch of a bend: walls fill the bench around it. Pointed at the arch's leg, the
-    /// Pipe goes there. failure: "There is no room for this part here", with a free place 1 m aside, because the bend counted as a
+    /// Pipe goes there. failure: "There is no room here", with a free place 1 m aside, because the bend counted as a
     /// solid box.</summary>
     [Fact]
     public void AnOnlyPlaceUnderAnArchIsFound()
@@ -933,7 +933,7 @@ public sealed class PutDownTests
     }
 
     /// <summary>With the pointer on the side of a Wall and every place before that side taken, a ball goes to the free bench behind the
-    /// Wall, 0.6 m from its foot. failure: "There is no room for this part here", with free bench close by.</summary>
+    /// Wall, 0.6 m from its foot. failure: "There is no room here", with free bench close by.</summary>
     [Fact]
     public void APartGoesBehindWhenTheSidePointedAtIsFull()
     {

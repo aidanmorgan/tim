@@ -123,7 +123,7 @@ public sealed class DelayedSignalTests
     {
         using var source=JsonDocument.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(),"content/puzzles.json")));
         var level=source.RootElement.EnumerateArray().Single(p=>p.GetProperty("id").GetString()=="delayed_signal");
-        Assert.Equal("Wait for it",level.GetProperty("title").GetString());
+        Assert.Equal("Wait for it", level.GetProperty("presentation").GetProperty("title").GetString());
         Assert.Equal(1,level.GetProperty("inventory").EnumerateArray().Single(row => row.GetProperty("part").GetString() == "delay").GetProperty("count").GetInt32());
         var goal=level.GetProperty("goal");
         Assert.Equal("ActivatedAfter",goal.GetProperty("kind").GetString());

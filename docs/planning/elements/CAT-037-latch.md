@@ -10,7 +10,7 @@ Story 7.0 Batch B declaration spec (CAT-037-D). Legacy citations are pinned to `
 
 | Item | Value |
 | --- | --- |
-| CAT ID / kind | CAT-037 · `latch` ("Set/Reset latch") |
+| CAT ID / kind | CAT-037 · `latch` ("Latch") |
 | Requirement anchor | [current-cat-037](../requirements.md#current-cat-037); retained behaviour [todo-267](../requirements.md#todo-267) |
 | Mapped identities | none owned. Related: [EL-109 Speed-sensitive trapdoor](../invest/named-elements.md#element-109) mentions a "supplied latch" as part of its own mechanism; its requirement row stands as the source. |
 | Roadmap story | 9.4 "State Latch Bistable Memory" (Epic 9) Current [CAT-037 delivery owner](../../../_bmad-output/planning-artifacts/epics.md#catalogue-slice-ownership). |
@@ -73,7 +73,7 @@ Selection radius 1.2 (`:11`). Icon `elements/StateLatch/icon.svg`. At a glance i
 
 **Compiled counts per instance.** 1 static body; 9 colliders (3 boxes, 6 spheres); 0 joints; 0 drives; 0 sensors; 1 signal node with one committed memory row; 1 supply node; 0 stores; 5 ports; 4 bindings. All are fixed at compile.
 
-**Catalogue.** Id `latch`, title "Set/Reset latch", category Control, palette order 24, colour (0.4, 0.72, 0.79), description "Set closes the electrical contact; Reset opens it. Reset wins simultaneous triggers. Remembers its state without power, but needs a connected supply to power another device." (`:20–28`). Coverage key `latch`.
+**Catalogue.** Id `latch`, title "Latch", category Control, palette order 24, colour (0.4, 0.72, 0.79), description "Set closes the electrical contact; Reset opens it. Reset wins simultaneous triggers. Remembers its state without power, but needs a connected supply to power another device." (`:20–28`). Coverage key `latch`.
 
 ## 3. Engine capabilities and conformance
 
@@ -187,7 +187,7 @@ Authority: [CAT-037](../requirements.md#current-cat-037), [todo-267](../requirem
 
 Checked against `elements/StateLatch`, its scene and its tests on published main `8d1d68aa`, and against `origin/main` `25df3cd5`, which changes none of them. Nothing was built or run.
 
-**Disposition.** Delivered CAT part: package `elements/StateLatch`, id `latch`, display name "Set/Reset latch", category Control, palette order 24 (`elements/StateLatch/StateLatchElementDeclaration.cs:20–25`). No slice is planned for this identity. It owns no named identity. Every residual below is blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element.
+**Disposition.** Delivered CAT part: package `elements/StateLatch`, id `latch`, display name "Latch", category Control, palette order 24 (`elements/StateLatch/StateLatchElementDeclaration.cs:20–25`). No slice is planned for this identity. It owns no named identity. Every residual below is blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element.
 
 **Integration.**
 - Delivered collaborators: Impact switch (Set and Reset), Battery, Powered gate, Both gate (`BothGateTests.CommittedLatchSetResetAndSupplyRestorationDriveBothGate`) and Signal lamp (level). It is the supply-loss fixture for CAT-005, CAT-013 and CAT-051 (`LatchSupplyFixtureTests`).

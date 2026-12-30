@@ -17,6 +17,8 @@ internal abstract class ConnectionLaw
 {
     /// <summary>Why the connection does not fit; null when it does. Nothing changes.</summary>
     public abstract ConnectionObstacle? Obstacle(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link);
+    /// <summary>Why this socket takes no further connection, whatever is at the other end; null while it may take one.</summary>
+    public abstract WorkshopEditRejection? Full(ConnectionSocket socket);
     /// <summary>Adds a connection that <see cref="Obstacle"/> admits.</summary>
     public abstract void Add(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link);
 
@@ -56,6 +58,10 @@ internal sealed class SupplyLaw : ConnectionLaw
             [.. _wires.Where(row => row.Edge == edge || supplied && row.Edge.Target == edge.Target).Select(row => row.Wire)],
             Owners(refusal.Nodes.Select(node => _owners[node])));
     }
+
+    public override WorkshopEditRejection? Full(ConnectionSocket socket) =>
+        !socket.Gives && _admission.IsSupplied(_instances.Identities[socket.Part.Id].Supply[socket.Supply!.Value.Node].Node)
+            ? WorkshopSupplyCompiler.Rejection(SupplyTopologyRefusal.InputSupplied) : null;
 
     public override void Add(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link)
     {
@@ -112,6 +118,9 @@ internal sealed class SignalLaw : ConnectionLaw
             Owners(refusal.Slots.Select(slot => _owners[slot])));
     }
 
+    /// <summary>What an input still takes depends on the signal that is offered.</summary>
+    public override WorkshopEditRejection? Full(ConnectionSocket socket) => null;
+
     public override void Add(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link)
     {
         var edge = Edge(first, second);
@@ -140,6 +149,8 @@ internal sealed class RopeLaw : ConnectionLaw
         return new(refusal.Cause, fault, refusal.Spans, refusal.Parts);
     }
 
+    public override WorkshopEditRejection? Full(ConnectionSocket socket) => _admission.Full(new(socket.End.Part, socket.End.Socket))?.Cause;
+
     public override void Add(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link) => _admission.Add(link);
 }
 
@@ -153,11 +164,14 @@ internal sealed class DriveLaw : ConnectionLaw
 
     public override ConnectionObstacle? Obstacle(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link)
     {
-        if (_inputs.TryGetValue(Coordinate(second), out var driver))
-            return new(WorkshopEditRejection.DriveInputTaken, ConnectionFault.Second, [driver], [driver.Source]);
-        return _outputs.TryGetValue(Coordinate(first), out var driven)
-            ? new(WorkshopEditRejection.DriveOutputTaken, ConnectionFault.First, [driven], [driven.Target]) : null;
+        if (Full(second) is { } driven) return new(driven, ConnectionFault.Second, [_inputs[Coordinate(second)]], [_inputs[Coordinate(second)].Source]);
+        if (Full(first) is { } drives) return new(drives, ConnectionFault.First, [_outputs[Coordinate(first)]], [_outputs[Coordinate(first)].Target]);
+        return null;
     }
+
+    public override WorkshopEditRejection? Full(ConnectionSocket socket) => socket.Gives
+        ? _outputs.ContainsKey(Coordinate(socket)) ? WorkshopEditRejection.DriveOutputTaken : null
+        : _inputs.ContainsKey(Coordinate(socket)) ? WorkshopEditRejection.DriveInputTaken : null;
 
     public override void Add(ConnectionSocket first, ConnectionSocket second, WorkshopConnection link)
     {

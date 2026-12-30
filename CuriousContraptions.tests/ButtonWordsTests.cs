@@ -139,9 +139,77 @@ public sealed partial class PalettePlacementTests
             Point(scene, Middle(ActionButton(scene, "Save")));
             Assert.StartsWith("Save: ", Shown(scene).Text, StringComparison.Ordinal);
             Press(scene, Middle(ActionButton(scene, "Save")));
-            Assert.Equal("Construction saved in this browser.", Shown(scene).Text);
+            Assert.Equal("Saved in this browser.", Shown(scene).Text);
         }
         finally { Release(scene); }
+    });
+
+    /// <summary>The same press answers with the same words, and they stay the second time as well. A look at the button without a press
+    /// brings the earlier line back. failure: the answer to the second Save flashes by, and the player does not know whether it was done.</summary>
+    [Theory]
+    [InlineData("Save", "Saved in this browser.")]
+    [InlineData("Load", "Loaded.")]
+    public void AnAnswerThatIsGivenAgainStays(string action, string answer) => InTurn(() =>
+    {
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, new MemoryStore());
+        try
+        {
+            Frame(scene);
+            Action(scene, "Save");
+            for (var time = 1; time <= 2; time++)
+            {
+                if (!ActionButton(scene, action).IsVisibleInTree()) Action(scene, "Menu");
+                Point(scene, EmptyBench(scene));
+                var earlier = Shown(scene).Text;
+                Point(scene, Middle(ActionButton(scene, action)));
+                Assert.StartsWith(action + ": ", Shown(scene).Text, StringComparison.Ordinal);
+                Point(scene, EmptyBench(scene));
+                Assert.Equal(earlier, Shown(scene).Text);
+
+                Point(scene, Middle(ActionButton(scene, action)));
+                Press(scene, Middle(ActionButton(scene, action)));
+                for (var frame = 0; frame < 3; frame++) Frame(scene);
+                Assert.True(answer == Shown(scene).Text, $"time {time}: '{Shown(scene).Text}'");
+            }
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>Two parts of a kind are taken back with the same words. failure: the player sees the second Undo only as the button's words.</summary>
+    [Fact]
+    public void ASecondUndoWithTheSameWordsIsReadAsWell() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        PlaceAt(scene, new("wall"), new(-3, 3, 0));
+        PlaceAt(scene, new("wall"), new(3, 3, 0));
+        var said = new List<string>(2);
+        for (var time = 0; time < 2; time++)
+        {
+            Point(scene, EmptyBench(scene));
+            Point(scene, Middle(ActionButton(scene, "↺ Undo")));
+            Press(scene, Middle(ActionButton(scene, "↺ Undo")));
+            Frame(scene);
+            said.Add(Shown(scene).Text);
+        }
+        Assert.Empty(scene.World.Parts);
+        Assert.All(said, words => Assert.StartsWith("Undone: ", words, StringComparison.Ordinal));
+        Assert.Equal(said[0], said[1]);
+    });
+
+    /// <summary>The page goes on finding out where a rope can start while the mouse rests on a button. failure: the button's words go away
+    /// although nothing new was said.</summary>
+    [Fact]
+    public void AButtonIsNamedWhileThePointsAreJudged() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        for (var x = -4; x <= 4; x += 2) PlaceAt(scene, new("rope_anchor"), new(x, 3, 0));
+        scene.JudgingTime = TimeSpan.Zero;
+        Strike(scene, Key.Key1, Key.Key1);
+        Assert.StartsWith("Rope: ", Shown(scene).Text, StringComparison.Ordinal);
+        Point(scene, Middle(ActionButton(scene, "Goal")));
+        for (var frame = 0; frame < 12; frame++)
+        {
+            Assert.StartsWith("Goal: ", Shown(scene).Text, StringComparison.Ordinal);
+            Frame(scene);
+        }
     });
 
     /// <summary>Nothing floats over the page while the mouse rests on a button. failure: a dark bar without a word covers the hint line, as it
@@ -167,10 +235,22 @@ public sealed partial class PalettePlacementTests
         var refusals = Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
         {
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
-            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
+            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.Of(result, RefusedRequest.Load) + " Your machine stays as it is.", WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
         })
             .Concat(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage))
-            .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)));
+            .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)))
+            .Concat(PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Task))
+            .Concat(WorkshopUiFailureTests.RefusedLoads().Select(refusal => WorkshopRejectionWords.OfThrown(refusal, RefusedRequest.Load) + " Your machine stays as it is."))
+            .Concat([
+                WorkshopRejectionWords.FixedPart, WorkshopRejectionWords.NoMoreOfThese, WorkshopRejectionWords.MachineFull,
+                WorkshopRejectionWords.NothingToSet, WorkshopRejectionWords.ChooseMovable,
+                "Nothing at this depth can be joined by a power wire yet. Put down Exactly one gate and Repeating clock first.",
+                "The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.",
+                "The rope ends loose at Pulley. Click Pulley to go on.",
+                "Connected: Rope anchor to Pulley. The other end is still loose at Pulley.",
+                "The Run is over after 12 s. Press Back to building to change the machine.",
+                "It is not clear whether the save was loaded. Reload the page."
+            ]);
         foreach (var refusal in refusals.Distinct())
         {
             StatusLabel(scene).Text = refusal + " What was still waiting is not done.";

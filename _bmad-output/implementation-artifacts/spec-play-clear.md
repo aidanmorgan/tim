@@ -1,0 +1,442 @@
+---
+id: SPEC-play-clear
+title: 'What a new player stumbles over: words, a place that does not fit, pale things, depth, the hardest lesson, the keyboard'
+type: 'feature'
+created: '2026-12-26'
+status: 'ready for review'
+baseline_revision: 'main 8b58acd9, which contains PLAY-TOOLS and DRAW-ON-CHANGE'
+companions:
+  - '{project-root}/_bmad/custom/project-engineering-contract.md'
+  - '{project-root}/_bmad/custom/element-free-engine-design.md'
+  - '{project-root}/_bmad/custom/element-free-engine-review.md'
+  - '{project-root}/docs/testing-guidance.md'
+sources:
+  - '{project-root}/docs/design/player-experience.md'
+  - '{project-root}/docs/design/visual-and-ux-design.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/spec-play-tools.md'
+---
+
+# What a new player stumbles over
+
+## Why
+
+The game at `3fee2812` was played in Chrome on 26 December 2026 in the role of a new player. What annoyed most is repaired here, in eight slices, each with its own update of the live site. This contract takes in the draft for placement cues, which is deleted: its points are in `PLAY-WORDS`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS`.
+
+Desktop only, with mouse and keyboard, at the [page sizes](../../docs/design/player-experience.md#scope).
+
+| Order | Slice | What the player gets | Why here |
+| :--- | :--- | :--- | :--- |
+| 1 | `PLAY-WORDS` | Every sentence in plain words, and the lesson's task on the page when it opens | The first screen of the first lesson speaks of "physical nudging" |
+| 2 | `PLAY-KEEP` | A reload or another lesson no longer loses the machine | It is the only point of the list that destroys what the player made |
+| 3 | `PLAY-NEXT` | The page says why a Run did not solve the lesson, and leads from a solved lesson to the next | A new player meets it in the first Run; its marks for solved lessons use what `PLAY-KEEP` builds |
+| 4 | `PLAY-CONTRAST` | Strands, the part in hand and clear parts stand out from the bench | From the second lesson on the player has to see wires, and the next slice gives him more of them |
+| 5 | `PLAY-STRANDS`, then `PLAY-LENGTHS` | Strands over several parts, then their lengths. They have their own contracts: [strands](spec-play-strands.md), [lengths](spec-play-lengths.md) | The owner asked for both in so many words |
+| 6 | `PLAY-FITS` | A place that does not fit shows it before the click | Every lesson begins with putting down a part |
+| 7 | `PLAY-CUES` | Depth and distance can be read | "The domino effect" took six Runs and a look at the answer |
+| 8 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
+| 9 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
+
+The coordinator set this order on 26 December 2026; `PLAY-KEEP` and `PLAY-NEXT` came in on 30 December.
+
+**The second playtest.** The tool bar (`c310faeb`, live in `8b58acd9`) was played with mouse and keyboard as by a new player. All kinds of strand can be laid, removed and undone. Where he hesitated goes here:
+
+| What was seen | Slice |
+| :--- | :--- |
+| 1. The Rope tool on an empty bench does not say that nothing there takes a rope | `PLAY-WORDS` 10 |
+| 2. A click on the empty bench drops the strand without a word | `PLAY-WORDS` 11 |
+| 3. A laid strand cannot be clicked and has no length to set | `PLAY-STRANDS`, `PLAY-LENGTHS`, as planned |
+| 4. A Weight with its rope still lights up as a start; the refusal does not say which end | `PLAY-WORDS` 9 and 13 |
+| 5. At a Pulley the strand leaves the hand, and nothing says that an end is missing | `PLAY-WORDS` 12; whole in `PLAY-STRANDS` |
+| 6. Two identical rows "Disconnect rope" | `PLAY-WORDS` 14; the rows go in `PLAY-STRANDS` |
+| 7. The status line does not change when a part is chosen | `PLAY-WORDS` 4 |
+| 8. Save and Load are pictures without words | `PLAY-WORDS` 15 |
+| 9. The Delay asks which point, though only one can begin | `PLAY-WORDS` 9 |
+| 10. "Wait for it" shows a Power button that it does not need | `PLAY-WORDS` 16 |
+| 11. A reload empties the bench | `PLAY-KEEP` |
+| 12. The rope goes straight to the top of the Pulley | `PLAY-STRANDS`, stage 5 |
+
+Ropes over pulleys that shrink, and moving a roped pulley, are in repair elsewhere and are not planned here.
+
+**The third playtest.** On 30 December 2026 somebody who knew neither the game nor its answers played the first three lessons on the page of `PLAY-WORDS` (`1c6e0a04`). He solved them in 2, 1 and 2 Runs from the page's words alone, without opening a hint. The implementer's own check of the same page adds the points marked "own check".
+
+| What was seen | Slice |
+| :--- | :--- |
+| 1. The ball lies on the basket's rim, and the page says only "Back to building restores the starting arrangement." | `PLAY-NEXT` 1 |
+| 2. After "SOLVED!" nothing leads on, the list does not show what is solved, and it does not open during a Run | `PLAY-NEXT` 2 and 3 |
+| 3. Under "SOLVED!" the same sentence sounds as if the solution were lost (own check) | `PLAY-NEXT` 2 |
+| 4. Nothing says what the dashed outlines of a part are | `PLAY-NEXT` 4 |
+| 5. "First principles" does not say that a ramp can be tilted and lifted | `PLAY-NEXT` 5. How far and how high is `PLAY-POSE` |
+| 6. The first screen is the Free workshop and does not say that there are lessons | `PLAY-KEEP` 2 opens the first lesson; `PLAY-NEXT` 3 names the lessons as lessons |
+| 7. Rings and arrows do not say what they turn or move | `PLAY-NEXT` 6 |
+| 8. Settings pushes Move, Turn, Resize and Remove away under the pointer | `PLAY-NEXT` 7 |
+| 9. A part of the puzzle "stays as it is", yet offers Settings (own check) | `PLAY-NEXT` 8 |
+| 10. Once another sentence has replaced "Paused.", only the stopped clock shows the pause (own check) | `PLAY-NEXT` 9 |
+| 11. "Precise" stands near the middle of the difficulty slider (own check) | `PLAY-NEXT` 10 |
+| 12. "Nothing on the bench fits here yet." does not say that the motor already has power (own check) | `PLAY-CONNECT-3` |
+| 13. Another lesson and back: the machine is gone without a warning, and Undo is grey | `PLAY-KEEP` 3 |
+| 14. "The domino effect" speaks of one metre, and the bench has no scale | `PLAY-CUES` 2 and 3 |
+| 15. It does not say that the ball must clip the edge of the first domino | `PLAY-CUES` 4 |
+
+The slices of this contract need nothing of each other, except that `PLAY-NEXT` keeps its marks where `PLAY-KEEP` keeps the machines, that `PLAY-CUES` uses what `PLAY-CONTRAST` measured, and that `PLAY-PREPARED` changes one hint of `PLAY-WORDS` and uses its finding. Each merges main once.
+
+**What the tool bar already brings.** Read on 26 December 2026 before it was published; the parts about strands, the status line, the Menu and saving were read again in `8b58acd9`. It is not repeated here: the status line names every button under the pointer or with the keyboard and says what it does or why it is off; it shows every text whole, on two lines where it must; every lesson opens in the angled view; a late answer to Pause says whether the machine stands or runs. Whoever starts a slice reads the published tool bar again first.
+
+**The parts list needs no search now.** It has 54 parts in five groups, and a lesson shows a handful. If the Free workshop's list grows past about 100 parts, or testers are seen scrolling up and down for a part, it gets one.
+
+## What was measured
+
+Read from pixels of the playtest's pictures, and calculated by the WCAG formula. In the picture the lit bench is `#ffffea`, much lighter than its source colour, and the sky is `#91cbed`.
+
+| Colour | On the bench | On the sky |
+| :--- | :--- | :--- |
+| Wall of the clear pipe, as it looks | 1.02 | 1.08 |
+| Skirt of the bumper, as it looks | 1.01 | |
+| Connected wire of `3fee2812`, its brightest difference | 1.19 | |
+| Gold `#f7cb52` (signal) | 1.52 | 1.14 |
+| Coral `#de7058` (power) | 3.16 | 1.82 |
+| Brown `#9c743f` (rope) | 4.16 | 2.40 |
+| Slate `#556573` | 5.93 | 3.42 |
+| Navy `#293954` (belt, edges) | 11.48 | 6.62 |
+
+So only navy and slate are clear of both grounds. The design already asks for a navy edge on every strand; the code of `8bfca4e6` draws none.
+
+## What makes the page draw
+
+DRAW-ON-CHANGE draws a picture only when something is written to it, and equal values are not written. Each slice below names what makes its things draw again. Each such line becomes a row of the table in the contract of DRAW-ON-CHANGE, with its test. What a comparison leaves out stays stale on the page, so it covers everything the picture is made from. Nothing here moves by itself: after the last change ten frames bring no new picture.
+
+## PLAY-WORDS
+
+### What changes
+
+1. **The lesson's task is on the page when it opens.** Today it stands in the closed Goal panel. The status line shows the task until the player chooses something; then `BuildStatus` speaks. Goal shows the task and the hint as now.
+2. **A lesson has three texts: `title`, `task`, `hint`.** `status` and `precision_status` go from the data, from `PuzzlePresentation` and from the page. A playable lesson also loses the second `title`, `description` and `hint` beside `presentation`, which the page does not show. The planned lessons have no `presentation` and keep theirs; `subtitle` stays, because it carries the plan's level and a test reads it. A task has at most 90 characters.
+3. **One sentence after a change of difficulty,** for all lessons: "Forgiving: easier to solve." / "Balanced." / "Precise: harder to solve." In the Free workshop, where the slider changes nothing, it is not shown.
+4. **`BuildStatus` alone says what can be done now.** After a part is chosen the line still says "Choose a part to place it …" today; then it says "Drag the part to slide it, or choose Move or Turn.", and for a fixed part "This part belongs to the puzzle and stays as it is." Choosing a part, putting one down, `Escape`, going back to building, a change of tool and the end of a drag use it. News of a Run, of a drag under way, and a refusal keep their own sentences.
+5. **After an Undo the part in hand keeps its name** above the button that puts it away.
+6. **One name for one thing.** The part "Receiver" is called "Basket", as four lessons already call it. "Impact Lever" becomes "Impact lever", "Passive impact scoop" becomes "Ball scoop", "Set/Reset latch" becomes "Latch", and "Capture cradle", which came to the list after this contract, becomes "Ball cradle". These are display names in the packages; the identities stay.
+7. **The names of points and settings stay where PLAY-CONNECT-1a put them:** declared by each package. Nothing gets a second list of names.
+8. **First of all, "Saved for later" is tried without its own part.** Before any text is changed, a native test plays the lesson with its stored solution less the Hold timer, and one wire from battery to motor. What happens is written into this contract, under [PLAY-PREPARED](#play-prepared): the date, the commit, won or not, and when the ball arrived. A lesson that can be solved without its own part teaches nothing. This slice only finds out and records; the repair is in `PLAY-PREPARED`, with the test that keeps it.
+
+### Laying strands without guessing
+
+From the playtest of `c310faeb`. It is the second commit of the slice, after the texts, in the same publication.
+
+9. **Only a point that can begin a strand looks like one.** A point can begin when at least one point of another part on the bench fits it, asked of the one rule (`ConnectionAdmission`). The others are faint. It is judged a portion at a time, as with a strand in hand, and stops at the first point that fits; until then the mark stays plain.
+   - A press on a part with several points counts only those that can begin. After switch to Delay, a press on the Delay takes "Signal out" at once. "Delay has more than one point. Choose one." comes only when two can begin.
+   - A press where nothing can begin says why at the pointer. If the point is full, its own sentence, whatever else is on the bench: "Weight already has a rope.", "This part already gets power.", "Something already turns this part." If everything that would fit is connected to it: "These are already connected." If a signal wire from it could only close a loop that never settles: "This wire would make a loop that never stops switching. Connect it to another part." Otherwise: "Nothing on the bench fits here yet."
+10. **A tool with nothing to do says so.** When no point on the bench can begin, the line says one of two things in place of "choose where it starts". With no strand of the kind yet: "Nothing here can be joined by a rope yet. Put down Weight first." With some: "Every rope that fits here is laid." The other kinds read "a power wire", "a signal wire", "a belt", from the table of kinds. The part named is the first of the list that fits a free point already on the bench. Where none does, both are needed: "Put down Weight and Pulley first." names the first two different ones of the list that fit together. Parts are judged with the settings that they are put down with. If the list has none, the second sentence of the first text is left out. A part of which none is left is not named. In the front view: "Nothing at this depth can be joined by a rope yet. …" and "Every rope that fits at this depth is laid."
+11. **Putting a strand away is said:** "The rope is put away. Choose where a new one starts." This is the same for a press on the empty bench and for `Escape`. A press on the empty bench with nothing in hand changes nothing and keeps the line.
+12. **At a pulley the rope stays in hand.** When a rope has been tied to a guide that has a free side, it goes on from there: "The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose." It goes on over any number of guides.
+    - **What ends it:** a part that holds the end, such as a Weight ("Connected: Pulley to Weight."); `Escape` or a press on the empty bench ("The rope ends loose at Pulley. Click Pulley to go on."); another tool, a part from the list, Undo, Save or Run.
+    - If the player has begun something else before the answer comes, nothing is put into his hand.
+    - A rope that began at a pulley and has reached a Weight is out of the hand, and the line adds: "The other end is still loose at Pulley." A rope that lies loose at two pulleys says "Both ends are still loose." when it leaves the hand.
+    - It asks the declared role of the socket (`RopeAttachmentRole.Guide`), no part. Each leg is still its own step of Undo. [PLAY-STRANDS](spec-play-strands.md) replaces this by a rope that is one change and one step.
+13. **A rope that is refused says where.** "A rope is already tied here." becomes "Weight already has a rope.", and at a guide "Pulley already has a rope running over it." The part is the one at the end that the refusal names (`ConnectionRefusal.Fault`). The other causes get their names in `PLAY-CONNECT-3`.
+14. **The rows of a part's panel say what they take away:** "Remove rope to Weight", "Remove power from Battery". While the pointer or the keyboard is on such a row, that strand keeps its strength and the others fade, so that two ropes to two Weights can be told apart. `PLAY-STRANDS` takes the rows away.
+15. **Save and Load carry their words** beside their pictures, as Undo and Reset do, and so does every button of the Menu that has only a picture there today.
+16. **A lesson shows a tool only for two sockets of different parts.** "Wait for it" shows Power because the switch can also switch power, and its own way out fits its own way in. The rule in `LessonTools` leaves such a pair out. The connection itself stays allowed in the engine.
+
+**Draws again:** a mark when its judgement comes, by the row that marks have now; the faded strands when a row of the panel is pointed at. Rows: "a point that cannot begin turns faint", "a row of the panel shows its strand".
+
+### The lessons
+
+| Lesson | Task | Hint |
+| :--- | :--- | :--- |
+| First principles | Place the two ramps so that the ball rolls into the basket. | Put the first ramp under the ball and tilt it a little towards the basket. Let the second one carry on where the first one ends. |
+| Wait for it | Light the lamp one second after the ball hits the switch. | Place the Delay. Take the Signal tool. Connect the switch to the Delay, then the Delay to the lamp. |
+| The domino effect | Make the last domino fall and light the lamp. | Stand four dominoes in a row between the ball and the last domino, one metre from middle to middle. Connect the last domino to the lamp with the Signal tool. |
+| A little sidekick | Kick the ball back up the slope and into the basket. | The ball rolls down the slope. Stand the bumper at its foot. |
+| Bounce into depth | Kick the ball up the slope into the basket at the back. | You see the slope from its side. Stand the bumper at its lower end. |
+| Build the rebound | Kick the ball back up the slope and stop it over the basket. | Stand the bumper at the foot of the slope and the wall just behind the basket. A thicker wall is easier to hit. |
+| Spring forward | Let the springboard throw the falling ball into the basket. | Stand the springboard under the ball and tilt it a little towards the basket. |
+| Ready to rebound | Place the basket where the ball comes down. | The springboard is pressed and lets go when you press Run. Watch where the ball falls, then put the basket there. |
+| Through the looking tube | Guide the falling ball through the pipe into the basket. | Hold the upper end of the pipe under the ball and tilt it down towards the basket. |
+| A gentle turn | Turn the falling ball towards the basket with the bend. | Point one opening up, under the ball. The other one sends the ball down to the left. |
+| Around the corner | Send the falling ball sideways into the basket. | Point one opening up, under the ball, and the other to the left, towards the basket. |
+| Meet in the middle | Join the pipe to the bend so that the ball reaches the basket. | Choose Resize and make the pipe shorter. Tilt it, then move its lower end to the upper opening of the bend. |
+| A change of lift | Burst the rising balloon. | Place the bowling ball high above the balloon, so that it lands on it hard. |
+| Wind, then release | Wind the spring, then let it shoot the ball into the basket. | Put the spring under the ball, leaning a little towards the basket. Power: battery to motor. Belt: motor to spring. Signal: switch to Delay, then Delay to spring. |
+| Saved for later | Run the motor only briefly. The spring shoots the ball after it has stopped. | Place the Hold timer. Power: battery to Hold timer, Hold timer to motor. Belt: motor to spring. Signal: switch to the first Delay; first Delay to the Hold timer and to the second Delay; second Delay to spring. |
+
+How high and how far turned a part has to stand is the work of `PLAY-POSE`. It may add a height or an angle to these hints and keeps their style.
+
+### The sentences of the page
+
+| Today | From this slice on |
+| :--- | :--- |
+| "Placement rejected: the part would reach outside the bench there." | "The part would stick out over the edge of the bench here." |
+| "Placement rejected: joining the other part there …" | "Joined to that part, this one would stick out over the edge of the bench." |
+| "Placement rejected: resting there would lift the part outside the bench." | "Standing here, the part would reach too high." |
+| "Placement rejected: resting there would push the part into another part." | "There is no room here. Another part is in the way." |
+| "There is no room for this part here. …" | "There is no room here. Point at a free place, or move something first." |
+| "Fixed puzzle instances cannot be edited." | "This part belongs to the puzzle and stays as it is." |
+| "This part has no editable parameters." | "This part has nothing to set." |
+| "Part identity is exhausted." / "Puzzle identities are exhausted." | "This machine cannot take any more parts." |
+| "Select a movable part, choose a layer, then move it here." / "Select a movable part first." / "Choose a part to place, or select a movable part first." | "Choose a part that can be moved first." |
+| "Paused. Step advances one tick; Resume continues from here." | "Paused. Resume goes on. Step goes on by a moment." |
+| "12.00 s elapsed. Press Back to building to change the machine." | "The Run is over after 12 s. Press Back to building to change the machine." |
+| "Cut queued. It takes effect on the next physical step." | "The rope is cut in a moment." While the machine is paused nothing happens until it goes on, so then: "The rope is cut when the machine goes on." A changed supply or speed says the same: "Supply changes when the machine goes on." |
+| "WAITING FOR WORKER" / "Reliable response exceeded 50 ms; …" | Nothing. After a second without an answer the existing "The last change is still being checked." |
+| "CHECKING PLACEMENT", "OPERATION TIMED OUT", "SIMULATION STOPPED" | "ONE MOMENT", "THIS TAKES LONGER", "THE MACHINE STOPPED" |
+| "Construction saved in this browser." | "Saved in this browser." |
+| "Load acknowledgement is incomplete; recover the session." | "It is not clear whether the save was loaded. Reload the page." |
+| "Construction stored. Session acknowledgement is incomplete; do not retry automatically." / "… is indeterminate: …" | "Saved in this browser." The missing answer goes to the log only. |
+| "The session cannot acknowledge another save." | "This machine cannot be saved any more." (Its counter of saves is used up; no save is under way.) |
+| "No construction has been saved in this browser." | "Nothing is saved in this browser yet." |
+| "This save uses different simulation settings." | "This save comes from another version of the game and cannot be opened." |
+| "Construction loaded. Ready to run." | "Loaded." |
+| "Construction loaded; scene restoration is incomplete." / "Construction loaded; presentation could not finish." | "Loaded, but not everything can be shown. Reload the page." |
+| "Free Workshop keeps the capture region's settings unchanged." | Goes, by point 3. |
+| The text of an exception after a refused edit | One sentence for each kind of refusal: "The lesson does not allow this, so nothing changed.", "This lesson does not use this part.", "There are no more of these parts to place.", "This game does not have this part.", and one for each other value. No message of an exception is passed on. |
+| The text of an exception after a refused Load | Words about the save, never those of an edit: "This save does not fit this lesson any more.", "This save uses a part that this game does not have.", "This save connects parts in a way that this game does not allow.", for a setting its name and limits, otherwise "This save is damaged and cannot be opened." "Your machine stays as it is." follows, once. |
+| "Undone: …" after a later slide, turn or removal | What can be done now (point 4). "The rope was too short for this and is longer now." stands before it. |
+
+The tool bar settled when the words about Pause come; "tick" is still in them and goes here.
+
+The implementer reads what stands behind each sentence before he replaces it. Where a sentence here would say something untrue, truth wins and the contract is corrected. In particular the two about saving: the player reads "Saved" only when the save can be loaded again. The page's start messages ("GPU UNAVAILABLE" and the like) belong to the loading lane and stay out, and so do the reasons for connections, which are `PLAY-CONNECT-3`.
+
+**Draws again:** a label whose text changes, by the engine's own controls. No row is added.
+
+### Acceptance
+
+- **W1** Each playable lesson opens with its task on the status line without a press. After a part is chosen the line says what can be done with it. That the line shows it whole is the tool bar's rule; its test takes in the new texts.
+- **W2** No developer word reaches the player. A test walks through the page as it is played (each lesson, a part chosen, in hand, moved, refused in each way that a refusal has, difficulty, Run, Pause, end, Save, Load, Undo) and reads every visible text; a second one reads every `presentation` of `content/puzzles.json`, every declared name and every value of the enums that have words. Neither finds an identifier (an underscore, a capital inside a word that is not all capitals) or a word of a short list kept beside the test: placement, rejected, payload, receiver, simulation, session, acknowledge, authored, committed, construction, instance, parameter, worker, tick, nudging, transport, capture. Control: each of today's sentences in the table above is found by the same rule, or is on the list by name in the test.
+- **W3** Undo with a part in hand: its name still stands above the button that puts it away. Control: with nothing in hand there is no name and no button.
+- **W4** After each of these the line says what `BuildStatus` says: choosing, putting down, `Escape`, back to building, a tool taken and put away, the end of a drag. Control: a refusal stays until something is accepted or chosen.
+- **W5** A change of difficulty says the same kind of sentence in every lesson.
+- **W6** Chrome, by someone who has not seen the answers: the first three lessons, reading only what the page says. Every word that needs a question is written down.
+- **W7** The one-wire trial of "Saved for later" has been run and its result stands in this contract.
+- **W8** The Rope tool on an empty bench names two parts of the list that a rope can join; on a bench with one Weight it names one that fits the Weight. Once what it names is put down, a strand can begin, for each tool and each part alone on the bench. Control: with Weight and Pulley there both points can begin, and the line asks where the rope starts.
+- **W9** A Weight with its rope is faint as a start and says "Weight already has a rope." A free Weight beside it is not faint. "Wait for it": after switch to Delay, one press on the Delay takes "Signal out" in hand. Control: a part with two points that can begin still asks.
+- **W10** A strand put away by a press on the bench and by `Escape` says so, for each kind. Control: with nothing in hand the line stays.
+- **W11** Weight, Pulley, Pulley, Weight: four clicks, three legs, the rope is complete and nothing is in hand. `Escape` at the second Pulley leaves two legs and says where the end is loose; a click on that Pulley goes on. Control: a wire to a lamp leaves the hand at once. A tool changed before the answer comes stays as the player chose it.
+- **W12** The Pulley's panel shows two rows with two different names, and pointing at each leaves that strand alone at its strength. Save and Load show their words.
+- **W13** "Wait for it" shows Signal alone. Every playable lesson shows the tools that its stored solution uses. Control: "Wind, then release" shows Power, Signal and Belt.
+
+## PLAY-KEEP
+
+### Why before contrast
+
+A reload empties the bench without a word. So does another lesson in the picker. A pale wire makes a player look twice; this takes his evening's work, and he learns it only afterwards. The owner builds machines of over a hundred parts in the Free workshop. The slice is small, because the save's bytes and their check exist. `PLAY-WORDS` still goes first: it is ready to build, and every player meets it in the first minute.
+
+### What changes
+
+1. **The browser keeps the machine by itself.** Each level and the Free workshop have one kept machine. It is written after every accepted change, Undo, Load and "Start again", in the bytes of the save. One write is under way at a time, and after it only the newest state is written. Nothing is asked and no button is needed.
+2. **After a reload the game opens where the player was:** the same level with its kept machine, in the opening view, ready to build. The status line says "Your machine is as you left it." A Run is not continued, and Undo starts empty. In a browser that has kept nothing the game opens in the first lesson with its task, no longer in the Free workshop.
+3. **Another level in the picker brings its own kept machine** in the same way. A level without one opens as today, with its task. In the third playtest a player left a lesson and came back: his machine was gone, nothing had warned him, and Undo was grey. Because the machine is kept, no warning is needed.
+4. **"Start again" in the Menu** puts the level back as it was at first; in the Free workshop it empties the bench. It is one step of Undo, so it asks nothing. It is off when nothing has been changed, and during a Run.
+5. **Save and Load stay what they are:** one machine that the player puts away on purpose. Keeping never writes to that place, and Load is a change like any other.
+6. **When keeping fails,** the page says it once: "This browser does not keep your machine. A reload loses it." Building goes on. It tries again at the next change, and says nothing more unless keeping has worked in between.
+7. **When a kept machine cannot be read,** because the game has changed since, the level opens as at first and the line says "Your last machine here comes from another version of the game and cannot be opened." It is replaced at the first change. Nothing is converted.
+8. **The start does not wait longer for it.** The page reads the kept machine while the engine starts, and puts one machine on the bench, not first an empty one and then the kept one. If reading has no answer after a second, the level opens as at first and the line says that of rule 6.
+9. The words for a lost connection become true: "The machine no longer answers. Reload the page. Your machine is kept." If the last write failed, the sentence of rule 6 follows.
+
+Two tabs: the last write counts, for each level by itself. The page does not say more about it than the loading lane's words for a second tab.
+
+**In the code.** `IWorkshopSaveStore` gets the place it writes to: the player's own save, or the machine kept for a `PuzzleId`. The browser's store takes this as a key beside the one it has. `WorkshopSaveCodec.DecodeStored` checks a kept machine as it checks a save. The one call that keeps stands where every accepted construction passes, `SubmitConstructionAsync`. The kept level that was open last is a third key. No part and no lesson is named.
+
+**Draws again:** the parts of another machine, as after Load. No row is added.
+
+### Acceptance
+
+- **M1** Build a machine with parts, all four kinds of strand, a turned part and a setting; reload: the machine is equal to the one before, the same level is open, the line says so, and Run gives the same outcome. Control: a fresh browser opens the first lesson with its task.
+- **M2** Level A changed, level B changed, back to A: A's machine stands there as it was left, and the line says so. After a reload too each has its own machine. The player's own save is still the one that he made.
+- **M3** "Start again" gives the level as it was at first; one Undo brings the machine back; a reload after either shows what stood there last. It is off on an untouched level.
+- **M4** Ten changes made while the first write is slow end with the tenth kept, and none of them waited for a write.
+- **M5** A store that refuses, that never answers, and one that holds a machine of other bytes: the level opens, the sentence stands once, and building and Run work. Control: after a write that works, the next failure is said again.
+- **M6** A reload during a Run opens the machine as it was built.
+- **M7** Chrome on the live site: M1 and M3 in the Free workshop, and once with the machine of 131 parts. The time from opening the page to the first possible press is not longer than the range measured before, each version four times in turns.
+
+## PLAY-NEXT
+
+### What changes
+
+1. **A Run that did not solve the lesson says so and why.** When everything has come to rest and nothing is still timed, or when the Run is over, the line says what is missing, for example "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." The reason comes from the declared goal and from what the Run showed, with the titles of the parts. One function has a row for every value of `WorkshopGoalKind`:
+
+   | Goal | Reasons |
+   | :--- | :--- |
+   | `Captured` | The body lies on the target and not in it; it lies on another part, or on the bench; it fell off the bench; it was still moving when the Run ended |
+   | `ActivatedAfter` | The source never came on; the source came on and the target did not; the target came on too early, with both times |
+   | `IntegrityBroken` | The part is still whole |
+
+   No lesson has a rule or a sentence of its own. While something still moves, the line stays as it is now. The Free workshop has no goal and gets no such sentence.
+2. **A solved lesson leads on.** With "SOLVED!" comes a button "Next lesson" beside it. It opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says that it was the last.
+3. **The list shows the way.** Lessons have their number, "1. First principles", also in the closed picker. The Free workshop stands apart from them at the end, not between the first two. A solved lesson has a tick, which the browser keeps beside the machines of `PLAY-KEEP`. The list opens during a Run too, and choosing a lesson there ends the Run first.
+4. **The dashed outlines are explained once,** when the first part is put down in this browser: "The dashed outlines show where the part stands: below, behind and beside it." The next sentence replaces it.
+5. **"First principles" says what a ramp can do.** Its task gets a second sentence: "Turn tilts a ramp, Move lifts it."
+6. **Rings and arrows say what they do** on the line while the pointer is on them: "Drag to tilt the part to the left or right.", "Drag to lift or lower the part." One table has a row for every handle of Move, Turn and Resize.
+7. **Settings opens below Move, Turn, Resize and Remove.** These four do not move when it opens or closes.
+8. **A part of the puzzle shows its values without promising a change.** Its settings are named "Values", cannot be changed ([rule 10.7](../../docs/design/player-experience.md#numbers)), and the line says "This part belongs to the puzzle. You can look at its values."
+9. **A pause can be seen as long as it lasts:** "Paused" stands beside the clock, whatever the line says and with the Menu closed.
+10. **"Forgiving" and "Precise" stand at the two ends** of the difficulty slider.
+
+**Draws again:** the line and the word beside the clock by their text, the button with "SOLVED!", the list when it opens. No row is added for the bench.
+
+### Acceptance
+
+- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, and one that came on too early; a balloon still whole. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
+- **N2** After "SOLVED!" one press opens the next lesson with its task; after the last lesson no button is offered; Back to building shows the machine that solved it.
+- **N3** The list has numbered lessons, a tick at each solved one, also after a reload, and none at the others. During a Run it opens, and the chosen lesson is ready to build.
+- **N4** The first part put down in a fresh browser brings the sentence about the outlines; the second part and a reload do not bring it again.
+- **N5** "First principles" opens with a task that says how a ramp is tilted and how it is lifted.
+- **N6** With the pointer on each ring and arrow the line says what a drag does, and the drag does that.
+- **N7** A press on Settings and a second press at the place of Remove, Move, Turn or Resize meets the button that stood there before.
+- **N8** A part of the puzzle shows its values, none can be changed, and no sentence on the page says otherwise.
+- **N9** Paused, Menu closed, a part chosen: "Paused" is still seen. It goes with Resume.
+- **N10** "Precise" ends at the right end of the slider, "Forgiving" begins at its left end.
+- **N11** Chrome: someone who has not seen the game goes from opening the page through three lessons without being told where the next one is.
+
+## PLAY-FITS
+
+### What changes
+
+1. **The preview stays when the place does not fit.** It stands where the pointer is, at its usual strength, with the sign "no": a coral disc with a navy edge and a cross on the bench under it, `20` layout units wide. The status line gives the reason, in the words of the refusal table, and no longer asks for a click. A dragged part does the same, and goes back to its start when it is let go there.
+2. **A click there still answers,** with the same sentence beside the pointer. One function gives the sentence for both.
+3. **On the sky there is no place,** so there is no preview. The line says: "Point at the bench. To hold the part higher, choose Move afterwards and drag the green arrow." A click says the same. The draft had the green arrow alone, but since the tool bar it shows only after Move.
+4. **Three looks, three meanings:** usual strength = a click puts it here; much paler = not known yet (the 0.2 s rule stays); usual strength with the sign = it does not fit.
+5. **A pointer at rest asks once.** The search remembers for what it gave its last answer: the place pointed at, the part and its size and settings, its turn, the height it is held at, the depth in use, the view and the state of the machine. While all are the same, the answer stands and no search starts. Any other one asks again. This replaces the new search in every frame.
+6. A preview that has no pointer over the bench (the pointer is over a panel) stays as it is now.
+
+**Draws again:** the answer to a search, by the place and look of the preview and by the visibility of the sign; the line by its text. Rows: "a place that does not fit: the sign", "from no room to free: the sign goes".
+
+### Acceptance
+
+- **F1** With a part in hand over a place without room, over the edge and into another part: the preview and the sign are there and the line gives the reason, before any click. Control: at a free place there is no sign, and a click puts the part where the preview stood.
+- **F2** For every value of `PlacementRefusal`: the sentence before the click and the one after it are the same, and the click changes nothing in the machine.
+- **F3** The pointer rests for 60 frames, over a free place and over a full one: one search is made, and after its answer no picture is drawn. Control: turning the part, another height, another setting, the part beside it moved away or a turn of the view each bring exactly the answer for the new state.
+- **F4** The pointer on the sky: no preview, the sentence stands on the line, a click keeps the part in hand.
+- **F5** A drag onto a full place shows the sign, and letting go brings the part back to its start with the reason.
+- **F6** Chrome, in the crowded machine of 133 parts: the pointer from free to full and back; reason and sign appear without a click, and nothing flickers while the pointer rests.
+
+## PLAY-CONTRAST
+
+### The rule
+
+It goes into [Visual Design](../../docs/design/visual-and-ux-design.md#on-the-bench): what the player has to find on the bench has an outline with a contrast of at least 3 to 1 with what lies behind it, in the picture as it is shown. Fills keep the approved palette. The edge is navy `#293954`, drawn without light so that it keeps its value.
+
+1. **One technique for every edge,** in one place: for strands, the part in hand, clear parts, and any other part that turns out to need one. It takes a width in layout units and keeps it at every zoom, so that the edge holds at a distance as it does near by. A trial in the web build chooses between two: a second pass that draws the shape a little larger behind itself, or an edge in the shape's own surface where it turns away from the viewer, which needs no further drawing call. The trial has four cases: a signal wire, a ramp in hand, a clear pipe with a ball in it, and the machine of 131 parts. One technique stays. If neither serves all four, the slice stops and reports; it does not build two.
+2. **Strands:** a navy edge on both sides, `1.5` layout units wide, on all four kinds, whole, in hand and loose. The belt, itself navy, has a cream `#fff8e9` line between its two strands instead. The hanging curves and dashes of `PLAY-STRANDS` take the edge from here.
+3. **The part in hand:** the edge at full strength around the 50 % preview.
+4. **Clear parts:** navy at the outline and clear in the middle, so that the ball inside stays visible. One material for everything clear, used by the packages of the pipes and by later clear parts. Their cream collars get a navy ring at the mouth, as artwork.
+5. **The bumper's skirt** gets a navy band around its foot, as artwork.
+6. **All other parts are measured,** at the opening view, on the bench and before the sky: at least half of the outline has 3 to 1. Where a part falls short its package gets a navy or slate band or base, as real things have. If more than eight parts fall short, the parts named above are published first and the others follow as `PLAY-CONTRAST-2`; the list then stands in this contract.
+
+No colour outside the palette, no glow, and nothing in engine or page code names a part.
+
+**Draws again:** a strand when its ends, its kind, its state (in hand, chosen, pale) or the zoom changes, because the edge keeps its width on the page; the preview's edge with the preview; artwork with its part. Rows: "a strand's edge keeps its width at another zoom", "the outline comes and goes with the part in hand".
+
+### Acceptance
+
+- **C1** The drawn strand of every kind has its edge, also in hand and while a tool fades it: the faded edge still has 3 to 1 for the kind whose tool is taken. A test over all values of the kinds fails for a new kind without it.
+- **C2** Measured in Chrome pictures at 1366 × 650, over the bench and before the sky, at the opening view, at the nearest zoom (`8`) and at the farthest (`22`), and in the machine of 131 parts: across a strand, at 20 places along it, the darkest pixel has at least 3 to 1 with the ground beside it, at 19 of them or more. The same for the outline of the part in hand, for each pipe, bend and for the bumper, at 20 places around it. The same measurement on `3fee2812` fails for the signal wire, the pipe and the bumper. The measuring script is TypeScript in `tools/`, and is not a gate of the local round.
+- **C3** A ball inside a clear pipe is seen in the picture: it has at least 3 to 1 at its own outline over half of its length in the pipe.
+- **C4** Text and marks of the kinds stay as they are: the tool bar's tests stay green, unchanged.
+- **C5** The edges cost no pictures. Measured as the drawing lane does it in `spec-draw-on-change.md`: Chrome, each version twice in turns before, after, after, before, at full speed and slowed four times, while the machine runs, while the view turns and while a part is dragged, with the playtest's machine of 131 parts and that lane's of 133 and 142. New pictures a second do not fall below the range measured before, and the page work a picture stays within its range. The drawing calls are written down beside them. Building with nothing moving still draws nothing.
+
+## PLAY-CUES
+
+Shown only: where a click or a drag puts a part does not change.
+
+1. **Upright line.** While a part is in hand or being moved, every floating part has a dashed line from its underside straight down to its outline on the bench, and so has the part in hand once it is lifted. A part floats when its drawn underside is more than 0.05 m above the bench and it stands on no other part. With nothing in hand there are no lines.
+2. **Metre marks.** Short marks along the bench's edges at each whole metre, while building. No grid across the bench: the design excludes it.
+3. **Distance.** While a part is moved, or a new one is in hand at a place that fits, the distance to its nearest neighbour stands beside it: metres with one decimal, from middle to middle along the bench. This is what the domino hint calls "one metre from middle to middle".
+4. **The domino lesson forgives.** With 1 to 3 in place it is played again without the answer. If the first domino must still be right to 0.1 m, the lesson's data is changed so that it is won with that domino anywhere within 0.2 m either side of its answer. No rule of the engine changes for it. In the third playtest the player also had to find out that the ball must clip the edge of the first domino. If that is still so after the change, the hint says it.
+
+Lines and marks go through `PlacementShadows`, as further lines with their colour in the meshes it already has; no node for each part. They use the ochre of the bench outlines, with a dash on the sky side in navy if the measurement of `PLAY-CONTRAST` shows that ochre fails there (it has 2.04). Which part floats comes from the placed parts and their shapes.
+
+**Draws again:** the lines when a part is taken in hand, put down or given up, when any part or its outline changes, and with the part in hand while it moves (its own small mesh, as its outline today); the marks at Run and back; the distance when the part in hand or its neighbour changes. Rows: "a part taken in hand: the upright lines", "the lifted part: its own line", "Run and back: the metre marks", "the part in hand moves: the distance".
+
+### Acceptance
+
+- **D1** With a part in hand each floating part has one line from its underside to its own outline. Controls: a part on the bench and one on another part have none; with nothing in hand nobody has one.
+- **D2** The part in hand has a line once it is lifted and none while it stands.
+- **D3** The lines go when the part is put down, when it is given up and at Run.
+- **D4** A click puts the part in the same place with and without a neighbour's line. The placement tests stay green, unchanged.
+- **D5** The distance shown is the distance measured after the part is put down, for a moved part and for a new one. Two parts at the same distance show one number and no flicker.
+- **D6** If point 4 applies: the domino lesson is won with the first domino at its answer and at 0.2 m on either side; without the first domino it is not.
+- **D7** Chrome: "Wind, then release" and "The domino effect" are solved in the angled view alone at 1366 × 650, by someone who has not seen the answers.
+
+## PLAY-PREPARED
+
+### Why seven is too many
+
+"Wind, then release" is the lesson before. There the player makes four connections and learns: power to a motor, a belt to a spring, a signal through a Delay that lets it go. "Saved for later" asks for all of this again and adds one new part, the Hold timer, with three connections. Only these three are new.
+
+### What changes
+
+1. **A lesson can come with connections already made.** A new field `connections` in the lesson's data, in the same form as `solution_connections`, between fixed parts only. `solution_connections` then holds what the player adds. The start of the lesson and its solution are built from the same two lists.
+2. **A connection that came with the lesson belongs to it,** as its fixed parts do: it cannot be removed or moved, and a press on it with its tool says "This connection belongs to the puzzle." The engine refuses the change with its own cause. Undo, Reset, Save and Load keep it. A save of the lesson that lacks it is refused with the words for a save of another version. The save's format stays, because the lesson itself says what it came with. No other lesson gets the field now.
+3. **"Saved for later" comes with four:** the belt from motor to spring, switch to the first Delay, first Delay to the second, second Delay to the spring. The player places the Hold timer and connects battery to Hold timer, Hold timer to motor, first Delay to Hold timer.
+4. **The goal checks what the task says.** By reading, a wire straight from the battery to the motor solves the lesson even today: the goal asks only for the ball in the basket. With four connections prepared that would be a solution in one wire that leaves out the new part. `PLAY-WORDS` tries it. If it is won, a goal can also name a fixed part that must have no power at that moment, by a declared state of that part. For this lesson: the ball is in the basket while the motor has no power. If it is not won, this point falls away.
+
+   **Result of the trial, 30 December 2026, at `dd930897`: won.** The stored solution without the Hold timer and with one wire from battery to motor brings the ball into the basket after 7.04 s (Forgiving), 7.13 s (difficulty 45) and 7.24 s (Precise). The lesson can be solved without its own part, so the goal has to name the motor as this point describes.
+5. **The new hint:** "The belt and the signals to the spring are ready. Place the Hold timer. Power: battery to Hold timer, Hold timer to motor. Signal: the Delay that the switch starts, to the Hold timer." It is three steps, in the order in which they are done.
+
+Not chosen: a lesson between the two (the campaign already gives the Hold timer its place there), and step-by-step instructions with their own state on the page (a second way to teach, for one lesson).
+
+**Draws again:** strands of a lesson when it opens, as after Load. Row "Undo, Load, Reset" of the table gets "another lesson".
+
+### Acceptance
+
+- **P1** The lesson opens with its four connections, drawn like any other. After Run, Reset, Save and Load, and Undo of everything that the player did, the same four are there.
+- **P2** The four with the player's three win the lesson. Controls: without the Hold timer's signal it is not won; with the battery wired straight to the motor it is not won.
+- **P3** Removing or moving a prepared connection is refused with its cause, from the page and in the engine; the player's own can be removed.
+- **P4** Data that connects a part of the player's list, or names an unknown part, is refused when the content is read. A lesson without the field has no connections at its start.
+- **P5** All other lessons are won as before by their stored solutions.
+- **P6** Chrome: a tester who has just solved "Wind, then release" solves it with the Hold timer, without help beyond the hint. The number of Runs is written down, not judged.
+
+## PLAY-FOCUS
+
+### The rule
+
+It is [rule 9.2](../../docs/design/player-experience.md#keyboard) of the player experience in detail.
+
+1. **One order.** `Tab` goes: level picker, the tools, Goal, Menu, an open panel's rows, the parts list, the selected part's panel, Run, Undo, and again from the start. `Shift+Tab` goes back. During a Run: level picker, Goal, Menu, an open panel, the controls of the selected part, Pause, Resume and Step as far as they are on, "Back to building". What is switched off or hidden is left out.
+2. **On a fresh page the first `Tab` goes to the first stop;** no click is needed before it.
+3. **A list is one stop.** Up and Down go through its rows, `Home` and `End` to its ends, and it scrolls along. `Tab` leaves it. Coming back, it is at the row where it was.
+4. **It is always seen.** The stop has a ring of navy `#293954`, `2` units wide, `2` units outside its edge, on every kind of control. Never is a hidden or switched-off thing the stop.
+5. **`Enter` presses, `Space` is Run and Back to building, everywhere.** While a number is typed, both belong to the number, as now.
+6. **A mouse press leaves no ring** and does not keep the keyboard, on any control. This is the rule of the parts list, made one for all. It also removes the reason why level picker and tools take no keyboard today: a picker that kept it after a click opened again at the next `Enter`.
+7. **When the stop goes away** (Run, a closed panel, a part put down) the ring goes to Run, or "Back to building" during a Run. If there was no ring, there is none after it.
+8. `Escape` does what it does now, and closes an open panel; the ring goes to the button that opened it.
+
+The bench is no stop yet. Choosing parts and points on it with the arrow keys comes with `PLAY-CONNECT-6`, as one stop between the parts list and the part's panel. A part can be taken from the list by keyboard here, but not put down: that still needs the mouse, and this slice does not claim more.
+
+The order is one list in one place. Controls register nothing by themselves, and a new control without a place in the list fails a test.
+
+**Draws again:** the ring, by the control that has the keyboard, in the engine's own drawing. Row: "`Tab`: the ring goes to the next stop".
+
+### Acceptance
+
+- **K1** From a fresh page, `Tab` alone reaches every control that can be used, once, in the order of rule 1, and comes back to the first. The same during a Run, paused, with Goal open, with Menu open and with a part selected. `Shift+Tab` gives the reverse order.
+- **K2** At every stop the ring is inside the page, not covered by a panel, and the stop can be used with `Enter`.
+- **K3** `Tab` to the parts list, Down, `Enter`: the outlined part is in hand.
+- **K4** `Space` starts and ends a Run from every stop, and presses nothing.
+- **K5** After a mouse press on each kind of control there is no ring, and `Enter` does nothing. The level picker does not open again.
+- **K6** Run pressed by keyboard with the stop on Undo: the ring is on "Back to building". Ending the Run brings it to Run.
+- **K7** Every visible control of the page that takes a press is in the order; one that is not fails the test by name.
+- **K8** Chrome at 1366 × 650 and 1440 × 900: K1 on the live site, with pictures of the ring on a tool, on a row of the list, on Run and in the Menu.
+
+## For every slice
+
+- Native tests play the real page (`NativeSceneFixture`) with mouse and key input. Pictures and the word "seen" need Chrome on the live site with human controls only.
+- The slice takes its rows from here to `docs/design` as present behaviour, and takes the "not built yet" away there.
+- `Workshop.cs`, `WorkshopGuidance.cs` and `WorkshopConnections.cs` do not grow.
+- `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-NEXT`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS` change the page and its content. By the table Proportionate testing in [AGENTS.md](../../AGENTS.md) that is the row "Page, client or interface": the hook, the affected test classes, the source-scan and static-gate classes, the affected Node harnesses and a short Chrome check. No full round, because nothing here touches the solver, collision, wire format or substep order. `PLAY-CONTRAST` changes the drawing of all parts, `PLAY-PREPARED` the reading of lessons and the goal: the same, and all stored solutions are played.
+
+## Not in this package
+
+- The reasons why a connection does not fit (`PLAY-CONNECT-3`), what is missing (`PLAY-CONNECT-4`), the drawn hand and the bench by keyboard (`PLAY-CONNECT-6`), height and turn in a lesson (`PLAY-POSE`).
+- The phone.
+- The descriptions in the packages, for example "Lights when its ActivationIn socket receives a signal." The page shows none of them. Whoever shows them first rewrites them.
+- Any new rule for where a click puts a part.
+
+## To check at the start of a slice
+
+This contract was written by reading `8bfca4e6`, while the tool bar was still being built, and from pictures of `3fee2812`. The points of the second playtest and `PLAY-KEEP` were written by reading `8b58acd9`. Nothing in it was tried in the running game except the measurements above. Before building:
+
+- `PLAY-WORDS`: whether the wire from battery to motor solves "Saved for later", and whether the new parts list shows every name whole. The tool bar's T1 asks for it; if it is so, "Ball scoop" is still the better name.
+- `PLAY-NEXT`: whether the page can already read that everything rests, that nothing is still timed, and on which part a body lies. If one is missing, it is a general reading of the engine for any body, and comes first as a slice of its own.
+- `PLAY-CONTRAST`: which technique for the edge works in the web build, and what the measurement says of all 54 parts.
+
+No question is open for the owner.

@@ -49,6 +49,26 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         Assert.Equal("The Bowling ball fell off the bench.", page.Status);
     });
 
+    // Defect: the words of the button under a resting mouse cover the fall, of the first part or of the one that falls after it. Control:
+    // before the first fall the line holds the button's words.
+    [Fact]
+    public Task EachFallIsReadWhileTheMouseRestsOnAButton() => Play(PlayRun.Scene(PlayRun.Part("bowling", 101, new(9.5f, 14, 2)),
+        PlayRun.Part("ball", 102, new(9.5f, 5, -2))), async page =>
+    {
+        await page.Run();
+        page.Rest("Goal");
+        await page.Until(() => page.Seen.StartsWith("Goal: ", StringComparison.Ordinal));
+        Assert.True(page.Height(102) > 0, "the ball fell before the mouse rested on the button");
+        await page.Until(() => page.Status == Fell);
+        while (page.Status == Fell)
+        {
+            Assert.Equal(Fell, page.Seen);
+            await page.Until(() => true);
+        }
+        await page.Until(() => page.Height(101) < -20);
+        Assert.Equal("The Bowling ball fell off the bench.", page.Seen);
+    });
+
     // Defect: the sentence takes the place of a refusal that the player has not read. The worker refuses the press on Pause while the ball is
     // still in the air; the ball falls past the bench, and is named only after the next press.
     [Fact]
@@ -150,8 +170,24 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         public float Height(ulong part) => scene.World.WorkshopRead.Bodies.TryGet(new(part), out var body)
             ? (body.Body.Cell.Y + body.Body.Local.Y) / 16f : throw new InvalidOperationException($"No body {part}.");
 
-        public void Press(string label) => Assert.Single(All<Button>(), button => button.Text == label ||
-            (button.HasMeta("action_label") && button.GetMeta("action_label").AsString() == label)).EmitSignal(BaseButton.SignalName.Pressed);
+        /// <summary>The words that the player sees on the hint line: the page's own, or those of a button.</summary>
+        public string Seen => Assert.Single(Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").GetParent().GetChildren()
+            .OfType<Label>(), label => label.IsVisibleInTree()).Text;
+
+        public void Press(string label) => Button(label).EmitSignal(BaseButton.SignalName.Pressed);
+
+        /// <summary>Moves the mouse to the middle of a button, where it stays.</summary>
+        public void Rest(string label)
+        {
+            var button = Button(label);
+            var at = godot.Tree.Root.GetFinalTransform() * (button.GetGlobalTransformWithCanvas() * (button.Size / 2));
+            using var move = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+            Godot.Input.ParseInputEvent(move);
+            Godot.Input.FlushBufferedEvents();
+        }
+
+        private Button Button(string label) => Assert.Single(All<Button>(), button => button.Text == label ||
+            (button.HasMeta("action_label") && button.GetMeta("action_label").AsString() == label));
 
         public async Task Run()
         {

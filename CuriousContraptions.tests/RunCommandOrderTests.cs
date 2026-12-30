@@ -77,7 +77,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Cut(0);
         bench.Cut(1);
-        Assert.Equal(["Cut queued", "Cut queued"], bench.CutWords);
+        Assert.Equal(["Cut in a moment", "Cut in a moment"], bench.CutWords);
         bench.Do(Press.Pause);
 
         bench.Transport.ReleaseAcknowledgement();
@@ -208,8 +208,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.HoldAnswerTo(Press.Space, moment);
         bench.Select(change == Press.Cut ? Lever : Motor);
         bench.Do(change);
-        if (change == Press.Cut) Assert.Equal(["Cut queued", "Cut rope"], bench.CutWords);
-        else Assert.Equal("Speed: 6 rad/s (queued)", bench.Speed);
+        if (change == Press.Cut) Assert.Equal(["Cut in a moment", "Cut rope"], bench.CutWords);
+        else Assert.Equal("Speed: 6 rad/s (in a moment)", bench.Speed);
 
         if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
         bench.Do(Press.Pause);
@@ -300,9 +300,37 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.Until(() => bench.Transport.SentKinds.Count >= sent + 4 && !bench.AnyLooksPressed);
         Assert.Equal([WorkshopCommandKind.Step, WorkshopCommandKind.ConfigureRunControl, WorkshopCommandKind.Step, WorkshopCommandKind.ConfigureRunControl],
             bench.Transport.SentKinds.Skip(sent));
-        Assert.Equal("Speed: 7 rad/s (queued)", bench.Speed);
+        Assert.Equal("Speed: 7 rad/s (when the machine goes on)", bench.Speed);
         bench.Do(Press.Step);
         await bench.Until(() => bench.Speed == "Speed: 8 rad/s");
+    });
+
+    /// <summary>Defect excluded: a rope is cut or a speed is changed "in a moment" on a paused machine, where nothing happens until the player
+    /// goes on; or a change that still waits is said to be made.</summary>
+    [Theory]
+    [InlineData(Press.Cut, Press.Step)]
+    [InlineData(Press.Cut, Press.Resume)]
+    [InlineData(Press.Speed, Press.Step)]
+    [InlineData(Press.Speed, Press.Resume)]
+    public Task AChangeOfAPausedMachineComesWhenItGoesOn(Press change, Press goesOn) => Play(async bench =>
+    {
+        await bench.Start(paused: true);
+        bench.Select(change == Press.Cut ? Lever : Motor);
+        var sent = bench.Transport.SentKinds.Count;
+        bench.Do(change);
+        await bench.Until(() => bench.Transport.SentKinds.Count == sent + 1 && bench.Status.EndsWith("when the machine goes on.", StringComparison.Ordinal));
+        for (var frame = 0; frame < 3; frame++) bench.Frame();
+        Assert.Equal(change == Press.Cut ? "The rope is cut when the machine goes on." : "Speed changes when the machine goes on.", bench.Status);
+        if (change == Press.Cut) Assert.Equal(["Cut when the machine goes on", "Cut rope"], bench.CutWords);
+        else Assert.Equal("Speed: 6 rad/s (when the machine goes on)", bench.Speed);
+
+        bench.Do(goesOn);
+        await bench.Until(() => !bench.AnyLooksPressed);
+        await bench.Until(() =>
+        {
+            if (goesOn == Press.Resume) bench.Tick(); // The machine runs on by itself.
+            return change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "Speed: 7 rad/s";
+        });
     });
 
     /// <summary>Defect excluded: a part chosen while Reset waits keeps "Cut rope" in Build, where that button takes the player's rope away.</summary>
@@ -320,10 +348,10 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
         Assert.Empty(bench.CutWords);
-        Assert.Equal(2, bench.Words.Count(word => word == "Disconnect rope"));
+        Assert.Equal(2, bench.Words.Count(word => word.StartsWith("Remove rope to ", StringComparison.Ordinal)));
     });
 
-    /// <summary>Defect excluded: "Cut queued" stands on a machine that can never do it, because the worker is lost.</summary>
+    /// <summary>Defect excluded: a cut stands as asked for on a machine that can never do it, because the worker is lost.</summary>
     [Fact]
     public Task ALostWorkerLeavesNothingQueued() => Play(async bench =>
     {
@@ -332,15 +360,15 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextDispatch = true;
         bench.Do(Press.Pause);
         bench.Cut(0);
-        Assert.Contains("Cut queued", bench.CutWords);
+        Assert.Contains("Cut when the machine goes on", bench.CutWords);
 
         bench.Transport.RetireTransport("the worker is gone");
         bench.Transport.ReleaseDispatch();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Faulted && !bench.AnyLooksPressed);
-        Assert.DoesNotContain("Cut queued", bench.CutWords);
+        Assert.DoesNotContain(bench.CutWords, words => words.StartsWith("Cut in a moment", StringComparison.Ordinal) || words.StartsWith("Cut when", StringComparison.Ordinal));
     }, workerIsLost: true);
 
-    /// <summary>Defect excluded: "Cut queued" stands on a machine that can never do it, because its Run has ended.</summary>
+    /// <summary>Defect excluded: "Cut in a moment" stands on a machine that can never do it, because its Run has ended.</summary>
     [Fact]
     public Task AnEndedRunLeavesNothingQueued() => Play(async bench =>
     {
@@ -357,7 +385,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Completed);
 
         bench.Transport.ReleaseAcknowledgement();
-        await bench.Until(() => !bench.CutWords.Contains("Cut queued"));
+        await bench.Until(() => !bench.CutWords.Contains("Cut in a moment"));
         Assert.Equal([WorkshopCommandKind.CutRope, WorkshopCommandKind.CutRope], bench.Transport.SentKinds.Skip(sent));
         Assert.DoesNotContain("not possible", bench.Status, StringComparison.Ordinal);
         Assert.True(bench.IsOff("Pause"), "Pause can be pressed though the Run has ended");
@@ -416,8 +444,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(Press.Pause);
         bench.Do(change);
-        if (change == Press.Cut) Assert.Equal(["Cut queued", "Cut rope"], bench.CutWords);
-        else Assert.Equal("Speed: 6 rad/s (queued)", bench.Speed);
+        if (change == Press.Cut) Assert.Equal(["Cut when the machine goes on", "Cut rope"], bench.CutWords);
+        else Assert.Equal("Speed: 6 rad/s (when the machine goes on)", bench.Speed);
 
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused);
@@ -561,7 +589,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         /// <summary>What the panel says for each rope: the button that cuts it, or how far the cut is.</summary>
         public string[] CutWords => [.. All<Control>().Where(control => control.Visible)
             .Select(control => control switch { Button button => button.Text, Label label => label.Text, _ => "" })
-            .Where(words => words is "Cut rope" or "Cut queued" or "Rope cut")];
+            .Where(words => words is "Cut rope" or "Cut in a moment" or "Cut when the machine goes on" or "Rope cut")];
         private Button[] Cuts => [.. All<Button>().Where(button => button.Text == "Cut rope")];
 
         public async Task Start(bool paused = false)
