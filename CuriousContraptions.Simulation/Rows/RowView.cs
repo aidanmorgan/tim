@@ -31,8 +31,6 @@ internal sealed class RowView
     public RowSoftness[] Softness = [];
     public RowBoundKind[] Bound = [];
     public RowPasses[] PassMask = [];
-    /// <summary>L7's row mask: a masked row is excluded from the pass.</summary>
-    public bool[] Masked = [];
     /// <summary>The row's target J·v in this pass (L4's capped Push bias for a <c>Soft</c> row; v_T for a <c>Declared</c> row).</summary>
     public float[] Target = [];
     /// <summary>Position error at substep start (read by the <c>Declared</c> law).</summary>
@@ -83,7 +81,7 @@ internal sealed class RowView
     private void GrowRows(int rows)
     {
         Grow(ref EntryStart, rows); Grow(ref EntryCount, rows); Grow(ref Softness, rows); Grow(ref Bound, rows);
-        Grow(ref PassMask, rows); Grow(ref Masked, rows); Grow(ref Target, rows); Grow(ref Error, rows); Grow(ref Stiffness, rows);
+        Grow(ref PassMask, rows); Grow(ref Target, rows); Grow(ref Error, rows); Grow(ref Stiffness, rows);
         Grow(ref Measure, rows); Grow(ref PushCap, rows);
         Grow(ref Damping, rows); Grow(ref Lower, rows); Grow(ref Upper, rows); Grow(ref Coefficient, rows); Grow(ref NormalStart, rows);
         Grow(ref NormalCount, rows); Grow(ref CoulombBlock, rows); Grow(ref WarmActive, rows); Grow(ref WarmSide, rows);
@@ -110,7 +108,7 @@ internal sealed class RowView
         var r = RowCount++;
         GrowRows(RowCount);
         EntryStart[r] = _entries; EntryCount[r] = 0;
-        Softness[r] = softness; Bound[r] = bound; PassMask[r] = passes; Masked[r] = false; Target[r] = target; Error[r] = 0f;
+        Softness[r] = softness; Bound[r] = bound; PassMask[r] = passes; Target[r] = target; Error[r] = 0f;
         Stiffness[r] = 0f; Damping[r] = 0f; Lower[r] = float.NegativeInfinity; Upper[r] = float.PositiveInfinity; Coefficient[r] = 0f;
         Measure[r] = RowMeasure.Linear; PushCap[r] = float.PositiveInfinity;
         NormalStart[r] = 0; NormalCount[r] = 0; CoulombBlock[r] = -1; WarmActive[r] = false; WarmSide[r] = BoxSide.Free; StartImpulse[r] = 0f;

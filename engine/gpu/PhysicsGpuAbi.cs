@@ -16,7 +16,7 @@ public static partial class PhysicsGpuAbi
     /// <summary>The world header (240 bytes, every table population among its counts, then reserved zero from
     /// <see cref="HeaderPaddingOffset"/>).</summary>
     public const int HeaderBytes = 240;
-    public const int AirflowSourceBytes = 144;
+    public const int AirflowSourceBytes = 160;
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
     public const int AirflowExclusionBytes = 16;

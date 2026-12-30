@@ -18,7 +18,7 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
 
     public ElementMetadata Metadata => new(Id: "fan", ElementCategory.Power, "Fan",
-        "A fan blows along its arrow. Choose its own power, Electrical input or Shaft input. Solid obstacles block the cone.",
+        "A fan blows along its arrow. Choose its own power, Electrical input or Shaft input. Solid obstacles block the wind.",
         new(.4f, 184f / 255f, 201f / 255f, 1), 66, "res://elements/Fan/icon.svg", ScenePath: "res://elements/Fan/fan.tscn",
         [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Its own power", "Electrical", "Shaft"]),
          new("powered", "Switch", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Off", "On"]),
@@ -46,7 +46,8 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
 
     public IReadOnlyList<AirflowSourceDescriptor> AirflowSources =>
         [new(new(1), new(0), Vector3.Zero, Vector3.UnitX,
-            MechanicalValue.FromParameter("reach"), MechanicalValue.FromParameter("width"), MechanicalValue.Fixed(12),
+            // The air leaves through the ring's opening: centreline 0.56 m less the 0.07 m tube.
+            MechanicalValue.FromParameter("reach"), MechanicalValue.Fixed(.49f), MechanicalValue.FromParameter("width"), MechanicalValue.Fixed(12),
             MechanicalValue.FromParameter("force"),
             MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton),
                 MechanicalOperand.Fixed(12, ParameterUnit.MetrePerSecond)),

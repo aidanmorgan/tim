@@ -121,7 +121,7 @@ public sealed partial class SupplyDemandTests
     // 1 J store; the drive, on a gravity-free 1 kg wheel (20 N·m cap, rated 10 rad/s), is held at 0 rad/s, which reserves nothing,
     // until the request tick, when it is commanded to 10 rad/s in the same tick inputs as the release request. The release is admitted
     // at the head of the tick's first substep and reserves its full shot, the whole balance, before the drive's row is resolved: the
-    // request reads Fired and the box leaves at the full shot's speed, 1 J ÷ (6 m/s + ε_v) ÷ 0.5 kg = 0.333 m/s ± 1 % (defect: the
+    // request reads Fired and the box leaves at the full shot's speed, √(2 · 1 J ÷ 0.5 kg) = 2 m/s ± 1 % (defect: the
     // drive spending the charge first, so the store is no longer full and the request reads Uncharged, the box at rest). Control, the
     // request withheld: the commanded drive turns its wheel (above 1 rad/s by the end of the tick), so the drive was live.
     [Fact]
@@ -153,7 +153,7 @@ public sealed partial class SupplyDemandTests
         }
         var shot = Run(requested: true);
         Assert.Equal(FiniteWorkRequestResult.Fired, shot.Actuator.LastResult);
-        const float full = 1f / 6f / .5f; // ε_v moves it by 2 × 10⁻⁵, far inside the 1 %
+        const float full = 2f; // √(2 · 1 J ÷ 0.5 kg)
         Assert.InRange(shot.Speed, .99f * full, 1.01f * full);
         var control = Run(requested: false);
         Assert.True(control.Spin > 1f, $"control: the commanded wheel turned at {control.Spin} rad/s");

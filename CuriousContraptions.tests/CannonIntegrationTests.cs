@@ -8,14 +8,13 @@ namespace CuriousContraptions.Tests;
 public sealed class CannonIntegrationTests
 {
     // CAT-016 §9's store resize: the default store holds 114 J and charges at 60 W, so it fills from empty in 1.9 s (228 ticks) at
-    // 0.5 J per tick. One release row is capped at the full store over the declared 12 m/s target (CannonElementDeclaration),
-    // λ = 114 J ÷ 12 m/s = 9.5 N·s (the 10⁻⁴ m/s drive residual in the cap's divisor moves it 0.0008 %, dropped), so the 1 kg
-    // Basketball (BallElementDeclaration) at rest in the barrel leaves at 9.5 m/s and the shot is charged λ·v_after ≈ λ²/m = 90.25 J,
-    // leaving about 24 J; one substep of gravity along the barrel moves that charge by under 0.2 %. failure: a store debited the
-    // launch's kinetic energy → 45.1 J; the old √(2E/m) launch draining the full store → 114 J; correct 90.25 J ± 1.8 J (2 %, under
-    // half the 23.75 J gap to 114 J), which also excludes a shot per full store more or fewer than the one CAT-016 §9 keeps.
+    // 0.5 J per tick. The release brings the 1 kg Basketball (BallElementDeclaration) at rest in the barrel to its declared 12 m/s
+    // (CannonElementDeclaration) and is charged the energy the ball gained, ½ · 1 kg · (12 m/s)² = 72 J, leaving 42 J; one substep of
+    // gravity along the barrel moves that charge by under 0.3 %. failure: the push charged at its final speed throughout → the whole
+    // 114 J for 9.5 m/s, or 144 J; correct 72 J ± 1.4 J (2 %), which also excludes a shot per full store more or fewer than the one
+    // CAT-016 §9 keeps.
     private const float Capacity = 114f, ChargePower = 60f, BallMass = 1f;
-    private const float ShotImpulse = 9.5f, ShotCharge = 90.25f, ChargeTolerance = .02f * ShotCharge;
+    private const float ShotSpeed = 12f, ShotCharge = 72f, ChargeTolerance = .02f * ShotCharge;
 
 
     [Fact]
@@ -390,15 +389,13 @@ public sealed class CannonIntegrationTests
     }
 
     // A supplied default Cannon (114 J, 100 W) on any mount fires its seated 1 kg ball along its authored barrel on the clock's request
-    // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the release row's impulse is capped at the full store over the target,
-    // 114 J ÷ 12 m/s = 9.5 N·s (ε_v dropped, 0.0008 %), so the ball's axial speed changes by 9.5 m/s less what one tick of gravity changes along
-    // the barrel (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
+    // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the full store pays the whole launch, so the ball leaves at the declared
+    // 12 m/s along the barrel, less what one tick of gravity changes along
+    // it (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
     // tick of wall friction (at most μ·g·T, μ = √(μ_ball·μ_cannon) the pair friction of the two packages' declared materials, 0.3, and
-    // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the row's charge, that
-    // impulse times the ball's committed axial speed (within the same tick's change). Failure excluded: a mount that aims
-    // the shot elsewhere, or a shot paid more than its work. The
-    // ball falls freely inside the chamber before the shot, so a barrel pointing up starts it moving down the axis and a 1 J store
-    // (0.083 N·s) would leave it falling and charge nothing.
+    // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the kinetic energy the
+    // ball gained (within the same tick's change). Failure excluded: a mount that aims
+    // the shot elsewhere, or a shot paid more than its work.
     [Theory]
     [InlineData(0f, 0f, 0f)]
     [InlineData(0f, 90f, 0f)]
@@ -438,14 +435,15 @@ public sealed class CannonIntegrationTests
         var change = new Vector3(after.Body.Velocity.X - prior.Body.Velocity.X,
             after.Body.Velocity.Y - prior.Body.Velocity.Y, after.Body.Velocity.Z - prior.Body.Velocity.Z);
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        const float impulse = 114f / 12f, gravityTick = 9.81f / 120f; // CAT-016 §9: the 114 J store over the declared 12 m/s target
-        var allowance = gravityTick + impulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        const float gravityTick = 9.81f / 120f;
+        var allowance = gravityTick + ShotSpeed * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
         var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
             new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
         var wallFriction = friction * gravityTick;
-        Assert.InRange(Vector3.Dot(change, axis), impulse - allowance - wallFriction, impulse + allowance);
         var axial = Vector3.Dot(new Vector3(after.Body.Velocity.X, after.Body.Velocity.Y, after.Body.Velocity.Z), axis);
-        Assert.InRange(shot.Magnitude, impulse * (axial - allowance), impulse * (axial + allowance));
+        Assert.InRange(axial, ShotSpeed - allowance - wallFriction, ShotSpeed + allowance);
+        var gained = .5f * BallMass * axial * axial;
+        Assert.InRange(shot.Magnitude, gained - ShotSpeed * (allowance + wallFriction), gained + ShotSpeed * (allowance + wallFriction));
         // A 0.1 m/s transverse allowance excludes a visibly wrong aim without pinning the incidental trigger substep.
         Assert.InRange((change - axis * Vector3.Dot(change, axis)).Length(), 0f, .1f);
         await h.Reset();
@@ -457,7 +455,7 @@ public sealed class CannonIntegrationTests
     // release request in the first substep of a tick (Physics Core §5.5, the physical request route). A 10 mm wall across the muzzle
     // blocks the padded exit sweep: the request reads Obstructed, nothing is paid and the ball moves at most one tick of gravity,
     // g·T = 0.082 m/s (failure excluded: a launcher firing into a wall). Without the wall the same request reads Fired and the ball
-    // leaves along the authored barrel: its axial speed at least the 9.5 m/s the capped row gives less one tick of gravity, the
+    // leaves along the authored barrel: its axial speed at least the declared 12 m/s less one tick of gravity, the
     // ball's declared drag and wall friction (the allowances of SuppliedAuthoredMountLaunchesOnItsClockRequest), and at most 0.1 m/s
     // across the barrel (the same aim allowance; failure excluded: a mount that aims the shot elsewhere).
     [Theory]
@@ -520,10 +518,10 @@ public sealed class CannonIntegrationTests
             return;
         }
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        var allowance = gravityTick + ShotImpulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        var allowance = gravityTick + ShotSpeed * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
         var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
             new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
-        Assert.InRange(Vector3.Dot(ball, axis), ShotImpulse / BallMass - allowance - friction * gravityTick, ShotImpulse / BallMass + allowance);
+        Assert.InRange(Vector3.Dot(ball, axis), ShotSpeed - allowance - friction * gravityTick, ShotSpeed + allowance);
         Assert.InRange((ball - axis * Vector3.Dot(ball, axis)).Length(), 0f, .1f);
         Assert.Equal(ShotCharge, store.Released.Value, ChargeTolerance);
     }
@@ -742,7 +740,7 @@ public sealed class CannonIntegrationTests
             Assert.True(released.Bodies.TryGet(new(2), out var ball));
             // The default store can lift its 1 kg ball several metres; the first completed
             // interval includes ordinary gravity and drag, so it is not an exact speed golden.
-            Assert.InRange(ball.Body.Velocity.Y, 8f, 10f);
+            Assert.InRange(ball.Body.Velocity.Y, 11f, 12.1f);
             var occurrence = Assert.Single(h.Records, value => value.Kind == SimulationEventKind.FiniteWorkReleased);
             Assert.Equal(actuator.Value, occurrence.Source.Value);
             Assert.Equal(2UL, occurrence.Other);

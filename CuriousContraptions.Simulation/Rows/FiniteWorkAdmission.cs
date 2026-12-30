@@ -34,8 +34,6 @@ internal static class FiniteWorkAdmission
     /// <summary>The TargetSpeed floor, 2⁻⁶ m/s (Multi-Domain §1): a target below it, 0 included, acts as off.</summary>
     public const float TargetSpeedFloor = 1f / 64f;
 
-    private const RowPasses Passes = RowPasses.Push | RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick;
-
     /// <summary>A request's typed result from its facts, the first that applies in the precedence.</summary>
     public static FiniteWorkRequestResult Decide(bool busy, ChamberPhase phase, FiniteWorkClearance clearance, bool charged,
         bool noResponse, bool speedLimited)
@@ -90,10 +88,10 @@ internal static class FiniteWorkAdmission
     }
 
     /// <summary>L4: adds each fired request's release row to the assembled <paramref name="table"/>, along the region's axis through the
-    /// payload's centre of mass, its store payer and balance share its reserved <paramref name="shots"/> and its cap from that share
-    /// (<see cref="BudgetResolver.CapShot"/>); the table is re-sorted when any row joins.</summary>
-    public static void AddRows(RowTable table, ReadOnlySpan<ChamberSample> regions, ReadOnlySpan<FiniteWorkRequest> requests,
-        ReadOnlySpan<FiniteWorkRequestResult> results, ReadOnlySpan<float> shots)
+    /// payload's centre of mass, Kick pass only, its store payer and its balance share the reserved <paramref name="shots"/>; the Kick
+    /// pass sizes its push from that share (<see cref="BudgetResolver.ResolveKicks"/>). The table is re-sorted when any row joins.</summary>
+    public static void AddRows(RowTable table, ReadOnlySpan<ChamberSample> regions,
+        ReadOnlySpan<FiniteWorkRequest> requests, ReadOnlySpan<FiniteWorkRequestResult> results, ReadOnlySpan<float> shots)
     {
         if (results.Length != requests.Length || shots.Length != requests.Length)
             throw new ArgumentException("One result and one shot per request.");
@@ -105,14 +103,14 @@ internal static class FiniteWorkAdmission
             var region = regions[request.Region];
             var r = table.Add(new(RowFamily.FiniteWorkActuatorRelease, RowSourceTable.Actuators, request.Actuator, 0, request.Sequence, 0),
                 new(RowSourceTable.Actuators, request.Actuator, 0, request.Sequence, 0), RowSoftness.Rigid, RowBoundKind.BudgetResolved,
-                Passes);
+                RowPasses.Kick);
             table.AddEntry(region.Occupant, region.Axis, Vector3.Zero);
             if (region.FrameDynamic)
                 table.AddEntry(region.Frame, -region.Axis, Vector3.Cross(region.OccupantCentre - region.FrameCentre, -region.Axis));
-            table.TargetPush[r] = table.TargetRelax[r] = table.TargetPostBounce[r] = table.TargetKick[r] = request.TargetSpeed;
+            table.TargetKick[r] = request.TargetSpeed;
             table.Side[r] = BudgetSide.Release;
             table.StorePayer[r] = request.Store;
-            BudgetResolver.CapShot(table, r, shots[i]);
+            table.BalanceShare[r] = shots[i];
             added = true;
         }
         if (added) table.Sort();

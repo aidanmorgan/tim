@@ -102,7 +102,7 @@ internal static class RowKernelPerformanceFixtures
         var nozzle = scene.StaticBox(new(2.5f, 1.25f, 0f), new(.05f), material: PileMaterial);
         var airflowBattery = scene.StaticBox(new(-3f, .1f, -3f), new(.1f), material: PileMaterial);
         scene.ShapedElectricalAirflow(nozzle, scene.LimitedSource(airflowBattery, 1e6f, 20f), Vector3.UnitX, reach: 1f,
-            terminalRadius: .25f, flowSpeed: 5f, maximumForce: 2f, maximumPower: 10f);
+            outletRadius: .05f, terminalRadius: .25f, flowSpeed: 5f, maximumForce: 2f, maximumPower: 10f);
         scene.AirflowTarget(plate);
         return new(scene.Admit().Scene, [rotor, plate]);
     }
@@ -393,11 +393,11 @@ internal sealed partial class LawScene
 
     /// <summary>An electrically fed airflow source on <paramref name="frame"/> at its origin with every cone and work value declared.</summary>
     public AirflowSourceId ShapedElectricalAirflow(GpuBodyId frame, ElectricalSourceDeclaration supply, Vector3 axis, float reach,
-        float terminalRadius, float flowSpeed, float maximumForce, float maximumPower, float pressure = 1f)
+        float outletRadius, float terminalRadius, float flowSpeed, float maximumForce, float maximumPower, float pressure = 1f)
     {
         var consumer = new SupplyNodeId(_next++);
         var id = new AirflowSourceId(_next++);
-        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, terminalRadius, flowSpeed, maximumForce, maximumPower,
+        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, outletRadius, terminalRadius, flowSpeed, maximumForce, maximumPower,
             pressure, [ColliderOf(frame)], new(ContinuousWorkInputKind.Electrical, default, consumer, default, 0, true)));
         _supplyNodes.Add(new(consumer, frame, SupplyNodeKind.Consumer, ContinuousWork: [id]));
         var provider = _supplyNodes.Single(node => node.Source == supply.Id).Id;

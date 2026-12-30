@@ -53,7 +53,7 @@ The fins form an "×". Their lowest corners reach (0.113 + 0.01) × sin 45° = 0
 
 Three `AirflowSourceDescriptor` jets on body 0 (`CuriousContraptions.Abstractions/AirflowValues.cs:45`), each with one `ElectricalAirflowInput` naming its consumer and each declaring the ambient reaction (missing capability, section 3). Thrust is each jet's own rated force.
 
-| Jet | Origin | Exhaust axis | Cone (reach, radius) | Maximum force | Flow speed | Maximum power | Consumer |
+| Jet | Origin | Exhaust axis | Cone (reach, terminal radius; outlet radius 0.08 m for the main jet, the body's, and 0.02 m for the nose jets) | Maximum force | Flow speed | Maximum power | Consumer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 main | (−0.40, 0, 0) | −X | 0.6 m, 0.15 m | parameter `thrust` | 16 m/s | `thrust` × 16 m/s | `main` |
 | 2 nose-up | (0.30, −0.08, 0) | −Y | 0.3 m, 0.08 m | 0.5 N | 4 m/s | 2 W | `up` |

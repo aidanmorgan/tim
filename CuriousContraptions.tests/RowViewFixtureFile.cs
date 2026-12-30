@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 /// <code>
 /// view &lt;SolverPass&gt; &lt;h&gt; &lt;bodies&gt; &lt;rows&gt;
 /// body &lt;handle&gt; &lt;1/m&gt; &lt;axis 0 xyz&gt; &lt;axis 1 xyz&gt; &lt;axis 2 xyz&gt; &lt;inverse moments xyz&gt; &lt;v xyz&gt; &lt;ω xyz&gt;
-/// row &lt;RowSoftness&gt; &lt;RowBoundKind&gt; &lt;RowPasses bits&gt; &lt;masked 0|1&gt; &lt;target&gt; &lt;C&gt; &lt;k&gt; &lt;c&gt; &lt;RowMeasure&gt;
+/// row &lt;RowSoftness&gt; &lt;RowBoundKind&gt; &lt;RowPasses bits&gt; &lt;target&gt; &lt;C&gt; &lt;k&gt; &lt;c&gt; &lt;RowMeasure&gt;
 ///     &lt;push cap&gt; &lt;lo&gt; &lt;hi&gt; &lt;coefficient&gt; &lt;Coulomb block&gt; &lt;warm active 0|1&gt; &lt;warm side&gt; &lt;start impulse&gt;
 ///     &lt;earlier impulse&gt; &lt;normal row count&gt; &lt;normal rows…&gt; &lt;entry count&gt; (&lt;body&gt; &lt;linear xyz&gt; &lt;angular xyz&gt;)…
 /// </code>
@@ -49,9 +49,7 @@ internal static class RowViewFixtureFile
             var bits = Int(tokens);
             const int allPasses = (int)(RowPasses.Push | RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
             if ((bits & ~allPasses) != 0) throw new InvalidDataException($"Row {i} names undefined pass bits {bits}.");
-            var masked = Flag(tokens);
             var r = view.AddRow(softness, bound, (RowPasses)bits, Float(tokens));
-            view.Masked[r] = masked;
             view.Error[r] = Float(tokens); view.Stiffness[r] = Float(tokens); view.Damping[r] = Float(tokens);
             view.Measure[r] = Enum<RowMeasure>(tokens);
             view.PushCap[r] = Float(tokens); view.Lower[r] = Float(tokens); view.Upper[r] = Float(tokens);

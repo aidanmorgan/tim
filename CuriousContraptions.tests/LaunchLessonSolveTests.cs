@@ -45,14 +45,14 @@ public sealed class LaunchLessonSolveTests
             Route.SpringCharged => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f)),
             Route.SpringZero => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(0)),
             Route.SpringAway => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f, away: true)),
-            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0)),
-            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0, strength: 0f)),
-            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 0, 0, 3)),
-            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 1.5f, 0, 3)),
-            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0))
-                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), PlayerWall, -3.1f, .6f, 0, 0, 0, 0, 1,
+            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5.5f, 0, 0)),
+            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5.5f, 0, 0, strength: 0f)),
+            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 0, 0, 3.1f)),
+            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 1.5f, 0, 3.1f)),
+            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5.5f, 0, 0))
+                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), PlayerWall, -2.6f, .6f, 0, 0, 0, 0, 1,
                     new([new(new("width"), 3f), new(new("height"), 2f), new(new("thickness"), 2f)]))),
-            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0)),
+            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5.5f, 0, 0)),
             Route.ReadyReceiver => Lesson("ready_to_rebound", .45).WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), Player, 1.8f, 1.3f, 0, 0, 0, 0, 1)),
             Route.ReadyMissingReceiver => Lesson("ready_to_rebound", .45),
             _ => throw new ArgumentOutOfRangeException(nameof(route))

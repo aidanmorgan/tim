@@ -63,9 +63,11 @@ public sealed record CoordinateAirflowInput(ChoicePredicate? Selection, Coordina
 /// <summary>One distributed receiver sample. The weight is dimensionless; position uses the declared sampling frame.</summary>
 public readonly record struct AirflowSample(Vector3 Position, float Weight);
 
-/// <summary>Package-owned cone and finite work inputs. Origin/radius/reach are metres, flow m/s, force N and power W.</summary>
+/// <summary>Package-owned jet shape and finite work inputs. Origin/radii/reach are metres, flow m/s, force N and power W. The jet leaves the
+/// origin with <see cref="OutletRadius"/>, the opening the artwork shows, and its radius changes evenly to
+/// <see cref="TerminalRadius"/> at the reach.</summary>
 public sealed record AirflowSourceDescriptor(LocalAirflowSourceId Id, PackageBodyIndex Frame, Vector3 Origin,
-    Vector3 Axis, MechanicalValue Reach, MechanicalValue TerminalRadius, MechanicalValue FlowSpeed,
+    Vector3 Axis, MechanicalValue Reach, MechanicalValue OutletRadius, MechanicalValue TerminalRadius, MechanicalValue FlowSpeed,
     MechanicalValue MaximumForce, MechanicalValue MaximumPower, IReadOnlyList<LocalColliderReference> InternalOccluders,
     IReadOnlyList<AirflowInputDescriptor> Inputs);
 
@@ -95,7 +97,7 @@ public readonly record struct ContinuousWorkInput(ContinuousWorkInputKind Kind, 
 }
 
 public sealed record AirflowSourceDeclaration(AirflowSourceId Id, GpuBodyId Owner, GpuBodyId Frame,
-    Vector3 Origin, Vector3 Axis, float Reach, float TerminalRadius, float FlowSpeed, float MaximumForce,
+    Vector3 Origin, Vector3 Axis, float Reach, float OutletRadius, float TerminalRadius, float FlowSpeed, float MaximumForce,
     float MaximumPower, float PressureScale, ImmutableArray<GpuColliderId> InternalOccluders,
     ContinuousWorkInput Input, bool InitiallyEnabled = true, ActivationNodeId? Enable = null)
 {
@@ -108,6 +110,7 @@ public sealed record AirflowSourceDeclaration(AirflowSourceId Id, GpuBodyId Owne
         if (MathF.Abs(Axis.LengthSquared() - 1f) > 1e-5f)
             throw new ArgumentException("Airflow axis must be normalized.");
         AirflowValidation.Positive(Reach);
+        AirflowValidation.Positive(OutletRadius);
         AirflowValidation.Positive(TerminalRadius);
         AirflowValidation.Nonnegative(FlowSpeed);
         AirflowValidation.Nonnegative(MaximumForce);

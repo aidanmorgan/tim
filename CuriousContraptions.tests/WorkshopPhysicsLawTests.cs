@@ -1848,9 +1848,8 @@ public sealed class WorkshopPhysicsLawTests
         IslandEnergyEnvelope.Assert(IslandEnergyEnvelope.Read(samples, 0, 1, 1.0 / world.TicksPerSecond), 1, $"yaw {yawDegrees}");
     }
 
-    // Paid, Physics Core §7 Store & Drive Ledgers over the tick: ΔK ≤ E_store debit + Σ|λ|ε_v + W_shortfall. Each release
-    // substep's |λ| is at most its cap, the balance over (v_t + ε_v) (Multi-Domain §1 drive ledger), so Σ|λ|ε_v ≤ substeps ×
-    // 12 J ÷ (8 + 1e-4) m/s × 1e-4 m/s, 3.0e-4 J at 240 Hz (h = 1/480 s); W_shortfall is the solver diagnostics read's for the tick.
+    // Paid, Multi-Domain §1 release work over the tick: the box gains at most the store's debit and the recorded shortfall, W_shortfall
+    // the solver diagnostics read's for the tick. The f32 sums compared may differ by 3.0e-4 J, 1 part in 40 000 of the 12 J.
     // Failure: a release applied through the start orientation's inverse inertia after the box has turned θ = 12 rad/s × 1/240 s
     // = 0.05 rad in the tick. That mis-sizes the spin change by up to θ·(1/I_min − 1/I_max)·|r × λ| = 0.05 × (1/0.104 − 1/0.417)
     // × |r × λ| = 0.36 |r × λ| rad/s, a gain error of up to |L|·0.36·|r × λ| ≈ 1.5 J per N·m·s of release angular impulse
@@ -1862,13 +1861,11 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData(90f)]
     public void AReorientingAnisotropicBoxGainsNoMoreKineticEnergyThanItsStorePaysInOneTick(float yawDegrees)
     {
-        const float preload = 12f, targetSpeed = 8f;
-        const double epsilonV = 1e-4;
+        const float preload = 12f;
+        const double allowance = 3e-4;
         var (world, box, half) = ReorientingBox(yawDegrees, preload);
         var initial = world.Initial(box);
         var initialEnergy = ReorientingEnergy(initial, half);
-        var substeps = 480 / world.TicksPerSecond;
-        var allowance = substeps * preload / (targetSpeed + epsilonV) * epsilonV;
         WorkshopPhysicsEngine engine = null!;
         var end = world.Step(1, (_, state) =>
         {

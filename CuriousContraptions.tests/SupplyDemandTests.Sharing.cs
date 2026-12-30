@@ -114,10 +114,10 @@ public sealed partial class SupplyDemandTests
 
     // SD3 (D3: one store across consumer kinds, in the ledger's reservation order). The stalled drive reserves its share, 2 N·m·s ×
     // (1 rad/s + ε_v) = 2.0002 J, before the kick split, so the ball (approach about 3.13 m/s, bounce half its recorded approach) is
-    // kicked from the 7.9998 J left (λ_cap = 7.9998 J ÷ 6.0001 m/s = 1.333 N·s) and leaves at its bounce plus 1.333 m/s, about
-    // 2.90 m/s, within 1 %, one occurrence charged 3.87 J within 2 %, the store holding 6.13 J at
+    // kicked by the 7.9998 J left, under the 16.8 J a full launch takes, and leaves at √(bounce² + 2 · 7.9998 J ÷ 1 kg), about 4.3 m/s,
+    // within 1 %, one occurrence charged that whole rest within 2 %, the store holding the drive's 2.0 J at
     // the landing tick's commit within that charge tolerance plus the stalled drive's 0.2 mJ a substep (failures: a kick spending the
-    // whole 10 J, 0.33 m/s faster; or a demand split with the drive, 0.22 m/s faster). Boundary: the store holding 2.0002 J + 10 × 2⁻²⁰ J,
+    // whole 10 J, 0.44 m/s faster; or a demand split with the drive, 0.2 m/s faster). Boundary: the store holding 2.0002 J + 10 × 2⁻²⁰ J,
     // the drive's reservation leaves the kick 9.5 µJ, under the store's minimum payable work (2⁻¹⁸ × 10 J ≈ 38 µJ), so no kick is
     // admitted: every landing's occurrence reads Passive (failure: dust paying a kick, a Paid occurrence), and the ball leaves at its
     // bounce, half its recorded approach, within 1 % (failure: any kick admitted with a payable share).
@@ -126,10 +126,12 @@ public sealed partial class SupplyDemandTests
     {
         var kicked = DriveAndKick(10f);
         var hit = Assert.Single(kicked.Hits);
-        var leave = .5f * hit.ApproachSpeed.Value + 7.9998f / 6.0001f;
+        const float left = 7.9998f;
+        var bounced = .5f * hit.ApproachSpeed.Value;
+        var leave = MathF.Sqrt(bounced * bounced + 2f * left);
         Assert.InRange(kicked.Leave, .99f * leave, 1.01f * leave);
-        Assert.InRange(hit.Debit.Value, .98f * 3.87f, 1.02f * 3.87f);
-        Assert.InRange(kicked.StoreAtLanding, 6.13f - .08f, 6.13f + .08f);
+        Assert.InRange(hit.Debit.Value, .98f * left, 1.02f * left);
+        Assert.InRange(kicked.StoreAtLanding, 2f - .16f, 2f + .16f);
 
         var dust = DriveAndKick(2.0002f + 10f * MathF.ScaleB(1f, -20));
         Assert.All(dust.Hits, landing => Assert.Equal(ContactWorkEffect.Passive, landing.Effect));

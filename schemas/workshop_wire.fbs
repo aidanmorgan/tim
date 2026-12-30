@@ -1304,6 +1304,7 @@ table AirflowSourceDeclarationRecord {
     origin: Vec3f (required);
     axis: Vec3f (required);
     reach: float;
+    outlet_radius: float;
     terminal_radius: float;
     flow_speed: float;
     maximum_force: float;

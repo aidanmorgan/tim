@@ -55,8 +55,8 @@ Laws: gravity, contact with restitution (the solver multiplies the two colliders
 
 - **Bounce.** Fall fraction f = (first rebound peak − rest height) ÷ (release height − rest height) = 0.65² = 0.42 before drag; drag at 0.04 1/s over a 0.7 s fall removes about 3 % of speed each way, giving about 0.39. Basketball 0.55² = 0.30; Bowling ball 0.14² = 0.02.
 - **Load.** 0.45 kg is under the plate's 0.5 kg default; two balls are 0.9 kg.
-- **Cannon.** 0.64 m lies inside the chamber's 0.6–0.84 m window. The default 114 J store reaches the actuator's 12 m/s target, so the target limits it: measured 11.9 m/s for 65 J.
-- **Bumper.** The default Bumper pays toward 8 m/s from a 64 J preload; the ball reaches the target (measured 7.9 m/s for 14 J).
+- **Cannon.** 0.64 m lies inside the chamber's 0.6–0.84 m window. The default 114 J store reaches the actuator's 12 m/s target, so the target limits it: 11.9 m/s for ½ × 0.45 × 12² = 32 J.
+- **Bumper.** The default Bumper pays toward 8 m/s from a 32 J preload; the ball reaches the target.
 - **Pipe and feeders.** 0.64 m passes the 1.3 m bore and lies inside the 0.62–0.78 m range the Hopper and shuttle feed singly (owner decision, 22 November 2026).
 - **Pentagons.** They are flush and have no collider, so the ball lands and rolls on its sphere in every pose.
 
@@ -105,7 +105,7 @@ Requirement row: [element-077](../requirements.md#element-077). Tests are in `So
 | A5 | Given Run, Reset, save and load with a Receiver below, then pose and kind are restored, an aligned ball is captured and a shifted one is not | `AReceiverCatchesItOnlyWhenItFallsIn`, `ResetSaveAndLoadRestoreIt` | the shifted ball | a save naming `soccer` with any parameter is refused atomically (typed `OutOfRange`) |
 | A6 | Given the package in the bundle, then registry, palette, save and worker admission accept `soccer`; every drawn solid has its collider and no collider reaches beyond the art | a row in `VisibleSolidColliderTests`; the tests that run over every package in the bundle (`PackageRuntimeParityTests`, `CatalogueIntegrationTests`) | — | a duplicate id fails the bundle build |
 | A7 | Given A4's construction, and the same with a Basketball, then four seconds after leaving the Ramp the Soccer ball is at least 0.1 m further on and 0.1 m/s faster | `ItRollsFurtherThanABasketball` | the Basketball | measured 0.68 against 0.51 m/s |
-| A8 | Given a Soccer ball in a charged default Toy cannon, then it seats, is fired once and leaves over 1 m/s faster than a Basketball | `TheCannonFiresItFasterThanABasketball` | the Basketball; the Pool ball is refused ([EL-098](EL-098-pool-ball.md) A10) | measured 11.9 against 9.4 m/s |
+| A8 | Given a Soccer ball in a charged default Toy cannon, then it seats, is fired once and leaves at the cannon's full 12 m/s, as a Basketball does, for under 0.6 of the Basketball's charge | `TheCannonFiresItAsFastAsABasketballForLessOfItsCharge` | the Basketball; the Pool ball is refused ([EL-098](EL-098-pool-ball.md) A10) | predicted 32 against 72 J |
 
 No ports, so no connection refusal applies. Parameter refusal is the forged-parameter half of A5. Generic lifecycle: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`). The retained CAT-001 acceptance (gravity, rolling, bounce, momentum transfer, rest) is covered by A2, A4 and the delivered `TennisBallTests.ConfiguredMassChangesMomentumTransferredToAnEqualRadiusPayload`.
 

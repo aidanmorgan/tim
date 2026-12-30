@@ -21,7 +21,8 @@ public sealed class DriveInRestitutionGroupTests
     // lane's 120 W over one 1/480 s substep, 0.25 J (1 J per 120 Hz tick over its four substeps). Asserted: the drive's committed
     // impulse over Relax, PostBounce and Kick within F_max·h (within 1 %; failure excluded: a box row given its whole bound again in each
     // pass after Relax, up to three times F_max·h, 0.25 N·s against 0.083 N·s), the sphere leaving at 4 m/s relative to the head's
-    // committed velocity (1 %), and the store falling by λ·v_t of the release's committed impulse (2 %).
+    // committed velocity (1 %), and the store falling by the release's work, its committed impulse times the mean of the speed it starts
+    // from, the bounce of half the 3.63 m/s approach, and the 4 m/s it reaches (2 %; failure: λ·v_t, 38 % more).
     //
     // Coordinator exception (coordinator ruling under owner delegation, 19 December 2026): kept on a built table because no Run reaches
     // a release on a driven body. A release's owner must be static ("Contact work requires a static owner, exact reservoir and a
@@ -87,11 +88,12 @@ public sealed class DriveInRestitutionGroupTests
         diagnostics.BeginTick(); diagnostics.BeginSubstep();
         passes.Push(table, bodies, Step, diagnostics);
         passes.Finish(table, bodies, Step, diagnostics, payers);
-        budgets.Charge(table, bodies, passes.Impulse, payers, diagnostics);
+        budgets.Charge(table, bodies, passes.Impulse, passes.ReleaseWorks, payers, diagnostics);
         var cap = force * Step;
         Assert.True(MathF.Abs(passes.Impulse[drive]) <= cap * 1.01f, $"drive impulse {passes.Impulse[drive]} against its cap {cap}");
         Assert.Equal(kick, bodies.Velocity[0].Y - bodies.Velocity[1].Y, kick * .01f);
-        var charge = passes.Impulse[release] * kick;
+        const float bounce = .5f * (sphereSpeed + Head);
+        var charge = passes.Impulse[release] * .5f * (bounce + kick);
         Assert.Equal(charge, 20f - payers.Amount[store], charge * .02f);
     }
 }

@@ -55,7 +55,7 @@ Material: restitution 0.2 (the Balloon's default bounce, `BalloonElementDeclarat
 | Item | Value | Reason |
 | --- | --- | --- |
 | Energy store | `EnergyStoreDescriptor` id 1 on body 0, capacity and initial charge 3 600 J (the Fan's form, `FanElementDeclaration.cs:43`–`:45`) | "supplied": a finite on-board supply, the size of a default Battery (`elements/Battery/BatteryElementDeclaration.cs:42`) |
-| Airflow source | frame body 0, origin (−0.57, 0, 0), axis −X, reach 2.0, terminal radius 0.5, flow speed 10 m/s, maximum force `thrust`, maximum power `thrust` × 10, flow sense Diverging, **ambient reaction declared** | the wash blows backward; its reaction pushes the craft forward |
+| Airflow source | frame body 0, origin (−0.57, 0, 0), axis −X, reach 2.0, outlet radius 0.12 (the duct's), terminal radius 0.5, flow speed 10 m/s, maximum force `thrust`, maximum power `thrust` × 10, flow sense Diverging, **ambient reaction declared** | the wash blows backward; its reaction pushes the craft forward |
 | Internal occluders | colliders 0 and 2 | the jet starts inside the duct, behind the envelope |
 | Input | one `StoredAirflowInput` on store 1 with `Enable = (powered, enable)` (`FanElementDeclaration.cs:54`) | off until started, or on from the start |
 

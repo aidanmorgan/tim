@@ -96,7 +96,7 @@ internal sealed partial class WorkshopPhysicsEngine
         Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
-        _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _ledgerPayers, RowDiagnostics);
+        _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _rowPasses.ReleaseWorks, _ledgerPayers, RowDiagnostics);
         _captureReactions.Commit(_rowTable, _rowPasses.Impulse, _rowBudgets.RowDebits);
         DebitAirflowReceivers(world, _rowLayout, dt);
         RecordShaftAllowances();
