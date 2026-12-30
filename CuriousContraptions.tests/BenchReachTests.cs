@@ -228,7 +228,7 @@ public sealed partial class PalettePlacementTests
         bool Done() => asked switch
         {
             AskedInAWait.Save => wait.Store.Bytes.Length > 0 && wait.Ball is not null,
-            AskedInAWait.Load => Status(scene) == "No construction has been saved in this browser." && wait.Ball is not null,
+            AskedInAWait.Load => Status(scene) == "Nothing is saved in this browser yet." && wait.Ball is not null,
             AskedInAWait.Undo => wait.Client.Commands.Count > 1 && (drag ? wait.Ball?.Position.DistanceTo(wait.Start) < .002f && Opacity(wait.Ball) == 1f : wait.Ball is null) &&
                 Status(scene).StartsWith("Undone", StringComparison.Ordinal),
             AskedInAWait.Run => scene.World.WorkshopPhase == WorkshopSimulationPhase.Running,
@@ -545,7 +545,7 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(Cancel(scene));
         Action(scene, "Turn 90°");
         var refusal = VisibleStatus(scene);
-        Assert.Contains("select a movable part first", refusal, StringComparison.Ordinal);
+        Assert.Equal("Choose a part that can be moved first.", refusal);
         Assert.Empty(Undo(scene));
         Assert.Empty(scene.World.Construction.Instances);
         Assert.Equal("Undone: Basketball placed.", VisibleStatus(scene));

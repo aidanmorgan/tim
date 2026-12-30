@@ -2,7 +2,8 @@ using System;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Why a proposed Workshop edit was refused. Closed set; the display text is the exception message.</summary>
+/// <summary>Why a proposed Workshop edit was refused. Closed set. The page has words of its own where the exception
+/// message is not meant for a player.</summary>
 public enum WorkshopEditRejection : uint
 {
     /// <summary>Never a rejection; constructing one with it is a programmer error.</summary>

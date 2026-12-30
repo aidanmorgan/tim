@@ -179,7 +179,8 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void APressOnAPartTakesItsOnlyPoint() => OnPage(1366, 650, 1, (scene, _) =>
     {
-        Lay(scene, ("motor", -4, 3), ("latch", 0, 3), ("ramp", 4, 3), ("lamp", 4, 6));
+        // With a switch and a lamp beside it, each of the latch's three points can begin a wire.
+        Lay(scene, ("motor", -4, 3), ("latch", 0, 3), ("ramp", 4, 3), ("lamp", 4, 6), ("switch", -4, 6));
         TakeTool(scene, "Power");
         Press(scene, BodyAt(scene, 1));
         MoveTo(scene, EmptyBench(scene));
@@ -264,7 +265,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void WithAToolADragMovesNoPart() => OnPage(1366, 650, 1, (scene, _) =>
     {
-        Lay(scene, ("battery", 0, 3));
+        Lay(scene, ("battery", 0, 3), ("motor", 4, 6));
         var camera = Assert.Single(Descendants<Camera3D>(scene));
         foreach (var taken in EitherWay)
         {
@@ -322,8 +323,8 @@ public sealed partial class PalettePlacementTests
             {
                 case Interruption.Undo or Interruption.Load: Assert.Equal(1, parts); break;
                 case Interruption.Run: Assert.Contains(client.Commands.Skip(commands), command => command.Kind == WorkshopCommandKind.Run); break;
-                case Interruption.Remove: Assert.Equal((2, "Select a movable part first."), (parts, Status(scene))); break;
-                case Interruption.Save: Assert.Equal("Construction saved in this browser.", Status(scene)); break;
+                case Interruption.Remove: Assert.Equal((2, "Choose a part that can be moved first."), (parts, Status(scene))); break;
+                case Interruption.Save: Assert.Equal("Saved in this browser.", Status(scene)); break;
             }
             Assert.Empty(godot.Errors.Drain());
         }
@@ -423,7 +424,7 @@ public sealed partial class PalettePlacementTests
         var edits = client.EditCount;
         Connect(2, 1);
         Assert.Equal(settles ? (2, edits + 1) : (1, edits), (scene.World.Construction.Connections.Count, client.EditCount));
-        Assert.StartsWith(settles ? "Connected: " : "This would never settle.", Status(scene), StringComparison.Ordinal);
+        Assert.StartsWith(settles ? "Connected: " : "This wire would make a loop that never stops switching. Connect it to another part.", Status(scene), StringComparison.Ordinal);
         Assert.Empty(Undo(scene));
         Assert.Equal(settles ? 1 : 0, scene.World.Construction.Connections.Count);
     });
@@ -459,7 +460,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ADragThatEndsOnItsOwnPartKeepsTheStrand() => OnPage(1366, 650, 1, (scene, _) =>
     {
-        Lay(scene, ("delay", 0, 3));
+        Lay(scene, ("delay", 0, 3), ("lamp", 4, 6)); // The lamp is what makes a wire from the Delay possible.
         for (var turn = 0; turn < 8; turn++) Wheel(scene, BodyAt(scene, 1), MouseButton.WheelUp); // So near that both points leave room between them.
         TakeTool(scene, "Signal");
         var (start, end) = (SocketAt(scene, 1, "ActivationOut"), SocketAt(scene, 1, "ActivationIn"));

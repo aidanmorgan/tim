@@ -58,7 +58,7 @@ public sealed partial class PalettePlacementTests
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
             Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Action(scene, "Save");
-            Assert.Equal("Construction saved in this browser.", Status(scene));
+            Assert.Equal("Saved in this browser.", Status(scene));
             if (press == BenchPress.Place) Choose(scene, new("ball"));
             if (press == BenchPress.MoveToLayer) TypeDepth(scene, "1");
             if (awaited is Awaited.TypedNumber or Awaited.UnreadableNumber) OpenSettings(scene);
@@ -110,7 +110,7 @@ public sealed partial class PalettePlacementTests
                 Assert.False(Done(), "the press was done after a refusal");
                 Assert.Equal(commands + (awaited == Awaited.RefusedEdit ? 1 : 0), client.Commands.Count);
                 Assert.Equal((WorkshopSimulationPhase.Building, start), (scene.World.WorkshopPhase, Battery()));
-                if (awaited == Awaited.FailedSave) Assert.StartsWith("Save failed; the previous save is unchanged.", Status(scene), StringComparison.Ordinal);
+                if (awaited == Awaited.FailedSave) Assert.StartsWith("Not saved. An earlier save stays as it was.", Status(scene), StringComparison.Ordinal);
                 else Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
                 // The next press is a new one.
                 NextKey(scene);
@@ -139,7 +139,7 @@ public sealed partial class PalettePlacementTests
                     case BenchPress.LiftStep: Action(scene, "↑"); break;
                     case BenchPress.LayerStep: PressKey(scene, Key.Pageup); break;
                     case BenchPress.MoveToLayer: Action(scene, "Move selected here"); break;
-                    case BenchPress.Disconnect: Of("Disconnect").EmitSignal(Button.SignalName.Pressed); break;
+                    case BenchPress.Disconnect: Of("Remove power to Toy cannon").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Configure: Of("Settings").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Lesson:
                         var lesson = PuzzleCatalogue.Presentation(new("first_principles")).Title;
@@ -175,8 +175,8 @@ public sealed partial class PalettePlacementTests
                 BenchPress.Lesson => scene.World.Construction.Puzzle.Id == new PuzzleId("first_principles"),
                 BenchPress.Atmosphere => scene.World.Construction.Atmosphere == AtmospherePreset.Vacuum,
                 BenchPress.Save => client.Commands.Count(command => command.Kind == WorkshopCommandKind.Save) == (awaited == Awaited.Save ? 3 : 2) &&
-                    Status(scene) == "Construction saved in this browser.",
-                BenchPress.Load => Status(scene) == "Construction loaded. Ready to run.",
+                    Status(scene) == "Saved in this browser.",
+                BenchPress.Load => Status(scene) == "Loaded.",
                 _ => throw new ArgumentOutOfRangeException(nameof(press))
             };
         }
@@ -242,7 +242,7 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
             if (settingsOpen) OpenSettings(scene);
             Frame(scene);
-            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power");
+            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon");
             for (Node? at = disconnect; at is not null; at = at.GetParent())
                 if (at is ScrollContainer list) list.EnsureControlVisible(disconnect);
             Frame(scene);

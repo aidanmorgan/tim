@@ -221,7 +221,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         "This already follows a signal that stays on.",
         "This already gets short signals. One that stays on needs it alone.",
         "These are too far apart for a rope.",
-        "This already gets short signals. One that stays on needs it alone.\nSet/Reset latch and Reverse transmission take a signal."
+        "This already gets short signals. One that stays on needs it alone.\nLatch and Reverse transmission take a signal."
     ];
 
     /// <summary>Words too long for the page take more lines, and the box holds all of them. failure: on a phone the player reads half a

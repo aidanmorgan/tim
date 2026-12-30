@@ -6,23 +6,29 @@ namespace CuriousContraptions.Gpu;
 
 internal static class MechanicalLinkCompiler
 {
+    /// <summary>The connections that are drawn as links, in the order of their targets.</summary>
+    public static IEnumerable<WorkshopConnection> DrawnLinks(WorkshopConstruction construction)
+    {
+        var parts = construction.Instances.ToDictionary(part => part.Id, part => part.PartId);
+        return construction.Connections.Where(link => link.Domain == WorkshopConnectionDomain.Mechanical && HasRim(link.Source, link.Output) && HasRim(link.Target, link.Input));
+
+        bool HasRim(GpuBodyId owner, PortId id) => PortOf(parts[owner], id).MechanicalRim is not null;
+    }
+
+    private static WorkshopPort PortOf(PartId part, PortId id) => DeclaredPorts.Current.Of(part).ToArray().Single(port => port.Id == id);
+
     public static IReadOnlyList<CompiledMechanicalLink> Compile(WorkshopConstruction construction, IPhysicsSceneDeclaration physics)
     {
         var links = new List<CompiledMechanicalLink>();
-        foreach (var link in construction.Connections.Where(link => link.Domain == WorkshopConnectionDomain.Mechanical))
-        {
-            var source = Resolve(link.Source, link.Output);
-            var target = Resolve(link.Target, link.Input);
-            if (source is { } a && target is { } b)
-                links.Add(new(new(MechanicalLinkGeometry.TargetBase + (ulong)links.Count), a, b));
-        }
+        foreach (var link in DrawnLinks(construction))
+            links.Add(new(new(MechanicalLinkGeometry.TargetBase + (ulong)links.Count), Resolve(link.Source, link.Output), Resolve(link.Target, link.Input)));
         return links;
 
-        CompiledMechanicalRim? Resolve(GpuBodyId owner, PortId id)
+        CompiledMechanicalRim Resolve(GpuBodyId owner, PortId id)
         {
-            var part = (WorkshopGenericInstance)construction.Instances.Single(instance => instance.Id == owner);
-            var port = DeclaredPorts.Current.Of(part.PartId).ToArray().Single(port => port.Id == id);
-            if (port.MechanicalRim is not { } rim) return null;
+            var part = construction.Instances.Single(instance => instance.Id == owner);
+            var port = PortOf(part.PartId, id);
+            var rim = port.MechanicalRim!.Value;
             var joint = construction.Instances.Identities[owner].Hinges[port.Coordinate!.Value.Index].Joint;
             var support = physics.Revolutes.ToArray().Single(row => row.Id == joint).BodyA;
             return new(construction.Instances.Identities.Body(owner, rim.Support), joint, support,

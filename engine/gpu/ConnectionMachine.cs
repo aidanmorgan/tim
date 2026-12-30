@@ -38,6 +38,9 @@ internal sealed class ConnectionMachine
     public IEnumerable<ConnectionEnd> EndsOf(GpuBodyId part) =>
         _sockets.TryGetValue(part, out var sockets) ? sockets.Select(socket => socket.End) : [new(part, default)];
 
+    /// <summary>Why this end takes no further connection, whatever is at the other end; null while it may take one.</summary>
+    public WorkshopEditRejection? Full(ConnectionEnd end) => Find(end) is { Port: { } port } socket ? _laws[port.Domain].Full(socket) : null;
+
     /// <summary>Adds a connection that <see cref="Refusal"/> admits.</summary>
     public void Add(WorkshopConnection link)
     {

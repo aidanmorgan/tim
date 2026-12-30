@@ -1285,7 +1285,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** Tab and the arrow keys stay within the panel that has the focus. From the menu button they never come to the parts list, so without a pointer no part can be taken from it.
 - **evidence:** Chrome, 26 December 2026, page of `c2dc6485`: after a click on a button in the parts panel, Tab goes through the list and Enter takes a part; from the menu button Tab does not leave the bar. It was so on main (`2715d877`) before this branch.
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
-- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **owner and destination:** slice PLAY-FOCUS of `spec-play-clear.md`, which has taken in the draft `spec-placement-cues.md`.
 - **status:** open.
 
 ### Several places write the building sentence of the status line themselves (review of `f594ffa6`, 26 December 2026)
@@ -1294,8 +1294,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** `Workshop.BuildStatus` says what fits the moment: a part in hand, a connection begun, a part chosen, or nothing. Only an accepted change that ends an old refusal uses it. Choosing a part, putting one down, Escape (`CancelTool`), going back to building (`SetBuildUi`), beginning a connection, a drag of the gizmo and the phases of a Run each write their own sentence. Each fits its moment today, but a new sentence has to be kept right in several places.
 - **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
-- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
-- **status:** open.
+- **owner and destination:** slice PLAY-WORDS of `spec-play-clear.md`, which has taken in the draft `spec-placement-cues.md`.
+- **status:** done by PLAY-WORDS, point 4 (`TheLineSaysWhatCanBeDoneWithAPart`, `TheLineSaysWhatCanBeDoneWithATool`, `AnEditPutsTheWordsOfAnUndoAway`, `BackAtBuildingTheLineSaysWhatCanBeDone`).
 
 ### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
 
@@ -1304,8 +1304,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** Chrome, page of `c2dc6485`. Same cause on main `d3211df5`, by reading: `UndoAsync` calls `Select(null)`, which empties the name, and nothing writes it again.
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
 - **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
-- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`, its first item.
-- **status:** open.
+- **owner and destination:** slice PLAY-WORDS of `spec-play-clear.md` (point 5), which has taken in the draft `spec-placement-cues.md`.
+- **status:** done by PLAY-WORDS (`ThePartInHandKeepsItsNameAfterAnUndo`).
 
 ### On a slow line a second tab downloads the engine again (tabs during an update, 26 December 2026)
 
@@ -1314,6 +1314,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** Chrome, a stand-in for Pages with 1,500 kB/s for all answers together and 0.4 s for each, 26 December 2026. With two tabs 0.7 to 1.6 s apart the site was asked twice for `godot.wasm` in each of five runs, and both tabs played after 41 to 55 s. With three tabs it was asked three times: 46, 69 and 69 s. One tab beside a running game took 37 s. It is older than the repair.
 - **what it could need:** the downloading tab already holds a browser lock with the build's name, so a second tab could wait for that lock before it asks for the file. It would then also wait for a tab whose download has stalled.
 - **decision:** the coordinator decides later (26 December 2026).
+- **status:** open.
+
+### The page finds out what its status line says by comparing sentences (PLAY-WORDS, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, review point 7 of `b782a007`.
+- **summary:** two places compare the text of the status line with a sentence that was kept. `_refusedWords` (`ui/WorkshopPresses.cs`, `ui/WorkshopButtonWords.cs`) tells whether a refusal still stands, and `ShowWaiting` (`ui/WorkshopGpu.cs`) whether its own words are still there. The same sentence written a second time counts as nothing new. The review of `044426dd` found no fault that a player can meet in either.
+- **what it needs:** the places read state. `StatusLine.Said` in `ui/WorkshopPage.cs` counts everything the page says, a repeated sentence as well; the words of a button and of a strand in hand use it.
+- **a third place since the board edge repair (`9fb885f3`):** `RefreshPhysicsObservation` (`ui/Workshop.cs`) tells a fallen part only when the line does not hold `_refusedWords`. It is meant so: a refusal is read first.
+- **decision:** deferred by the coordinator on 30 December 2026 until the board edge repair and PLAY-WORDS have met.
+- **owner and destination:** `PLAY-KEEP`, the next slice that changes the status line.
+- **status:** open.
+
+### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, found while the words of a refused Load were repaired.
+- **summary:** a player who chooses a lesson that the simulation refuses reads "Try another place or setting.", although nothing was placed. `ui/WorkshopPuzzle.cs:31` submits the lesson as an ordinary edit; line 129 does the same with a change of the difficulty.
+- **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
+- **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
+- **owner and destination:** `PLAY-KEEP`.
 - **status:** open.
 
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
@@ -1423,4 +1442,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what protects the game now:** the check on the exported pack refuses a missing scene, icon or glyph.
 - **likely home:** the next change to the publish step.
 - **owner:** the lint lane.
+- **status:** open.
+
+### A bench test fails now and then on two errors of Godot's test renderer (plain words, 31 December 2026)
+
+- **source:** the implementer's run of the affected classes, on the merge of `9fb885f3` into `play-words`.
+- **summary:** a test of `PalettePlacementTests` can fail on two errors that Godot prints together: `Parameter "material" is null` (`material_set_shader`, in the dummy renderer that the tests use) and `Condition "p_elem->_root != this" is true` (`self_list.h`). No check of the test itself fails.
+- **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
+- **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
+- **likely home:** a slice of its own on who frees the materials that the parts make.
+- **owner:** unassigned.
 - **status:** open.

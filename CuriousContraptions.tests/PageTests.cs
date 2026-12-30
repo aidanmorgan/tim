@@ -193,7 +193,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(1093, 520)]
     public void TheStatusLineShowsAllItsWords(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
-        var status = Assert.IsType<Label>(Named(scene, "WorkshopStatus"));
+        var status = Assert.IsType<StatusLine>(Named(scene, "WorkshopStatus"));
         foreach (var lesson in PuzzleCatalogue.Playable)
         {
             Open(scene, lesson);
@@ -288,6 +288,10 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void AToolIsTakenAndLeftByButtonAndKey() => OnPage(1366, 650, 1, (scene, _) =>
     {
+        // Each tool finds two parts here that it can join.
+        foreach (var (part, x, y) in new (string, float, float)[] { ("rope_anchor", -5, 6), ("weight", -5, 3), ("battery", -2, 6), ("switch", -2, 3),
+            ("lamp", 1, 6), ("motor", 1, 3), ("conveyor", 5, 3) })
+            PlaceAt(scene, new(part), new(x, y, 0));
         Assert.Null(ToolTaken(scene));
         foreach (var (word, place) in ToolsShown(scene).Select((word, place) => (word, place)))
         {
@@ -309,8 +313,9 @@ public sealed partial class PalettePlacementTests
         Choose(scene, new("battery"));
         Frame(scene);
         Assert.Null(ToolTaken(scene));
+        var before = scene.World.Parts.Count;
         Press(scene, BenchPlace(scene));
-        Assert.Single(scene.World.Parts);
+        Assert.Equal(before + 1, scene.World.Parts.Count);
         OpenSettings(scene);
         Descendants<LineEdit>(Choices(scene)).First().GrabFocus();
         Strike(scene, Key.Key2, Key.Key2);
