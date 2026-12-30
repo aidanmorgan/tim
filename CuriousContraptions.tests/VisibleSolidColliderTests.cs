@@ -251,12 +251,13 @@ public sealed class VisibleSolidColliderTests
             "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
             .. new[] { "RubberHub", "RubberTip", "RubberTop", "RubberBottom", "BatHub", "BatTip", "BatTop", "BatBottom", "BatMiddle" }.Select(name => $"Visual/Bat/{name}")],
             null, [], ["Visual/Lamp"], ["Visual/Bat"]),
-        // EL-234 Mouse motor: the wheel turns on its hinge (its own body); the mouse sits on the cage and is solid; the lamp, the bars and the
-        // stamina marks are printed on the cage, the spokes on the wheel's face.
-        [new PartId("mouse_motor")] = new(["Visual/Foot", "Visual/Cage", "Visual/Pad", "Visual/Bearing", "Visual/MouseBody", "Visual/MouseHead",
-            "Visual/MouseEarLeft", "Visual/MouseEarRight", "Visual/MouseNose", "Visual/Wheel/Disc"], null, [],
-            ["Visual/Lamp", "Visual/Bar0", "Visual/Bar1", .. Enumerable.Range(0, 4).Select(i => $"Visual/Mark{i}"), "Visual/Wheel/Spoke0", "Visual/Wheel/Spoke1"],
-            ["Visual/Wheel"]),
+        // EL-234 Mouse motor: the open running wheel turns on its hinge (its own body) round the mouse, which stands still; the lamp and the
+        // stamina marks are printed on the foot, the stripe on the belt wheel's face.
+        [new PartId("mouse_motor")] = new(["Visual/Foot", "Visual/Crossbar", "Visual/Pad", "Visual/PostLeft", "Visual/PostRight", "Visual/Bearing",
+            "Visual/MouseBody", "Visual/MouseHead", "Visual/MouseEarFront", "Visual/MouseEarBack", "Visual/MouseNose", "Visual/MouseTail",
+            .. Enumerable.Range(0, 10).Select(i => $"Visual/Wheel/Rung{i}"), "Visual/Wheel/Spoke0", "Visual/Wheel/Spoke1", "Visual/Wheel/Axle", "Visual/Wheel/BeltWheel"],
+            ["Visual/Wheel/RimBack", "Visual/Wheel/RimFront"], [],
+            ["Visual/Lamp", .. Enumerable.Range(0, 4).Select(i => $"Visual/Mark{i}"), "Visual/Wheel/BeltMark"], ["Visual/Wheel"]),
         // EL-238 Trap door: the plate, its arms and its weights turn on their own body; the stripes and the weight bar are printed.
         [new PartId("trap_door")] = new(["Visual/Entry", "Visual/Exit", "Visual/RailFront", "Visual/RailBack", "Visual/LedgeFront", "Visual/LedgeBack",
             "Visual/PinFront", "Visual/PinBack", "Visual/Door/Plate", "Visual/Door/WeightFront", "Visual/Door/WeightBack", "Visual/Door/ArmFront",

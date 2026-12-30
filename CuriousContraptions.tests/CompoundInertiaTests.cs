@@ -10,9 +10,8 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    public static readonly string[] Parts = ["boxing_glove", "flipper"];
+    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor"];
     public static TheoryData<string> Names => [.. Parts];
-    private const float Step = .005f;
 
     // The tolerances are 2 mm on the centre and 3% of the largest moment. The defect they exclude is a mass frame left behind when a shape
     // changes: a glove taken as one 0.28 m ball is 85 mm and a third out, and a bat with an even board's centre 100 mm.
@@ -47,37 +46,48 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
     {
         var placed = solids.Select(row => (Row: row, At: new Vector3(row.Pose.Translation.X, row.Pose.Translation.Y, row.Pose.Translation.Z), Back: Quaternion.Conjugate(Turn(row.Pose.Rotation)))).ToArray();
         // Half a step off the middle, so that no face lies on a row of samples; each solid samples only its own surroundings.
+        // The step is 5 mm, or an eighth of the thinnest bar.
         var points = new HashSet<Vector3>();
+        var step = MathF.Min(.005f, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);
         foreach (var solid in placed)
         {
-            var half = MathF.Ceiling(Reach(solid.Row) / Step);
-            var middle = new Vector3(MathF.Round(solid.At.X / Step), MathF.Round(solid.At.Y / Step), MathF.Round(solid.At.Z / Step));
-            for (var x = -half; x <= half; x++)
-                for (var y = -half; y <= half; y++)
-                    for (var z = -half; z <= half; z++)
+            var turned = Matrix4x4.CreateFromQuaternion(solid.Back);
+            var reach = Reach(solid.Row);
+            float Cells(Vector3 row) => MathF.Ceiling(Vector3.Dot(Vector3.Abs(row), reach) / step);
+            // The rows of the turn back are the world's axes seen from the solid.
+            var (across, up, deep) = (Cells(new(turned.M11, turned.M12, turned.M13)), Cells(new(turned.M21, turned.M22, turned.M23)), Cells(new(turned.M31, turned.M32, turned.M33)));
+            var middle = new Vector3(MathF.Round(solid.At.X / step), MathF.Round(solid.At.Y / step), MathF.Round(solid.At.Z / step));
+            for (var x = -across; x <= across; x++)
+                for (var y = -up; y <= up; y++)
+                    for (var z = -deep; z <= deep; z++)
                     {
-                        var point = (middle + new Vector3(x + .5f, y + .5f, z + .5f)) * Step;
+                        var point = (middle + new Vector3(x + .5f, y + .5f, z + .5f)) * step;
                         if (Inside(solid.Row, Vector3.Transform(point - solid.At, solid.Back))) points.Add(point);
                     }
         }
-        var centre = points.Aggregate(Vector3.Zero, (sum, point) => sum + point / points.Count);
-        var each = mass / points.Count;
-        var tensor = new Vector3[3];
-        foreach (var arm in points.Select(point => point - centre))
+        var centre = Mean(points);
+        return (centre, [.. new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.Select(axis => mass * Mean(points.Select(point =>
         {
-            tensor[0] += each * (Vector3.UnitX * arm.LengthSquared() - arm.X * arm);
-            tensor[1] += each * (Vector3.UnitY * arm.LengthSquared() - arm.Y * arm);
-            tensor[2] += each * (Vector3.UnitZ * arm.LengthSquared() - arm.Z * arm);
-        }
-        return (centre, tensor);
+            var arm = point - centre;
+            return axis * arm.LengthSquared() - Vector3.Dot(axis, arm) * arm;
+        })))]);
     }
 
-    /// <summary>The farthest a solid reaches from its own middle.</summary>
-    private static float Reach(ColliderDeclaration solid) => solid.Shape switch
+    /// <summary>A mean by way of groups: a million small numbers added one by one to a growing sum lose their last digits.</summary>
+    private static Vector3 Mean(IEnumerable<Vector3> values)
     {
-        ColliderShapeKind.Sphere => solid.Radius.Value,
-        ColliderShapeKind.Box => new Vector3(solid.HalfExtents.X, solid.HalfExtents.Y, solid.HalfExtents.Z).Length(),
-        ColliderShapeKind.Cylinder => new Vector2(solid.Radius.Value, solid.HalfExtents.Y).Length(),
+        var groups = values.Chunk(1000).Select(group => (group.Length, Sum: group.Aggregate(Vector3.Zero, Vector3.Add))).ToArray();
+        return groups.Aggregate(Vector3.Zero, (sum, group) => sum + group.Sum) / groups.Sum(group => group.Length);
+    }
+
+    /// <summary>How far a solid reaches from its own middle along each of its own axes.</summary>
+    private static Vector3 Reach(ColliderDeclaration solid) => solid.Shape switch
+    {
+        ColliderShapeKind.Sphere => new(solid.Radius.Value),
+        ColliderShapeKind.Box => new(solid.HalfExtents.X, solid.HalfExtents.Y, solid.HalfExtents.Z),
+        ColliderShapeKind.Cylinder => new(solid.Radius.Value, solid.HalfExtents.Y, solid.Radius.Value),
+        // A ring's radius is that of its middle line, and its second half extent is half its thickness.
+        ColliderShapeKind.Torus => new(solid.Radius.Value + solid.HalfExtents.Y, solid.HalfExtents.Y, solid.Radius.Value + solid.HalfExtents.Y),
         _ => throw new InvalidOperationException($"A moving body holds a {solid.Shape}, whose reach this test does not know.")
     };
 
@@ -86,6 +96,7 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
         ColliderShapeKind.Sphere => point.Length() <= solid.Radius.Value,
         ColliderShapeKind.Box => MathF.Abs(point.X) <= solid.HalfExtents.X && MathF.Abs(point.Y) <= solid.HalfExtents.Y && MathF.Abs(point.Z) <= solid.HalfExtents.Z,
         ColliderShapeKind.Cylinder => new Vector2(point.X, point.Z).Length() <= solid.Radius.Value && MathF.Abs(point.Y) <= solid.HalfExtents.Y,
+        ColliderShapeKind.Torus => new Vector2(new Vector2(point.X, point.Z).Length() - solid.Radius.Value, point.Y).Length() <= solid.HalfExtents.Y,
         _ => throw new InvalidOperationException($"A moving body holds a {solid.Shape}, whose inside this test does not know.")
     };
 }

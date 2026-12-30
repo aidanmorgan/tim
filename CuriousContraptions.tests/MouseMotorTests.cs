@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 public sealed class MouseMotorTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
     private const ulong Mouse = 1, Knocker = 2, Conveyor = 5, Load = 6;
-    private const float PadTop = 3.48f, PadX = -.15f; // the strike pad's top and middle, with the part at height 3
+    private const float PadTop = 3.48f, PadX = 0f; // the strike pad's top and middle, with the part at height 3
     private const float Stopped = .1f;                // spec §5: a wheel that reads as standing still (rad/s)
 
     private static WorkshopGenericInstance Placed(params (string, float)[] set) => Part("mouse_motor", Mouse, new(0, 3, 0), null, set);
@@ -153,10 +153,9 @@ public sealed class MouseMotorTests(NativeSceneFixture godot, ITestOutputHelper 
         }
     }
 
-    // The lamp, the cage bars and the stamina marks are printed on the cage's front, the spokes on the wheel's.
+    // The lamp and the stamina marks are printed on the foot's front, the stripe that shows the turning on the belt wheel's.
     [Fact]
     public void TheMarkingsArePrinted() => AssertPrinted(godot, "mouse_motor",
-        [("Visual/Lamp", new(0, 0, .25f), Vector3.UnitZ), ("Visual/Bar0", new(0, 0, .25f), Vector3.UnitZ), ("Visual/Bar1", new(0, 0, .25f), Vector3.UnitZ),
-         .. Enumerable.Range(0, 4).Select(i => ($"Visual/Mark{i}", new Vector3(0, 0, .25f), Vector3.UnitZ)),
-         ("Visual/Wheel/Spoke0", new(0, 0, .425f), Vector3.UnitZ), ("Visual/Wheel/Spoke1", new(0, 0, .425f), Vector3.UnitZ)]);
+        [("Visual/Lamp", new(0, 0, .36f), Vector3.UnitZ), .. Enumerable.Range(0, 4).Select(i => ($"Visual/Mark{i}", new Vector3(0, 0, .36f), Vector3.UnitZ)),
+         ("Visual/Wheel/BeltMark", new(0, 0, .49f), Vector3.UnitZ)]);
 }

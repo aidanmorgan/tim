@@ -10,13 +10,12 @@ namespace CuriousContraptions.Elements.MouseMotor;
 /// <summary>EL-234: a wheel that a knock on its strike pad sets running for an authored time, on a finite store of the mouse's own stamina.</summary>
 public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement, ISignalElement, ISceneGeometryElement, IContactIntegrityElement
 {
-    private const float Mass = .5f, Radius = .3f, Width = .13f, Transverse = Mass * (3f * Radius * Radius + Width * Width) / 12f;
     private static readonly SignalNodeId Knock = new("knock"), Run = new("run");
     private static readonly LocalSupplyNodeId Stamina = new("stamina"), Running = new("running"), Drive = new("drive");
     private static readonly CoordinateReference Wheel = new(CoordinateKind.Revolute, 0);
 
     public ElementMetadata Metadata => new(Id: "mouse_motor", ElementCategory.Power, "Mouse motor",
-        "A knock on the red pad wakes the mouse, which turns the wheel for a set time. It ignores knocks while it runs, and it runs only while its stamina lasts.",
+        "A knock on the red roof wakes the mouse, which runs for a set time. A belt takes its turning to another part. It ignores knocks while it runs, and it runs only while its stamina lasts.",
         new(.494f, .737f, .831f, 1f), 307, "res://elements/MouseMotor/icon.svg", ScenePath: "res://elements/MouseMotor/mouse_motor.tscn",
         [new("run_seconds", "Running time", ParameterUnit.Second, ParameterKind.Real, .5f, 12f, 3f, []),
          new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 12f, 6f, []),
@@ -32,25 +31,25 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(0f, .3f, 0f, .1f)), new("Visual/Wheel", new(0f, .3f, 0f, .1f))];
 
-    /// <summary>The Motor's rotor and bearing: unsupplied, the wheel spins down from 6 rad/s in about 2.7 s.</summary>
+    /// <summary>The running wheel with its rims, rungs, spokes, axle and belt wheel, one uniform solid of 0.5 kg. Unsupplied, it spins down from
+    /// 6 rad/s in about 2.9 s, as the Motor does.</summary>
     public IReadOnlyList<RevoluteHingeDescriptor> Hinges =>
     [
-        new(new(0), new(new(0, 0, .36f), Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity), -MathF.PI, MathF.PI, RevoluteTravel.Continuous,
-            Stiffness: MechanicalValue.Fixed(0f), Damping: MechanicalValue.Fixed(0f), FrictionTorque: MechanicalValue.Fixed(.05f),
+        new(new(0), new(Vector3.Zero, Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity), -MathF.PI, MathF.PI, RevoluteTravel.Continuous,
+            Stiffness: MechanicalValue.Fixed(0f), Damping: MechanicalValue.Fixed(0f), FrictionTorque: MechanicalValue.Fixed(.08f),
             InitialAngle: MechanicalValue.Fixed(0f), BodiesCollide: false,
-            new(MassFrameDeclaration.Constant(Mass, Vector3.Zero, new(Transverse, Mass * Radius * Radius / 2f, Transverse),
-                new(MathF.Sqrt(.5f), 0, 0, MathF.Sqrt(.5f)), 0f, new(0, -9.81f, 0))),
+            new(MassFrameDeclaration.Constant(.5f, new(0, 0, .1348f), new(.041391f, .041617f, .037593f), Quaternion.Identity, 0f, new(0, -9.81f, 0))),
             // Rated at the largest speed the setting admits.
             new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(8f), MechanicalValue.Fixed(12f)))
     ];
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(new("Drive"), SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null, new(0, 0, .47f), Vector3.UnitZ,
-            Coordinate: Wheel, CoordinatePerRadian: 1f, MechanicalRim: new(new(0), new(0, 0, .425f), Quaternion.Identity, Radius, 1f))
+        new(new("Drive"), SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null, new(0, 0, .49f), Vector3.UnitZ,
+            Coordinate: Wheel, CoordinatePerRadian: 1f, MechanicalRim: new(new(0), new(0, 0, .46f), Quaternion.Identity, .12f, 1f))
     ];
 
-    /// <summary>The strike pad (the cage body's third collider) reports every separate knock faster than the threshold. The impulse floor
+    /// <summary>The strike pad (the stand's third collider, its roof) reports every separate knock faster than the threshold. The impulse floor
     /// only excludes a touch that carries nothing: the lightest ball, a 0.15 kg Baseball at 0.8 m/s, brings 0.12 N·s.</summary>
     public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers =>
         [new(new(1), new(0), ContactOwnerForm.Colliders, [new(2)], MechanicalValue.Fixed(.02f), MechanicalValue.FromParameter("trigger_threshold"),

@@ -19,9 +19,9 @@
 Shape: the Motor's rotor and drive, enabled by a strike pad through a Hold-timer window, and paid from the Battery's source store declared inside the package.
 
 - **Interfaces.** `IHingeElement`, `ISupplyElement`, `ISignalElement`, `IContactIntegrityElement`, `ISceneGeometryElement`.
-- **Cage (body 0, static).** Box 1.0 × 0.8 × 0.5 m on a 1.1 × 0.08 × 0.6 m foot, with a strike pad 0.6 × 0.08 × 0.5 m on top and a mouse (five spheres) sitting beside it. Restitution 0, friction 0.3.
-- **Wheel (body 1, dynamic).** Cylinder radius 0.3 m, width 0.13 m, mass 0.5 kg, solid-disc inertia (the Motor's rotor).
-- **Hinge.** `RevoluteTravel.Continuous`, friction torque 0.05 N·m (spins down from 6 rad/s in about 2.7 s, as the Motor). Drive: target speed `speed`, maximum torque fixed 8 N·m, rated at 12 rad/s, the largest `speed`; the store's `power` limits it, so it pushes with at most `power` ÷ `speed`.
+- **Stand (body 0, static).** A 1.1 × 0.1 × 0.72 m foot, two posts with a crossbar and the axle's bearing at the back, a roof 1.1 × 0.08 × 0.5 m that is the strike pad, and the mouse in the middle of the wheel. Restitution 0, friction 0.3.
+- **Wheel (body 1, dynamic).** An open running wheel 0.72 m across: two rims, ten rungs, two spokes at the back, an axle that runs out to the front, and a belt wheel 0.24 m across on its end. One uniform solid of 0.5 kg; mass, centre and inertia are the drawn shape's (`CompoundInertiaTests`). Nothing touches the mouse, which stands still while the wheel turns round it.
+- **Hinge.** `RevoluteTravel.Continuous`, friction torque 0.08 N·m (spins down from 6 rad/s in about 2.9 s, as the Motor). Drive: target speed `speed`, maximum torque fixed 8 N·m, rated at 12 rad/s, the largest `speed`; the store's `power` limits it, so it pushes with at most `power` ÷ `speed`.
 - **Strike pad.** An integrity observer on the pad's collider alone, `EveryStrike`, minimum approach `trigger_threshold` and an impulse floor of 0.02 N·s. The Impact switch's contact node is not used: it latches on its first impact and stays latched until Reset, so the mouse could run only once.
 - **Signal nodes.** An integrity node on that observer, wired by one internal edge to a timer `"run"` on `run_seconds`, `Rearm`, `BeforeNetworks`, no elapsed signal.
 - **Supply graph.** Source `"stamina"` (`SupplySourceDescriptor`, `SupplyContractValues.cs:39`) → contact closed while the timer counts → consumer with `SupplyDriveTarget` on the hinge. No electrical port.
@@ -38,20 +38,20 @@ Shape: the Motor's rotor and drive, enabled by a strike pad through a Hold-timer
 
 | Port | Domain | Direction, role | Position (m) |
 | --- | --- | --- | --- |
-| `Drive` | Mechanical | Output, Drive; rim radius 0.3 m on the wheel | (0, 0, 0.47) |
+| `Drive` | Mechanical | Output, Drive; rim radius 0.12 m on the belt wheel | (0, 0, 0.49) |
 
-- **Presentation.** Wheel body binding (the spoked wheel visibly turns); a lamp that is gold while the run timer counts; four stamina marks from `CommittedCharge`, as the Battery's.
+- **Presentation.** Wheel body binding (the rungs and the belt wheel's stripe visibly turn); a lamp that is gold while the run timer counts; four stamina marks from `CommittedCharge`, as the Battery's.
 - **Palette.** Power, "Mouse motor"; order 307 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
 ### Art and solidity
 
 | Node | Mesh | Class |
 | --- | --- | --- |
-| Foot, cage, bearing | Boxes and a cylinder; cage cream `#fff8e9` (owner decision 4), foot and bearing navy; two bars printed on the cage front | Solid, colliders on body 0 |
-| Strike pad | Box, coral `#d96b58` | Solid, its own collider on body 0 |
-| Wheel | Cylinder 0.3 × 0.13 m, sky blue `#7ebcd4`, in front of the cage, with two printed spokes | Solid, cylinder collider on body 1 |
-| Mouse | Body, head, two ears and a nose, ochre with a coral nose, on the cage top | Solid, five spheres on body 0 |
-| Lamp and stamina marks | Printed on the cage front | Decorative: printed flat |
+| Foot, posts, crossbar, bearing | Boxes and a cylinder; cream `#fff8e9` (owner decision 4), bearing navy | Solid, colliders on body 0 |
+| Strike pad | The roof: a box, coral `#d96b58` | Solid, its own collider on body 0 |
+| Wheel | Two rings, ten rungs and two spokes, sky blue `#7ebcd4`; axle and belt wheel navy | Solid, two torus, thirteen box and one cylinder collider on body 1 |
+| Mouse | Body, head, two ears, a nose and a tail, ochre with a coral nose and tail, inside the wheel | Solid, five spheres and a box on body 0 |
+| Lamp and stamina marks; belt stripe | Printed on the foot's front; on the belt wheel's face | Decorative: printed flat |
 
 Icon: a wheel with a mouse in it. It differs from the Motor by the mouse and by having no power socket.
 
@@ -60,7 +60,7 @@ Icon: a wheel with a mouse in it. It differs from the Motor by the mouse and by 
 1. A body striking the pad faster than `trigger_threshold` starts the timer; a knock anywhere else does nothing. While the timer counts, the store supplies the drive and the wheel turns toward `speed` with at most 8 N·m.
 2. When the window ends the drive is unsupplied and the wheel spins down under bearing friction.
 3. **Retrigger policy (S349, decided here under D16):** an impact during a run is ignored; expiry rearms. This is the Hold timer's rule. Every separate strike counts, so a ball still bouncing on the pad when a run ends starts another; a ball at rest does not.
-4. Work comes only from `stamina`; when it is spent the wheel no longer runs until Reset. A stalled wheel does no work and spends nothing ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)); a loaded, turning wheel spends torque × angle. Unloaded running costs about 0.3 W.
+4. Work comes only from `stamina`; when it is spent the wheel no longer runs until Reset. A stalled wheel does no work and spends nothing ([drive ledger](../../design/multi-domain-simulation.md#drive-ledger)); a loaded, turning wheel spends torque × angle. Unloaded running costs about 0.5 W.
 5. Tick order: the strike commits with its physics tick, the node pulses in the next, and the timer boundary `BeforeNetworks` closes the contact before that tick's supply solve.
 
 ## 3. Engine capabilities
@@ -80,10 +80,10 @@ Counts: 8 present, 0 untested, 0 narrower, 0 missing.
 
 ### Engine conformance (owner addendum, 22 November 2026)
 
-- **Declaration data only; generic laws.** A static cage, one hinged wheel with a supplied velocity drive, one strike observer whose node is wired to one timer, one source store, one contact and one rim port. The start is the integrity-observer rule; the run window is the timer rule closing a supply contact; turning is the drive law; `stamina` is the supply network's finite-store ledger; spin-down is hinge friction. Nothing says "when struck, spin": a sensor feeds a timer that closes a contact. No element code, callback or engine branch.
-- **Three layers.** Colliders (physics): 3 boxes (foot, cage, strike pad), 5 spheres (mouse) and 2 cylinders (bearing, wheel) as hidden `col_` proxies. Visuals: the art nodes, none a collider. Animation: the lamp follows the committed timer and the marks the committed charge; neither writes back. What moves each art node: cage, mouse, pad and prints, nothing (static body 0); wheel and its spokes, body 1's pose.
-- **Flat state.** 2 bodies; 10 colliders; 1 revolute joint; 1 drive; 1 strike observer; 2 signal nodes and 1 internal edge; 1 source store; 1 contact; 1 consumer; 1 body-pose and 15 driver bindings.
-- **Performance.** The cage is a static body. A stopped wheel sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while the pad's observer and the timer stay active. The timer closing the supply contact wakes it through the row rule, and the running drive's non-zero target speed holds it awake. The part adds no sleep rule. The sensor is one collider's contacts, not a region scan.
+- **Declaration data only; generic laws.** A static stand, one hinged wheel with a supplied velocity drive, one strike observer whose node is wired to one timer, one source store, one contact and one rim port. The start is the integrity-observer rule; the run window is the timer rule closing a supply contact; turning is the drive law; `stamina` is the supply network's finite-store ledger; spin-down is hinge friction. Nothing says "when struck, spin": a sensor feeds a timer that closes a contact. No element code, callback or engine branch.
+- **Three layers.** Colliders (physics): on the stand 6 boxes (foot, crossbar, strike pad, two posts, the mouse's tail), 5 spheres (mouse) and the bearing's cylinder; on the wheel 2 rings, 13 boxes and the belt wheel's cylinder, as hidden `col_` proxies. Visuals: the art nodes, none a collider. Animation: the lamp follows the committed timer and the marks the committed charge; neither writes back. What moves each art node: stand, mouse and the foot's prints, nothing (static body 0); wheel, axle and belt wheel, body 1's pose.
+- **Flat state.** 2 bodies; 28 colliders; 1 revolute joint; 1 drive; 1 strike observer; 2 signal nodes and 1 internal edge; 1 source store; 1 contact; 1 consumer; 1 body-pose and 15 driver bindings.
+- **Performance.** The stand is a static body. A stopped wheel sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while the pad's observer and the timer stay active. The timer closing the supply contact wakes it through the row rule, and the running drive's non-zero target speed holds it awake. The part adds no sleep rule. The sensor is one collider's contacts, not a region scan.
 - **One-way flow, typing, tests.** Physics → animation → renderer; nothing writes back. Closed sets are enums, ids typed, values f32. Every acceptance row is a scenario on the production simulation.
 
 ## 4. Sources and legacy
