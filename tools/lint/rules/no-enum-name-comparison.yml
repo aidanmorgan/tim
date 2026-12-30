@@ -2,7 +2,7 @@ id: no-enum-name-comparison
 language: csharp
 severity: error
 message: Compare the typed value, not its text or name.
-note: Closed sets stay enums end to end (AGENTS.md). Convert or parse external text once, at the outer boundary, and compare the typed values. The rule reads syntax, so it also reports a number compared as text; parse that text too.
+note: Closed sets stay enums end to end (AGENTS.md). Convert or parse external text once, at the outer boundary, and compare the typed values. The rule reads syntax, so it also reports a number compared as text (parse that text too), and leaves rarer spellings, such as an interpolated string or a chained string call, to the reviewer.
 files:
   - CuriousContraptions.*/**
   - elements/**
@@ -19,6 +19,7 @@ utils:
           - pattern: $A.ToString($$$)
           - pattern: nameof($A)
           - pattern: Enum.GetName($$$)
+          - pattern: System.Enum.GetName($$$)
           - pattern: Enum.GetName<$T>($$$)
       - kind: invocation_expression
         has:
@@ -44,10 +45,17 @@ rule:
       has: { field: value, matches: text-of-a-value }
     - kind: switch_expression
       has: { matches: text-of-a-value }
+    - kind: constant_pattern
+      has: { matches: text-of-a-value }
     - kind: invocation_expression
-      has:
-        field: function
-        kind: member_access_expression
-        all:
-          - has: { field: name, regex: ^Equals$ }
-          - has: { field: expression, matches: text-of-a-value }
+      all:
+        - has: { field: function, regex: (^|\.)Equals$ }
+        - any:
+            - has:
+                field: function
+                has: { field: expression, matches: text-of-a-value }
+            - has:
+                field: arguments
+                has:
+                  kind: argument
+                  has: { matches: text-of-a-value }

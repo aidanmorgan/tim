@@ -4,6 +4,7 @@
 # whole tree through Anvil's lint check.
 # Files outside a git checkout, and files git ignores, are not publication inputs and are not checked.
 set -u
+hooks=$(cd "$(dirname "$0")" && pwd -P)
 
 file=$(jq -r '.tool_input.file_path // empty')
 [ -n "$file" ] && [ -f "$file" ] || exit 0
@@ -28,18 +29,24 @@ findings=$(printf '%s' "$result" | jq -r '.warnings[] | "- \(.severity // "warni
 path=$(git ls-files --full-name --cached --others --exclude-standard -- "$file" | head -1)
 bin="$root/node_modules/.bin"
 lint=""
+# The lint rules are this project's. All its worktrees share one git directory; another repository has its own.
+repository() { git -C "$1" rev-parse --path-format=absolute --git-common-dir; }
+[ "$(repository "$root")" = "$(repository "$hooks")" ] || path=""
 case "$path" in
+_bmad*) ;;
 *.cs | *.ts)
     if [ ! -f sgconfig.yml ]; then
-        lint="The lint rules did not run: $root has none. If it is a lane of this project, merge origin/main."
+        lint="The lint rules did not run: $root has none. Merge origin/main."
     elif [ ! -x "$bin/ast-grep" ] || [ ! -x "$bin/oxlint" ]; then
         lint="The lint rules did not run: the tools are not installed. Run 'npm ci --ignore-scripts' in $root."
     else
         lint=$("$bin/ast-grep" scan --report-style short "$path" 2>&1) && lint=""
         case "$path" in
-        *.ts) more=$("$bin/oxlint" --no-error-on-unmatched-pattern -f unix "$path" 2>&1) || lint="$lint
+        *.ts) more=$("$bin/oxlint" -f unix "$path" 2>&1) || lint="$lint
 $more" ;;
         esac
+        more=$(tools/lint/no-suppressions.sh "$path" 2>&1) || lint="$lint
+$more"
     fi
     ;;
 esac
