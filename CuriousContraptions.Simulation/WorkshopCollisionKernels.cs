@@ -935,7 +935,7 @@ internal static partial class WorkshopCollisionKernels
         return contact;
     }
 
-    /// <summary>A cylinder on the workbench plane. Within the cap tolerance it rests on four rim points of the facing cap: the true
+    /// <summary>A cylinder on a plane. Within the cap tolerance it rests on four rim points of the facing cap: the true
     /// deepest rim point and the points 90°, 180° and 270° from it. Otherwise each cap contributes its deepest rim point within the
     /// margin: two along the side, one when tilted.</summary>
     public static void CollideCylinderPlane(SimCollider cyl, SimCollider plane, float margin, List<ContactPoint> outList)
@@ -1376,12 +1376,15 @@ internal static partial class WorkshopCollisionKernels
         Span<Vector3> vertices = stackalloc Vector3[8];
         for (var v = 0; v < 8; v++)
             vertices[v] = BoxVertex(box, (v & 1) != 0 ? 1f : -1f, (v & 2) != 0 ? 1f : -1f, (v & 4) != 0 ? 1f : -1f);
+        var reach = MathF.Sqrt(cyl.Radius * cyl.Radius + cyl.Hy * cyl.Hy);
         for (var v = 0; v < 8; v++)
             for (var bit = 1; bit < 8; bit <<= 1)
             {
                 if ((v & bit) != 0) continue;
                 var start = vertices[v];
                 var length = vertices[v | bit] - start;
+                // Only an edge nearer than the closest feature so far can take its place.
+                if (HollowContactQuery.EdgeBeyond(start, length, cyl.Position, reach, closest.Gap)) continue;
                 var at = start + GoldenMinimum(new SegmentCurve(cyl, start, length), 0f, 1f, SegmentSteps) * length;
                 var gap = CylinderDistance(cyl, at, out var surface, out var outward);
                 closest.Keep(gap, -outward, surface, at);
