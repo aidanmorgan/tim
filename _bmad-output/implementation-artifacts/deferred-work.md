@@ -1357,3 +1357,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what it could need:** friction that follows the sliding of a light body between heavier ones within the substep. A first place to look: the exact re-solve of a pass keeps the friction of the sweep before it ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). That cause is not proven, and the gain was not measured against the *Island Energy* row of the same document.
 - **decision:** its own contact slice, high in the order (coordinator, 30 December 2026).
 - **status:** open.
+
+### A settling pile of 256 bodies is 20 to 110 times too slow for a running game (strong parts, 30 December 2026)
+
+- **source:** the cost measurement of the strong parts' second Kick solve ([run log](run-logs/strong-parts.md), entry 2). The pile has no kick.
+- **summary:** a tick of the 256-body mixed pile costs about 10 ms while the pile falls and lands, and 0.18 to 0.92 s from about 3.5 s on. A tick has 8.3 ms. Main `3ad98036` and this slice cost the same to about 1 %, so the published game has it.
+- **evidence:** main, milliseconds per tick, average of each quarter second (native Debug build, one thread, the least of 3 repeats per tick):
+
+| from | 0 s | 0.25 | 0.5 | 0.75 |
+|---|---|---|---|---|
+| 0 s | 0.4 | 8.9 | 11.8 | 9.8 |
+| 1 s | 10.0 | 10.1 | 8.8 | 9.3 |
+| 2 s | 8.5 | 8.8 | 9.0 | 10.5 |
+| 3 s | 15.8 | 36.2 | 178.9 | 235.2 |
+| 4 s | 438.4 | 455.8 | 626.9 | 919.7 |
+| 5 s | 476.5 | 548.3 | 525.5 | 488.6 |
+
+- **before and after the rise** (one run of this slice's build): at tick 330 (2.75 s, 8.6 ms) there are 672 contacts, 168 awake bodies and 42 islands of at most 4 bodies and 20 rows. At tick 390 (3.25 s, 21.0 ms) there are 972 contacts, 216 awake bodies, and a largest island of 36 bodies and 195 rows. From tick 424 to 426 (3.55 s) the largest island doubles from 80 to 160 bodies and the tick goes from 56 to 123 ms. At tick 480 (4 s, 291 ms) there are 1,532 contacts, 252 awake bodies, and one island holds 248 bodies and 1,875 rows.
+- **in the browser:** not seen. None of the slice's Chrome scenes has a large pile; the machine of 142 standing parts runs its 30 s in 30.0 s.
+- **reproduce:** [the saved probe](evidence-strong-parts/Pile.cs.txt), with its scene, its command and the ticks around the rise. The scene has no random part.
+- **cause:** not examined.
+- **likely home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md), whose own text already names a pile of about 250 loose bodies that costs seconds per tick once it is one island.
+- **status:** open.
