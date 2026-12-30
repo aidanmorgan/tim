@@ -977,7 +977,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             for (var i = 0; i < knots.Length; i++)
                 Assert.InRange(knots[i].Position.DistanceTo(new(expected[i].X, expected[i].Y, expected[i].Z)), 0f, .001f);
             Assert.True(knots[1].Position.DistanceTo(authoredKnots[1]) > .05f);
-            await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
+            Descendants(scene).OfType<Button>().Single(button => button.Text == "Pause").EmitSignal(BaseButton.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Paused, scene.World.WorkshopPhase);
             var part = scene.World.Parts.Single(item => item.AuthoredId == anchor.Id);
             var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
             using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,

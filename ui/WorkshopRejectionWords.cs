@@ -24,7 +24,7 @@ internal static class WorkshopRejectionWords
     public const string ChooseMovable = "Choose a part that can be moved first.";
 
     // Said of a save, whether its own check or a rule of the machine refuses it.
-    private const string SaveOfAnotherVersion = "This save comes from another version of the game and cannot be opened.";
+    private const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
     private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
     private const string SaveWithWrongConnection = "This save connects parts in a way that this game does not allow.";
 
@@ -49,7 +49,7 @@ internal static class WorkshopRejectionWords
         WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
         WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
         WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
-        WorkshopEditRejection.SaveSettingsMismatch => SaveOfAnotherVersion,
+        WorkshopEditRejection.SaveSettingsMismatch => SaveFromElsewhere,
         WorkshopEditRejection.InitialOverlap => "Two parts would start inside each other. Move one of them away.",
         WorkshopEditRejection.LogicInputsExceeded => "This part has more inputs than the game can use.",
         // What is left are the causes of a refused connection, which throw for any other value.
@@ -59,7 +59,7 @@ internal static class WorkshopRejectionWords
     /// <summary>Why the saved machine is not put on the bench. The player has changed nothing, so the words are about the save.</summary>
     private static string OfSavedMachine(WorkshopEditRejection reason) => reason switch
     {
-        WorkshopEditRejection.SaveSettingsMismatch => SaveOfAnotherVersion,
+        WorkshopEditRejection.SaveSettingsMismatch => SaveFromElsewhere,
         WorkshopEditRejection.UnsupportedPart => SaveWithUnknownPart,
         WorkshopEditRejection.InitialOverlap => "In this save two parts start inside each other.",
         WorkshopEditRejection.IdentityExhausted => "This save has more parts than a machine can take.",
