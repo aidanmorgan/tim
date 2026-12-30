@@ -62,8 +62,15 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         await page.Until(() => page.Height(101) < -10);
         Assert.StartsWith("Playback rejected", page.Status, StringComparison.Ordinal);
 
+        page.Transport.HoldNextDispatch = true;
         page.Press("Pause");
+        var frames = 0;
+        await page.Until(() => ++frames == 3);
+        Assert.Equal("Pausing.", page.Status);
+        page.Transport.ReleaseDispatch();
         await page.Until(() => page.Status == Fell);
+        await page.Until(() => ++frames == 60);
+        Assert.Equal((WorkshopSimulationPhase.Paused, Fell), (page.Phase, page.Status));
     });
 
     // Defect: a machine that has reached its goal is told of what falls off afterwards, as if something had gone wrong. The lesson is the one

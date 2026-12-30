@@ -986,8 +986,9 @@ public partial class Workshop : Node3D
         }
         KeepRefusalReadable();
         if (_refusal is not null) _readRefusal = _refusal;
-        if (_runWishes.IsEmpty) _refusal = null;
-        // A refusal in the line of words is read first: what fell is told once other words have taken its place.
+        if (!_runWishes.IsEmpty) return;
+        _refusal = null;
+        // The answer to a press writes its own words, and a refusal is read first: what fell is told after both.
         if (_status.Text != _readRefusal) TellFallenParts();
     }
 
