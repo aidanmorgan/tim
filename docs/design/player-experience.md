@@ -66,14 +66,14 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="length"></a>
 #### How long a strand is
 
-1. The chosen section shows its length in metres in a number row ([rule 10](#numbers)), in steps of 0.1 m. It is never shorter than the way between its two ends over its guides; there − is off. A section is at most 200 m long, and each of its legs at least 0.05 m.
+1. The chosen section shows its length in metres in a number row ([rule 10](#numbers)), in steps of 0.1 m. It is never shorter than the way between its two ends over its guides; there − is off. The way runs straight between the wheels and along the arc on each, as the rope does in a Run. A section is at most 200 m long, and each of its legs at least 0.05 m.
 2. **A rope is as short as fits** unless the player says otherwise. The button "As short as fits" is lit then and brings it back. A longer rope hangs loose by the difference, and holds only when it is pulled straight.
 3. **A cord has no set length** unless the player gives it one. Without one it follows its ends and never holds anything, as every cord does today. With one it obeys the same law as a rope: at its full length it holds the moving part back. It never pushes and never pulls out of its socket. It still collides with nothing. Where neither end can move, the length changes only how the cord looks, and the page then says "how it hangs", not that it holds.
 4. **When a socket moves in Build,** because its part is moved, turned, resized or set differently (a heavier Weight is larger), a rope that was as short as fits stays so. A set length stays as set, and the strand hangs more or less loose. Where the new way is longer than the set length, the strand gets exactly as long as the way, and the status line says so; the change is never refused for it. During a drag the picture shows it, and only the place where the part is put down counts.
-5. A new end, a part added or taken out, or a joined knot: a section as short as fits is measured again, a longer one keeps its length by the same rule. A tied section that is split gives each half its own way, and what hung loose goes to the half that was pulled.
+5. A new end, a part added or taken out, or a joined knot: a section as short as fits is measured again, a longer one keeps its length by the same rule. The legs that a longer one keeps stay as long as they are, and a new leg gets its way. A tied section that is split gives each half its own way, and what hung loose goes to the half that was pulled.
 6. Pulling a chosen strand from its middle to an empty place makes it so long that it reaches the pointer. This is left out if the first trial shows that it gets in the way of adding a part.
 7. The save holds the length on the connection, as it does for a rope today. A belt has no length of its own.
-8. A saved rope is loaded with the length it has, also where that differs from the way as it is measured now. The rule applies to a section from its first change.
+8. A saved rope is loaded with the length it has, also where that differs from the way as it is measured now. The rule for a moved part applies to a section from its first change. In a Run no rope is shorter than its way: one that is stored too short starts just tight and pulls nothing in by itself. A leg is at most 200 m, also where its way is longer; parts on the bench never come that far apart.
 
 <a id="press-order"></a>
 ### 5. What a press takes
@@ -199,7 +199,7 @@ The four slices of the tools come first, in this order, because they give a play
 | `PLAY-NUMBERS` Numbers by touch ([spec](../../_bmad-output/implementation-artifacts/spec-play-numbers.md)) | 10 | The engine's number field; "Apply parameters", "Set" and the settings' "Cancel" |
 | `PLAY-TOOLS` The tool bar ([spec](../../_bmad-output/implementation-artifacts/spec-play-tools.md)) | 1, 2, 5, the kinds' marks and colours, a page that fills the window | "Connect", "A to B" and the connecting "Cancel" in the parts panel with their code; rings on selection; the pictures of single sockets; one colour for power and belts; the black bars |
 | `PLAY-STRANDS` Editing, several parts, knots ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md)) | 3, 4 without the length, the kinds' strands | "Disconnect" and "Cut rope" in the panel; finding a rope by its two parts; the rule that a tie holds one rope |
-| `PLAY-LENGTHS` Lengths of ropes, then of cords ([spec](../../_bmad-output/implementation-artifacts/spec-play-lengths.md)) | How long a strand is | The rule that a moved part keeps the old length of its rope |
+| `PLAY-LENGTHS` Lengths of ropes, then of cords ([spec](../../_bmad-output/implementation-artifacts/spec-play-lengths.md)) | How long a strand is. Built with the [rope repair](../../_bmad-output/implementation-artifacts/spec-play-move-pulley.md): the way of a rope, and a rope that follows every edit | The names `RopeLength` and `has_rope_length` |
 | `PLAY-CHAIN` A hanging chain ([spec](../../_bmad-output/implementation-artifacts/spec-play-chain.md)) | A fifth tool, Chain `5` | The rope without a material |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |

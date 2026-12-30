@@ -219,9 +219,7 @@ public partial class Workshop
             var previous = World.Construction;
             var proposed = previous.WithInstance(_bundle, current with { Parameters = parameters });
             proposed.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, proposed)) return false;
-            _status.Text = "Settings changed.";
-            return true;
+            return await SubmitUndoableConstruction(previous, proposed, "Settings changed.");
         }
         catch (Exception error)
         {

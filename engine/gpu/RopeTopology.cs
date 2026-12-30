@@ -39,8 +39,8 @@ public static class RopeTopology
     /// does not fit these fits no larger set, so a whole set is admitted exactly when each span fits those before it.</summary>
     public sealed class Admission(Func<Endpoint, Attachment> attachment)
     {
-        private const float Shortest = .05f;
-        private const float Longest = 200f;
+        internal const float Shortest = .05f;
+        internal const float Longest = 200f;
         private readonly SortedDictionary<Endpoint, List<WorkshopConnection>> _adjacent = [];
 
         internal IReadOnlyDictionary<Endpoint, List<WorkshopConnection>> Adjacent => _adjacent;

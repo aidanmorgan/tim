@@ -28,9 +28,9 @@ internal static class UndoWords
     {
         string TitleOf(GpuBodyId id) => title(back.Instances.Single(part => part.Id == id).PartId);
         foreach (var made in undone.Connections)
-            if (!back.Connections.Contains(made)) return $"{TitleOf(made.Source)} connected to {TitleOf(made.Target)}";
+            if (!back.Connections.Any(made.Joins)) return $"{TitleOf(made.Source)} connected to {TitleOf(made.Target)}";
         foreach (var dropped in back.Connections)
-            if (!undone.Connections.Contains(dropped)) return $"{TitleOf(dropped.Source)} disconnected from {TitleOf(dropped.Target)}";
+            if (!undone.Connections.Any(dropped.Joins)) return $"{TitleOf(dropped.Source)} disconnected from {TitleOf(dropped.Target)}";
         return null;
     }
 }

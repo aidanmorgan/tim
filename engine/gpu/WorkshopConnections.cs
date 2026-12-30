@@ -28,7 +28,11 @@ public readonly record struct WorkshopPort(PortId Id, PortRole Role, SocketPrese
         Availability is not { } selection || instance.Parameters[selection.Parameter] == selection.Option;
 }
 public readonly record struct WorkshopConnection(GpuBodyId Source, PortId Output, GpuBodyId Target,
-    PortId Input, WorkshopConnectionDomain Domain, float? RopeLength = null);
+    PortId Input, WorkshopConnectionDomain Domain, float? RopeLength = null)
+{
+    /// <summary>Whether both join the same sockets in the same order, whatever their lengths.</summary>
+    public bool Joins(WorkshopConnection other) => this with { RopeLength = other.RopeLength } == other;
+}
 
 /// <summary>Immutable authored edges; neither storage nor connection validation executes activation. There is no connection limit
 /// (Story 9R.5b). What may be connected is <see cref="ConnectionAdmission"/>'s question.</summary>
@@ -38,35 +42,6 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
     public static WorkshopConnections Empty { get; } = new();
     public WorkshopConnections(params WorkshopConnection[] items) => _items = (WorkshopConnection[])items.Clone();
 
-    /// <summary>The rope between two ties as their parts are placed: its length is their distance. It says nothing of whether the rope
-    /// fits.</summary>
-    public static WorkshopConnection MeasureRope(WorkshopInstances instances, GpuBodyId source, GpuBodyId target, PortId output, PortId input)
-    {
-        WorkshopGenericInstance Tied(GpuBodyId owner, PortId portId)
-        {
-            if (instances.SingleOrDefault(p => p.Id == owner) is not WorkshopGenericInstance instance)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent rope endpoint.");
-            if (!DeclaredPorts.Current.Has(instance.PartId, portId, WorkshopConnectionDomain.Rope, WorkshopPortDirection.Bidirectional))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent or incompatible rope socket.");
-            return instance;
-        }
-        return new(source, output, target, input, WorkshopConnectionDomain.Rope, Distance(Tied(source, output), output, Tied(target, input), input));
-    }
-
-    /// <summary>The distance in metres between two sockets as the machine starts. A socket lies on one body of its part, and a jointed
-    /// body starts where the compiled scene puts it: at its joint.</summary>
-    internal static float Distance(WorkshopGenericInstance source, PortId output, WorkshopGenericInstance target, PortId input)
-    {
-        static Vector3 Start(WorkshopGenericInstance part, PortId socket)
-        {
-            var (body, local) = DeclaredPorts.Current.Anchor(part, socket);
-            var mechanical = DeclaredPhysics.Of(part.PartId).Mechanical;
-            var start = WorkshopPhysicsCompiler.AssembleInitialBodies(new(part.Cell, part.Local, part.Rotation),
-                DeclaredPhysics.Parameters(part), mechanical?.Sliders ?? [], mechanical?.Hinges ?? []).Slots[body.Value];
-            return start.Position + Vector3.Transform(local, start.Orientation);
-        }
-        return Vector3.Distance(Start(source, output), Start(target, input));
-    }
     public int Count => _items.Length;
     public WorkshopConnection this[int index] => _items[index];
     public IEnumerator<WorkshopConnection> GetEnumerator() => ((IEnumerable<WorkshopConnection>)_items).GetEnumerator();

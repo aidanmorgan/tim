@@ -9,6 +9,9 @@ namespace CuriousContraptions.Tests;
 
 public sealed class RopeTests
 {
+    /// <summary>A stall guard for answers that are on their way; it measures nothing.</summary>
+    private static readonly TimeSpan Stall = TimeSpan.FromSeconds(60);
+
     private static WorkshopConstruction Hanging(bool connected = true, float length = 3f)
     {
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
@@ -220,7 +223,7 @@ public sealed class RopeTests
         var target = anotherSpan ? routed[1].Id : routed[0].Id;
 
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -289,7 +292,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var (routed, separate) = CutRoutes(transport.Committed);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var controls = transport.ScheduleControls.Count;
         var tickRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -368,7 +371,7 @@ public sealed class RopeTests
         var (routed, separate) = CutRoutes(transport.Committed);
         var before = ReadFrom(client);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tick = transport.AdvanceWithHeldDelivery(release.Task, () => { }, () => transport.ReleasePhysicalRead());
@@ -447,7 +450,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -683,7 +686,7 @@ public sealed class RopeTests
         var span = Assert.Single(transport.Committed.Presentation.Ropes.ToArray());
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -1010,7 +1013,7 @@ public sealed class RopeTests
         }).ToArray();
         using var declared = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(entries));
         WorkshopConnection Measure(PortId output, PortId input) =>
-            WorkshopConnections.MeasureRope(instances, anchor.Id, load.Id, output, input);
+            RopeSections.Leg(instances, new(anchor.Id, output, load.Id, input, WorkshopConnectionDomain.Rope));
         var longer = Measure(second, first);
         var shorter = Measure(first, second);
         Assert.Equal((second, first), (longer.Output, longer.Input));
@@ -1032,22 +1035,41 @@ public sealed class RopeTests
         Refused(WorkshopEditRejection.MalformedConnection, shorter with { Target = new(99) });
     }
 
+    /// <summary>A rope has at least 0.05 m. failure: a part cannot be moved nearer than that, or its rope counts as loose afterwards and
+    /// does not follow the next move.</summary>
     [Fact]
-    public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
+    public void AnEditThatLeavesHardlyAnyWayKeepsTheShortestRope()
+    {
+        var before = Hanging();
+        WorkshopConstruction LoweredBy(WorkshopConstruction machine, float way) => RopeLengths.Follow(RuntimeTestServices.Core.Geometry, machine,
+            machine with { Instances = machine.Instances.With(WeightTests.Placed(2, 0, 6 - .57710344f - way, 0, 4f)) }).Construction;
+
+        var close = LoweredBy(before, .03f);
+        close.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
+        Assert.Equal(.05f, close.Connections[0].RopeLength);
+
+        Assert.InRange(LoweredBy(close, 1f).Connections[0].RopeLength!.Value, .999f, 1.001f);
+        Assert.InRange(LoweredBy(close, .5f).Connections[0].RopeLength!.Value, .499f, .501f);
+    }
+
+    /// <summary>failure: a rope keeps the length of its old place after its Weight was moved nearer and made heavier, a save loses the new
+    /// length, or a rope that is laid from its other end is longer.</summary>
+    [Fact]
+    public void AFollowedLengthIsSavedAndTheSameFromEitherEnd()
     {
         var original = Hanging(false);
-        var measured = WorkshopConnections.MeasureRope(original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var measured = TiedLeg(original.Instances, 1, 2);
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
-        var changed = withRope with { Instances = withRope.Instances.With(moved) };
+        var (changed, grew) = RopeLengths.Follow(RuntimeTestServices.Core.Geometry, withRope, withRope with { Instances = withRope.Instances.With(moved) });
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = WorkshopConnections.MeasureRope(changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
-        Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
+        Assert.False(grew);
+        Assert.True(changed.Connections[0].RopeLength < measured.RopeLength - 1f);
+        Assert.Equal(TiedLeg(changed.Instances, 1, 2).RopeLength, changed.Connections[0].RopeLength);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
-        var reversed = WorkshopConnections.MeasureRope(original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
+        var reversed = TiedLeg(original.Instances, 2, 1);
         Assert.Equal(measured.RopeLength, reversed.RopeLength);
     }
 
@@ -1059,7 +1081,7 @@ public sealed class RopeTests
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -1f, 2f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1f), new(new("height"), 1f), new(new("thickness"), 2f)]));
         var instances = new WorkshopInstances(a, b, shelf);
-        var rope = WorkshopConnections.MeasureRope(instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+        var rope = TiedLeg(instances, 1, 2);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: new(rope));
         await using var forward = await WorkshopIntegrationHarness.Running(construction);
         await using var reverse = await WorkshopIntegrationHarness.Running(construction with
@@ -1179,19 +1201,24 @@ public sealed class RopeTests
     }
 
 
+    private static WorkshopConnection TiedLeg(WorkshopInstances instances, ulong source, ulong target) =>
+        RopeSections.Leg(instances, new(new(source), new PortId("Tie"), new(target), new PortId("Tie"), WorkshopConnectionDomain.Rope));
+
+    /// <summary>A rope between two fixed ends moves nothing, however long it is set.</summary>
     [Fact]
-    public async Task StaticFeasibleRoutesDisplayAndImmovableOverlengthRoutesRefuseAtomically()
+    public async Task ARopeBetweenTwoFixedEndsIsShownAndRunsAlsoWhenItIsSetShorterThanItsWay()
     {
         var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-            Connections: new(WorkshopConnections.MeasureRope(new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
-        await using var world = await WorkshopIntegrationHarness.Running(construction);
-        await world.Advance(2);
-        Assert.Equal(3f, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).CurrentLength);
-        var impossible = construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) };
-        Assert.Throws<ArgumentException>(() => WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, impossible, new(1, 2), new(1)));
-        Assert.Equal(RopeIntegrity.Intact, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).Integrity);
+            Connections: new(TiedLeg(new(a, b), 1, 2)));
+        foreach (var set in new[] { construction, construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) } })
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(set);
+            await world.Advance(2);
+            var rope = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
+            Assert.Equal((3f, RopeIntegrity.Intact), (rope.CurrentLength, rope.Integrity));
+        }
     }
 
     [Fact]
@@ -1351,7 +1378,7 @@ public sealed class RopeTests
                 ? CanonicalRotation.Normalize(0, .70710677f, 0, .70710677f)
                 : CanonicalRotation.Normalize(0, 0, .70710677f, .70710677f) }).ToArray();
         var construction = original with { Instances = new(instances.Cast<IWorkshopInstance>().ToArray()),
-            Connections = new(WorkshopConnections.MeasureRope(new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
+            Connections = new(TiedLeg(new(instances.Cast<IWorkshopInstance>().ToArray()), 1, 2)) };
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         var initial = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
         for (var i = 0; i < 2; i++)

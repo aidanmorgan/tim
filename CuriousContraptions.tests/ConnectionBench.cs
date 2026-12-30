@@ -59,7 +59,7 @@ internal static class ConnectionBench
         var (first, last) = second ? (other, one) : (one, other);
         var domain = (Port(instances, first) ?? Port(instances, last))?.Domain ?? WorkshopConnectionDomain.Activation;
         return domain == WorkshopConnectionDomain.Rope && Port(instances, first)?.Domain == Port(instances, last)?.Domain
-            ? WorkshopConnections.MeasureRope(instances, first.Part, last.Part, first.Socket, last.Socket)
+            ? RopeSections.Leg(instances, new(first.Part, first.Socket, last.Part, last.Socket, domain))
             : new(first.Part, first.Socket, last.Part, last.Socket, domain, domain == WorkshopConnectionDomain.Rope ? 1f : null);
     }
 

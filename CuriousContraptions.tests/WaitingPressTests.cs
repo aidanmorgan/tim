@@ -118,6 +118,7 @@ public sealed partial class PalettePlacementTests
                 scene._Process(0);
                 Assert.True(Done(), "the refusal holds back the next press too: " + Status(scene));
             }
+            if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
             Assert.Empty(godot.Errors.Drain());
 
             WorkshopGenericInstance? Find() => scene.World.Construction.Instances.SingleOrDefault(part => part.Id == battery) as WorkshopGenericInstance?;

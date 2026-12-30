@@ -54,4 +54,6 @@ public interface ICoreGeometry
     bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop);
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
     Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state);
+    /// <summary>The path of a tight rope over its guides, in their order.</summary>
+    EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuideFrame> guides);
 }

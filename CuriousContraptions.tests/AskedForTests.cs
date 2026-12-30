@@ -94,6 +94,7 @@ public sealed partial class PalettePlacementTests
             Assert.StartsWith(awaited == Awaited.RefusedEdit ? Refused : "Save failed; the previous save is unchanged.", Status(scene), StringComparison.Ordinal);
             Connect();
             Assert.Single(scene.World.Construction.Connections);
+            if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
 
             void Connect()
             {
@@ -263,6 +264,7 @@ public sealed partial class PalettePlacementTests
         Action(scene, "↶ Reset");
         Frame(scene);
         Assert.Contains(RunButton(scene).Name.ToString(), SwitchedOffAndReadable(scene));
+        godot.Errors.Expect("The session has no identity left for the command Reset.");
     });
 
     /// <summary>While building, the Menu offers "Cancel" for a change that has no answer in time, and only until the answer. failure: the

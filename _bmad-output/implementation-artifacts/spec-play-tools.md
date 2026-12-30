@@ -320,16 +320,16 @@ Played in Chrome on 26 December 2026 with mouse and keyboard, on these two build
 `f92bb528`: both reviewers passed it with no open finding. Merged after it with `40e3c7bc`, which draws a picture only when something in it has changed. The rule holds for this page too:
 
 - The strand in hand and the words at the pointer, the box of the status line, and the strands on the bench are compared with what they were drawn from, and equal ones are not written again. A strand's look is its kind's colour, seen through while it is pale, and its thickness.
-- With a still pointer nothing is drawn: with no tool taken, with a tool taken, with the pointer on a point, with a strand in hand, at a point and after a refusal (`ARestingToolIsNotDrawnAgain`). A rope and a belt are drawn again only when they go pale or solid (`RestingStrandsAreDrawnOnlyWhenTheyGoPaleOrSolid`).
+- With a still pointer nothing is drawn: with no tool taken, with a tool taken, with the pointer on a point, with a strand in hand, at a point and after a refusal (`ARestingPageIsNotDrawnAgain`). A rope and a belt are drawn again only when they go pale or solid (`RestingStrandsAreDrawnOnlyWhenTheyGoPaleOrSolid`).
 - A part keeps a material whose colour is animated while it is pale, so nothing has to tell the writers of colours about another material any more.
 
 `f8c62689`, the merge: Informed passed it on content. Blind found nothing in it, but failed it with one Medium finding in the merged code of the dashed outlines. Repaired in the commit after it:
 
 - Godot's binding keeps no argument of a call alive. In `AddSurfaceFromArrays` it makes two more collections after it has read the first, so a garbage collection can start there and free the lines before the engine has read them. The outlines then disappeared, or the program crashed. `WorkshopArtwork.AddSurface` keeps all three collections until the call is over, for the page and for two helpers of the tests.
 - The outlines are due until their mesh has taken them. A picture that fails between them no longer leaves an outline at its old place (`AnOutlineThatWasNotDrawnIsDrawnInTheNextPicture`, which failed before the repair).
-- No test shows the collection itself: only a second thread that collects all the time brings it about, and such a test would be a matter of chance. The proof is Blind's probe.
+- No test shows the collection itself. A second thread that collects all the time brings it about, and Blind also met it once in an ordinary run of a test on `f8c62689`, so a player could have met it too. A test of it would be a matter of chance. The proof is Blind's probe.
 - No other call in `ui` and `engine` hands over a Godot collection. Style boxes, fonts, pictures, meshes, materials, names and stored values are handed over a few instructions after they are read, with nothing allocated between.
-- `ARestingToolIsNotDrawnAgain` has twelve more moments: the menu, a lesson, the front view, a part with numbers, the words of a button, a number field, the names of points, an undone wire and a paused Run among them.
+- `ARestingPageIsNotDrawnAgain` has twelve more moments: the menu, a lesson, the front view, a part with numbers, the words of a button, a number field, the names of points, an undone wire and a paused Run among them. It covers the whole resting page, not a tool alone.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

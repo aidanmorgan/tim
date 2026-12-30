@@ -13,9 +13,11 @@ internal sealed class ConnectionMachine
     private readonly List<ConnectionEnd> _ends = [];
     private readonly Dictionary<(ConnectionEnd First, ConnectionEnd Second), WorkshopConnection> _joined = [];
     private readonly Dictionary<WorkshopConnectionDomain, ConnectionLaw> _laws;
+    private readonly WorkshopInstances _instances;
 
     public ConnectionMachine(ISupplyQueries supply, WorkshopInstances instances, WorkshopConnections connections)
     {
+        _instances = instances;
         foreach (var part in instances.Cast<WorkshopGenericInstance>())
         {
             var ports = DeclaredPorts.Current.Of(part.PartId).ToArray();
@@ -53,8 +55,8 @@ internal sealed class ConnectionMachine
         if (Unfit(first, second, allowed) is { } unfit) return new([], unfit);
         var domain = first.Port!.Value.Domain;
         ConnectionDomains.TryGet(domain, out var route);
-        var link = new WorkshopConnection(first.End.Part, first.End.Socket, second.End.Part, second.End.Socket, domain,
-            route.CarriesLength ? WorkshopConnections.Distance(first.Part, first.End.Socket, second.Part, second.End.Socket) : null);
+        var link = new WorkshopConnection(first.End.Part, first.End.Socket, second.End.Part, second.End.Socket, domain);
+        if (route.CarriesLength) link = RopeSections.Leg(_instances, link);
         return Obstacle(first, second, link) is { } refusal ? new([], refusal) : new([link], null);
     }
 

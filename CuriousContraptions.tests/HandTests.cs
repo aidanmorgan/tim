@@ -196,7 +196,10 @@ public sealed partial class PalettePlacementTests
     [InlineData(Interruption.Undo), InlineData(Interruption.Run), InlineData(Interruption.Remove), InlineData(Interruption.Save)]
     public void AStrandInHandGivesWayBehindAChange(Interruption interruption) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
     {
-        Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
+        scene.SaveStore = new MemoryStore();
+        // Only parts that were put down can be saved.
+        PlaceAt(scene, new("battery"), new(-2, 3, 0));
+        PlaceAt(scene, new("motor"), new(2, 3, 0));
         var before = CapacityOf(scene);
         TakeTool(scene, "Power");
         Press(scene, SocketAt(scene, 1, "Supply"));
