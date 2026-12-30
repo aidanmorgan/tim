@@ -46,6 +46,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PrismaticRowKind",
         "CuriousContraptions.Gpu.RevoluteDriveKind",
         "CuriousContraptions.Gpu.RevoluteRowKind",
+        "CuriousContraptions.Gpu.RopeTouch",
         "CuriousContraptions.Gpu.RopeTurn",
         "CuriousContraptions.Gpu.RopeWay",
     ];

@@ -163,6 +163,93 @@ public sealed class RopeWheelPlaneTests
         }
     }
 
+    /// <summary>The way of a Weight's eye that swings under three twisted pulleys, in straight pieces: beside the third wheel, off it, and then
+    /// low between the first two.</summary>
+    private static readonly Vector3[] Swing =
+        [new(4.54f, .21f, -1.04f), new(4.45f, -1.06f, -.98f), new(3.63f, -2.74f, -.34f), new(2.07f, -3.5f, .91f), new(2.04f, -4.6f, .97f)];
+
+    private static Rope Swung(int wheels) => new(new(.8338f, -2.2546f, -.0136f), Swing[0], [.. new[]
+    {
+        new RouteGuide(new(.0498f, -.1224f, -.2878f), Radius), new RouteGuide(new(1.5859f, -.0344f, .7852f), Radius),
+        new RouteGuide(new(3.2922f, .0606f, -.1917f), Radius)
+    }.Take(wheels)]);
+
+    private static IEnumerable<Vector3> Steps(Vector3 from, Vector3 to)
+    {
+        var steps = (int)MathF.Ceiling(Vector3.Distance(from, to) / .01f);
+        return Enumerable.Range(1, steps).Select(i => Vector3.Lerp(from, to, (float)i / steps));
+    }
+
+    // W2. A wheel that the rope has left has no say: over three wheels, once the last is left, it is as long as over the first two alone.
+    // Judged from the wheel that it had left, the rope lost the second wheel with a quarter turn still on it and was 1.5 m shorter at once.
+    [Fact]
+    public void ARopeThatHasLeftAWheelRunsAsIfTheWheelWereNotThere()
+    {
+        var (three, two) = (Swung(3), Swung(2));
+        for (var corner = 1; corner < Swing.Length; corner++)
+            foreach (var place in Steps(Swing[corner - 1], Swing[corner]))
+            {
+                (three.B, two.B) = (place, place);
+                var (all, first) = (three.Commit().TotalLength, two.Commit().TotalLength);
+                if (corner == 1) continue; // The rope is still on the third wheel.
+                Assert.True(MathF.Abs(all - first) < .001f, string.Create(CultureInfo.InvariantCulture, $"at {place}: {all} m, not {first} m"));
+            }
+    }
+
+    // W2. When the rope leaves the third wheel, the plane on the second turns from that wheel's centre to the end. The length may then change
+    // by twice the second wheel's radius times the angle between the two (contract, section 4), and at every other step only as the end moves.
+    [Fact]
+    public void ARopeThatLeavesATwistedWheelChangesItsLengthNoMoreThanThePlanesTurn()
+    {
+        var rope = Swung(3);
+        var before = rope.Commit();
+        for (var corner = 1; corner < Swing.Length; corner++)
+            foreach (var place in Steps(Swing[corner - 1], Swing[corner]))
+            {
+                var moved = Vector3.Distance(rope.B, place);
+                rope.B = place;
+                var now = rope.Commit();
+                var left = before.Arcs.Span[2].Sweep != 0f && now.Arcs.Span[2].Sweep == 0f;
+                var (toWheel, toEnd) = (rope.Wheels[2].Centre - rope.Wheels[1].Centre, rope.B - rope.Wheels[1].Centre);
+                var turned = left ? MathF.Acos(Vector3.Dot(Vector3.Normalize(toWheel), Vector3.Normalize(toEnd))) : 0f;
+                Assert.True(MathF.Abs(now.TotalLength - before.TotalLength) <= moved + 2f * Radius * turned + .003f,
+                    string.Create(CultureInfo.InvariantCulture, $"at {place}: {before.TotalLength} m became {now.TotalLength} m"));
+                before = now;
+            }
+    }
+
+    /// <summary>The end is lifted off the second of two wheels, led round it or not, and brought down again.</summary>
+    public static TheoryData<bool, float> Returns() => new()
+    {
+        // Touched again where it was left: over both wheels, with a quarter turn on each and all three straight pieces.
+        { false, 7f + MathF.PI * Radius },
+        // Led half round the line of the wheels first, the end comes from below: the rope crosses between the wheels, as in W1.
+        { true, 4f + MathF.Sqrt(9f - .64f) + 2f * Radius * (MathF.PI / 2f + MathF.Asin(.8f / 3f)) }
+    };
+
+    // W2. A wheel that is touched again takes its side from where the rope then is. With the side that it was left with, the rope that was
+    // led round would be 0.107 m too short: as long as over both wheels.
+    [Theory]
+    [MemberData(nameof(Returns))]
+    public void AWheelThatIsTouchedAgainTakesItsSideFromWhereTheRopeIs(bool round, float expected)
+    {
+        var rope = new Rope(new(-Radius, -2f, 0f), new(3f + Radius, -2f, 0f), new RouteGuide(Vector3.Zero, Radius),
+            new RouteGuide(new(3f, 0f, 0f), Radius));
+        var high = new Vector3(6f, 3f, 0f);
+        var ring = Enumerable.Range(1, 40).Select(i => MathF.SinCos(MathF.PI * i / 40)).Select(at => new Vector3(6f, 3f * at.Cos, 3f * at.Sin));
+        Vector3[] corners = round
+            ? [rope.B, new(6f, -2f, 0f), high, .. ring, new(6f, 2f, 0f), new(3f + Radius, 2f, 0f)]
+            : [rope.B, new(6f, -2f, 0f), high, new(6f, -2f, 0f), rope.B];
+        var length = 0f;
+        foreach (var (from, to) in corners.Zip(corners.Skip(1)))
+            foreach (var place in Steps(from, to))
+            {
+                rope.B = place;
+                length = rope.Commit().TotalLength;
+            }
+        Assert.Equal(expected, length, .001f);
+    }
+
     public static TheoryData<int, bool> Routes() => new()
     {
         { 1, false }, { 1, true }, { 2, false }, { 2, true }, { 3, false }, { 3, true }

@@ -26,7 +26,7 @@ public static partial class PhysicsGpuAbi
     public const int TensileGuideNormalOffset = 104;
     public const int TensileGuideWayOffset = 116;
     public const int TensileGuideTurnOffset = 120;
-    public const int TensilePaddingOffset = 124;
+    public const int TensileGuideTouchOffset = 124;
 
     private static void WriteTensileAdmission(Span<byte> data, IPhysicsSceneDeclaration scene)
     {
@@ -81,6 +81,7 @@ public static partial class PhysicsGpuAbi
         F32Vector(data, offset + TensileGuideNormalOffset, state.Normal.X, state.Normal.Y, state.Normal.Z);
         U32(data, offset + TensileGuideWayOffset, (uint)state.Way);
         U32(data, offset + TensileGuideTurnOffset, (uint)state.Turn);
+        U32(data, offset + TensileGuideTouchOffset, (uint)state.Touch);
     }
 
     /// <summary>How a rope lies on the guide of the span record at <paramref name="offset"/>, which must have one.</summary>
@@ -88,9 +89,11 @@ public static partial class PhysicsGpuAbi
     {
         var row = data.Slice(offset, TensileSpanBytes);
         var state = new RouteGuideState(new(RF(row, TensileGuideNormalOffset), RF(row, TensileGuideNormalOffset + 4), RF(row, TensileGuideNormalOffset + 8)),
-            (RopeWay)R32(row, TensileGuideWayOffset), (RopeTurn)R32(row, TensileGuideTurnOffset));
+            (RopeWay)R32(row, TensileGuideWayOffset), (RopeTurn)R32(row, TensileGuideTurnOffset),
+            (RopeTouch)R32(row, TensileGuideTouchOffset));
         // The normal is a direction: 1e-3 separates f32 rounding from a lane that holds anything else.
-        if (!(MathF.Abs(state.Normal.Length() - 1f) < 1e-3f) || !ClosedSet.IsDefined(state.Way) || !ClosedSet.IsDefined(state.Turn))
+        if (!(MathF.Abs(state.Normal.Length() - 1f) < 1e-3f) || !ClosedSet.IsDefined(state.Way) || !ClosedSet.IsDefined(state.Turn) ||
+            !ClosedSet.IsDefined(state.Touch))
             throw new ArgumentException("Invalid tensile guide state.");
         return state;
     }
@@ -109,7 +112,7 @@ public static partial class PhysicsGpuAbi
         if (a >= layout.Bodies || b >= layout.Bodies || R32(row, TensileCompleteOffset) > 1 ||
             !ClosedSet.IsDefined(integrity) || (integrity == RopeIntegrity.Intact) != (cut == 0) ||
             !float.IsFinite(impulse) || impulse < 0f || (integrity == RopeIntegrity.Cut && impulse != 0f) ||
-            !float.IsFinite(travel) || !AllZero(row[(guideRadius > 0f ? TensilePaddingOffset : TensileGuideNormalOffset)..]) ||
+            !float.IsFinite(travel) || (!(guideRadius > 0f) && !AllZero(row[TensileGuideNormalOffset..])) ||
             !float.IsFinite(guideRadius) || guideRadius < 0f ||
             !float.IsFinite(guideOffset.X) || !float.IsFinite(guideOffset.Y) || !float.IsFinite(guideOffset.Z))
             throw new ArgumentException("Invalid tensile span.");

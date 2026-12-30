@@ -43,7 +43,7 @@ This is the exact length of tangent, arc, tangent. **The pull on an eye is the d
 
 - At the start the rope takes the way that touches the wheel. If both do, it takes the one whose middle lies nearer to the mark on the wheel.
 - The side is kept. When the eyes pass through exactly opposite places, the short way becomes the other way and back; both are 180° there, so the length does not jump.
-- The running state keeps two things for each wheel: the plane's direction, and whether the rope goes the short or the other way. Beyond 90° between the legs the direction decides, and the way follows from it. Below 90° the way decides, and the direction follows. Each is undefined only where the other one decides. With the direction alone, legs that pass exactly the same direction would change the length by 2.5 m at once (calculated); with both the largest change was 0.2 m for each metre moved.
+- The running state keeps for each wheel the plane's direction, whether the rope goes the short or the other way, whether it turns the same way there as on the next wheel, and whether it lies on the wheel at all (section 4). A wheel's state follows the points that the rope really runs between, never a wheel that it has left. Beyond 90° between the legs the direction decides, and the way follows from it. Below 90° the way decides, and the direction follows. Each is undefined only where the other one decides. With the direction alone, legs that pass exactly the same direction would change the length by 2.5 m at once (calculated); with both the largest change was 0.2 m for each metre moved.
 - An eye that passes *beside* the opposite place keeps its way, and the plane swings round quickly instead. If one substep skips that, the length is wrong by no more than about the distance moved in it. This is reasoned, not calculated.
 
 ### 2. Both legs the same way from the wheel
@@ -76,13 +76,15 @@ Said so that it also holds for a rope that leaves the wheel (4): the eye is put 
 
 ### 4. A rope that leaves the wheel
 
-If the arc on the short way falls to nothing, the rope is straight and does not touch the wheel. Its length is the distance between its neighbours. With one wheel, or several whose planes agree, length and pull are continuous at that moment, because both legs lie on one line there. It comes back on the way that it had. Without this rule the pull is wrong by up to 18°.
+If the arc on the short way falls to nothing, the rope is straight and does not touch the wheel. Its length is the distance between its neighbours. With one wheel, or several whose planes agree, length and pull are continuous at that moment, because both legs lie on one line there. Without this rule the pull is wrong by up to 18°.
 
-**Known limit with several wheels.** The planes on both sides of a wheel that the rope leaves are found from the wheels' centres, so when it drops out, the planes of its neighbours change at once. If the planes are twisted against each other, the length can jump then. Calculated on random layouts with an eye led along a line: 0.3 % (flat) to 2 % (twisted) of the lines with two wheels had a jump, 0.146 to 0.160 m at most; with three wheels 0.188 m at most. The way out, if a player meets it, is to blend a wheel in over its first 0.3 rad or so of arc. That is not built.
+While it is off the wheel, the wheel's state goes on following the rope that runs past it. So a wheel that is touched again takes its side and its turning from where the rope then is, not from where it left. After each move the rope drops the wheel that it touches least, or takes up the one that is most in its way, until neither is left.
+
+**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run; see the run log. Those misses are a known limit of the law, not a pass.
 
 ### 5. Several wheels
 
-Each wheel's plane goes through its own centre and its two neighbours: an eye, or the *centre* of the next wheel. So every plane is known at once, and the route is ready in one pass. Only a wheel that the rope leaves (4) makes a further pass, at most one for each wheel.
+Each wheel's plane goes through its own centre and its two neighbours: an eye, or the *centre* of the next wheel that the rope lies on. So every plane is known at once, and the route is ready in one pass. Only a wheel that the rope leaves or takes up (4) makes a further pass.
 
 The piece between two wheels with radii R₁ and R₂ and centres D apart, turning the same way, counts
 

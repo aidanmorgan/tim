@@ -10,9 +10,13 @@ public enum RopeWay : uint { Near = 1, Far = 2 }
 /// <summary>Whether a rope turns the same way on a wheel and on the next one, or crosses over between them.</summary>
 public enum RopeTurn : uint { Same = 1, Opposite = 2 }
 
-/// <summary>What a rope keeps of a wheel while the machine runs. <see cref="Normal"/> is the unit axis about which the rope turns from its
-/// previous neighbour to its next, <see cref="Turn"/> compares that turning with the next wheel's. On the last wheel it is Same.</summary>
-public readonly record struct RouteGuideState(Vector3 Normal, RopeWay Way, RopeTurn Turn);
+/// <summary>Whether a rope lies on a wheel or runs past it.</summary>
+public enum RopeTouch : uint { On = 1, Off = 2 }
+
+/// <summary>What a rope keeps of a wheel while the machine runs. A wheel's neighbours are the nearest points before and after it that the rope
+/// runs between: an end, or a wheel that it lies on. <see cref="Normal"/> is the unit axis about which the rope turns from the previous
+/// neighbour to the next, <see cref="Turn"/> compares that turning with the next wheel's. On the last wheel it is Same.</summary>
+public readonly record struct RouteGuideState(Vector3 Normal, RopeWay Way, RopeTurn Turn, RopeTouch Touch);
 
 /// <summary>Caller-owned demand-grown route scratch. A result's memory remains valid until this workspace is reused.</summary>
 public sealed class RopeRouteWorkspace
@@ -56,8 +60,8 @@ public sealed class RopeRouteWorkspace
 }
 
 /// <summary>The law of a tight rope over wheels (docs/design/constraints-drives-and-transmissions.md, rope over guides). On each wheel the rope lies in the
-/// plane through the wheel's centre and its two neighbours, whatever way the wheel's own axis points; a neighbour is an end or the next
-/// wheel's centre. The pulls are the exact derivative of the length, so the rope adds neither energy nor momentum.</summary>
+/// plane through the wheel's centre and its two neighbours, whatever way the wheel's own axis points; a neighbour is an end or the centre of
+/// the next wheel that the rope lies on. The pulls are the exact derivative of the length, so the rope adds neither energy nor momentum.</summary>
 public static partial class RopeGeometry
 {
     /// <summary>The angle between the two legs, in radians, below which the far way round is rounded: there the plane turns over, and the
@@ -68,7 +72,8 @@ public static partial class RopeGeometry
     private const float OneLine = 1e-5f;
 
     /// <summary>How the rope is laid when the machine starts. It takes the near way round a wheel if it touches the wheel there and its middle
-    /// is on the mark's side; otherwise the far way. Two wheels turn the same way if their axes of turning agree.</summary>
+    /// is on the mark's side; otherwise the far way. Two wheels turn the same way if their axes of turning agree. Every wheel is taken to be
+    /// touched: <see cref="EvaluateRoute"/> finds those that are not.</summary>
     public static void Start(Vector3 terminalA, Vector3 terminalB, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks,
         Span<RouteGuideState> states)
     {
@@ -95,13 +100,13 @@ public static partial class RopeGeometry
             var normal = Unit(Vector3.Cross(u, mark));
             if (normal == Vector3.Zero) normal = Unit(Vector3.Cross(u, MathF.Abs(u.X) < .9f ? Vector3.UnitX : Vector3.UnitY));
             if (normal == Vector3.Zero) normal = Vector3.UnitZ;
-            return new(normal, Vector3.Dot(u, v) < 0f ? RopeWay.Near : RopeWay.Far, RopeTurn.Same);
+            return new(normal, Vector3.Dot(u, v) < 0f ? RopeWay.Near : RopeWay.Far, RopeTurn.Same, RopeTouch.On);
         }
         var taken = MathF.Acos(MathF.Min(1f, guide.Radius / toPrevious.Length())) + MathF.Acos(MathF.Min(1f, guide.Radius / toNext.Length()));
         var touches = MathF.Atan2(sine, Vector3.Dot(u, v)) > taken;
         return touches && Vector3.Dot(u + v, mark) > 0f
-            ? new(cross / sine, RopeWay.Near, RopeTurn.Same)
-            : new(-cross / sine, RopeWay.Far, RopeTurn.Same);
+            ? new(cross / sine, RopeWay.Near, RopeTurn.Same, RopeTouch.On)
+            : new(-cross / sine, RopeWay.Far, RopeTurn.Same, RopeTouch.On);
     }
 
     /// <summary>The path of a rope as it is laid when the machine starts: <see cref="Start"/>, then <see cref="EvaluateRoute"/>.</summary>
@@ -138,15 +143,20 @@ public static partial class RopeGeometry
         workspace.Ensure(count);
         if (count == 0) return Straight(terminalA, terminalB, workspace);
 
-        var first = EndAt(terminalA, guides[0]);
-        var last = EndAt(terminalB, guides[count - 1]);
-        workspace.Points[0] = first.Place; workspace.Radii[0] = 0f;
-        workspace.Points[count + 1] = last.Place; workspace.Radii[count + 1] = 0f;
+        workspace.Points[0] = terminalA; workspace.Radii[0] = 0f;
+        workspace.Points[count + 1] = terminalB; workspace.Radii[count + 1] = 0f;
         for (var i = 0; i < count; i++)
         {
             RequireGuide(guides[i]);
             workspace.Points[i + 1] = guides[i].Centre; workspace.Radii[i + 1] = guides[i].Radius;
         }
+        states.CopyTo(workspace.Kept);
+        Settle(workspace, count);
+
+        var first = EndAt(terminalA, guides[0]);
+        var last = EndAt(terminalB, guides[count - 1]);
+        workspace.Points[0] = first.Place;
+        workspace.Points[count + 1] = last.Place;
         Array.Clear(workspace.TotalSlopes, 0, count + 2);
         Array.Clear(workspace.Legs, 0, count + 1);
         Array.Clear(workspace.Sweeps, 0, count);
@@ -157,20 +167,15 @@ public static partial class RopeGeometry
             for (var b = last.Weight < 1f ? 0 : 1; b < (last.Weight > 0f ? 2 : 1); b++)
             {
                 var (weightA, weightB) = (a == 1 ? first.Weight : 1f - first.Weight, b == 1 ? last.Weight : 1f - last.Weight);
-                var length = Mix(workspace, count, states, a == 0, b == 0, weightA * weightB);
+                var length = Mix(workspace, count, a == 0, b == 0, weightA * weightB);
                 total += weightA * weightB * length;
                 Blend(workspace, 0, 1, first, (a == 1 ? 1f : -1f) * weightB * length);
                 Blend(workspace, count + 1, count, last, (b == 1 ? 1f : -1f) * weightA * length);
                 for (var i = 0; i < count + 2; i++) workspace.TotalSlopes[i] += weightA * weightB * workspace.Slopes[i];
             }
 
-        Place(workspace, count, terminalA, terminalB, states);
-        for (var i = 0; i < count; i++)
-        {
-            workspace.Pulls[i] = -workspace.TotalSlopes[i + 1];
-            workspace.Kept[i] = Follow(states[i], (i == 0 ? terminalA : guides[i - 1].Centre) - guides[i].Centre,
-                (i == count - 1 ? terminalB : guides[i + 1].Centre) - guides[i].Centre);
-        }
+        Place(workspace, count, terminalA, terminalB);
+        for (var i = 0; i < count; i++) workspace.Pulls[i] = -workspace.TotalSlopes[i + 1];
         workspace.States = workspace.Kept.AsMemory(0, count);
         return new(-workspace.TotalSlopes[0], -workspace.TotalSlopes[count + 1], workspace.Pulls.AsMemory(0, count),
             workspace.Arcs.AsMemory(0, count), workspace.Legs.AsMemory(0, count + 1), total);
@@ -217,19 +222,107 @@ public static partial class RopeGeometry
 
     /// <summary>One path: its length and, in the workspace, its slopes; its legs and sweeps are added with <paramref name="weight"/>. The first
     /// or the last wheel can be held to a half turn.</summary>
-    private static float Mix(RopeRouteWorkspace workspace, int count, ReadOnlySpan<RouteGuideState> states, bool firstHalf, bool lastHalf,
-        float weight)
+    private static float Mix(RopeRouteWorkspace workspace, int count, bool firstHalf, bool lastHalf, float weight)
     {
-        for (var i = 0; i <= count; i++) workspace.Next[i] = i + 1;
-        // A wheel that the rope leaves drops out, the least touched one first; at most one pass for each wheel.
-        while (Lying(workspace, count, states, firstHalf, lastHalf) is var before and >= 0)
-            workspace.Next[before] = workspace.Next[workspace.Next[before]];
+        bool Half(int wheel) => (firstHalf && wheel == 1) || (lastHalf && wheel == count);
+        var from = 0;
+        for (var to = 1; to <= count + 1; to++)
+        {
+            if (to <= count && !Half(to) && workspace.Kept[to - 1].Touch == RopeTouch.Off) continue;
+            workspace.Next[from] = to;
+            (workspace.Pieces[from], workspace.TakenOut[from], workspace.TakenIn[to]) = Tangent(workspace, from, to, Sign(workspace, from, to));
+            from = to;
+        }
 
         Array.Clear(workspace.Slopes, 0, count + 2);
         var length = Leg(workspace, 0, weight);
         for (int before = 0, wheel = workspace.Next[0]; wheel <= count; (before, wheel) = (wheel, workspace.Next[wheel]))
+        {
+            Turn(workspace, before, wheel, workspace.Next[wheel], Half(wheel));
             length += Leg(workspace, wheel, weight) + Arc(workspace, before, wheel, weight);
+        }
         return length;
+    }
+
+    /// <summary>Carries the wheels' states to where the points are now. Each follows the points that the rope really runs between. A wheel
+    /// that the rope leaves drops out, the least touched first, and one that is in the rope's way is taken up, the most touched first; the
+    /// states then follow the new neighbours. The bound stops a rope that would lie on a wheel and off it by turns.</summary>
+    private static void Settle(RopeRouteWorkspace workspace, int count)
+    {
+        FollowPath(workspace, count);
+        for (var changes = 4 * (count + 2); changes > 0 && Misplaced(workspace, count) is var wheel and > 0; changes--)
+        {
+            ref var state = ref workspace.Kept[wheel - 1];
+            state = state with { Touch = state.Touch == RopeTouch.On ? RopeTouch.Off : RopeTouch.On };
+            FollowPath(workspace, count);
+        }
+    }
+
+    /// <summary>The wheel that the rope lies on without touching it, else the one off the rope that is in its way, or 0 if there is
+    /// neither.</summary>
+    private static int Misplaced(RopeRouteWorkspace workspace, int count)
+    {
+        var (left, least, met, most) = (0, 0f, 0, 0f);
+        for (var wheel = 1; wheel <= count; wheel++)
+        {
+            var state = workspace.Kept[wheel - 1];
+            var (before, after) = (Before(workspace, wheel), After(workspace, wheel, count));
+            var turning = Turning(workspace, before, wheel, after, state.Way).Angle;
+            var sweep = turning - Tangent(workspace, before, wheel, Sign(workspace, before, wheel)).TakenIn -
+                Tangent(workspace, wheel, after, Sign(workspace, wheel, after)).TakenOut;
+            if (state.Touch == RopeTouch.Off) { if (sweep > most) (met, most) = (wheel, sweep); }
+            else if (state.Way == RopeWay.Near && (sweep < least || (sweep == least && left == 0))) (left, least) = (wheel, sweep);
+        }
+        return left > 0 ? left : met;
+    }
+
+    private static void FollowPath(RopeRouteWorkspace workspace, int count)
+    {
+        for (var wheel = 1; wheel <= count; wheel++)
+        {
+            var (before, after) = (Before(workspace, wheel), After(workspace, wheel, count));
+            workspace.Kept[wheel - 1] = Follow(workspace.Kept[wheel - 1], workspace.Points[before] - workspace.Points[wheel],
+                workspace.Points[after] - workspace.Points[wheel]);
+            if (workspace.Kept[wheel - 1].Touch == RopeTouch.Off) CompareTurns(workspace, count, before, wheel, after);
+        }
+    }
+
+    /// <summary>A wheel off the rope turns it the same way as its neighbours if their axes agree now, so that it is taken up as the rope then
+    /// runs. What it changes on one side it changes on the other: the wheels on both sides keep how they turn against each other.</summary>
+    private static void CompareTurns(RopeRouteWorkspace workspace, int count, int before, int wheel, int after)
+    {
+        var axis = workspace.Kept[wheel - 1].Normal;
+        var agreement = 0f;
+        if (before > 0) agreement += Sign(workspace, before, wheel) * Vector3.Dot(workspace.Kept[before - 1].Normal, axis);
+        if (after <= count) agreement += Sign(workspace, wheel, after) * Vector3.Dot(axis, workspace.Kept[after - 1].Normal);
+        if (!(agreement < 0f)) return;
+        if (wheel > 1) Reverse(ref workspace.Kept[wheel - 2]);
+        if (wheel < count) Reverse(ref workspace.Kept[wheel - 1]);
+    }
+
+    private static void Reverse(ref RouteGuideState state) =>
+        state = state with { Turn = state.Turn == RopeTurn.Same ? RopeTurn.Opposite : RopeTurn.Same };
+
+    /// <summary>1 if the rope turns the same way on two wheels, −1 if it crosses over between them.</summary>
+    private static float Sign(RopeRouteWorkspace workspace, int from, int to)
+    {
+        var sign = 1f;
+        for (var i = Math.Max(1, from); i < to; i++) if (workspace.Kept[i - 1].Turn == RopeTurn.Opposite) sign = -sign;
+        return sign;
+    }
+
+    /// <summary>The nearest point before a wheel that the rope runs by.</summary>
+    private static int Before(RopeRouteWorkspace workspace, int wheel)
+    {
+        do wheel--; while (wheel > 0 && workspace.Kept[wheel - 1].Touch == RopeTouch.Off);
+        return wheel;
+    }
+
+    /// <summary>The nearest point after a wheel that the rope runs by.</summary>
+    private static int After(RopeRouteWorkspace workspace, int wheel, int count)
+    {
+        do wheel++; while (wheel <= count && workspace.Kept[wheel - 1].Touch == RopeTouch.Off);
+        return wheel;
     }
 
     /// <summary>The arc on a wheel: its length, and the slope of the turning between its neighbours. What the tangents take off the arc has
@@ -284,60 +377,39 @@ public static partial class RopeGeometry
         return square > 0f ? Math.Clamp(Vector3.Dot(workspace.Points[wheel] - workspace.Points[from], line) / square, begin, 1f) : begin;
     }
 
-    /// <summary>Lays the rope over the wheels that are left. The result is the point before the wheel that it touches least on the near way, or
-    /// −1 when it touches them all.</summary>
-    private static int Lying(RopeRouteWorkspace workspace, int count, ReadOnlySpan<RouteGuideState> states, bool firstHalf, bool lastHalf)
-    {
-        for (var i = 0; i <= count; i = workspace.Next[i]) Tangent(workspace, i, workspace.Next[i], states);
-        var (worst, least) = (-1, 0f);
-        for (var before = 0; workspace.Next[before] <= count; before = workspace.Next[before])
-        {
-            var wheel = workspace.Next[before];
-            var half = (firstHalf && wheel == 1) || (lastHalf && wheel == count);
-            var way = Turn(workspace, before, wheel, workspace.Next[wheel], states[wheel - 1], half);
-            var sweep = workspace.Turning[wheel] - workspace.TakenIn[wheel] - workspace.TakenOut[wheel];
-            if (half || way != RopeWay.Near || sweep > least || (sweep == least && worst >= 0)) continue;
-            (worst, least) = (before, sweep);
-        }
-        return worst;
-    }
-
     /// <summary>The straight piece between two points as if both lay in one plane with it: its length, and the angle that it takes off the
     /// turning on each side. An end is a wheel of radius 0.</summary>
-    private static void Tangent(RopeRouteWorkspace workspace, int from, int to, ReadOnlySpan<RouteGuideState> states)
+    private static (float Piece, float TakenOut, float TakenIn) Tangent(RopeRouteWorkspace workspace, int from, int to, float sign)
     {
-        var same = true;
-        for (var i = Math.Max(1, from); i < to; i++) if (states[i - 1].Turn == RopeTurn.Opposite) same = !same;
         var distance = Vector3.Distance(workspace.Points[from], workspace.Points[to]);
-        var across = same ? workspace.Radii[from] - workspace.Radii[to] : workspace.Radii[from] + workspace.Radii[to];
+        var across = workspace.Radii[from] - sign * workspace.Radii[to];
         var piece = MathF.Sqrt(MathF.Max(0f, (distance - across) * (distance + across)));
         var angle = MathF.Atan2(piece, across);
-        workspace.Pieces[from] = piece;
-        workspace.TakenOut[from] = angle;
-        workspace.TakenIn[to] = same ? MathF.PI - angle : angle;
+        return (piece, angle, sign > 0f ? MathF.PI - angle : angle);
     }
 
     /// <summary>How far the rope turns from one neighbour of a wheel to the other, and how that changes with the angle between them.</summary>
-    private static RopeWay Turn(RopeRouteWorkspace workspace, int before, int wheel, int after, RouteGuideState kept, bool half)
+    private static (float Angle, float Rate) Turning(RopeRouteWorkspace workspace, int before, int wheel, int after, RopeWay way)
     {
         var (u, v) = (workspace.Points[before] - workspace.Points[wheel], workspace.Points[after] - workspace.Points[wheel]);
-        var state = Follow(kept, u, v);
-        workspace.Normals[wheel] = state.Normal;
         var angle = MathF.Atan2(Vector3.Cross(u, v).Length(), Vector3.Dot(u, v));
-        var rate = half ? 0f : 1f;
-        if (half) angle = MathF.PI;
-        else if (state.Way == RopeWay.Far)
-        {
-            if (angle < RoundedAngle) (angle, rate) = (.5f * (angle * angle / RoundedAngle + RoundedAngle), angle / RoundedAngle);
-            angle = MathF.Tau - angle;
-        }
-        workspace.Turning[wheel] = angle;
-        workspace.Rates[wheel] = rate;
-        return state.Way;
+        if (way == RopeWay.Near) return (angle, 1f);
+        return angle < RoundedAngle
+            ? (MathF.Tau - .5f * (angle * angle / RoundedAngle + RoundedAngle), angle / RoundedAngle)
+            : (MathF.Tau - angle, 1f);
+    }
+
+    /// <summary>Lays the rope on a wheel of the path: in its plane, by its turning or held to a half turn.</summary>
+    private static void Turn(RopeRouteWorkspace workspace, int before, int wheel, int after, bool half)
+    {
+        var state = Follow(workspace.Kept[wheel - 1], workspace.Points[before] - workspace.Points[wheel],
+            workspace.Points[after] - workspace.Points[wheel]);
+        workspace.Normals[wheel] = state.Normal;
+        (workspace.Turning[wheel], workspace.Rates[wheel]) = half ? (MathF.PI, 0f) : Turning(workspace, before, wheel, after, state.Way);
     }
 
     /// <summary>The arcs' places on the path that was laid last, and their blended lengths.</summary>
-    private static void Place(RopeRouteWorkspace workspace, int count, Vector3 terminalA, Vector3 terminalB, ReadOnlySpan<RouteGuideState> states)
+    private static void Place(RopeRouteWorkspace workspace, int count, Vector3 terminalA, Vector3 terminalB)
     {
         var before = 0;
         for (var wheel = workspace.Next[0]; wheel <= count; (before, wheel) = (wheel, workspace.Next[wheel]))
@@ -360,7 +432,7 @@ public static partial class RopeGeometry
             {
                 at = Along(workspace, from, to, wheel, at);
                 var passing = Vector3.Lerp(begin, end, at);
-                workspace.Arcs[wheel - 1] = new(passing, passing, states[wheel - 1].Normal, workspace.Sweeps[wheel - 1],
+                workspace.Arcs[wheel - 1] = new(passing, passing, workspace.Kept[wheel - 1].Normal, workspace.Sweeps[wheel - 1],
                     workspace.Radii[wheel] * workspace.Sweeps[wheel - 1]);
             }
         }
