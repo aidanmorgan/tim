@@ -149,7 +149,7 @@ Do not invoke any skill, and do not spawn subagents of your own — you are the 
 [[workflow.review_layers]]
 id = "intent-alignment"
 name = "Intent Alignment Auditor"
-when = "Engine tier only, and only on the slice's first review pass (bmad-loop-protocol.md, Review tiers); a bad_spec re-derivation restarts the count, and the all-six rerun of a mis-tiered slice is a first pass that runs this layer."
+when = "Engine tier only, and only on the slice's first review pass (bmad-loop-protocol.md, Review tiers); the first pass after a bad_spec re-derivation runs this layer again without resetting the hard stop's three-pass limit, and the all-six rerun of a mis-tiered slice is a first pass that runs this layer."
 instruction = '''
 Launch a subagent with this prompt:
 

@@ -82,7 +82,7 @@ Everything else is **engine tier**: any other file of an engine, abstraction, wi
 | Data-only | Verification Gap, Forward-Only Auditor, Element-Free Engine Auditor | the same three on every pass |
 | Engine | all six layers | both auditors and Verification Gap on every pass; Blind Hunter and Edge Case Hunter when the repair affects their subject; never Intent Alignment |
 
-Passes are counted as in Re-review scope: the slice's first review pass, restarted by a `bad_spec` re-derivation.
+To choose layers, the first pass over code that a `bad_spec` re-derivation produced counts as a first review pass again. It still counts towards the three passes of the [hard stop](#hard-stop).
 
 **Confirming the tier.** Before each launch the coordinator compares the paths in `git diff --stat` and the owned untracked paths with the allow-list, and opens the hunks of every path it accepts under the list-line allowance; a path outside the list makes the slice engine tier. The informed header names the tier and the probe's location, and the Element-Free Engine Auditor confirms the tier from the full owned diff and the probe before anything else.
 
@@ -247,7 +247,7 @@ Do not label a round's findings `bad_spec` as a group; route each on its own cla
 - **Three passes.** After the third pass the coordinator closes the slice with one closing repair. Fix what a player or a defined interface would notice. Revert or cut what cannot be fixed. Move the rest to deferred work, by the route and with the exclusion that Re-review scope gives. A fourth pass needs a named gameplay or crash defect.
 - **Never deferred.** A hard-rule violation, an unmet required-now criterion or missing required-now proof is fixed, or the change that carries it is reverted.
 - **Closing check.** One `informed-reviewer` checks the closing repair's diff, applying the Forward-Only and Element-Free audits to it. It opens no new subject and is not a pass. What it confirms in that diff is fixed or reverted, and the same reviewer rechecks it before approval; if it is still wrong then, revert it.
-- **Reworked specs.** The limit counts every pass of the slice, and a `bad_spec` re-derivation does not reset it. Re-derived code that no pass has seen gets one full pass, even after the third; then the slice closes.
+- **Reworked specs.** The limit counts every pass of the slice, and a `bad_spec` re-derivation does not reset it. Re-derived code that no pass has seen gets one full pass, even after the third, at most once per slice; then the slice closes.
 - **Records are not findings.** Contracts and design documents hold current text only: delete superseded text there instead of marking it. Run logs are append-only history. Run logs, supersession marks, citations and status lines are outside every reviewer's scope, including the Forward-Only Auditor's.
 - **Documentation slices** get one review pass and one repair check.
 - **Fresh reviewers.** A reviewer serves one slice and at most two re-reviews. After that, start a new one with the contract, the diff and the open findings; for that launch only, this replaces the rule against giving a later reviewer earlier findings.
