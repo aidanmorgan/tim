@@ -135,6 +135,8 @@ What a player sees, in the angled view, with human controls only:
 
 Because the shared scene changes, one full local round runs, once, at the end.
 
+**The round, on `0954b0e6`:** 11,941 tests in 41 min, 0 skipped, 1 failed. `SelectionTests.AreaTableMatchesEngineUiAndScenes` found `ui/WorkshopFallenParts.cs` missing from `ImpactRules.AreaFiles`; the commit after it adds that entry. The round is not repeated: the table only chooses which browser tests a change affects, and only the test projects of the tools and the coverage tool refer to `tools/E2eRunner`; no project of the game, the page or the engine does. The whole `E2eRunner.Tests` project, which holds the one test class that reads the table, runs again on the entry.
+
 ## Order
 
 After ENGINE-RESTING-ISLANDS. It needs no slice of the page. Three steps in one publication, each a commit, with the repairs of the review after them: the brake at the edge of the world, the far edges, the board. With the board first, every ball that falls would stay awake and every ring on the bench would be dear.
