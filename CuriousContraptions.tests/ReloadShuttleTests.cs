@@ -77,6 +77,57 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
         Assert.True(await machine.Until(10 * Hz, () => Fed(machine, Second)), $"the second ball stayed at {machine.At(Second)}");
     }
 
+    // A1c. A ball that falls straight down the open hole was never aboard, so the ball waiting in the pocket is still fed when Send comes on,
+    // as it is without the stray (failure: the stray clears "a ball aboard", the lamp goes dark and the pocket never sets out again).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABallDownTheOpenHoleLeavesTheWaitingBallAboard(bool stray)
+    {
+        IWorkshopInstance[] passing = stray ? [Part("ball", Second, new(.9f, Deck + 3f, 0))] : []; // it falls once the other lies still
+        await using var machine = await Start([Part("battery", Power, new(-5, 3, 0)), Part("battery", Command, new(-5, 5, 0), null, ("enabled", 0f)), Placed(), Queue()[0], .. passing],
+            Supplied, Commanded, Returned);
+        await machine.Advance(4 * Hz);
+        if (stray) Assert.True(machine.At(Second).Y < Deck - 2f, $"the stray is at {machine.At(Second)}"); // through the hole and off the outlet
+        Assert.True(machine.Lit(Shuttle, "Visual/AboardLamp"), "the lamp is dark over a waiting ball");
+        await machine.Enable(Command, true);
+        Assert.True(await machine.Until(4 * Hz, () => Fed(machine, First)), $"the waiting ball stayed at {machine.At(First)}");
+    }
+
+    // A1d. An empty pocket stays home when a ball falls down the hole, and a ball that comes later is fed, after which the pocket goes home.
+    [Fact]
+    public async Task AnEmptyPocketStaysHomeWhenABallFallsDownTheHole()
+    {
+        await using var machine = await Start([.. Supplies(), Placed(), Part("ball", Second, new(.9f, Deck + 1.5f, 0)),
+            Part("tennis", First, new(-.3f, Deck + 8f, 0), null, ("radius", .33f), ("buoyancy", 8.3f), ("bounce", 0f), ("drag", 0f))], Supplied, Commanded, Returned);
+        var home = machine.At(Shuttle, 1);
+        Assert.True(await machine.Until(4 * Hz, () =>
+        {
+            Assert.InRange(Travel(machine, home), -Same, Same);
+            return machine.At(Second).Y < Deck - 2f;
+        }), $"the stray is at {machine.At(Second)}");
+        Assert.True(machine.At(First).Y > Deck + 1.5f, $"the later ball is already at {machine.At(First)}"); // it has not reached the collar
+        Assert.True(await machine.Until(10 * Hz, () => Fed(machine, First)), $"the later ball stayed at {machine.At(First)}");
+        Assert.True(await machine.Until(3 * Hz, () => Travel(machine, home) < Same), "the pocket did not go home");
+        await machine.Advance(2 * Hz, () => Assert.InRange(Travel(machine, home), -Same, Same));
+    }
+
+    // A4b. The supply goes for 3 s while a Cannonball tips over the hole's edge. With the supply back the pocket goes on and drops it, and the
+    // next one follows (failure: a pocket that forgets the tipped ball reverses and wedges it against the edge for good).
+    [Fact]
+    public async Task ACutWithTheBallOnTheEdgeOfTheHoleStillFeedsIt()
+    {
+        await using var machine = await Start([.. Supplies(), Placed(), .. Queue("cannonball", .32f)], Supplied, Commanded, Returned);
+        var home = machine.At(Shuttle, 1);
+        Assert.True(await machine.Until(4 * Hz, () => Travel(machine, home) > .9f), "the pocket did not reach the hole");
+        await machine.Enable(Power, false);
+        await machine.Advance(3 * Hz);
+        Assert.False(Fed(machine, First), "the ball fell during the cut");
+        await machine.Enable(Power, true);
+        Assert.True(await machine.Until(2 * Hz, () => Fed(machine, First)), $"the first ball stayed at {machine.At(First)}");
+        Assert.True(await machine.Until(10 * Hz, () => Fed(machine, Second)), $"the second ball stayed at {machine.At(Second)}");
+    }
+
     // A10. The pocket's slider at the default settings, as authored: 1.2 m along the part's +X from the collar's middle, without a spring.
     [Fact]
     public void ItsSliderIsTheAuthoredOne() => AssertSlider("reload_shuttle", 0f, 1.2f, 0f, 0f, new(-.3f, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f));

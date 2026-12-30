@@ -10,11 +10,12 @@ namespace CuriousContraptions.Elements.ReloadShuttle;
 public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyElement, ISignalElement, ISceneGeometryElement
 {
     private static readonly PortId PowerIn = new("PowerIn"), AdvanceIn = new("AdvanceIn"), ReturnedIn = new("ReturnedIn"), HomeOut = new("HomeOut"), DeliveredOut = new("DeliveredOut");
-    private static readonly SignalNodeId Arrived = new("arrived"), Left = new("left"), Carrying = new("carrying"), Outlet = new("outlet"),
+    private static readonly SignalNodeId OnDeck = new("on_deck"), Left = new("left"), Carrying = new("carrying"), Outlet = new("outlet"),
         AtHome = new("home"), AtOutlet = new("delivered");
     private static readonly LocalSupplyNodeId Power = new("power"), Motor = new("motor"), Positive = new("positive"), Negative = new("negative"),
-        Holding = new("holding"), Occupied = new("occupied"), Clear = new("clear"), Go = new("go"), Back = new("back"), Lower = new("lower"), Upper = new("upper");
-    private static readonly LocalSupplyInputId On = new("on"), Condition = new("condition"), Advance = new("advance"), Returned = new("returned"), Loaded = new("loaded"), Free = new("free");
+        Resting = new("resting"), Holding = new("holding"), Aboard = new("aboard"), Occupied = new("occupied"), Clear = new("clear"), Go = new("go"), Back = new("back"), Lower = new("lower"), Upper = new("upper");
+    private static readonly LocalSupplyInputId On = new("on"), Condition = new("condition"), Advance = new("advance"), Returned = new("returned"), Loaded = new("loaded"), Free = new("free"),
+        Settled = new("settled"), Remembered = new("remembered");
     private static readonly CoordinateReference Pocket = new(CoordinateKind.Prismatic, 0);
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
@@ -58,41 +59,51 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
         new(DeliveredOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket out"), null, new(2.3f, -1f, .55f), Vector3.UnitZ)
     ];
 
-    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.Passage, Arrived), new(SimulationEventKind.Passage, Left),
+    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.LevelChanged, OnDeck), new(SimulationEventKind.Passage, Left),
         new(SimulationEventKind.MemoryChanged, Carrying), new(SimulationEventKind.LevelChanged, Outlet),
         new(SimulationEventKind.LevelChanged, AtHome), new(SimulationEventKind.LevelChanged, AtOutlet)];
 
-    /// <summary>A ball's centre falling past the pocket's upper part sets the memory, and falling below the deck through the drop hole clears
-    /// it. So the pocket sets out only with a ball aboard and goes all the way home without one. The outlet pad weighs what rests on it, and
-    /// counts as occupied for 0.6 s after a ball lifts off: a ball a wall sends back up the chute is still at the outlet.</summary>
+    /// <summary>The solid deck and the outlet pad each weigh what rests on them. Only a ball in the pocket can rest on the deck: one waiting in
+    /// the queue lies on the shutter, and one that falls down the open hole never settles there. A ball is on the deck once it has lain there
+    /// for 0.1 s, so one that bounces does not count, and for 0.8 s after it leaves: the slowest pocket needs that long to push it from the
+    /// hole's edge clear of the deck. The memory, set as a ball settles and cleared as one falls through the hole, keeps a ball that a cut
+    /// leaves tipped over that edge. A ball is at the outlet for 0.6 s after it lifts off the pad: one that a wall sends back up the chute is
+    /// still there.</summary>
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
-        [new SignalPassageDescriptor(Arrived, new(0), new(-.3f, .5f, 0), AxialFrame, .45f, .02f, MechanicalValue.Fixed(0f)),
+        [new SignalThresholdDescriptor(OnDeck, Weight(1), ThresholdSense.AtOrAbove, MechanicalValue.Fixed(1e-4f), ThresholdLevel.OfOn(1f),
+             AssertHold: MechanicalValue.Fixed(.1f), ReleaseHold: MechanicalValue.Fixed(.8f), Crossing: EdgePolarity.Rising),
          new SignalPassageDescriptor(Left, new(0), new(.9f, -.5f, 0), AxialFrame, .5f, .02f, MechanicalValue.Fixed(0f)),
          new SignalMemoryDescriptor(Carrying),
-         new SignalThresholdDescriptor(Outlet, new ContactLoadObservation(new(0), 0, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, [0]),
-             ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f), ReleaseHold: MechanicalValue.Fixed(.6f)),
+         new SignalThresholdDescriptor(Outlet, Weight(0), ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f),
+             ReleaseHold: MechanicalValue.Fixed(.6f)),
          AtStop(AtHome, CoordinateMeasure.FromLower), AtStop(AtOutlet, CoordinateMeasure.FromUpper)];
+    /// <summary>What rests on the top of one of the frame's boxes, by the order of the scene's colliders: 0 the outlet pad, 1 the deck.</summary>
+    private static ContactLoadObservation Weight(int box) => new(new(0), box, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, [box]);
     private static SignalThresholdDescriptor AtStop(SignalNodeId id, CoordinateMeasure measure) =>
         new(id, new CoordinateObservation(Pocket, measure), ThresholdSense.AtOrBelow,
             MechanicalValue.Fixed(PhysicalTolerance.ActuatorStopSlopMetres), ThresholdLevel.OfOn(1f));
-    public IReadOnlyList<SignalEdge> SignalEdges => [new(new(Arrived, SignalTerminal.Output), new(Carrying, SignalTerminal.Set)), new(new(Left, SignalTerminal.Output), new(Carrying, SignalTerminal.Reset))];
+    public IReadOnlyList<SignalEdge> SignalEdges => [new(new(OnDeck, SignalTerminal.Crossing), new(Carrying, SignalTerminal.Set)),
+        new(new(Left, SignalTerminal.Output), new(Carrying, SignalTerminal.Reset))];
     public IReadOnlyList<SignalPortBinding> SignalPorts => [];
 
-    /// <summary>go = advance and returned and a ball aboard and a clear outlet; back = not go. Exclusive-or with the always-on supply is "not".
+    /// <summary>aboard = on the deck or remembered; go = advance and returned and aboard and a clear outlet; back = not go. Exclusive-or with the always-on supply is "not".
     /// Without a supply neither holds and the pocket locks where it is.</summary>
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyJunctionDescriptor(Power), new SupplyConsumerDescriptor(Motor, [new SupplyDriveTarget(Pocket)]),
          new SupplyConsumerDescriptor(Positive, []), new SupplyConsumerDescriptor(Negative, []),
+         new SupplyContactDescriptor(Resting, new SignalStateContactControl(OnDeck, SignalContactState.Asserted)),
          new SupplyContactDescriptor(Holding, new SignalStateContactControl(Carrying, SignalContactState.Latched)),
+         new SupplyLogicDescriptor(Aboard, LogicGateOperation.Or, [Settled, Remembered]),
          new SupplyContactDescriptor(Occupied, new SignalStateContactControl(Outlet, SignalContactState.Asserted)),
          new SupplyLogicDescriptor(Clear, LogicGateOperation.Xor, [On, Condition]),
          new SupplyLogicDescriptor(Go, LogicGateOperation.And, [Advance, Returned, Loaded, Free]),
          new SupplyLogicDescriptor(Back, LogicGateOperation.Xor, [On, Condition]),
          new SupplyContactDescriptor(Lower, new SignalStateContactControl(AtHome, SignalContactState.Asserted)),
          new SupplyContactDescriptor(Upper, new SignalStateContactControl(AtOutlet, SignalContactState.Asserted))],
-        [.. new[] { Motor, Holding, Occupied, Clear, Go, Back, Lower, Upper }.Select(node => new SupplyConnection(new(Power, SupplyTerminal.Output), new(node, SupplyTerminal.PowerIn))),
+        [.. new[] { Motor, Resting, Holding, Aboard, Occupied, Clear, Go, Back, Lower, Upper }.Select(node => new SupplyConnection(new(Power, SupplyTerminal.Output), new(node, SupplyTerminal.PowerIn))),
          new(new(Power, SupplyTerminal.Output), new(Clear, SupplyTerminal.Input, On)), new(new(Occupied, SupplyTerminal.Output), new(Clear, SupplyTerminal.Input, Condition)),
-         new(new(Holding, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Loaded)), new(new(Clear, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Free)),
+         new(new(Resting, SupplyTerminal.Output), new(Aboard, SupplyTerminal.Input, Settled)), new(new(Holding, SupplyTerminal.Output), new(Aboard, SupplyTerminal.Input, Remembered)),
+         new(new(Aboard, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Loaded)), new(new(Clear, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Free)),
          new(new(Power, SupplyTerminal.Output), new(Back, SupplyTerminal.Input, On)), new(new(Go, SupplyTerminal.Output), new(Back, SupplyTerminal.Input, Condition)),
          new(new(Go, SupplyTerminal.Output), new(Positive, SupplyTerminal.PowerIn)), new(new(Back, SupplyTerminal.Output), new(Negative, SupplyTerminal.PowerIn))],
         [new(PowerIn, new(Power, SupplyTerminal.PowerIn)), new(AdvanceIn, new(Go, SupplyTerminal.Input, Advance)), new(ReturnedIn, new(Go, SupplyTerminal.Input, Returned)),
@@ -101,16 +112,15 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     /// <summary>Three lamps on the deck's front edge: the pocket (slate held, cyan moving, gold blocked), a ball aboard (gold) and a ball at the outlet (coral).</summary>
     public ElementPresentation Presentation => new(1.6f, PresentationAxes.None,
         [Moving(PresentationProperty.AlbedoRed, .333f, .4f, .969f), Moving(PresentationProperty.AlbedoGreen, .396f, .72f, .796f), Moving(PresentationProperty.AlbedoBlue, .451f, .79f, .322f),
-         Aboard(PresentationProperty.AlbedoRed, .333f, .969f), Aboard(PresentationProperty.AlbedoGreen, .396f, .796f), Aboard(PresentationProperty.AlbedoBlue, .451f, .322f),
-         Waiting(PresentationProperty.AlbedoRed, .333f, .851f), Waiting(PresentationProperty.AlbedoGreen, .396f, .42f), Waiting(PresentationProperty.AlbedoBlue, .451f, .345f)],
+         Weighed("Visual/AboardLamp", OnDeck, PresentationProperty.AlbedoRed, .333f, .969f), Weighed("Visual/AboardLamp", OnDeck, PresentationProperty.AlbedoGreen, .396f, .796f),
+         Weighed("Visual/AboardLamp", OnDeck, PresentationProperty.AlbedoBlue, .451f, .322f), Weighed("Visual/OutletLamp", Outlet, PresentationProperty.AlbedoRed, .333f, .851f),
+         Weighed("Visual/OutletLamp", Outlet, PresentationProperty.AlbedoGreen, .396f, .42f), Weighed("Visual/OutletLamp", Outlet, PresentationProperty.AlbedoBlue, .451f, .345f)],
         [new("Visual/Pocket", new(1), Vector3.Zero)], [], []);
 
     private static PresentationBinding Moving(PresentationProperty property, float held, float moving, float blocked) => new("Visual/MovingLamp", property,
         PresentationDriver.CommittedPrismaticPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f,
         Actuator: Pocket, PrismaticValues: new(held, moving, moving, blocked, blocked, held));
-    private static PresentationBinding Aboard(PresentationProperty property, float off, float on) => new("Visual/AboardLamp", property,
-        PresentationDriver.CommittedActivation, PresentationValueMapping.Identity, off, on, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: Carrying);
-    private static PresentationBinding Waiting(PresentationProperty property, float off, float on) => new("Visual/OutletLamp", property,
+    private static PresentationBinding Weighed(string lamp, SignalNodeId place, PresentationProperty property, float off, float on) => new(lamp, property,
         PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f,
-        SignalNode: Outlet, StateValues: new(off, on, off));
+        SignalNode: place, StateValues: new(off, on, off));
 }
