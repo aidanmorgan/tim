@@ -37,7 +37,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
         ScenePath: "res://elements/Bumper/bumper.tscn",
         Parameters:
         [
-            new("strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: 0f, Maximum: 20f, Default: 8f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp)
+            new("strength", "Kick", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: 0f, Maximum: 20f, Default: 8f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp)
         ]);
 
     public IReadOnlyList<ContactWorkDescriptor> ContactWorks =>
@@ -52,7 +52,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, -.385f, .54f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(0f, -.385f, .54f), Vector3.UnitZ)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

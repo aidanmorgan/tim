@@ -2,7 +2,7 @@
 title: 'The solver rows last: a contact that comes or goes is added or removed, and nothing is rebuilt (ENGINE-ROWS-IN-PLACE)'
 type: 'performance'
 created: '2026-12-25'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'start: a2398289; compare and measure: the commit that publishes ENGINE-RESTING-ISLANDS'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -336,6 +336,10 @@ Two further cuts that lasting rows make possible. **Both savings are estimates, 
 - **A block known by the wrong row.** Rule 6 and T11.
 - **A new reader that walks slots.** The row count and the slot count have clearly different names.
 - **Two rows with one key.** The refusal of rule 2 would stop a Run, so the full round must show that no machine reaches it.
+
+## Publication receipt, 30 December 2026
+
+`40e3c7bcd10711f652ba8d0721422fb44dbe2b7e`, fast-forward from `89b3c0b7`, pushed on 30 December 2026 with the approval of both reviewers. Full local round: 11,103 C# and 292 Node, 0 failed, 0 skipped. Played in Chrome before the push: machines of 33, 131 and 142 parts, the Balloon, the Fan and seven more scenes; every Reset exact, and 0 pictures drawn at rest. Pages run 52667949967 deployed it; live since 11:23 with build mark 639341977048648897. The live playtest is running.
 
 ## Run log
 

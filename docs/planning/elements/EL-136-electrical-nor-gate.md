@@ -31,13 +31,13 @@ As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation
 
 ## 3. Engine capabilities
 
-Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S408): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list is delivered. Probe as [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 7 present, 0 present-untested, 1 narrower, 0 missing. Rows exercised through this part:
+Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S408): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list is delivered. Probe as [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 8 present, 0 present-untested, 0 narrower, 0 missing. Rows exercised through this part:
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
 | Logic node, operation Nor | present | `elements/ElectricalNor/ElectricalNorElementDeclaration.cs:35` | `ElectricalNorTests.SwitchedConditionsAndSeparateSupplyDriveTheActualConsumer` (`ElectricalNorTests.cs:59`) |
 | Nonmonotone cycle refused atomically, including open switched routes | present | `engine/gpu/SupplyRoute.cs:69` | `ElectricalNorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve` (`:247`) |
-| The same refusal for a wire from the gate to its own input | **narrower** (`engine/gpu/SupplyRoute.cs:50`–`:54` refuses it first as `InvalidConnection`) | `CuriousContraptions.Abstractions/SupplyCycles.cs:67` unreachable | none; owner: the self-edge rule row of `ENGINE-SIGNAL-NODES` |
+| The same refusal for a wire from the gate to its own input | present, as `NonmonotoneFeedback` with the loop message | `engine/gpu/SupplyAdmission.cs` | `SupplySelfEdgeTests.ASelfEdgeOnANonmonotoneLogicNodeIsRefusedAsFeedback` |
 | Save, Load and Reset of electrical wiring | present | `engine/gpu/WorkshopSaveCodec.cs:19` (cited from the closure contract) | `ElectricalNorTests.ClosingOneSwitchRetractsTheOutputAndSaveLoadAndResetAreExact` (`:86`) |
 
 **Dependencies.** Battery, Impact switch, Powered gate: all delivered.

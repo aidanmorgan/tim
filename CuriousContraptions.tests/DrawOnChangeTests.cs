@@ -35,6 +35,99 @@ public sealed partial class PalettePlacementTests
         for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw an unchanged bench");
     });
 
+    public enum RestingMoment
+    {
+        NoToolTaken, ToolTaken, PointerOnAPoint, StrandInHand, StrandAtAPoint, Refused, MenuOpen, LessonOpen, FrontView, FrontViewWithATool,
+        PartWithNumbers, ButtonWords, WordsOfAnOffButton, NumberField, ToolAndMenu, NamesOfPoints, WireUndone, Paused
+    }
+
+    public static TheoryData<RestingMoment> RestingMoments() => new(Enum.GetValues<RestingMoment>());
+
+    /// <summary>A page with a wire on the bench, after the player did one thing and while the pointer stands still. The change is drawn, and so
+    /// is the next move of a strand in hand. failure: a tool, a strand in hand, words beside the pointer, an open panel or a number that is
+    /// typed has the whole bench drawn again in every frame.</summary>
+    [Theory]
+    [MemberData(nameof(RestingMoments))]
+    public void ARestingPageIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("weight", 4, 3), ("rope_anchor", 4, 6));
+        Ended(scene.ChangeConnectionAsync(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+        MoveTo(scene, EmptyBench(scene));
+        Settle(scene);
+        if (moment is RestingMoment.ToolTaken or RestingMoment.PointerOnAPoint or RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint
+            or RestingMoment.Refused) TakeTool(scene, "Rope");
+        var (weight, anchor) = (SocketAt(scene, 3, "Tie"), SocketAt(scene, 4, "Tie"));
+        switch (moment)
+        {
+            case RestingMoment.NoToolTaken or RestingMoment.ToolTaken: break;
+            case RestingMoment.PointerOnAPoint: MoveTo(scene, weight); break;
+            case RestingMoment.StrandInHand: Press(scene, weight); MoveTo(scene, EmptyBench(scene)); break;
+            case RestingMoment.StrandAtAPoint: Press(scene, weight); MoveTo(scene, anchor); break;
+            case RestingMoment.Refused: Press(scene, BodyAt(scene, 1)); break;
+            case RestingMoment.MenuOpen: Action(scene, "Menu"); break;
+            case RestingMoment.LessonOpen: Open(scene, PuzzleCatalogue.Playable[0]); break;
+            case RestingMoment.FrontView: Action(scene, "Front view"); TypeDepth(scene, "2"); break;
+            case RestingMoment.FrontViewWithATool: Action(scene, "Front view"); TakeTool(scene, "Power"); break;
+            case RestingMoment.PartWithNumbers: Assert.Empty(Select(scene, PartOf(scene, 1))); break;
+            case RestingMoment.ButtonWords: MoveTo(scene, Middle(ActionButton(scene, "Menu"))); break;
+            case RestingMoment.WordsOfAnOffButton:
+                Action(scene, "Menu"); Frame(scene);
+                var off = ActionButton(scene, "Pause");
+                Assert.True(off.Disabled);
+                MoveTo(scene, Middle(off)); break;
+            case RestingMoment.NumberField:
+                Action(scene, "Menu"); Action(scene, "Fine rotate"); Frame(scene);
+                var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+                field.GrabFocus(); field.Text = "1"; // It can stand below the visible part of the list, where no click reaches it.
+                Assert.True(field.HasFocus()); break;
+            case RestingMoment.ToolAndMenu: TakeTool(scene, "Belt"); Action(scene, "Menu"); break;
+            case RestingMoment.NamesOfPoints: TakeTool(scene, "Power"); Press(scene, BodyAt(scene, 2)); break;
+            case RestingMoment.WireUndone: Assert.Empty(Undo(scene)); break;
+            case RestingMoment.Paused: Phase(scene, WorkshopSimulationPhase.Running); Phase(scene, WorkshopSimulationPhase.Paused); break;
+            default: throw new ArgumentOutOfRangeException(nameof(moment));
+        }
+        Assert.Equal(moment != RestingMoment.NoToolTaken, Draws(scene));
+        Settle(scene);
+
+        for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw an unchanged bench");
+
+        if (moment is not (RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint)) return;
+        var next = EmptyBench(scene) + new Vector2(60, -20);
+        Hover(next);
+        Assert.True(Draws(scene), "the moved strand was not drawn");
+        Assert.InRange(Assert.IsType<Vector2>(StrandEnd(scene, "Rope")).DistanceTo(next), 0f, 1f);
+    });
+
+    /// <summary>A rope and a belt that hang on the bench of the real machine. They go pale for the tool of another kind and are solid again
+    /// after it. failure: they have the bench drawn again in every frame, or they stay as they were drawn before.</summary>
+    [Fact]
+    public async Task RestingStrandsAreDrawnOnlyWhenTheyGoPaleOrSolid()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
+        {
+            Lay(scene, ("rope_anchor", 4, 6), ("weight", 4, 3), ("motor", -4, 3), ("conveyor", 0, 3));
+            Ended(scene.ChangeConnectionAsync(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope), true));
+            Ended(scene.ChangeConnectionAsync(new(new(3), new("Drive"), new(4), new("DriveIn"), WorkshopConnectionDomain.Mechanical), true));
+            Assert.Equal(2, scene.World.Construction.Connections.Count);
+            Rests(solid: true);
+            TakeTool(scene, "Power");
+            Rests(solid: false);
+            Strike(scene, Key.Escape, Key.Escape);
+            Rests(solid: true);
+
+            void Rests(bool solid)
+            {
+                Settle(scene);
+                for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+                var pieces = Descendants<Node3D>(scene).Single(node => node.Name == "WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
+                    .Where(piece => piece.Visible).Select(piece => Assert.IsType<StandardMaterial3D>(piece.MaterialOverride).AlbedoColor.A).ToArray();
+                Assert.NotEmpty(pieces);
+                Assert.All(pieces, alpha => Assert.Equal(solid, alpha == 1f));
+            }
+        });
+    }
+
     /// <summary>failure: the player does something and goes on looking at the old picture.</summary>
     [Theory]
     [MemberData(nameof(PictureChanges))]
@@ -118,13 +211,14 @@ public sealed partial class PalettePlacementTests
         var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
         // The handles of a small part grow with the distance, so that they can still be taken hold of.
         Assert.Empty(Select(scene, change is HandleChange.ZoomedOut ? parts.Ball : parts.Wall));
-        if (change is HandleChange.Resized) Action(scene, "Resize mode");
+        Action(scene, change is HandleChange.Resized ? "Resize mode" : "Rotate mode");
         Settle(scene);
         var before = DrawnHandles(gizmo);
+        Assert.NotEmpty(before);
 
         switch (change)
         {
-            case HandleChange.OtherPartChosen: Assert.Empty(Select(scene, parts.Ball)); break;
+            case HandleChange.OtherPartChosen: Assert.Empty(Select(scene, parts.Ball)); Action(scene, "Rotate mode"); break;
             case HandleChange.ZoomedOut: for (var step = 0; step < 8; step++) Action(scene, "Zoom −"); break;
             case HandleChange.ArrowsShown: Action(scene, "Move mode"); break;
             case HandleChange.SizeHandlesShown: Action(scene, "Resize mode"); break;
@@ -381,7 +475,15 @@ public sealed partial class PalettePlacementTests
             // An earlier test can have left the pointer where this one moves it to.
             case PictureChange.GhostMoved: Choose(scene, new("wall")); Hover(new(600, 450)); break;
             case PictureChange.Undone: Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Turn 90°"); break;
-            case PictureChange.Loaded: Action(scene, "Save"); Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Remove"); break;
+            case PictureChange.Loaded:
+                // Only a part that was put down can be saved: the page has given out its number.
+                Install(scene, scene.World.Construction with { Instances = new() });
+                PlaceAt(scene, new("wall"), new(-2, 3, 0));
+                Action(scene, "Save");
+                Assert.Equal("Construction saved in this browser.", Status(scene));
+                Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+                Action(scene, "Remove");
+                break;
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Running); break;
             case PictureChange.LayerChanged: Action(scene, "Front view"); break;
             case PictureChange.PointerOnAButton: Hover(new(1300, 500)); break;
@@ -421,7 +523,7 @@ public sealed partial class PalettePlacementTests
             case PictureChange.MenuOpened: Assert.IsAssignableFrom<Button>(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))).EmitSignal(BaseButton.SignalName.Pressed); break;
             case PictureChange.PointerOnAButton: Hover(Middle(PaletteButton(scene, new("ball")))); break;
             case PictureChange.PointerOffAButton: Hover(new(1300, 500)); break;
-            case PictureChange.LayerChanged: Assert.IsType<SpinBox>(Named(scene, "LayerDepth")).Value = 2; break;
+            case PictureChange.LayerChanged: TypeDepth(scene, "2"); break;
             default: throw new ArgumentOutOfRangeException(nameof(change));
         }
     }

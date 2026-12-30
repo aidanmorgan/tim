@@ -37,7 +37,7 @@ public sealed partial class PalettePlacementTests
         try
         {
             var before = scene.World.Construction;
-            await AnswerBetweenFrames(transport, () => Perform(scene, edit));
+            await AnswerBetweenFrames(scene, transport,() => Perform(scene, edit));
             var edited = scene.World.Construction;
             Assert.NotEqual((before.Instances, before.Connections, before.Atmosphere, before.Puzzle.Id),
                 (edited.Instances, edited.Connections, edited.Atmosphere, edited.Puzzle.Id));
@@ -45,7 +45,7 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 5);
             godot.Engine.Iteration();
 
-            Assert.Equal((WorkshopSimulationPhase.Building, null), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Empty(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.False(LevelPicker(scene).Disabled, "the bench no longer accepts edits");
             Assert.Equal(edited, scene.World.Construction);
@@ -62,15 +62,17 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
-            await AnswerBetweenFrames(transport, () => Perform(scene, PlayerEdit.Raise));
+            await AnswerBetweenFrames(scene, transport,() => Perform(scene, PlayerEdit.Raise));
             WorkerMessage(transport, 5);
             godot.Engine.Iteration();
             transport.ReverseBrowserClock(1);
             godot.Engine.Iteration();
 
-            const string reversed = "The page's own clock ran backwards.";
-            Assert.Equal((WorkshopSimulationPhase.Faulted, reversed), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
-            Assert.Equal(FaultSite.Presentation, Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>()).Site);
+            Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+            var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+            Assert.Equal(FaultSite.Presentation, fault.Site);
+            Assert.Contains("The page's own clock ran backwards.", fault.Detail, StringComparison.Ordinal);
+            godot.Errors.Expect("The page's own clock ran backwards.");
         }
         finally { Release(scene); }
     }
@@ -97,7 +99,7 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(.1f, hint.Modulate.A);
 
             var shown = new List<float>();
-            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, () => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 foreach (var opacity in HintFade)
                 {
@@ -112,7 +114,7 @@ public sealed partial class PalettePlacementTests
             });
 
             Assert.Equal(HintFade, shown);
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         }
         finally { Release(scene); }
     }
@@ -127,9 +129,9 @@ public sealed partial class PalettePlacementTests
         try
         {
             var movable = new PartId("weight");
-            await scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("wall"))));
-            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, () => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 WorkerMessage(transport, 40);
                 godot.Engine.Iteration();
@@ -160,11 +162,11 @@ public sealed partial class PalettePlacementTests
         try
         {
             var weight = new PartId("weight");
-            await scene.PlaceAsync(weight, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
-            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
-            await scene.PlaceAsync(weight, new(new(-2f, 5f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(weight, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None)));
+            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
+            await scene.Ask(_ => scene.PlaceAsync(weight, new(new(-2f, 5f, 0f), Quaternion.Identity, null, PlacementRefusal.None)));
             var gone = scene.World.Parts.Where(part => part.PartId == weight).MaxBy(part => part.AuthoredId.Value)!;
-            await AnswerBetweenFrames(transport, () => Perform(scene, edit));
+            await AnswerBetweenFrames(scene, transport, () => Perform(scene, edit));
             Assert.False(GodotObject.IsInstanceValid(gone), "precondition: the edit took the second Weight away");
 
             var read = scene.World.WorkshopRead;
@@ -177,7 +179,7 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
 
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             for (var i = 0; i < moving.Length; i++)
                 Assert.True(placed[i].IsEqualApprox(moving[i].Position), $"{moving[i].Name} is drawn at {moving[i].Position}, not at {placed[i]}");
             Assert.Empty(godot.Errors.Drain());
@@ -206,7 +208,7 @@ public sealed partial class PalettePlacementTests
                 transport.ShowInterface(control with { To = frame / 50f });
                 godot.Engine.Iteration();
             }
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Equal(before, Records());
         }
         finally { Release(scene); }
@@ -241,7 +243,7 @@ public sealed partial class PalettePlacementTests
             await transport.Advance(1);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
             Assert.Equal(before, DrawnShaftEnds(scene));
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -281,7 +283,7 @@ public sealed partial class PalettePlacementTests
                 { Connections = new(ReverseTransmissionTests.Power(2)) })).Result.Outcome);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
             Assert.Empty(DrawnShaftEnds(scene));
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         }
         finally
         {
@@ -360,16 +362,16 @@ public sealed partial class PalettePlacementTests
         try
         {
             scene.CancelTool();
-            await scene.PlaceAsync(new("battery"), At(new(-4f, 3f, 0f)));
-            await scene.PlaceAsync(new("cannon"), At(new(4f, 3f, 0f)));
-            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
-            await scene.PlaceAsync(wall, At(new(0f, 3f, 0f)));
+            await scene.Ask(_ => scene.PlaceAsync(new("battery"), At(new(-4f, 3f, 0f))));
+            await scene.Ask(_ => scene.PlaceAsync(new("cannon"), At(new(4f, 3f, 0f))));
+            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
+            await scene.Ask(_ => scene.PlaceAsync(wall, At(new(0f, 3f, 0f))));
             Assert.Equal(3, scene.World.Parts.Count);
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == wall)));
             scene.SetProcess(true);
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             return scene;
         }
         catch { Release(scene); throw; }
@@ -378,8 +380,8 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>Holds the worker's answer until a display frame is due, then lets the edit finish before that frame is drawn.</summary>
-    private static Task AnswerBetweenFrames(WorkshopActivationAnimationTests.NativeClient transport, Action edit) =>
-        HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(edit), () => WorkerMessage(transport, 40));
+    private static Task AnswerBetweenFrames(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport, Action edit) =>
+        HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, edit), () => WorkerMessage(transport, 40));
 
     private static void WorkerMessage(WorkshopActivationAnimationTests.NativeClient transport, long afterMilliseconds) =>
         transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + afterMilliseconds * NanosecondsPerMillisecond));
@@ -411,7 +413,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Connect:
                 InvokeUndoableEdit(scene, CappedEditorAction.Connect, wall, Owner("battery"), Owner("cannon"));
                 break;
-            case PlayerEdit.Configure: EditParameter(scene, "width", "4").EmitSignal(Button.SignalName.Pressed); break;
+            case PlayerEdit.Configure: EditParameter(scene, "width", "4")(); break;
             case PlayerEdit.Atmosphere: SelectVacuum(scene); break;
             case PlayerEdit.Undo: Press(Key.Z, control: true); break;
             case PlayerEdit.Remove: Action(scene, "Remove"); break;

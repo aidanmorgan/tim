@@ -152,6 +152,9 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     Response.addElectricalLogic(builder, electricalLogic);
     Response.addRopes(builder, ropes);
     Response.addScene(builder, scene);
+    if (value.installedScene !== null) {
+        Response.addInstalledScene(builder, value.installedScene);
+    }
     Response.addRopeGuides(builder, ropeGuides);
     Response.addCompliantSurfaces(builder, compliantSurfaces);
     Response.addDriveTargets(builder, driveTargets);

@@ -234,7 +234,7 @@ public sealed class WorkshopIntegrationHarnessTests
                 WorkshopConnectionDomain.Electrical))
         };
         var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => harness.Execute(WorkshopCommandKind.Construct, invalid));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, refusal.Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, refusal.Reason);
         Assert.Equal(beforeInvalid.Revision, harness.Committed.Revision);
         Assert.Equal(beforeInvalid.Epoch, harness.Committed.Epoch);
         var measured = await harness.Execute(WorkshopCommandKind.ObserveMemory);
@@ -452,7 +452,7 @@ public sealed class WorkshopIntegrationHarnessTests
             {
                 var endpoint = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(
                     WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes));
-                unmatchedCommit = EncodeMatchingCommit(header, endpoint);
+                unmatchedCommit = EncodeMatchingCommit(header, endpoint, transport.InstalledScene.Settings);
                 RefuseUnmatchedCommit(unmatchedCommit);
             }
             transport.DeliverAnimationControl(bytes);
@@ -517,9 +517,9 @@ public sealed class WorkshopIntegrationHarnessTests
         }
     }
 
-    private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint)
+    private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint, WorkshopCadenceSettings settings)
     {
-        var schedule = new WorkshopSchedule(endpoint.Scene!.Settings, endpoint.Cadence,
+        var schedule = new WorkshopSchedule(settings, endpoint.Cadence,
             new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, WorldPlayback.Building));
         var control = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         WorkshopScheduleWire.WriteCommit(prepare with { Kind = ScheduleControlKind.Commit }, schedule, control);
@@ -680,7 +680,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(id, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(id, placement);
+                await scene.Ask(_ => scene.PlaceAsync(id, placement));
             }
             await Place(new("cannon"), new(0, 3, 0));
             await Place(new("battery"), new(-4, 3, 0));
@@ -689,14 +689,14 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.ChangeConnectionAsync(new(battery.Id, new PortId("Supply"), cannon.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical), true);
             var parameters = cannon.Parameters.ToDictionary();
             parameters[new("capacity")] = 60f;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
             var before = scene.World.Construction;
             var installed = harness.Simulation.Scene;
             var read = harness.Committed;
             var consumer = harness.Presentation;
             parameters[new("capacity")] = float.NaN;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
-            Assert.True(HasLabel(scene, "Invalid declared parameter value."));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
+            Assert.True(HasLabel(scene, "This number is outside the range shown."));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
             Assert.Equal(before.Connections, scene.World.Construction.Connections);
@@ -738,7 +738,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(new("ball"), default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(new("ball"), placement);
+                await scene.Ask(_ => scene.PlaceAsync(new("ball"), placement));
             }
             await Place(new(0, 3, 0));
             var before = scene.World.Construction;
@@ -781,9 +781,9 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            await scene.PlaceAsync(new(placed), new(new(0, placedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(new(placed), new(new(0, placedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Single(scene.World.Construction.Instances);
-            await scene.PlaceAsync(new(edited), new(new(0, editedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(new(edited), new(new(0, editedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Single(scene.World.Construction.Instances);
             Assert.True(HasLabel(scene, words));
         }
@@ -841,7 +841,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, -.18f, 0, 0, 0, 1);
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-                Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
+                Connections: new(RopeSections.Leg(new(a, b), new(a.Id, new PortId("Tie"), b.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope))));
             await scene.World.ReplaceConstruction(construction);
             var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             var span = Assert.Single(compiled.TensileSpans.ToArray());
@@ -899,12 +899,10 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pulley"), new(2), 2, 6, 0f, 0, 0, 0, 1);
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, -.18f, 0, 0, 0, 1);
             var instances = new WorkshopInstances(a, pulley, b);
-            var conn1 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
-            var conn2 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+            WorkshopConnection Leg(GpuBodyId source, GpuBodyId target) =>
+                RopeSections.Leg(instances, new(source, new PortId("Tie"), target, new PortId("Tie"), WorkshopConnectionDomain.Rope));
+            var conn1 = reversed ? Leg(pulley.Id, a.Id) : Leg(a.Id, pulley.Id);
+            var conn2 = reversed ? Leg(b.Id, pulley.Id) : Leg(pulley.Id, b.Id);
             var construction = new WorkshopConstruction(new(3), WorkshopCadenceSettings.Default(), instances,
                 Connections: new([conn1, conn2]));
             await scene.World.ReplaceConstruction(construction);
@@ -986,12 +984,14 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut queued" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut queued", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut queued" or "Cut rope", Visible: true });
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();
             Assert.Equal(RopeIntegrity.Cut, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Rope cut" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Rope cut", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Rope cut" or "Cut rope", Visible: true });
             Assert.All(retained, node => Assert.False(node.Visible));
             await scene.World.ResetWorkshop(); Frame();
             Assert.All(retained, node => Assert.True(node.Visible));
@@ -1005,7 +1005,9 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.Equal(WorkshopFaultKind.Fault, fault.Kind);
             Assert.Contains("WireFaultException", fault.ExceptionType, StringComparison.Ordinal);
-            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text.Contains("Missing committed rope observation", StringComparison.Ordinal));
+            Assert.Contains("Missing committed rope observation", fault.Detail, StringComparison.Ordinal);
+            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Something went wrong, and it was logged. Try again.");
+            ExpectWholeFault(scene, "Missing committed rope observation");
             Assert.Equal(installed, scene.World.WorkshopRead);
             scene.RefreshConnectionArtwork(installed.Presentation.Ropes);
             Assert.All(retained, node => Assert.True(node.Visible));
@@ -1016,7 +1018,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public async Task RopeAuthoringMeasuresSocketsAndRefusesBeforeUndoThenReconnectsAtChangedMass()
+    public async Task RopeAuthoringMeasuresSocketsAndRefusesBeforeUndoThenFollowsAChangedMass()
     {
         var scene = Scene();
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
@@ -1040,12 +1042,16 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections); // Refusal must not insert an Undo entry.
             await scene.ChangeConnectionAsync(request, true);
-            await scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)]));
-            Assert.Equal(connected.RopeLength, Assert.Single(scene.World.Construction.Connections).RopeLength);
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)])));
+            // player-experience.md, "How long a strand is", rule 4: a heavier Weight is larger, so its hook is nearer to the anchor, and the rope
+            // stays as short as fits. A rope that kept the length of the lighter Weight would be more than 0.3 m longer.
+            var followed = Assert.Single(scene.World.Construction.Connections);
+            Assert.True(followed.RopeLength < connected.RopeLength - .3f);
             await scene.ChangeConnectionAsync(connected, false);
-            await scene.ChangeConnectionAsync(request, true);
+            // It is asked for with the length of the lighter Weight. A new rope is measured, so it is as long as the one that followed.
+            await scene.ChangeConnectionAsync(connected, true);
             var reconnected = Assert.Single(scene.World.Construction.Connections);
-            Assert.True(reconnected.RopeLength < connected.RopeLength - .3f);
+            Assert.InRange(reconnected.RopeLength!.Value - followed.RopeLength!.Value, -.001f, .001f);
             var saved = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(scene.World.Construction, new(3)));
             var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, saved);
             Assert.Equal(reconnected, Assert.Single(loaded.Construction.Connections));
@@ -1086,6 +1092,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Contains(remove ? "scene removed" : "external module import failed", observation.Terminal.Value.Detail, StringComparison.Ordinal);
             if (!remove) Assert.True(HasLabel(scene, "OBSERVATION UNAVAILABLE"));
             Assert.Equal(remove ? [] : ["external module import failed"], shown);
+            if (!remove) ExpectWholeFault(scene, "external module import failed");
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
@@ -1139,6 +1146,38 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
 
+    /// <summary>The page's one defect is in the engine's error log, which a browser shows in its console, with its place and its whole text.</summary>
+    private void ExpectWholeFault(Workshop scene, string reason)
+    {
+        var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>(), row => row.Kind == WorkshopFaultKind.Fault);
+        Assert.Contains(reason, fault.Detail, StringComparison.Ordinal);
+        Assert.Contains($"Workshop fault at {fault.Site}: {fault.Detail}", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The browser client keeps what a worker tells it in the page's journal. failure: a tick that failed in the worker stops the game
+    /// and nobody can read why, or an ordinary refusal stands in the log as a defect.</summary>
+    [Fact]
+    public async Task ATickThatFailedIsInTheErrorLogAndARefusalIsNot()
+    {
+        var scene = Scene();
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness));
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            scene.Diagnostics.Rejection(new InvalidOperationException("an ordinary refusal"));
+            Assert.Empty(godot.Errors.Drain());
+
+            scene.Diagnostics.Record(new WorkshopTickFailureDiagnostic(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.GpuAdmission),
+                WorkshopRejection.InvalidRead));
+            var logged = Assert.Single(godot.Errors.Drain()).ToString();
+            Assert.Contains(nameof(WorkshopRejection.InvalidRead), logged, StringComparison.Ordinal);
+            Assert.Contains(nameof(WorkshopRejection.GpuAdmission), logged, StringComparison.Ordinal);
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+    }
+
     // Defect: a refused start is written only on the canvas, which the page's loading screen covers, so the player waits for ever.
     // Correct: every refused start hands the page the reason once.
     [Theory]
@@ -1162,6 +1201,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(reachesClient, scene.World.Registry.Definitions.Count > 0);
             Assert.True(HasLabel(scene, state));
             Assert.Contains(reason, Assert.Single(shown), StringComparison.Ordinal);
+            ExpectWholeFault(scene, reason);
             var observation = Assert.IsAssignableFrom<IWorkshopObservation>(scene.Observation);
             Assert.NotNull(observation.Terminal);
             Assert.Contains(type, observation.Terminal.Value.Detail, StringComparison.Ordinal);
@@ -1195,8 +1235,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             if (interfaceFails)
             {
                 Assert.Empty(partsAtCompletion);
-                Assert.Single(shown);
                 Assert.True(HasLabel(scene, "INTERFACE UNAVAILABLE"));
+                ExpectWholeFault(scene, Assert.Single(shown));
             }
             else
             {
@@ -1227,7 +1267,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var composed = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(part, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(part, composed);
+                await scene.Ask(_ => scene.PlaceAsync(part, composed));
             }
             await Place(new PartId("powered_gate"), new(0, 3, 0));
             await Place(new PartId("battery"), new(3, 3, 0));
@@ -1235,7 +1275,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(2, instances.Count);
             var source = Assert.IsType<WorkshopGenericInstance>(instances[1]);
             var changed = source.Parameters.ToDictionary(); changed[new("enabled")] = 0;
-            await scene.ApplyDeclaredParametersAsync(source.Id, new(changed));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(source.Id, new(changed)));
             Assert.Equal(0, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
             await scene.UndoAsync();
             Assert.Equal(1, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
@@ -1247,24 +1287,24 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Single(scene.World.Construction.Connections);
             var before = scene.World.Construction;
-            await scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench));
+            await scene.Ask(_ => scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench)));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances.Count, scene.World.Construction.Instances.Count);
             scene.CancelTool();
-            Assert.True(HasLabel(scene, "Choose a part, or click a placed part to adjust it."));
+            Assert.True(HasLabel(scene, "Choose a part to place it, or a tool at the top to connect parts."));
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections);
             await Place(new PartId("clock"), new(-3, 3, 0));
             var clock = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]);
             Assert.Equal(new GpuBodyId(3), clock.Id);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)])));
             Assert.Equal(.1f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)])));
             Assert.Equal(12f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
             var valid = scene.World.Construction;
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)])));
             await scene.ChangeConnectionAsync(link with { Target = new(999) }, true);
-            Assert.True(HasLabel(scene, "Connection does not own matching declared ports."));
+            Assert.True(HasLabel(scene, "That cannot be connected."));
             Assert.Equal(valid.Revision, scene.World.Construction.Revision);
             Assert.Equal(valid.Instances, scene.World.Construction.Instances);
             Assert.Empty(scene.World.Construction.Connections);

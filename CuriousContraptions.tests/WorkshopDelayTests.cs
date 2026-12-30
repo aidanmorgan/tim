@@ -95,11 +95,11 @@ public sealed class WorkshopDelayTests
         // Free play has no per-kind count: a third switch is admitted within the compiled tables.
         new WorkshopInstances(instances[4],instances[5],
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(9),3,1,0,0,0,0,1)).Validate(RuntimeTestServices.Bundle);
-        foreach (var edge in new[] {
-            new WorkshopConnection(new(8),new PortId("ActivationIn"),new(7),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation),
-            new WorkshopConnection(new(5),new PortId("ActivationOut"),new(8),new PortId("ActivationOut"),WorkshopConnectionDomain.Activation),
-            new WorkshopConnection(new(8),new PortId("ActivationOut"),new(7),new PortId("ActivationIn"),WorkshopConnectionDomain.Electrical) })
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (construction with {Connections=new(edge)}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        foreach (var (cause, edge) in new[] {
+            (WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(8),new PortId("ActivationIn"),new(7),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation)),
+            (WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(5),new PortId("ActivationOut"),new(8),new PortId("ActivationOut"),WorkshopConnectionDomain.Activation)),
+            (WorkshopEditRejection.MalformedConnection, new WorkshopConnection(new(8),new PortId("ActivationOut"),new(7),new PortId("ActivationIn"),WorkshopConnectionDomain.Electrical)) })
+            EditRefusal.Is(cause, () => (construction with {Connections=new(edge)}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
     [Fact]
     public void PortsAndPuzzlePopulationRemainBounded()

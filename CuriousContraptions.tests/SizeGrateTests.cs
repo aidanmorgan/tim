@@ -141,7 +141,7 @@ public sealed class SizeGrateTests(NativeSceneFixture godot)
         PlayRun.RefusesParameters(Grate, WorkshopSaveRejection.NonFinite, ("opening", float.PositiveInfinity));
         PlayRun.RefusesParameters(Grate, WorkshopSaveRejection.OutOfRange);
         var parts = new WorkshopInstances(PlayRun.Part(Grate, 1, Middle), PlacedParts.Lamp(new(2), 3, 2, 0, 0, 0, 0, 1));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.PartHasNoSocket,
             () => new WorkshopConnections(PlayRun.Signal(1, 2)).Validate(RuntimeTestServices.Core.Supply, parts));
     }
 

@@ -54,13 +54,14 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
     [Fact]
     public Task ARefusalStandsBeforeTheSentenceUntilTheNextPress() => Play(PlayRun.Scene(PlayRun.Part("ball", 101, new(9.5f, 3, 0))), async page =>
     {
+        const string refused = "That rope is no longer there.";
         await page.Run();
         page.Transport.RewriteNextDispatch = command => command with { Kind = WorkshopCommandKind.CutRope, Cut = new(ulong.MaxValue) };
         page.Press("Pause");
-        await page.Until(() => page.Status.StartsWith("Playback rejected", StringComparison.Ordinal));
+        await page.Until(() => page.Status == refused);
         Assert.True(page.Height(101) > 0, "the ball fell before the refusal came");
         await page.Until(() => page.Height(101) < -10);
-        Assert.StartsWith("Playback rejected", page.Status, StringComparison.Ordinal);
+        Assert.Equal(refused, page.Status);
 
         page.Transport.HoldNextDispatch = true;
         page.Press("Pause");
@@ -71,6 +72,21 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         await page.Until(() => page.Status == Fell);
         await page.Until(() => ++frames == 60);
         Assert.Equal((WorkshopSimulationPhase.Paused, Fell), (page.Phase, page.Status));
+    });
+
+    // Defect: the sentence takes the place of a refusal that the page itself gives. Save is refused while the ball is still in the air.
+    [Fact]
+    public Task WhyAMachineThatRunsIsNotSavedStandsBeforeTheSentence() => Play(PlayRun.Scene(PlayRun.Part("ball", 101, new(9.5f, 3, 0))), async page =>
+    {
+        const string refused = "Press Back to building before saving.";
+        await page.Run();
+        page.Press("Save");
+        Assert.Equal(refused, page.Status);
+        Assert.True(page.Height(101) > 0, "the ball fell before Save was refused");
+        await page.Until(() => page.Height(101) < -10);
+        Assert.Equal(refused, page.Status);
+        page.Press("Pause");
+        await page.Until(() => page.Status == Fell);
     });
 
     // Defect: a machine that has reached its goal is told of what falls off afterwards, as if something had gone wrong. The lesson is the one

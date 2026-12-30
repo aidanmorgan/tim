@@ -155,15 +155,15 @@ public sealed class WindmillAdmissionTests
         var construction = TennisBallTests.Scene(WindmillIntegrationTests.Windmill(), conveyor, other);
         await using var h = await WorkshopIntegrationHarness.Building(construction);
         var good = new WorkshopConnection(new(2), new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
-        var links = damage switch
+        var (cause, links) = damage switch
         {
-            PortDamage.OutputToOutput => new[] { good with { Target = other.Id, Input = new PortId("Drive") } },
-            PortDamage.ElectricalDomain => new[] { good with { Domain = WorkshopConnectionDomain.Electrical } },
-            PortDamage.OccupiedInput => new[] { good, good with { Source = other.Id } },
+            PortDamage.OutputToOutput => (WorkshopEditRejection.SocketDirectionSame, new[] { good with { Target = other.Id, Input = new PortId("Drive") } }),
+            PortDamage.ElectricalDomain => (WorkshopEditRejection.MalformedConnection, [good with { Domain = WorkshopConnectionDomain.Electrical }]),
+            PortDamage.OccupiedInput => (WorkshopEditRejection.DriveInputTaken, [good, good with { Source = other.Id }]),
             _ => throw new ArgumentOutOfRangeException(nameof(damage))
         };
         var before = h.Committed;
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => h.Command(WorkshopCommandKind.Construct,
+        EditRefusal.Is(cause, () => h.Command(WorkshopCommandKind.Construct,
             construction with { Revision = new(3), Connections = new(links) }));
         Assert.Equal(construction, h.Construction);
         Assert.Equal(before.Revision, h.Committed.Revision);

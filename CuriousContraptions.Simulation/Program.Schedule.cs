@@ -28,8 +28,8 @@ public static partial class Program
                 read, construction, Session, profile.Revision,new(checked(++_nextProjection)));
             try
             {
-                if (WorkshopSchedule.IsAuthored(transition)) ReserveTicks(endpoint);
-                ScheduleInstallation.Prepare(owner, endpoint, transition);
+                if (WorkshopSchedule.IsAuthored(transition)) ReserveTicks(endpoint, construction.Settings);
+                ScheduleInstallation.Prepare(owner, endpoint, construction, transition);
                 return ValueTask.CompletedTask;
             }
             catch (Exception error)
@@ -42,11 +42,11 @@ public static partial class Program
     }
 
     /// <summary>Makes room for this machine's ticks before its first one, so a machine that is too large is refused here and the present
-    /// one stays. A tick leaves out the compiled scene, which only an installation carries.</summary>
-    private static void ReserveTicks(WorkshopResponse endpoint)
+    /// one stays. A tick leaves out the compiled scene and its name, which only an installation has.</summary>
+    private static void ReserveTicks(WorkshopResponse endpoint, WorkshopCadenceSettings settings)
     {
-        var room = (TickRingPreparation)ReserveTicks(Core.Codecs.Commands.TickRoom(endpoint),
-            WorkshopTickRing.Depth(endpoint.Scene!.Settings.SimulationRate));
+        var room = (TickRingPreparation)ReserveTicks(Core.Codecs.Commands.TickRoom(endpoint, settings),
+            WorkshopTickRing.Depth(settings.SimulationRate));
         if (!ClosedSet.IsDefined(room)) throw new ArgumentException("Undefined tick ring preparation result.");
         if (room == TickRingPreparation.StorageUnavailable) throw new WorkshopInstallationException(WorkshopRejection.Capacity);
     }

@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Linq;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
@@ -22,6 +23,13 @@ public static class Workbench
             };
         }
     }
+
+    /// <summary>The corners of the deck's upper side.</summary>
+    public static Vector3[] Corners { get; } = [.. new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(side =>
+        Vector(WorkbenchSolids.Deck.At) + Vector(WorkbenchSolids.Deck.HalfExtents) * new Vector3(side.Item1, 1, side.Item2))];
+
+    /// <summary>A place inside the wood, where nothing is seen.</summary>
+    public static Vector3 Inside { get; } = Vector(WorkbenchSolids.Base.At);
 
     /// <summary>Whether a point lies over the bench top.</summary>
     public static bool Over(Vector3 point) => MathF.Abs(point.X) <= WorkbenchSolids.Deck.HalfExtents.X &&

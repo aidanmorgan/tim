@@ -339,19 +339,40 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         finally { _client.LeaseBusy = false; Release(scene); }
     }
 
+    // failure: SOLVED lies over the lesson's name, over a button, or over a part high above the bench.
     [Fact]
-    public void SolvedStandsBetweenTheLevelPickerAndTheGoalButtonClearOfBoth()
+    public void SolvedStandsInTheFreePlaceOfTheTopRow()
     {
         var scene = Scene();
         try
         {
-            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other, or
-            // pushed so far right that it covers the Goal button.
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Solve(scene);
+            var solved = Control<Label>(scene, WorkshopUiControl.Solved).GetGlobalRect();
+            Assert.False(solved.Intersects(Control<OptionButton>(scene, WorkshopUiControl.LevelPicker).GetGlobalRect()));
+            var row = scene.FindChildren("*", nameof(Button), true, false).OfType<Button>().Where(button => button.IsVisibleInTree());
+            Assert.DoesNotContain(row, button => button.GetGlobalRect().Intersects(solved));
+            var parts = Assert.IsType<PanelContainer>(scene.FindChild("PartsPanel", true, false));
+            Assert.True(solved.End.Y <= parts.GetGlobalRect().Position.Y, $"SOLVED at {solved} reaches down to where the bench is shown");
+        }
+        finally { Release(scene); }
+    }
+
+    // failure: the shut picker is a dark grey block with pale words during a Run, and the lesson's name cannot be read.
+    [Fact]
+    public void TheLessonNameCanBeReadWhileThePickerIsShut()
+    {
+        var scene = Scene();
+        try
+        {
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
-            var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            var goal = Control<Button>(scene, WorkshopUiControl.Goal);
-            Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
-            Assert.True(solved.Position.X + solved.GetCombinedMinimumSize().X < goal.Position.X);
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            scene._Process(0);
+            Assert.True(picker.Disabled);
+            var ground = Assert.IsType<StyleBoxFlat>(picker.GetThemeStylebox("disabled")).BgColor;
+            Assert.Equal(1, ground.A);
+            var (light, dark) = (ground.SrgbToLinear().Luminance, picker.GetThemeColor("font_disabled_color").SrgbToLinear().Luminance);
+            Assert.True((light + .05f) / (dark + .05f) >= 4.5f, $"the name's contrast is {(light + .05f) / (dark + .05f):0.0} to 1");
         }
         finally { Release(scene); }
     }

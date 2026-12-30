@@ -8,4 +8,5 @@ namespace CuriousContraptions.Runtime;
 public sealed class CoreSupplyQueries : ISupplyQueries
 {
     public ISupplyTopology CreateTopology(SupplyNodeDeclaration[] nodes, SupplyEdge[] edges) => new SupplyTopology(nodes, edges);
+    public ISupplyAdmission CreateAdmission(IReadOnlyList<SupplyNodeDeclaration> nodes) => new SupplyAdmission(nodes);
 }

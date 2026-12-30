@@ -527,7 +527,7 @@ public sealed class SensorVolumeTests
             Metadata = source.Metadata with
             {
                 Id = PassageFixturePart.Value,
-                Parameters = [new("minimum", ParameterUnit.MetrePerSecond, ParameterKind.Real, lowest, highest, 1f, [])]
+                Parameters = [new("minimum", "Minimum", ParameterUnit.MetrePerSecond, ParameterKind.Real, lowest, highest, 1f, [])]
             },
             Signal = signal with
             {

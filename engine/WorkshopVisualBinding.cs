@@ -41,7 +41,7 @@ public sealed class WorkshopVisualBinding
 
     private readonly Node3D _target;
     private readonly Rule _rule;
-    // Asking a node for its material costs more than writing a colour. It is asked again after MaterialReplaced.
+    // Asking a node for its material costs more than writing a colour. A part keeps a material whose colour is animated, also while it is pale.
     private StandardMaterial3D? _material;
 
     internal WorkshopVisualBinding(Node3D target, PresentationProperty property)
@@ -71,9 +71,6 @@ public sealed class WorkshopVisualBinding
         _material ??= (StandardMaterial3D)((MeshInstance3D)_target).MaterialOverride;
         return ApplyColour(_material, colour.Component, colour.Use, sample.Number);
     }
-
-    /// <summary>The target draws with another material now: the next colour goes to that one.</summary>
-    internal void MaterialReplaced() => _material = null;
 
     private bool Write(Node3D node, AnimationValue sample) => ((NodeRule)_rule).Write(node, sample.Number);
 

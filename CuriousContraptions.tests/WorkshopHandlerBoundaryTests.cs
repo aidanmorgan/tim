@@ -55,8 +55,8 @@ public sealed class WorkshopHandlerBoundaryTests
     public void EveryAsyncVoidUiHandlerIsACatchingBoundaryOverItsTaskMethod()
     {
         var handlers = Handlers("ui").ToArray();
-        // The current handler population (C-Clock deleted the clock panel's ApplyClockInterval handler: 16 → 15).
-        Assert.True(handlers.Length >= 15,$"Expected the Workshop's async void handlers; found {handlers.Length}.");
+        // Everything else waits in the line of what builds or in that of the machine, whose boundaries are ServeAsync and ServeWishesAsync.
+        Assert.Equal(["_Ready"], handlers.Select(handler => handler.Name));
         Assert.All(handlers, handler => Assert.True(IsBoundary(handler.Name, handler.Body),
             $"{handler.File}: async void {handler.Name} must only await {handler.Name.TrimStart('_')}Async inside a catch that calls HandlerFailed."));
         // Balanced arguments allow boundary validation inside the catch, including nested conversions.

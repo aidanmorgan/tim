@@ -342,7 +342,7 @@ public sealed partial class MotorTests
         var button = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), -3, 4, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(motor, button);
         var wire = new WorkshopConnection(button.Id, new PortId("ActivationOut"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(wire).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => new WorkshopConnections(wire).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     // Supply cut mid-run (owner, 3 November 2026: the rotor spins down under bearing friction). After 0.5 s at ω_t the battery is

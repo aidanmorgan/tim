@@ -134,7 +134,7 @@ Requirement row: [element-081](../requirements.md#element-081). Planned test cla
 | A4 | Given A1 with no supply, then the shade is shown throughout while the committed count still reaches 3; when the Battery is then enabled, the shade hides and three dots and the ring are visible | `WithoutSupplyTheFaceIsDarkButTheCountIsKept` | A1 | — |
 | A5 | Given target 3 and a fourth pulse, then the count reads 3, dots 4 to 9 stay dark and the ring is unchanged | `ExtraPulsesChangeNothing` | A1 | waits on ENGINE-SIGNAL-NODES (saturating count) |
 | A6 | Targets 1 and 9 behave as A1; 0, 10 and 2.5 are refused at every seam | `TheTargetIsAWholeNumberFromOneToNine` (theory) | the bounds | exact |
-| A7 | A Signal output offered to `PowerIn` and an Electrical `Supply` offered to `ActivationIn` or `StateIn` are refused | `WrongKindConnectionsAreRefused` (theory) | the correct wire is accepted | typed `InvalidConnection`; S4 covers it generically when it lands |
+| A7 | A Signal output offered to `PowerIn` and an Electrical `Supply` offered to `ActivationIn` or `StateIn` are refused | `WrongKindConnectionsAreRefused` (theory) | the correct wire is accepted | typed `SocketKindDiffers`; S4 covers it generically when it lands |
 | A8 | Reset clears the count, the state and every binding; save and load keep the target and the three wires | `ResetAndSaveLoadRestoreTheDisplay` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 
 Every row fits the default 30 s Run length.

@@ -10,8 +10,6 @@ public partial class Workshop
     /// <summary>The parts of the Run <see cref="_fallenEpoch"/> that the player has been told have fallen.</summary>
     private readonly HashSet<GpuBodyId> _toldFallen = [];
     private SimulationEpoch _fallenEpoch;
-    /// <summary>The words of the newest refusal. While they still stand in the status line, no fall is told over them.</summary>
-    private string? _readRefusal;
 
     /// <summary>Says once in a Run of each loose part that it fell off the bench. A machine that has reached its goal says no more.</summary>
     private void TellFallenParts()
@@ -55,5 +53,5 @@ public partial class Workshop
     }
 
     private bool Ties(WorkshopConnection link) => link.Domain == WorkshopConnectionDomain.Mechanical ||
-        (ConnectionViewOf(link.Domain).RopeSpan && !IsCut(World.RopeOf(link).Span));
+        (link.Domain == WorkshopConnectionDomain.Rope && !IsCut(World.RopeOf(link).Span));
 }

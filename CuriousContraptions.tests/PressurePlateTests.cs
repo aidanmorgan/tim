@@ -108,9 +108,9 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     {
         // Story 9R.5 D4: ActivationOut (a level) is listed before Supply, as on the latch, so the drawer keeps the Supply row.
         Assert.Equal(
-            [new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
-             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
-             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
+            [new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("Power in"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
+             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("Signal out"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
+             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Power out"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
             DeclaredPorts.Current.Of(new PartId("pressure_plate")).ToArray());
         Assert.Equal(new Vector3(-1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("PowerIn")));
         Assert.Equal(new Vector3(1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("Supply")));
@@ -134,7 +134,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         // Invalid: Activation connection to plate PowerIn must be rejected
         var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), plate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     // Decision (h): the declared minimum_mass admits [0.1, 16] kg inclusively; the next f32 beyond either end, a non-finite or a
@@ -703,7 +703,6 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
 
     // ---- Story 9R.5: the plate's level ActivationOut and its committed 0.1 s (12-tick) release hold ----
     private const int HoldTicks = 12; // ticks(0.1 s, 120 Hz); stated by the spec, not read back from the declaration under test
-    private const string LevelRefusal = "A level output connects only to an input that admits a level.";
     private static IWorkshopInstance LampAt(ulong id, double z = 0) => PlacedParts.Lamp(new(id), 6, (float)(GateHeight), (float)(z), 0, 0, 0, 1);
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
         new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
@@ -733,11 +732,11 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         new WorkshopConnections(Signal(plate.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
         foreach (var (target, input) in new[] { (counter.Id, new PortId("ActivationIn")), (delay.Id, new PortId("ActivationIn")),
                      (latch.Id, new PortId("SetIn")), (latch.Id, new PortId("ResetIn")) })
-            Assert.Equal(LevelRefusal, EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
-                () => new WorkshopConnections(Signal(plate.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+            EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+                () => new WorkshopConnections(Signal(plate.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances));
         // A lamp that follows the plate's level takes no other signal; a pulse source alone still drives a (sticky) lamp.
-        Assert.Equal("A level input takes exactly one source.", EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
-            () => new WorkshopConnections(Signal(plate.Id, lamp.Id), Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
+            () => new WorkshopConnections(Signal(plate.Id, lamp.Id), Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         new WorkshopConnections(Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
     }
 

@@ -157,7 +157,7 @@ Requirement row: [element-075](../requirements.md#element-075). Planned test cla
 | A6 | Given a Wall across the beam, then the receiver reads nothing while the emitter still flashes three times and three pips light | `AnOccludedBeamStillCountsItsFlashes` | A1 | — |
 | A7 | `pulse_count` 1 and 9 give 1 and 9 flashes; `interval_seconds` 0.2 and `pulse_seconds` 0.15 still give separate flashes | `TheBoundsEmitSeparateCountedFlashes` (theory) | — | at least 5 dark ticks between flashes at the tightest setting |
 | A8 | Out-of-range, non-finite and non-whole values are refused at every seam; an interval typed out of range in the editor is clamped | `OutOfRangeParametersAreRefused` (theory) | the bounds are admitted | exact |
-| A9 | A Signal output offered to `FireIn` or `PowerIn` is refused | `ASignalOutputCannotFireTheEmitter` | an electrical `Supply` is accepted | typed `InvalidConnection`; S4 covers it generically when it lands |
+| A9 | A Signal output offered to `FireIn` or `PowerIn` is refused | `ASignalOutputCannotFireTheEmitter` | an electrical `Supply` is accepted | typed `SocketKindDiffers`; S4 covers it generically when it lands |
 | A10 | Reset clears the count, the timer and the pips; save and load keep the three parameters and both wires | `ResetAndSaveLoadRestoreTheEmitter` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 
 Run length (owner decision 13): the default 30 s covers every row at the default interval. A level that teaches `pulse_count` 9 at intervals above 3 s declares a Run length of at least 9 × interval + 5 s; at the 12 s maximum that is 113 s, subject to the maximum ENGINE-RUN-LENGTH sets.

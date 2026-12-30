@@ -622,12 +622,12 @@ public static partial class WorkshopPhysicsCompiler
         private (List<TensileSpanDeclaration> Tensile, List<RopeGuideDeclaration> Guides, List<MechanicalTransmissionDeclaration> Transmissions) CompileConnections()
         {
             var routes = RopeTopology.Compile(construction.Connections, endpoint =>
-                DeclaredPorts.Current.Of(construction.Instances.Single(p => p.Id == endpoint.Body).PartId).ToArray()
-                    .Single(port => port.Id == endpoint.Socket).AttachmentRole);
+                DeclaredPorts.Current.Attachment(construction.Instances.Single(p => p.Id == endpoint.Body).PartId, endpoint.Socket));
             var tensile = new List<TensileSpanDeclaration>();
             for (var routeIndex = 0; routeIndex < routes.Length; routeIndex++)
             {
                 var route = routes[routeIndex];
+                var lengths = RopeSections.StartLengths(core.Geometry, construction.Instances, route);
                 for (var order = 0; order < route.Spans.Length; order++)
                 {
                     var a = route.Attachments[order]; var b = route.Attachments[order + 1];
@@ -643,7 +643,7 @@ public static partial class WorkshopPhysicsCompiler
                     tensile.Add(new(new((ulong)tensile.Count + 1), new((ulong)routeIndex + 1), (uint)order,
                         bodyA, DeclaredPorts.Current.LocalPosition(instanceA, a.Socket),
                         bodyB, DeclaredPorts.Current.LocalPosition(instanceB, b.Socket),
-                        route.Spans[order].RopeLength!.Value, route.Complete,
+                        lengths[order], route.Complete,
                         guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default));
                 }
             }
@@ -671,11 +671,9 @@ public static partial class WorkshopPhysicsCompiler
                 var sourcePort = DeclaredPorts.Current.Of(sourceInstance.PartId).ToArray().Single(p => p.Id == link.Output);
                 var targetPort = DeclaredPorts.Current.Of(targetInstance.PartId).ToArray().Single(p => p.Id == link.Input);
 
-                var sourceCoord = WorkshopConnections.MechanicalCoordinate(sourceInstance.PartId, sourcePort);
-                var targetCoord = WorkshopConnections.MechanicalCoordinate(targetInstance.PartId, targetPort);
-
-                var drivingJoint = identities[sourceInstance.Id].Hinges[sourceCoord.Index].Joint;
-                var drivenJoint = identities[targetInstance.Id].Hinges[targetCoord.Index].Joint;
+                // Admission has refused a turning socket without a hinge of its part (ConnectionSocketRule.DriveUsable).
+                var drivingJoint = identities[sourceInstance.Id].Hinges[sourcePort.Coordinate!.Value.Index].Joint;
+                var drivenJoint = identities[targetInstance.Id].Hinges[targetPort.Coordinate!.Value.Index].Joint;
                 var ratio = sourcePort.CoordinatePerRadian / targetPort.CoordinatePerRadian;
 
                 while (reservedIds.Contains(nextExternalId)) nextExternalId++;

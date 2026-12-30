@@ -1,5 +1,12 @@
 # Deferred work
 
+<a id="rope-wheel-side"></a>
+- source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
+  summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.
+  evidence: With the Weight standing still and its eye near the axis, the measured way changed between 4.38 and 5.50 m, 1.1 m (native probe). It concerns eyes within the wheel's radius of 0.4 m of the axis. By the formula, a side that is kept still leaves a jump of up to 1.26 m when the eye crosses the axis, so keeping the side is no repair.
+  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice.
+  status: open.
+
 - source_spec: `_bmad-output/implementation-artifacts/spec-named-el-239.md`
   summary: Coverage source sequence-task-530 has no exact proof-owner role; current owner-relation planning owns an explicit grant or disposition, not package registration.
   evidence: Planning Scoped Pass msg_4d53fb69bf0c retained this limitation; CurrentCapabilityInputsTests.NamedPackageClosureIsRequiredWithoutGrantingCompletion proves MissingScope and retained PlannedMode, no fabricated ModeContract or implementation eligibility, with an explicit resolved-owner control.
@@ -195,7 +202,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
   summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
   evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.4 m, tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
-  destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by at least 0.1 m so its eye clears the rim, and proves the lessons natively.
+  destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
   summary: `ui/WorkshopConnections.cs:166-171` `SocketWorld` places every port in its part's frame and ignores `PortDescriptor.Body`. A body-owned port is anchored in its moving body's frame, so its endpoint is drawn off that body when the body is not at the part's pose (for the Impact Lever, whenever `initial_angle` is not 0 or the beam turns).
@@ -1223,6 +1230,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.
 
+### The page of a small phone on its side has no room for the menu (PLAY-TOOLS, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-tools.md` (the page is laid out for desktop and laptop windows).
+- **summary:** at 568 by 320 CSS pixels the list inside the Menu panel shows no whole button, so the row "Fine rotate" and the numbers below it are hard to reach. The panel stands between the top row (74 units) and Run (112 units above the lower edge), which leaves about 124 units with its margins.
+- **evidence:** the row `568, 320` of `TheKeysLieInsideThePageAndOffTheNumber` found no whole button to swipe on and was removed with this entry. The rows 412 by 915, 915 by 412, 320 by 568 and 360 by 740 stay.
+- **decision:** the user has set phones aside ("let's focus on desktop or laptop play only").
+- **destination:** the phone layout, when phones are taken up again. It restores the row.
 ### Asking the observation port for the committed state ends the page's .NET runtime (play faults, 25 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).

@@ -64,14 +64,14 @@ public sealed class ComposableSupplyRoutingTests
                 Id = DualSourcePart.Value,
                 Parameters =
                 [
-                    new("cap_low", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 30f, []),
-                    new("pwr_low", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 5f, []),
-                    new("init_low", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
-                    new("enable_low", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
-                    new("cap_high", ParameterUnit.Joule, ParameterKind.Real, 1f, 50000f, 20000f, []),
-                    new("pwr_high", ParameterUnit.Watt, ParameterKind.Real, 1f, 2000f, 500f, []),
-                    new("init_high", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
-                    new("enable_high", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
+                    new("cap_low", "Cap low", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 30f, []),
+                    new("pwr_low", "Pwr low", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 5f, []),
+                    new("init_low", "Init low", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
+                    new("enable_low", "Enable low", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
+                    new("cap_high", "Cap high", ParameterUnit.Joule, ParameterKind.Real, 1f, 50000f, 20000f, []),
+                    new("pwr_high", "Pwr high", ParameterUnit.Watt, ParameterKind.Real, 1f, 2000f, 500f, []),
+                    new("init_high", "Init high", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
+                    new("enable_high", "Enable high", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
                 ]
             },
             Electrical = new ElectricalPayload(supplyGraph),
@@ -267,7 +267,7 @@ public sealed class ComposableSupplyRoutingTests
                 Power(3, 2),
                 Power(2, 4)));
 
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () =>
+        EditRefusal.Is(WorkshopEditRejection.SecondPowerSource, () =>
             WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)));
     }
 
@@ -471,11 +471,11 @@ public sealed class ComposableSupplyRoutingTests
                 Parameters =
                 [
                     .. bumper.Metadata.Parameters,
-                    new("cap", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, []),
-                    new("pwr", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 10f, []),
-                    new("init", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
-                    new("enable", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
-                    new("trigger_threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0.1f, 10f, 0.5f, [])
+                    new("cap", "Cap", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, []),
+                    new("pwr", "Pwr", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 10f, []),
+                    new("init", "Init", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
+                    new("enable", "Enable", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
+                    new("trigger_threshold", "Trigger threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0.1f, 10f, 0.5f, [])
                 ]
             },
             Electrical = new ElectricalPayload(supplyGraph),

@@ -839,8 +839,8 @@ public sealed class ContactObservationTests
             {
                 Id = "observed_wall",
                 Parameters = [.. template.Metadata.Parameters,
-                    new("first", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, []),
-                    new("second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
+                    new("first", "First", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, []),
+                    new("second", "Second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
             },
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1)), new(SimulationEventKind.IntegrityBroken, Integrity: new(2))],
             Mechanical = template.Mechanical! with { IntegrityObservers = reversed ? [.. observers.Reverse()] : observers }

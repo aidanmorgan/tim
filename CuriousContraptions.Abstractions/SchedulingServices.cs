@@ -21,7 +21,9 @@ public interface IWorkshopScheduleInstallation
     bool CaughtUp(SimulationTick committed);
     /// <summary>Gives up the lateness that a run cannot be expected to make good (<see cref="WorkshopRunClock"/>).</summary>
     void DropLateTime(SimulationTick committed);
-    void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition);
+    /// <param name="endpoint">What travels to the consumers.</param>
+    /// <param name="scene">The scene that <paramref name="endpoint"/> names, also when it does not carry it.</param>
+    void Prepare(CommandSequence owner, WorkshopResponse endpoint, ICompiledScene scene, ScheduleTransition transition);
     void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample);
     void Abort(CommandSequence owner);
     void Retire();

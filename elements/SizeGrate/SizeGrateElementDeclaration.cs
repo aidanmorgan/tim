@@ -34,7 +34,7 @@ public sealed class SizeGrateElementDeclaration : IMechanicalElement, ISceneGeom
         ScenePath: "res://elements/SizeGrate/size_grate.tscn",
         Parameters:
         [
-            new("opening", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.3f, Maximum: 1.2f, Default: 0.62f, Options: [])
+            new("opening", "Opening", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.3f, Maximum: 1.2f, Default: 0.62f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

@@ -8,8 +8,18 @@ using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>From where the camera looks at the bench, in radians: turned to the right of the front, and up from level.</summary>
+public readonly record struct CameraAngle(float Azimuth, float Elevation)
+{
+    /// <summary>How low and how high the player can turn the camera; a lesson opens within the same limits.</summary>
+    public const float Lowest = .2f, Highest = 1.2f;
+
+    /// <summary>The angled view of the Free workshop and of each lesson that names no other.</summary>
+    public static CameraAngle Usual { get; } = new(.6f, .48f);
+}
+
 public sealed record PuzzlePresentation(int Order, string Title, string Task, string Hint,
-    string Status, string PrecisionStatus);
+    string Status, string PrecisionStatus, CameraAngle View);
 
 internal sealed record AuthoredPlacement(AuthoredSlot Slot, AuthoredInstanceTemplate Instance);
 internal readonly record struct AuthoredConnection(AuthoredSlot Source, PortId Output,
@@ -115,6 +125,17 @@ internal static class PuzzleDefinitionReader
             : length;
     }
 
+    /// <summary>The lesson's own angled view, in radians. One that is level or straight from the front would not show the depth.</summary>
+    private static CameraAngle ParseView(JsonElement declared, string where)
+    {
+        var fields = PuzzleContentReader.Fields(declared, where);
+        AuthoredInstanceReader.Require(fields, where, "azimuth", "elevation");
+        var view = new CameraAngle(AuthoredInstanceReader.Number(fields["azimuth"], where + ".azimuth"),
+            AuthoredInstanceReader.Number(fields["elevation"], where + ".elevation"));
+        return view.Azimuth != 0 && MathF.Abs(view.Azimuth) <= MathF.PI && view.Elevation is >= CameraAngle.Lowest and <= CameraAngle.Highest
+            ? view : throw PuzzleContentReader.Invalid(where, "view", "not an angled view that the player can turn to");
+    }
+
     internal static PuzzleDefinition Parse(ICoreServices core, IBundleServices bundle, PuzzleContentEntry entry)
     {
         if (entry.Availability != PuzzleAvailability.Playable)
@@ -166,12 +187,15 @@ internal static class PuzzleDefinitionReader
         var profiles = PuzzleContentReader.Fields(fields["profiles"], where);
         AuthoredInstanceReader.Require(profiles, where, "primary", "target", "placement", "secondary");
         var presentation = PuzzleContentReader.Fields(fields["presentation"], where);
-        AuthoredInstanceReader.Require(presentation, where, "order", "title", "task", "hint", "status", "precision_status");
+        string[] ownView = ["view"];
+        AuthoredInstanceReader.Require(presentation, where, ["order", "title", "task", "hint", "status", "precision_status",
+            .. ownView.Where(presentation.ContainsKey)]);
         var order = AuthoredInstanceReader.Integer(presentation["order"], where + ".presentation.order");
         if (order < 0) throw PuzzleContentReader.Invalid(where, "presentation.order", "negative order");
         var display = new PuzzlePresentation(order, PuzzleContentReader.Text(presentation, "title", where),
             PuzzleContentReader.Text(presentation, "task", where), PuzzleContentReader.Text(presentation, "hint", where),
-            PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where));
+            PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where),
+            presentation.TryGetValue("view", out var view) ? ParseView(view, where + ".presentation.view") : CameraAngle.Usual);
         var definition = new PuzzleDefinition(entry, placements.ToImmutable(), solution.ToImmutable(), connections.ToImmutable(), inventory.ToImmutable(), authored.Goal, authored.Target,
             AuthoredInstanceReader.Boolean(fields["connections_allowed"], where + ".connections_allowed"), display,
             AuthoredInstanceReader.Profile(profiles["primary"], where),

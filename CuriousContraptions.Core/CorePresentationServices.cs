@@ -20,22 +20,23 @@ public sealed class CorePresentationServices : IPresentationServices
     public void ValidateInstalledRead(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
     {
-        ValidateReadOwner(session, schedule, scene, response);
+        ValidateReadOwner(session, schedule, response);
         ValidateSceneRead(response.Read, scene);
         ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
     }
-    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
+    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
     {
-        ValidateReadOwner(session, schedule, scene, response);
+        ValidateReadOwner(session, schedule, response);
         ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
     }
 
-    private static void ValidateReadOwner(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene, WorkshopResponse response)
+    private static void ValidateReadOwner(RuntimeSessionId session, WorkshopSchedule schedule, WorkshopResponse response)
     {
-        if (response.Session != session || !schedule.Owns(response) ||
-            response.Scene is { } supplied && !WorkshopWireFlatBuffers.MatchesScene(scene, supplied))
+        if (response.Session != session || !schedule.Owns(response))
             throw new ArgumentException("Response belongs to another installed read owner.");
+        if (response.Scene is not null || response.InstalledScene is not null)
+            throw new ArgumentException("Only an installation names or carries a scene.");
         var read = response.Read;
         if (read.Tick.Value < schedule.World.AnchorTick.Value || read.Tick.Value > schedule.Settings.RunTickLimit ||
             (schedule.World.Playback != WorldPlayback.Running && read.Tick != schedule.World.AnchorTick))

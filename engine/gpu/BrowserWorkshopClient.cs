@@ -475,7 +475,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
 
         if (arrival.Read is not { } owner)
         {
-            if (response.Read.Epoch.Value != 0 || response.Scene is not null || response.Result.Outcome == WorkshopCommandOutcome.Applied)
+            if (response.Read.Epoch.Value != 0 || response.Scene is not null || response.InstalledScene is not null ||
+                response.Result.Outcome == WorkshopCommandOutcome.Applied)
                 throw new ArgumentException("Acknowledgement has no installed read owner.");
             return false;
         }
@@ -764,7 +765,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     }
 
     /// <summary>The Run whose ticks the picture shows. The picture is a little behind, so it still needs them after the Run has ended.</summary>
-    private readonly record struct ShownRun(WorkshopSchedule Schedule, ICompiledScene Scene, WorkshopRead Seed);
+    private readonly record struct ShownRun(WorkshopSchedule Schedule, WorkshopRead Seed);
     private ShownRun? _run;
 
     SimulationTick? ITickSource.Newest(SimulationEpoch world) =>
@@ -782,7 +783,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             throw new ArgumentException("The ring of ticks holds another record than it says.");
         if (moves)
             AdmitRead(InstalledReadOwner()!.Value, response);
-        else _core.Presentation.ValidateDrawnTick(Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
+        else _core.Presentation.ValidateDrawnTick(Session, run.Schedule, run.Seed, run.Seed, response);
         return response;
     }
 

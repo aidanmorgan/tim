@@ -585,6 +585,7 @@ public static partial class WorkshopWireFlatBuffers
 
         Wire.WorkshopResponse.StartWorkshopResponse(builder);
         if (constructionOffset.HasValue) Wire.WorkshopResponse.AddScene(builder, constructionOffset.Value);
+        if (response.InstalledScene is { } installed) Wire.WorkshopResponse.AddInstalledScene(builder, installed.Value);
         Wire.WorkshopResponse.AddSequence(builder, response.Sequence.Value);
         Wire.WorkshopResponse.AddKind(builder, (ResponseKind)response.Kind);
         Wire.WorkshopResponse.AddOutcome(builder, (CommandOutcome)response.Result.Outcome);
@@ -628,7 +629,8 @@ public static partial class WorkshopWireFlatBuffers
         var publication = new PublicationSequence(fb.Publication);
         var epoch = new SimulationEpoch(fb.Epoch);
         var scene = fb.Scene;
-        WorkshopMessages.ValidateResponseHeader(kind, phase, result, sequence, publication, epoch, scene.HasValue);
+        CompiledSceneId? installed = fb.InstalledScene is { } name ? new(name) : null;
+        WorkshopMessages.ValidateResponseHeader(kind, phase, result, sequence, publication, epoch, installed.HasValue);
 
         var session = RequiredSession(fb.GetSessionArray());
         var tick = new SimulationTick(fb.Tick);
@@ -640,7 +642,7 @@ public static partial class WorkshopWireFlatBuffers
             : null;
         var response = new WorkshopResponse(sequence, kind, result, phase, read, session,
             publication, new CadenceRevision(fb.Cadence), new ProjectionEpoch(fb.Projection),
-            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null);
+            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null, installed);
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);
@@ -884,7 +886,7 @@ public static partial class WorkshopWireFlatBuffers
     private static void ValidateResponseEncoding(WorkshopResponse response)
     {
         WorkshopMessages.ValidateResponseHeader(response.Kind, response.Phase, response.Result, response.Sequence,
-            response.Publication, response.Read.Epoch, response.Scene is not null);
+            response.Publication, response.Read.Epoch, response.InstalledScene.HasValue);
         response.Session.Validate();
         if (response.Read.Motion is { HasPaths: false }) throw new ArgumentException("A tick that was read without its paths is not sent on.");
         ValidateMemory(response);

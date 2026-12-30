@@ -41,7 +41,7 @@ public sealed class WeightTests(ITestOutputHelper output)
     {
         var entry = DeclaredPhysics.Of(Weight);
         var mass = Assert.Single(entry.Metadata.Parameters);
-        Assert.Equal(new CuriousContraptions.Abstractions.ParameterDescriptor("mass", CuriousContraptions.Abstractions.ParameterUnit.Kilogram,
+        Assert.Equal(new CuriousContraptions.Abstractions.ParameterDescriptor("mass", "Mass", CuriousContraptions.Abstractions.ParameterUnit.Kilogram,
             CuriousContraptions.Abstractions.ParameterKind.Real, .25f, 8f, 4f, mass.Options,
             CuriousContraptions.Abstractions.ParameterEditorPolicy.Clamp, CuriousContraptions.Abstractions.ParameterRunEdit.BuildOnly), mass);
         Assert.Empty(mass.Options);

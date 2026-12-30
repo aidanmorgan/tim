@@ -59,9 +59,6 @@ public sealed class ExportedPack
             if (!Holds(metadata.ScenePath) && !Holds(metadata.ScenePath + ".remap"))
                 missing.Add($"{metadata.Id}.Metadata.ScenePath: '{metadata.ScenePath}' is not in the pack");
             if (!Holds(metadata.IconPath)) missing.Add($"{metadata.Id}.Metadata.IconPath: '{metadata.IconPath}' is not in the pack as a raw file");
-            for (var port = 0; port < entry.Ports.Count; port++)
-                if (entry.Ports[port].Presentation.GlyphPath is { } glyph && !Holds(glyph))
-                    missing.Add($"{metadata.Id}.Ports[{port}].Presentation.GlyphPath: '{glyph}' is not in the pack as a raw file");
         }
         return missing;
     }

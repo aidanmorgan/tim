@@ -547,7 +547,7 @@
     "title": "A little lightbulb moment",
     "subtitle": "11 / Impact & power",
     "description": "Use a switch to turn on the signal lamp. Place it under the bowling ball, then connect the switch to the lamp.",
-    "hint": "Select the switch, choose Connect, then click the lamp. The cable shows where the power will go.",
+    "hint": "Take Signal at the top. Choose the switch, then the lamp. The wire shows where the signal will go.",
     "inventory": {
       "switch": 1
     },
@@ -1443,8 +1443,8 @@
       "order": 6,
       "title": "Spring forward",
       "task": "Catch the falling ball’s energy in a springboard and return it toward the receiver.",
-      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or add initial compression near the ball for a finite launch.",
-      "status": "Place and tilt the springboard. Initial compression is optional stored energy; release needs no wire.",
+      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or place it near the ball and set Pressed at start.",
+      "status": "Place and tilt the springboard. Pressed at start is optional stored energy; release needs no wire.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -1454,7 +1454,7 @@
     "title": "A different perspective",
     "subtitle": "11b / Think in depth",
     "description": "The receiver is in front of the ball. Orbit the camera, change the work plane, and rotate a fan to move the ball through depth.",
-    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Right-drag to inspect.",
+    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Turn the view to look from the side.",
     "inventory": {
       "fan": 1
     },
@@ -3468,7 +3468,7 @@
       "title": "A little sidekick",
       "task": "Use the pinball bumper to kick the orange ball back up the slope and into the receiver.",
       "hint": "The ball rolls down the slope. Stand the bumper at its foot, so that it kicks the ball back up.",
-      "status": "Stand the bumper at the foot of the slope. Run shows the kick; Reset lets you retry.",
+      "status": "Stand the bumper at the foot of the slope. Run shows the kick; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -3480,7 +3480,7 @@
     "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
     "description": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-    "hint": "Turn the view to see the slope from the side. Stand the bumper at its near foot, so that it kicks the ball to the back.",
+    "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
     "inventory": [
       {
         "part": "bumper",
@@ -3927,9 +3927,13 @@
       "order": 4,
       "title": "Bounce into depth",
       "task": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-      "hint": "Turn the view to see the slope from the side. Stand the bumper at its near foot, so that it kicks the ball to the back.",
-      "status": "Stand the bumper at the near foot of the slope. Run shows the kick; Reset lets you retry.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
+      "status": "Stand the bumper at the low end of the slope. Run shows the kick; Back to building lets you try again.",
+      "precision_status": "Receiver assistance updated. Placement remains manual.",
+      "view": {
+        "azimuth": 1.2,
+        "elevation": 0.48
+      }
     }
   },
   {
@@ -4498,7 +4502,7 @@
     "title": "A turn for the better",
     "subtitle": "12 / Electrical supply",
     "description": "Make the motor complete a full turn. It needs a battery, not an activation signal.",
-    "hint": "Place a battery, select it and choose Connect. Click the motor, then Run.",
+    "hint": "Place a battery. Take Power at the top. Choose the battery, then the motor, then Run.",
     "inventory": {
       "battery": 1
     },
@@ -7660,7 +7664,7 @@
     "title": "Wait for it",
     "subtitle": "23a / Delayed commands",
     "description": "Light the lamp only after the delay box finishes its countdown.",
-    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
+    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
     "inventory": [
       {
         "part": "delay",
@@ -8182,8 +8186,8 @@
       "order": 1,
       "title": "Wait for it",
       "task": "Light the lamp only after the delay box finishes its countdown.",
-      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
-      "status": "Place the Delay and connect its activation sockets. Run tests the signal; Reset lets you retry.",
+      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
+      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Back to building lets you try again.",
       "precision_status": "Switch sensitivity updated. Delay placement remains manual."
     }
   },
@@ -9085,7 +9089,7 @@
       "title": "Through the looking tube",
       "task": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
       "hint": "Tilt the tube downhill toward the basket. Its cream mouths are open; the clear walls keep the ball inside without adding speed.",
-      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Reset lets you retry.",
+      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },

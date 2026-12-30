@@ -69,7 +69,7 @@ public sealed class InventoryMassTests
         var entry = Entry();
         var source = entry.Mechanical!.MassFrame.Source with { InitialMass = new(new ParameterId("total"), 0, 1, 0, 0) };
         entry = entry with {
-            Metadata = entry.Metadata with { Parameters = [new("total", ParameterUnit.Kilogram, ParameterKind.Real, .01f, 2, 2, [])] },
+            Metadata = entry.Metadata with { Parameters = [new("total", "Total", ParameterUnit.Kilogram, ParameterKind.Real, .01f, 2, 2, [])] },
             Mechanical = entry.Mechanical with { MassFrame = entry.Mechanical.MassFrame with { Source = source } }
         };
         Assert.Contains(BundleValidator.Validate([new("depleted", entry)]), e => e.Code == BundleErrorCode.OutOfRange);

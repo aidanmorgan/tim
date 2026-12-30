@@ -100,7 +100,7 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
                 page.Machine.HoldNextAcknowledgement = true;
                 var press = page.Press(kind);
                 for (var frame = 0; frame < 3; frame++) await page.Frame();
-                Assert.True(world.WorkshopFault is null, $"{undrawn} undrawn ticks: {world.WorkshopFault}");
+                Assert.True(Faults(world).Length == 0, $"{undrawn} undrawn ticks: {string.Join("; ", Faults(world))}");
                 if (start == end && end == WorkshopSimulationPhase.Running)
                     Assert.True(world.DisplaySimulationTime.Ordinal > shown.Ordinal, $"{undrawn} undrawn ticks: the picture stands while the answer waits");
 
@@ -109,7 +109,8 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
                 shown = world.DisplaySimulationTime;
                 // Thirty frames: long enough for the picture to come to the tick at which a machine stands.
                 for (var frame = 0; frame < 30; frame++) await page.Frame();
-                Assert.Equal((null, end), (world.WorkshopFault, world.WorkshopPhase));
+                Assert.Empty(Faults(world));
+                Assert.Equal(end, world.WorkshopPhase);
                 if (end == WorkshopSimulationPhase.Running) Assert.True(world.DisplaySimulationTime.Ordinal > shown.Ordinal, "the picture stands after the answer");
                 else Assert.Equal(page.Machine.Committed.Tick, world.WorkshopRead.Tick);
                 Assert.Equal(WorkshopTransportState.Ready, page.Machine.Client.TransportState);
@@ -127,12 +128,15 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
         page.Machine.HoldNextAcknowledgement = true;
         var press = page.Press(kind);
         await page.Frame();
-        Assert.Null(page.World.WorkshopFault);
+        Assert.Empty(Faults(page.World));
         page.Machine.RetireTransport("the worker is gone");
         godot.Engine.Iteration();
         page.World._Process(0);
-        Assert.Contains("Worker session is unavailable", page.World.WorkshopFault);
+        Assert.Contains("Worker session is unavailable", Assert.Single(Faults(page.World)), StringComparison.Ordinal);
         page.Machine.ReleaseAcknowledgement();
         await Assert.ThrowsAsync<WorkshopTransportException>(() => press.WaitAsync(Stall, TestContext.Current.CancellationToken));
     });
+
+    /// <summary>What the page has logged as a fault.</summary>
+    private static string[] Faults(MachineWorld world) => [.. world.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Select(fault => fault.Detail)];
 }
