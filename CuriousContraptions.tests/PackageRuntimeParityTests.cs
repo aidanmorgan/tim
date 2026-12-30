@@ -676,7 +676,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "fan" =>
             [
-                ("supply", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 0f, Generic(new("fan"), "supply"), ["Its own power", "Electrical", "Shaft"]),
+                ("supply", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 0f, Generic(new("fan"), "supply"), ["Its own power", "Power", "Belt"]),
                 ("powered", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 1f, Generic(new("fan"), "powered"), ["Off", "On"]),
                 ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 9f, Generic(new("fan"), "force"), []),
                 ("reach", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 5f, Generic(new("fan"), "reach"), []),

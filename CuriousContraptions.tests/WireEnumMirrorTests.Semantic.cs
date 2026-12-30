@@ -50,6 +50,8 @@ public sealed partial class WireEnumMirrorTests
         // In process: the Fan's supply mode names the option index of its own declared "supply" choice parameter.
         ("CuriousContraptions.Elements.Fan.FanElementDeclaration.Select(CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode)",
             "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode", 1),
+        // In process: the options of that parameter are the names of the modes, in the order of the same index.
+        ("CuriousContraptions.Elements.Fan.FanElementDeclaration.Metadata.get", "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode", 1),
         // In process: the hollow contact's feature key packs its feature kind above the detail bits.
         ("CuriousContraptions.Gpu.HollowContactQuery.Feature(CuriousContraptions.Gpu.HollowContactQuery.HollowFeature, int)",
             "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature", 1),

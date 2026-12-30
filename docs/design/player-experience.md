@@ -227,7 +227,7 @@ Eight of them are small slices for what a new player stumbles over ([one contrac
 | Slice | What it brings | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens; only points that can begin a strand look like it, and a rope stays in hand at a pulley (1.2, 2.3, 2.6, 3.1) | Two of a lesson's texts and the doubles of three; developers' sentences; a tool that only one part could use with itself |
-| `PLAY-KEEP` | 13 | A bench that is empty after a reload or another level |
+| `PLAY-KEEP` | [The machine is kept](#13-the-machine-is-kept) | A bench that is empty after a reload or another level |
 | `PLAY-NEXT` | A Run that did not solve the lesson says why, from the declared goal; a solved lesson leads to the next; the list shows what is solved | A Run that ends with the same sentence whether or not it solved the lesson |
 | `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
 | `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |

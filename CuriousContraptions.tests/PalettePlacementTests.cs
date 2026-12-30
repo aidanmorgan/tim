@@ -88,7 +88,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             var labels = Nodes<Label>(choices).Select(label => label.Text).ToArray();
             Assert.Contains("Speed (0 to 20 rad/s)", labels);
-            Assert.Contains("Torque (0.1 to 100 N·m)", labels);
+            Assert.Contains("Turning force (0.1 to 100 N·m)", labels);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -3027,7 +3027,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 EndTyping(scene);
             }
             OpenSettings(scene);
-            foreach (var label in new[] { "Stiffness (120 to 1200 N/m)", "Damping (0 to 8 N·s/m)", "Pressed at start (0 to 0.2 m)" })
+            foreach (var label in new[] { "Stiffness (120 to 1200 N/m)", "Bounce lost (0 to 8 N·s/m)", "Pressed at start (0 to 0.2 m)" })
                 Assert.Contains(Nodes<Label>(choices), row => row.Text == label);
             ShowsTheMachine(scene);
             var undo = scene.World.Construction;

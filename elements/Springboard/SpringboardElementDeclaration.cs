@@ -25,7 +25,7 @@ public sealed class SpringboardElementDeclaration : ISliderElement, ISceneGeomet
         Parameters:
         [
             new("stiffness", "Stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Minimum: 120f, Maximum: 1200f, Default: 400f, Options: []),
-            new("damping", "Damping", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, Minimum: 0f, Maximum: 8f, Default: 0.2f, Options: []),
+            new("damping", "Bounce lost", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, Minimum: 0f, Maximum: 8f, Default: 0.2f, Options: []),
             new("initial_compression", "Pressed at start", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 0.2f, Default: 0f, Options: [])
         ]);
 

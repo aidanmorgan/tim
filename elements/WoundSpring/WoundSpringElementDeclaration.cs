@@ -15,7 +15,7 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
         new(.4f, .72f, .79f, 1f), 41, "res://elements/WoundSpring/icon.svg",
         ScenePath: "res://elements/WoundSpring/wound_spring.tscn",
         [new("stiffness", "Stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 40f, 240f, 160f, []),
-         new("stroke", "Stroke", ParameterUnit.Metre, ParameterKind.Real, .2f, .8f, .8f, []),
+         new("stroke", "Reach", ParameterUnit.Metre, ParameterKind.Real, .2f, .8f, .8f, []),
          new("winding_lead", "Winding per turn", ParameterUnit.MetrePerRadian, ParameterKind.Real, .025f, .2f, .1f, [])]);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Signal;

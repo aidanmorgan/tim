@@ -25,7 +25,7 @@ public sealed class TrampolineElementDeclaration : ICompliantSurfaceElement, ISc
         Parameters:
         [
             new("tension", "Tension", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Minimum: 120f, Maximum: 1200f, Default: 300f, Options: []),
-            new("damping_ratio", "Damping", ParameterUnit.None, ParameterKind.Real, Minimum: 0.08f, Maximum: 0.8f, Default: 0.12f, Options: [])
+            new("damping_ratio", "Bounce lost", ParameterUnit.None, ParameterKind.Real, Minimum: 0.08f, Maximum: 0.8f, Default: 0.12f, Options: [])
         ]);
 
     /// <summary>The bed visual's rest height: its 0.02 m slab's top face on the 0.2 m rest plane.</summary>

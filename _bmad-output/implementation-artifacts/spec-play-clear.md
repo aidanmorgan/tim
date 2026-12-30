@@ -243,6 +243,7 @@ Two tabs: the last write counts, for each level by itself. The page does not say
 - In place of rule 9's last addition, "Your machine is kept." gives way to the sentence of rule 6, because the two contradict each other.
 - A kept machine that this device has no room for has its own sentence: "Your last machine here is now too large for this device."
 - A lesson or a difficulty that the simulation refuses has its own words, not those of a placed part.
+- Small words that came with the slice: a repeated fall is counted ([the status line](../../docs/design/visual-and-ux-design.md)); the Fan runs on "Power" or "Belt"; the Balloon's point is "Rope"; and "Bounce lost", "Reach", "Turning force", "Catch reach", "Pull reach" and "Speed in wind" replace Damping, Stroke, Torque, the two margins and Speed per force.
 
 **Draws again:** the parts of another machine, as after Load. No row is added.
 

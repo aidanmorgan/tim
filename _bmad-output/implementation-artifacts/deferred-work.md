@@ -966,7 +966,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **Already guarded:** `PackageRuntimeParityTests.cs:669` pins the labels, and `FanIntegrationTests.cs:504` and `FanAdmissionTests.cs:208` drive each index to its behaviour.
   - **Hardening:** derive the choice labels from the enum, so one declaration owns both the order and the names.
 - **destination:** the Fan element's next change, or a declarative-choice slice that derives labels from closed sets. No Fan code changed in B2a.
-- **status:** open.
+- **status:** done, 31 December 2026 (PLAY-KEEP, small words): the Fan's options are read from its enum, and are called "Its own power", "Power" and "Belt".
 
 ### Latent enum-conversion forms the B2a guard does not decide (ENGINE-CAPABILITY-INSTANCES B2a owner deferral, 22 December 2026)
 
@@ -1455,4 +1455,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
 - **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
+- **status:** open.
+
+### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
+
+- **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.
+- **summary:** the Conveyor belt's "Belt per turn" and the Wound spring's "Winding per turn" do not say what they do for the machine. "Belt speed" and "Winding speed" would.
+- **why not now:** another lane holds the rope, pulley and belt packages.
+- **likely home:** that lane's next slice.
 - **status:** open.
