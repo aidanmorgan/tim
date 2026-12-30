@@ -116,9 +116,9 @@ Build/Auto expose no spec-template or individual-step override: activation hooks
 
 ## E9 — Maintainability gate
 
-**Owner rule, 5 November 2026.** This is a hard gate. It cannot be skipped, waived or deferred, and pre-existing code is not exempt. It applies to every slice that starts after adoption, under the AGENTS.md Stable rules. 9A.46e, in progress at adoption, finishes under its starting rules.
+**Owner rule, 5 November 2026.** This is a hard gate. It cannot be skipped, waived or deferred, and pre-existing code is not exempt. It applies to every slice that starts after adoption. 9A.46e, in progress at adoption, finishes under its starting rules.
 
-**Owner rule, 6 November 2026:** the gate also enforces balanced coupling, and test projects are excluded from both checks. These changes follow the same Stable rules: 9A.46g, in progress on 6 November, finishes under its starting rules, so coupling findings do not block it.
+**Owner rule, 6 November 2026:** the gate also enforces balanced coupling, and test projects are excluded from both checks. 9A.46g, in progress on 6 November, finishes under its starting rules, so coupling findings do not block it.
 
 **Trigger:** every Auto, Build (including oneshot and small-change), Code Review or engineering Review approval, whatever the change touches. The gate scores all production and tool code, not only the diff, so a clean diff does not pass it on its own. Test projects are excluded.
 
