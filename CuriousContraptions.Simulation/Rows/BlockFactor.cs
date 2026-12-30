@@ -17,7 +17,7 @@ internal sealed class BlockFactor
     private int _bodyCount, _words;
     private ulong[] _meets = [], _left = [];
     private int[] _order = [], _position = [], _degree = [], _parent = [], _continues = [], _frontOfPosition = [];
-    private int[] _pivots = [], _size = [], _first = [], _frontParent = [], _data = [], _last = [], _child = [], _sibling = [];
+    private int[] _pivots = [], _members = [], _first = [], _frontParent = [], _data = [], _last = [], _child = [], _sibling = [];
     private int[] _bodies = [], _slotInParent = [], _slot = [];
     private float[] _numbers = [], _local = [];
     private bool[] _dirty = [];
@@ -114,7 +114,7 @@ internal sealed class BlockFactor
     {
         var n = _bodyCount;
         Grow(ref _frontOfPosition, n); Grow(ref _slot, n); Grow(ref _dirty, n);
-        Grow(ref _pivots, n); Grow(ref _size, n); Grow(ref _first, n); Grow(ref _frontParent, n); Grow(ref _data, n); Grow(ref _last, n);
+        Grow(ref _pivots, n); Grow(ref _members, n); Grow(ref _first, n); Grow(ref _frontParent, n); Grow(ref _data, n); Grow(ref _last, n);
         Grow(ref _child, n); Grow(ref _sibling, n);
         FrontCount = 0;
         int bodies = 0, numbers = 0, widest = 0;
@@ -124,8 +124,8 @@ internal sealed class BlockFactor
             var f = FrontCount++;
             _last[f] = k; _first[f] = bodies; _data[f] = numbers;
             ListBodies(f, k);
-            bodies += _size[f];
-            numbers += Width(f) * _size[f] * Dof;
+            bodies += _members[f];
+            numbers += Width(f) * _members[f] * Dof;
             widest = Math.Max(widest, Width(f));
         }
         Grow(ref _numbers, numbers); Grow(ref _local, widest); Grow(ref _slotInParent, bodies);
@@ -137,9 +137,9 @@ internal sealed class BlockFactor
     {
         var pivots = 0;
         for (var p = last; p >= 0; p = _continues[p]) { pivots++; _frontOfPosition[p] = f; }
-        _pivots[f] = pivots; _size[f] = pivots + _degree[_order[last]];
+        _pivots[f] = pivots; _members[f] = pivots + _degree[_order[last]];
         var first = _first[f];
-        if (_bodies.Length < first + _size[f]) Array.Resize(ref _bodies, Math.Max(first + _size[f], 2 * _bodies.Length));
+        if (_bodies.Length < first + _members[f]) Array.Resize(ref _bodies, Math.Max(first + _members[f], 2 * _bodies.Length));
         var at = first + pivots;
         for (var p = last; p >= 0; p = _continues[p]) _bodies[--at] = _order[p];
         at = first + pivots;
@@ -165,9 +165,9 @@ internal sealed class BlockFactor
         }
         for (var g = 0; g < FrontCount; g++)
         {
-            for (var i = 0; i < _size[g]; i++) _slot[_bodies[_first[g] + i]] = i;
+            for (var i = 0; i < _members[g]; i++) _slot[_bodies[_first[g] + i]] = i;
             for (var f = _child[g]; f >= 0; f = _sibling[f])
-                for (var i = _pivots[f]; i < _size[f]; i++) _slotInParent[_first[f] + i] = _slot[_bodies[_first[f] + i]];
+                for (var i = _pivots[f]; i < _members[f]; i++) _slotInParent[_first[f] + i] = _slot[_bodies[_first[f] + i]];
         }
     }
 
@@ -178,10 +178,10 @@ internal sealed class BlockFactor
     public int PositionOf(int body) => _position[body];
 
     /// <summary>The slot of a body among a front's.</summary>
-    public int SlotIn(int front, int body) => _bodies.AsSpan(_first[front], _size[front]).IndexOf(body);
+    public int SlotIn(int front, int body) => _bodies.AsSpan(_first[front], _members[front]).IndexOf(body);
 
     /// <summary>A front's rows are padded to whole vectors.</summary>
-    private int Width(int front) => (_size[front] * Dof + 3) & ~3;
+    private int Width(int front) => (_members[front] * Dof + 3) & ~3;
 
     // ------------------------------------------------------------------ the numbers
     public void MarkAll() => Array.Fill(_dirty, true, 0, FrontCount);
@@ -195,7 +195,7 @@ internal sealed class BlockFactor
             if (!_dirty[f]) continue;
             _dirty[f] = false;
             if (_frontParent[f] >= 0) _dirty[_frontParent[f]] = true;
-            int width = Width(f), size = _size[f] * Dof, pivots = _pivots[f] * Dof;
+            int width = Width(f), size = _members[f] * Dof, pivots = _pivots[f] * Dof;
             var triangle = _numbers.AsSpan(_data[f], width * size);
             triangle.Clear();
             for (var i = 0; i < pivots; i++) triangle[i * width + i] = 1f;
@@ -208,7 +208,7 @@ internal sealed class BlockFactor
     /// <summary>Adds what a child leaves on the bodies it only met.</summary>
     private void AddRest(int child, Span<float> triangle, int width)
     {
-        int size = _size[child], from = Width(child);
+        int size = _members[child], from = Width(child);
         var slots = _slotInParent.AsSpan(_first[child], size);
         for (var i = _pivots[child]; i < size; i++)
             for (var j = i; j < size; j++)
@@ -312,7 +312,7 @@ internal sealed class BlockFactor
                 Down(ref row, start, width);
                 row = ref Unsafe.Add(ref row, Dof * width);
             }
-            Scatter(f, x, _size[f]);
+            Scatter(f, x, _members[f]);
         }
         for (var f = FrontCount - 1; f >= 0; f--)
         {
@@ -324,7 +324,7 @@ internal sealed class BlockFactor
 
     private int Gather(int f, ReadOnlySpan<float> x)
     {
-        var bodies = _bodies.AsSpan(_first[f], _size[f]);
+        var bodies = _bodies.AsSpan(_first[f], _members[f]);
         ref var to = ref MemoryMarshal.GetArrayDataReference(_local);
         ref var from = ref MemoryMarshal.GetReference(x);
         foreach (var body in bodies)

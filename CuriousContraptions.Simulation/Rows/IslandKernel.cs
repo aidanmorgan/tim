@@ -273,6 +273,8 @@ internal sealed class IslandKernel
     private void Sweep(RowView view)
     {
         LinkBlocks(view);
+        var last = view.RowCount - 1; var entries = view.EntryStart[last] + view.EntryCount[last];
+        Grow(ref _unitV, entries); Grow(ref _unitW, entries);
         Array.Clear(_projected, 0, view.RowCount);
         for (var r = 0; r < view.RowCount; r++)
         {
@@ -283,9 +285,7 @@ internal sealed class IslandKernel
 
     private void MeasureUnits(RowView view, int r)
     {
-        var end = view.EntryStart[r] + view.EntryCount[r];
-        Grow(ref _unitV, end); Grow(ref _unitW, end);
-        for (var e = view.EntryStart[r]; e < end; e++)
+        for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
         {
             _unitV[e] = view.EntryTranslation[e] * view.InverseMass[view.EntryBody[e]];
             _unitW[e] = view.InverseInertia(view.EntryBody[e], view.EntryAngular[e]);

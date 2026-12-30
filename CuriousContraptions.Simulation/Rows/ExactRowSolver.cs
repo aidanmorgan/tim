@@ -155,7 +155,7 @@ internal sealed class ExactRowSolver
                 _unroot[b * Stride + k] = 1f / root;
             }
         for (var r = 0; r < RowCount; r++) if (!LoadRow(r)) return false;
-        for (var r = RowCount; r < rows; r++) _length[r] = _target[r] = _lo[r] = _hi[r] = _centre[r] = _miss[r] = _along[r] = 0f;
+        for (var r = RowCount; r < rows; r++) _length[r] = _target[r] = _lo[r] = _hi[r] = _centre[r] = _miss[r] = _impulse[r] = _along[r] = 0f;
         return true;
     }
 
@@ -171,6 +171,7 @@ internal sealed class ExactRowSolver
         for (var r = 0; r < RowCount; r++)
         {
             _target[r] = _length[r] > 0f ? RowTarget[r] / _length[r] : 0f;
+            RowFitted[r] = false;
             sum += RowTarget[r] * 0f;
         }
         // 0 · x is 0 for every finite x and not a number for every other.
@@ -363,6 +364,7 @@ internal sealed class ExactRowSolver
             _miss[r] = Along(_x, r) - _target[r];
             var (between, held) = WarmSide(r);
             if (between) { _between[r] = -1; held = _centre[r] - Stiffness * _miss[r]; }
+            _impulse[r] = held;
             if (held != 0f) Push(_fall, r, held);
         }
         SolveMove();
@@ -420,10 +422,14 @@ internal sealed class ExactRowSolver
             var lo = Vector128.LoadUnsafe(ref _lo[r]); var hi = Vector128.LoadUnsafe(ref _hi[r]);
             var pull = Vector128.LoadUnsafe(ref _centre[r]) - stiffness * Vector128.LoadUnsafe(ref _miss[r]);
             pull.StoreUnsafe(ref _pull[r]);
-            Vector128.Min(Vector128.Max(pull, lo), hi).StoreUnsafe(ref _impulse[r]);
             var between = (Vector128.GreaterThan(pull, lo) & Vector128.LessThan(pull, hi)).AsInt32();
+            var before = Vector128.LoadUnsafe(ref _between[r]);
             var past = Vector128.Min(Vector128.Abs(pull - lo), Vector128.Abs(pull - hi)) * Vector128.LoadUnsafe(ref _length[r]);
-            changed |= (between ^ Vector128.LoadUnsafe(ref _between[r])) & Vector128.GreaterThan(past, enough).AsInt32();
+            changed |= (between ^ before) & Vector128.GreaterThan(past, enough).AsInt32();
+            // A row may also go from one bound straight to the other.
+            var impulse = Vector128.Min(Vector128.Max(pull, lo), hi);
+            changed |= ~(between | before | Vector128.Equals(impulse, Vector128.LoadUnsafe(ref _impulse[r])).AsInt32());
+            impulse.StoreUnsafe(ref _impulse[r]);
             between.StoreUnsafe(ref _between[r]);
         }
         return changed == Vector128<int>.Zero;
@@ -500,7 +506,9 @@ internal sealed class ExactRowSolver
         for (var r = 0; r < RowCount; r++)
         {
             _miss[r] = Along(_x, r) - _target[r];
-            var gap = (Within(r, _centre[r] - Stiffness * _miss[r]) - _centre[r]) / Stiffness * _length[r];
+            // The impulse that would meet the row alone, within its bounds: as a speed, how far the row is from its law. A row's own
+            // mobility is 1 here, so a wrong impulse and a wrong speed count alike, however narrow the bounds are.
+            var gap = (Within(r, _centre[r] - _miss[r]) - _centre[r]) * _length[r];
             var size = MathF.Abs(gap);
             if (size > ResidualTolerance) worst = MathF.Max(worst, size / Tolerance(r));
             largest = MathF.Max(largest, size);
