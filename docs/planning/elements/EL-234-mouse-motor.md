@@ -12,7 +12,7 @@
 | Disposition | **Delivered as a single element in element batch 2.** Not a duplicate of the Motor: it has no electrical port, starts on an impact and runs for a set time. |
 | Package | id `mouse_motor`, directory `elements/MouseMotor/` |
 | Related | [CAT-042 Motor](CAT-042-motor.md), [CAT-063 Switch](CAT-063-switch.md) (impact sensing), [CAT-033 Hold timer](CAT-033-hold_timer.md), [EL-085 Rope-driven character wheel](EL-085-rope-driven-character-wheel.md) |
-| Status | Built with native proof (`MouseMotorTests`, rows M1–M7) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
+| Status | Built with native proof (`MouseMotorTests`, rows M1–M8) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
 
 ## 2. Declaration
 
@@ -40,7 +40,7 @@ Shape: the Motor's rotor and drive, enabled by a strike pad through a Hold-timer
 | --- | --- | --- | --- |
 | `Drive` | Mechanical | Output, Drive; rim radius 0.12 m on the belt wheel | (0, 0, 0.49) |
 
-- **Presentation.** Wheel body binding (the rungs and the belt wheel's stripe visibly turn); a lamp that is gold while the run timer counts; four stamina marks from `CommittedCharge`, as the Battery's.
+- **Presentation.** Wheel body binding (the rungs and the belt wheel's stripe visibly turn); a lamp from `CommittedActuatorDrive`, gold while the wheel is driven, so a mouse without stamina lights nothing; four stamina marks from `CommittedCharge`, as the Battery's.
 - **Palette.** Power, "Mouse motor"; order 307 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
 ### Art and solidity
@@ -81,7 +81,7 @@ Counts: 8 present, 0 untested, 0 narrower, 0 missing.
 ### Engine conformance (owner addendum, 22 November 2026)
 
 - **Declaration data only; generic laws.** A static stand, one hinged wheel with a supplied velocity drive, one strike observer whose node is wired to one timer, one source store, one contact and one rim port. The start is the integrity-observer rule; the run window is the timer rule closing a supply contact; turning is the drive law; `stamina` is the supply network's finite-store ledger; spin-down is hinge friction. Nothing says "when struck, spin": a sensor feeds a timer that closes a contact. No element code, callback or engine branch.
-- **Three layers.** Colliders (physics): on the stand 6 boxes (foot, crossbar, strike pad, two posts, the mouse's tail), 5 spheres (mouse) and the bearing's cylinder; on the wheel 2 rings, 13 boxes and the belt wheel's cylinder, as hidden `col_` proxies. Visuals: the art nodes, none a collider. Animation: the lamp follows the committed timer and the marks the committed charge; neither writes back. What moves each art node: stand, mouse and the foot's prints, nothing (static body 0); wheel, axle and belt wheel, body 1's pose.
+- **Three layers.** Colliders (physics): on the stand 6 boxes (foot, crossbar, strike pad, two posts, the mouse's tail), 5 spheres (mouse) and the bearing's cylinder; on the wheel 2 rings, 13 boxes and the belt wheel's cylinder, as hidden `col_` proxies. Visuals: the art nodes, none a collider. Animation: the lamp follows the committed drive and the marks the committed charge; neither writes back. What moves each art node: stand, mouse and the foot's prints, nothing (static body 0); wheel, axle and belt wheel, body 1's pose.
 - **Flat state.** 2 bodies; 28 colliders; 1 revolute joint; 1 drive; 1 strike observer; 2 signal nodes and 1 internal edge; 1 source store; 1 contact; 1 consumer; 1 body-pose and 15 driver bindings.
 - **Performance.** The stand is a static body. A stopped wheel sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time, while the pad's observer and the timer stay active. The timer closing the supply contact wakes it through the row rule, and the running drive's non-zero target speed holds it awake. The part adds no sleep rule. The sensor is one collider's contacts, not a region scan.
 - **One-way flow, typing, tests.** Physics → animation → renderer; nothing writes back. Closed sets are enums, ids typed, values f32. Every acceptance row is a scenario on the production simulation.
@@ -103,6 +103,7 @@ Tolerances: the run window is a timer contract, asserted to ±1 tick; wheel spee
 | M2 | A second impact during the run; a third after it | One run for the first two, a second for the third | Boundary: `run_seconds` 0.5 and 1 | `MouseMotorTests.KnocksDuringARunAreIgnored` |
 | M3 | Mechanical link to a Conveyor carrying a Ball | The ball is carried off the belt | Control: Mechanical link removed | `MouseMotorTests.ItDrivesAConveyor` |
 | M4 | `stamina` 20 J, linked to a Conveyor dragging a held 3 kg Weight, struck twice | Drive work never exceeds 20 J and, once it is spent, a later impact does not turn the wheel | Control: `stamina` 400 J runs again on the next impact | `MouseMotorTests.StaminaIsFinite` |
+| M8 | A knock on a mouse with no stamina at the start, or on one switched off | The wheel stands still and the lamp stays dark | Control: a full, enabled mouse: the lamp is gold during the run and dark after it | `MouseMotorTests.TheLampIsGoldOnlyWhileItDrivesTheWheel` |
 | M5 | A Battery wired toward it | No electrical socket exists; the connection is refused | — | `MouseMotorTests.ItHasNoElectricalSocket` |
 | M6 | Reset mid-run; Save, Load | Wheel at rest, timer ready, store full; parameters and Mechanical link restored; no stale run | — | `MouseMotorTests.ResetMidRunLeavesNoStaleRun` |
 | M7 | Each setting just outside its range | Refused | — | `MouseMotorTests.ValuesOutsideTheirRangesAreRefused` |

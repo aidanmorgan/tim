@@ -125,6 +125,24 @@ internal sealed class Machine : IAsyncDisposable
     /// <summary>The committed row of a part's one joint:its coordinate, speed and whether its drive is supplied.</summary>
     public ActuatorDriveRead Joint(ulong part) => Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part));
 
+    /// <summary>Whether a part's lamp shows its lit gold and not its dark slate. Red tells them apart: .97 lit, .33 dark.</summary>
+    public bool Lit(ulong part, string lamp)
+    {
+        var bindings = DeclaredPhysics.Of(Run.Construction.Instances.Single(i => i.Id.Value == part).PartId).Presentation.Bindings;
+        var red = Enumerable.Range(0, bindings.Count).Single(i => bindings[i].Node == lamp && bindings[i].Property == PresentationProperty.AlbedoRed);
+        return Assert.Single(Run.CommittedChannels(), sample => sample.Owner == new GpuBodyId(part) && sample.Binding == red).Value.ColourChannel.Value > .65f;
+    }
+
+    /// <summary>The compiled numbers of the one slider of a part with its default settings: its limits, its spring, the frame it stands on (the
+    /// moving body has the same turn at its own origin), and that its two bodies pass through each other.</summary>
+    public static void AssertSlider(string part, float lower, float upper, float stiffness, float damping, Vector3 frame, Quaternion turn)
+    {
+        var joint = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Scene([Part(part, 1, new(0, 3, 0))]), new(1, 2)).Prismatics.ToArray());
+        Assert.Equal((lower, upper, stiffness, damping), (joint.Lower, joint.Upper, joint.Stiffness, joint.Damping));
+        Assert.Equal((frame, turn, Vector3.Zero, turn), (joint.FrameA.Position, joint.FrameA.Rotation, joint.FrameB.Position, joint.FrameB.Rotation));
+        Assert.Equal(ConnectedCollision.Disabled, joint.Collision);
+    }
+
     /// <summary>The committed row of a part's one electrical source.</summary>
     public ElectricalSourceRead Source(ulong part)
     {

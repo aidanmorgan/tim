@@ -67,14 +67,14 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
         [new(new(Stamina, SupplyTerminal.Output), new(Running, SupplyTerminal.PowerIn)),
          new(new(Running, SupplyTerminal.Output), new(Drive, SupplyTerminal.PowerIn))], []);
 
-    /// <summary>The lamp is gold while the mouse runs. The four marks are its stamina, as the Battery's are its charge.</summary>
+    /// <summary>The lamp is gold while the mouse drives the wheel. The four marks are its stamina, as the Battery's are its charge.</summary>
     public ElementPresentation Presentation => new(1f, PresentationAxes.None,
-        [.. Lit("Visual/Lamp", PresentationDriver.CommittedTimerActive, 0f, signal: Run),
+        [.. Lit("Visual/Lamp", PresentationDriver.CommittedActuatorDrive, 0f, actuator: Wheel),
          .. Enumerable.Range(0, 4).SelectMany(i => Lit($"Visual/Mark{i}", PresentationDriver.CommittedCharge, (i + 1) / 4f, supply: Stamina))],
         [new("Visual/Wheel", new(1), Vector3.Zero)], [], []);
 
-    private static IEnumerable<PresentationBinding> Lit(string node, PresentationDriver driver, float threshold, SignalNodeId? signal = null, LocalSupplyNodeId? supply = null) =>
+    private static IEnumerable<PresentationBinding> Lit(string node, PresentationDriver driver, float threshold, CoordinateReference? actuator = null, LocalSupplyNodeId? supply = null) =>
         new[] { (PresentationProperty.AlbedoRed, .333f, .969f), (PresentationProperty.AlbedoGreen, .396f, .796f), (PresentationProperty.AlbedoBlue, .451f, .322f) }
             .Select(c => new PresentationBinding(node, c.Item1, driver, PresentationValueMapping.Identity, c.Item2, c.Item3, PresentationCurve.Linear, 0f,
-                PresentationOverlap.Replace, threshold, SignalNode: signal, SupplyNode: supply));
+                PresentationOverlap.Replace, threshold, SupplyNode: supply, Actuator: actuator));
 }

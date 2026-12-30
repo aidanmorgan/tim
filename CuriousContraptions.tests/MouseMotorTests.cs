@@ -111,6 +111,27 @@ public sealed class MouseMotorTests(NativeSceneFixture godot, ITestOutputHelper 
         Assert.Equal(runsAgain, second > 1f);
     }
 
+    // M8. The lamp is gold while the mouse drives the wheel, and only then: a knock on a tired mouse, or on one that is switched off,
+    // lights nothing (failure: a gold lamp over a wheel that stands still).
+    [Theory]
+    [InlineData(1f, 1f, true)]
+    [InlineData(0f, 1f, false)]
+    [InlineData(1f, 0f, false)]
+    public async Task TheLampIsGoldOnlyWhileItDrivesTheWheel(float charge, float enabled, bool runs)
+    {
+        await using var machine = await Start([Placed(("initial_charge", charge), ("enabled", enabled)), Bowling(.5f)]);
+        var (lit, fastest) = (false, 0f);
+        await machine.Advance(2 * Hz, () =>
+        {
+            lit |= machine.Lit(Mouse, "Visual/Lamp");
+            fastest = MathF.Max(fastest, MathF.Abs(machine.Spin(Mouse, 1).Z));
+        });
+        output.WriteLine($"charge {charge}, enabled {enabled}: lamp lit {lit}, fastest {fastest:F3} rad/s");
+        Assert.Equal((runs, runs), (lit, fastest > Stopped));
+        await machine.Advance(6 * Hz);
+        Assert.False(machine.Lit(Mouse, "Visual/Lamp"), "the lamp stayed gold after the run");
+    }
+
     // M5. It is no electrical part: a Battery cannot be wired to it.
     [Fact]
     public void ItHasNoElectricalSocket()
@@ -146,7 +167,7 @@ public sealed class MouseMotorTests(NativeSceneFixture godot, ITestOutputHelper 
     [Fact]
     public void ValuesOutsideTheirRangesAreRefused()
     {
-        foreach (var (key, low, high) in new[] { ("run_seconds", .4f, 12.1f), ("speed", -.1f, 12.1f), ("stamina", 19f, 2001f), ("power", 9f, 121f), ("initial_charge", -.1f, 1.1f) })
+        foreach (var (key, low, high) in new[] { ("run_seconds", .4f, 12.1f), ("speed", -.1f, 12.1f), ("trigger_threshold", -.1f, 64.1f), ("stamina", 19f, 2001f), ("power", 9f, 121f), ("initial_charge", -.1f, 1.1f) })
         {
             RefusesValue("mouse_motor", key, low);
             RefusesValue("mouse_motor", key, high);
