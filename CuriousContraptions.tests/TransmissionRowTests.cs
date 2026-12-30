@@ -9,7 +9,7 @@ namespace CuriousContraptions.Tests;
 /// ENGINE-ROW-KERNEL acceptance (epics :4646, planning input (3), the research rigs K3b and K3c), transmissions on the row kernel: ratio
 /// rows (non-catalogue <c>MechanicalTransmission</c>s) keep meshed gears in step while turning and while holding a heavy load, a belt
 /// (a <c>DrivenSurface</c> on an unpowered drum) carries a box at its speed and is braked by it, and two drives coupled through one
-/// ratio row resolve without a solver stall. Every rig is non-catalogue and runs the production engine; each expected value is derived
+/// ratio row resolve without a stopped solve. Every rig is non-catalogue and runs the production engine; each expected value is derived
 /// from the declared rig.
 /// </summary>
 public sealed class TransmissionRowTests
@@ -203,12 +203,12 @@ public sealed class TransmissionRowTests
     // bilateral ratio row of 1; A's drive targets 5 rad/s with 10 N·m (rated at 5 rad/s), B's 3 rad/s with 2 N·m (rated at 3 rad/s), each
     // on its own 300 W source, which covers its request, so each drive's grant term meets its cap. The stronger holds its speed: after 1 s
     // both rotors turn at 5 rad/s within 2 %, and B's drive row sits at its bound, braking at τ_B = 2 N·m, A carrying it (observed as A's
-    // committed drive work); and no solve of the Run stalls (the solver diagnostics read's stall count 0; failure: coupled drives jittering because
-    // a solve ended on a repeated face).
+    // committed drive work); and every solve of the Run converges (the solver diagnostics read counts no stop; failure: coupled drives jittering
+    // because a solve ended by the stop rule).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TwoDrivesCoupledThroughOneRatioRowResolveWithoutAStall(bool reversed)
+    public void TwoDrivesCoupledThroughOneRatioRowResolveWithoutAStop(bool reversed)
     {
         var scene = new LawScene(bench: false);
         var rotors = new GpuBodyId[2];
@@ -232,14 +232,14 @@ public sealed class TransmissionRowTests
         var world = scene.Admit();
         WorkshopPhysicsEngine engine = null!;
         var strong =Array.FindIndex(world.Scene.Revolutes.ToArray(), joint => joint.Id == joints[0]);
-        var stalls = 0;
+        var stops = 0;
         var workAtHalf = 0f;
         var final = world.Step(TicksPerSecond, (tick, state) =>
         {
-            for (var s = 0; s < engine.RowDiagnostics.Substeps; s++) stalls += engine.RowDiagnostics.Stalls(s);
+            for (var s = 0; s < engine.RowDiagnostics.Substeps; s++) stops += engine.RowDiagnostics.WorkCapStops(s) + engine.RowDiagnostics.CertificateStops(s);
             if (tick == TicksPerSecond / 2) workAtHalf = PhysicsGpuAbi.ReadRevoluteState(state.World, strong).Work;
         }, supplied: true, prepare: e => engine = e);
-        Assert.Equal(0, stalls);
+        Assert.Equal(0, stops);
         foreach (var rotor in rotors)
         {
             var spin = final[rotor].Angular.Z;

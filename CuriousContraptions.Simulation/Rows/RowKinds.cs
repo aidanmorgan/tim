@@ -140,8 +140,6 @@ internal enum ExactSolveEnd : byte
     Converged,
     /// <summary>The work cap was reached; the stop rule's sweeps finished the rows and returned their multipliers and velocities.</summary>
     WorkCapStop,
-    /// <summary>A repeated face ended the solve; the stop rule's sweeps finished the rows and returned their multipliers and velocities.</summary>
-    Stall,
     /// <summary>The returned face minimiser broke the energy certificate; the stop rule's sweeps finished the rows and returned their
     /// multipliers and velocities.</summary>
     CertificateStop,

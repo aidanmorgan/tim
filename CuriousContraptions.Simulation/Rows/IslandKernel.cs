@@ -24,9 +24,10 @@ internal sealed class KernelResult
     /// <summary>The largest position error |C| over the rows of a dependent equality set whose targets conflicted (Solver Annex,
     /// redundant rows), over its linear rows in metres and its angular rows in radians; 0 when no set conflicted.</summary>
     public float ResidualMetres, ResidualRadians;
+    /// <summary>Over the call's exact solves: the factors built from the ground, and how often a row changed side between two factors.</summary>
+    public int FullFactors, SideChanges;
 
     public int WorkCapStops => (FirstSolve == ExactSolveEnd.WorkCapStop ? 1 : 0) + (HasReSolve && ReSolve == ExactSolveEnd.WorkCapStop ? 1 : 0);
-    public int Stalls => (FirstSolve == ExactSolveEnd.Stall ? 1 : 0) + (HasReSolve && ReSolve == ExactSolveEnd.Stall ? 1 : 0);
     public int CertificateStops => (FirstSolve == ExactSolveEnd.CertificateStop ? 1 : 0) +
         (HasReSolve && ReSolve == ExactSolveEnd.CertificateStop ? 1 : 0);
 
@@ -38,7 +39,7 @@ internal sealed class KernelResult
         Array.Clear(Lambda, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(FinalActive, 0, rows); Array.Clear(FinalSide, 0, rows);
         Array.Clear(DeltaVelocity, 0, bodies); Array.Clear(DeltaSpin, 0, bodies);
         FirstSolve = ExactSolveEnd.Converged; ReSolve = ExactSolveEnd.Converged; HasReSolve = false; Discarded = false; AdmittedRows = 0; BlockVisits = 0;
-        ResidualMetres = 0f; ResidualRadians = 0f;
+        ResidualMetres = 0f; ResidualRadians = 0f; FullFactors = 0; SideChanges = 0;
     }
 
     private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) a = new T[Math.Max(n, 2 * a.Length)]; }
@@ -59,10 +60,8 @@ internal sealed class IslandKernel
     private int[] _exactIndex = [], _exactRow = [];
     private bool[] _admitted = [], _projected = [];
     private Vector3[] _v = [], _w = [], _v1 = [], _w1 = [];
-    /// <summary>Each degree of freedom's generalized velocity as the exact solve starts from it (M⁻¹·<c>Momentum</c>), and whether an
-    /// exact row's Jacobian acts on it.</summary>
-    private float[] _loaded = [];
-    private bool[] _moved = [];
+    /// <summary>The velocity and spin that a unit impulse of each sweep row's entry gives its body, M⁻¹Jᵀ, by view entry.</summary>
+    private Vector3[] _unitV = [], _unitW = [];
     private float[] _firstLambda = [];
     /// <summary>Each block's first sweep row, by block number, and each sweep row's next one in its block (-1 for none).</summary>
     private int[] _blockHead = [], _nextInBlock = [];
@@ -95,10 +94,11 @@ internal sealed class IslandKernel
         view.Velocity.AsSpan(0, bodies).CopyTo(_v); view.Spin.AsSpan(0, bodies).CopyTo(_w);
         if (exactRows > 0)
         {
-            LoadExact(view, pass, exactRows, _v, _w, warm: true);
+            LoadExact(view, pass, exactRows);
+            LoadStart(view, exactRows);
             _result.FirstSolve = _exact.Solve();
             if (_result.FirstSolve == ExactSolveEnd.NonFinite) return Discard(view);
-            ReadExact(view, exactRows, _v, _w);
+            ReadExact(view, exactRows);
         }
         for (var i = 0; i < exactRows; i++) _firstLambda[_exactRow[i]] = _exact.Lambda[i];
         if (sweepRows > 0)
@@ -107,17 +107,17 @@ internal sealed class IslandKernel
             Sweep(view);
             if (exactRows > 0)
             {
-                // Step 3 starts from the pass's start velocity plus the sweep's Δv, warm from step 1's final face.
+                // Step 3 starts from the pass's start velocity plus the sweep's Δv, warm from step 1's impulses and sides.
                 for (var b = 0; b < bodies; b++)
                 {
                     _v[b] = view.Velocity[b] + (_v[b] - _v1[b]);
                     _w[b] = view.Spin[b] + (_w[b] - _w1[b]);
                 }
-                LoadExact(view, pass, exactRows, _v, _w, warm: false);
+                LoadStart(view, exactRows);
                 _result.HasReSolve = true;
                 _result.ReSolve = _exact.Solve();
                 if (_result.ReSolve == ExactSolveEnd.NonFinite) return Discard(view);
-                ReadExact(view, exactRows, _v, _w);
+                ReadExact(view, exactRows);
             }
         }
         return Finish(view);
@@ -143,100 +143,98 @@ internal sealed class IslandKernel
         return (MathF.Min(0f, lo), MathF.Max(0f, hi));
     }
 
-    private void LoadExact(RowView view, SolverPass pass, int exactRows, Vector3[] v, Vector3[] w, bool warm)
+    /// <summary>Loads the pass's exact rows and the bodies' masses, for <see cref="LoadStart"/> to add the velocities.</summary>
+    private void LoadExact(RowView view, SolverPass pass, int exactRows)
     {
         var bodies = view.BodyCount;
         var compliant = 0;
         for (var i = 0; i < exactRows; i++) if (view.Softness[_exactRow[i]] == RowSoftness.Declared) compliant++;
         _exact.Begin(bodies + compliant, exactRows);
-        Grow(ref _loaded, (bodies + compliant) * Dof); Grow(ref _moved, (bodies + compliant) * Dof);
-        Array.Clear(_moved, 0, (bodies + compliant) * Dof);
-        // A compliant row's own degree of freedom s, of mass 1/γ and start velocity 0: the solve's objective gains ½s²/γ and the row
-        // reads J·v + s = b, so its multiplier λ = s/γ meets J·v + γλ = b. Its other five dofs have mass 1 and no Jacobian.
-        for (var j = 0; j < compliant; j++)
-            for (var k = 0; k < Dof; k++)
-            {
-                _exact.BodyMass[(bodies + j) * Dof + k] = 1f; _exact.Momentum[(bodies + j) * Dof + k] = 0f;
-                _loaded[(bodies + j) * Dof + k] = 0f;
-            }
-        var nextCompliant = bodies;
         for (var b = 0; b < bodies; b++)
         {
-            var mass = 1f / view.InverseMass[b];
-            for (var k = 0; k < 3; k++)
-            {
-                _exact.BodyMass[b * Dof + k] = mass;
-                _exact.Momentum[b * Dof + k] = mass * Component(v[b], k);
-                var axis = view.PrincipalAxis[3 * b + k];
-                var inverse = Component(view.InversePrincipalMoment[b], k);
-                var moment = inverse > 0f ? 1f / inverse : 1f;
-                _exact.BodyMass[b * Dof + 3 + k] = moment;
-                _exact.Momentum[b * Dof + 3 + k] = moment * Vector3.Dot(axis, w[b]);
-            }
-            for (var i = b * Dof; i < (b + 1) * Dof; i++) _loaded[i] = _exact.Momentum[i] / _exact.BodyMass[i];
+            var mass = _exact.BodyMass.AsSpan(b * Dof, Dof);
+            var inverse = view.InversePrincipalMoment[b];
+            mass[0] = mass[1] = mass[2] = 1f / view.InverseMass[b];
+            mass[3] = inverse.X > 0f ? 1f / inverse.X : 1f;
+            mass[4] = inverse.Y > 0f ? 1f / inverse.Y : 1f;
+            mass[5] = inverse.Z > 0f ? 1f / inverse.Z : 1f;
         }
+        // A compliant row's own degree of freedom s, of mass 1/γ and start velocity 0: the solve's objective gains ½s²/γ and the row
+        // reads J·v + s = b, so its multiplier λ = s/γ meets J·v + γλ = b. Its other five dofs have mass 1 and no Jacobian.
+        _exact.BodyMass.AsSpan(bodies * Dof, compliant * Dof).Fill(1f);
+        _exact.Start.AsSpan(bodies * Dof, compliant * Dof).Clear();
+        var nextCompliant = bodies;
         for (var i = 0; i < exactRows; i++)
         {
             var r = _exactRow[i];
             _exact.BeginRow(i);
-            for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
-            {
-                var b = view.EntryBody[e];
-                var x = _exact.AddEntry(b);
-                var lin = view.EntryTranslation[e]; var ang = view.EntryAngular[e];
-                _exact.EntryJ[x * Dof] = lin.X; _exact.EntryJ[x * Dof + 1] = lin.Y; _exact.EntryJ[x * Dof + 2] = lin.Z;
-                for (var k = 0; k < 3; k++)
-                    _exact.EntryJ[x * Dof + 3 + k] = Component(view.InversePrincipalMoment[b], k) > 0f
-                        ? Vector3.Dot(view.PrincipalAxis[3 * b + k], ang) : 0f;
-                for (var k = 0; k < Dof; k++) _moved[b * Dof + k] |= _exact.EntryJ[x * Dof + k] != 0f;
-            }
-            _exact.RowTarget[i] = view.Target[r];
+            LoadEntries(view, r);
             if (view.Softness[r] == RowSoftness.Declared)
             {
-                // The Declared(k, c, v_T) law J·v + k/(hk + c)·C + λ/(h(hk + c)) = c·v_T/(hk + c) (Physics Core §5.5).
-                var soft = view.Step * view.Stiffness[r] + view.Damping[r];
                 var d = nextCompliant++;
-                _exact.BodyMass[d * Dof] = view.Step * soft;
-                var x = _exact.AddEntry(d);
-                _exact.EntryJ[x * Dof] = 1f;
-                _moved[d * Dof] = true;
-                _exact.RowTarget[i] = (view.Damping[r] * view.Target[r] - view.Stiffness[r] * view.Error[r]) / soft;
+                _exact.BodyMass[d * Dof] = view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]);
+                _exact.AddEntry(d)[0] = 1f;
             }
             var (lo, hi) = ExactBound(view, pass, r);
-            var equality = float.IsNegativeInfinity(lo) && float.IsPositiveInfinity(hi);
-            var unilateral = lo == 0f && float.IsPositiveInfinity(hi);
-            _exact.RowKind[i] = equality ? ExactRowKind.Equality : unilateral ? ExactRowKind.Unilateral : ExactRowKind.Box;
+            var kind = _exact.RowKind[i] = KindOf(lo, hi);
             _exact.RowLo[i] = lo; _exact.RowHi[i] = hi;
             _exact.RowCap[i] = pass == SolverPass.Push ? view.PushCap[r] : float.PositiveInfinity;
-            if (warm)
-            {
-                _exact.RowActive[i] = view.WarmActive[r];
-                _exact.RowState[i] = _exact.RowKind[i] == ExactRowKind.Box ? view.WarmSide[r] : BoxSide.Free;
-            }
-            else
-            {
-                _exact.RowActive[i] = _result.FinalActive[r];
-                _exact.RowState[i] = _result.FinalSide[r];
-            }
+            _exact.RowActive[i] = view.WarmActive[r];
+            _exact.RowState[i] = kind == ExactRowKind.Box ? view.WarmSide[r] : BoxSide.Free;
         }
         _exact.EndRows();
     }
 
-    /// <summary>Applies the exact solve's change to <paramref name="v"/> and <paramref name="w"/>: each degree of freedom an exact row
-    /// acts on moves by its generalized velocity's change from the one the solve started from, and every other keeps its velocity
-    /// exactly (M is diagonal, so no impulse reaches it). Reading back absolute velocities instead would round-trip every body's
-    /// velocity through its momentum and its world principal axes on every solve, an error of an ulp of the speed each time that
-    /// spun up a ball turning about its contact normal.</summary>
-    private void ReadExact(RowView view, int exactRows, Vector3[] v, Vector3[] w)
+    private static ExactRowKind KindOf(float lo, float hi) => !float.IsPositiveInfinity(hi) ? ExactRowKind.Box
+        : float.IsNegativeInfinity(lo) ? ExactRowKind.Equality : lo == 0f ? ExactRowKind.Unilateral : ExactRowKind.Box;
+
+    /// <summary>A row's Jacobian in the bodies' principal axes; none acts about an axis of infinite inertia.</summary>
+    private void LoadEntries(RowView view, int r)
+    {
+        for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
+        {
+            var b = view.EntryBody[e];
+            var j = _exact.AddEntry(b);
+            var angular = view.EntryAngular[e]; var inverse = view.InversePrincipalMoment[b];
+            var axes = view.PrincipalAxis.AsSpan(3 * b, 3);
+            view.EntryTranslation[e].CopyTo(j);
+            j[3] = inverse.X > 0f ? Vector3.Dot(axes[0], angular) : 0f;
+            j[4] = inverse.Y > 0f ? Vector3.Dot(axes[1], angular) : 0f;
+            j[5] = inverse.Z > 0f ? Vector3.Dot(axes[2], angular) : 0f;
+        }
+    }
+
+    /// <summary>Gives the loaded rows the velocities and targets a solve starts from. A second solve of the same rows starts from the
+    /// impulses and sides that the first one ended with.</summary>
+    private void LoadStart(RowView view, int exactRows)
     {
         for (var b = 0; b < view.BodyCount; b++)
         {
-            v[b] += new Vector3(Change(b * Dof), Change(b * Dof + 1), Change(b * Dof + 2));
-            var spin = Vector3.Zero;
-            for (var k = 0; k < 3; k++)
-                if (_moved[b * Dof + 3 + k]) spin += view.PrincipalAxis[3 * b + k] * Change(b * Dof + 3 + k);
-            w[b] += spin;
+            var start = _exact.Start.AsSpan(b * Dof, Dof);
+            var axes = view.PrincipalAxis.AsSpan(3 * b, 3);
+            _v[b].CopyTo(start);
+            start[3] = Vector3.Dot(axes[0], _w[b]); start[4] = Vector3.Dot(axes[1], _w[b]); start[5] = Vector3.Dot(axes[2], _w[b]);
         }
+        for (var i = 0; i < exactRows; i++) _exact.RowTarget[i] = ExactTarget(view, _exactRow[i]);
+    }
+
+    /// <summary>The Declared(k, c, v_T) law reads J·v + k/(hk + c)·C + λ/(h(hk + c)) = c·v_T/(hk + c) (Physics Core §5.5).</summary>
+    private static float ExactTarget(RowView view, int r) => view.Softness[r] != RowSoftness.Declared ? view.Target[r]
+        : (view.Damping[r] * view.Target[r] - view.Stiffness[r] * view.Error[r]) / (view.Step * view.Stiffness[r] + view.Damping[r]);
+
+    /// <summary>Applies the exact solve's velocity change. Reading back absolute velocities instead would round-trip every body's
+    /// spin through its world principal axes on every solve, an error of an ulp of the speed each time that spun up a ball turning
+    /// about its contact normal.</summary>
+    private void ReadExact(RowView view, int exactRows)
+    {
+        for (var b = 0; b < view.BodyCount; b++)
+        {
+            var change = _exact.Change.AsSpan(b * Dof, Dof); var axes = view.PrincipalAxis.AsSpan(3 * b, 3);
+            _v[b] += new Vector3(change);
+            _w[b] += axes[0] * change[3] + axes[1] * change[4] + axes[2] * change[5];
+        }
+        _result.FullFactors += _exact.FullFactors;
+        _result.SideChanges += _exact.SideChanges;
         for (var i = 0; i < exactRows; i++)
         {
             var r = _exactRow[i];
@@ -249,8 +247,6 @@ internal sealed class IslandKernel
             else _result.ResidualMetres = MathF.Max(_result.ResidualMetres, residual);
         }
     }
-
-    private float Change(int i) => _moved[i] ? _exact.Velocity[i] - _loaded[i] : 0f;
 
     private static float Component(Vector3 v, int k) => k == 0 ? v.X : k == 1 ? v.Y : v.Z;
 
@@ -285,6 +281,17 @@ internal sealed class IslandKernel
         }
     }
 
+    private void MeasureUnits(RowView view, int r)
+    {
+        var end = view.EntryStart[r] + view.EntryCount[r];
+        Grow(ref _unitV, end); Grow(ref _unitW, end);
+        for (var e = view.EntryStart[r]; e < end; e++)
+        {
+            _unitV[e] = view.EntryTranslation[e] * view.InverseMass[view.EntryBody[e]];
+            _unitW[e] = view.InverseInertia(view.EntryBody[e], view.EntryAngular[e]);
+        }
+    }
+
     /// <summary>The projected sweep's update of one row (Solver Annex, method step 2 and the stop rule): the impulse that zeroes the
     /// row's <paramref name="residual"/> along its <paramref name="mobility"/>, clamped to the row's bound: the exact minimiser of the
     /// solve's dual objective along that row, so a sweep of these updates never raises it.</summary>
@@ -302,6 +309,7 @@ internal sealed class IslandKernel
             _result.BlockVisits++;
             block[count++] = r;
             _projected[r] = true;
+            MeasureUnits(view, r);
         }
         var normal = 0f;
         for (var i = view.NormalStart[first]; i < view.NormalStart[first] + view.NormalCount[first]; i++)
@@ -312,7 +320,7 @@ internal sealed class IslandKernel
         for (var i = 0; i < 3; i++)
         {
             current[i] = i < count ? view.StartImpulse[block[i]] : 0f;
-            for (var j = 0; j < 3; j++) mass[i * 3 + j] = i < count && j < count ? Coupling(view, block[i], block[j]) : i == j ? 1f : 0f;
+            for (var j = i; j < 3; j++) mass[i * 3 + j] = mass[j * 3 + i] = j < count ? Coupling(view, block[i], block[j]) : i == j ? 1f : 0f;
         }
         for (var i = 0; i < 3; i++)
         {
@@ -334,21 +342,15 @@ internal sealed class IslandKernel
     }
 
     /// <summary>J_i M⁻¹ J_jᵀ over the bodies the two rows share.</summary>
-    private static float Coupling(RowView view, int i, int j)
+    private float Coupling(RowView view, int i, int j)
     {
         var s = 0f;
         for (var a = view.EntryStart[i]; a < view.EntryStart[i] + view.EntryCount[i]; a++)
             for (var b = view.EntryStart[j]; b < view.EntryStart[j] + view.EntryCount[j]; b++)
-            {
-                var body = view.EntryBody[a];
-                if (view.EntryBody[b] != body) continue;
-                s += Vector3.Dot(view.EntryTranslation[a], view.EntryTranslation[b]) * view.InverseMass[body] +
-                    Vector3.Dot(view.EntryAngular[a], view.InverseInertia(body, view.EntryAngular[b]));
-            }
+                if (view.EntryBody[a] == view.EntryBody[b])
+                    s += Vector3.Dot(view.EntryTranslation[a], _unitV[b]) + Vector3.Dot(view.EntryAngular[a], _unitW[b]);
         return s;
     }
-
-    private static float Mobility(RowView view, int r) => Coupling(view, r, r);
 
     private void Apply(RowView view, int r, float impulse)
     {
@@ -356,8 +358,8 @@ internal sealed class IslandKernel
         for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
         {
             var b = view.EntryBody[e];
-            _v[b] += view.EntryTranslation[e] * (impulse * view.InverseMass[b]);
-            _w[b] += view.InverseInertia(b, view.EntryAngular[e] * impulse);
+            _v[b] += _unitV[e] * impulse;
+            _w[b] += _unitW[e] * impulse;
         }
     }
 

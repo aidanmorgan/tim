@@ -1,9 +1,10 @@
 namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>One L6 <c>Solve(view, pass)</c> call: its substep, its pass, and the row and body counts of the island or restitution group
-/// it solved, with how its exact solves ended (stops at the work cap, stalls and energy-certificate stops, Solver Annex stop rule).</summary>
-internal readonly record struct SolveRecord(int Substep, SolverPass Pass, int Rows, int Bodies, int WorkCapStops, int Stalls,
-    int CertificateStops);
+/// it solved, with how its exact solves ended (stops at the work cap and energy-certificate stops, Solver Annex stop rule), the factors
+/// they built from the ground and how often a row changed side in them.</summary>
+internal readonly record struct SolveRecord(int Substep, SolverPass Pass, int Rows, int Bodies, int WorkCapStops, int CertificateStops,
+    int FullFactors, int SideChanges);
 
 /// <summary>One row's shortfall (the drive ledger's shortfall): the part of its debit its store or grant could not cover, in joules.</summary>
 internal readonly record struct ShortfallRecord(int Substep, RowWarmKey Row, float Joules);
@@ -11,9 +12,9 @@ internal readonly record struct ShortfallRecord(int Substep, RowWarmKey Row, flo
 /// <summary>The solver diagnostics read (story ENGINE-ROW-KERNEL, solver diagnostics read; test interface only, never the production
 /// read model, the wire or the presentation feed): one typed record per committed tick. Per substep: the L6 <c>Solve</c> calls of each
 /// pass, the row and body count of each island and restitution group solved (their per-pass body counts summed over the substep are R5's
-/// bodies solved per substep), the solves that stopped at the work cap, that stalled and that failed the energy certificate, and each
-/// row's shortfall. Per tick: the largest residual left in a dependent equality set whose targets cannot all be met (over its linear rows in metres, over its angular rows in
-/// radians), L3's candidate pairs and contacts produced (touching collider pairs), and the managed bytes allocated in the tick. The
+/// bodies solved per substep), the solves that stopped at the work cap and that failed the energy certificate, their full factors and
+/// side changes, and each row's shortfall. Per tick: the largest residual left in a dependent equality set whose targets cannot all be
+/// met (over its linear rows in metres, over its angular rows in radians), L3's candidate pairs and contacts produced (touching collider pairs), and the managed bytes allocated in the tick. The
 /// recorder fills it as the tick runs and reuses its storage, so recording allocates nothing once its columns have grown; a later story
 /// adds its own counters here.</summary>
 internal sealed class SolverDiagnostics
@@ -86,13 +87,6 @@ internal sealed class SolverDiagnostics
         return stops;
     }
 
-    public int Stalls(int substep)
-    {
-        var stalls = 0;
-        foreach (var solve in Solves) if (solve.Substep == substep) stalls += solve.Stalls;
-        return stalls;
-    }
-
     public int CertificateStops(int substep)
     {
         var stops = 0;
@@ -133,8 +127,8 @@ internal sealed class SolverDiagnostics
     {
         RequireSubstep();
         if (_solveCount == _solves.Length) Array.Resize(ref _solves, 2 * _solves.Length);
-        _solves[_solveCount++] = new(_substep, pass, view.RowCount, view.BodyCount, result.WorkCapStops, result.Stalls,
-            result.CertificateStops);
+        _solves[_solveCount++] = new(_substep, pass, view.RowCount, view.BodyCount, result.WorkCapStops, result.CertificateStops,
+            result.FullFactors, result.SideChanges);
         ResidualMetres = MathF.Max(ResidualMetres, result.ResidualMetres);
         ResidualRadians = MathF.Max(ResidualRadians, result.ResidualRadians);
     }

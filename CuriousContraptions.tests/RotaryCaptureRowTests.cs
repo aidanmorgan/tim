@@ -868,7 +868,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // kernel's own substep interface, because no Run can observe the failure, though a Run reaches the case: a held rotor between two
     // opposing store-fed jets whose stronger store empties mid-Run flips Ω's sign (RotaryAirflowLaw.cs:54) while the row is at its cap,
     // its record naming the new side (AirflowStep.cs:115-117). The missing observation is an island-discard report: the solver
-    // diagnostics read counts work-cap stops, stalls and certificate stops but not discards (SolverDiagnostics.cs:5-6), and a discarded
+    // diagnostics read counts work-cap and certificate stops but not discards (SolverDiagnostics.cs:5-6), and a discarded
     // substep otherwise only leaves the island's velocities as they were for that one substep, which no Run outcome resolves
     // (deferred-work.md#kernel-branch-reachability).
     [Fact]

@@ -24,8 +24,8 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
     // box's columns carry small hard-row entries, the small-pivot face the refinement step exists for (an upright cylinder lands with
     // a 2.2·10⁻⁴ rad tilt as well, so it is no control). Within the 3 s guard both bodies come to rest; no contact goes deeper than
     // Temporary Penetration at any tick, none rests deeper than δ_rest, and once at rest the stack stays at rest to the end of the Run. Every solve
-    // converges: the solver diagnostics interface reports no stall and no work-cap stop over the Run (its output, asserted directly,
-    // since a stall the stop rule ends within its bounds need not move the stack past the bounds above).
+    // converges: the solver diagnostics interface reports no stopped solve over the Run (its output, asserted directly,
+    // since a solve the stop rule ends within its bounds need not move the stack past the bounds above).
     [Fact]
     public void AFallingCylinderLandsOnARestingBoxAndTheStackSettles()
     {
@@ -68,7 +68,7 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
         world.Step(3 * world.TicksPerSecond, (tick, state) =>
         {
             for (var s = 0; s < engine.RowDiagnostics.Substeps; s++)
-                stops += engine.RowDiagnostics.Stalls(s) + engine.RowDiagnostics.WorkCapStops(s);
+                stops += engine.RowDiagnostics.WorkCapStops(s) + engine.RowDiagnostics.CertificateStops(s);
             var (b, c) = (state[box], state[cylinder]);
             var depth = MathF.Max(-Lowest(b), (b.Position.Y + half) - Bottom(c));
             deepest = MathF.Max(deepest, depth);
@@ -86,6 +86,6 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
         Assert.True(deepest < TemporaryPenetration, $"a contact reached {deepest * 1000:F3} mm deep");
         Assert.True(restDeepest <= RestDepth, $"at rest a contact is {restDeepest * 1000:F3} mm deep");
         Assert.Equal(0, movedAfter);
-        Assert.True(stops == 0, $"the solver diagnostics report {stops} stalls and work-cap stops");
+        Assert.True(stops == 0, $"the solver diagnostics report {stops} stopped solves");
     }
 }
