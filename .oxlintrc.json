@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "no-empty": "error",
+    "import/no-cycle": "error"
+  },
+  "overrides": [{ "files": ["tools/**"], "rules": { "no-unused-vars": "error" } }],
+  "ignorePatterns": ["_bmad/**", "_bmad-output/**"]
+}

@@ -21,6 +21,11 @@ snapshot=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/csharp-gate.XXXXXX")" && pwd -P)
 binlogs=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/csharp-gate-logs.XXXXXX")" && pwd -P)
 trap 'rm -rf "$snapshot" "$binlogs"' EXIT
 git checkout-index --all --prefix="$snapshot/"
+# Lint first: seconds, before minutes of builds. Anvil runs the lint:check script of package.json (ast-grep, oxlint and
+# dependency-cruiser) through pnpm. All four are pinned in package-lock.json and installed into the snapshot, so a checkout
+# needs no set-up of its own.
+(cd "$snapshot" && npm ci --ignore-scripts --no-audit --no-fund --silent)
+(cd "$snapshot" && PATH="$snapshot/node_modules/.bin:$PATH" anvil gate --only-checks lint --no-tui)
 # No committed file may sit in a build output directory: the snapshot's file walk skips them, and the guard exempts
 # the SDK's generated sources there (CSharpStaticGateTests refuses them in a local git checkout).
 if git ls-files --cached | grep -E '(^|/)(bin|obj|\.godot)/'; then

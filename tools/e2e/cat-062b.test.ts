@@ -9,11 +9,9 @@ import { CaptureLatchPhase, type BodyRead, type WorkshopResponse } from './.wire
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
 enum Route { Passive, Charged, Zero, Away, Ready, MissingReceiver }
-enum AuthoredLock { Editable, Locked }
 const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? '.anvil/preload-ui-' + Date.now();
 assert.ok(resolve(evidence).startsWith(resolve('.anvil')+sep),'Evidence stays inside tim/.anvil');
 const evidenceReady=mkdir(evidence); // Exclusive once: a prior attempt directory is never overwritten.
-const instances = 344, instanceBytes = 160;
 function bodyState(b: BodyRead) {
     return {
         id: b.id(),

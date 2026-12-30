@@ -1,0 +1,17 @@
+id: no-wall-clock-in-tests
+language: csharp
+severity: error
+message: A game test must not read the clock or sleep; drive the simulation by ticks.
+note: WorkshopWireBuildTests sets file times for the incremental build, so it is the one exception.
+files:
+  - CuriousContraptions.tests/**
+ignores:
+  - CuriousContraptions.tests/WorkshopWireBuildTests.cs
+rule:
+  any:
+    - kind: member_access_expression
+      regex: ^(System\.)?(DateTime|DateTimeOffset)\.(UtcNow|Now|Today)$
+    - kind: invocation_expression
+      has:
+        field: function
+        regex: (^|\.)Thread\.Sleep$

@@ -1,0 +1,22 @@
+id: row-kernel-no-double
+language: csharp
+severity: error
+message: The row kernel computes in f32 only.
+note: Use float, an f suffix and MathF (docs/design/physics-core-and-soa.md; guard G2 of ENGINE-ROW-KERNEL).
+files:
+  - CuriousContraptions.Simulation/Rows/**
+rule:
+  any:
+    - kind: predefined_type
+      regex: ^double$
+    - kind: identifier
+      regex: ^Double$
+    - kind: real_literal
+      not:
+        regex: '[fFmM]$'
+    - kind: integer_literal
+      regex: '[dD]$'
+      not:
+        regex: ^0[xX]
+    - kind: member_access_expression
+      regex: ^(System\.)?Math\.(Sqrt|Pow|Exp|Log|Log10|Sin|Cos|Tan|Atan|Atan2|Asin|Acos|Cbrt|Round|Floor|Ceiling|Truncate|PI|E|Tau)$

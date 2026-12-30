@@ -1,0 +1,23 @@
+id: no-enum-name-comparison
+language: csharp
+severity: error
+message: Compare the typed value, not its name.
+note: Closed sets stay enums end to end (AGENTS.md). Convert a string once, at the outer boundary.
+files:
+  - CuriousContraptions.Simulation/**
+  - CuriousContraptions.Abstractions/**
+  - CuriousContraptions.Animation.Worker/**
+  - CuriousContraptions.web/**
+  - elements/**
+  - engine/**
+rule:
+  kind: binary_expression
+  any:
+    - pattern: $A.ToString() == $B
+    - pattern: $A.ToString() != $B
+    - pattern: $A == $B.ToString()
+    - pattern: $A != $B.ToString()
+    - pattern: nameof($A) == $B
+    - pattern: nameof($A) != $B
+    - pattern: $A == nameof($B)
+    - pattern: $A != nameof($B)

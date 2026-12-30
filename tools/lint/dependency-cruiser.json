@@ -1,0 +1,16 @@
+{
+  "forbidden": [
+    {
+      "name": "no-circular",
+      "severity": "error",
+      "comment": "Move the shared code to its own file. This also counts import() calls, which oxlint does not.",
+      "from": {},
+      "to": { "circular": true }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "tsConfig": { "fileName": "tsconfig.runtime.json" },
+    "tsPreCompilationDeps": true
+  }
+}

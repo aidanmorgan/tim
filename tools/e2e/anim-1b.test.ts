@@ -103,7 +103,6 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         assert.equal(values[values.length - 1], 1, 'Progress holds 1 once the timer finishes');
 
         const lampHistory = await driver.readAnimationSamplesForTarget(LAMP_TARGET);
-        const switchHistory = await driver.readAnimationSamplesForTarget(SWITCH_TARGET);
         assert.ok(progress[0].timestamp < lampHistory[0].timestamp, 'Lamp lights only after the Delay began counting');
         assert.ok(lampHistory[0].timestamp - progress[0].timestamp >= 800, 'Lamp waits roughly the declared one-second countdown');
 
