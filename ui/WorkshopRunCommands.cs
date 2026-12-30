@@ -116,7 +116,7 @@ public partial class Workshop
         WorkshopCommandKind.Pause => "Pausing.",
         WorkshopCommandKind.Resume => "Resuming.",
         WorkshopCommandKind.Step => "Taking one step.",
-        WorkshopCommandKind.CutRope => "Cut queued. It takes effect on the next physical step.",
+        WorkshopCommandKind.CutRope => "The rope is cut in a moment.",
         _ => null
     };
     private void TellWish(WorkshopCommandKind kind) { if (WishWords(kind) is { } words) _status.Text = words; }

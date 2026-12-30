@@ -44,13 +44,13 @@ public partial class Workshop
         : _core.RunControls.Read(World.WorkshopRead, _runControlPhysics!, site.Owner, site.Lane, site.Source, site.Joint);
 
     /// <summary>What a control shows: an enable toggle names the change one click makes; a scalar shows its parameter, the committed
-    /// value and the parameter's units. Either adds "(queued)" while an accepted change is pending.</summary>
+    /// value and the parameter's units. Either adds "(in a moment)" while an accepted change is pending.</summary>
     private string RunControlText(RunControlSite site)
     {
         var intent = RunControlIntent(site);
         var queued = site.Row is { } r && (_runWishes.ValueOf(r.Id) is not null || _runControlQueued.ContainsKey(r.Id));
         return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
-            : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
+            : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (in a moment)" : "");
     }
 
     private string ScalarText(RunControlSite site) =>
@@ -184,7 +184,7 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                if (accepted) _status.Text = subject + " change accepted for the next physics step.";
+                if (accepted) _status.Text = subject + " changed.";
                 else TellRefusal(result.Result);
             }
         }
@@ -199,7 +199,7 @@ public partial class Workshop
         try
         {
             if (World.Construction.Instances.Single(instance => instance.Id == owner) is not WorkshopGenericInstance current || current.Locked)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.NotConfigurable, "This part has no editable parameters.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.NotConfigurable, WorkshopRejectionWords.NothingToSet);
             var values = parameters.ToDictionary();
             foreach (var descriptor in World.Registry.Definitions[current.PartId].Parameters)
             {

@@ -18,19 +18,24 @@ public sealed class WorkshopUiFailureTests
         return (status, Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(diagnostics.Snapshot())));
     }
 
-    public static TheoryData<Exception> Refusals() => new()
+    private const string Developers = "Compiled identity storage is exhausted.";
+
+    public static TheoryData<Exception, string> Refusals() => new()
     {
-        new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited."),
-        new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, "Compiled identity storage is exhausted."),
-        new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
+        { new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, Developers), "This part belongs to the puzzle and stays as it is." },
+        { new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, Developers), "This machine cannot take any more parts." },
+        { new WorkshopSaveRejectedException(WorkshopSaveRejection.UnknownElement, Developers), "This save uses a part that this game does not have." },
+        { new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
+            "It is not clear whether this was done. If the machine no longer answers, reload the page." },
     };
 
+    // failure: the page shows the message of the exception, which is written for the log.
     [Theory]
     [MemberData(nameof(Refusals))]
-    public void ADeclaredRefusalIsATypedRejectionShowingItsMessage(Exception refusal)
+    public void ADeclaredRefusalIsATypedRejectionInWordsForThePlayer(Exception refusal, string words)
     {
         var (status, diagnostic) = Report(refusal);
-        Assert.Equal(refusal.Message, status);
+        Assert.Equal(words, status);
         Assert.Equal(WorkshopFaultKind.Rejection, diagnostic.Kind);
         Assert.Equal(refusal.GetType().FullName, diagnostic.ExceptionType);
     }

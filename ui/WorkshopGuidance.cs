@@ -51,35 +51,35 @@ public partial class Workshop
         AddChild(_rotationGizmo);
         _optionsContents.AddChild(Text("Camera", 14));
         var views = new HBoxContainer();
-        views.AddChild(Button("↶ View", () => OrbitQuarter(-1)));
-        views.AddChild(Button("View ↷", () => OrbitQuarter(1)));
+        views.AddChild(WordButton("↶ View", () => OrbitQuarter(-1)));
+        views.AddChild(WordButton("View ↷", () => OrbitQuarter(1)));
         _optionsContents.AddChild(views);
         var zoom = new HBoxContainer();
-        zoom.AddChild(Button("Zoom +", () => { _zoom = Mathf.Max(8, _zoom - 1); UpdateCamera(); }));
-        zoom.AddChild(Button("Zoom −", () => { _zoom = Mathf.Min(22, _zoom + 1); UpdateCamera(); }));
+        zoom.AddChild(WordButton("Zoom +", () => { _zoom = Mathf.Max(8, _zoom - 1); UpdateCamera(); }));
+        zoom.AddChild(WordButton("Zoom −", () => { _zoom = Mathf.Min(22, _zoom + 1); UpdateCamera(); }));
         _optionsContents.AddChild(zoom);
-        _optionsContents.AddChild(Button("Reset camera", () => SetBuildView(false)));
+        _optionsContents.AddChild(WordButton("Reset camera", () => SetBuildView(false)));
         _buildHelp = Paragraph("Right-drag to look around. Scroll to zoom.", 13, Muted, new(330, 32));
         _optionsContents.AddChild(_buildHelp);
         var advanced = new VBoxContainer { Visible = false };
-        _optionsContents.AddChild(Button("Fine rotate", () => advanced.Visible = !advanced.Visible));
+        _optionsContents.AddChild(WordButton("Fine rotate", () => advanced.Visible = !advanced.Visible));
         _optionsContents.AddChild(advanced);
         AddRotationRow(advanced, "Tip", Vector3.Right);
         AddRotationRow(advanced, "Turn", Vector3.Up);
         AddRotationRow(advanced, "Tilt", Vector3.Back);
-        var quick = new HBoxContainer();
-        quick.AddChild(Button("↶ Tilt", () => AskToBuild(() => Rotate(new(0, 0, 5)))));
-        quick.AddChild(Button("Tilt ↷", () => AskToBuild(() => Rotate(new(0, 0, -5)))));
-        quick.AddChild(Button("Turn 90°", () => AskToBuild(() => Rotate(new(0, -90, 0)))));
+        var quick = new GridContainer { Columns = 2 };
+        quick.AddChild(WordButton("↶ Tilt", () => AskToBuild(() => Rotate(new(0, 0, 5)))));
+        quick.AddChild(WordButton("Tilt ↷", () => AskToBuild(() => Rotate(new(0, 0, -5)))));
+        quick.AddChild(WordButton("Turn 90°",() => AskToBuild(() => Rotate(new(0, -90, 0)))));
         advanced.AddChild(quick);
         var height = new HBoxContainer();
         height.AddChild(Text("Height", 14));
-        height.AddChild(Button("↑", () => AskToBuild(() => LiftStep(.5f))));
-        height.AddChild(Button("↓", () => AskToBuild(() => LiftStep(-.5f))));
+        height.AddChild(WordButton("↑", () => AskToBuild(() => LiftStep(.5f))));
+        height.AddChild(WordButton("↓", () => AskToBuild(() => LiftStep(-.5f))));
         advanced.AddChild(height);
         var modes = new HBoxContainer();
-        modes.AddChild(Button("Front view", () => SetBuildView(true)));
-        modes.AddChild(Button("3D view", () => SetBuildView(false)));
+        modes.AddChild(WordButton("Front view", () => SetBuildView(true)));
+        modes.AddChild(WordButton("3D view", () => SetBuildView(false)));
         advanced.AddChild(modes);
         _layers = ListLook.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
         _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
@@ -91,7 +91,7 @@ public partial class Workshop
         _layerDepth.Ended += TakeLayerDepth;
         row.AddChild(_layerDepth);
         advanced.AddChild(row);
-        _moveToLayer = Button("Move selected here", () => AskToBuild(MoveSelectedToLayer));
+        _moveToLayer = WordButton("Move selected here", () => AskToBuild(MoveSelectedToLayer));
         advanced.AddChild(_moveToLayer);
 
         var contextual = new VBoxContainer();
@@ -107,7 +107,7 @@ public partial class Workshop
         _resizeModeButton = HandlesButton("Resize mode", PartHandles.Resize);
         _resizeModeButton.Visible = false;
         actions.AddChild(_resizeModeButton);
-        var lift = Button("↕ Lift", () => { });
+        var lift = WordButton("↕ Lift", () => { });
         lift.GuiInput += input =>
         {
             if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
@@ -145,14 +145,8 @@ public partial class Workshop
     private void AddRotationRow(VBoxContainer parent, string title, Vector3 axis)
     {
         var row = new HBoxContainer();
-        var label = Text(title, 14);
-        label.CustomMinimumSize = new(55, 0);
-
-        row.AddChild(label);
-        var decrease = Button(title + " −", () => AskToBuild(() => Rotate(axis * -5)));
-        var increase = Button(title + " +", () => AskToBuild(() => Rotate(axis * 5)));
-        row.AddChild(decrease);
-        row.AddChild(increase);
+        row.AddChild(WordButton(title + " −", () => AskToBuild(() => Rotate(axis * -5))));
+        row.AddChild(WordButton(title + " +", () => AskToBuild(() => Rotate(axis * 5))));
         parent.AddChild(row);
     }
 
@@ -211,7 +205,7 @@ public partial class Workshop
     {
         if (!CanEdit) return true;
         if (_selected is not { Locked: false } part)
-        { Refuse("Select a movable part, choose a layer, then move it here."); return true; }
+        { Refuse(WorkshopRejectionWords.ChooseMovable); return true; }
         CancelPosePreview();
         if (Mathf.IsEqualApprox(part.Position.Z, (float)_depth.Value)) { Refuse("The part is already at this depth. Choose another depth first."); return true; }
         var moved = CommitSelectedPosition(part, part.Position with { Z = (float)_depth.Value });
@@ -426,7 +420,7 @@ public partial class Workshop
         ClearPreview();
         Select(null);
         RefreshLayerAppearance();
-        if (_status != null && CanEdit) _status.Text = RestingWords;
+        if (_status != null && CanEdit) _status.Text = BuildStatus;
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -571,7 +565,7 @@ public partial class Workshop
     private Task<bool> LiftStep(float amount)
     {
         var target = _preview ?? _selected;
-        if (target is not { Locked: false }) { Refuse("Choose a part to place, or select a movable part first."); return Task.FromResult(true); }
+        if (target is not { Locked: false }) { Refuse(WorkshopRejectionWords.ChooseMovable); return Task.FromResult(true); }
         if (_preview is not null) { RaisePreview(_placementRise.Value + amount); return Task.FromResult(true); }
         CancelPosePreview();
         return CommitSelectedPosition(target, target.Position with { Y = Mathf.Clamp(target.Position.Y + amount, Lowest(target), 9) });
@@ -663,7 +657,11 @@ public partial class Workshop
         if (!cancel && _rotationGizmo.HasPointerChange)
             CommitSelected(() => _rotationGizmo.End(true), dock: _rotationGizmo.Shown == PartHandles.Move);
         else
+        {
+            var held = _rotationGizmo.Dragging;
             _rotationGizmo.End(cancel);
+            if (held && Builds) _status.Text = BuildStatus;
+        }
         RefreshLayers();
     }
 
@@ -756,7 +754,7 @@ public partial class Workshop
             {
                 EndGizmo(true);
                 var failure = WorkshopUiFailure.Report(error, Diagnostics);
-                Refuse(WorkshopUiFailure.IsRejection(error) ? "Placement unchanged: " + failure : failure);
+                Refuse(failure);
             }
             GetViewport().SetInputAsHandled();
             return true;

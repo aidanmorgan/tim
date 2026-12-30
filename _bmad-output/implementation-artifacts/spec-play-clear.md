@@ -306,7 +306,7 @@ Lines and marks go through `PlacementShadows`, as further lines with their colou
 3. **"Saved for later" comes with four:** the belt from motor to spring, switch to the first Delay, first Delay to the second, second Delay to the spring. The player places the Hold timer and connects battery to Hold timer, Hold timer to motor, first Delay to Hold timer.
 4. **The goal checks what the task says.** By reading, a wire straight from the battery to the motor solves the lesson even today: the goal asks only for the ball in the basket. With four connections prepared that would be a solution in one wire that leaves out the new part. `PLAY-WORDS` tries it. If it is won, a goal can also name a fixed part that must have no power at that moment, by a declared state of that part. For this lesson: the ball is in the basket while the motor has no power. If it is not won, this point falls away.
 
-   Result of the trial: not run yet.
+   **Result of the trial, 30 December 2026, at `dd930897`: won.** The stored solution without the Hold timer and with one wire from battery to motor brings the ball into the basket after 7.04 s (Forgiving), 7.13 s (difficulty 45) and 7.24 s (Precise). The lesson can be solved without its own part, so the goal has to name the motor as this point describes.
 5. **The new hint:** "The belt and the signals to the spring are ready. Place the Hold timer. Power: battery to Hold timer, Hold timer to motor. Signal: the Delay that the switch starts, to the Hold timer." It is three steps, in the order in which they are done.
 
 Not chosen: a lesson between the two (the campaign already gives the Hold timer its place there), and step-by-step instructions with their own state on the page (a second way to teach, for one lesson).

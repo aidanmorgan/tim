@@ -120,7 +120,7 @@ public partial class Workshop
         {
             CancelPosePreview();
             _gpuPending = true;
-            _state.Text = "CHECKING PLACEMENT";
+            _state.Text = OneMoment;
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
             if (_workshopUiRemoved) return false;
@@ -138,7 +138,6 @@ public partial class Workshop
             }
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
-            if (_status.Text == _refusedWords) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
@@ -172,7 +171,8 @@ public partial class Workshop
     }
 
     /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
-    /// words for the edit, if it has any; a rope that had to grow is told instead.</summary>
+    /// words for the edit; without any the line says what can be done now, so that no older words stand. A rope that had to grow is told
+    /// instead.</summary>
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null)
     {
         if (proposed == previous) return false;
@@ -180,7 +180,7 @@ public partial class Workshop
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
         PushUndo(previous);
         FollowDepth(previous, undo: false);
-        if ((grew ? "The rope was too short for this and is longer now." : said) is { } words) _status.Text = words;
+        _status.Text = grew ? "The rope was too short for this and is longer now." : said ?? BuildStatus;
         return true;
     }
 
@@ -210,14 +210,16 @@ public partial class Workshop
             {
                 if (!CanEdit || _selected is not { } part) return true;
                 if (part.Locked)
-                    throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
+                    throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, WorkshopRejectionWords.FixedPart);
                 var snap = dock ? MoveSnap(part) : null;
                 proposed = previous.WithInstance(_bundle, World.CaptureInstance(part.PartId, part.AuthoredId,
                     snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions));
             }
             finally { restorePreview(); }
 
-            return proposed == previous || await SubmitUndoableConstruction(previous, proposed);
+            if (proposed != previous) return await SubmitUndoableConstruction(previous, proposed);
+            _status.Text = BuildStatus;
+            return true;
         }
         catch (Exception error)
         {

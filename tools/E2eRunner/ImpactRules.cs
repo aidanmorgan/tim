@@ -71,6 +71,7 @@ internal sealed class ImpactRules
         ["ui/WorkshopSpeedWatch.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopUiFailure.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopRejectionWords.cs"] = WorkshopArea.AllInteraction,
+        ["ui/WorkshopBuildWords.cs"] = WorkshopArea.AllInteraction,
         ["ui/UndoWords.cs"] = WorkshopArea.AllInteraction,
         ["ui/BenchPoints.cs"] = WorkshopArea.AllInteraction,
         ["ui/ConnectionKinds.cs"] = WorkshopArea.Connections,

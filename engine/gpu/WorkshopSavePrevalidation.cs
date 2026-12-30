@@ -116,7 +116,11 @@ internal static class WorkshopSavePrevalidation
         for (var i = 0; i < r.ParametersLength; i++)
             if (r.Parameters(i) is { } parameter) Finite(r.Id, parameter.Key, parameter.Value);
         try { _ = WorkshopAuthoringFlatBuffers.DecodeParameters(r, part); }
-        catch (WireFaultException) { throw Refuse(WorkshopSaveRejection.OutOfRange, WhatDoesNotFit(part, r)); }
+        catch (WireFaultException)
+        {
+            var setting = WhatDoesNotFit(part, r);
+            throw new WorkshopSaveRejectedException(WorkshopSaveRejection.OutOfRange, "This save cannot be loaded: " + setting) { Setting = setting };
+        }
     }
 
     /// <summary>The setting that is refused, by the names and the limits that its part shows.</summary>

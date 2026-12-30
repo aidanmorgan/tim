@@ -13,6 +13,35 @@ internal static class WorkshopRejectionWords
     public const string ChangedMeanwhile = "The machine changed in the meantime. Try again.";
     public const string OutsideRange = "This number is outside the range shown.";
 
+    // Also said by the page itself, before anything is asked of the machine.
+    public const string FixedPart= "This part belongs to the puzzle and stays as it is.";
+    public const string NoMoreOfThese = "There are no more of these parts to place.";
+    public const string MachineFull = "This machine cannot take any more parts.";
+    public const string NothingToSet = "This part has nothing to set.";
+    public const string ChooseMovable = "Choose a part that can be moved first.";
+
+    /// <summary>The words of a declared refusal that reached the page as an exception. The log keeps its message.</summary>
+    public static string OfThrown(Exception refusal) => refusal switch
+    {
+        WorkshopTransportException => "It is not clear whether this was done. If the machine no longer answers, reload the page.",
+        WorkshopEditRejectedException edit => edit.Reason switch
+        {
+            WorkshopEditRejection.FixedPart => FixedPart,
+            WorkshopEditRejection.IdentityExhausted => MachineFull,
+            WorkshopEditRejection.PuzzleSettings => "The lesson does not allow this, so nothing changed.",
+            WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
+            WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
+            WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
+            // Every other rule says itself what a player can do, with the limits or the parts that it is about.
+            _ => edit.Message
+        },
+        WorkshopSaveRejectedException { Setting: { } setting } => "This save cannot be loaded: " + setting,
+        WorkshopSaveRejectedException { Reason: WorkshopSaveRejection.UnknownElement } => "This save uses a part that this game does not have.",
+        WorkshopSaveRejectedException { Reason: WorkshopSaveRejection.InvalidConnection } => "This save connects parts in a way that this game does not allow.",
+        WorkshopSaveRejectedException => "This save is damaged and cannot be opened.",
+        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a declared refusal has words.")
+    };
+
     /// <summary>The words of a request that was not carried out. One that a newer request took over names no reason of its own.</summary>
     public static string Of(WorkshopCommandResult result) =>
         Of(result.Outcome == WorkshopCommandOutcome.Superseded ? WorkshopRejection.WrongRevision : result.Reason);

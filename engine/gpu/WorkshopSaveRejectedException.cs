@@ -2,8 +2,8 @@ using System;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Why a stored construction save was refused by its structural pre-validation. Closed set; the display text is the
-/// exception message.</summary>
+/// <summary>Why a stored construction save was refused by its structural pre-validation. Closed set; the page has words
+/// for each.</summary>
 public enum WorkshopSaveRejection : uint
 {
     /// <summary>Never a rejection; constructing one with it is a programmer error.</summary>
@@ -39,7 +39,7 @@ public enum WorkshopSaveRejection : uint
 }
 
 /// <summary>A stored construction save failed structural pre-validation, before any domain construction ran. It is the
-/// player's refusal: the message is shown and the current bench is kept. Deliberately not an ArgumentException, so a domain
+/// player's refusal: the page says why in the words for its reason, the message goes to the log, and the current bench is kept. Deliberately not an ArgumentException, so a domain
 /// argument guard that fires after pre-validation stays a programmer-error fault and is never shown as this refusal.</summary>
 public sealed class WorkshopSaveRejectedException : Exception
 {
@@ -51,4 +51,7 @@ public sealed class WorkshopSaveRejectedException : Exception
     }
 
     public WorkshopSaveRejection Reason { get; }
+
+    /// <summary>Which setting of a part does not fit, by the names and the limits that the player sees; null for any other refusal.</summary>
+    public string? Setting { get; init; }
 }

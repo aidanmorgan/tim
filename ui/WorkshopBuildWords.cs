@@ -1,0 +1,16 @@
+namespace CuriousContraptions;
+
+// What the status line says while building and nothing newer has happened. Every finished change that has no words of its own ends in it.
+public partial class Workshop
+{
+    private const string OneMoment = "ONE MOMENT";
+
+    /// <summary>What a lesson asks for, from when it opens until the player chooses something.</summary>
+    private string? _openingTask;
+
+    /// <summary>What the player can do next while building: with a part in hand, with a tool or a strand, with a part selected, or with none.</summary>
+    private string BuildStatus => _tool is not null ? "Choose a place on the bench."
+        : _tools.Taken is { } domain ? _tools.Held is null ? StartWords(domain) : EndWords(domain)
+        : _selected is { } part ? part.Locked ? WorkshopRejectionWords.FixedPart : "Drag the part to slide it, or choose Move or Turn."
+        : _openingTask ?? RestingWords;
+}
