@@ -6,7 +6,7 @@ Binding for every slice (owner, 24 October 2026). AGENTS.md links here. Implemen
 
 ## Required local verification
 
-Use the [complete local verification contract](delivery-workflow.md#local-test-authority): provision the declared .NET SDK/WASM workload and exact Node 26.12.1, capture the five matching compiler logs, then run the complete solution with `CSHARP_STATIC_GATE_BINLOGS` and only the generated browser deferral filter. All required game/tool tests pass with zero failures and zero skipped game tests. The full local round and supplemental normal hook checks are both required; scoped hooks do not replace the full suite. Reuse unchanged matching logs and test binaries; relevant source, generated-input, dependency or configuration changes invalidate affected evidence. Missing compiler logs are a failure, never an alternate test mode.
+Use the [complete local verification contract](delivery-workflow.md#local-test-authority): provision the declared .NET SDK/WASM workload and exact Node 26.12.1, capture the five matching compiler logs, then run the complete solution with `CSHARP_STATIC_GATE_BINLOGS` and only the generated browser deferral filter. All required game/tool tests pass with zero failures and zero skipped game tests. Proportionate testing in [AGENTS.md](../AGENTS.md) says when a full local round is required. Normal hook checks are always required, and they do not replace a required full round. Reuse unchanged matching logs and test binaries; relevant source, generated-input, dependency or configuration changes invalidate affected evidence. Missing compiler logs are a failure, never an alternate test mode.
 
 ## What a unit test is for
 
