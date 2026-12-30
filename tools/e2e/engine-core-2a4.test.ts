@@ -109,6 +109,7 @@ describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative
             }
             await driver.page.waitForTimeout(40);
         }
+        assert.ok(bounced, 'The ball must rebound upward from the wall within 1.5 s');
 
         // Reset simulation: ball must return to starting elevation py > 4.5
         await driver.reset();

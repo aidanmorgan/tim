@@ -4,21 +4,23 @@ namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>A row's place in the canonical row order after its co-solve key (Physics Core §8): its family, then its source table,
 /// source handle (for a contact pair or a release kicking one, the pair's (min, max) collider handles in <see cref="Pair"/>), its row
-/// index within the source and its feature (a contact normal's <c>FeatureId</c>, a friction patch's or rolling row's patch index).</summary>
+/// index within the source and its feature (a contact normal's <c>FeatureId</c>, a friction patch's or rolling row's patch index). By this key
+/// the table finds the slot the row had in the substep before.</summary>
 internal readonly record struct RowOrderKey(RowFamily Family, RowSourceTable Table, ulong Source, ulong Pair, int RowIndex, uint Feature);
 
-/// <summary>A row's identity across substeps (Physics Core §5.5 <c>warmKey</c>): its source table, source handle and row index (an
-/// L2S row source's emitting declaration and that declaration's own row index, never its slot in the <c>RowSources</c> table), and
-/// a contact normal's <c>FeatureId</c>. The colliders' <c>shapeEpoch</c>s the row reads complete it (<see cref="RowTable.ShapeEpochs"/>).</summary>
+/// <summary>Where a row comes from (Physics Core §5.5 <c>warmKey</c>), as the capture reactions and the shortfall records read it: its
+/// source table, source handle and row index (an L2S row source's emitting declaration and that declaration's own row index, never its
+/// slot in the <c>RowSources</c> table), and a contact normal's <c>FeatureId</c>. It finds no row again; <see cref="RowOrderKey"/>
+/// does.</summary>
 internal readonly record struct RowWarmKey(RowSourceTable Table, ulong Source, ulong Pair, int RowIndex, uint Feature);
 
 /// <summary>The one <c>Row</c> table L4 writes and L5 partitions (Physics Core §5.5; story ENGINE-ROW-KERNEL, row table layout): a set
 /// of flat columns, one per field. A row's variable-length fields are a start and a count into one column each: its (body handle,
-/// linear and angular <c>f32</c> Jacobian) entries, a <c>Coulomb</c> bound's normal rows, its co-solve key's bodies and its warm key's
-/// collider <c>shapeEpoch</c>s; <c>vTarget</c> is four columns, one per pass. Every other field is fixed width.</summary>
-internal sealed class RowTable
+/// linear and angular <c>f32</c> Jacobian) entries, a <c>Coulomb</c> bound's normal rows and its co-solve key's bodies; <c>vTarget</c>
+/// is four columns, one per pass. Every other field is fixed width. A row's keys, bodies and warm values stay with its slot
+/// (<see cref="Sort"/>, <see cref="Warm"/>); everything else is written new in every substep.</summary>
+internal sealed partial class RowTable
 {
-    public int Count;
     // ---- entries ----
     public int[] EntryStart = [], EntryCount = [];
     public uint[] EntryBody = [];
@@ -69,40 +71,56 @@ internal sealed class RowTable
     public int Consumers;
     // ---- placement ----
     public RowPasses[] PassMask = [];
-    public int[] CoSolveStart = [], CoSolveCount = [];
-    public uint[] CoSolveBodies = [];
-    public int CoSolveEntries;
+    /// <summary>Each row's co-solve key, its bodies' handles in ascending order: every slot has <see cref="_bodiesPerSlot"/> places.</summary>
+    private uint[] _coSolveBodies = [];
+    private int[] _coSolveCount = [];
+    private int _bodiesPerSlot = 8;
     public RowOrderKey[] Key = [];
     public RowWarmKey[] WarmKey = [];
-    public int[] ShapeEpochStart = [], ShapeEpochCount = [];
-    public uint[] ShapeEpochs = [];
-    public int Epochs;
-    /// <summary>Row indices in the canonical row order, after <see cref="Sort"/>.</summary>
-    public int[] Order = [];
-
-    public void Clear() { Count = 0; Entries = 0; Normals = 0; CoSolveEntries = 0; Epochs = 0; Consumers = 0; }
 
     private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) Array.Resize(ref a, Math.Max(n, 2 * a.Length)); }
 
-    private void GrowRows(int n)
+    /// <summary>Takes <paramref name="step"/> over every column that has a place for each slot.</summary>
+    private void EachColumn<TStep>(TStep step) where TStep : struct, IColumnStep
     {
-        Grow(ref EntryStart, n); Grow(ref EntryCount, n); Grow(ref Error, n); Grow(ref TargetPush, n); Grow(ref TargetRelax, n);
-        Grow(ref TargetPostBounce, n); Grow(ref TargetKick, n); Grow(ref Softness, n); Grow(ref Stiffness, n); Grow(ref Damping, n);
-        Grow(ref Measure, n); Grow(ref PushCap, n);
-        Grow(ref Restitution, n); Grow(ref BounceThreshold, n); Grow(ref Approach, n); Grow(ref PatchNormal, n);
-        Grow(ref Bound, n); Grow(ref Lower, n); Grow(ref Upper, n); Grow(ref Coefficient, n); Grow(ref NormalStart, n);
-        Grow(ref NormalCount, n); Grow(ref CoulombBlock, n); Grow(ref EffortLimit, n); Grow(ref PassMask, n); Grow(ref CoSolveStart, n);
-        Grow(ref Side, n); Grow(ref PowerLimit, n); Grow(ref Demand, n); Grow(ref ImpulseCap, n); Grow(ref BalanceShare, n);
-        Grow(ref StorePayer, n); Grow(ref ConsumerStart, n); Grow(ref ConsumerCount, n);
-        Grow(ref CoSolveCount, n); Grow(ref Key, n); Grow(ref WarmKey, n); Grow(ref ShapeEpochStart, n); Grow(ref ShapeEpochCount, n);
-        Grow(ref Order, n);
+        step.Take(ref EntryStart, 1); step.Take(ref EntryCount, 1); step.Take(ref Error, 1); step.Take(ref TargetPush, 1);
+        step.Take(ref TargetRelax, 1); step.Take(ref TargetPostBounce, 1); step.Take(ref TargetKick, 1); step.Take(ref Softness, 1);
+        step.Take(ref Stiffness, 1); step.Take(ref Damping, 1); step.Take(ref Measure, 1); step.Take(ref PushCap, 1);
+        step.Take(ref Restitution, 1); step.Take(ref BounceThreshold, 1); step.Take(ref Approach, 1); step.Take(ref PatchNormal, 1);
+        step.Take(ref Bound, 1); step.Take(ref Lower, 1); step.Take(ref Upper, 1); step.Take(ref Coefficient, 1);
+        step.Take(ref NormalStart, 1); step.Take(ref NormalCount, 1); step.Take(ref CoulombBlock, 1); step.Take(ref EffortLimit, 1);
+        step.Take(ref Side, 1); step.Take(ref PowerLimit, 1); step.Take(ref Demand, 1); step.Take(ref ImpulseCap, 1);
+        step.Take(ref BalanceShare, 1); step.Take(ref StorePayer, 1); step.Take(ref ConsumerStart, 1); step.Take(ref ConsumerCount, 1);
+        step.Take(ref PassMask, 1); step.Take(ref Warm, 1); step.Take(ref _ring, 1); step.Take(ref _claimed, 1);
+        step.Take(ref Key, 1); step.Take(ref WarmKey, 1); step.Take(ref _coSolveBodies, _bodiesPerSlot); step.Take(ref _coSolveCount, 1);
+        step.Take(ref Order, 1); step.Take(ref _emitted, 1); step.Take(ref _previous, 1); step.Take(ref _place, 1);
+        step.Take(ref _stamp, 1); step.Take(ref _placed, 1); step.Take(ref _state, 1);
     }
 
-    /// <summary>Opens a row: a rigid fixed equality row in every pass with its keys; its entries follow through <see cref="AddEntry"/>.</summary>
+    /// <summary>A copy that shares nothing with this table (the solver kernel's test interface).</summary>
+    public RowTable Copy()
+    {
+        var copy = (RowTable)MemberwiseClone();
+        var own = new CloneColumns();
+        copy.EachColumn(own);
+        own.Take(ref copy.EntryBody, 1); own.Take(ref copy.EntryTranslation, 1); own.Take(ref copy.EntryAngular, 1);
+        own.Take(ref copy.NormalRows, 1); own.Take(ref copy.NormalShare, 1); own.Take(ref copy.Consumer, 1);
+        own.Take(ref copy._keptState, 1); own.Take(ref copy._keptWarm, 1); own.Take(ref copy._keptEmitted, 1);
+        (copy._slotOf, copy._rings) = (new(_slotOf, _slotOf.Comparer), new(_rings, _rings.Comparer));
+        (copy._free, copy._retired, copy._joined, copy._released) = ([.. _free], [.. _retired], [.. _joined], [.. _released]);
+        (copy._insertedInTick, copy._retiredInTick, copy._bodiesBefore) = ([.. _insertedInTick], [.. _retiredInTick], [.. _bodiesBefore]);
+        copy._orderSpare = [];
+        return copy;
+    }
+
+    /// <summary>Opens a row: a rigid fixed equality row in every pass with its keys; its entries follow through <see cref="AddEntry"/>.
+    /// Returns its slot. A key that this substep already has is refused.</summary>
     public int Add(RowOrderKey key, RowWarmKey warmKey, RowSoftness softness, RowBoundKind bound, RowPasses passes)
     {
-        var r = Count++;
-        GrowRows(Count);
+        CloseRow();
+        var r = SlotFor(key, warmKey, bound);
+        _last = r;
+        // Every column but the keys, the bodies and the warm values is reset, so no value outlives the substep that gave it.
         EntryStart[r] = Entries; EntryCount[r] = 0; Error[r] = 0f;
         TargetPush[r] = TargetRelax[r] = TargetPostBounce[r] = TargetKick[r] = 0f;
         Softness[r] = softness; Stiffness[r] = 0f; Damping[r] = 0f; Bound[r] = bound;
@@ -112,16 +130,14 @@ internal sealed class RowTable
         NormalStart[r] = Normals; NormalCount[r] = 0; CoulombBlock[r] = -1; PassMask[r] = passes;
         Side[r] = BudgetSide.TwoSided; PowerLimit[r] = float.PositiveInfinity; Demand[r] = 0f; ImpulseCap[r] = 0f; BalanceShare[r] = 0f;
         StorePayer[r] = -1; ConsumerStart[r] = Consumers; ConsumerCount[r] = 0;
-        CoSolveStart[r] = CoSolveEntries; CoSolveCount[r] = 0; Key[r] = key; WarmKey[r] = warmKey;
-        ShapeEpochStart[r] = Epochs; ShapeEpochCount[r] = 0;
         return r;
     }
 
-    /// <summary>Appends a dynamic body's entry to the last row opened, and the body to its co-solve key (kept sorted, unique). A body
-    /// the row already holds has its Jacobian added to its one entry, so a row holds one entry per body.</summary>
+    /// <summary>Appends a dynamic body's entry to the last row opened. A body the row already holds has its Jacobian added to its one
+    /// entry, so a row holds one entry per body.</summary>
     public void AddEntry(uint body, Vector3 linear, Vector3 angular)
     {
-        var r = Count - 1;
+        var r = _last;
         for (var x = EntryStart[r]; x < EntryStart[r] + EntryCount[r]; x++)
         {
             if (EntryBody[x] != body) continue;
@@ -132,13 +148,6 @@ internal sealed class RowTable
         Grow(ref EntryBody, Entries); Grow(ref EntryTranslation, Entries); Grow(ref EntryAngular, Entries);
         EntryBody[e] = body; EntryTranslation[e] = linear; EntryAngular[e] = angular;
         EntryCount[r]++;
-        var start = CoSolveStart[r]; var count = CoSolveCount[r];
-        for (var i = 0; i < count; i++) if (CoSolveBodies[start + i] == body) return;
-        Grow(ref CoSolveBodies, CoSolveEntries + 1);
-        var at = start + count;
-        while (at > start && CoSolveBodies[at - 1] > body) { CoSolveBodies[at] = CoSolveBodies[at - 1]; at--; }
-        CoSolveBodies[at] = body;
-        CoSolveCount[r]++; CoSolveEntries++;
     }
 
     /// <summary>Adds <paramref name="normal"/> to the normal-row list of the last row opened, with share <paramref name="share"/>.</summary>
@@ -148,7 +157,7 @@ internal sealed class RowTable
         Grow(ref NormalShare, Normals + 1);
         NormalShare[Normals] = share;
         NormalRows[Normals++] = normal;
-        NormalCount[Count - 1]++;
+        NormalCount[_last]++;
     }
 
     /// <summary>The share row <paramref name="r"/>'s normal-row list gives <paramref name="normal"/>; 0 when it does not list it.</summary>
@@ -159,7 +168,7 @@ internal sealed class RowTable
     }
 
     /// <summary>Adds one consumer, a payer and the energy its allocation carries (J), to the last row's consumer set.</summary>
-    public void AddConsumer(int payer, float energy) => AddConsumer(Count - 1, payer, energy);
+    public void AddConsumer(int payer, float energy) => AddConsumer(_last, payer, energy);
 
     /// <summary>Adds one consumer, a payer and its energy (J), to row <paramref name="r"/>'s consumer set. A set is one contiguous run of
     /// the consumer columns, so a row's consumers are added together; a row whose set is not the last run is refused.</summary>
@@ -173,15 +182,8 @@ internal sealed class RowTable
         ConsumerCount[r]++;
     }
 
-    /// <summary>Appends one collider <c>shapeEpoch</c> to the last row's warm key.</summary>
-    public void AddShapeEpoch(uint epoch)
-    {
-        Grow(ref ShapeEpochs, Epochs + 1);
-        ShapeEpochs[Epochs++] = epoch;
-        ShapeEpochCount[Count - 1]++;
-    }
-
-    public ReadOnlySpan<uint> CoSolveKey(int r) => CoSolveBodies.AsSpan(CoSolveStart[r], CoSolveCount[r]);
+    /// <summary>Row <paramref name="r"/>'s co-solve key: the dynamic bodies it acts on, in ascending order.</summary>
+    public ReadOnlySpan<uint> CoSolveKey(int r) => _coSolveBodies.AsSpan(r * _bodiesPerSlot, _coSolveCount[r]);
 
     public float Target(int r, SolverPass pass) => pass switch
     {
@@ -203,16 +205,27 @@ internal sealed class RowTable
             ((PassMask[r] & RowPasses.Relax) != 0 && TargetRelax[r] != 0f) || ((PassMask[r] & RowPasses.Kick) != 0 && TargetKick[r] != 0f),
         _ => Bound[r] == RowBoundKind.Coulomb && TargetRelax[r] != 0f,
     };
+}
 
-    /// <summary>Writes <see cref="Order"/>: the rows in the canonical row order (Physics Core §8).</summary>
-    public void Sort()
+/// <summary>One step over the columns of a table: <paramref name="width"/> is the number of places a column has for each entry.</summary>
+internal interface IColumnStep
+{
+    void Take<T>(ref T[] column, int width);
+}
+
+/// <summary>Makes every column long enough for <paramref name="count"/> entries, with its contents kept.</summary>
+internal readonly struct GrowColumns(int count) : IColumnStep
+{
+    public void Take<T>(ref T[] column, int width)
     {
-        for (var r = 0; r < Count; r++) Order[r] = r;
-        _order ??= Comparer<int>.Create((a, b) => CanonicalRowOrder.Compare(this, a, b));
-        Array.Sort(Order, 0, Count, _order);
+        if (column.Length < count * width) Array.Resize(ref column, Math.Max(count * width, 2 * column.Length));
     }
+}
 
-    private Comparer<int>? _order;
+/// <summary>Gives a copied table its own columns.</summary>
+internal readonly struct CloneColumns : IColumnStep
+{
+    public void Take<T>(ref T[] column, int width) => column = (T[])column.Clone();
 }
 
 /// <summary>The canonical row order (Physics Core §8): rows sort first by their co-solve key, the sorted dynamic body handles compared

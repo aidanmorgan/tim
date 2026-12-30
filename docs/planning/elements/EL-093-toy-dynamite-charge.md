@@ -49,7 +49,7 @@ The other end is the `ActivationOut` (Signal, Output, role `ActivationOut`, Puls
 
 | Key | Kind | Unit | Default | Min | Max | Editor policy | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `energy` | Real | Joule | 40 | 5 | 100 | Reject | near the Cannon's 45 J default (`CannonElementDeclaration.cs:17`): a comparable toy |
+| `energy` | Real | Joule | 40 | 5 | 100 | Reject | between the Bumper's 32 J default and the Cannon's 114 J ([CAT-015 §8](CAT-015-bumper.md#8-delivery), [CAT-016 §9](CAT-016-cannon.md#9-delivery-and-residuals)): a comparable toy |
 | `blast_radius` | Real | Metre | 1.5 | 0.5 | 3 | Reject | reaches neighbouring parts, not the 16.8 m bench |
 
 Build-only (D11). The reference impulse is fixed per kind (D13); the unit set has no newton-second (`CuriousContraptions.Abstractions/ParameterDescriptor.cs:15`).

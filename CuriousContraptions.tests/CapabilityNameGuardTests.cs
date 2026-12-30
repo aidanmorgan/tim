@@ -23,10 +23,10 @@ public sealed class CapabilityNameGuardTests
     }
 
     [Fact]
-    public void NoBuiltGameAssemblyDeclaresTheLatchRequestTypeWhileTheMemoryRequestIsDeclared()
+    public void NoBuiltGameAssemblyDeclaresTheLatchRequestType()
     {
         var names = GameTypes().Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains(nameof(MemoryRequest), names);
+        Assert.Contains(nameof(ActivationNodeKind), names); // The scan reaches the assembly that declared it.
         Assert.DoesNotContain("StateLatchRequest", names);
     }
 

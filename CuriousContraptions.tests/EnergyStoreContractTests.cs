@@ -266,18 +266,14 @@ public sealed class EnergyStoreContractTests
         Assert.Equal(storeId, harness.Committed.ContactWorks[0].Store);
         Assert.Equal(storeId, harness.Committed.EnergyStores[0].Id);
         // Kicking the 4 kg Bowling ball (0.28 m) to 32 m/s needs more than the 400 J store buys, so the paid case is the partial kick
-        // λ_cap = 400 J ÷ (32 m/s + ε_v) = 12.5 N·s from its referenced reservoir (Multi-Domain §1, contact work and drive ledger; CAT-015
-        // §8), on top of its bounce e·v_approach, the pair restitution e = 0.14 × 1 (Physics Core §6, materials: product restitution).
-        // From the 2.07 m fall (approach 6.4 m/s, bounce 0.89 m/s) it leaves at 0.89 + 12.5 ÷ 4 = 4.02 m/s, debited 12.5 × 4.02 = 50 J,
-        // and the part of the balance the charge does not take stays in the store. Asserted, each relation within 2 %, the story's
-        // charge tolerance, on the observed launch:
-        // - impulse relation: debit × v_t ÷ v_leave reads the 400 J of the referenced reservoir (failure: a kick capped by the Bumper's
-        //   own 64 J store → 64 J, leaving at 1.39 m/s; the old rule exhausting the whole budget, a 400 J debit → 400 × 32 ÷ v_leave,
-        //   about 3200 J at 4 m/s; correct 400 J);
-        // - charge relation: debit = m·v_leave·(v_leave − e·v_approach) with its recorded approach, predicted 4 × 4.02 × 3.13 = 50 J
-        //   (failure: a kick replacing the bounce, leaving at 3.13 m/s, debited 39 J against a relation of 28 J);
-        // - the store's release is the debit, and its balance is its 400 J less the debit (failure: a remainder lost → off by it, about
-        //   350 J; correct: 400 J less the debit; 1 mJ, under 0.03 mm of lift for the 4 kg payload).
+        // that spends its whole referenced reservoir (Multi-Domain §1, release work; CAT-015 §8), on top of its bounce e·v_approach, the
+        // pair restitution e = 0.14 × 1 (Physics Core §6, materials: product restitution). From the 2.22 m fall (approach 6.6 m/s, bounce
+        // 0.92 m/s) it leaves at √(0.92² + 2 × 400 J ÷ 4 kg) = 14.2 m/s. Asserted, within 2 %, the story's charge tolerance:
+        // - the debit is the 400 J of the referenced reservoir (failure: a kick bought from the Bumper's own 32 J store → 32 J; a push of
+        //   only 400 J ÷ 32 m/s → 50 J);
+        // - the launch carries it (failure: a debit larger than what the ball gained → slower than 14.2 m/s);
+        // - the store's release is the debit, and its balance is its 400 J less the debit (failure: a remainder lost → off by it;
+        //   1 mJ, under 0.03 mm of lift for the 4 kg payload).
         // The empty control qualifies the same contact without supplying work: Passive, no debit, the store at 0 J.
         var occurrence = Assert.Single(Enumerable.Range(0, harness.Ledgers[^1].OccurrenceCount)
             .Select(harness.Ledgers[^1].Occurrence));
@@ -290,9 +286,9 @@ public sealed class EnergyStoreContractTests
             return;
         }
         var leave = BumperObservations.LeaveSpeed(harness.Reads, new(12), occurrence);
-        Assert.Equal(initial, occurrence.Debit.Value * 32f / leave, .02f * initial);
-        var charge = 4f * leave * (leave - .14f * occurrence.ApproachSpeed.Value);
-        Assert.Equal(charge, occurrence.Debit.Value, .02f * charge);
+        Assert.Equal(initial, occurrence.Debit.Value, .02f * initial);
+        var bounce = .14f * occurrence.ApproachSpeed.Value;
+        Assert.Equal(MathF.Sqrt(bounce * bounce + 2f * initial / 4f), leave, .28f);
     }
 
     [Theory]
@@ -328,7 +324,7 @@ public sealed class EnergyStoreContractTests
     {
         var entry = Entry(Store(1, 0f, 0f, 1f) with { Capacity = EnergyExpression.Direct(MechanicalValue.FromParameter("capacity")) });
         entry = entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
-            new ParameterDescriptor("capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
+            new ParameterDescriptor("capacity", "Capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
         Assert.Equal(refused, BundleValidator.Validate([new("store", entry)]).Any(error =>
             error.Code == BundleErrorCode.UnresolvedReference && error.Detail.EndsWith(".Amounts", StringComparison.Ordinal)));
     }
@@ -347,9 +343,8 @@ public sealed class EnergyStoreContractTests
     public void LaunchBalanceIsAnExplicitExpressionWithDeclaredMassAndSpeed()
     {
         var expression = EnergyExpression.Launch(MechanicalValue.Fixed(2f), MechanicalValue.FromParameter("speed"));
-        // The launch balance a release row capped at balance ÷ (v + ε_v) needs to bring 2 kg from rest to 3 m/s is
-        // 2 kg × (3 m/s)² = 18 J (CAT-015 §8); exact in f32.
-        Assert.Equal(18f, expression.Evaluate(new Dictionary<string, float> { ["speed"] = 3f }));
+        // The work of bringing 2 kg from rest to 3 m/s is ½ × 2 kg × (3 m/s)² = 9 J (CAT-015 §8); exact in f32.
+        Assert.Equal(9f, expression.Evaluate(new Dictionary<string, float> { ["speed"] = 3f }));
         Assert.Throws<ArgumentException>(() => expression.Evaluate(new Dictionary<string, float>()));
         Assert.Throws<ArgumentException>(() => (expression with { Kind = (EnergyExpressionKind)99 }).Evaluate(new Dictionary<string, float>()));
     }

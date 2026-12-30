@@ -145,8 +145,7 @@ public sealed class RopeGuideTests
             physicsScene, new ActivationNetwork([], []), [], [], []);
 
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), compiled.Document);
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device, initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
 
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(compiledScene)).Outcome);
@@ -212,8 +211,7 @@ public sealed class RopeGuideTests
         Assert.True(compiledScene.Presentation.IsEmpty);
 
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), compiled.Document);
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device, initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
 
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(compiledScene)).Outcome);
@@ -450,8 +448,7 @@ public sealed class RopeGuideTests
             physicsScene, new ActivationNetwork([], []), [], [], []);
 
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), compiled.Document);
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device, initialScene, new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
 
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(compiledScene)).Outcome);

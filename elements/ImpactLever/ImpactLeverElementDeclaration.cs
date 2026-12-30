@@ -24,8 +24,8 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
         ScenePath: "res://elements/ImpactLever/impact_lever.tscn",
         Parameters:
         [
-            new("beam_mass", ParameterUnit.Kilogram, ParameterKind.Real, Minimum: 0.5f, Maximum: 20f, Default: 2f, Options: []),
-            new("initial_angle", ParameterUnit.Degree, ParameterKind.Real, Minimum: -30f, Maximum: 30f, Default: 0f, Options: [])
+            new("beam_mass", "Beam mass", ParameterUnit.Kilogram, ParameterKind.Real, Minimum: 0.5f, Maximum: 20f, Default: 2f, Options: []),
+            new("initial_angle", "Angle at start", ParameterUnit.Degree, ParameterKind.Real, Minimum: -30f, Maximum: 30f, Default: 0f, Options: [])
         ]);
 
     public ElementPresentation Presentation => new(
@@ -44,7 +44,7 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
             TieA,
             SimulationDomain.Rope,
             PortDirection.Bidirectional,
-            PortRole.Tie, new("TieA"),
+            PortRole.Tie, new("First rope"),
             null,
             new(-1.8f, 0f, 0f),
             -Vector3.UnitX,
@@ -55,7 +55,7 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
             TieB,
             SimulationDomain.Rope,
             PortDirection.Bidirectional,
-            PortRole.Tie, new("TieB"),
+            PortRole.Tie, new("Second rope"),
             null,
             new(1.8f, 0f, 0f),
             Vector3.UnitX,

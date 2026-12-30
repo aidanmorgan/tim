@@ -62,8 +62,9 @@ internal static partial class WorkshopCollisionKernels
     /// <summary>A surface feature buried in another rigidly co-owned surface is not a boundary of their union.
     /// Static surfaces share the world frame, including snapped parts with different authored owners.
     /// Independent moving bodies never share this union. The nearer supporting contact must remain.</summary>
-    public static void RemoveInternalFeatures(List<ContactManifold> manifolds, List<ContactPoint> contacts)
+    public static void RemoveInternalFeatures(List<ContactManifold> manifolds, List<ContactPoint> contacts, ManifoldNeighbours neighbours)
     {
+        neighbours.Index(manifolds);
         var removed = false;
         for (var m = 0; m < manifolds.Count; m++)
         {
@@ -71,7 +72,7 @@ internal static partial class WorkshopCollisionKernels
             for (var i = points.Count - 1; i >= 0; i--)
             {
                 var current = points[i];
-                var buried = IsInternalFeature(manifolds, m, current);
+                var buried = IsInternalFeature(manifolds, neighbours, m, current);
                 if (!buried) continue;
                 points.RemoveAt(i);
                 removed = true;
@@ -83,16 +84,17 @@ internal static partial class WorkshopCollisionKernels
         foreach (var manifold in manifolds) contacts.AddRange(manifold.Points);
     }
 
-    private static bool IsInternalFeature(List<ContactManifold> manifolds, int m, ContactPoint current)
+    /// <summary>The distances cost far more than finding a neighbour, and most points have none, so each is measured only once a
+    /// neighbour's nearer contact asks for it.</summary>
+    private static bool IsInternalFeature(List<ContactManifold> manifolds, ManifoldNeighbours neighbours, int m, ContactPoint current)
     {
-        var buried = false;
-        for (var side = 0; side < 2 && !buried; side++)
+        for (var side = 0; side < 2; side++)
         {
             var surface = side == 0 ? current.ColA : current.ColB;
             var partner = side == 0 ? current.B : current.A;
             if (surface.Shape == ColliderShapeKind.Plane) continue;
-            HollowContactQuery.SurfaceDistance(Partner(surface), current.Point, out var witness, out _);
-            for (var o = 0; o < manifolds.Count && !buried; o++)
+            Vector3? witness = null;
+            foreach (var o in neighbours.Of(partner))
             {
                 if (o == m || manifolds[o].Points.Count == 0) continue;
                 var otherPoints = manifolds[o].Points;
@@ -104,11 +106,15 @@ internal static partial class WorkshopCollisionKernels
                 var nearest = float.PositiveInfinity;
                 foreach (var point in otherPoints) nearest = MathF.Min(nearest, point.Gap);
                 if (!(current.Gap > nearest + 1e-6f)) continue;
-                if (HollowContactQuery.SurfaceDistance(Partner(other), witness, out _, out _) > SeamTolerance) continue;
-                buried = true;
+                if (witness is not { } touched)
+                {
+                    HollowContactQuery.SurfaceDistance(Partner(surface), current.Point, out touched, out _);
+                    witness = touched;
+                }
+                if (HollowContactQuery.SurfaceDistance(Partner(other), touched, out _, out _) <= SeamTolerance) return true;
             }
         }
-        return buried;
+        return false;
     }
 
     /// <summary>One rigid pair's same-material witnesses share a coupled normal support set.</summary>

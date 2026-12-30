@@ -192,7 +192,7 @@ public sealed class CounterTests(NativeSceneFixture godot)
 
         // Invalid: Activation on electrical socket
         var invalidConn = new WorkshopConnection(detector.Id, new PortId("ActivationOut"), counter.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]
@@ -411,12 +411,12 @@ public sealed class CounterTests(NativeSceneFixture godot)
         IWorkshopInstance[] instances = [counter];
         new WorkshopInstances([.. instances]).Validate(RuntimeTestServices.Bundle);
 
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(counter)), new(1, 2)).World;
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(counter));
+        var world = scene.World;
         Assert.Equal(1 + 1, world.Bodies);
         Assert.Equal(0, world.Dynamic);
-        Assert.Equal(15 + 1, world.Colliders);
+        Assert.Equal(15, colliders.Length);
         Assert.Equal(0, world.Triggers);
         Assert.Equal(0, world.ContactWorks);
         Assert.Equal(0, world.ElectricalSources);

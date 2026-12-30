@@ -17,7 +17,7 @@
 | Proof owner | S378 |
 | Disposition | To deliver as a single element, last of the jet run after [EL-092](EL-092-toy-rocket.md) and [EL-104](EL-104-toy-firework.md). Not a Family member (it adds sensors, a supply graph, an ambient load and two more jets) and not a duplicate. |
 | Planned package | id `toy_missile`, directory `elements/ToyMissile/`, class `ToyMissileElementDeclaration` |
-| Refines / extends | No CAT spec. Jet of EL-092; supply-fed airflow of the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:55`); signal-controlled supply contact of the Impact switch (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:69`–`:74`); ambient lift and drag of the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:71`–`:73`) |
+| Refines / extends | No CAT spec. Jet of EL-092; supply-fed airflow of the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:55`); signal-controlled supply contact of the Impact switch (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:69`–`:74`); ambient lift and drag of the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:78`–`:80`) |
 | Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-SIGNAL-NODES (the eyes' threshold nodes), ENGINE-OPTICAL and ENGINE-REACTION-THRUST (with its angular-drag rider), then S7 |
 
 ## 2. Declaration
@@ -53,7 +53,7 @@ The fins form an "×". Their lowest corners reach (0.113 + 0.01) × sin 45° = 0
 
 Three `AirflowSourceDescriptor` jets on body 0 (`CuriousContraptions.Abstractions/AirflowValues.cs:45`), each with one `ElectricalAirflowInput` naming its consumer and each declaring the ambient reaction (missing capability, section 3). Thrust is each jet's own rated force.
 
-| Jet | Origin | Exhaust axis | Cone (reach, radius) | Maximum force | Flow speed | Maximum power | Consumer |
+| Jet | Origin | Exhaust axis | Cone (reach, terminal radius; outlet radius 0.08 m for the main jet, the body's, and 0.02 m for the nose jets) | Maximum force | Flow speed | Maximum power | Consumer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 main | (−0.40, 0, 0) | −X | 0.6 m, 0.15 m | parameter `thrust` | 16 m/s | `thrust` × 16 m/s | `main` |
 | 2 nose-up | (0.30, −0.08, 0) | −Y | 0.3 m, 0.08 m | 0.5 N | 4 m/s | 2 W | `up` |

@@ -131,8 +131,8 @@ public sealed class ExactCapabilityControlsTests
                 Id = DualHingePart.Value,
                 Parameters =
                 [
-                    new("speed_0", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, speed0, [], RunEdit: ParameterRunEdit.RunControl),
-                    new("speed_1", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, speed1, [], RunEdit: ParameterRunEdit.RunControl)
+                    new("speed_0", "Speed 0", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, speed0, [], RunEdit: ParameterRunEdit.RunControl),
+                    new("speed_1", "Speed 1", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, speed1, [], RunEdit: ParameterRunEdit.RunControl)
                 ],
                 PaletteOrder = 203
             },
@@ -172,7 +172,7 @@ public sealed class ExactCapabilityControlsTests
 
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
 
     [Fact]
     public async Task MultipleDrivenHingesAndSliderCompileExactTargetLanesAndAdmitIndependentRunControls()
@@ -533,7 +533,7 @@ public sealed class ExactCapabilityControlsTests
         var baseEntry = CreateDualActuatorEntry();
 
         // Case A: Parameter 'run_param' is RunControl and also bound to Hinge.FrictionTorque (non-lane property)
-        var param = new ParameterDescriptor("run_param", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 20f, 10f, [], RunEdit: ParameterRunEdit.RunControl);
+        var param = new ParameterDescriptor("run_param", "Run param", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 20f, 10f, [], RunEdit: ParameterRunEdit.RunControl);
         var hingeBound = baseEntry with
         {
             Metadata = baseEntry.Metadata with { Parameters = [param, baseEntry.Metadata.Parameters[1]] },
@@ -555,7 +555,7 @@ public sealed class ExactCapabilityControlsTests
         var sliderBound = baseEntry with
         {
             Metadata = baseEntry.Metadata with { Parameters = [param, baseEntry.Metadata.Parameters[1],
-                new("compression_param", ParameterUnit.Metre, ParameterKind.Real, 0f, .5f, .2f, [], RunEdit: ParameterRunEdit.RunControl)] },
+                new("compression_param", "Compression param", ParameterUnit.Metre, ParameterKind.Real, 0f, .5f, .2f, [], RunEdit: ParameterRunEdit.RunControl)] },
             Mechanical = baseEntry.Mechanical! with
             {
                 Hinges = [baseEntry.Mechanical.Hinges[0] with
@@ -577,7 +577,7 @@ public sealed class ExactCapabilityControlsTests
                 [
                     baseEntry.Metadata.Parameters[0],
                     baseEntry.Metadata.Parameters[1],
-                    new("stiff_param", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 1f, 100f, 10f, [], RunEdit: ParameterRunEdit.RunControl)
+                    new("stiff_param", "Stiff param", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 1f, 100f, 10f, [], RunEdit: ParameterRunEdit.RunControl)
                 ]
             },
             Mechanical = baseEntry.Mechanical! with
@@ -627,7 +627,7 @@ public sealed class ExactCapabilityControlsTests
         var baseEntry = CreateDualActuatorEntry();
 
         // Duplicate writer: Single RunControl parameter bound to MULTIPLE hinge drive targets
-        var dupParam = new ParameterDescriptor("shared_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, 5f, [], RunEdit: ParameterRunEdit.RunControl);
+        var dupParam = new ParameterDescriptor("shared_speed", "Shared speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, 5f, [], RunEdit: ParameterRunEdit.RunControl);
         var multiHingeEntry = baseEntry with
         {
             Metadata = baseEntry.Metadata with { Parameters = [dupParam] },
@@ -644,7 +644,7 @@ public sealed class ExactCapabilityControlsTests
         Assert.Contains(errorsDup, e => e.Code == BundleErrorCode.OutOfRange && e.Detail.Contains("Metadata.Parameters[0].RunEdit"));
 
         // Multi-lane: Single RunControl parameter bound to BOTH SourceEnable and RevoluteDriveTarget
-        var multiLaneParam = new ParameterDescriptor("multi_lane", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, 5f, [], RunEdit: ParameterRunEdit.RunControl);
+        var multiLaneParam = new ParameterDescriptor("multi_lane", "Multi lane", ParameterUnit.RadianPerSecond, ParameterKind.Real, -20f, 20f, 5f, [], RunEdit: ParameterRunEdit.RunControl);
         var multiLaneEntry = baseEntry with
         {
             Metadata = baseEntry.Metadata with
@@ -653,9 +653,9 @@ public sealed class ExactCapabilityControlsTests
                 [
                     multiLaneParam,
                     baseEntry.Metadata.Parameters[1],
-                    new("cap", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, []),
-                    new("pwr", ParameterUnit.Watt, ParameterKind.Real, 1f, 1000f, 50f, []),
-                    new("init", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, [])
+                    new("cap", "Cap", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, []),
+                    new("pwr", "Pwr", ParameterUnit.Watt, ParameterKind.Real, 1f, 1000f, 50f, []),
+                    new("init", "Init", ParameterUnit.Joule, ParameterKind.Real, 1f, 1000f, 100f, [])
                 ]
             },
             Mechanical = baseEntry.Mechanical! with
@@ -685,7 +685,7 @@ public sealed class ExactCapabilityControlsTests
     public void MassFramePropertiesBoundToRunControlParameterAreRefusedByBundleValidator()
     {
         var baseEntry = CreateDualActuatorEntry();
-        var param = new ParameterDescriptor("mass_ctrl", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0.1f, 10f, 1f, [], RunEdit: ParameterRunEdit.RunControl);
+        var param = new ParameterDescriptor("mass_ctrl", "Mass ctrl", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0.1f, 10f, 1f, [], RunEdit: ParameterRunEdit.RunControl);
 
         // Case 1: Bound to Mechanical.MassFrame.Source.InitialMass
         var massBound = baseEntry with

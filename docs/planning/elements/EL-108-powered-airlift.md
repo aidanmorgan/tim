@@ -49,6 +49,7 @@ One `AirflowSourceDescriptor` (`CuriousContraptions.Abstractions/AirflowValues.c
 | --- | --- | --- |
 | Frame, origin, axis | body 0, (0, 0.05, 0), +Y | the cone's apex is inside the base |
 | Reach | 5.45 m | ends at y 5.5, 0.2 m below the hood roof, so a ball that has left by the outlet is no longer pushed |
+| Outlet radius | 0.10 m | the seat's throat, the opening the air comes up through |
 | Terminal radius | 0.65 m | the bore radius; the cone stays inside the tube at every height |
 | Flow speed | 12 m/s | the Fan's constant |
 | Maximum force | parameter `force` | |
@@ -56,13 +57,13 @@ One `AirflowSourceDescriptor` (`CuriousContraptions.Abstractions/AirflowValues.c
 | Internal occluders | the base box and the seat | the cone starts inside them; every other collider and every other body occludes |
 | Input | one `ElectricalAirflowInput` (`AirflowValues.cs:37`) on supply consumer `consumer`, no selection, no enable latch | "supplied airflow": supply alone enables it |
 
-**Seat and cone (hand calculation, repair of 22 November 2026, audit H3).** The engine's cone has radius `terminal radius × axial distance / reach` (`CuriousContraptions.Abstractions/ConicalAirflow.cs:9`) and tests each receiver sample along a line parallel to the axis (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:115`–`:121`). A ball's four samples sit half a radius from its centre and turn with it (`elements/Ball/BallElementDeclaration.cs:30`–`:33`), so all four are inside the cone in every orientation when the cone's radius at (centre height − r/2) is at least r/2.
+**Seat and cone (hand calculation, repair of 22 November 2026, audit H3).** The jet's radius is 0.10 + 0.55 × axial distance / reach (`CuriousContraptions.Abstractions/ConicalAirflow.cs:9`) and tests each receiver sample along a line parallel to the axis (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:115`–`:121`). A ball's four samples sit half a radius from its centre and turn with it (`elements/Ball/BallElementDeclaration.cs:30`–`:33`), so all four are inside the cone in every orientation when the cone's radius at (centre height − r/2) is at least r/2.
 
 | Ball | Radius | Rests on the cone at (contact circle r·cos 57.5°) | Centre height | Cone radius at centre − r/2 | Needed |
 | --- | --- | --- | --- | --- | --- |
-| Basketball | 0.34 | 0.183 m, y 1.653 | 1.939 | 0.65 × 1.719 / 5.45 = 0.205 | 0.170 |
-| Bowling ball | 0.28 | 0.150 m, y 1.632 | 1.868 | 0.65 × 1.678 / 5.45 = 0.200 | 0.140 |
-| Tennis ball | 0.25 | 0.134 m, y 1.622 | 1.833 | 0.65 × 1.658 / 5.45 = 0.198 | 0.125 |
+| Basketball | 0.34 | 0.183 m, y 1.653 | 1.939 | 0.10 + 0.55 × 1.719 / 5.45 = 0.273 | 0.170 |
+| Bowling ball | 0.28 | 0.150 m, y 1.632 | 1.868 | 0.10 + 0.55 × 1.678 / 5.45 = 0.269 | 0.140 |
+| Tennis ball | 0.25 | 0.134 m, y 1.622 | 1.833 | 0.10 + 0.55 × 1.658 / 5.45 = 0.267 | 0.125 |
 
 The seat wall makes 57.5° with the axis (0.55 m of radius over 0.35 m of height), so a ball of radius r touches it on a circle of radius r·cos 57.5° and its centre is r·sin 57.5° above that circle. The draft's seat (inner radius 0.25 at the bottom) let a Basketball rest on the flat base with ±0.15 m of play, where the cone was only 0.184 m wide and two of the four samples could fall outside it: 15 N then delivered 7.5 N against 9.81 N of weight. This is why the base is 1.6 m tall.
 

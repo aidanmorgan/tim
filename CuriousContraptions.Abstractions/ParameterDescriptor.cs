@@ -32,7 +32,8 @@ public enum ParameterUnit : byte
     RadianPerMetre = 16,
     InverseSecond = 17,
     RadianPerSecondPerNewton = 18,
-    NewtonSecond = 19
+    NewtonSecond = 19,
+    Pascal = 20
 }
 
 /// <summary>One typed authored parameter of an element: its key, unit and kind, with f32 bounds and default. A Choice parameter
@@ -51,8 +52,11 @@ public enum ParameterRunEdit : byte { BuildOnly, RunControl }
 /// lane.</summary>
 public enum RunControlLane : byte { SourceEnable = 1, RevoluteDriveTarget = 2 }
 
+/// <param name="Key">The identity that saves, lessons and the simulation use.</param>
+/// <param name="Label">The one to three words that a player reads.</param>
 public readonly record struct ParameterDescriptor(
     string Key,
+    string Label,
     ParameterUnit Unit,
     ParameterKind Kind,
     float Minimum,

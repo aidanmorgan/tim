@@ -8,15 +8,15 @@ namespace CuriousContraptions.Tests;
 public sealed class WorkshopSimulationTests
 {
     private static readonly WorkshopCadenceSettings Settings = WorkshopCadenceSettings.Default();
-    private static SimulationRun Create(ControlledClock? clock = null, ControlledInstallation? installation = null, bool holdStartup = false) =>
-        new(clock ?? new ControlledClock(), installation ?? new ControlledInstallation(), holdStartup);
+    private static SimulationRun Create(ControlledInstallation? installation = null, bool holdStartup = false) =>
+        new(installation ?? new ControlledInstallation(), holdStartup);
     // The run owns the simulation, which owns (and disposes) its device; the run keeps the device for assertions.
     private sealed class SimulationRun : IAsyncDisposable
     {
-        public SimulationRun(ControlledClock clock, ControlledInstallation installation, bool holdStartup)
+        public SimulationRun(ControlledInstallation installation, bool holdStartup)
         {
             Device = new ControlledDevice { HoldStartup = holdStartup };
-            Simulation = new WorkshopSimulation(Device, clock, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), installation, GpuDeviceOwnership.Owned);
+            Simulation = new WorkshopSimulation(Device,CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), installation, GpuDeviceOwnership.Owned);
         }
         public WorkshopSimulation Simulation { get; }
         public ControlledDevice Device { get; }
@@ -196,8 +196,8 @@ public sealed class WorkshopSimulationTests
 
     private static void AssertSameCommittedSurfaceRead(WorkshopRead before, WorkshopRead after)
     {
-        Assert.Equal((before.Epoch, before.Tick, before.PhysicalRevision, before.Revision, before.Capture),
-            (after.Epoch, after.Tick, after.PhysicalRevision, after.Revision, after.Capture));
+        Assert.Equal((before.Epoch, before.Tick, before.PhysicalRevision, before.Revision),
+            (after.Epoch, after.Tick, after.PhysicalRevision, after.Revision));
         Assert.Equal(before.Presentation.Surfaces.ToArray(), after.Presentation.Surfaces.ToArray());
     }
 
@@ -252,7 +252,7 @@ public sealed class WorkshopSimulationTests
         installation.Complete(0);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await run).Outcome);
         Assert.Equal(WorkshopSimulationPhase.Running, simulation.Phase);
-        Assert.Equal(before.Capture, simulation.Committed.Capture);
+        Assert.Equal(before.PhysicalRevision, simulation.Committed.PhysicalRevision);
         Assert.Equal(before.Tick, simulation.Committed.Tick);
         Assert.Equal(commits, device.Commits);
     }
@@ -318,11 +318,9 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(1UL, simulation.Committed.Tick.Value);
     }
 
-    // A scheduling fault stop (the former device-loss path's only surviving use, Story 9.4b) supersedes the in-flight
-    // tick and keeps the last committed read.
-    [Theory]
-    [InlineData(WorkshopRejection.Capacity)] [InlineData(WorkshopRejection.Transport)]
-    public async Task AFaultStopInvalidatesPendingCommitAndRetainsLastRead(WorkshopRejection reason)
+    // A lost connection supersedes the in-flight tick and keeps the last committed read.
+    [Fact]
+    public async Task AFaultStopInvalidatesPendingCommitAndRetainsLastRead()
     {
         await using var harness = Create(); var (simulation, device) = (harness.Simulation, harness.Device);
         await simulation.Initialize();
@@ -330,11 +328,11 @@ public sealed class WorkshopSimulationTests
         await run;
         var committed = simulation.Committed;
         var advance = simulation.Advance().AsTask();
-        simulation.StopSimulation(reason);
+        simulation.StopForTransport();
         device.CompleteAdvance(0);
         Assert.Equal(WorkshopCommandOutcome.Superseded, (await advance).Outcome);
         Assert.Equal(WorkshopSimulationPhase.Faulted, simulation.Phase);
-        Assert.Equal(reason, simulation.Fault);
+        Assert.Equal(WorkshopRejection.Transport, simulation.Fault);
         Assert.Equal(committed, simulation.Committed);
     }
 
@@ -974,57 +972,26 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(ulong.MaxValue, exhausted.Value);
     }
 
-    private sealed class ControlledClock : IWorkshopCaptureClock
-    {
-        public ClockGeneration Generation => new(1);
-        public long Now { get; set; } = 100_000_000;
-        public bool Fail { get; set; }
-        public WorkshopClockStamp Capture()
-        {
-            if (Fail) throw new ArgumentException("Injected native capture rejection.");
-            var time = Now; Now += 10_000_000;
-            return new(WorkshopClockDomain.SimulationMonotonic, Generation, new(time), new(100_000));
-        }
-    }
-
     [Fact]
-    public async Task ClockFailureCannotSwapGpuOrRestampLastCommit()
+    public async Task ThePhysicalRevisionMovesWithACommittedTickAndNeverWithAProjectionOrACancellation()
     {
-        var clock = new ControlledClock();
-        await using var harness = Create(clock); var (simulation, device) = (harness.Simulation, harness.Device);
+        await using var harness = Create(); var (simulation, device) = (harness.Simulation, harness.Device);
         await simulation.Initialize();
+        var initial = simulation.Committed.PhysicalRevision;
         await simulation.Run();
-        var original = simulation.Committed;
-        var commits = device.Commits;
-        clock.Fail = true;
-        var advance = simulation.Advance().AsTask();
-        device.CompleteAdvance(0);
-        Assert.Equal(WorkshopCommandOutcome.Faulted, (await advance).Outcome);
-        Assert.Equal(original, simulation.Committed);
-        Assert.Equal(commits, device.Commits);
-    }
-
-    [Fact]
-    public async Task NativeCaptureOccursOnPhysicalCommitAndNeverOnProjectionOrCancellation()
-    {
-        var clock = new ControlledClock();
-        await using var harness = Create(clock); var (simulation, device) = (harness.Simulation, harness.Device);
-        await simulation.Initialize();
-        var initial = simulation.Committed.Capture;
-        await simulation.Run();
-        Assert.Equal(initial, simulation.Committed.Capture);
+        Assert.Equal(initial, simulation.Committed.PhysicalRevision);
         var advance = simulation.Advance().AsTask();
         device.CompleteAdvance(0); await advance;
-        Assert.NotEqual(initial, simulation.Committed.Capture);
-        var committed = simulation.Committed.Capture;
+        var committed = simulation.Committed.PhysicalRevision;
+        Assert.NotEqual(initial, committed);
         await simulation.Pause(); await simulation.ResumeRun();
-        Assert.Equal(committed, simulation.Committed.Capture);
+        Assert.Equal(committed, simulation.Committed.PhysicalRevision);
         var reset = simulation.Reset().AsTask();
         simulation.CancelPending();
-        Assert.Equal(committed, simulation.Committed.Capture);
+        Assert.Equal(committed, simulation.Committed.PhysicalRevision);
         device.CompleteAdmission(0); await reset;
-        simulation.StopSimulation(WorkshopRejection.Capacity);
-        Assert.Equal(committed, simulation.Committed.Capture);
+        simulation.StopForTransport();
+        Assert.Equal(committed, simulation.Committed.PhysicalRevision);
     }
     [Fact]
     public async Task OldTransportFailureCannotAbortNewerResetInstallation()
@@ -1087,14 +1054,14 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(WorkshopRejection.StaleGeneration, (await simulation.Configure(CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(2))).Reason);
         await simulation.Run();
         await simulation.Pause();
-        var capture = simulation.Committed.Capture;
+        var paused = simulation.Committed.PhysicalRevision;
         Assert.Equal(WorkshopRejection.WrongPhase, (await simulation.Advance()).Reason);
         var step = simulation.StepOnce().AsTask();
         device.CompleteAdvance(0);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await step).Outcome);
         Assert.Equal(new SimulationTick(1), simulation.Committed.Tick);
         Assert.Equal(WorkshopSimulationPhase.Paused, simulation.Phase);
-        Assert.NotEqual(capture, simulation.Committed.Capture);
+        Assert.NotEqual(paused, simulation.Committed.PhysicalRevision);
         await simulation.ResumeRun();
         for (var tick = 1UL; tick < limit; tick++)
         {
@@ -1197,10 +1164,10 @@ public sealed class WorkshopSimulationTests
         await simulation.Run(); await simulation.Pause();
         var before = simulation.Committed; var commits = device.Commits;
         // The read carries the owner's stores alone (Story 9A.23 D9: the hit's occurrence row is the device's private ledger): a paid
-        // hit releasing 16 J of the default Bumper's 64 J preload (CAT-015 §8, 1 kg · (8 m/s)²) leaves 48 J, an accountable advance.
+        // hit releasing 12 J of the default Bumper's 32 J preload (CAT-015 §8, ½ · 1 kg · (8 m/s)²) leaves 20 J, an accountable advance.
         WorkshopRead Paid(WorkshopRead read) => read with {
             ContactWorks = new(new[] { read.ContactWorks[0] with { OccurrenceCount=1 } }),
-            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(48, 0f), Released=new(16), CommitReleased=new(16), Transactions=1 } }) };
+            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(20, 0f), Released=new(12), CommitReleased=new(12), Transactions=1 } }) };
         installation.HoldNext = true;
         var rejected = simulation.StepOnce().AsTask(); device.CompleteAdvance(0,Paid);
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
@@ -1209,13 +1176,13 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
         var accepted = simulation.StepOnce().AsTask(); device.CompleteAdvance(1,Paid); await accepted;
         Assert.Equal(1u,simulation.Committed.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(48,simulation.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(20,simulation.Committed.EnergyStores[0].Energy.Value);
         var spent = simulation.Committed;
         var pending = simulation.StepOnce().AsTask();
         var reset = simulation.Reset().AsTask(); device.CompleteAdmission(1); await reset;
         var restored = simulation.Committed;
         Assert.Equal(0u,restored.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(64,restored.EnergyStores[0].Energy.Value);
+        Assert.Equal(32,restored.EnergyStores[0].Energy.Value);
         Assert.Equal(0,restored.EnergyStores[0].Supplied.Value);
         Assert.Equal(0ul,restored.Tick.Value); Assert.NotEqual(spent.Epoch,restored.Epoch);
         device.CompleteAdvance(2); Assert.Equal(WorkshopCommandOutcome.Superseded,(await pending).Outcome);

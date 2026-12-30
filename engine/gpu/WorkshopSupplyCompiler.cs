@@ -16,19 +16,8 @@ public static class WorkshopSupplyCompiler
     public static ISupplyTopology Compile(ISupplyQueries supply, WorkshopInstances instances, WorkshopConnections connections,
         Func<PartId, BundleEntry> declaration)
     {
-        var nodes = new List<SupplyNodeDeclaration>();
-        var edges = new List<SupplyEdge>();
-        foreach (var instance in instances)
-        {
-            var graph = declaration(instance.PartId).Electrical?.SupplyGraph;
-            if (graph is null) continue;
-            var identities = instances.Identities[instance.Id];
-            var parameters = instance is WorkshopGenericInstance generic ? generic.Parameters : null;
-            foreach (var node in graph.Nodes) nodes.Add(CompileNode(instance.Id, identities, parameters, node));
-            foreach (var edge in graph.Edges)
-                edges.Add(new(identities.Supply[edge.Source.Node].Node, identities.Supply[edge.Target.Node].Node, edge.Target.Terminal,
-                    InputOrdinal(graph, edge.Target)));
-        }
+        var (nodes, own) = Parts(instances, declaration);
+        var edges = own.ToList();
         foreach (var link in connections.Where(link => link.Domain == WorkshopConnectionDomain.Electrical))
         {
             var source = instances.Single(instance => instance.Id == link.Source);
@@ -36,11 +25,38 @@ public static class WorkshopSupplyCompiler
             if (!TryEndpoint(declaration(source.PartId), link.Output, out var output) ||
                 !TryEndpoint(declaration(target.PartId), link.Input, out var input))
                 continue;
-            edges.Add(new(instances.Identities[source.Id].Supply[output.Node].Node,
-                instances.Identities[target.Id].Supply[input.Node].Node, input.Terminal,
-                InputOrdinal(declaration(target.PartId).Electrical!.SupplyGraph, input)));
+            edges.Add(Edge(instances.Identities, source.Id, output, target.Id, input, declaration(target.PartId)));
         }
-        try { return supply.CreateTopology(nodes.OrderBy(node => node.Id.Value).ToArray(), edges.ToArray()); }
+        return Admitted(() => supply.CreateTopology(nodes, edges.ToArray()));
+    }
+
+    /// <summary>The supply nodes of these parts, in identity order, and the edges the parts declare between their own.</summary>
+    internal static (SupplyNodeDeclaration[] Nodes, SupplyEdge[] Edges) Parts(WorkshopInstances instances, Func<PartId, BundleEntry> declaration)
+    {
+        var nodes = new List<SupplyNodeDeclaration>();
+        var edges = new List<SupplyEdge>();
+        foreach (var instance in instances)
+        {
+            var entry = declaration(instance.PartId);
+            if (entry.Electrical?.SupplyGraph is not { } graph) continue;
+            var identities = instances.Identities[instance.Id];
+            var parameters = instance is WorkshopGenericInstance generic ? generic.Parameters : null;
+            foreach (var node in graph.Nodes) nodes.Add(CompileNode(instance.Id, identities, parameters, node));
+            foreach (var edge in graph.Edges)
+                edges.Add(Edge(instances.Identities, instance.Id, edge.Source, instance.Id, edge.Target, entry));
+        }
+        return (nodes.OrderBy(node => node.Id.Value).ToArray(), edges.ToArray());
+    }
+
+    /// <summary>The supply edge from one part's endpoint to another's, whose declaration is <paramref name="entry"/>.</summary>
+    internal static SupplyEdge Edge(CompiledIdentityMap identities, GpuBodyId source, SupplyEndpoint output, GpuBodyId target,
+        SupplyEndpoint input, BundleEntry entry) => new(identities[source].Supply[output.Node].Node, identities[target].Supply[input.Node].Node,
+            input.Terminal, InputOrdinal(entry.Electrical!.SupplyGraph, input));
+
+    /// <summary>What <paramref name="admit"/> gives, with a supply topology refusal as the typed edit rejection.</summary>
+    internal static TAdmitted Admitted<TAdmitted>(Func<TAdmitted> admit)
+    {
+        try { return admit(); }
         catch (SupplyTopologyException error) { throw new WorkshopEditRejectedException(Rejection(error.Reason), error.Message); }
     }
 
@@ -50,12 +66,13 @@ public static class WorkshopSupplyCompiler
     {
         SupplyTopologyRefusal.InputSupplied => WorkshopEditRejection.PowerInputSupplied,
         SupplyTopologyRefusal.NonmonotoneFeedback => WorkshopEditRejection.NonmonotoneFeedback,
-        SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.InvalidConnection,
-        SupplyTopologyRefusal.DriveStores => WorkshopEditRejection.PowerInputSupplied,
+        SupplyTopologyRefusal.InvalidConnection => WorkshopEditRejection.MalformedConnection,
+        SupplyTopologyRefusal.DuplicateConnection => WorkshopEditRejection.AlreadyConnected,
+        SupplyTopologyRefusal.DriveStores or SupplyTopologyRefusal.ConsumerSources => WorkshopEditRejection.SecondPowerSource,
         SupplyTopologyRefusal.StoreRouteTarget => WorkshopEditRejection.StoreRouteTarget,
-        // SupplyTopology never raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does. The arm exists only
-        // so the switch is exhaustive, mapped as StandingDrawBindings refuses a draw two sources reach.
-        SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.PowerInputSupplied,
+        // No edit raises this: binding admission (CompiledSupplyGraph.AdmitStandingDraws) does, of a binding that names a source its
+        // draw's route does not reach. The arm exists only so the switch is exhaustive.
+        SupplyTopologyRefusal.StandingDrawSource => WorkshopEditRejection.MalformedConnection,
         SupplyTopologyRefusal.LogicInputsExceeded => WorkshopEditRejection.LogicInputsExceeded,
         _ => throw new InvalidOperationException("Undefined supply refusal.")
     };
@@ -74,7 +91,7 @@ public static class WorkshopSupplyCompiler
 
     public static SupplyEndpoint Endpoint(BundleEntry entry, PortId port) =>
         TryEndpoint(entry, port, out var endpoint) ? endpoint :
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Electrical socket has no unique declared endpoint.");
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Electrical socket has no unique declared endpoint.");
 
     /// <summary>The compiled socket a presentation binding of <paramref name="entry"/> reads at <paramref name="port"/>: its terminal and,
     /// for an input, that input's declared position.</summary>
@@ -106,10 +123,7 @@ public static class WorkshopSupplyCompiler
         {
             SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
             SupplyStoreDescriptor store => new(ids.Node, owner, kind, Store: identities.EnergyStores[store.Store]),
-            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
-                CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
-            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
-            SupplyJunctionDescriptor => new(ids.Node, owner, kind),
+            SupplyContactDescriptor or SupplyJunctionDescriptor => new(ids.Node, owner, kind),
             SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation, InputCount: logic.Inputs.Count),
             SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, parameters, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")
@@ -148,9 +162,8 @@ public static class WorkshopSupplyCompiler
             ContinuousWork: work.ToImmutable(), StandingDraw: draw);
     }
 
-    /// <summary>The source-to-storage bindings of <paramref name="topology"/>: a finite-work consumer with more than one potential
-    /// source is refused (<see cref="WorkshopEditRejection.PowerInputSupplied"/>). The store-route refusals (D2) run when the topology is
-    /// built (<see cref="Compile(ISupplyQueries, WorkshopInstances, WorkshopConnections, Func{PartId, BundleEntry})"/>).</summary>
+    /// <summary>The source-to-storage bindings of <paramref name="topology"/>, which admits at most one source for each such
+    /// consumer (<see cref="SupplyTopologyRefusal.ConsumerSources"/>).</summary>
     public static ElectricalStorageBinding[] StorageBindings(ISupplyTopology topology)
     {
         var bindings = new List<ElectricalStorageBinding>();
@@ -158,9 +171,6 @@ public static class WorkshopSupplyCompiler
         {
             if (node.Storages.IsDefaultOrEmpty && node.ContinuousWork.IsDefaultOrEmpty) continue;
             var sources = topology.UpstreamSources(node.Id);
-            if (sources.Length > 1)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.PowerInputSupplied,
-                    "A finite-work consumer requires at most one potential power source.");
             if (sources.Length == 0) continue;
             foreach (var store in node.Storages.IsDefault ? [] : node.Storages)
                 bindings.Add(new(sources[0], store, node.Id));
@@ -169,18 +179,14 @@ public static class WorkshopSupplyCompiler
     }
 
     /// <summary>The standing draws of <paramref name="topology"/> (D5), each bound to its consumer's one potential source, ordered by
-    /// source then consumer identity: a draw with more than one potential source is refused
-    /// (<see cref="WorkshopEditRejection.PowerInputSupplied"/>), and a draw with none is never powered and binds nothing. The store-route
-    /// refusals run when the topology is built.</summary>
+    /// source then consumer identity. The topology admits no second one (<see cref="SupplyTopologyRefusal.ConsumerSources"/>), and a draw
+    /// with none is never powered and binds nothing.</summary>
     public static StandingDrawBinding[] StandingDrawBindings(ISupplyTopology topology)
     {
         var draws = new List<StandingDrawBinding>();
         foreach (var node in topology.Nodes.Where(node => node.StandingDraw.Value != 0f))
         {
             var sources = topology.UpstreamSources(node.Id);
-            if (sources.Length > 1)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.PowerInputSupplied,
-                    "A standing draw requires at most one potential power source.");
             if (sources.Length == 1) draws.Add(new(sources[0], node.Id, node.StandingDraw));
         }
         return draws.OrderBy(draw => draw.Source.Value).ThenBy(draw => draw.Route.Value).ToArray();

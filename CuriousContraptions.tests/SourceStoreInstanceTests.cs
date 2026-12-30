@@ -100,11 +100,11 @@ public sealed class SourceStoreInstanceTests
             Assert.All(reads, read => Assert.InRange(Blade(read).Coordinate, -1e-3f, 1e-3f));
         }
         var unwired = GateBench(PlacedParts.Battery(Source, 3, 3, 0), wired: false);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (unwired with { Connections = new(Power(Gate, Source)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (unwired with { Connections = new(
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (unwired with { Connections = new(Power(Gate, Source)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (unwired with { Connections = new(
             new WorkshopConnection(Source, new PortId("Supply"), Gate, new PortId("PowerIn"), WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var withSwitch = unwired with { Instances = unwired.Instances.With(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(7), -3, 1, 0, 0, 0, 0, 1)) };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (withSwitch with { Connections = new(
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (withSwitch with { Connections = new(
             new WorkshopConnection(new(7), new PortId("ActivationOut"), Source, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
@@ -130,8 +130,8 @@ public sealed class SourceStoreInstanceTests
         Assert.Equal(initial, SourceRead(harness.Committed).Remaining.Value);
         Assert.Equal(WorkshopCommandOutcome.Applied, ((await harness.Execute(WorkshopCommandKind.Run)).Result).Outcome);
         var reads = await harness.Advance(960);
-        // Independently stated 120 Hz accounting contract; no production residual or incidental motion tolerance.
-        var limit = power * (1f / 120f);
+        // Independently stated 120 Hz accounting contract; a millionth of it admits the f32 rounding of a tick's summed payments.
+        var limit = power * (1f / 120f) * 1.000001f;
         double previousBalance = initial;
         double accepted = 0;
         foreach (var read in reads)

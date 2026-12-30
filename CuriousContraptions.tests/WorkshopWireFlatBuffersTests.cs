@@ -35,6 +35,7 @@ public sealed class WorkshopWireFlatBuffersTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical, (uint)settings.Animation,
             (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         var construction = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
         CuriousContraptions.Wire.SavedConstruction.StartSavedConstruction(builder);
         CuriousContraptions.Wire.SavedConstruction.AddConstruction(builder, construction);
@@ -91,7 +92,7 @@ public sealed class WorkshopWireFlatBuffersTests
     {
         var settings = new WorkshopCadenceSettings(
             SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz,
-            AnimationCadence.Hz30, PresentationCadence.Hz60, new(60, 1));
+            AnimationCadence.Hz30, PresentationCadence.Hz60, new(60, 1), new(45f));
         var cmd = new WorkshopCommand(new(2), WorkshopCommandKind.ConfigureCadence, new(1), new(5), CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)),
             Session: Session, Cadence: new(1), Projection: new(1));
         var encoded = WorkshopWireFlatBuffers.EncodeCommand(cmd);
@@ -290,6 +291,7 @@ public sealed class WorkshopWireFlatBuffersTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical,
             (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instances);
         builder.Finish(CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder).Value);
         var bytes = builder.SizedByteArray();
@@ -384,8 +386,6 @@ public sealed class WorkshopWireFlatBuffersTests
     [Fact]
     public void Response_PhysicalRead_RoundTrips()
     {
-        var master = new ClockGeneration(1);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(1_000_000), new(100));
         var canonical = new CanonicalBody(new(1), 1, 1, default, default, default);
         // An asleep body (D13): a dropped or zeroed sleep field would decode awake or be refused, never as asleep.
         var body = new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default, BodySleepPhase.Asleep);
@@ -407,7 +407,7 @@ public sealed class WorkshopWireFlatBuffersTests
         var activation = ActivationLatch.From(new(new(2), new(2), ActivationNodeKind.ContactSource, new(2)), occurrence);
         var timer = ActivationTimerState.Ready(new(4)).Trigger(new(new(4), 12), occurrence, 4);
 
-        var read = new WorkshopRead(new(1), new(1), new(1), bodies, new(1), stamp, captures,
+        var read = new WorkshopRead(new(1), new(1), new(1), bodies, new(1), captures,
             PhysicsMotionRead.Decode(WireFaultTests.MotionBytes(canonical), bodies, new(1)),
             ContactWorks: contactWorks, Electrical: electrical,
             EnergyStores: new([new(new(41), new(1), new(16f, 0f), new(4f), new(12f), new(4f), new(12f), 2)]),
@@ -420,7 +420,6 @@ public sealed class WorkshopWireFlatBuffersTests
             Session: Session,
             Publication: new(1),
             Cadence: new(1),
-            MasterGeneration: master,
             Projection: new(1),
             SourcePulse: new(1));
 
@@ -434,7 +433,6 @@ public sealed class WorkshopWireFlatBuffersTests
         Assert.Equal(response.Session, decoded.Session);
         Assert.Equal(response.Publication, decoded.Publication);
         Assert.Equal(response.Cadence, decoded.Cadence);
-        Assert.Equal(response.MasterGeneration, decoded.MasterGeneration);
         Assert.Equal(response.Projection, decoded.Projection);
 
         var decodedRead = decoded.Read;
@@ -445,7 +443,6 @@ public sealed class WorkshopWireFlatBuffersTests
         Assert.Equal(read.Epoch, decodedRead.Epoch);
         Assert.Equal(read.Tick, decodedRead.Tick);
         Assert.Equal(read.Revision, decodedRead.Revision);
-        Assert.Equal(read.Capture, decodedRead.Capture);
 
         Assert.Equal(1, decodedRead.Bodies.Count);
         Assert.Equal(body.Body.Id, decodedRead.Bodies[0].Body.Id);

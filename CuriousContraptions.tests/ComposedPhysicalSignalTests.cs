@@ -26,7 +26,7 @@ public sealed class ComposedPhysicalSignalTests
         SignalNodeDescriptor[] nodes = [first, first with { Id = new("second") }, new SignalPulseCountDescriptor(new("count"), new("target"))];
         var entry = original with
         {
-            Metadata = original.Metadata with { Id = part.Value, Parameters = [new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 4, [])] },
+            Metadata = original.Metadata with { Id = part.Value, Parameters = [new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 4, [])] },
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes, Edges = [Edge("signal", "count"), Edge("second", "count")] },
             Events = [new(SimulationEventKind.Passage, new("signal")), new(SimulationEventKind.Passage, new("second")),
                 new(SimulationEventKind.ThresholdReached, new("count"))],
@@ -76,7 +76,7 @@ public sealed class ComposedPhysicalSignalTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = part.Value, Parameters = [.. original.Metadata.Parameters,
-                new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 4, 2, [])] },
+                new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 4, 2, [])] },
             Domains = [SimulationDomain.Mechanical, SimulationDomain.Electrical, SimulationDomain.Signal],
             Signal = new([new SignalOrientationDescriptor(new("early"), new(1), 10),
                 new SignalOrientationDescriptor(new("later"), new(1), 90),
@@ -123,7 +123,8 @@ public sealed class ComposedPhysicalSignalTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         PartId part = new("twin_load_faces");
         var original = TestBundle.Entry(new("pressure_plate"));
-        var sensor = Assert.IsType<SignalContactLoadDescriptor>(Assert.Single(original.Signal!.Nodes));
+        var sensor = Assert.IsType<SignalThresholdDescriptor>(Assert.Single(original.Signal!.Nodes));
+        var load = Assert.IsType<ContactLoadObservation>(sensor.Observation);
         var geometry = BundleGeometry.Colliders(original).ToArray();
         var entry = original with
         {
@@ -133,11 +134,11 @@ public sealed class ComposedPhysicalSignalTests
             ColliderBindings = [],
             Ports = original.Ports.Where(port => port.Domain == SimulationDomain.Electrical).ToArray(),
             Electrical = original.Electrical! with { SupplyGraph = original.Electrical!.SupplyGraph! with
-                { Nodes = [.. original.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new("left"), SignalContactState.Latched) } : node)] } },
+                { Nodes = [.. original.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new("left"), SignalContactState.Asserted) } : node)] } },
             Signal = new([sensor with { Id = new("left") },
-                sensor with { Id = new("right"), RegionCollider = sensor.RegionCollider + geometry.Length,
-                    SupportingColliders = sensor.SupportingColliders.Select(index => index + geometry.Length).ToArray() }], [], []),
-            Events = [new(SimulationEventKind.ContactLoad, new("left")), new(SimulationEventKind.ContactLoad, new("right"))],
+                sensor with { Id = new("right"), Observation = load with { RegionCollider = load.RegionCollider + geometry.Length,
+                    SupportingColliders = load.SupportingColliders.Select(index => index + geometry.Length).ToArray() } }], [], []),
+            Events = [new(SimulationEventKind.LevelChanged, new("left")), new(SimulationEventKind.LevelChanged, new("right"))],
             Presentation = original.Presentation with { Bindings =
                 [LoadBinding("LeftLoad", "left", -3, 7), LoadBinding("RightLoad", "right", -5, 11),
                  ActivationBinding("LeftActivation", "left", 13, 17), ActivationBinding("RightActivation", "right", 19, 23)],
@@ -221,8 +222,8 @@ public sealed class ComposedPhysicalSignalTests
         return original with
         {
             Metadata = original.Metadata with { Id = part.Value, Parameters =
-                [.. original.Metadata.Parameters, new("delay_seconds", ParameterUnit.Second, ParameterKind.Real, .01f, 4f, .25f, []),
-                 new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 1, [])] },
+                [.. original.Metadata.Parameters, new("delay_seconds", "Delay seconds", ParameterUnit.Second, ParameterKind.Real, .01f, 4f, .25f, []),
+                 new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 1, [])] },
             Ports = [.. original.Ports, new(new("delay_in"), SimulationDomain.Signal, PortDirection.Input,
                 PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes,
@@ -351,7 +352,7 @@ public sealed class ComposedPhysicalSignalTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = part.Value,
-                Parameters = [new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 2, [])] },
+                Parameters = [new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 2, [])] },
             Colliders = BundleGeometry.Colliders(original).Select(c => c with { Offset = c.Offset + new Vector3(0, 5, 0) }).ToArray(),
             ColliderBindings = [],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes, Edges = [Edge("signal", "count")] },

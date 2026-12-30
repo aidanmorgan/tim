@@ -142,7 +142,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // Invalid: Activation connection to gate PowerIn must be rejected
         var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]
@@ -156,9 +156,9 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
             WorkshopCadenceSettings.Default(),
             new([gate, ball]));
 
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 1));
+        var (scene, colliders) = PlayRun.Compiled(construction);
 
-        // Bodies: plane + ball + gate frame + gate blade = 4 bodies
+        // Bodies: bench + ball + gate frame + gate blade = 4 bodies
         Assert.Equal(4, scene.Bodies.Length);
         var gateFrame = scene.Bodies.ToArray().Single(b => b.Id == gate.Id);
         Assert.Equal(RigidMotionKind.Static, gateFrame.Motion);
@@ -169,8 +169,8 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal(1f, gateBlade.Mass.Value);
         Assert.Equal(0f, gateBlade.LinearDrag.Value); // Unwired -> 0 drag
 
-        // Plane + Basketball sphere (its seam is printed) + blade + eight frame boxes.
-        Assert.Equal(11, scene.Colliders.Length);
+        // Basketball sphere (its seam is printed) + blade + eight frame boxes, beside the bench's.
+        Assert.Equal(10, colliders.Length);
         var payloadShapes = scene.Colliders.ToArray().Where(c => c.Body == ball.Id).ToArray();
         Assert.Equal(ColliderShapeKind.Sphere, Assert.Single(payloadShapes).Shape);
         var bladeCollider = scene.Colliders.ToArray().Single(c => c.Body == bladeId);
@@ -272,9 +272,10 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // value names no revolute and is refused. (An undefined kind cannot be constructed; the wire decode refuses one.)
         Assert.Throws<ArgumentException>(()=>Admit([consumer with {Consumers=[SupplyConsumer.Revolute(new(scene.Prismatics[0].Id.Value))]}]));
         Assert.Throws<ArgumentException>(()=>Admit([new(new(3),battery.Id,SupplyNodeKind.Contact)]));
-        // An edge the node kinds do not connect, a duplicate edge and an edge to an unknown node are the typed invalid connection.
+        // An edge the node kinds do not connect and an edge to an unknown node are the typed invalid connection; a second equal edge is
+        // the typed duplicate.
         Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
-        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.DuplicateConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
         Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
     }
 
@@ -285,12 +286,12 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         IWorkshopInstance[] instances = [gate];
         new WorkshopInstances([.. instances]).Validate(RuntimeTestServices.Bundle);
 
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(gate)), new(1, 2)).World;
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(gate));
+        var world = scene.World;
         Assert.Equal(2 + 1, world.Bodies);
         Assert.Equal(1, world.Dynamic);
-        Assert.Equal(9 + 1, world.Colliders); // the frame's 8 (with the socket and indicator spheres) and the blade's 1, plus the plane
+        Assert.Equal(9, colliders.Length); // the frame's 8 (with the socket and indicator spheres) and the blade's 1
         Assert.Equal(0, world.Triggers);
         Assert.Equal(0, world.ContactWorks);
         Assert.Equal(0, world.ElectricalSources);

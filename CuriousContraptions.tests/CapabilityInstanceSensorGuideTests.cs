@@ -34,7 +34,7 @@ public sealed class CapabilityInstanceSensorGuideTests
             {
                 Id = id, PaletteOrder = 951,
                 Parameters = [.. source.Metadata.Parameters,
-                    new("capture_participation", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f,
+                    new("capture_participation", "Capture participation", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f,
                         Options: ["Disabled", "Enabled"])]
             },
             Mechanical = source.Mechanical! with { ResidenceSensors = sensors }

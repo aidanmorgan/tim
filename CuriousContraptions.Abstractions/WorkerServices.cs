@@ -14,13 +14,15 @@ public interface ITickLoopHost
     bool Owns { get; }
     /// <summary>A command, GPU operation or installation owns the world; ticks wait for it.</summary>
     bool Blocked { get; }
-    /// <summary>Simulation debt beyond the 100 ms bound (or an unresolved reliable stall): the explicit stopped fault.</summary>
-    bool DebtExceeded { get; }
+    /// <summary>Gives up the lateness that the run cannot be expected to make good.</summary>
+    void DropLateTime();
     bool AtRunLimit { get; }
-    /// <summary>The committed tick has reached the tick the master clock says is due.</summary>
+    /// <summary>The committed tick has reached the tick that is due now.</summary>
     bool CaughtUp { get; }
+    MonotonicNanoseconds Now { get; }
+    /// <summary>Tells the page that this loop is alive, before each tick, however long that tick will take.</summary>
+    void Beat();
     ValueTask<TickAttempt> Advance();
-    ValueTask StopForDebt();
     ValueTask CompleteRun();
     /// <summary>Ends this scheduler turn so controls and queued messages run, then resumes without a timer clamp.</summary>
     ValueTask YieldTurn();

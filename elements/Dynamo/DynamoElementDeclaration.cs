@@ -47,12 +47,12 @@ public sealed class DynamoElementDeclaration : IHingeElement, ISupplyElement, IS
         Parameters:
         [
             // The default is the Battery's, so a well-turned generator runs what a Battery runs.
-            new("power_limit", ParameterUnit.Watt, ParameterKind.Real, Minimum: 10f, Maximum: 240f, Default: 120f, Options: []),
-            new("max_torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: 1f, Maximum: 20f, Default: 10f, Options: []),
-            new("cut_in", ParameterUnit.RadianPerSecond, ParameterKind.Real, Minimum: .5f, Maximum: 5f, Default: 1f, Options: []),
+            new("power_limit", "Most power", ParameterUnit.Watt, ParameterKind.Real, Minimum: 10f, Maximum: 240f, Default: 120f, Options: []),
+            new("max_torque", "Hardest to turn", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: 1f, Maximum: 20f, Default: 10f, Options: []),
+            new("cut_in", "Speed to start", ParameterUnit.RadianPerSecond, ParameterKind.Real, Minimum: .5f, Maximum: 5f, Default: 1f, Options: []),
             // Always below 1, so a motor and generator that turn each other run down.
-            new("efficiency", ParameterUnit.None, ParameterKind.Real, Minimum: .1f, Maximum: .95f, Default: .8f, Options: []),
-            new("enabled", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"],
+            new("efficiency", "Efficiency", ParameterUnit.None, ParameterKind.Real, Minimum: .1f, Maximum: .95f, Default: .8f, Options: []),
+            new("enabled", "Supply", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"],
                 RunEdit: ParameterRunEdit.RunControl)
         ]);
 
@@ -60,10 +60,10 @@ public sealed class DynamoElementDeclaration : IHingeElement, ISupplyElement, IS
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
+        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("Turning in"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
             Coordinate: Shaft, CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(0f, 0f, .605f), Quaternion.Identity, RotorRadius, 1f)),
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(.55f, 0f, 0f), Vector3.UnitX)
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new Vector3(.55f, 0f, 0f), Vector3.UnitX)
     ];
 
     /// <summary>The catalogue's rigid-part contact material, as the Electric motor's.</summary>

@@ -18,8 +18,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         _client.Epoch = new(epoch);
         _client.NextRead = _client.Response(phase);
         scene.World._Process(0);
-        scene._PhysicsProcess(0);
         scene._Process(0);
+    }
+    /// <summary>The player presses Run, and the machine is drawn running.</summary>
+    private void Run(Workshop scene)
+    {
+        Press(scene, WorkshopUiControl.Run);
+        PublishState(scene, WorkshopSimulationPhase.Running, 1);
     }
     private void Solve(Workshop scene)
     {
@@ -38,7 +43,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         godot.Tree.Root.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         return scene;
     }
     private void Release(Workshop scene)
@@ -226,8 +230,11 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.Equal(new Color(.2f, .4f, .6f, .5f), label.Modulate);
             new WorkshopUiBinding(RuntimeTestServices.Core.UiCurves, WorkshopUiTarget.Hint, label).ApplyNeutral();
             Assert.Equal(new Color(.2f, .4f, .6f, 1), label.Modulate);
-            Assert.Equal(new AnimationTargetId(1), RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
-            Assert.Equal(new AnimationTargetId(ulong.MaxValue), RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget);
+            // Every UI target is its own, below the parts' range: the Animation worker takes any target from there up for a part's.
+            var targets = Enum.GetValues<WorkshopUiTarget>().Where(target => target != WorkshopUiTarget.None)
+                .Select(target => RuntimeTestServices.Core.UiCurves.CurveFor(target).AnimationTarget).ToArray();
+            Assert.Equal(targets.Length, targets.Distinct().Count());
+            Assert.All(targets, target => Assert.True(target.Value < RuntimeTestServices.Core.Presentation.TargetBase));
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Hint with { Duration = (float)0 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Neutral = (float)1.5 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Target = WorkshopUiTarget.None }).Validate());
@@ -275,7 +282,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             Solve(scene);
             _client.HoldReset = !acknowledgementFirst;
             Press(scene, WorkshopUiControl.Run);
@@ -302,7 +309,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             PublishState(scene, WorkshopSimulationPhase.Building, 1);
             scene._Process(0);
             Assert.True(hint.Visible); Assert.Equal(.5f, hint.Modulate.A);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             _client.HoldReset = true;
             Press(scene, WorkshopUiControl.Run);
             PublishState(scene, WorkshopSimulationPhase.Running, 2);
@@ -321,7 +328,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var hint = Reveal(scene);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved); Solve(scene);
             _client.LeaseBusy = true;
             Press(scene, WorkshopUiControl.Run);
@@ -332,10 +339,48 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         finally { _client.LeaseBusy = false; Release(scene); }
     }
 
+    // failure: SOLVED lies over the lesson's name, over a button, or over a part high above the bench.
     [Fact]
-    public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
+    public void SolvedStandsInTheFreePlaceOfTheTopRow()
     {
-        // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.
+        var scene = Scene();
+        try
+        {
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Solve(scene);
+            var solved = Control<Label>(scene, WorkshopUiControl.Solved).GetGlobalRect();
+            Assert.False(solved.Intersects(Control<OptionButton>(scene, WorkshopUiControl.LevelPicker).GetGlobalRect()));
+            var row = scene.FindChildren("*", nameof(Button), true, false).OfType<Button>().Where(button => button.IsVisibleInTree());
+            Assert.DoesNotContain(row, button => button.GetGlobalRect().Intersects(solved));
+            var parts = Assert.IsType<PanelContainer>(scene.FindChild("PartsPanel", true, false));
+            Assert.True(solved.End.Y <= parts.GetGlobalRect().Position.Y, $"SOLVED at {solved} reaches down to where the bench is shown");
+        }
+        finally { Release(scene); }
+    }
+
+    // failure: the shut picker is a dark grey block with pale words during a Run, and the lesson's name cannot be read.
+    [Fact]
+    public void TheLessonNameCanBeReadWhileThePickerIsShut()
+    {
+        var scene = Scene();
+        try
+        {
+            var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            scene._Process(0);
+            Assert.True(picker.Disabled);
+            var ground = Assert.IsType<StyleBoxFlat>(picker.GetThemeStylebox("disabled")).BgColor;
+            Assert.Equal(1, ground.A);
+            var (light, dark) = (ground.SrgbToLinear().Luminance, picker.GetThemeColor("font_disabled_color").SrgbToLinear().Luminance);
+            Assert.True((light + .05f) / (dark + .05f) >= 4.5f, $"the name's contrast is {(light + .05f) / (dark + .05f):0.0} to 1");
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
+    public void EnterDoesNotOpenTheLevelsAgainAfterAClickOnThem()
+    {
+        // failure: the player has clicked the level picker before, presses Enter much later, and the list of levels opens over the bench.
         var scene = Scene();
         try
         {
@@ -352,7 +397,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.True(picker.GetPopup().Visible, "the click reached the picker and opened its list");
             picker.GetPopup().Hide();
             godot.Engine.Iteration();
-            Assert.NotSame(picker, viewport.GuiGetFocusOwner());
+            foreach (var pressed in new[] { true, false })
+            {
+                using var enter = new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = pressed };
+                viewport.PushInput(enter);
+            }
+            godot.Engine.Iteration();
+            Assert.False(picker.GetPopup().Visible, "Enter opened the levels again");
         }
         finally { Release(scene); }
     }
@@ -372,8 +423,8 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         private TaskCompletionSource<WorkshopDelivery>? _reset;
         public WorkshopResponse Response(WorkshopSimulationPhase phase) => new(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), phase,
-            new(Epoch, default, new(0), default, Revision, new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0))),
-            new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            new(Epoch, default, new(0), default, Revision),
+            new(1, 1), Cadence: new(1), Projection: new(1));
         public void CompleteReset(bool applicable)
         {
             _reset!.SetResult(new(Response(WorkshopSimulationPhase.Building), applicable));
@@ -388,7 +439,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             if (LeaseBusy) { Queued = kind; return; } // The real client queues behind the single lease; it never throws here.
             if (kind is AnimationControlKind.Hide or AnimationControlKind.Reveal) Next = null;
         }
-        public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
+        public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
         {
             var sample = target == WorkshopUiTarget.Goal ? Goal : Next;
             if (Disposed || sample is not { } value) { opacity = default; return false; }
@@ -397,18 +448,18 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         }
         public bool TryRead(out WorkshopResponse response) { response = NextRead ?? default; var available = NextRead is not null; NextRead = null; return available; }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
-        public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
             WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
+            if (kind == WorkshopCommandKind.Run) return Task.FromResult(new WorkshopDelivery(Response(WorkshopSimulationPhase.Running), true));
             Assert.Equal(WorkshopCommandKind.Reset, kind);
             if (HoldReset) { _reset = new(); return _reset.Task; }
             Epoch = new(Epoch.Value + 1);
             return Task.FromResult(new WorkshopDelivery(Response(WorkshopSimulationPhase.Building), true));
         }
-        public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical) => [];
+        public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
         public void SetDeclaredVisible(GpuBodyId owner, bool visible) { }
-        public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
+        public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
         public System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner) => System.Array.Empty<DeclaredPresentationSample>();
         public Task<WorkshopDelivery> CancelPending() => throw new InvalidOperationException("No command is pending.");
         public ValueTask DisposeAsync() { Disposed = true; Next = null; return ValueTask.CompletedTask; }

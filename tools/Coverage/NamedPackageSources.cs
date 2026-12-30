@@ -56,7 +56,7 @@ public static class NamedPackageSources
         var binding = Regex.Match(block, @"\A## Package source binding\r?\n\r?\n" +
             @"\*\*Package:\*\* ([a-z0-9_]+)\.\r?\n" +
             @"\*\*Named identity:\*\* \[(EL-([0-9]{3}))\]\(\.\./invest/named-elements\.md#(element-\3)\)\.\r?\n" +
-            @"\*\*Acceptance:\*\* \[(todo-[0-9]+)\]\(\.\./requirements\.md#\5\), " +
+            @"\*\*Acceptance:\*\* \[(todo-[0-9]+|element-\3)\]\(\.\./requirements\.md#\5\), " +
             @"\[(sequence-task-[0-9]+)\]\(\.\./requirements\.md#\6\)\.\r?\n" +
             @"(?:\*\*Decision:\*\* \[S([0-9]{3})\]\(\.\./invest/scope-corrections\.md#s\7\)\.\r?\n)?" +
             @"\*\*Mode records:\*\* ([^\r\n]+)\.\z");
@@ -90,11 +90,14 @@ public static class NamedPackageSources
         return text[start..(end < 0 ? text.Length : end)].TrimEnd();
     }
 
-    private static void ValidateLedger(string body, WorkOrderId identity, string todo)
+    /// <summary>The ledger links exactly one requirement of the acceptance lead's kind (a <c>todo</c>, or the identity's own
+    /// <c>element</c> anchor), and it is the lead.</summary>
+    private static void ValidateLedger(string body, WorkOrderId identity, string lead)
     {
+        var kind = lead[..lead.IndexOf('-')];
         if (!Regex.IsMatch(body, @"(?m)^### element-" + identity.Value[3..] + " · " + identity.Value + @" · ") ||
-            Regex.Count(body, @"\]\(\.\./requirements\.md#todo-[0-9]+\)") != 1 ||
-            !body.Contains("](../requirements.md#" + todo + ")", StringComparison.Ordinal))
+            Regex.Count(body, @"\]\(\.\./requirements\.md#" + kind + @"-[0-9]+\)") != 1 ||
+            !body.Contains("](../requirements.md#" + lead + ")", StringComparison.Ordinal))
             throw new InvalidDataException("Named ledger identity or acceptance differs.");
     }
 
@@ -119,14 +122,14 @@ public static class NamedPackageSources
         return new NamedSourceReference(DecisionPath, new("s" + line.Value));
     }
 
-    private static void ValidateAcceptance(string text, string todo, RequirementId task)
+    private static void ValidateAcceptance(string text, string lead, RequirementId task)
     {
-        var todoMatch = UniqueAnchor(text, todo);
+        var leadMatch = UniqueAnchor(text, lead);
         var taskMatch = UniqueAnchor(text, task.Value);
-        var gapStart = todoMatch.Index + todoMatch.Length;
+        var gapStart = leadMatch.Index + leadMatch.Length;
         if (taskMatch.Index < gapStart ||
             !Regex.IsMatch(text[gapStart..taskMatch.Index], @"\A\s*(?:\[[ xX]\])?\s*\z"))
-            throw new InvalidDataException("Named todo and task acceptance are not co-anchored.");
+            throw new InvalidDataException("Named acceptance lead and task are not co-anchored.");
         _ = AnchorBlock(text, task.Value);
     }
 

@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CuriousContraptions.Tests;
 
 // Story 9R.0 F7: a UI handler's declared refusal is a typed rejection showing its message; anything else is a defect,
-// a whole-exception typed fault, and the status line names it as an unexpected fault. Diagnostic controls run serialized
+// a whole-exception typed fault, and the status line says what to do without the exception. Diagnostic controls run serialized
 // (xunit.runner.json: parallelizeTestCollections=false).
 public sealed class WorkshopUiFailureTests
 {
@@ -44,9 +44,9 @@ public sealed class WorkshopUiFailureTests
             WorkshopConnectionDomain.Activation);
         var error = Record.Exception(() => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, WorkshopInstances.Empty));
         var rejection = Assert.IsType<WorkshopEditRejectedException>(error);
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, rejection.Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, rejection.Reason);
         var (status, diagnostic) = Report(rejection);
-        Assert.Equal("Unsupported or duplicate connection.", status);
+        Assert.Equal("That cannot be connected.", status);
         Assert.Equal(WorkshopFaultKind.Rejection, diagnostic.Kind);
         Assert.Equal(typeof(WorkshopEditRejectedException).FullName, diagnostic.ExceptionType);
     }
@@ -98,7 +98,8 @@ public sealed class WorkshopUiFailureTests
         var error = Record.Exception(RuntimeDefects[name]);
         Assert.NotNull(error);
         var (status, diagnostic) = Report(error);
-        Assert.Equal($"Unexpected fault ({error.GetType().Name}): {error.Message} It has been logged.", status);
+        // The player reads what to do; the exception is in the diagnostics only.
+        Assert.Equal("Something went wrong, and it was logged. Try again.", status);
         Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
         Assert.Equal(FaultSite.UiHandler, diagnostic.Site);
         Assert.Equal(error.GetType().FullName, diagnostic.ExceptionType);

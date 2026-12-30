@@ -1296,7 +1296,7 @@
     },
     {
       "Capability": "PresentationHistory",
-      "ModelBoundary": "Calibrated clock origins and bounded timestamp histories sample one delayed display time. Current Workshop subset: bounded committed GPU motion pieces, exact endpoints and gap holds; broader admitted body populations remain open.",
+      "ModelBoundary": "The page's playhead follows the committed ticks at an even pace, a small distance behind the newest, and samples one displayed moment from the two ticks around it. Current Workshop subset: bounded committed GPU motion pieces, exact endpoints and a hold at the newest tick; broader admitted body populations remain open.",
       "Units": [
         "Second",
         "Metre",
@@ -1307,14 +1307,14 @@
       "Availability": "Partial",
       "CurrentSymbols": [
         {
-          "Path": "engine/gpu/WorkshopPoseHistory.cs",
-          "Symbol": "WorkshopPoseHistory",
-          "FileHash": "4e228f178e3c8221207878e43be66e900382cba178f4dd7bab321bcf4eb274ae"
+          "Path": "engine/gpu/WorkshopPlayhead.cs",
+          "Symbol": "WorkshopPlayhead",
+          "FileHash": "10e0c939593cf342cc336b5ee3e38c93062df773952c01c479fe26643b99c80f"
         },
         {
           "Path": "engine/gpu/PhysicsMotionRead.cs",
           "Symbol": "PhysicsMotionRead",
-          "FileHash": "d97171a5286a7184185fa5b295c7b2e0dff68c6ab1220694385df7c7d6e23907"
+          "FileHash": "9430232bc562ad74d553f88327b756aadb8b80a541be535ceb74c6d8a5607402"
         }
       ],
       "IndependentOracle": "Analytic parent/child trajectories at shared time; delayed/missing histories follow explicit policy without extrapolated authority.",

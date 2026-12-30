@@ -20,39 +20,40 @@ public sealed class CorePresentationServices : IPresentationServices
     public void ValidateInstalledRead(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
     {
-        if (response.Session != session || !schedule.Owns(response) ||
-            response.Scene is { } supplied && !WorkshopWireFlatBuffers.MatchesScene(scene, supplied))
+        ValidateReadOwner(session, schedule, response);
+        ValidateSceneRead(response.Read, scene);
+        ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
+    }
+    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule,
+        WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
+    {
+        ValidateReadOwner(session, schedule, response);
+        ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
+    }
+
+    private static void ValidateReadOwner(RuntimeSessionId session, WorkshopSchedule schedule, WorkshopResponse response)
+    {
+        if (response.Session != session || !schedule.Owns(response))
             throw new ArgumentException("Response belongs to another installed read owner.");
+        if (response.Scene is not null || response.InstalledScene is not null)
+            throw new ArgumentException("Only an installation names or carries a scene.");
         var read = response.Read;
         if (read.Tick.Value < schedule.World.AnchorTick.Value || read.Tick.Value > schedule.Settings.RunTickLimit ||
             (schedule.World.Playback != WorldPlayback.Running && read.Tick != schedule.World.AnchorTick))
             throw new ArgumentException("Read tick is outside its installed playback.");
-        ValidateSceneRead(read, scene);
-        ValidateMotionCadence(schedule.Settings, read);
-        ValidateReadProgress(schedule, seed, latest, read);
     }
 
-    private static void ValidateReadProgress(WorkshopSchedule schedule, WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
+    private void ValidateReadProgress(WorkshopCadenceSettings settings, WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
     {
+        ValidateMotionCadence(settings, read);
         var seedTicks = read.Tick.Value - seed.Tick.Value;
         if (read.PhysicalRevision.Value < seed.PhysicalRevision.Value ||
             read.PhysicalRevision.Value - seed.PhysicalRevision.Value != seedTicks)
             throw new ArgumentException("Response revisions contradict admitted schedule progress.");
         var baseline = read.Tick.Value < latest.Tick.Value ? seed : latest;
-        if (read.Tick == baseline.Tick)
-        {
-            if (!WorkshopPoseHistory.SameTimedEndpoint(read, baseline))
-                throw new ArgumentException("Response changed an assigned physical endpoint.");
-            return;
-        }
-        if (!CaptureFollows(read, baseline) || WorkshopProjection.DueTick(schedule.World, schedule.Settings,
-                WorkshopPulse.FromNative(read.Capture!.Value.Time, schedule.MasterNativeOrigin)).Value < read.Tick.Value)
-            throw new ArgumentException("Response precedes its admitted Run tick deadline.");
+        if (read.Tick == baseline.Tick && !MatchesTimedEndpoint(read, baseline))
+            throw new ArgumentException("Response changed an assigned physical endpoint.");
     }
-
-    private static bool CaptureFollows(WorkshopRead read, WorkshopRead predecessor) =>
-        read.Capture is { } capture && predecessor.Capture is { } previous &&
-        capture.Domain == previous.Domain && capture.Generation == previous.Generation && capture.Time.Value >= previous.Time.Value;
 
     public void ValidateMotionCadence(WorkshopCadenceSettings settings, WorkshopRead read)
     {
@@ -79,15 +80,6 @@ public sealed class CorePresentationServices : IPresentationServices
                 throw new ArgumentException("An unsuccessful publication must retain its committed physical endpoint.");
             return advanced;
         }
-        if (response.Phase == WorkshopSimulationPhase.Completed)
-        {
-            // A coalescing consumer lags several publications, so the completed read need only follow the last adopted one
-            // (checked above) and match the unconsumed autonomous Commit (ENGINE-ONE-WAY-INSTALL D12).
-            if (!cursor.AwaitingCompletion || read.Revision != cursor.Endpoint.Revision ||
-                !MatchesTimedEndpoint(read, cursor.Endpoint))
-                throw new ArgumentException("Physical completion must match its unconsumed autonomous Commit.");
-            return advanced with { AwaitingCompletion = false };
-        }
         if (read.Tick.Value <= cursor.Endpoint.Tick.Value)
             throw new ArgumentException("Successful Running publication must advance its previous physical tick.");
         return advanced with { Endpoint = read };
@@ -99,7 +91,7 @@ public sealed class CorePresentationServices : IPresentationServices
         var read = endpoint.Read;
         if (schedule is not { World.Playback: WorldPlayback.Paused } paused || phase != WorkshopSimulationPhase.Paused ||
             read.Epoch != predecessor.Epoch || !predecessor.PhysicalRevision.TryAdvance(out var physical) ||
-            read.PhysicalRevision != physical || !CaptureFollows(read, predecessor) ||
+            read.PhysicalRevision != physical ||
             read.Tick.Value != paused.World.AnchorTick.Value + 1 || read.Tick.Value > paused.Settings.RunTickLimit ||
             endpoint.Phase != WorkshopSchedule.StepEndpointPhase(read.Tick, paused.Settings.RunTickLimit))
             throw new ArgumentException("Step must install the next committed read of its paused owner.");
@@ -107,19 +99,34 @@ public sealed class CorePresentationServices : IPresentationServices
 
     public void ValidateAuthoredRead(WorkshopRead read, ICompiledScene scene, SimulationEpoch epoch) =>
         WorkshopSimulation.ValidateInitialRead(read, scene, epoch);
-    public ulong TargetBase => WorkshopDeclaredPresentation.TargetBase;
+    public ulong TargetBase => AnimationTargets.DeclaredBase;
     public IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint) => new WorkshopDeclaredPresentation(animation, construction, endpoint);
-    public IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction) => WorkshopDeclaredPresentation.Targets(construction);
     public IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read) =>
         WorkshopDeclaredPresentation.CommittedSamples(construction, read);
+    public IReadOnlyList<MechanicalLinkGeometry> CommittedLinks(ICompiledScene construction, WorkshopRead read)
+    {
+        var links = new List<MechanicalLinkGeometry>();
+        foreach (var link in construction.MechanicalLinks)
+            links.Add(MechanicalLinkPresentation.Evaluate(link, read,
+                new(checked(read.Tick.Value * construction.Settings.PhysicalStepsPerCommit)), construction.Physics));
+        return links;
+    }
+    public IReadOnlyList<MechanicalLinkGeometry> Links(ICompiledScene construction, WorkshopPresentationSample drawn)
+    {
+        var links = new List<MechanicalLinkGeometry>(construction.MechanicalLinks.Length);
+        foreach (var link in construction.MechanicalLinks)
+            links.Add(MechanicalLinkPresentation.Evaluate(link, drawn, construction.Physics));
+        return links;
+    }
     public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);
     public AnimationProperty PropertyFor(PresentationProperty channel) => WorkshopDeclaredPresentation.Property(channel);
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);
-    public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopPoseHistory.MatchesPlayback(phase, playback);
-    public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) => WorkshopPoseHistory.SameTimedEndpoint(read, endpoint);
+    public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopShownTicks.MatchesPlayback(phase, playback);
+    public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) =>
+        read.Epoch == endpoint.Epoch && read.Tick == endpoint.Tick && WorkshopRead.SamePhysicalContent(read, endpoint);
 
     public bool FollowsRunningEndpoint(WorkshopRead endpoint, WorkshopRead adopted) =>
         endpoint.Epoch == adopted.Epoch && (endpoint.Tick == adopted.Tick
             ? MatchesTimedEndpoint(endpoint, adopted)
-            : endpoint.Tick.Value > adopted.Tick.Value && CaptureFollows(endpoint, adopted));
+            : endpoint.Tick.Value > adopted.Tick.Value);
 }

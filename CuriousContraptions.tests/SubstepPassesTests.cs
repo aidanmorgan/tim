@@ -41,7 +41,7 @@ public sealed class SubstepPassesTests
         void Hook(WorkshopPhysicsEngine engine) => engine.RowAssembled = (_, table, _) =>
         {
             if (asleep) return;
-            var features = string.Join(",", Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal)
+            var features = string.Join(",", table.Rows.ToArray().Where(r => table.Key[r].Family == RowFamily.ContactNormal)
                 .Select(r => $"{table.Key[r].Pair}:{table.Key[r].Feature}").Order());
             if (substeps++ > 0 && features != previous) changes++;
             previous = features;
@@ -75,12 +75,14 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, load = 1f, friction = .5f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         for (var substep = 0; substep < 2; substep++)
         {
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : turnDegrees * MathF.PI / 180f);
             var normal = Vector3.Transform(Vector3.UnitY, turn);
             var tangent = Vector3.Transform(Vector3.UnitX, turn);
-            var (table, bodies) = Tables((1, Vector3.Transform(new Vector3(load * Step, -gravity * Step, 0f), turn)));
+            var bodies = Body(1, Vector3.Transform(new Vector3(load * Step, -gravity * Step, 0f), turn));
+            table.Clear();
             var row = Normal(table, 1, normal, Touching, substep == 0 ? 7u : 8u, approach: 0f, restitution: 0f, threshold: .5f);
             Patch(table, 1, normal, row, friction);
             table.Sort();
@@ -147,11 +149,13 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, spinLoad = 1f, rolling = .05f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         for (var substep = 0; substep < 2; substep++)
         {
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : 10f * MathF.PI / 180f);
             var normal = Vector3.Transform(Vector3.UnitY, turn);
-            var table = new RowTable(); var bodies = new RowBodyTable();
+            var bodies = new RowBodyTable();
+            table.Clear();
             bodies.Add(1, 1f, Quaternion.Identity, new(6f), Vector3.Transform(new Vector3(0f, -gravity * Step, 0f), turn),
                 new(0f, 0f, spinLoad * Step), Vector3.Zero, Vector3.Zero);
             var row = Normal(table, 1, normal, Touching, 7, approach: 0f, restitution: 0f, threshold: .5f);
@@ -178,10 +182,12 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, load = 1f, friction = .5f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         var start = new Vector3(load * Step, -gravity * Step, 0f);
         for (var substep = 0; substep < 2; substep++)
         {
-            var (table, bodies) = Tables((1, start));
+            var bodies = Body(1, start);
+            table.Clear();
             var row = Normal(table, 1, Vector3.UnitY, Touching, 7, approach: 0f, restitution: 0f, threshold: .5f);
             Patch(table, 1, Vector3.UnitY, row, friction);
             if (substep == 1)
@@ -196,7 +202,7 @@ public sealed class SubstepPassesTests
             passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
             if (substep == 1)
             {
-                Assert.Contains(RowStatus.Discarded, passes.Status.AsSpan(0, table.Count).ToArray());
+                Assert.Contains(RowStatus.Discarded, table.Rows.ToArray().Select(r => passes.Status[r]));
                 Assert.Equal(start, bodies.Velocity[0]);
             }
         }
@@ -221,11 +227,49 @@ public sealed class SubstepPassesTests
         Assert.Equal((Vector3.Zero, Vector3.Zero), (bodies.Velocity[0], bodies.Spin[0]));
     }
 
-    private static (RowTable Table, RowBodyTable Bodies) Tables(params (uint Handle, Vector3 Velocity)[] bodies)
+    // A row's committed impulse lies within the row's own limit, whatever its passes add up to (Physics Core §5.5 row laws; failure
+    // excluded: a hinge whose friction reads a last digit above its limit, which the read refuses, so the Run ends). A 1 kg body
+    // bounces at 3 m/s on a contact 0.1 m beside its centre, and a friction row about the same axis resists its spin. The spin at the
+    // start leaves Relax an impulse one way; the bounce then turns the body the other way, so the two passes' impulses have opposite
+    // signs and their sum rounds. With a limit of 0.053 N·m·s, whose last digits round outward here (those of 0.05 round inward), the
+    // friction slips in the bounce and is written at its limit (within 0.1 %), never above it. Control: with a limit of 1 N·m·s it
+    // holds the body, and the whole sum is written, the impulse that stopped the spin the start and the contact gave (within 0.1 % of
+    // the largest term).
+    [Theory]
+    [InlineData(.053f, true)]
+    [InlineData(1f, false)]
+    public void ARowsCommittedImpulseLiesWithinItsLimit(float limit, bool slips)
     {
-        var table = new RowTable(); var body = new RowBodyTable();
-        foreach (var (handle, velocity) in bodies) body.Add(handle, 1f, Quaternion.Identity, new(6f), velocity, Vector3.Zero, velocity, Vector3.Zero);
-        return (table, body);
+        const float inertia = 1f / 6f, arm = .1f, fall = 3f;
+        for (var k = 1; k < 100; k++)
+        {
+            var spin = -(arm * fall + k * .0004937f) / inertia;
+            var table = new RowTable(); var bodies = new RowBodyTable();
+            Vector3 velocity = new(0f, -fall, 0f), turning = new(0f, 0f, spin);
+            bodies.Add(1, 1f, Quaternion.Identity, new(1f / inertia), velocity, turning, velocity, turning);
+            var contact = Normal(table, 1, Vector3.UnitY, Touching, 7, approach: fall - arm * spin, restitution: .5f, threshold: .5f);
+            table.AddEntry(1, Vector3.Zero, new(0f, 0f, arm));
+            var friction = table.Add(new(RowFamily.RevoluteFriction, RowSourceTable.Joints, 1, 0, 0, 0),
+                new(RowSourceTable.Joints, 1, 0, 0, 0), RowSoftness.Rigid, RowBoundKind.Fixed,
+                RowPasses.Push | RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
+            table.AddEntry(1, Vector3.Zero, Vector3.UnitZ);
+            table.Lower[friction] = -limit; table.Upper[friction] = limit;
+            table.Sort();
+            var passes = new SubstepPasses();
+            var diagnostics = Open();
+            passes.Push(table, bodies, Step, diagnostics);
+            passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
+            var impulse = passes.Impulse[friction];
+            if (slips) Assert.InRange(impulse, -limit, -.999f * limit);
+            else Assert.InRange(impulse + arm * passes.Impulse[contact] + inertia * spin, -.0005f, .0005f);
+        }
+    }
+
+    private static RowBodyTable Body(uint handle, Vector3 velocity)
+    {
+        var body = new RowBodyTable();
+        body.Add(handle, 1f, Quaternion.Identity, new(6f), velocity, Vector3.Zero, velocity, Vector3.Zero);
+        return body;
     }
 
     private static SolverDiagnostics Open()

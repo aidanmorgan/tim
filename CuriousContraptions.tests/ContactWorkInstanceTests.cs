@@ -11,10 +11,10 @@ public sealed class ContactWorkInstanceTests
     // TargetSpeed floor, 2⁻⁶ m/s, the smallest target that adds a row (a 1 mm/s target is below it and acts as off). Each of 64 1 kg
     // spheres landing at 1 m/s on the shared static support (pair restitution 10⁻⁸, so no bounce to speak of) takes the full kick
     // λ = m·(v_t − v_b) and leaves at the target (within 1 %, the story's speed tolerance). The store, which also pays the airflow
-    // source's few µJ, releases what the 64 kicks did: each kick's charge m·v_leave·(v_leave − e·v_approach), with e·v_approach =
-    // 10⁻⁸ m/s, is m·v_leave² of its observed launch, and its debit is that less the allowance λ·ε_v (0.6 % of it), so the release is
-    // Σ m·v_y² over the 64 launches, predicted 64 × 1 kg × (2⁻⁶ m/s)² = 0.0156 J (failure: kicks left undebited → 0 J, debited their
-    // kinetic energy ½mv² → 0.0078 J, or debited twice → 0.031 J; correct 0.0156 J; 2 %, the story's charge tolerance, 0.0003 J). Its
+    // source's few µJ, releases what the 64 kicks gave: each kick's work is the motion of its observed launch, ½·m·v_leave², and its
+    // debit is all of it, so the release is Σ ½·m·v_y² over the 64 launches, predicted
+    // 64 × ½ × 1 kg × (2⁻⁶ m/s)² = 0.0078 J (failure: kicks left undebited → 0 J, debited the target speed's m·v² → 0.0156 J, or
+    // debited twice → 0.0156 J; correct 0.0078 J; 2 %, the story's charge tolerance, 0.00016 J). Its
     // balance falls by exactly what it released (published totals round, 0.5 µJ). Unpowered control: a zero target pays nothing.
     [Theory]
     [InlineData(true)]
@@ -43,7 +43,7 @@ public sealed class ContactWorkInstanceTests
         if (powered)
         {
             Assert.Equal(64u, PhysicsGpuAbi.ReadContactWorks(result.World, result.Interactions)[0].OccurrenceCount);
-            var launched = targets.Sum(body => 1f * result[body].Velocity.Y * result[body].Velocity.Y);
+            var launched = targets.Sum(body => .5f * result[body].Velocity.Y * result[body].Velocity.Y);
             Assert.Equal(launched, paid, .02f * launched);
             Assert.InRange(depleted - paid, -.0000005, .0000005);
             Assert.All(targets, body => Assert.Equal(target, result[body].Velocity.Y, .01f * target));
@@ -83,14 +83,11 @@ public sealed class ContactWorkInstanceTests
         throw new ArgumentException($"Body {id.Value} is not read.");
     }
 
-    private static float Speed(PhysicsBodyRead body) => MathF.Sqrt(body.Body.Velocity.X * body.Body.Velocity.X +
-        body.Body.Velocity.Y * body.Body.Velocity.Y + body.Body.Velocity.Z * body.Body.Velocity.Z);
-
     // ---------- compiled store ----------
 
-    // Preload = m·s·s in f32 with the declared 1 kg reference mass (CAT-015 §8's store resize: the launch balance one release row
-    // capped at balance ÷ (v_t + ε_v) needs to bring 1 kg from rest to s, Multi-Domain §1 drive ledger), at both ends, the default
-    // (64 J at 8 m/s) and a full-precision strength; threshold 0.05 m/s and the 72-step cooldown come with it.
+    // Preload = ½·m·s² with the declared 1 kg reference mass (CAT-015 §8: the work of bringing 1 kg from rest to s, Multi-Domain §1
+    // release work), at both ends, the default (32 J at 8 m/s) and a full-precision strength (within its last digits, 1 part in 10⁶);
+    // threshold 0.05 m/s and the 72-step cooldown come with it.
     [Theory]
     [InlineData(0f)]
     [InlineData(8f)]
@@ -101,7 +98,8 @@ public sealed class ContactWorkInstanceTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Drop(new PartId("ball"), 4.5, strength), new(1, 2));
         var work = Assert.Single(scene.ContactWorks.ToArray());
         const float referenceMass = 1f;
-        Assert.Equal(referenceMass * strength * strength,Assert.Single(scene.EnergyStores.ToArray()).InitialEnergy.Value);
+        var preload = .5f * referenceMass * strength * strength;
+        Assert.Equal(preload, Assert.Single(scene.EnergyStores.ToArray()).InitialEnergy.Value, 1e-6f * preload);
         Assert.Equal(strength, work.TargetSpeed.Value);
         Assert.Equal((Drop(new PartId("ball"), 4.5, strength).Instances.Identities[Owner].Works[new("work")], Owner, new BodyTargetSet(BodyTargetKind.AllDynamic, default)),
             (work.Id, work.Owner, work.Targets));
@@ -157,98 +155,82 @@ public sealed class ContactWorkInstanceTests
 
     // ---------- real simulation ----------
 
-    // Strength 8 (CAT-015 §8): the 1 kg Basketball, dropped from 4.5 m onto the Bumper at 3 m, arrives at the free fall from the
-    // declared heights, √(2 g (4.5 − 3 − 0.65 − 0.34) m) = 3.16 m/s (failure: a kick taken from a speed the ball never had, such as its
-    // bounce, 0.55 × 3.16 = 1.74 m/s; correct 3.16 m/s; 2 %, 0.063 m/s: one substep's g·h, 0.02 m/s, and the declared 0.04/s drag over the
-    // 0.32 s fall, under 0.02 m/s). Its first contact is Paid and it leaves at the 8 m/s target (failure: the kick lost, or replacing
-    // the bounce → 1.74 m/s or below; correct 8 m/s; 1 %, the story's speed tolerance, 0.08 m/s). Its debit is the full kick's charge
-    // m·v_t·(v_t − e·v_approach) (Multi-Domain §1, contact work and drive ledger) with the pair restitution e = 0.55 × 1 (Physics Core §6,
-    // materials: product restitution of the Basketball's and the Bumper's declared materials), predicted 1 kg × 8 × (8 − 1.74) = 50.1 J
-    // (failure: a launch paid its kinetic energy gain ½m(v_t² − v_b²) → 30.5 J, or the whole store → 64 J; correct 50.1 J; 2 %, the
-    // story's charge tolerance, 1.0 J). The ledger closes exactly against the 64 J store (failure: a remainder lost).
+    // Strength 8 (CAT-015 §8): the 1 kg Basketball, dropped from 4.5 m onto the top of the Bumper's button, 0.5 m over its origin at 3 m,
+    // arrives at the free fall from the declared heights, √(2 g (4.5 − 3 − 0.5 − 0.34) m) = 3.60 m/s (failure: a kick taken from a speed
+    // the ball never had, such as its bounce, 0.55 × 3.60 = 1.98 m/s; correct 3.60 m/s; 2 %, 0.072 m/s: one substep's g·h, 0.02 m/s, and
+    // the declared 0.04/s drag over the 0.37 s fall, under 0.03 m/s). Its first contact is Paid and it leaves at the 8 m/s target
+    // (failure: the kick lost, or replacing the bounce → 1.98 m/s or below; correct 8 m/s; 1 %, the story's speed tolerance, 0.08 m/s).
+    // Its debit is what the kick gave the ball, ½·m·(v_t² − (e·v_approach)²) (Multi-Domain §1, release work) with the pair restitution
+    // e = 0.55 × 1 (Physics Core §6, materials: product restitution of the Basketball's and the Bumper's declared materials), predicted
+    // ½ × 1 kg × (8² − 1.98²) = 30.0 J (failure: charged λ·v_t → 48.2 J, or the whole store → 32 J; correct 30.0 J; 2 %, the story's
+    // charge tolerance, 0.6 J). The ledger closes exactly against the 32 J store (failure: a remainder lost).
     [Fact]
     public async Task StrengthEightLaunchesTheBallPaidAtTheTargetSpeedAndTheLedgerCloses()
     {
         var (reads, ledgers) = await WorkshopIntegrationHarness.ObserveAccounting(Drop(new PartId("ball"), 4.5, 8f), 2 * TicksPerSecond);
-        Assert.Equal(64f, reads[0].EnergyStores[0].Energy.Value);
+        Assert.Equal(32f, reads[0].EnergyStores[0].Energy.Value);
         var index = ledgers.FindIndex(ledger => ledger.OccurrenceCount > 0 && ledger.Occurrence(0).Sequence == 1);
         Assert.True(index > 0, "the ball reaches the Bumper");
         var first = ledgers[index].Occurrence(0);
         Assert.Equal(ContactWorkEffect.Paid, first.Effect);
-        var fall = MathF.Sqrt(2f * 9.81f * (4.5f - 3f - .65f - .34f));
+        var fall = MathF.Sqrt(2f * 9.81f * (4.5f - 3f - .5f - .34f));
         Assert.Equal(fall, first.ApproachSpeed.Value, .02f * fall);
         Assert.Equal(8f, BumperObservations.LeaveSpeed(reads, Ball, first), .08f);
-        var charge = 1f * 8f * (8f - .55f * first.ApproachSpeed.Value);
+        var bounce = .55f * first.ApproachSpeed.Value;
+        var charge = .5f * 1f * (8f * 8f - bounce * bounce);
         Assert.Equal(charge, first.Debit.Value, .02f * charge);
-        Assert.Equal(64f, reads[index].EnergyStores[0].Energy.Value + first.Debit.Value);
+        Assert.Equal(32f, reads[index].EnergyStores[0].Energy.Value + first.Debit.Value);
     }
 
-    // CAT-015 §8: the 4 kg Bowling ball (0.28 m), dropped from 6 m onto the default Bumper (64 J, 8 m/s), can afford only part of the
-    // boost. The ledger walk (BumperObservations.AssertUnsuppliedLedger, with m = 4 kg, the pair restitution e = 0.14 × 1, the product
-    // of the declared materials, Physics Core §6, and v_t = 8 m/s) holds on every occurrence of the 4 s Run: the store, which no source
-    // charges, conserves its balance every tick; a contact is Paid exactly when a debit was taken, and Passive only on an unpayable
-    // store or a contact needing no kick; and every paid kick relates to its own launch and balance, within 2 %, the story's charge
-    // tolerance, by the impulse relation, debit × v_t ÷ v_leave = B for a partial kick, and, on an impact, the charge relation, debit =
-    // m·v_leave·(v_leave − e·v_approach). Its first paid contact is the partial kick λ_cap = 64 J ÷ (8 m/s + ε_v) = 8 N·s (Multi-Domain
-    // §1, contact work and drive ledger) on top of its bounce, and its later contacts are paid from the remainder by the same rule.
-    // Predicted from the 2.07 m fall (approach 6.4 m/s, bounce 0.89 m/s): leave 0.89 + 8 ÷ 4 = 2.89 m/s, debit 8 × 2.89 = 23.1 J
-    // (failure: a first kick debited the whole 64 J → its impulse relation 64 × 8 ÷ 2.89 = 177 J, or bought from half of it → 32 J; a
-    // kick replacing the bounce → leaving at λ/m = 2 m/s, debited 16 J against a charge relation of 4 × 2 × (2 − 0.89) = 8.9 J). The
-    // second, from the first's 2.89 m/s return (bounce 0.40 m/s, λ_cap 40.9 J ÷ 8 m/s = 5.1 N·s), leaves at about 1.68 m/s, debited
-    // about 8.6 J (failure: bought from an undebited store → its impulse relation 64 J against 40.9 J). Later ones, each from the
-    // balance its predecessor left, leave at about 1.24, 1.03, 0.89 and 0.79 m/s, debited about 5.0, 3.5, 2.6 and 2.1 J. Each of the first
-    // two leaves below the target, under 7.92 m/s, the target less the story's 1 % (failure: a heavy payload launched at the full 8 m/s,
-    // its store emptied), so the walk holds each to its partial kick's impulse relation. The ball still rises after its next contact.
+    // CAT-015 §8: the 4 kg Bowling ball (0.28 m), dropped from 6 m onto the default Bumper (32 J, 8 m/s), can afford only part of the
+    // boost, and one kick passes the whole store on. The ledger walk (BumperObservations.AssertUnsuppliedLedger, with m = 4 kg, the pair
+    // restitution e = 0.14 × 1, the product of the declared materials, Physics Core §6, and v_t = 8 m/s) holds on every occurrence of
+    // the 4 s Run. Predicted from the 2.22 m fall (approach 6.6 m/s, bounce 0.92 m/s): it leaves at √(0.92² + 2 × 32 J ÷ 4 kg) =
+    // 4.1 m/s (failure: a push of only 32 J ÷ 8 m/s = 4 N·s, a quarter of the store passed on → 1.9 m/s; the full 8 m/s target → 126 J
+    // from a 32 J store; 2 %, 0.08 m/s). What the store keeps is under 1 % of it, so the later contacts add no visible kick (failure:
+    // energy given twice → a second 4 m/s launch).
     [Fact]
-    public async Task APartiallyAffordableBoostKeepsTheRestOfTheBalanceForALaterContact()
+    public async Task AHeavyBallTakesTheWholeStoreInOneKickAndItsLaterContactsAreUnpaid()
     {
         var (reads, ledgers) = await WorkshopIntegrationHarness.ObserveAccounting(Drop(new PartId("bowling"), 6, 8f), 4 * TicksPerSecond);
-        var paid = BumperObservations.AssertUnsuppliedLedger(reads, ledgers, Ball, 4f, .14f, 8f, 64f);
-        Assert.True(paid.Count >= 2, "the ball returns to the Bumper and is paid from the remainder");
-        foreach (var (kick, leave) in paid.Take(2))
-            Assert.True(leave < 7.92f, $"paid kick {kick.Sequence} launched the heavy ball at {leave} m/s, the full target");
-        var paidAt = ledgers.FindIndex(ledger => ledger.OccurrenceCount > 0 && ledger.Occurrence(0).Sequence == 1);
-        Assert.True(Speed(Body(reads[paidAt], Ball)) < 7.99f, "the heavy ball cannot reach the target");
-        var laterAt = ledgers.FindIndex(ledger => ledger.OccurrenceCount > 0 && ledger.Occurrence(0).Sequence == 2);
-        Assert.Contains(reads.Skip(laterAt).Take(TicksPerSecond / 4), read => Body(read, Ball).Body.Velocity.Y > 0f);
+        var paid = BumperObservations.AssertUnsuppliedLedger(reads, ledgers, Ball, 4f, .14f, 8f, 32f);
+        var (first, leave) = paid[0];
+        var bounce = .14f * first.ApproachSpeed.Value;
+        Assert.Equal(MathF.Sqrt(bounce * bounce + 2f * 32f / 4f), leave, .08f);
+        Assert.True(Occurrences(ledgers).Count() >= 2, "the ball returns to the Bumper");
+        Assert.True(paid.Skip(1).Sum(kick => kick.Occurrence.Debit.Value) < .32f, "the emptied store pays no second launch");
     }
 
-    // Another depth plane: the ball falls past the Bumper 2 m behind it and never qualifies; the store stays whole at its 64 J
-    // preload (CAT-015 §8, 1 kg · 8² m²/s²).
+    // Another depth plane: the ball falls past the Bumper 2 m behind it and never qualifies; the store stays whole at its 32 J
+    // preload (CAT-015 §8, ½ · 1 kg · 8² m²/s²).
     [Fact]
     public async Task ABallInAnotherDepthPlaneNeverPays()
     {
         var (reads, ledgers) = await WorkshopIntegrationHarness.ObserveAccounting(Drop(new PartId("ball"), 4.5, 8f, z: 2), 2 * TicksPerSecond);
         Assert.Empty(Occurrences(ledgers));
-        Assert.All(reads, read => Assert.Equal(64f, read.EnergyStores[0].Energy.Value));
+        Assert.All(reads, read => Assert.Equal(32f, read.EnergyStores[0].Energy.Value));
     }
 
-    // A cap contact pays from the finite store, and only a paid one pulses. Strength 8, the 64 J store (1 kg reference mass · 8², CAT-015
-    // §8): the ledger walk (BumperObservations.AssertUnsuppliedLedger, v_t = 8 m/s, the pair restitution e the product of the declared
-    // materials, Physics Core §6: the Basketball's 0.55 × 1, the Bowling ball's 0.14 × 1) holds on every occurrence of the 4 s Run:
-    // the store conserves its balance every tick, a contact is Paid exactly when a debit was taken and Passive only on an unpayable
-    // store or a contact needing no kick, and every paid kick relates to its own launch and balance within 2 %, the story's charge
-    // tolerance, by the impulse relation for a partial kick and the charge relation, debit = m·v_leave·(v_leave − e·v_approach), on
-    // an impact (failure: a kick replacing the bounce → the light ball's first debited 1 × 8 × 8 = 64 J against a relation of 55.3 J,
-    // the heavy one's 8 N·s × 2 m/s = 16 J against 4 × 2 × (2 − 0.28) = 13.8 J). The first contact, from the 0.2 m fall (approach
-    // √(2 g × 0.2 m) = 1.98 m/s), is a Paid kick on top of its bounce. The light ball leaves it at the 8 m/s target (failure: the kick
-    // lost → its 1.09 m/s bounce; correct 8 m/s; 1 %, 0.08 m/s), debited 8 × (8 − 1.09) = 55.3 J; its next contact, returning near
-    // 8 m/s, is a partial kick from the 8.7 J left, leaving at about 4.4 + 8.7 ÷ 8 = 5.5 m/s. The heavy one can afford only part of the
-    // boost: it leaves under 7.92 m/s (failure: launched at the full target, its store emptied), at 0.28 + 8 N·s ÷ 4 kg = 2.28 m/s,
-    // debited 8 × 2.28 = 18.2 J, so the walk holds it to the partial kick's impulse relation, debit × v_t ÷ v_leave reading the whole
-    // 64 J (failure: a kick debited the whole 64 J → 64 × 8 ÷ 2.28 = 225 J, or bought from half of it → 32 J). Strength 0 (the empty,
-    // inert store) pays nothing, so it never pulses; the heavy payload changes nothing there, so the light row is its only row.
+    // A cap contact pays from the finite store, and only a paid one pulses. Strength 8, the 32 J store (½ · 1 kg reference mass · 8²,
+    // CAT-015 §8): the ledger walk (BumperObservations.AssertUnsuppliedLedger, v_t = 8 m/s, the pair restitution e the product of the
+    // declared materials, Physics Core §6: the Basketball's 0.55 × 1, the Bowling ball's 0.14 × 1) holds on every occurrence of the 4 s
+    // Run. The first contact, from the 0.2 m fall (approach √(2 g × 0.2 m) = 1.98 m/s), is a Paid kick on top of its bounce. The light
+    // ball leaves it at the 8 m/s target (failure: the kick lost → its 1.09 m/s bounce; correct 8 m/s; 1 %, 0.08 m/s), debited
+    // ½ × (8² − 1.09²) = 31.4 J; its next contact, returning near 8 m/s, is a partial kick from the 0.6 J left. The heavy one can afford
+    // only part of the boost: it leaves at √(0.28² + 2 × 32 J ÷ 4 kg) = 4.0 m/s, the whole store spent (failure: launched at the full
+    // target, 7.92 m/s or more, on 128 J). Strength 0 (the empty, inert store) pays nothing, so it never pulses; the heavy payload
+    // changes nothing there, so the light row is its only row.
     [Theory]
     [InlineData(false, 8f)]
     [InlineData(true, 8f)]
     [InlineData(false, 0f)]
-    public async Task ExposedCapContactsUseTheFiniteStoreAndOnlyPaidWorkEmitsAPulse(bool heavy, float strength)
+    public async Task CapContactsUseTheFiniteStoreAndOnlyPaidWorkEmitsAPulse(bool heavy, float strength)
     {
         var payload = heavy ? new PartId("bowling") : new PartId("ball");
-        // The face at x=.2 is exposed above the sphere. Starting .2 m above the cap
-        // gives a slow incoming bounce: a 4 kg payload needs more than the 64 J store (CAT-015 §8) buys to reach 8 m/s.
+        // Starting .2 m above the top of the cap's button, .5 m over the origin, gives a slow incoming bounce: a 4 kg payload needs more
+        // than the 32 J store (CAT-015 §8) buys to reach 8 m/s.
         var radius = heavy ? .28 : .34;
-        var bench = Free(WorkshopInput.Generic(RuntimeTestServices.Bundle, payload, Ball, .2f, (float)(3 + .65 + radius + .2), 0, 0, 0, 0, 1),
+        var bench = Free(WorkshopInput.Generic(RuntimeTestServices.Bundle, payload, Ball, 0f, (float)(3 + .5 + radius + .2), 0, 0, 0, 0, 1),
             PlacedParts.Bumper(Owner, 0, 3, 0, (float)(strength)));
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         await ring.Advance(480);
@@ -262,7 +244,7 @@ public sealed class ContactWorkInstanceTests
         for (var i = 1; i < hits.Length; i++)
             Assert.True(hits[i].EventOrdinal >= hits[i - 1].EventOrdinal + 72,
                 "contacts on one bumper share the 72-step target cooldown");
-        Assert.All(ring.Reads, read => Assert.InRange(read.EnergyStores[0].Energy.Value, 0f, 1f * strength * strength));
+        Assert.All(ring.Reads, read => Assert.InRange(read.EnergyStores[0].Energy.Value, 0f, .5f * strength * strength));
         if (strength == 0)
         {
             Assert.Empty(paid);
@@ -274,7 +256,7 @@ public sealed class ContactWorkInstanceTests
             Assert.Equal(ContactWorkEffect.Paid, hits[0].Effect);
             var (mass, restitution) = heavy ? (4f, .14f) : (1f, .55f);
             var leave = BumperObservations.AssertUnsuppliedLedger(ring.Reads, ring.Ledgers, Ball, mass, restitution, strength,
-                1f * strength * strength)[0].Leave;
+                .5f * strength * strength)[0].Leave;
             if (heavy)
                 Assert.True(leave < .99f * strength, $"the heavy ball left its first paid contact at {leave} m/s, the full target");
             else
@@ -323,8 +305,8 @@ public sealed class ContactWorkInstanceTests
             await harness.Advance(1);
         Assert.True(harness.Committed.ContactWorks[0].OccurrenceCount > 0, "The heavy load's kick must spend the reservoir.");
         var before = harness.Committed.EnergyStores[0];
-        // The partial kick (CAT-015 §8) leaves room below the 64 J capacity for a whole tick's charge.
-        Assert.True(before.Energy.Value <= 64f - 1.001f, $"store at {before.Energy.Value} J");
+        // The kick (CAT-015 §8) leaves room below the 32 J capacity for a whole tick's charge.
+        Assert.True(before.Energy.Value <= 32f - 1.001f, $"store at {before.Energy.Value} J");
         await harness.Advance(1);
         var after = harness.Committed.EnergyStores[0];
         // 120 W over the intentional 1/120 s supply interval delivers 1 J. A 0.001 J arithmetic
@@ -351,68 +333,46 @@ public sealed class ContactWorkInstanceTests
         Assert.Equal(storeId, binding.Storage);
     }
 
+    // One Bumper, one cooldown (72 steps, 0.15 s): a Basketball, let go just over the side of the cap's button, is kicked by it, comes down
+    // on the dome beside it within the cooldown and gets an ordinary bounce there, although the Battery has filled the store again; after
+    // the cooldown the same dome kicks it. Failure excluded: each layer keeps its own cooldown, so one touch-down on two layers pays twice.
     [Fact]
-    public async Task ARealCapThenRingContactSharesTheCooldownEvenWithRechargedWorkAvailable()
+    public async Task ABallThatComesFromOneLayerToAnotherIsKickedAgainOnlyAfterTheCooldown()
     {
-        const float degrees = 25, strength = 2, radius = .28f;
-        var angle = degrees * MathF.PI / 180;
-        var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, angle);
-        WorkshopConstruction Bench(double x) => Free(
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), Ball, (float)(x), 5.5f, 0, 0, 0, 0, 1),
-            PlacedParts.Bumper(Owner, 0, 3, 0, (float)(strength), qz: rotation.Z, qw: rotation.W),
-            PlacedParts.Battery(Source, 3, 1, 0)) with
+        const float strength = .5f, x = .3f, full = .5f * 1f * strength * strength; // the store's preload, ½ · 1 kg · strength² (CAT-015 §8)
+        // The button is the top of a sphere of radius 0.32 m about y 0.18; a Basketball that touches it is 0.66 m from that point.
+        var bench = Free(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Ball, x, 3f + .18f + MathF.Sqrt(.66f * .66f - x * x) + .02f, 0, 0, 0, 0, 1),
+            PlacedParts.Bumper(Owner, 0, 3, 0, strength), PlacedParts.Battery(Source, 3, 1, 0)) with
         {
             Connections = new(new WorkshopConnection(Source, new PortId("Supply"), Owner,
                 new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
-        var bench = Bench(.1);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         ColliderShapeKind Shape(ContactWorkOccurrence hit) => scene.Colliders[(int)hit.Collider.Value].Shape;
-        await using var ring = await WorkshopIntegrationHarness.Running(bench);
-        await ring.Advance(120); // one second suffices for a drop and adjacent-child contact
-        var first = Occurrences(ring.Ledgers).First();
-        Assert.Equal((Ball, ColliderShapeKind.Cylinder, ContactWorkEffect.Paid), (first.Target, Shape(first), first.Effect));
+        await using var harness = await WorkshopIntegrationHarness.Running(bench);
+        await harness.Advance(40);
+        var hits = Occurrences(harness.Ledgers).ToArray();
+        Assert.True(hits.Length >= 2, "the ball is kicked by the button and again after the cooldown");
+        Assert.Equal([(ColliderShapeKind.Sphere, ContactWorkEffect.Paid), (ColliderShapeKind.Frustum, ContactWorkEffect.Paid)],
+            hits.Take(2).Select(hit => (Shape(hit), hit.Effect)));
+        Assert.True(hits[1].EventOrdinal >= hits[0].EventOrdinal + 72, "the second kick waits for the cooldown");
 
-        // Independent distances to the literal authored solids identify the second
-        // contact. The 5 mm observation band is smaller than the exposed ring tube
-        // radius 18 mm; require the head and cap to be outside that same band.
-        // Upward velocity gain greater than one tick of gravity proves a physical
-        // response, rather than merely passing near the ring.
-        var ringContactsDuringCooldown = Enumerable.Range(1, ring.Reads.Count - 1).Where(i =>
+        // Between the two kicks: the ball is 5 mm or more off the button and is thrown up by more than 0.2 m/s in a tick.
+        var bounces = Enumerable.Range(1, harness.Reads.Count - 1).Where(i =>
         {
-            var ordinal = ring.Reads[i].Tick.Value * 4;
-            if (ordinal <= first.EventOrdinal + 4 || ordinal >= first.EventOrdinal + 72) return false;
-            var body = Body(ring.Reads[i], Ball).Body;
-            var p = new System.Numerics.Vector3((body.Cell.X + body.Local.X) / 16f,
-                (body.Cell.Y + body.Local.Y) / 16f - 3, (body.Cell.Z + body.Local.Z) / 16f);
-            var local = System.Numerics.Vector3.Transform(p, System.Numerics.Quaternion.Inverse(rotation));
-            var radial = MathF.Sqrt(local.X * local.X + local.Z * local.Z);
-            var capGap = MathF.Sqrt(MathF.Pow(MathF.Max(0, radial - .25f), 2) +
-                MathF.Pow(MathF.Max(0, MathF.Abs(local.Y - .59f) - .06f), 2)) - radius;
-            var headGap = p.Length() - .65f - radius;
-            var ringGap = MathF.Sqrt(MathF.Pow(radial - .49f, 2) + MathF.Pow(local.Y - .43f, 2)) - .018f - radius;
-            return MathF.Abs(ringGap) < .005f && headGap > .005f && capGap > .005f &&
-                body.Velocity.Y - Body(ring.Reads[i - 1], Ball).Body.Velocity.Y > 9.81f / TicksPerSecond;
+            var ordinal = harness.Reads[i].Tick.Value * 4;
+            if (ordinal <= hits[0].EventOrdinal + 4 || ordinal >= hits[0].EventOrdinal + 72) return false;
+            var body = Body(harness.Reads[i], Ball).Body;
+            var button = new System.Numerics.Vector3((body.Cell.X + body.Local.X) / 16f, (body.Cell.Y + body.Local.Y) / 16f - 3.18f,
+                (body.Cell.Z + body.Local.Z) / 16f).Length() - .66f;
+            return button > .005f && body.Velocity.Y - Body(harness.Reads[i - 1], Ball).Body.Velocity.Y > .2f;
         }).ToArray();
-        Assert.NotEmpty(ringContactsDuringCooldown);
-        foreach (var i in ringContactsDuringCooldown)
+        Assert.NotEmpty(bounces);
+        foreach (var i in bounces)
         {
-            // The battery has refilled the strength-2 store to its whole 1 kg · (2 m/s)² = 4 J preload (CAT-015 §8).
-            Assert.Equal(1u, ring.Reads[i].ContactWorks[0].OccurrenceCount);
-            Assert.Equal(1f * strength * strength, ring.Reads[i - 1].EnergyStores[0].Energy.Value);
-            Assert.Equal(1f * strength * strength, ring.Reads[i].EnergyStores[0].Energy.Value);
-            Assert.Equal(first, Assert.Single(Occurrences(ring.Ledgers.Take(i + 1))));
+            Assert.Equal(1u, harness.Reads[i].ContactWorks[0].OccurrenceCount);
+            Assert.Equal((full, full), (harness.Reads[i - 1].EnergyStores[0].Energy.Value, harness.Reads[i].EnergyStores[0].Energy.Value));
         }
-
-        // Matched control: only the drop x changes, to directly above the ring's
-        // centreline. It bypasses the cap, so this owner's first ring hit must pay.
-        var ringX = .49f * MathF.Cos(angle) - .43f * MathF.Sin(angle);
-        await using var direct = await WorkshopIntegrationHarness.Running(Bench(ringX));
-        await direct.Advance(120);
-        var directHit = Occurrences(direct.Ledgers).First();
-        Assert.Equal((Ball, ColliderShapeKind.Torus, ContactWorkEffect.Paid),
-            (directHit.Target, Shape(directHit), directHit.Effect));
-        Assert.True(directHit.Debit.Value > 0, "an eligible ring contact spends available work");
     }
 }
 
@@ -438,32 +398,28 @@ internal static class BumperObservations
     }
 
     /// <summary>Walks a Bumper's store, which no source charges, over a harness Run of one payload, its reads and ledgers recorded
-    /// together, index by index, the Run's own read first. The store starts full, its preload being its capacity (CAT-015 §8: 1 kg ·
+    /// together, index by index, the Run's own read first. The store starts full, its preload being its capacity (CAT-015 §8: ½ · 1 kg ·
     /// strength²). Returns each new Paid occurrence, in order, with the payload's leave speed after it (<see cref="LeaveSpeed"/>). The
     /// payload's mass m, the pair restitution e and the target v_t are the caller's declared literals. Every new occurrence is judged
     /// against the balance B the store held before it, the previous read less the debits of the tick's earlier occurrences:
-    /// - Paid exactly when a debit was taken (Multi-Domain §1, drive ledger: the store is debited a release's positive charge above its
-    ///   allowance), and only on a payable store, B at least 2⁻¹⁸ of the capacity (Multi-Domain §1, contact work: the payable test)
+    /// - Paid exactly when a debit was taken (Multi-Domain §1, drive ledger: the store is debited a release's whole charge, unless
+    ///   something holds the shot), and only on a payable store, B at least 2⁻¹⁸ of the capacity (Multi-Domain §1, contact work: the payable test)
     ///   (failure: f32 dust paying a kick).
     /// - Passive only when the store fails that test or the contact needs no kick, its bounce e·v_approach already at v_t (Multi-Domain
     ///   §1, drive ledger: such a release's demand is 0) (failure: a payable store skipping a kick its payload needs → a Passive
     ///   occurrence on B at or above the minimum with e·v_approach under v_t).
-    /// - Each Paid kick relates to its own launch v_leave and its own B (Multi-Domain §1, drive ledger: the cap λ_cap = B ÷ (v_t + ε_v),
-    ///   the charge λ·v_leave, debited less its allowance λ·ε_v, ε_v = 10⁻⁴ m/s, under 0.1 % of it at leave speeds above 0.1 m/s), each
-    ///   relation within 2 %, the story's charge tolerance:
+    /// - Each Paid kick relates to its own launch v_leave and its own B (Multi-Domain §1, release work), each relation within 2 %, the
+    ///   story's charge tolerance:
     ///   - it launches the payload outward, no faster than v_t within the story's 1 % speed tolerance (failure: a kick added on top of a
-    ///     full kick's bounce → v_t + e·v_approach, 9.7 m/s for the Basketball's 8 m/s kick from 3.16 m/s; correct 8 m/s; 0.08 m/s);
-    ///   - its impulse λ = debit ÷ v_leave buys at most B, λ·v_t ≤ B (failure: a full kick on a balance that cannot afford it, such as
-    ///     the 4 kg Bowling ball launched to 8 m/s on 64 J → 4 × (8 − 0.89) × 8 = 227 J against 64 J);
-    ///   - a kick short of the target (v_leave under 0.99 v_t) is partial and buys exactly B (failure: one bought from half of B → B/2;
-    ///     from the balance before the previous kick, left undebited → B plus that debit, 64 J against 40.9 J at the 6 m Bowling drop's
-    ///     second kick; one debited the whole of B → B·v_t ÷ v_leave, 2.8 B at that drop's first, 2.89 m/s, kick);
-    ///   - an impact, its approach above the pair's 0.1 m/s bounce threshold (each declared material's, Physics Core §6), meets the
-    ///     charge relation, debit = m·v_leave·(v_leave − e·v_approach), λ being m·(v_leave − v_bounce) (failure: a kick replacing the
-    ///     bounce rather than adding to it → debit m·v_leave², over the relation by e·v_approach ÷ (v_leave − e·v_approach), 45 % at
-    ///     that first kick, 0.89 ÷ 2.0). A contact at or below the threshold does not bounce and is charged also for the approach its
-    ///     kick reverses (Multi-Domain §1, contact work: a release on a speculative row), which its leave speed does not show, so it is
-    ///     held to the relations above only.
+    ///     full kick's bounce → v_t + e·v_approach, 10.0 m/s for the Basketball's 8 m/s kick from 3.60 m/s; correct 8 m/s; 0.08 m/s);
+    ///   - its debit is at most B (failure: a full kick on a balance that cannot afford it, such as the 4 kg Bowling ball launched to
+    ///     8 m/s on 32 J → 126 J);
+    ///   - a kick short of the target (v_leave under 0.99 v_t) is partial and spends all of B (failure: a push of only B ÷ v_t → a
+    ///     quarter of B at the 6 m Bowling drop's first kick);
+    ///   - an impact, its approach above the pair's 0.1 m/s bounce threshold (each declared material's, Physics Core §6), gives the
+    ///     payload what the store pays: debit = ½·m·(v_leave² − (e·v_approach)²), within 2 % of its motion ½·m·v_leave² (failure: a
+    ///     charge of λ·v_t → 60 % more at the Basketball's first kick from 3.60 m/s). A contact at or below the threshold does not
+    ///     bounce, so its bounce speed is not known here and it is held to the relations above only.
     /// Asserted every tick: the balance never rises, and it falls by the debits of the tick's new occurrences (failure: a remainder lost
     /// or created, or a debit the store did not pay → the balance off by that part, a kick's debit being joules; correct: the tick's
     /// debits; 1 mJ, under 0.1 mm of lift for the 1 kg payload).</summary>
@@ -499,16 +455,15 @@ internal static class BumperObservations
                     Assert.True(balance >= minimumPayable, $"{at}: dust below {minimumPayable} J paid a kick");
                     var leave = LeaveSpeed(reads, payload, occurrence);
                     Assert.True(leave > 0f && leave <= 1.01f * target, $"{at}: launched at {leave} m/s against the {target} m/s target");
-                    var bought = debit * target / leave;
-                    Assert.True(bought <= 1.02f * balance, $"{at}: its impulse, leaving at {leave} m/s, buys {bought} J");
+                    Assert.True(debit <= 1.0001f * balance, $"{at}: it spends more than the store holds");
                     if (leave < .99f * target)
-                        Assert.True(MathF.Abs(bought - balance) <= .02f * balance,
-                            $"{at}: its partial kick, leaving at {leave} m/s, buys {bought} J, not the balance");
+                        Assert.True(debit >= .98f * balance, $"{at}: its partial kick, leaving at {leave} m/s, keeps part of the balance");
                     if (approach > .1f)
                     {
-                        var charge = mass * leave * (leave - restitution * approach);
-                        Assert.True(MathF.Abs(debit - charge) <= .02f * MathF.Abs(charge),
-                            $"{at}: leaving at {leave} m/s, its charge relation reads {charge} J");
+                        var bounce = restitution * approach;
+                        var gained = .5f * mass * (leave * leave - bounce * bounce);
+                        Assert.True(MathF.Abs(debit - gained) <= .02f * .5f * mass * leave * leave,
+                            $"{at}: leaving at {leave} m/s, the payload gained {gained} J");
                     }
                     paid.Add((occurrence, leave));
                 }

@@ -154,7 +154,7 @@ public sealed partial class ClutchTests
         var entry = TimedEntry(0.05f);
         entry = entry with
         {
-            Metadata = entry.Metadata with { Parameters = [new("ratio", ParameterUnit.None, ParameterKind.Real,
+            Metadata = entry.Metadata with { Parameters = [new("ratio", "Ratio", ParameterUnit.None, ParameterKind.Real,
                 ratio > 0 ? 1f : -3f, ratio > 0 ? 3f : -1f, ratio > 0 ? 1f : -1f, [])] },
             Mechanical = entry.Mechanical! with { Transmissions = [entry.Mechanical!.Transmissions[0] with { Ratio = MechanicalValue.FromParameter("ratio") }] }
         };
@@ -330,7 +330,7 @@ public sealed partial class ClutchTests
             Assert.Equal(2, WorkshopWireFlatBuffers.DecodeCommand(frame).Scene!.Physics.Transmissions.Length);
             var input = construction.Instances.Identities[new(3)].Hinges[0].Body;
             var output = construction.Instances.Identities[new(3)].Hinges[1].Body;
-            var unlisted = physics.Colliders.ToArray().Single(c => c.Shape == CuriousContraptions.Abstractions.ColliderShapeKind.Plane).Body;
+            var unlisted = construction.Instances.Identities.Bench;
             var priorTick = harness.Committed.Tick;
             var priorRevision = harness.Committed.Revision;
             foreach (var owner in new[] { new GpuBodyId(2), input, unlisted, new GpuBodyId(99) })
@@ -521,7 +521,7 @@ public sealed partial class ClutchTests
         hinges[1] = hinges[1] with { Drive = new(MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(20f), MechanicalValue.Fixed(20f)) };
         entry = entry with
         {
-            Metadata = entry.Metadata with { Parameters = [new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real,
+            Metadata = entry.Metadata with { Parameters = [new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real,
                 0f, 20f, 6f, [], RunEdit: ParameterRunEdit.RunControl)] },
             Mechanical = mechanical with { Hinges = hinges, Transmissions = [] },
             Electrical = entry.Electrical! with { SupplyGraph = new(

@@ -41,7 +41,7 @@ public sealed class WeightTests(ITestOutputHelper output)
     {
         var entry = DeclaredPhysics.Of(Weight);
         var mass = Assert.Single(entry.Metadata.Parameters);
-        Assert.Equal(new CuriousContraptions.Abstractions.ParameterDescriptor("mass", CuriousContraptions.Abstractions.ParameterUnit.Kilogram,
+        Assert.Equal(new CuriousContraptions.Abstractions.ParameterDescriptor("mass", "Mass", CuriousContraptions.Abstractions.ParameterUnit.Kilogram,
             CuriousContraptions.Abstractions.ParameterKind.Real, .25f, 8f, 4f, mass.Options,
             CuriousContraptions.Abstractions.ParameterEditorPolicy.Clamp, CuriousContraptions.Abstractions.ParameterRunEdit.BuildOnly), mass);
         Assert.Empty(mass.Options);
@@ -303,8 +303,8 @@ public sealed class WeightTests(ITestOutputHelper output)
 
     private static readonly double RampDegrees = 15;
     /// <summary>The default Ramp's centre (3 × 0.18 × 1.3 m slab), set so its top face's lower edge meets the bench: a roll runs off it
-    /// onto the bench without a drop.</summary>
-    private static readonly Vector3 RampCentre = new(0, (float)(BenchY + 1.5 * Math.Sin(RampDegrees * Math.PI / 180) -
+    /// onto the bench without a drop. It stands to the left, so that the bench is long enough for the whole roll.</summary>
+    private static readonly Vector3 RampCentre = new(-5,(float)(BenchY + 1.5 * Math.Sin(RampDegrees * Math.PI / 180) -
         .09 * Math.Cos(RampDegrees * Math.PI / 180)), 0);
     /// <summary>The default Ramp tilted so its +X end runs down to the bench.</summary>
     private static WorkshopGenericInstance Ramp(ulong id, float lift = 0f)
@@ -552,7 +552,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         }, prepare: engine => engine.RowAssembled = (_, table, _) =>
         {
             var normals = 0;
-            for (var i = 0; i < table.Count; i++) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
+            foreach (var i in table.Rows) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
             substeps++;
             if (normals > 1) multiPoint++;
         })[body];
@@ -608,7 +608,13 @@ public sealed class WeightTests(ITestOutputHelper output)
             var ids = selected.Select(c => c.Id).Reverse().ToArray();
             for (var i = 0; i < selected.Length; i++) selected[i] = selected[i] with { Id = ids[i] };
         }
-        if (terrain == RollingTerrain.Plane) colliders.RemoveAll(c => c.Shape != Abstractions.ColliderShapeKind.Plane);
+        if (terrain == RollingTerrain.Plane)
+        {
+            // The law's own endless floor, in place of the bench on the bench's body.
+            var bench = Bench(Ramp(2, lift), weight).Instances.Identities;
+            colliders.Clear();
+            colliders.Add(new(bench.BenchColliders[0], bench.Bench, bench.BenchMaterial, Abstractions.ColliderShapeKind.Plane, RigidLocalPose.Identity, new(0f), default));
+        }
         if (terrain == RollingTerrain.Box)
         {
             var primary = Bench(Ramp(2, lift), weight).Instances.Identities[new(2)].Colliders[0];
@@ -764,13 +770,14 @@ public sealed class WeightTests(ITestOutputHelper output)
     {
         var settings = WorkshopCadenceSettings.Default() with { Simulation = cadence };
         var rate = (int)settings.SimulationRate.Numerator;
-        var domino = PlacedParts.Domino(new(3), 3.2f, (float)(DominoUpright), 0, 0, 0, 0, 1);
+        var tile = RampCentre.X + 3.2f;
+        var domino = PlacedParts.Domino(new(3), tile, (float)(DominoUpright), 0, 0, 0, 0, 1);
         var positive = Bench(Ramp(2), OnItsSideOnTheRamp(1, 4f, .5f), domino) with { Settings = settings };
         var (built, struck, reset, _) = await WorkshopIntegrationHarness.ObserveReset(positive, 6 * rate, includeBuilt: true);
         Assert.Contains(struck, read => Tilt(Find(read, domino.Id)) > 45);
         NoFixedCapacityTests.AssertSameState(built, reset, "rolling Weight Reset");
         // Change only the Weight's pose: the same ramp and tile remain, but no rolling impact reaches the tile.
-        var beside = Placed(1, 3.2 - .125 - .1 - Radius(4), BenchY, 0, 4f);
+        var beside = Placed(1, tile - .125 - .1 - Radius(4), BenchY, 0, 4f);
         var control = positive.WithInstance(RuntimeTestServices.Bundle, beside);
         var (_, quiet, _, _) = await WorkshopIntegrationHarness.ObserveReset(control, 6 * rate, includeBuilt: true);
         // A tile remains recognisably upright; sub-degree resting variations are not toppling.
@@ -813,7 +820,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         origin.Y = BenchY - (float)LowestArtOffset(rotation, 4);
         var construction = Bench(Placed(1, origin.X, origin.Y, origin.Z, 4, rotation.X, rotation.Y, rotation.Z, rotation.W));
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
+        await using var simulation = new WorkshopSimulation(device,
             CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(construction))).Outcome);

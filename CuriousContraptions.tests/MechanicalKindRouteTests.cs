@@ -306,7 +306,7 @@ public sealed class MechanicalKindRouteTests
         };
         var byDeclaration = parts.Where(part => targets.Contains(part.Id, instances.Identities.BodyClasses(part.Id)))
             .Select(part => part.Id.Value).ToArray();
-        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)targets.Kind, argument,
+        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, layout, (uint)targets.Kind, argument,
             (uint)scene.Layout.GetBodySlot(part.Id))).Select(part => part.Id.Value).ToArray();
         Assert.Equal(byDeclaration, byWorld);
         return byDeclaration;
@@ -470,11 +470,11 @@ public sealed class MechanicalKindRouteTests
     };
 
     private static ParameterDescriptor Real(string key, ParameterUnit unit, float minimum, float maximum, float value) =>
-        new(key, unit, ParameterKind.Real, minimum, maximum, value, []);
+        new(key, key.Replace('_', ' '), unit, ParameterKind.Real, minimum, maximum, value, []);
 
     /// <summary>The package's parameter <paramref name="key"/> copied as g4, so its unit, range and edit policy fit the field.</summary>
     private static ParameterDescriptor Renamed(BundleEntry entry, string key) =>
-        entry.Metadata.Parameters.Single(parameter => parameter.Key == key) with { Key = "g4" };
+        entry.Metadata.Parameters.Single(parameter => parameter.Key == key) with { Key = "g4", Label = "Renamed" };
 
     private static BundleEntry WithParameters(BundleEntry entry, params ParameterDescriptor[] added) =>
         entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters, .. added] } };
@@ -633,7 +633,7 @@ public sealed class MechanicalKindRouteTests
                     Free(Part("ball", 1, 0, 3)), new(1, 2)));
                 var layout = PhysicsGpuAbi.Layout(world);
                 Refused("Target policy does not name admitted bodies.",
-                    () => PhysicsGpuAbi.MatchesTarget(world, in layout, 9u, PhysicsGpuAbi.NoBody, 0u));
+                    () => PhysicsGpuAbi.MatchesTarget(world, layout, 9u, PhysicsGpuAbi.NoBody, 0u));
                 break;
             }
             case UndefinedSite.SelectorResolution:

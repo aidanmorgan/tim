@@ -8,14 +8,13 @@ namespace CuriousContraptions.Tests;
 public sealed class CannonIntegrationTests
 {
     // CAT-016 §9's store resize: the default store holds 114 J and charges at 60 W, so it fills from empty in 1.9 s (228 ticks) at
-    // 0.5 J per tick. One release row is capped at the full store over the declared 12 m/s target (CannonElementDeclaration),
-    // λ = 114 J ÷ 12 m/s = 9.5 N·s (the 10⁻⁴ m/s drive residual in the cap's divisor moves it 0.0008 %, dropped), so the 1 kg
-    // Basketball (BallElementDeclaration) at rest in the barrel leaves at 9.5 m/s and the shot is charged λ·v_after ≈ λ²/m = 90.25 J,
-    // leaving about 24 J; one substep of gravity along the barrel moves that charge by under 0.2 %. failure: a store debited the
-    // launch's kinetic energy → 45.1 J; the old √(2E/m) launch draining the full store → 114 J; correct 90.25 J ± 1.8 J (2 %, under
-    // half the 23.75 J gap to 114 J), which also excludes a shot per full store more or fewer than the one CAT-016 §9 keeps.
+    // 0.5 J per tick. The release brings the 1 kg Basketball (BallElementDeclaration) at rest in the barrel to its declared 12 m/s
+    // (CannonElementDeclaration) and is charged the energy the ball gained, ½ · 1 kg · (12 m/s)² = 72 J, leaving 42 J; one substep of
+    // gravity along the barrel moves that charge by under 0.3 %. failure: the push charged at its final speed throughout → the whole
+    // 114 J for 9.5 m/s, or 144 J; correct 72 J ± 1.4 J (2 %), which also excludes a shot per full store more or fewer than the one
+    // CAT-016 §9 keeps.
     private const float Capacity = 114f, ChargePower = 60f, BallMass = 1f;
-    private const float ShotImpulse = 9.5f, ShotCharge = 90.25f, ChargeTolerance = .02f * ShotCharge;
+    private const float ShotSpeed = 12f, ShotCharge = 72f, ChargeTolerance = .02f * ShotCharge;
 
 
     [Fact]
@@ -110,6 +109,112 @@ public sealed class CannonIntegrationTests
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
+    /// <summary>A ball dropped into a raised cannon comes to rest in its barrel, the chamber reports that ball, and no tick on the way or at
+    /// rest spends more surface points on asking than a small part of a tick's time. The rows are balls smaller than the barrel by a
+    /// little and by a lot, the Baseball with its raised band, at two angles a player loads from above. Defect: searching the whole
+    /// chamber surface beside a ball near it → tens to hundreds of thousands of points a tick, several ticks' time → the Run falls behind.</summary>
+    [Theory]
+    [InlineData("ball", 60f)]
+    [InlineData("ball", 90f)]
+    [InlineData("tennis", 60f)]
+    [InlineData("tennis", 90f)]
+    [InlineData("baseball", 60f)]
+    [InlineData("baseball", 90f)]
+    public void ABallLoadedIntoARaisedCannonIsFoundAtLittleCost(string ball, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // Above the muzzle, which lies up the barrel from the cannon's origin.
+        var above = new Vector3(1.2f * MathF.Cos(angle), 1.6f + 2f, 0f);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 1.6f, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(ball), new(2), above.X, above.Y, 0f, 0f, 0f, 0f, 1f))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 480, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        var chamber = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(end.World));
+        Assert.Equal((new GpuBodyId(2), 1u), (chamber.Candidate, chamber.Occupancy));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}, {points[^1]} at rest");
+    }
+
+    /// <summary>A powered cannon stands upright and leans 15° out of the bench's plane; a clock asks it for a shot every 4 s. A Tennis ball
+    /// of 0.34 m, dropped from above, comes to rest in the barrel and reads seated for the second before the first request. That request
+    /// fires it: half a second later it is farther up the barrel's line than the 1.2 m muzzle. The next request, at 8 s, finds an empty
+    /// barrel. The points counted are those of the questions "what is in the chamber" and "is the way out clear"; the contact search and
+    /// the seat test are not in them, so this does not guard the time those take. Defect: a ball in a barrel out of the bench's plane
+    /// read as absent or as sticking out → no shot; one of the two questions taken to its limit → a slow tick.</summary>
+    [Fact]
+    public async Task ABallThatLandsInALeaningBarrelSeatsAndIsFired()
+    {
+        const int request = 4 * 120;
+        var leaning = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 15f * MathF.PI / 180f) *
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        var breech = new Vector3(0f, 1.6f, -3f);
+        IWorkshopInstance Set(string part, ulong id, Vector3 at, Quaternion turn, params (string Name, float Value)[] settings) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new(part), new(id), at.X, at.Y, at.Z, turn.X, turn.Y, turn.Z, turn.W,
+                new InstanceParameterCollection([.. InstanceParameterCollection.Defaults(new(part)).Select(pair => new KeyValuePair<ParameterId, float>(
+                    pair.Key, settings.Where(setting => setting.Name == pair.Key.Value).Select(setting => setting.Value).DefaultIfEmpty(pair.Value).Single()))]));
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+            Set("cannon", 1, breech, leaning, ("charge_power", 80f)),
+            Set("tennis", 2, new(0f, 4.5f, -2.6f), Quaternion.Identity, ("radius", .34f), ("bounce", 0f)),
+            PlacedParts.Clock(new(3), -4f, 3f, -1f, 0f, 0f, 0f, 1f, 4f), PlacedParts.Battery(new(4), -4f, .6f, -3f)), Connections: new(
+            new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
+        // The physics alone, up to the first request: a Run does not report its work.
+        var points = new List<long>();
+        SpatialQueryTests.StepFixture(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)),
+            request, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+
+        await using var h = await WorkshopIntegrationHarness.Running(construction);
+        await h.Advance(request - 120);
+        foreach (var read in await h.Advance(119)) Assert.Equal(ChamberPhase.Seated, read.ChamberRegions[0].Phase);
+        Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
+        await h.Advance(61);
+        Assert.Equal((1u, new GpuBodyId(2)), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastPayload));
+        Assert.True(h.Committed.Bodies.TryGet(new(2), out var ball));
+        var at = new Vector3(ball.Body.Cell.X + ball.Body.Local.X, ball.Body.Cell.Y + ball.Body.Local.Y, ball.Body.Cell.Z + ball.Body.Local.Z) / 16f;
+        var along = Vector3.Dot(at - breech, Vector3.Transform(Vector3.UnitX, leaning));
+        Assert.True(along > 1.2f, $"{along} m up the barrel's line half a second after the shot");
+        await h.Advance(request);
+        Assert.Equal((1u, FiniteWorkRequestResult.Empty), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastResult));
+    }
+
+    /// <summary>A Weight, small to as large as the chamber admits, put into a cannon raised to 60° slides against the barrel's lower wall
+    /// and reads seated in every tick of its second second, on under a small part of a tick's surface points. At 90° it stands where it
+    /// was put, 20 mm off the axis. Defect: a load that touches the wall, 1 mm from the limit of the chamber, taken for one that sticks
+    /// out → the loaded cannon never fires.</summary>
+    [Theory]
+    [InlineData(2.9f, 60f)]
+    [InlineData(4f, 60f)]
+    [InlineData(5f, 60f)]
+    [InlineData(2.9f, 90f)]
+    [InlineData(5f, 90f)]
+    public void AWeightAgainstTheBarrelsWallIsSeated(float mass, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // The Weight's axis along the barrel, its base just above the breech.
+        var along = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle - MathF.PI / 2f);
+        var muzzle = new Vector3(0f, 4f, 0f);
+        var at = muzzle + Vector3.Transform(new Vector3(.02f, -.545f, 0f), along);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), muzzle.X, muzzle.Y, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("weight"), new(2), at.X, at.Y, 0f, along.X, along.Y, along.Z, along.W,
+                    new InstanceParameterCollection([new KeyValuePair<ParameterId, float>(new("mass"), mass)])))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 240, (tick, diagnostics, state) =>
+        {
+            points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints);
+            if (tick > 120) Assert.Equal(ChamberPhase.Seated, Assert.Single(PhysicsGpuAbi.ReadChamberRegions(state.World)).Phase);
+        });
+        var across = Vector3.Transform(end[new GpuBodyId(2)].Position - muzzle, Quaternion.Conjugate(along)).X;
+        Assert.True(degrees < 90f ? across > .05f : MathF.Abs(across - .02f) < .005f, $"rests {across} m off the axis");
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+    }
+
     [Fact]
     public async Task TwoPhysicalOccupantsPresentUnavailableAndResetToEmpty()
     {
@@ -169,7 +274,7 @@ public sealed class CannonIntegrationTests
     {
         var construction = Vertical();
         await using var h = await WorkshopIntegrationHarness.Running(construction);
-        var sleeve = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction))
+        var sleeve = CompiledSceneFixture.Compile(construction).Presentation
             .Single(target => target.Owner == new GpuBodyId(1) && target.Binding == 5).Target;
         h.Presentation!.SetVisible(sleeve, AnimationProperty.LocalTranslation, false);
         await h.Advance(324); // after the two-second shot and its authored0.53s clip, before another request
@@ -204,11 +309,8 @@ public sealed class CannonIntegrationTests
         await h.Require(WorkshopCommandKind.Step);
         Assert.Equal(pausedTick.Value + 1, h.Committed.Tick.Value);
         Assert.Equal(1u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
-        float Sleeve(PhysicalTime master) => BitConverter.UInt32BitsToSingle(h.Presentation!.Advance(h.Schedule, master)
-            .Single(sample => sample.Owner == new GpuBodyId(1) && sample.Binding == 5).Value.CanonicalBits);
-        var first = Sleeve(AnimationTestTime.Seconds(10));
-        Assert.True(first < -.22f, "The accepted step must show its actual recoil.");
-        Assert.Equal(first, Sleeve(AnimationTestTime.Seconds(20))); // stopped world time, independently advancing master
+        var sleeve = h.CommittedChannels().Single(sample => sample.Owner == new GpuBodyId(1) && sample.Binding == 5).Value.Number;
+        Assert.True(sleeve < -.22f, "The accepted step must show its actual recoil.");
         await h.Require(WorkshopCommandKind.Resume);
         await h.Advance(1);
         Assert.Equal(1u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
@@ -287,15 +389,13 @@ public sealed class CannonIntegrationTests
     }
 
     // A supplied default Cannon (114 J, 100 W) on any mount fires its seated 1 kg ball along its authored barrel on the clock's request
-    // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the release row's impulse is capped at the full store over the target,
-    // 114 J ÷ 12 m/s = 9.5 N·s (ε_v dropped, 0.0008 %), so the ball's axial speed changes by 9.5 m/s less what one tick of gravity changes along
-    // the barrel (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
+    // (CAT-016 §9; Physics Core §5.5 finite-work actuator): the full store pays the whole launch, so the ball leaves at the declared
+    // 12 m/s along the barrel, less what one tick of gravity changes along
+    // it (g·T ≤ 0.082 m/s), one tick of the ball's declared drag at that speed (v·(1 − e^(−c·T))) and, on a tilted barrel, one
     // tick of wall friction (at most μ·g·T, μ = √(μ_ball·μ_cannon) the pair friction of the two packages' declared materials, 0.3, and
-    // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the row's charge, that
-    // impulse times the ball's committed axial speed (within the same tick's change). Failure excluded: a mount that aims
-    // the shot elsewhere, or a shot paid more than its work. The
-    // ball falls freely inside the chamber before the shot, so a barrel pointing up starts it moving down the axis and a 1 J store
-    // (0.083 N·s) would leave it falling and charge nothing.
+    // the barrel wall carrying at most the ball's weight across the axis, 0.025 m/s), and the store is debited the kinetic energy the
+    // ball gained (within the same tick's change). Failure excluded: a mount that aims
+    // the shot elsewhere, or a shot paid more than its work.
     [Theory]
     [InlineData(0f, 0f, 0f)]
     [InlineData(0f, 90f, 0f)]
@@ -335,14 +435,15 @@ public sealed class CannonIntegrationTests
         var change = new Vector3(after.Body.Velocity.X - prior.Body.Velocity.X,
             after.Body.Velocity.Y - prior.Body.Velocity.Y, after.Body.Velocity.Z - prior.Body.Velocity.Z);
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        const float impulse = 114f / 12f, gravityTick = 9.81f / 120f; // CAT-016 §9: the 114 J store over the declared 12 m/s target
-        var allowance = gravityTick + impulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        const float gravityTick = 9.81f / 120f;
+        var allowance = gravityTick + ShotSpeed * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
         var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
             new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
         var wallFriction = friction * gravityTick;
-        Assert.InRange(Vector3.Dot(change, axis), impulse - allowance - wallFriction, impulse + allowance);
         var axial = Vector3.Dot(new Vector3(after.Body.Velocity.X, after.Body.Velocity.Y, after.Body.Velocity.Z), axis);
-        Assert.InRange(shot.Magnitude, impulse * (axial - allowance), impulse * (axial + allowance));
+        Assert.InRange(axial, ShotSpeed - allowance - wallFriction, ShotSpeed + allowance);
+        var gained = .5f * BallMass * axial * axial;
+        Assert.InRange(shot.Magnitude, gained - ShotSpeed * (allowance + wallFriction), gained + ShotSpeed * (allowance + wallFriction));
         // A 0.1 m/s transverse allowance excludes a visibly wrong aim without pinning the incidental trigger substep.
         Assert.InRange((change - axis * Vector3.Dot(change, axis)).Length(), 0f, .1f);
         await h.Reset();
@@ -354,7 +455,7 @@ public sealed class CannonIntegrationTests
     // release request in the first substep of a tick (Physics Core §5.5, the physical request route). A 10 mm wall across the muzzle
     // blocks the padded exit sweep: the request reads Obstructed, nothing is paid and the ball moves at most one tick of gravity,
     // g·T = 0.082 m/s (failure excluded: a launcher firing into a wall). Without the wall the same request reads Fired and the ball
-    // leaves along the authored barrel: its axial speed at least the 9.5 m/s the capped row gives less one tick of gravity, the
+    // leaves along the authored barrel: its axial speed at least the declared 12 m/s less one tick of gravity, the
     // ball's declared drag and wall friction (the allowances of SuppliedAuthoredMountLaunchesOnItsClockRequest), and at most 0.1 m/s
     // across the barrel (the same aim allowance; failure excluded: a mount that aims the shot elsewhere).
     [Theory]
@@ -417,10 +518,10 @@ public sealed class CannonIntegrationTests
             return;
         }
         var axis = Vector3.Transform(Vector3.UnitX, rotation);
-        var allowance = gravityTick + ShotImpulse * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
+        var allowance = gravityTick + ShotSpeed * (1f - MathF.Exp(-LawBalls.Drag(LawBall.Basketball) / 120f));
         var friction = MathF.Sqrt(new CuriousContraptions.Elements.Ball.BallElementDeclaration().SceneBodies.Single().Material.Friction *
             new CuriousContraptions.Elements.Cannon.CannonElementDeclaration().SceneBodies.Single().Material.Friction);
-        Assert.InRange(Vector3.Dot(ball, axis), ShotImpulse / BallMass - allowance - friction * gravityTick, ShotImpulse / BallMass + allowance);
+        Assert.InRange(Vector3.Dot(ball, axis), ShotSpeed - allowance - friction * gravityTick, ShotSpeed + allowance);
         Assert.InRange((ball - axis * Vector3.Dot(ball, axis)).Length(), 0f, .1f);
         Assert.Equal(ShotCharge, store.Released.Value, ChargeTolerance);
     }
@@ -639,7 +740,7 @@ public sealed class CannonIntegrationTests
             Assert.True(released.Bodies.TryGet(new(2), out var ball));
             // The default store can lift its 1 kg ball several metres; the first completed
             // interval includes ordinary gravity and drag, so it is not an exact speed golden.
-            Assert.InRange(ball.Body.Velocity.Y, 8f, 10f);
+            Assert.InRange(ball.Body.Velocity.Y, 11f, 12.1f);
             var occurrence = Assert.Single(h.Records, value => value.Kind == SimulationEventKind.FiniteWorkReleased);
             Assert.Equal(actuator.Value, occurrence.Source.Value);
             Assert.Equal(2UL, occurrence.Other);

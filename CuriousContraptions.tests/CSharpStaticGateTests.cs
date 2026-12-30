@@ -19,7 +19,7 @@ namespace CuriousContraptions.Tests;
 /// set. Every exemption is pinned below, so changing one fails this test until the pin changes in the same diff.
 /// Matching binary logs are mandatory for every local static-gate run.
 /// </summary>
-public sealed class CSharpStaticGateTests
+public sealed partial class CSharpStaticGateTests
 {
     // Vendored third-party source with its recorded vtable patches; exact membership and integrity remain pinned.
     private const string VendoredDirectory = "CuriousContraptions.FlatBuffers/";
@@ -35,8 +35,9 @@ public sealed class CSharpStaticGateTests
     // ----- pinned exemptions -------------------------------------------------------------------------------------
 
     /// <summary>Every catch-all that neither rethrows nor narrows by type, by file and containing method, with its
-    /// exact count. These are the CA1031 boundary methods of the root .editorconfig (49 sites in 47 methods). Each Workshop
-    /// async void handler X has one (its HandlerFailed boundary) and its XAsync body has the classifying one (Story 9R.0c).</summary>
+    /// exact count. These are the CA1031 boundary methods of the root .editorconfig. What waits in the line of building has one
+    /// boundary (ServeAsync), every command of the machine another (ServeWishesAsync), and each body has the classifying one
+    /// (Story 9R.0c).</summary>
     private static readonly Dictionary<string, int> CatchAllBoundaries = new(StringComparer.Ordinal)
     {
         ["engine/gpu/WorkshopSimulation.cs:WorkshopSimulation.Initialize"] = 1,
@@ -47,36 +48,25 @@ public sealed class CSharpStaticGateTests
         ["engine/MachineWorld.Gpu.cs:MachineWorld.DisposeWorkshop"] = 1,
         ["CuriousContraptions.Simulation/Program.cs:Program.RunLoop"] = 1,
         ["ui/Workshop.cs:Workshop._Ready"] = 1,
-        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 2,
-        ["ui/Workshop.cs:Workshop.Click"] = 1,
+        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 1,
         ["ui/Workshop.cs:Workshop.PlaceAsync"] = 2,
-        ["ui/Workshop.cs:Workshop.DeleteSelected"] = 1,
-        ["ui/Workshop.cs:Workshop.Undo"] = 1,
-        ["ui/Workshop.cs:Workshop.ToggleRun"] = 1,
-        ["ui/Workshop.cs:Workshop.ToggleRunAsync"] = 1,
-        ["ui/Workshop.cs:Workshop.ResetRun"] = 1,
-        ["ui/Workshop.cs:Workshop.ResetRunAsync"] = 2,
-        ["ui/Workshop.cs:Workshop.Save"] = 1,
-        ["ui/Workshop.cs:Workshop.SaveAsync"] = 1,
-        ["ui/Workshop.cs:Workshop.LoadSave"] = 1,
-        ["ui/Workshop.cs:Workshop.LoadSaveAsync"] = 1,
-        ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParameters"] = 1,
+        ["ui/Workshop.cs:Workshop.SendRunAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.CancelOverdueAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.SendResetAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.StoreAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.FetchAsync"] = 1,
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParametersAsync"] = 1,
-        ["ui/WorkshopConfiguration.cs:Workshop.ApplyRunControl"] = 1,
-        ["ui/WorkshopConfiguration.cs:Workshop.ApplyRunControlAsync"] = 1,
-        ["ui/WorkshopConnections.cs:Workshop.ChangeConnection"] = 1,
-        ["ui/WorkshopConnections.cs:Workshop.ChangeConnectionAsync"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.Playback"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.PlaybackAsync"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.CommitSelected"] = 1,
+        ["ui/WorkshopConfiguration.cs:Workshop.SendRunControlAsync"] = 1,
+        ["ui/WorkshopPresses.cs:Workshop.ServeAsync"] = 1,
+        ["ui/WorkshopRunCommands.cs:Workshop.ServeWishesAsync"] = 1,
+        ["ui/WorkshopConnections.cs:Workshop.SendCutAsync"] = 1,
+        ["ui/WorkshopConnections.cs:Workshop.ReconnectAsync"] = 1,
+        ["ui/WorkshopGpu.cs:Workshop.SendPlaybackAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelectedAsync"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.SubmitConstruction"] = 1,
+        ["ui/WorkshopGpu.cs:Workshop.SubmitConstructionAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.HandlerFailed"] = 1,
-        ["ui/WorkshopAtmosphere.cs:Workshop.ApplyAtmosphere"] = 1,
-        ["ui/WorkshopAtmosphere.cs:Workshop.ApplyAtmosphereAsync"] = 1,
-        ["ui/WorkshopPuzzle.cs:Workshop.SelectModeFromPicker"] = 1,
-        ["ui/WorkshopPuzzle.cs:Workshop.SelectModeFromPickerAsync"] = 1,
-        ["ui/WorkshopPuzzle.cs:Workshop.ChangePrecision"] = 1,
+        ["ui/WorkshopAtmosphere.cs:Workshop.SetAtmosphereAsync"] = 1,
+        ["ui/WorkshopPuzzle.cs:Workshop.SelectModeAsync"] = 1,
         ["ui/WorkshopPuzzle.cs:Workshop.ChangePrecisionAsync"] = 1,
         ["CuriousContraptions.tests/PalettePlacementTests.cs:PalettePlacementTests.EscapeRecorder.Post"] = 1,
     };
@@ -165,17 +155,21 @@ public sealed class CSharpStaticGateTests
         "[CuriousContraptions.Simulation/Program.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)",
         "[ui/Workshop.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.Click(Godot.Vector2)|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.DeleteSelected|M:CuriousContraptions.Workshop.Undo|M:CuriousContraptions.Workshop.ToggleRun|M:CuriousContraptions.Workshop.ToggleRunAsync|M:CuriousContraptions.Workshop.ResetRun|M:CuriousContraptions.Workshop.ResetRunAsync|M:CuriousContraptions.Workshop.Save|M:CuriousContraptions.Workshop.SaveAsync|M:CuriousContraptions.Workshop.LoadSave|M:CuriousContraptions.Workshop.LoadSaveAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync|M:CuriousContraptions.Workshop.FetchAsync",
         "[ui/WorkshopConfiguration.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParameters(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyRunControl(CuriousContraptions.Gpu.WorkshopRunControl)|M:CuriousContraptions.Workshop.ApplyRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
+        "[ui/WorkshopPresses.cs]",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync",
+        "[ui/WorkshopRunCommands.cs]",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ChangeConnection(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)|M:CuriousContraptions.Workshop.ChangeConnectionAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
         "[ui/WorkshopGpu.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.Playback(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.PlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelected(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstruction(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyAtmosphere(CuriousContraptions.Gpu.AtmospherePreset)|M:CuriousContraptions.Workshop.ApplyAtmosphereAsync(CuriousContraptions.Gpu.AtmospherePreset)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SetAtmosphereAsync(CuriousContraptions.Gpu.AtmospherePreset)",
         "[ui/WorkshopPuzzle.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeFromPicker(System.Int32)|M:CuriousContraptions.Workshop.SelectModeFromPickerAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecision(System.Double)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)",
         "[CuriousContraptions.tests/PalettePlacementTests.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Tests.PalettePlacementTests.EscapeRecorder.Post(System.Threading.SendOrPostCallback,System.Object)",
         "[CuriousContraptions.tests/**.cs]",
@@ -1045,14 +1039,14 @@ public sealed class CSharpStaticGateTests
     /// UnreachableException. ArgumentException belongs to argument guards elsewhere, and is a fault in a handler.</summary>
     private static readonly (string Path, string Method)[] EditValidationPaths =
     [
-        ("ui/Workshop.cs", "Workshop.ToggleRun"), ("ui/Workshop.cs", "Workshop.ResetRun"),
+        ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
         ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
-        ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParameters"), ("ui/WorkshopConfiguration.cs", "Workshop.ApplyRunControl"),
+        ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
         ("ui/WorkshopConnections.cs", "Workshop.ChangeConnection"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
-        ("ui/WorkshopPuzzle.cs", "Workshop.SelectModeFromPicker"), ("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecision"),
-        ("ui/Workshop.cs", "Workshop.Click"), ("ui/Workshop.cs", "Workshop.DeleteSelected"), ("ui/Workshop.cs", "Workshop.Undo"),
+        ("ui/WorkshopPuzzle.cs", "Workshop.SelectModeFromPicker"), ("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),
+        ("ui/Workshop.cs", "Workshop.Click"), ("ui/Workshop.cs", "Workshop.DeleteSelected"), ("ui/Workshop.cs", "Workshop.UndoLastAsync"),
         // The bench placement proposal refuses with the typed rejection only (a plain ArgumentException is a defect there).
         // CaptureInstance is not listed: its ball capture's registry guards are defects, not refusals.
         ("ui/WorkshopBenchPlacement.cs", "WorkshopBenchPlacement.Propose"),
@@ -1360,9 +1354,8 @@ public sealed class CSharpStaticGateTests
         ["tools/runtime/RuntimeTypeScript.targets:RejectFlatBuffersShadow"] = "a59fa474ca9926c7f71e06320b992e9875f3567ab2d02739b96bd1ee79fcc329",
         ["tools/runtime/RuntimeTypeScript.targets:ValidateRuntimeOutputPaths"] = "d6f38d10a5d7fe1b768201f64b0ba8721009dfa7d5127085e8bc1288a5d379e9",
         ["tools/runtime/RuntimeTypeScript.targets:BuildRuntimeTypeScript"] = "eec799befe751f6610dfb1c8e5d05550562b43683388292b60bf4f9f85328871",
-        // ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript enum generator, built (no compile settings) and run before tsc.
-        ["tools/runtime/RuntimeTypeScript.targets:BuildEnumMirror"] = "3612b6ff19d8e8f1d5d3c949c8a0ada0531b206792c994840bd8ba85673e31d2",
-        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "d0f858fd30cab771c36feaf99cb74480f74824505b1e2e6a69a81c8d1af4d45c",
+        // ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript enum generator, a build-only project reference, run before tsc.
+        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "fa2c54f4998665270cd4e9f6b1b706daab668ca7cc816d1db79ecf44a33f4fe3",
         ["tools/runtime/RuntimeTypeScript.targets:ReconcileCompiledWireTypeScript"] = "9128ec75fbc42562399deb0f15a31859ca2ecbc5bc7a628a88216f8850487034",
         ["tools/runtime/FlatcCompiler.targets:DeriveWireDeclarations"] = "ca416f403c442ee67aa10d9e72bd6b9a29c71310f304300ae954160129566199",
         ["tools/runtime/FlatcCompiler.targets:ValidateWireAccessorOutput"] = "b2729fa445d102b097c1a4cdea27dadd0e46e720087937bcc2233b796717034b",
@@ -1379,19 +1372,20 @@ public sealed class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopWorker"] = "a79e7cea3d9c83d7642e5b82656d7f08bb2c5d44a0ced5402ac1bf623f1c00dc",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "274968494e58e10a4602963871d8ad2b716955c4601dbe50acf0d596cc220c86",
+        ["CuriousContraptions.web/PublishedSite.targets:AssemblePublishedSite"] = "e066845e262aa593d3e6df38c00784d59db972e41830fd2169207c44ecaf000a",
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "276f66bf5560614d5e15d04fe05109ef5da6ab42292edb76d682952ee705f9f7",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
         // elements/elements.bundle.json, the only catalogue the game loads.
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:GenerateElementBundle"] = "717ea540c172e915181e09976f0afc01f6d1623397d73767850ea13b971e3215",
         ["tools/BundleElements/BundleElements.csproj:RunElementBundleGenerator"] = "fcdf36366c2ba03a553450e0861915e626b8c8ef79f146661535c5bf1d5037cd",
-        // Story 9R.0b worker AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
+        // Story 9R.0b and PAGE-COMPILED, the AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
         ["CuriousContraptions.web/WorkerAot.targets:BuildWorkerAotGuard"] = "6fd5b8eeb088f3580597ea0656cdaa529c57b63a4c2b8ce602106ff3b80f3d30",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "e40f49d2f6ba94c90ff338a4d76831b3aa74debddae839b1c1ab9ae9997e8275",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "381bfc16589f7a1b8216277f0c01574fc8191dacbabe1b9488448806dbb56f28",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "3a7adb582b0a5a5fe060038cb8cda7788f90aa9f60aa17a9b18a639129c798f8",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "54a6522dc05754700fce254b375521ade5395aa995fa5e9ec023a0dc8f083d95",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "2cd1607e706bcc22963d9c46f326b612d6b2ef3acd7897ea67b1e274838c4e81",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "11221e8bbe3e7fb0900e0992aaf8900a3ae29bd15557007633cc3cb1b0460a57",
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAot"] = "ff4f42bc34e32c7da5b56aa3df816af28a20e1444fd1eff14ecab3845c1e1625",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "fe0e77972cbe307d17c901dc13c1ca77e395b942eea9ae66c06cd3a29d83a884",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "f3536c25ac34d7c288b0e4b7c8944b68f6da5cfa24b0a41e43317838547be468",
     };
 
     /// <summary>The only imports a repository MSBuild file may declare (file to Project attribute). A nested
@@ -1405,7 +1399,7 @@ public sealed class CSharpStaticGateTests
         ["CuriousContraptions.Core/CuriousContraptions.Core.csproj"] = ["RuntimeSources.props"],
         ["CuriousContraptions.csproj"] = ["CuriousContraptions.Core/RuntimeSources.props"],
         ["CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj"] = ["../CuriousContraptions.web/WorkerAot.targets"],
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj"] = ["WorkerAot.targets"],
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj"] = ["PublishedSite.targets", "WorkerAot.targets"],
     };
 
     // Elements that run or load build logic.
@@ -1515,6 +1509,8 @@ public sealed class CSharpStaticGateTests
     [InlineData("if CSHARP_GATE_STAGED_HOOK=1 sh \"$staged_hook\" \"$@\"; then status=0; else status=$?; fi")]
     [InlineData("dotnet run --file \"$snapshot/tools/anvil/CheckStagedTests.cs\"")]
     [InlineData("pwd -P")]
+    [InlineData("(cd \"$snapshot\" && npm ci --ignore-scripts")]
+    [InlineData("anvil gate --only-checks lint --no-tui)")]
     [InlineData("--disable-parallel")]
     [InlineData("gate=\"-noAutoResponse\"")]
     [InlineData("gate_build() { log=\"$1\"; shift; dotnet build \"$@\" -nologo -v q --no-restore --no-incremental $gate \"-bl:$binlogs/$log.binlog\"; }")]
@@ -1529,6 +1525,36 @@ public sealed class CSharpStaticGateTests
     [InlineData("RunConfiguration.TreatNoTestsAsError=true")]
     public void TheHookKeepsEachProtection(string fragment) =>
         Assert.Contains(fragment, Read(".githooks/pre-commit"), StringComparison.Ordinal);
+
+    // The comments are written in two parts because the search also reads this file.
+    [Theory]
+    [InlineData("Part.cs", "// an ordinary comment", 0)]
+    [InlineData("part.ts", "// an ordinary comment", 0)]
+    [InlineData("Part.cs", "// ast-grep" + "-ignore", 1)]
+    [InlineData("part.ts", "// oxlint" + "-disable-next-line", 1)]
+    [InlineData("part.ts", "/* eslint" + "-disable */", 1)]
+    [InlineData(null, "", 2)]
+    public void TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("lint-suppressions-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "source");
+            if (file is not null)
+            {
+                Directory.CreateDirectory(source);
+                File.WriteAllText(Path.Combine(source, file), text + "\n");
+            }
+            using var process = Process.Start(new ProcessStartInfo("sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), source])
+                { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException("Could not start sh.");
+            process.WaitForExit();
+            Assert.Equal(expected, process.ExitCode);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 
     [Theory]
     [InlineData("GATE: -noAutoResponse")]
@@ -1545,6 +1571,18 @@ public sealed class CSharpStaticGateTests
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
         Assert.Contains(fragment, Read(".github/workflows/pages.yml"), StringComparison.Ordinal);
 
+    // A pack without a file its catalogue names cannot start for any player, so it is refused between its publish and its upload.
+    [Fact]
+    public void ThePublishedPackIsCheckedBeforeItIsUploaded()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
+        var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
+        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack \"$build/godot.pck\"");
+        var upload = At("- uses: actions/upload-pages-artifact@v3");
+        Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
+
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.
     [Fact]
     public void OnlyMainDeploys()
@@ -1553,6 +1591,17 @@ public sealed class CSharpStaticGateTests
         Assert.Equal(2, Regex.Count(workflow, @"^\s+if: github\.ref == 'refs/heads/main'$", RegexOptions.Multiline));
         Assert.Contains("      - uses: actions/upload-pages-artifact@v3\n        if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
         Assert.Contains("  deploy:\n    needs: build\n    if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
+    }
+
+    // Two quick pushes: the run of the older commit ends with the second push. Otherwise it could finish last and put the older page back.
+    // One rule for the whole run; a second one at the deploy job would let the older build go on. Other branches and pull requests end nothing.
+    [Fact]
+    public void ANewPushToMainEndsTheRunThatItOvertakes()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        Assert.Contains("\nconcurrency:\n  group: pages-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}\n  cancel-in-progress: true\njobs:\n",
+            workflow, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(workflow, @"^\s*concurrency:", RegexOptions.Multiline));
     }
 
     // ----- swallowed exceptions -----------------------------------------------------------------------------------

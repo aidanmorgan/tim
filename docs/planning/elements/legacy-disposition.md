@@ -40,7 +40,7 @@ The deletion scope was listed with `git ls-tree -r --name-only a6c914e` and the 
 | N-SOLVER | Generic legacy CPU solver internals (constraints, impulses, contact, loads, iteration, trajectories). Replaced by the worker TGS Soft solver; do not carry forward (CPU solver path). |
 | N-GEOM | Generic legacy CPU geometry, collision and sweep queries. Replaced by the worker broadphase and narrowphase. |
 | N-TRANSFER | Generic legacy mechanical-transfer and power-port framework (CPU). Element drive behaviour is harvested from the part scripts and element tests (CAT-018, CAT-019, CAT-042, CAT-057, CAT-070, CAT-071). |
-| N-INFRA | Legacy lifecycle, publication, observation, identity, parameter or serialization infrastructure. The current path is `WorkshopSimulation`, the worker pose ring and typed declarations. |
+| N-INFRA | Legacy lifecycle, publication, observation, identity, parameter or serialization infrastructure. The current path is `WorkshopSimulation`, the ring of committed ticks and typed declarations. |
 | N-PRESENT | Legacy presentation, animation or render-cadence infrastructure. Replaced by the Epic 4 animation worker and the current presentation bindings. |
 | N-PERF | Performance, allocation or backend-qualification instrumentation. |
 | N-QUAL | Generic backend-qualification diagnostics (body, collision, joint, motor, rope and sweep probes), compiled only by `tools/Performance` and the P0-007 probes. |

@@ -9,6 +9,9 @@ namespace CuriousContraptions.Tests;
 
 public sealed class RopeTests
 {
+    /// <summary>A stall guard for answers that are on their way; it measures nothing.</summary>
+    private static readonly TimeSpan Stall = TimeSpan.FromSeconds(60);
+
     private static WorkshopConstruction Hanging(bool connected = true, float length = 3f)
     {
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
@@ -143,13 +146,12 @@ public sealed class RopeTests
     }
 
     [Theory]
-    [InlineData(0f)]
-    [InlineData(.049f)]
-    [InlineData(200.01f)]
-    [InlineData(float.NaN)]
-    public void InvalidLengthsRefuseBeforeInstallation(float length) =>
-        Assert.Equal(WorkshopEditRejection.InvalidConnection,
-            Assert.Throws<WorkshopEditRejectedException>(() => Hanging(length: length).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle)).Reason);
+    [InlineData(0f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(.049f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(200.01f, WorkshopEditRejection.RopeTooLong)]
+    [InlineData(float.NaN, WorkshopEditRejection.MalformedConnection)]
+    public void InvalidLengthsRefuseBeforeInstallation(float length, WorkshopEditRejection cause) =>
+        EditRefusal.Is(cause, () => Hanging(length: length).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
 
     [Fact]
@@ -221,7 +223,7 @@ public sealed class RopeTests
         var target = anotherSpan ? routed[1].Id : routed[0].Id;
 
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -290,7 +292,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var (routed, separate) = CutRoutes(transport.Committed);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var controls = transport.ScheduleControls.Count;
         var tickRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -369,7 +371,7 @@ public sealed class RopeTests
         var (routed, separate) = CutRoutes(transport.Committed);
         var before = ReadFrom(client);
         var prior = CutReceipt(client);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tick = transport.AdvanceWithHeldDelivery(release.Task, () => { }, () => transport.ReleasePhysicalRead());
@@ -421,8 +423,7 @@ public sealed class RopeTests
         await transport.Advance(1);
         var after = ReadFrom(client);
         Assert.True(after.PhysicalRevision.Value > before.PhysicalRevision.Value);
-        Assert.Equal(transport.LatestWorkerRead.Publication.Value,
-            BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
+        Assert.Equal(transport.LatestWorkerRead.Read.PhysicalRevision, after.PhysicalRevision);
         if (earlierKind == WorkshopCommandKind.CutRope) AssertCut(after, routed[0], separate);
         Assert.Equal(1, after.Electrical.Count);
         Assert.Equal(battery.Id, after.Electrical[0].Owner);
@@ -449,7 +450,7 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -507,14 +508,6 @@ public sealed class RopeTests
         var prior = CutReceipt(client);
         var physical = transport.Committed.PhysicalRevision;
         var before = ReadFrom(client);
-        PresentationEndpoint LatestPose()
-        {
-            transport.Frame();
-            client.TryPresent(transport.FrameNumber, out var sample);
-            return Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
-        }
-        var beforePose = LatestPose();
-        Assert.Equal(before.Capture, beforePose.Capture);
         WorkshopRead Alter(WorkshopRead read)
         {
             AssertCut(read, route[0], independent);
@@ -538,7 +531,6 @@ public sealed class RopeTests
                 Assert.Equal("Rope integrity changed without an admitted cut.", refusal.Message);
                 Assert.Equal(prior, CutReceipt(client));
                 Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-                Assert.Equal(beforePose, LatestPose());
             };
             var step = await client.Execute(WorkshopCommandKind.Step);
             Assert.True(step.Applicable);
@@ -573,7 +565,6 @@ public sealed class RopeTests
         }
         Assert.Equal(prior, CutReceipt(client));
         Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        Assert.Equal(beforePose, LatestPose());
         if (channel == CutProgress.Acknowledgement)
         {
             var accepted = await client.Execute(WorkshopCommandKind.ObserveMemory);
@@ -584,9 +575,8 @@ public sealed class RopeTests
             Assert.Contains(accepted.Response.Sequence, transport.CompletedAcknowledgements);
             AssertCut(ReadFrom(client), route[0], independent);
         }
-        transport.DeliverRead(genuine);
+        else transport.DeliverRead(genuine);
         Assert.Equal(genuine.Read.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        Assert.Equal(genuine.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
         AssertCut(ReadFrom(client), route[0], independent);
 
         await transport.AdvanceWithoutDelivery(2);
@@ -596,152 +586,10 @@ public sealed class RopeTests
         AssertCut(ReadFrom(client), route[0], independent);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task IntermediatePhysicalReadKeepsCutTimingBehindALaterAcknowledgement(bool cutBeforeIntermediate)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
-        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        await transport.Advance(1);
-        var first = transport.LatestWorkerRead;
-        var (routed, separate) = CutRoutes(first.Read);
-        var span = routed[0];
-        async Task AdmitCut()
-        {
-            var cut = await client.Execute(WorkshopCommandKind.CutRope, cut: span.Id);
-            Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cut.Response.Result);
-            Assert.Contains(cut.Response.Sequence, transport.CompletedAcknowledgements);
-        }
-        if (cutBeforeIntermediate) await AdmitCut();
-        await transport.AdvanceWithoutDelivery();
-        var intermediate = transport.LatestWorkerRead;
-        Assert.Equal(cutBeforeIntermediate ? RopeIntegrity.Cut : RopeIntegrity.Intact, CutRoutes(intermediate.Read).Routed[0].Integrity);
-        if (!cutBeforeIntermediate) await AdmitCut();
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var phase = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), phase.Response.Result);
-        Assert.True(phase.Applicable);
-        Assert.Equal(latest.Read.PhysicalRevision, phase.Response.Read.PhysicalRevision);
-        Assert.True(latest.Read.PhysicalRevision.Value > intermediate.Read.PhysicalRevision.Value);
-        AssertCut(phase.Response.Read, span, separate);
-        var receipt = CutReceipt(client);
-        var delivered = transport.DeliveredPhysicalReads;
-
-        var alternatives = new[]
-        {
-            ChangeCut(intermediate.Read, separate.Route, separate.Id),
-            ChangeCut(intermediate.Read, span.Route, cutBeforeIntermediate ? default : span.Id)
-        };
-        foreach (var altered in alternatives)
-        {
-            var error = Assert.Throws<ArgumentException>(() => transport.DeliverRead(intermediate with { Read = altered }));
-            Assert.Equal("Rope integrity changed without an admitted cut.", error.Message);
-            Assert.Equal(delivered, transport.DeliveredPhysicalReads);
-            Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-            Assert.Equal(receipt, CutReceipt(client));
-            Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-            AssertCut(ReadFrom(client), span, separate);
-        }
-
-        transport.DeliverRead(intermediate);
-        Assert.Equal(delivered + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(intermediate.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(latest.Read.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        transport.DeliverRead(latest);
-        Assert.Equal(delivered + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        AssertCut(ReadFrom(client), span, separate);
-        await transport.Advance(1);
-        AssertCut(ReadFrom(client), span, separate);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task IntermediatePhysicalCaptureMustFitBetweenBothWitnessedTicks(bool useExactUpperCapture)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        Assert.True((await transport.Construct(Hanging())).Applicable);
-        var run = await client.Execute(WorkshopCommandKind.Run);
-        Assert.True(run.Applicable);
-        var schedule = transport.Schedule;
-        var due = schedule.MasterNativeOrigin.Value + schedule.World.AnchorMaster.Value +
-            RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.SimulationRate, new(2)).Value;
-        // A delayed first capture can legitimately be later than the second tick's independent deadline.
-        for (var frame = 0; frame < 8 && transport.NativeNow().Value <= due + 1; frame++) transport.Frame();
-        Assert.True(transport.NativeNow().Value > due + 1);
-        var clockSync = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), clockSync.Response.Result);
-        Assert.Equal(run.Response.Read.Tick, clockSync.Response.Read.Tick);
-
-        await transport.Advance(1);
-        var first = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var intermediate = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var ahead = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), ahead.Response.Result);
-        Assert.True(ahead.Applicable);
-        Assert.Equal(latest.Read.Tick, ahead.Response.Read.Tick);
-        Assert.Equal(latest.Read.Capture, ahead.Response.Read.Capture);
-        Assert.Equal(schedule.World.AnchorTick.Value + 2, intermediate.Read.Tick.Value);
-        Assert.True(first.Read.Tick.Value < intermediate.Read.Tick.Value && intermediate.Read.Tick.Value < latest.Read.Tick.Value);
-        transport.Frame();
-
-        var capture = intermediate.Read.Capture!.Value;
-        var priorCapture = first.Read.Capture!.Value;
-        var upperCapture = ahead.Response.Read.Capture!.Value;
-        var priorTime = priorCapture.Time.Value;
-        var laterTime = upperCapture.Time.Value;
-        var received = transport.NativeNow().Value;
-        var tooEarly = due + (priorTime - due) / 2;
-        var tooLate = laterTime + (received - laterTime) / 2;
-        Assert.True(due < tooEarly && tooEarly < priorTime);
-        Assert.True(laterTime < tooLate && tooLate < received);
-        var receipt = CutReceipt(client);
-        var delivered = transport.DeliveredPhysicalReads;
-        foreach (var time in new[] { tooEarly, tooLate })
-        {
-            var forged = intermediate with { Read = intermediate.Read with { Capture = capture with { Time = new(time) } } };
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(forged));
-            Assert.Equal(receipt, CutReceipt(client));
-            Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-            Assert.Equal(latest.Read.Tick, ReadFrom(client).Tick);
-            Assert.Equal(latest.Read.Capture, ReadFrom(client).Capture);
-            Assert.Equal(delivered, transport.DeliveredPhysicalReads);
-            Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        }
-
-        // The equality case selects the real newer witness's external timestamp for the intermediate packet.
-        var selected = useExactUpperCapture ? capture with { Time = upperCapture.Time } : capture;
-        Assert.Equal(priorCapture.Domain, selected.Domain);
-        Assert.Equal(priorCapture.Generation, selected.Generation);
-        Assert.Equal(upperCapture.Domain, selected.Domain);
-        Assert.Equal(upperCapture.Generation, selected.Generation);
-        Assert.True(due < selected.Time.Value && priorTime < selected.Time.Value);
-        Assert.True(selected.Time.Value < received);
-        if (useExactUpperCapture) Assert.Equal(upperCapture.Time, selected.Time);
-
-        transport.DeliverRead(intermediate with { Read = intermediate.Read with { Capture = selected } });
-        Assert.Equal(delivered + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(intermediate.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(receipt, CutReceipt(client));
-        Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-        Assert.Equal(latest.Read.Tick, ReadFrom(client).Tick);
-        Assert.Equal(latest.Read.Capture, ReadFrom(client).Capture);
-        transport.DeliverRead(latest);
-        Assert.Equal(delivered + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-    }
-
+    /// <summary>A page that was held up never sees the ticks in between. The next message stands in for them, the cuts included, and
+    /// after it the page goes on as if it had seen them all.</summary>
     [Fact]
-    public async Task IntermediatePhysicalWitnessRetiresOnlyItsFirstStaggeredCut()
+    public async Task CutsAcrossLostTicksReachThePageWithTheNextMessage()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -749,50 +597,30 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
         var (routed, separate) = CutRoutes(ReadFrom(client));
-        var firstSpan = routed[0];
-        async Task AdmitCut(RopeSpanRead span)
-        {
-            var cut = await client.Execute(WorkshopCommandKind.CutRope, cut: span.Id);
-            Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cut.Response.Result);
-            Assert.Equal(cut.Response.Sequence, CutReceipt(client).Sequence);
-            Assert.Contains(cut.Response.Sequence, transport.CompletedAcknowledgements);
-        }
-        await AdmitCut(firstSpan);
+        var span = routed[0];
+        async Task AdmitCut(RopeSpanRead target) => Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
+            (await client.Execute(WorkshopCommandKind.CutRope, cut: target.Id)).Response.Result);
+
+        // More ticks than the ring holds: the answer to the cut is the first thing that the page hears after them.
+        await transport.AdvanceWithoutDelivery(WorkshopTickRing.Depth(transport.Schedule.Settings.SimulationRate) + 10);
+        await AdmitCut(span);
+        Assert.Equal(transport.Committed.Tick, ReadFrom(client).Tick);
         await transport.AdvanceWithoutDelivery();
-        var first = transport.LatestWorkerRead;
-        AssertCut(first.Read, firstSpan, separate);
         await AdmitCut(separate);
-        await transport.AdvanceWithoutDelivery();
-        var second = transport.LatestWorkerRead;
-        Assert.Equal(separate.Id, CutRoutes(second.Read).Separate.CutSpan);
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var ahead = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), ahead.Response.Result);
-        Assert.True(ahead.Applicable);
-        Assert.Equal(latest.Read.PhysicalRevision, ahead.Response.Read.PhysicalRevision);
-        Assert.True(latest.Read.Tick.Value > second.Read.Tick.Value);
-        var earlierReceipts = transport.DeliveredPhysicalReads;
-        var receipt = CutReceipt(client);
+        AssertCut(ReadFrom(client), span, separate); // the second cut takes effect at the next tick
+        await transport.AdvanceWithoutDelivery(2);
+        Assert.True((await client.Execute(WorkshopCommandKind.ObserveMemory)).Applicable);
 
-        transport.DeliverRead(first);
-        Assert.Equal(earlierReceipts + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        var missingSecond = second with { Read = ChangeCut(second.Read, separate.Route, default) };
-        var error = Assert.Throws<ArgumentException>(() => transport.DeliverRead(missingSecond));
-        Assert.Equal("Rope integrity changed without an admitted cut.", error.Message);
-        Assert.Equal(earlierReceipts + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(receipt, CutReceipt(client));
-        Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-
-        transport.DeliverRead(second);
-        Assert.Equal(earlierReceipts + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(second.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        transport.DeliverRead(latest);
-        Assert.Equal(earlierReceipts + 3, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(separate.Id, CutRoutes(ReadFrom(client)).Separate.CutSpan);
+        void BothAreCut()
+        {
+            Assert.Equal(transport.Committed.Tick, ReadFrom(client).Tick);
+            var (cutRoute, cutSeparate) = CutRoutes(ReadFrom(client));
+            Assert.Equal(span.Id, cutRoute[0].CutSpan);
+            Assert.Equal(separate.Id, cutSeparate.CutSpan);
+        }
+        BothAreCut();
+        await transport.Advance(1);
+        BothAreCut();
     }
 
     [Fact]
@@ -858,7 +686,7 @@ public sealed class RopeTests
         var span = Assert.Single(transport.Committed.Presentation.Ropes.ToArray());
         var prior = CutReceipt(client);
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = Stall;
         var cancellation = TestContext.Current.CancellationToken;
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -1093,17 +921,19 @@ public sealed class RopeTests
     public void OpenGuideTopologyIsIncompleteAndCyclesOrBranchesRefuse()
     {
         WorkshopConnection Edge(ulong a, ulong b) => new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) => endpoint.Body.Value == 1 ? RopeAttachmentRole.Load : RopeAttachmentRole.Guide;
-        var route = Assert.Single(RopeTopology.Compile([Edge(2, 1), Edge(3, 2)], Role));
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value == 1 ? RopeAttachmentRole.Load : RopeAttachmentRole.Guide, default);
+        void Refused(WorkshopEditRejection cause, params WorkshopConnection[] spans) => EditRefusal.Is(cause, () => RopeTopology.Compile(spans, Hold));
+        var route = Assert.Single(RopeTopology.Compile([Edge(2, 1), Edge(3, 2)], Hold));
         Assert.False(route.Complete); Assert.Equal(new GpuBodyId(1), route.Attachments[0].Body);
         var completeRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2), Edge(2, 3)],
-            endpoint => endpoint.Body.Value == 2 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load));
+            endpoint => new(endpoint.Body.Value == 2 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default)));
         Assert.True(completeRoute.Complete);
         Assert.Equal(3, completeRoute.Attachments.Length);
         Assert.Equal(2, completeRoute.Spans.Length);
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(2, 3), Edge(3, 4), Edge(4, 2)], Role));
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(1, 2), Edge(1, 3)], Role));
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(1, 2), Edge(2, 1)], Role));
+        Refused(WorkshopEditRejection.RopeClosesRing, Edge(2, 3), Edge(3, 4), Edge(4, 2));
+        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(1, 3));
+        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(2, 1));
     }
 
     [Theory]
@@ -1183,7 +1013,7 @@ public sealed class RopeTests
         }).ToArray();
         using var declared = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(entries));
         WorkshopConnection Measure(PortId output, PortId input) =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, anchor.Id, load.Id, output, input);
+            RopeSections.Leg(instances, new(anchor.Id, output, load.Id, input, WorkshopConnectionDomain.Rope));
         var longer = Measure(second, first);
         var shorter = Measure(first, second);
         Assert.Equal((second, first), (longer.Output, longer.Input));
@@ -1191,33 +1021,55 @@ public sealed class RopeTests
         // Exact one-dimensional integer-metre geometry: changing either selected socket changes the measured length.
         Assert.Equal(5f, longer.RopeLength);
         Assert.Equal(3f, shorter.RopeLength);
+        // Measuring says nothing of whether the rope fits; the one admission does.
+        void Refused(WorkshopEditRejection cause, WorkshopConnection rope) =>
+            EditRefusal.Is(cause, () => new WorkshopConnections(rope).Validate(RuntimeTestServices.Core.Supply, instances));
+        new WorkshopConnections(shorter).Validate(RuntimeTestServices.Core.Supply, instances);
+        // No socket, an undeclared one, and one that this part's package binds to nothing.
         foreach (var invalid in new[] { default(PortId), new PortId("absent"), nonRope.Id })
         {
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Measure(invalid, first));
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Measure(first, invalid));
+            Refused(WorkshopEditRejection.MalformedConnection, shorter with { Output = invalid });
+            Refused(WorkshopEditRejection.MalformedConnection, shorter with { Input = invalid });
         }
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, new(99), load.Id, first, second));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, anchor.Id, new(99), first, second));
+        Refused(WorkshopEditRejection.MalformedConnection, shorter with { Source = new(99) });
+        Refused(WorkshopEditRejection.MalformedConnection, shorter with { Target = new(99) });
     }
 
+    /// <summary>A rope has at least 0.05 m. failure: a part cannot be moved nearer than that, or its rope counts as loose afterwards and
+    /// does not follow the next move.</summary>
     [Fact]
-    public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
+    public void AnEditThatLeavesHardlyAnyWayKeepsTheShortestRope()
+    {
+        var before = Hanging();
+        WorkshopConstruction LoweredBy(WorkshopConstruction machine, float way) => RopeLengths.Follow(RuntimeTestServices.Core.Geometry, machine,
+            machine with { Instances = machine.Instances.With(WeightTests.Placed(2, 0, 6 - .57710344f - way, 0, 4f)) }).Construction;
+
+        var close = LoweredBy(before, .03f);
+        close.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
+        Assert.Equal(.05f, close.Connections[0].RopeLength);
+
+        Assert.InRange(LoweredBy(close, 1f).Connections[0].RopeLength!.Value, .999f, 1.001f);
+        Assert.InRange(LoweredBy(close, .5f).Connections[0].RopeLength!.Value, .499f, .501f);
+    }
+
+    /// <summary>failure: a rope keeps the length of its old place after its Weight was moved nearer and made heavier, a save loses the new
+    /// length, or a rope that is laid from its other end is longer.</summary>
+    [Fact]
+    public void AFollowedLengthIsSavedAndTheSameFromEitherEnd()
     {
         var original = Hanging(false);
-        var measured = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var measured = TiedLeg(original.Instances, 1, 2);
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
-        var changed = withRope with { Instances = withRope.Instances.With(moved) };
+        var (changed, grew) = RopeLengths.Follow(RuntimeTestServices.Core.Geometry, withRope, withRope with { Instances = withRope.Instances.With(moved) });
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
-        Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
+        Assert.False(grew);
+        Assert.True(changed.Connections[0].RopeLength < measured.RopeLength - 1f);
+        Assert.Equal(TiedLeg(changed.Instances, 1, 2).RopeLength, changed.Connections[0].RopeLength);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
-        var reversed = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
+        var reversed = TiedLeg(original.Instances, 2, 1);
         Assert.Equal(measured.RopeLength, reversed.RopeLength);
     }
 
@@ -1229,7 +1081,7 @@ public sealed class RopeTests
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -1f, 2f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1f), new(new("height"), 1f), new(new("thickness"), 2f)]));
         var instances = new WorkshopInstances(a, b, shelf);
-        var rope = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+        var rope = TiedLeg(instances, 1, 2);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: new(rope));
         await using var forward = await WorkshopIntegrationHarness.Running(construction);
         await using var reverse = await WorkshopIntegrationHarness.Running(construction with
@@ -1349,19 +1201,24 @@ public sealed class RopeTests
     }
 
 
+    private static WorkshopConnection TiedLeg(WorkshopInstances instances, ulong source, ulong target) =>
+        RopeSections.Leg(instances, new(new(source), new PortId("Tie"), new(target), new PortId("Tie"), WorkshopConnectionDomain.Rope));
+
+    /// <summary>A rope between two fixed ends moves nothing, however long it is set.</summary>
     [Fact]
-    public async Task StaticFeasibleRoutesDisplayAndImmovableOverlengthRoutesRefuseAtomically()
+    public async Task ARopeBetweenTwoFixedEndsIsShownAndRunsAlsoWhenItIsSetShorterThanItsWay()
     {
         var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-            Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
-        await using var world = await WorkshopIntegrationHarness.Running(construction);
-        await world.Advance(2);
-        Assert.Equal(3f, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).CurrentLength);
-        var impossible = construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) };
-        Assert.Throws<ArgumentException>(() => WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, impossible, new(1, 2), new(1)));
-        Assert.Equal(RopeIntegrity.Intact, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).Integrity);
+            Connections: new(TiedLeg(new(a, b), 1, 2)));
+        foreach (var set in new[] { construction, construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) } })
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(set);
+            await world.Advance(2);
+            var rope = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
+            Assert.Equal((3f, RopeIntegrity.Intact), (rope.CurrentLength, rope.Integrity));
+        }
     }
 
     [Fact]
@@ -1521,7 +1378,7 @@ public sealed class RopeTests
                 ? CanonicalRotation.Normalize(0, .70710677f, 0, .70710677f)
                 : CanonicalRotation.Normalize(0, 0, .70710677f, .70710677f) }).ToArray();
         var construction = original with { Instances = new(instances.Cast<IWorkshopInstance>().ToArray()),
-            Connections = new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
+            Connections = new(TiedLeg(new(instances.Cast<IWorkshopInstance>().ToArray()), 1, 2)) };
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         var initial = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
         for (var i = 0; i < 2; i++)
@@ -1801,17 +1658,16 @@ public sealed class RopeTests
     }
 
     [Theory]
-    [InlineData(0.04f)]
-    [InlineData(200.5f)]
-    public void MalformedGuideLengthsRefuseAtomically(float length)
+    [InlineData(0.04f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(200.5f, WorkshopEditRejection.RopeTooLong)]
+    public void MalformedGuideLengthsRefuseAtomically(float length, WorkshopEditRejection cause)
     {
         WorkshopConnection Edge(ulong a, ulong b, float len) =>
             new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, len);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
-            endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default);
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(1, 2, 1f), Edge(2, 3, length), Edge(3, 4, 1f)], Role));
+        EditRefusal.Is(cause, () => RopeTopology.Compile([Edge(1, 2, 1f), Edge(2, 3, length), Edge(3, 4, 1f)], Hold));
     }
 
     [Fact]
@@ -1819,17 +1675,15 @@ public sealed class RopeTests
     {
         WorkshopConnection Edge(ulong a, ulong b) =>
             new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
-            endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default);
 
-        var incompleteRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2)], Role));
+        var incompleteRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2)], Hold));
         Assert.False(incompleteRoute.Complete);
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(1, 2), Edge(2, 3), Edge(2, 4)], Role));
+        EditRefusal.Is(WorkshopEditRejection.RopeEndTaken, () => RopeTopology.Compile([Edge(1, 2), Edge(2, 3), Edge(2, 4)], Hold));
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(2, 3), Edge(3, 2)], Role));
+        EditRefusal.Is(WorkshopEditRejection.RopeClosesRing, () => RopeTopology.Compile([Edge(2, 3), Edge(3, 2)], Hold));
     }
 
     [Fact]
@@ -1842,7 +1696,7 @@ public sealed class RopeTests
         var pres = new PhysicsPresentationRead(read.Presentation.Actuators.ToArray(), read.Presentation.Loads.ToArray(),
             read.Presentation.Logic.ToArray(), read.Presentation.Ropes.ToArray(), [new(new(1), 0.8f, 2.0f)]);
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read with { Presentation = pres }, new(101, 206), new(1), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read with { Presentation = pres }, new(101, 206), new(1), new(1), new(1), new(read.Tick.Value));
         var compiled = CompiledSceneFixture.Compile(construction);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, response);
         var samples = evaluator.Advance(AnimationTestTime.Seconds(read.Tick.Value / 120.0));

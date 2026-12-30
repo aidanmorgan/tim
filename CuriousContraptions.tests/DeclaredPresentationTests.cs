@@ -68,7 +68,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(timing, compiled.ImpulseTiming);
         Assert.Equal(overlap, compiled.Overlap);
         Assert.Equal(binding.ImpulsePeak, compiled.ImpulsePeak);
-        var projection = new WorkshopWorldProjection(h.Committed.Epoch, new(1), new(0), new(0), WorldPlayback.Running);
+        var projection = new WorkshopWorldProjection(h.Committed.Epoch, new(1), new(0), WorldPlayback.Running);
         var delivery = new EventRingDelivery(h.Committed.Epoch.Value, 0,
             [new(1, 0, SimulationEventKind.Impact, new(1), 0, 0, 0f, 1f, 1, 0),
              new(2, 0, SimulationEventKind.Impact, new(1), 0, 0, 0f, 1f, 1, 0)]);
@@ -169,7 +169,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
             Assert.Equal(authoredColour, authoredMaterial.AlbedoColor);
             Assert.Equal(authoredMaterial.EmissionEnabled, material.EmissionEnabled);
-            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#f7cb52" : "#556573"), material.AlbedoColor);
+            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#66b8c9" : "#556573"), material.AlbedoColor);
             part.ResetPhysicalVisuals();
             Assert.Equal(new Color("#556573"), Assert.IsType<StandardMaterial3D>(indicator.MaterialOverride).AlbedoColor);
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
@@ -179,11 +179,34 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             var next = Response(reads[2], 3);
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Read = reads[2] with { Revision = read.Revision } }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Session = new(1, 2) }));
-            Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { MasterGeneration = new(2) }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Read = reads[2] with { Epoch = new(99) } }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(Response(reads[2], 3) with { Projection = new(2) }));
         }
         finally { part.Free(); controlPart.Free(); }
+    }
+
+    /// <summary>A gate's lamp says "has power", never "open": it is cyan both on a battery too weak to lift the blade and on one that opens
+    /// it, and slate on an empty one. Defect: the green of a met condition on a gate that stays shut.</summary>
+    [Theory]
+    [InlineData(10f, 1f, false, "#66b8c9")]
+    [InlineData(120f, 1f, true, "#66b8c9")]
+    [InlineData(120f, 0f, false, "#556573")]
+    public async Task AGatesLampSaysPoweredAndNeverOpen(float watts, float charge, bool opens, string lampColour)
+    {
+        await using var run = await WorkshopIntegrationHarness.Running(PlayRun.Wired(
+            [PlayRun.Part("powered_gate", 1, new(0, 3, 0)), PlacedParts.Battery(new(2), 3, 3, 0, powerLimit: watts, initialCharge: charge)],
+            PlayRun.Supply(2, 1)));
+        var (lamps, travel) = (new List<Color>(), 0f);
+        await run.Until(10 * PlayRun.Hz, () =>
+        {
+            var samples = run.Presentation!.Advance(AnimationTestTime.Seconds(Time(run.Committed)));
+            var lamp = new Color(Scalar(samples, new(1), 0), Scalar(samples, new(1), 1), Scalar(samples, new(1), 2));
+            if (lamps.Count == 0 || lamps[^1] != lamp) lamps.Add(lamp);
+            travel = MathF.Max(travel, run.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner == new GpuBodyId(1)).Coordinate);
+            return false;
+        });
+        Assert.Equal(opens, travel > 1.5f); // of the 1.55 m stroke
+        Assert.Equal([new Color(lampColour)], lamps);
     }
 
     /// <summary>C-Gate (CAT-051 fact 14, Q3): a blade held at rest on a ball shows the ochre Blocked cue from its committed read, over
@@ -228,11 +251,11 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 AnimationCurve.Linear, AnimationRepeat.Once, AnimationClock.Presentation));
         batch.Start(handle); batch.Advance(1, AnimationTestTime.Seconds(0), AnimationTestTime.Seconds(0)); batch.Advance(2, AnimationTestTime.Seconds(.125), AnimationTestTime.Seconds(0));
         Assert.Equal(endpoint, BitConverter.UInt32BitsToSingle(batch.Read(handle).Value.CanonicalBits));
-        var control = new WorkshopAnimationControl(new(WorkshopDeclaredPresentation.TargetBase), new(1), 1, 1,
+        var control = new WorkshopAnimationControl(new(AnimationTargets.DeclaredBase), new(1), 1, 1,
             AnimationControlKind.Endpoint, true, endpoint, endpoint, .125f, AnimationCurve.Linear,
             Property: AnimationProperty.LocalRotationAngle);
-        var bytes = WorkshopAnimationWire.Control(new(1, 2), new(1), new(1), control);
-        Assert.Equal(control, WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1), new(1)));
+        var bytes = WorkshopAnimationWire.Control(new(1, 2), new(1), control);
+        Assert.Equal(control, WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1)));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.LocalRotationAngle, float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.UniformScale, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.ColourRed, 1.01f));
@@ -291,13 +314,17 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     }
 
     [Theory]
-    [InlineData(false, .5f, ContactLoadPhase.Empty)]
-    [InlineData(true, 2f, ContactLoadPhase.Underweight)]
-    [InlineData(true, .5f, ContactLoadPhase.Loaded)]
-    public async Task PlateNativeColourFollowsActualContactLoad(bool occupied, float minimum, ContactLoadPhase expected)
+    // The Pressure plate shows its load on its studs and the Weight tray on its gauge. A met load is green on both.
+    [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Gauge")]
+    [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Gauge")]
+    [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Gauge")]
+    public async Task ALoadSensorsColourFollowsItsActualContactLoad(string scale, bool occupied, float minimum, ContactLoadPhase expected, string colour, params string[] coloured)
     {
         var y = (double)WorkshopConstruction.WorkbenchSurface.Value + .22;
-        var plate = PlacedParts.Plate(new(1), 0, (float)(y), 0, (float)(minimum));
+        var plate = PlayRun.Part(scale, 1, new(0, (float)y, 0), null, ("minimum_mass", minimum));
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(2), 0, (float)(y + .08 + .35), 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             occupied ? new(plate, ball) : new(plate));
@@ -305,7 +332,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(expected, Assert.Single(reads[^1].Presentation.Loads.ToArray()).Phase);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[1], 1));
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var part = registry.Create(new PartId("pressure_plate"));
+        var part = registry.Create(new PartId(scale));
         try
         {
             godot.Tree.Root.AddChild(part);
@@ -315,15 +342,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 foreach (var sample in evaluator.Advance(AnimationTestTime.Seconds(Time(reads[i]))))
                     if (sample.Owner == plate.Id) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
             }
-            var colour = new Color(expected switch
-            {
-                ContactLoadPhase.Empty => "#556573",
-                ContactLoadPhase.Underweight => "#e8b764",
-                ContactLoadPhase.Loaded => "#f7cb52",
-                _ => throw new ArgumentOutOfRangeException(nameof(expected))
-            });
-            for (var stud = 0; stud < 4; stud++)
-                Assert.Equal(colour, Material(part, $"Visual/Stud_{stud}").AlbedoColor);
+            foreach (var node in coloured) Assert.Equal(new Color(colour), Material(part, node).AlbedoColor);
         }
         finally { part.Free(); }
     }
@@ -407,10 +426,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var loaded = reads.Last(read => read.Presentation.Loads[0].Phase == ContactLoadPhase.Loaded);
         var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(loaded, 1));
         var start = Time(loaded);
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
         var resetPresentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reset, 2) with { Projection = new(2) });
         Assert.Equal(85f / 255f, Scalar(resetPresentation.Advance(AnimationTestTime.Seconds(Time(reset))), plate.Id, 0));
         Assert.Throws<ArgumentException>(() => resetPresentation.Accept(Response(loaded, 3) with { Projection = new(2) }));
@@ -431,7 +450,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var installed = harness.Presentation!;
         var scene = harness.Simulation.Scene;
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         installed.SetVisible(target, AnimationProperty.ColourRed, false);
         await harness.Advance(15);
@@ -504,7 +523,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), Material(latchPart, "Visual/IndicatorLamp").AlbedoColor);
             Assert.Equal(new Color("#556573"), Material(lampPart, "Visual/Bulb").AlbedoColor);
             Assert.Equal(Colors.Black, Material(lampPart, "Visual/Bulb").Emission);
-            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#f7cb52", 1f) })
+            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#4aab94", 1f) })
             {
                 var at = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[tick], 1));
                 var samples = at.Advance(AnimationTestTime.Seconds(Time(reads[tick])));
@@ -595,7 +614,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .6)), clock.Id, 1));
 
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         hidden.AcceptEvents(delivery, harness.Schedule.World);
         hidden.ValidateRebind(scene, rebound);
@@ -625,28 +644,20 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     private static void AssertIndicatorRed(float actual, float blend) => ClockGuardTests.AssertChannelBlend(actual, 85, 247, blend);
 
 
-    public static TheoryData<SimulationCadence, AnimationCadence> ProjectionCadences
-    {
-        get
-        {
-            var cases = new TheoryData<SimulationCadence, AnimationCadence>();
-            foreach (var simulation in Enum.GetValues<SimulationCadence>())
-                foreach (var animation in Enum.GetValues<AnimationCadence>()) cases.Add(simulation, animation);
-            return cases;
-        }
-    }
-
+    /// <summary>A switch is struck, and the run is paused, stepped, resumed and ended while its button still moves. Defect excluded: an
+    /// installation starts the movement again, lets it jump, or lets it go on while the machine stands.</summary>
     [Theory]
-    [MemberData(nameof(ProjectionCadences))]
-    public async Task WorkerProjectionBoundsDelayedReadsAndRetainsChannelsThroughTransitions(
-        SimulationCadence simulationCadence, AnimationCadence animationCadence)
+    [InlineData(SimulationCadence.Hz60)]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public async Task ACueInProgressGoesOnThroughEveryInstallation(SimulationCadence simulationCadence)
     {
-        var settings = WorkshopCadenceSettings.Default() with { Simulation = simulationCadence, Animation = animationCadence };
+        var settings = WorkshopCadenceSettings.Default() with { Simulation = simulationCadence };
         var owner = new GpuBodyId(1);
         var construction = new WorkshopConstruction(new(2), settings,
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), owner, 0, 3, 0, 0, 0, 0, 1)));
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
+        await using var simulation = new WorkshopSimulation(device,
             CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(construction))).Outcome);
@@ -660,67 +671,33 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var endpoint = Response(reads[3], 1);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), endpoint);
         var control = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), endpoint);
-        const long origin = 10_123_456_789; // Neither zero nor an animation/physical pulse boundary.
-        var schedule = Schedule(1, 3, origin, WorldPlayback.Running);
         evaluator.AcceptEvents(new(reads[3].Epoch.Value, 0,
             [new(1, reads[3].Tick.Value, SimulationEventKind.TriggerActivated, new(construction.Instances.Identities[owner].Signals[new("signal")].Node.Value), 9,
-                checked((uint)(reads[3].Tick.Value * settings.PhysicalStepsPerCommit)), 512, 1, 1, 0)]), schedule.World);
-        float Sample(long master) => Scalar(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(master)), owner, 0);
-        Assert.Equal(.06f, Sample(origin));
-        // Master can run far ahead, but an undelivered commit cannot age a declared cue.
-        Assert.Equal(.06f, Sample(origin + 1_000_000));
-        Assert.Throws<ArgumentException>(() => evaluator.Advance(schedule with
-            { World = schedule.World with { WorldGeneration = new(99) } }, PhysicalTime.FromNanoseconds(origin)));
+                checked((uint)(reads[3].Tick.Value * settings.PhysicalStepsPerCommit)), 512, 1, 1, 0)]),
+            new(reads[3].Epoch, new(1), reads[3].Tick, WorldPlayback.Running));
+        float At(WorkshopDeclaredPresentation shown, ulong tick) => Scalar(shown.Advance(new(tick * settings.PhysicalStepsPerCommit)), owner, 0);
+        Assert.Equal(.06f, At(evaluator, 3));
         evaluator.Accept(Response(reads[5], 2)); control.Accept(Response(reads[5], 2));
-        var fractional = Sample(origin + 2_000_000);
-        Assert.InRange(fractional, .059f, .05999999f); // Two milliseconds beyond an off-lattice anchor.
-        var moving = Sample(origin + 1_000_000_000);
-        Assert.True(moving < fractional);
-        Assert.InRange(moving, -.019f, .05999f);
-        Assert.Equal(.06f, Scalar(control.Advance(schedule, PhysicalTime.FromNanoseconds(origin + 1_000_000_000)), owner, 0));
-        Assert.Equal(moving, Sample(origin + 2_000_000_000)); // Delayed next read freezes exactly.
+        var moving = At(evaluator, 5);
+        Assert.InRange(moving, -.019f, .05999f); // On its way from .06 to -.02.
+        Assert.Equal(.06f, At(control, 5)); // Control: the switch that nothing struck.
 
-        Rebind(2, 5, origin + 2_000_000_000, WorldPlayback.Paused, WorkshopSimulationPhase.Paused);
-        Assert.Equal(moving, Sample(origin + 3_000_000_000));
-        // The worker's autonomous UI registry still advances on master time while the declared world is frozen.
-        var ui = new WorkshopAnimationTracks(new CuriousContraptions.Presentation.AnimationServices());
-        ui.Apply(new(new(1), new(0), 1, 1, AnimationControlKind.Reveal, true, 0, 1, 1, AnimationCurve.Linear),
-            PhysicalTime.FromNanoseconds(origin + 2_000_000_000));
-        ui.Advance(1, PhysicalTime.FromNanoseconds(origin + 2_500_000_000));
-        var uiSamples = new List<float>();
-        for (var slot = 0; slot < ui.Capacity; slot++)
-            if (ui.TryRead(slot, out _, out var opacity)) uiSamples.Add(opacity);
-        Assert.InRange(Assert.Single(uiSamples), .49999f, .50001f);
-        Rebind(3, 6, origin + 3_000_000_000, WorldPlayback.Paused, WorkshopSimulationPhase.Paused); // Step
-        var stepped = Sample(origin + 4_000_000_000);
+        Rebind(2, 5, WorkshopSimulationPhase.Paused);
+        Assert.Equal(moving, At(evaluator, 5));
+        Rebind(3, 6, WorkshopSimulationPhase.Paused); // Step
+        var stepped = At(evaluator, 6);
         Assert.True(stepped < moving);
-        Assert.Equal(stepped, Sample(origin + 5_000_000_000));
-        Rebind(4, 6, origin + 5_000_000_000, WorldPlayback.Running, WorkshopSimulationPhase.Running);
-        Assert.Equal(stepped, Sample(origin + 6_000_000_000));
+        Rebind(4, 6, WorkshopSimulationPhase.Running);
+        Assert.Equal(stepped, At(evaluator, 6));
         evaluator.Accept(Response(reads[9], 3) with { Projection = new(4) });
-        var resumed = Sample(origin + 6_000_000_000);
+        var resumed = At(evaluator, 9);
         Assert.True(resumed < stepped);
-        Rebind(5, 9, origin + 6_000_000_000, WorldPlayback.Completed, WorkshopSimulationPhase.Completed);
-        Assert.Equal(resumed, Sample(origin + 7_000_000_000));
-        Assert.Equal(resumed, Sample(origin + 8_000_000_000));
-        Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Reset()).Outcome);
-        var reset = simulation.Committed;
-        evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reset, 1) with { Projection = new(6) });
-        schedule = Schedule(6, 0, origin + 8_000_000_000, WorldPlayback.Building) with
-            { World = new(reset.Epoch, new(6), reset.Tick, new(origin + 8_000_000_000), WorldPlayback.Building) };
-        Assert.Equal(.06f, Sample(origin + 9_000_000_000));
+        Rebind(5, 9, WorkshopSimulationPhase.Completed);
+        Assert.Equal(resumed, At(evaluator, 9));
 
-        WorkshopSchedule Schedule(ulong projection, ulong tick, long master, WorldPlayback playback) =>
-            new(settings, new(1), new(1), new(0), new(master),
-                WorkshopPulse.FirstAfter(settings.AnimationRate, new(master)),
-                WorkshopPulse.FirstAfter(settings.PresentationRate, new(master)),
-                new(reads[3].Epoch, new(projection), new(tick), new(master), playback));
-        void Rebind(ulong projection, int tick, long master, WorldPlayback playback, WorkshopSimulationPhase phase)
-        {
+        void Rebind(ulong projection, int tick, WorkshopSimulationPhase phase) =>
             evaluator.Rebind(CompiledSceneFixture.Compile(construction), Response(reads[tick], 0) with
                 { Projection = new(projection), Phase = phase, Kind = WorkshopResponseKind.Acknowledgement });
-            schedule = Schedule(projection, (ulong)tick, master, playback);
-        }
     }
 
     [Fact]
@@ -740,17 +717,11 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                     ? CuriousContraptions.Abstractions.Mechanical.RetentionPhase.Releasing
                     : CuriousContraptions.Abstractions.Mechanical.RetentionPhase.Idle }]) };
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, Response(initial, 1));
-        const long origin = 5_000_000_000;
-        var schedule = new WorkshopSchedule(settings, new(1), new(1), new(0), new(origin),
-            WorkshopPulse.FirstAfter(settings.AnimationRate, new(origin)),
-            WorkshopPulse.FirstAfter(settings.PresentationRate, new(origin)),
-            new(initial.Epoch, new(1), initial.Tick, new(origin), WorldPlayback.Running));
-        Assert.Equal(0f, Scalar(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(origin)), spring.Id, 0));
+        Assert.Equal(0f, Scalar(evaluator.Advance(AnimationTestTime.Seconds(Time(initial))), spring.Id, 0));
         var releasedRead = WithMode(reads[3], CuriousContraptions.Abstractions.Mechanical.RetentionMode.Releasing);
         evaluator.Accept(Response(releasedRead, 2));
-        // Master is still 1 tick after tick 1 (tick 2 < committed tick 3): hold pre-transition 0f without throwing.
-        var tickNs = 1_000_000_000L / 120;
-        Assert.Equal(0f, Scalar(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(origin + tickNs)), spring.Id, 0));
+        // A pulse that falls between two ticks is evaluated from the later one, and the release of tick 3 does not show at tick 2.
+        Assert.Equal(0f, Scalar(evaluator.Advance(AnimationTestTime.Seconds(Time(reads[2]))), spring.Id, 0));
         // Reaching committed tick 3 drains the cue; advancing 1/32 s into the 0.08125 s (8 rad/s) linear clip reaches -0.25 rad.
         Assert.Equal(0f, Scalar(evaluator.Advance(AnimationTestTime.Seconds(Time(releasedRead))), spring.Id, 0));
         Assert.Equal(-.25f, Scalar(evaluator.Advance(AnimationTestTime.Seconds(Time(releasedRead) + .03125)), spring.Id, 0), 6);
@@ -837,5 +808,5 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
 
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
 }

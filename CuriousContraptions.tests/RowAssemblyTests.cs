@@ -42,9 +42,9 @@ public sealed class RowAssemblyTests
                 Transmissions = captured.Transmissions, Spans = captured.Spans,
             };
             new RowAssembler().Assemble(table, new RowBodyTable(), sources, Step);
-            for (var o = 1; o < table.Count; o++)
+            for (var o = 1; o < table.RowCount; o++)
                 Assert.True(CanonicalRowOrder.Compare(table, table.Order[o - 1], table.Order[o]) < 0, $"rows {o - 1} and {o} tie or descend");
-            return Enumerable.Range(0, table.Count).Select(o => table.Order[o])
+            return table.Order.Take(table.RowCount)
                 .Select(r => (string.Join(",", table.CoSolveKey(r).ToArray()), table.Key[r])).ToArray();
         }).ToArray();
 
@@ -84,7 +84,7 @@ public sealed class RowAssemblyTests
             ([1], RowFamily.DeclaredRow, RowSourceTable.Joints, 9, 0, 3, 0),
             ([1], RowFamily.DeclaredRow, RowSourceTable.Surfaces, 1, 0, 0, 0),
             ([1], RowFamily.DeclaredRow, RowSourceTable.Surfaces, 4, 0, 0, 0),
-            ([1, 2], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 0, 0, 0),
+            ([1, 2], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 1, 0, 0),
             ([2], RowFamily.ContactNormal, RowSourceTable.ContactPairs, 0, 0, 0, 0),
         ];
         var table = new RowTable();
@@ -271,6 +271,7 @@ public sealed class RowAssemblyTests
         table.AddEntry(7, Vector3.UnitX, Vector3.UnitZ);
         table.AddEntry(3, Vector3.UnitY, Vector3.Zero);
         table.AddEntry(7, Vector3.UnitY, 2f * Vector3.UnitZ);
+        table.Sort();
         Assert.Equal(2, table.EntryCount[0]);
         Assert.Equal([3u, 7u], table.CoSolveKey(0).ToArray());
         Assert.Equal((new Vector3(1f, 1f, 0f), new Vector3(0f, 0f, 3f)), (table.EntryTranslation[0], table.EntryAngular[0]));

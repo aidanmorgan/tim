@@ -51,7 +51,7 @@ public sealed class ChamberContractTests
         var store = world.Scene.FiniteWorkActuators[0].Store;
         ICompiledScene Admit() => RuntimeTestServices.Core.CreateScene(new(1), new(1), WorkshopCadenceSettings.Default(),
             world.Scene, RuntimeTestServices.Core.CreateActivation([], []),
-            [new(new(WorkshopDeclaredPresentation.TargetBase), frame, 0, compiled, default, 0f, FiniteWork: actuator, Store: store)],
+            [new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase), frame, 0, compiled, default, 0f, FiniteWork: actuator, Store: store)],
             world.Scene.Bodies.ToArray().Select(body => body.Id), []);
         if (!admitted) Assert.Throws<ArgumentException>(Admit);
         else

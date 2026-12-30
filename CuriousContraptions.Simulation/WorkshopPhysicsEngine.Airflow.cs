@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
@@ -82,7 +83,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>The gather's enabled, flowing sources in slot order, each with its branches' run of <see cref="_airflowBranches"/>.</summary>
     private readonly List<(int Source, int Start, int Count)> _airflowSourceRanges = [];
 
-    /// <summary>One sample inside a source's cone, awaiting the source's batched line-of-sight cast: airflow receiver
+    /// <summary>One sample inside a source's jet, awaiting the source's batched line-of-sight cast: airflow receiver
     /// <c>ReceiverIndex</c>'s sample (<c>Capture</c> −1) or rotary capture <c>Capture</c>'s (<c>ReceiverIndex</c> −1), at world <c>Point</c>, its declaration at
     /// <c>SampleOffset</c>.</summary>
     private readonly record struct AirflowSampleHit(int ReceiverIndex, int Capture, int SampleOffset, Vector3 Point);
@@ -91,6 +92,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly QueryResults<SegmentCrossing> _airflowCrossings = new();
     private readonly List<int> _airflowColliders = [];
     private readonly List<int> _airflowReceivers = [];
+    private int[] _airflowReceiverSpare = [];
     /// <summary>The compiled collider→receiver index (each collider slot's receivers, ascending) and each receiver's sampling frame,
     /// decoded per tick (ENGINE-SPATIAL-QUERIES D10).</summary>
     private int[] _receiverStart = [], _receiverNext = [], _receiverOf = [], _receiverCollider = [];
@@ -136,9 +138,9 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>The airflow gather: each enabled, flowing source's branches in slot order, every receiver sample and rotary capture
-    /// sample its cone and line of sight reach, with its requested impulse, and the source's run of them in
+    /// sample its jet and line of sight reach, with its requested impulse, and the source's run of them in
     /// <see cref="_airflowSourceRanges"/> (a source reaching nothing has an empty run). No source limit is applied here. Receivers are
-    /// found through the spatial index (the cone's box grown by the largest sample reach, then each candidate collider's own sample
+    /// found through the spatial index (the jet's box grown by the largest sample reach, then each candidate collider's own sample
     /// reach and the collider→receiver index); each source's line of sight is one batched segment cast (ENGINE-SPATIAL-QUERIES D10,
     /// D11).</summary>
     private void CollectAirflowBranches(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
@@ -174,14 +176,15 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    /// <summary>The source's receiver samples inside its cone, receivers ascending, each with its line-of-sight segment from its
+    /// <summary>The source's receiver samples inside its jet, receivers ascending, each with its line-of-sight segment from its
     /// projection on the source axis. Each receiver whose samples are tested is a visit of the airflow user.</summary>
     private void GatherReceiverSamples(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, Vector3 origin,
         Vector3 axis)
     {
         var reach = ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset);
-        var radius = ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset);
-        ConeBounds(origin, axis, reach, radius, out var min, out var max);
+        var outlet = ReadF32(sourceRow, PhysicsGpuAbi.AirflowOutletRadiusOffset);
+        var terminal = ReadF32(sourceRow, PhysicsGpuAbi.AirflowTerminalRadiusOffset);
+        JetBounds(origin, axis, reach, outlet, terminal, out var min, out var max);
         var grow = new Vector3(Spatial.MaxSampleReach);
         _airflowColliders.Clear();
         Spatial.Overlapping(min - grow, max + grow, _airflowColliders, QueryUser.Airflow);
@@ -194,7 +197,7 @@ internal sealed partial class WorkshopPhysicsEngine
             if (!SpatialIndex.Overlap(low - sampleReach, high + sampleReach, min, max)) continue;
             for (var k = _receiverStart[slot]; k < _receiverStart[slot + 1]; k++) _airflowReceivers.Add(_receiverOf[k]);
         }
-        _airflowReceivers.Sort();
+        Ordering.Sort(CollectionsMarshal.AsSpan(_airflowReceivers), ref _airflowReceiverSpare, default(Ascending));
         Spatial.Diagnostics.RecordVisits(QueryUser.Airflow, _airflowReceivers.Count);
         foreach (var receiver in _airflowReceivers)
         {
@@ -207,7 +210,7 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 var offset = layout.AirflowSampleOffset(sampleStart + sample);
                 var point = collider.Position + Vector3.Transform(ReadVector(world, offset) * extent, collider.Rotation);
-                if (!ConicalAirflow.Contains(point - origin, axis, reach, radius)) continue;
+                if (!ConicalAirflow.Contains(point - origin, axis, reach, outlet, terminal)) continue;
                 AddAirflowSample(new(receiver, -1, offset, point), origin, axis);
             }
         }
@@ -230,16 +233,16 @@ internal sealed partial class WorkshopPhysicsEngine
         if (impulse > 0) AddAirflowBranch(source, frame, body, hit.Point, axis, flow, impulse);
     }
 
-    /// <summary>The box of the cone with apex <paramref name="origin"/>, unit <paramref name="axis"/>, length <paramref name="reach"/>
-    /// and terminal radius <paramref name="radius"/>: its apex and its terminal disc, whose half-extent on world axis k is
-    /// radius·√(1 − axis_k²).</summary>
-    private static void ConeBounds(Vector3 origin, Vector3 axis, float reach, float radius, out Vector3 min, out Vector3 max)
+    /// <summary>The box of the jet leaving <paramref name="origin"/> along unit <paramref name="axis"/>: its outlet disc of radius
+    /// <paramref name="outlet"/> and its terminal disc of radius <paramref name="terminal"/> at <paramref name="reach"/>, a disc's
+    /// half-extent on world axis k being radius·√(1 − axis_k²).</summary>
+    private static void JetBounds(Vector3 origin, Vector3 axis, float reach, float outlet, float terminal, out Vector3 min, out Vector3 max)
     {
-        var centre = origin + axis * reach;
-        var disc = radius * new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - axis.X * axis.X)),
+        var end = origin + axis * reach;
+        var disc = new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - axis.X * axis.X)),
             MathF.Sqrt(MathF.Max(0f, 1f - axis.Y * axis.Y)), MathF.Sqrt(MathF.Max(0f, 1f - axis.Z * axis.Z)));
-        min = Vector3.Min(origin, centre - disc);
-        max = Vector3.Max(origin, centre + disc);
+        min = Vector3.Min(origin - outlet * disc, end - terminal * disc);
+        max = Vector3.Max(origin + outlet * disc, end + terminal * disc);
     }
 
     private static Vector3 AirflowSampleExtent(SimCollider collider)

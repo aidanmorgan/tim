@@ -26,7 +26,7 @@ internal static class GasSceneValidation
         ValidateMasses(masses, storeMap, bodyMap);
         ValidateShapes(shapes, storeMap, colliderMap);
         ValidateLoads(loads, storeMap, bodyMap);
-        ValidateObservers(observers, storeMap, bodyMap, colliderMap, nextIdentity, identities);
+        ValidateObservers(observers, bodyMap, colliderMap, nextIdentity, identities);
     }
 
     private static void ValidateMasses(ReadOnlySpan<InventoryMassDeclaration> masses,
@@ -82,22 +82,17 @@ internal static class GasSceneValidation
         }
     }
 
-    /// <summary>An integrity observer's owner may be static or dynamic (Sensors §3). Its colliders are its owner's; the outlet it names,
-    /// if any, is its owner's and no other observer's.</summary>
+    /// <summary>An integrity observer's owner may be static or dynamic (Sensors §3). Its colliders are its owner's.</summary>
     private static void ValidateObservers(ReadOnlySpan<ContactIntegrityDeclaration> observers,
-        Dictionary<GasStoreId, GasStoreDeclaration> stores, Dictionary<GpuBodyId, RigidBodyDeclaration> bodies,
+        Dictionary<GpuBodyId, RigidBodyDeclaration> bodies,
         Dictionary<GpuColliderId, ColliderDeclaration> colliders, ulong nextIdentity, HashSet<ulong> identities)
     {
-        var outlets = new HashSet<GasStoreId>();
         foreach (var observer in observers)
         {
             observer.Validate();
             if (observer.Id.Value >= nextIdentity || !identities.Add(observer.Id.Value) || !bodies.ContainsKey(observer.Owner))
                 throw new ArgumentException("Integrity requires an allocated identity and an admitted owner.");
             ContactRowColliders.ValidateOwner(observer.Owner, observer.Colliders, colliders);
-            if (observer.Store is { } outlet &&
-                (!outlets.Add(outlet) || !stores.TryGetValue(outlet, out var store) || store.Body != observer.Owner))
-                throw new ArgumentException("Integrity requires a uniquely opened outlet of its owner.");
         }
     }
 

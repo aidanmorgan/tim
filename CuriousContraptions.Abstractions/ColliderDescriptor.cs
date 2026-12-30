@@ -7,8 +7,8 @@ public enum CollisionParticipation : byte { Enabled, Disabled }
 
 /// <summary>The one closed collider set (ENGINE-CAPABILITY-INSTANCES D3): a package declaration, the compiled world and the wire
 /// <c>shape</c> field carry these values. A cylinder's axis is its local +Y (Story 10.1). Tube, Torus and Frustum are the true hollow
-/// kinds (engine-hollow-shapes), on static or dynamic bodies. A package may declare every kind but <see cref="Plane"/>, which only the
-/// engine compiles.</summary>
+/// kinds (engine-hollow-shapes), on static or dynamic bodies. A package may declare every kind but <see cref="Plane"/>, an endless
+/// half-space.</summary>
 public enum ColliderShapeKind : uint
 {
     Sphere = 0,

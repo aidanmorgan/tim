@@ -11,7 +11,6 @@ public enum HollowSurface : byte { Start = 0, Outer = 1, End = 2, Bore = 3 }
 public readonly record struct HollowPartner(ColliderShapeKind Shape, Vector3 Position, Vector3 U0, Vector3 U1, Vector3 U2,
     float Radius, float Hx, float Hy, float Hz);
 public enum MaterialQueryResult : byte { Clear, Intersecting, Unresolved }
-public enum MaterialContainmentResult : byte { Outside, Inside, Unresolved }
 
 /// <summary>How a hollow contact candidate was found. <see cref="Material"/> and <see cref="Axis"/> are supporting pairs (the normal
 /// lies in both surfaces' normal cones; <see cref="Axis"/> on a cylinder's curved side rolls on its axis). <see cref="Witness"/> is a
@@ -55,4 +54,6 @@ public interface ICoreGeometry
     bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop);
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
     Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state);
+    /// <summary>The path of a tight rope over its guides, in their order.</summary>
+    EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuideFrame> guides);
 }

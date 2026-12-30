@@ -448,6 +448,7 @@ public sealed class WorkshopSaveTests
         CuriousContraptions.Wire.ConstructionRecord.AddAtmosphere(builder, (uint)AtmospherePreset.Standard);
         CuriousContraptions.Wire.ConstructionRecord.AddRevision(builder, 1);
         var defCadence = WorkshopCadenceSettings.Default();
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, defCadence.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)defCadence.Simulation, (uint)defCadence.Physical, (uint)defCadence.Animation, (uint)defCadence.Presentation, defCadence.PresentationRate.Numerator, defCadence.PresentationRate.Denominator));
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instancesOffset);
         var crOffset = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
@@ -661,7 +662,7 @@ public sealed class WorkshopSaveTests
         foreach (var rejected in invalid)
         {
             var builder = new Google.FlatBuffers.FlatBufferBuilder(512);
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
+            EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () =>
                 WorkshopAuthoringFlatBuffers.EncodeConstructionRecord(RuntimeTestServices.Core.Supply,
                     RuntimeTestServices.Bundle, builder, valid with { Connections = new(rejected) }));
             Assert.Equal(0, builder.Offset); // Domain admission precedes any record mutation.
@@ -712,8 +713,8 @@ public sealed class WorkshopSaveTests
             link with { Target = new(99) }, link with { Target = link.Source },
             link with { Input = new PortId("invalid") }
         })
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (construction with { Connections = new(invalid) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (construction with { Connections = new(link, link) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+            EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (construction with { Connections = new(invalid) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.AlreadyConnected, () => (construction with { Connections = new(link, link) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var source = new[] { link }; var immutable = new WorkshopConnections(source); source[0] = default;
         Assert.Equal(link, immutable[0]);
         Assert.Single(construction.Connections);
@@ -742,7 +743,22 @@ public sealed class WorkshopSaveTests
         var activation = ActivationSaved().Construction;
         foreach (var instance in activation.Instances)
             EditRefusal.Is(WorkshopEditRejection.InventoryUnsupported, () => puzzle.WithInstance(RuntimeTestServices.Bundle, instance).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (puzzle with { Connections = activation.Connections }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        // These connections name parts that the puzzle does not have.
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (puzzle with { Connections = activation.Connections }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+    }
+
+    /// <summary>A save whose every wire is sound but whose machine is not: a second battery on one motor. With one wire it loads.</summary>
+    [Fact]
+    public void ASaveWithASecondBatteryOnOneMotorIsRefused()
+    {
+        var parts = ConnectionBench.Machine(ConnectionBench.Parts("battery", "motor", "battery"));
+        WorkshopConnection Wire(ulong battery) =>
+            new(new(battery), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
+        WorkshopSavedConstruction Load(params WorkshopConnection[] wires) => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
+            RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, SaveFixture.Forged(parts with { Connections = new(wires) }, 4));
+        Assert.Equal(Wire(1), Assert.Single(Load(Wire(1)).Construction.Connections));
+        var refusal = SaveFixture.Refused(WorkshopSaveRejection.InvalidConnection, () => Load(Wire(1), Wire(3)));
+        Assert.Equal(WorkshopEditRejection.PowerInputSupplied, Assert.IsType<WorkshopEditRejectedException>(refusal.InnerException).Reason);
     }
 
     [Theory]
@@ -784,6 +800,7 @@ public sealed class WorkshopSaveTests
         CuriousContraptions.Wire.ConstructionRecord.AddAtmosphere(builder, (uint)AtmospherePreset.Standard);
         CuriousContraptions.Wire.ConstructionRecord.AddRevision(builder, save.Construction.Revision.Value);
         var saveCadence = save.Construction.Settings;
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, saveCadence.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)saveCadence.Simulation, (uint)saveCadence.Physical, (uint)saveCadence.Animation, (uint)saveCadence.Presentation, saveCadence.PresentationRate.Numerator, saveCadence.PresentationRate.Denominator));
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instancesVector);
         CuriousContraptions.Wire.ConstructionRecord.AddConnections(builder, connectionsVector);

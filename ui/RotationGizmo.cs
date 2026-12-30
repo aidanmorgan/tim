@@ -3,6 +3,9 @@ using System;
 
 namespace CuriousContraptions;
 
+/// <summary>What the player can do with the handles around a selected part.</summary>
+public enum PartHandles { None, Move, Turn, Resize }
+
 // Visual editing handles only. Fixed world axes, no physics bodies or Euler-angle drag math.
 public partial class RotationGizmo : Node3D
 {
@@ -16,23 +19,18 @@ public partial class RotationGizmo : Node3D
     private MachinePart? _target;
     private Vector3 _startPosition;
     private Vector2 _moveScreenAxis, _startMouse;
-    public bool ResizeMode { get; private set; }
+    /// <summary>What the player has chosen to do with the selected part. The handles show only then (player-experience.md, rule 1.6).</summary>
+    public PartHandles Shown { get; private set; }
+    private bool ResizeMode => Shown == PartHandles.Resize;
+    private bool MoveMode => Shown == PartHandles.Move;
     private Vector3 _startDimensions;
     private Action? _restoreResize;
     private bool _previewedResize;
     private Vector3 Direction(int axis) => ResizeMode && _target != null ? _target.GlobalBasis * Axes[axis] : Axes[axis];
-    public void SetResizeMode()
+    public void Show(PartHandles handles)
     {
         End(true);
-        MoveMode = false;
-        ResizeMode = true;
-    }
-    public bool MoveMode { get; private set; }
-    public void SetMoveMode(bool move)
-    {
-        End(true);
-        MoveMode = move;
-        ResizeMode = false;
+        Shown = handles;
     }
     private Quaternion _start;
     private Vector2 _lastMouse;
@@ -77,15 +75,25 @@ public partial class RotationGizmo : Node3D
         }
     }
 
+    // All that the handles are drawn from. Godot takes every write for a change of the picture, so equal handles are not written again.
+    private readonly record struct Drawn(Vector3 At, float Radius, PartHandles Handles, ResizeAxes Resizable, Basis Turn, int Active, Vector3 Angles);
+    private Drawn _drawn;
+
     public void Follow(MachinePart? target, bool enabled, Camera3D camera)
     {
         if (target != _target || !enabled) End(false);
         _target = target;
-        if (ResizeMode && target is not IResizablePart) SetMoveMode(true);
-        Visible = enabled && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
+        if (ResizeMode && target is not IResizablePart) Show(PartHandles.None);
+        Visible = enabled && Shown != PartHandles.None && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
         if (!Visible) return;
-        GlobalPosition = target!.GlobalPosition;
+        var at = target!.GlobalPosition;
+        if (_drawn.At != at) GlobalPosition = at;
         if (!Dragging) _radius = ArtworkRadius(target, camera);
+        var drawn = new Drawn(at, _radius, Shown,
+            ResizeMode && target is IResizablePart resizable ? resizable.ResizableAxes : ResizeAxes.None,
+            ResizeMode ? target.GlobalBasis : Basis.Identity, ActiveAxis, new(_angles[0], _angles[1], _angles[2]));
+        if (drawn == _drawn) return;
+        _drawn = drawn;
         for (var axis = 0; axis < 3; axis++)
         {
             _rings[axis].Scale = Vector3.One * _radius;
@@ -123,9 +131,12 @@ public partial class RotationGizmo : Node3D
         && (part.ResizableAxes & (ResizeAxes)(1 << axis)) != ResizeAxes.None;
     public Vector3 HandlePosition(int axis) => GlobalPosition + (MoveMode || ResizeMode ? Direction(axis) : Circle(axis, _angles[axis])) * _radius;
 
-    public bool Begin(Camera3D camera, Vector2 screen)
+    private float _lowest;
+    /// <summary>Takes hold of the handle at a screen point. An arrow moves the part no lower than <paramref name="lowest"/>.</summary>
+    public bool Begin(Camera3D camera, Vector2 screen, float lowest)
     {
         if (!Visible || _target is not { Locked: false }) return false;
+        _lowest = lowest;
         var best = 18f;
         var picked = -1;
         var angle = 0f;
@@ -202,7 +213,7 @@ public partial class RotationGizmo : Node3D
             var amount = (screen - _startMouse).Dot(_moveScreenAxis) / Mathf.Max(1, _moveScreenAxis.LengthSquared());
             // Snap the chosen world coordinate, not the delta: an off-grid part can align too.
             if (snap) amount = Mathf.Snapped(_startPosition[ActiveAxis] + amount, .1f) - _startPosition[ActiveAxis];
-            _target!.Position = (_startPosition + Axes[ActiveAxis] * amount).Clamp(new Vector3(-7, 0, -4), new Vector3(7, 9, 4));
+            _target!.Position = (_startPosition + Axes[ActiveAxis] * amount).Clamp(new Vector3(-7, _lowest, -4), new Vector3(7, 9, 4));
             return true;
         }
         return DragRotation(camera, screen, snap);

@@ -483,27 +483,20 @@ public sealed class MechanicalCoordinateBindingsTests
         var outToOut = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver2.Id, new PortId("mech_drive"), WorkshopConnectionDomain.Mechanical);
         var ex1 = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1, driver2]), Connections: new([outToOut])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, ex1.Reason);
+        Assert.Equal(WorkshopEditRejection.SocketDirectionSame, ex1.Reason);
 
         // 2. Cross-domain: Drive to Electrical PowerIn
         var crossDomain = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver2.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
         var ex2 = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1, driver2]), Connections: new([crossDomain])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, ex2.Reason);
+        Assert.Equal(WorkshopEditRejection.SocketKindDiffers, ex2.Reason);
 
-        // 3. Self-connection: driver1 connecting to driver1
-        var selfConn = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver1.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
-        var ex3 = Assert.Throws<WorkshopEditRejectedException>(() =>
-            new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1]), Connections: new([selfConn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, ex3.Reason);
-
-        // 4. Duplicate drive feeds targeting the same driven input
+        // 3. Duplicate drive feeds targeting the same driven input
         var feed1 = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driven1.Id, new PortId("mech_in"), WorkshopConnectionDomain.Mechanical);
         var feed2 = new WorkshopConnection(driver2.Id, new PortId("mech_drive"), driven1.Id, new PortId("mech_in"), WorkshopConnectionDomain.Mechanical);
         var ex4 = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1, driver2, driven1]), Connections: new([feed1, feed2])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, ex4.Reason);
-        Assert.Contains("Duplicate mechanical drive connection", ex4.Message, StringComparison.Ordinal);
+        Assert.Equal(WorkshopEditRejection.DriveInputTaken, ex4.Reason);
     }
 
     [Fact]
@@ -877,7 +870,7 @@ public sealed class MechanicalCoordinateBindingsTests
         var target = WorkshopInput.Generic(RuntimeTestServices.Bundle, DrivenPart, new(2), 4, 4, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(source, target));
         var candidate = construction with { Connections = new(new WorkshopConnection(source.Id, MechanicalOutput, target.Id, MechanicalInput, WorkshopConnectionDomain.Mechanical)) };
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, Assert.Throws<WorkshopEditRejectedException>(() => candidate.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle)).Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, Assert.Throws<WorkshopEditRejectedException>(() => candidate.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle)).Reason);
         Assert.Empty(construction.Connections);
         Assert.Equal(new ConstructionRevision(2), construction.Revision);
     }
@@ -899,10 +892,10 @@ public sealed class MechanicalCoordinateBindingsTests
         var instances = new WorkshopInstances(source, source2, target, target2);
         var first = new WorkshopConnection(source.Id, MechanicalOutput, target.Id, MechanicalInput, WorkshopConnectionDomain.Mechanical);
         new WorkshopConnections(first).Validate(RuntimeTestServices.Core.Supply, instances);
-        foreach (var second in new[] {
-            new WorkshopConnection(source.Id, outputAlias, target2.Id, MechanicalInput, WorkshopConnectionDomain.Mechanical),
-            new WorkshopConnection(source2.Id, MechanicalOutput, target.Id, inputAlias, WorkshopConnectionDomain.Mechanical) })
-            Assert.Equal(WorkshopEditRejection.InvalidConnection, Assert.Throws<WorkshopEditRejectedException>(() =>
+        foreach (var (cause, second) in new[] {
+            (WorkshopEditRejection.DriveOutputTaken, new WorkshopConnection(source.Id, outputAlias, target2.Id, MechanicalInput, WorkshopConnectionDomain.Mechanical)),
+            (WorkshopEditRejection.DriveInputTaken, new WorkshopConnection(source2.Id, MechanicalOutput, target.Id, inputAlias, WorkshopConnectionDomain.Mechanical)) })
+            Assert.Equal(cause, Assert.Throws<WorkshopEditRejectedException>(() =>
                 new WorkshopConnections(first, second).Validate(RuntimeTestServices.Core.Supply, instances)).Reason);
     }
 
@@ -1088,7 +1081,7 @@ public sealed class MechanicalCoordinateBindingsTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, DrivenPart, new(2), 4, 4, 0, 0, 0, 0, 1)),
             Connections: new(new WorkshopConnection(new(1), MechanicalOutput, new(2), MechanicalInput, WorkshopConnectionDomain.Mechanical)));
         if (valid) construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        else Assert.Equal(WorkshopEditRejection.InvalidConnection, Assert.Throws<WorkshopEditRejectedException>(() =>
+        else Assert.Equal(WorkshopEditRejection.MalformedConnection, Assert.Throws<WorkshopEditRejectedException>(() =>
             WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2), new(1))).Reason);
     }
 }

@@ -6,7 +6,7 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL acceptance (epics :4652, first half): a device-level discard and retry leaves no carried state from the
 /// discarded candidate. The device (<see cref="WorkshopGpuDevice"/> on <c>BrowserGpuTransport</c>) stages a candidate tick, discards it,
-/// and retries the tick; <c>BrowserGpuTransport.Discard</c> rolls the engine's carried state (the row warm store, capture reactions,
+/// and retries the tick; <c>BrowserGpuTransport.Discard</c> rolls the engine's carried state (the rows and their warm values, capture reactions,
 /// chamber departures and shaft allowances) back to the committed tick, the device drops the candidate's interactions, and the next
 /// tick's prologue rebuilds the <c>ContactWork</c> release reader from the committed world and interactions. Each carrier rig runs
 /// four phases, each compared with a fresh Run of the same construction at the same tick: a discarded staged tick and its retry; two
@@ -52,7 +52,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Undefined carrier rig.")
     };
 
-    /// <summary>Warm store: a Basketball resting on a Conveyor whose Motor's battery is authored disabled; the candidate drives the belt
+    /// <summary>Warm values: a Basketball resting on a Conveyor whose Motor's battery is authored disabled; the candidate drives the belt
     /// under the ball (its friction and drive rows carry impulses no committed tick has). r_b: the Basketball's 0.34 m sphere, its only
     /// solid (ball.tscn); the Conveyor roller, a 0.16 m cylinder 1.3 m wide, √(0.16² + 0.65²); the Motor rotor, a
     /// 0.3 m cylinder 0.13 m wide, √(0.3² + 0.065²).
@@ -116,11 +116,11 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     }
 
     /// <summary>Chamber departure: <c>CannonIntegrationTests.Vertical</c>'s vertical Cannon and the Basketball that falls into its
-    /// barrel, the Cannon's capacity 95 J and its clock requesting a release every 0.1 s, the clock's shortest interval
+    /// barrel, the Cannon's capacity 31.25 J and its clock requesting a release every 0.1 s, the clock's shortest interval
     /// (⌈0.1 s × 120⌉ = 12 ticks); the staged tick R is the first release (its request comes from the committed activations, so the
     /// candidate and the retry both carry it). r_b: the Basketball's 0.34 m. Its keep phase stages R + 12, the next request. The
-    /// release sends the 1 kg ball out at 95 J ÷ 12 m/s − g·h = 7.896 m/s (the release's impulse its capacity over its 12 m/s
-    /// TargetSpeed, CannonIntegrationTests); before 0-based substep n after the release it has risen h·(n·v₀ − g·h·n(n − 1)/2), and
+    /// release sends the 1 kg ball out at √(2 · 31.25 J ÷ 1 kg) − g·h/2 = 7.896 m/s (its whole store as the ball's motion,
+    /// CannonIntegrationTests); before 0-based substep n after the release it has risen h·(n·v₀ − g·h·n(n − 1)/2), and
     /// its centre leaves the region 0.76 m from its seat (region half-length 0.55 m; seated centre at axial −0.21 m, the breech face
     /// at −0.55 m plus the 0.34 m radius). So the committed tick R + 11 ends departing, R + 12's request in its substep 0 meets the
     /// departure (0.742 m risen, 18 mm short) and reads Busy, and the departure ends at R + 12's substep 2 (0.770 m), inside the
@@ -132,7 +132,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         var rig = Ordered(
         [
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), cannon, 0, 3, 0, q.X, q.Y, q.Z, q.W,
-                new([new(new("capacity"), 95f), new(new("charge_power"), 60f)])),
+                new([new(new("capacity"), 31.25f), new(new("charge_power"), 60f)])),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), ball, 0, 5, 0, 0, 0, 0, 1),
             PlacedParts.Clock(clock, -4, 3, 0, 0, 0, 0, 1, .1f),
             PlacedParts.Battery(battery, -7, 3, 0),
@@ -142,12 +142,12 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             new(battery, new PortId("Supply"), cannon, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         return new(rig, [(ball, .34f)], null, 480, read => read.FiniteWorkActuators[0].LastResult == FiniteWorkRequestResult.Fired,
             "defect: the discarded release's chamber departure carried makes the retried release read Busy and leaves the 1 kg ball " +
-            "in the barrel, about 7.9 m/s below the fresh Run's launch (95 J over 12 m/s, CannonIntegrationTests); correct: Fired, the " +
+            "in the barrel, about 7.9 m/s below the fresh Run's launch (31.25 J on 1 kg, CannonIntegrationTests); correct: Fired, the " +
             "fresh Run's launch",
             (12, "defect: a no-op Keep leaves the departures' kept copy without the departure the committed tick R + 11 ended with, " +
             "and a Discard that does not restore a departure its candidate ended (R + 12's substep 2) does the same: the retried " +
             "request at R + 12 finds no departure, the ball 0.742 m out of its seat and rising at about 6.9 m/s, and reads Unseated, " +
-            "Empty or Ambiguous by the region's occupancy (Uncharged were it seated: the store holds 12 ticks × 0.5 J of its 95 J); " +
+            "Empty or Ambiguous by the region's occupancy (Uncharged were it seated: the store holds 12 ticks × 0.5 J of its 31.25 J); " +
             "correct: Busy, as the fresh Run"));
     }
 
@@ -166,10 +166,10 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     }
 
     /// <summary>The Bowling rig's committed ticks with the battery held enabled before its staged tick: the slide up to the belt and
-    /// its decay to steady rolling (<see cref="ADiscardedRollingTickRetriesFromTheKeptWarmStore"/>).</summary>
+    /// its decay to steady rolling (<see cref="ADiscardedRollingTickRetriesFromTheKeptWarmValues"/>).</summary>
     private const int RollingTicks = 225;
 
-    /// <summary>Warm store, Keep: the Conveyor rig's Motor, Conveyor and battery (authored disabled) with a Bowling ball in place of the
+    /// <summary>Warm values, Keep: the Conveyor rig's Motor, Conveyor and battery (authored disabled) with a Bowling ball in place of the
     /// Basketball, resting on the belt 1 m behind the Conveyor's centre, and the Motor at 3 rad/s, so the belt runs at
     /// 0.6667 m/rad × 3 rad/s = 2 m/s and the ball stays on the 3 m belt; it runs only the keep phase. r_b: the Bowling ball's 0.28 m
     /// sphere (bowling.tscn); the Conveyor roller as above. <paramref name="reversed"/> places the parts in the opposite order.</summary>
@@ -188,7 +188,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             new(battery, new PortId("Supply"), motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
             new(motor, new PortId("Drive"), conveyor, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         const string keepDefect =
-            "defect: a no-op Keep leaves the warm store's kept copy empty, so the discard restores none and the retried tick's friction " +
+            "defect: a no-op Keep leaves the kept copy of the warm values empty, so the discard restores none and the retried tick's friction " +
             "patch starts cold; its one projected sweep a substep restores q = a ÷ (a + c) = 0.0124 of the patch's error (a = 1/m + " +
             "r²/I = 0.875 kg⁻¹, the ball at its contact; c = (0.6667 m/rad)² ÷ 0.0064 kg·m² = 69.4 kg⁻¹, the roller's share, which " +
             "the Motor's exact drive row takes back), each later substep warm-starting from the retry's own short impulse, so the " +
@@ -279,7 +279,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         "defect: " + (rig.StagedBattery is null ? "" :
             "a Reset that keeps the in-run controls (the battery the run control held enabled) drives the replay's first tick as " +
             "the discarded candidate drove its own (roller above 1 rad/s, Fan shaft about 0.69 rad/s, where the fresh Run is at rest); ") +
-        "a Reset that keeps the carried state (a staged battery's 12 driven ticks of warm store and shaft allowance, the Cannon's " +
+        "a Reset that keeps the carried state (a staged battery's 12 driven ticks of warm values and shaft allowance, the Cannon's " +
         "departure, the Bumper's committed occurrence) leaves the replay off the fresh Run by at least the discard defect: " +
         rig.Defect.Replace("defect: ", "", StringComparison.Ordinal) + "; the current Reset installs a fresh engine " +
         "(BrowserGpuTransport.cs:51, :111)";
@@ -488,7 +488,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         }
     }
 
-    // The warm store's Keep on a Run (failure excluded: a retried tick warm-started from nothing where the committed tick ended rolling
+    // The warm values' Keep on a Run (failure excluded: a retried tick warm-started from nothing where the committed tick ended rolling
     // with a loaded friction patch), with the Bowling ball.
     // The battery is held enabled from tick 30 for RollingTicks committed ticks and the staged tick 30 + 225 + 1 = 256 is committed
     // (fresh) or discarded and retried. Prediction from catalogue inputs (Bowling 4 kg, r 0.28 m, I 0.12544 kg·m², friction 0.3,
@@ -506,12 +506,12 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     // Controls on the fresh staged tick: the roller at the Motor's 3 rad/s (above half); the ball rolling relative to the belt at its
     // predicted 3.7 rad/s (above half), so rolling resistance loads the patch; and the contact sticking, v + ω·r − 0.6667 m/rad × ω_roller
     // within 10⁻² m/s of 0 (predicted 0): a ball still sliding clamps its patch to the same Coulomb cap cold or warm, and a Keep that
-    // dropped the live warm store would start every tick's first substep cold and hold a slip of about 0.05 m/s.
+    // dropped the live warm values would start every tick's first substep cold and hold a slip of about 0.05 m/s.
     // Run in forward and reverse declaration order (epics :4651): reversed, the parts are placed in the opposite order, the same rig.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ADiscardedRollingTickRetriesFromTheKeptWarmStore(bool reversed)
+    public async Task ADiscardedRollingTickRetriesFromTheKeptWarmValues(bool reversed)
     {
         var rig = BowlingConveyor(reversed);
         var (ball, reach) = rig.Moving[0];

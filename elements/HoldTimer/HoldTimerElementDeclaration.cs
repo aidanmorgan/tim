@@ -21,14 +21,14 @@ public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement
         PaletteOrder: 25,
         IconPath: "res://elements/HoldTimer/icon.svg",
         ScenePath: "res://elements/HoldTimer/hold_timer.tscn",
-        Parameters: [new("hold_seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 12f, 2f, [])]);
+        Parameters: [new("hold_seconds", "Hold time", ParameterUnit.Second, ParameterKind.Real, .1f, 12f, 2f, [])]);
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Signal | SimulationDomain.Electrical;
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new(0f,.65f,.2f), Vector3.UnitY),
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-.78f,0f,0f), -Vector3.UnitX),
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new(.78f,0f,0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("Start"), PortSignalKind.Pulse, new(0f,.65f,.2f), Vector3.UnitY),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-.78f,0f,0f), -Vector3.UnitX),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new(.78f,0f,0f), Vector3.UnitX)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f,.3f,0f,.1f))];
     public IReadOnlyList<EventDescriptor> Events => [];

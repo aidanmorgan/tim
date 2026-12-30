@@ -76,7 +76,7 @@ public sealed class DominoEffectTests
         Assert.Equal(.5f, PuzzleCatalogue.WithPrecision(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, lesson, new(.5f)).Puzzle.Precision.Value);
         // A Domino offers no activation input: wiring into one is rejected before any admission.
         var intoDomino = new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (lesson with { Connections = new(intoDomino) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (lesson with { Connections = new(intoDomino) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     [Fact]

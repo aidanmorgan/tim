@@ -44,9 +44,10 @@ public sealed class CompiledIdentityMap
     private readonly ImmutableDictionary<GpuBodyId, TargetMask> _bodyClasses;
     /// <summary>The scene's interned target classes (D13), which every body's and selector's class mask reads.</summary>
     public TargetClassTable TargetClasses { get; }
-    public GpuBodyId Plane { get; }
-    public GpuMaterialId PlaneMaterial { get; }
-    public GpuColliderId PlaneCollider { get; }
+    public GpuBodyId Bench { get; }
+    public GpuMaterialId BenchMaterial { get; }
+    /// <summary>One collider for each of <see cref="WorkbenchSolids.Rows"/>, in their order.</summary>
+    public ImmutableArray<GpuColliderId> BenchColliders { get; }
     public ulong NextIdentity { get; }
     public CompiledPartIdentities this[GpuBodyId owner] => _parts.TryGetValue(owner, out var rows) ? rows :
         throw new ArgumentException("Compiled identity owner is absent.");
@@ -119,7 +120,7 @@ public sealed class CompiledIdentityMap
             for (var i = 0; i < count; i++) result.Add(new(Allocate()));
             return result.MoveToImmutable();
         }
-        Plane = new(Allocate()); PlaneMaterial = new(Allocate()); PlaneCollider = new(Allocate());
+        Bench = new(Allocate()); BenchMaterial = new(Allocate()); BenchColliders = Colliders(WorkbenchSolids.Rows.Length);
         TargetClasses = new(instances.SelectMany(instance => entries[instance.PartId].Mechanical?.TargetClasses ?? []));
         _bodyClasses = instances
             .Select(instance => (instance.Id, Mask: TargetClasses.Mask(entries[instance.PartId].Mechanical?.TargetClasses)))
@@ -281,7 +282,7 @@ public sealed class CompiledIdentityMap
             signals.Add(signal.Id, new(id,
                 route.Sensor == ActivationSensor.Contact ? new(Allocate()) : default,
                 route.Sensor == ActivationSensor.Orientation ? new(Allocate()) : default,
-                route.Sensor == ActivationSensor.ContactLoad ? new(Allocate()) : default,
+                signal is SignalThresholdDescriptor { Observation: ContactLoadObservation } ? new(Allocate()) : default,
                 route.Sensor == ActivationSensor.Passage ? new(Allocate()) : default));
         }
         return signals.ToImmutable();

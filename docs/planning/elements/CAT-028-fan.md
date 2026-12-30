@@ -20,11 +20,11 @@ Interfaces: `IHingeElement`, `IEnergyStoreElement`, `IAirflowSourceElement`, `IS
 
 | Parameter | Kind | Unit | Min | Max | Default |
 | --- | --- | --- | --- | --- | --- |
-| `supply` | Choice: Self-contained, Electrical, Shaft | none | 0 | 2 | 0 |
+| `supply` | Choice: Self-contained (the player reads "Its own power"), Electrical, Shaft | none | 0 | 2 | 0 |
 | `powered` | Choice: Off, On (Self-contained) | none | 0 | 1 | 1 |
 | `force` | Real | N | 0 | 40 | 9 |
-| `reach` | Real | m | smallest positive f32 | 12 | 5 |
-| `width` | Real | m | smallest positive f32 | 4 | 0.85 |
+| `reach` | Real | m | 0.1 | 12 | 5 |
+| `width` | Real | m | 0.1 | 4 | 0.85 |
 
 All build-only (`Decl:20`–`:24`).
 
@@ -34,7 +34,7 @@ All build-only (`Decl:20`–`:24`).
 | Colliders | base body: 0 `col_base` box 0.65 × 0.18 × 1 m at (0, −0.55, 0); 1 `col_post` box 0.13 × 0.5 × 0.15 m at (0, −0.3, 0); 2 `col_visual_ring`, a hidden `MeshInstance3D` sharing the ring's mesh resource and rotation, a full torus of centreline 0.56 m and tube 0.07 m centred at the origin with its axis along X (the last two are visible-solid remainder part A's, with the base's material); hub body: sphere r 0.14 m at the origin. Base material restitution 1, hub restitution 0; both friction 0.3, rolling resistance 0, threshold 0.1 m/s (`Decl:33`–`:34`) |
 | Hinge | continuous, about local +X, no drive, no bearing friction; hub 0.15 kg, inertia 0.001176 kg·m² (`Decl:36`–`:40`) |
 | Energy store | 14,400 J, full at Run, selected only by Self-contained (`Decl:42`–`:44`) |
-| Airflow source | origin at the local origin, direction +X; a strict cone of length `reach` and terminal radius `width`; flow 12 m/s; force rating `force`; power rating `force` × 12 W; internal occluders are exactly the base body's colliders 0, 1 and 2 (base, post, ring) and hub collider 0 (`Decl:46`–`:52`), so the Fan's own stream is not shadowed by them; to another Fan's stream the post and ring are ordinary solids |
+| Airflow source | origin at the local origin, direction +X; a jet of length `reach`, outlet radius 0.49 m (the ring's opening) and terminal radius `width`; flow 12 m/s; force rating `force`; power rating `force` × 12 W; internal occluders are exactly the base body's colliders 0, 1 and 2 (base, post, ring) and hub collider 0 (`Decl:46`–`:52`), so the Fan's own stream is not shadowed by them; to another Fan's stream the post and ring are ordinary solids |
 | Work inputs | Self-contained: the store, enabled by `powered` and the activation memory. Electrical: the supply consumer. Shaft: the hinge coordinate through `DriveIn`, sense −1, shaft power `force` × 12 W and rated shaft speed 6 rad/s, so τ_max = `force` × 2 N·m (18 N·m at 9 N) and a default Motor at 6 rad/s pays the full jet (ENGINE-ROW-KERNEL coordinator ruling R2; the shaft-paid row is ENGINE-ROW-KERNEL's) (`Decl:53`–`:62`) |
 | Signal and supply | one memory node set by `ActivationIn`; one supply consumer with a continuous-work target (`Decl:75`–`:80`); no electrical node row: the former Consumer row and its unread ratings were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND) |
 
@@ -44,7 +44,7 @@ All build-only (`Decl:20`–`:24`).
 | `PowerIn` | PowerIn | Electrical | Input | (−0.3, −0.55, 0) | Electrical |
 | `DriveIn` | DriveIn | Mechanical, rim r 0.14 m | Input | (−0.7, 0, 0) | Shaft |
 
-(`Decl:57`–`:68`.) An inactive mode's port has no connection; a mode edit that would strand a connection is refused atomically. Engagement classes (planned declaration data, [EL-201](EL-201-drive-chain.md#2-declaration), owned by `ENGINE-MECHANICAL-LINKS`): `DriveIn` admits Smooth only, a light rotor on a 0.14 m pulley, so a Drive belt is admitted and a Drive chain is refused there; the delivered rigid link stays admitted and is unchanged (owner decision 2). Presentation: `Visual/BladeAxis/Blades` rotation from `CommittedFlowSpeed` × 1.5 as an integrated rate (Self-contained, Electrical) or from `CommittedRevoluteAngle` (Shaft); `Visual/Hub` is the physical hub body (`Decl:78`–`:88`). Catalogue description: "A fan blows along its arrow. Choose Self-contained activation, Electrical input or Shaft input. Solid obstacles block the cone." (`Decl:18`).
+(`Decl:57`–`:68`.) An inactive mode's port has no connection; a mode edit that would strand a connection is refused atomically. Engagement classes (planned declaration data, [EL-201](EL-201-drive-chain.md#2-declaration), owned by `ENGINE-MECHANICAL-LINKS`): `DriveIn` admits Smooth only, a light rotor on a 0.14 m pulley, so a Drive belt is admitted and a Drive chain is refused there; the delivered rigid link stays admitted and is unchanged (owner decision 2). Presentation: `Visual/BladeAxis/Blades` rotation from `CommittedFlowSpeed` × 1.5 as an integrated rate (Self-contained, Electrical) or from `CommittedRevoluteAngle` (Shaft); `Visual/Hub` is the physical hub body (`Decl:78`–`:88`). Catalogue description: "A fan blows along its arrow. Choose Self-contained activation, Electrical input or Shaft input. Solid obstacles block the wind." (`Decl:18`).
 
 ## 3. Art and solidity
 
@@ -63,7 +63,7 @@ The package is in the visible-solid table ([part A](../../../_bmad-output/implem
 
 | Capability | Mark | Symbol and test |
 | --- | --- | --- |
-| Conical source with exact internal occluders | present | `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`); `ConicalAirflowTests.ConeHasOpenAxialAndRadialBoundaries` (`CuriousContraptions.tests/ConicalAirflowTests.cs:9`), `AirflowRuntimeTests.OnlyExactInternalCollidersAreExemptFromOcclusion` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:216`) |
+| Conical source with exact internal occluders | present | `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`); `ConicalAirflowTests.TheJetIsAsWideAsItsOutletAndEndsAtItsReach` (`CuriousContraptions.tests/ConicalAirflowTests.cs:9`), `AirflowRuntimeTests.OnlyExactInternalCollidersAreExemptFromOcclusion` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:216`) |
 | Finite store pays every receiver | present | `IEnergyStoreElement` (`MechanicalContracts.cs:40`); `AirflowRuntimeTests.DifferentFlowSpeedsShareOneFiniteStoreInJoules` (`CuriousContraptions.tests/AirflowRuntimeTests.cs:82`) |
 | Electrical continuous work | present | `SupplyContinuousWorkTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:50`); `FanIntegrationTests.ElectricalModePaysOnlyExposedWorkAndNeverUsesSelfContainedEnergy` (`CuriousContraptions.tests/FanIntegrationTests.cs:540`) |
 | Shaft input pays by actual travel | present | `CoordinateAirflowInput` (`CuriousContraptions.Abstractions/AirflowValues.cs:38`); `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`:574`) |
@@ -76,7 +76,7 @@ Counts: 8 present, 0 untested, 0 narrower, 0 missing.
 
 ## 5. Behaviour and numbers
 
-- **Field.** A strict cone: at axial distance x with 0 < x < `reach`, a sample is inside when its radial distance is below `width` × x / `reach`. Any collider on the streamline blocks the air except the declared internal ones; transparent pipe, bend and funnel shells block air although light passes.
+- **Field.** The jet leaves the ring's whole opening, 0.49 m in radius, and its radius changes evenly to `width` at `reach`: at axial distance x with 0 < x < `reach`, a sample is inside when its radial distance is below 0.49 + (`width` − 0.49) × x / `reach`. With the defaults a ball lying on the bench in front of a Fan that stands on it, whose axis is 0.64 m up, is wholly in the wind from the ring on. Any collider on the streamline blocks the air except the declared internal ones; transparent pipe, bend and funnel shells block air although light passes.
 - **Transfer.** The push on a receiver falls as the receiver approaches the 12 m/s flow speed and is zero at or above it. It is bounded by the engine's global 64 m/s² linear and 1024 rad/s² angular limits; there is no further cap. Every receiver's reaction returns to the fan.
 - **Budget.** Self-contained spends its 14,400 J store on exposed work only: at 9 N × 12 m/s = 108 W that is about 133 s of full demand, a budget and not a timer (no acceptance row waits for it to run out, so no Run length beyond the 30 s default is needed). Electrical draws accepted work from its connected finite supply and has no hidden store. Shaft is paid by the shaft-paid row ([Multi-Domain §4](../../design/multi-domain-simulation.md#rotary-capture-one-mechanism)): a resisting row on the driving coordinate bounded by min(τ_max, P_shaft/|ω|)·h, with P_shaft = `force` × 12 m/s and τ_max = P_shaft ÷ 6 rad/s; the work it absorbs in one substep is the jet's allowance in the next, so the jet spends only shaft work already delivered, and none once the shaft stops. The Motor turning it pays that work from its own source (owner decisions 24ab and 24ah: at the default 6 rad/s and 9 N, 18 N·m, about 108 W, the electric mode's jet; `ShaftPaidJetAllowanceTests`, `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel`).
 - **Light and heavy.** 9 N pushes a Tennis ball at 25.7 m/s², a Basketball (1 kg) at 9 m/s² and a Bowling ball (4 kg) at 2.25 m/s².
@@ -91,7 +91,9 @@ All executed in the published package.
 | Criterion (CAT-028) | Test |
 | --- | --- |
 | Light ball guided to the Receiver; no supply, empty, away, out of reach, wall and heavy controls | `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` (`:124`) |
-| Strict cone boundary | `ConicalAirflowTests.ConeHasOpenAxialAndRadialBoundaries` |
+| A ball on the bench at 0.8, 1.2 and 2 m rolls evenly away; beside the ring, behind the Fan and behind a wall it stays | `FanIntegrationTests.ABallOnTheBenchInFrontOfTheFanRollsEvenlyAway`, `ABallOutOfTheFansWindStaysWhereItLies` |
+| A ball behind another gets less wind | `FanIntegrationTests.ABallBehindAnotherGetsLessOfTheFansWind` |
+| Strict jet boundary | `ConicalAirflowTests.TheJetIsAsWideAsItsOutletAndEndsAtItsReach` |
 | Partial block removes its own share | `AirflowRuntimeTests.OneOfFourOccludedSamplesRemovesItsOwnQuarterOfDemand` (`AirflowGeneralityTests.cs:138`) |
 | Transparent solids block air | `FanGuidanceTests.TransparentCurvedAndTaperedSolidWallsOccludeOnlyWhenInTheStream` (`:45`), `TransparentPipeBlocksAcrossItsShellButAllowsItsOpenBore` (`:97`) |
 | Opposing jets | `AirflowRuntimeTests.OpposingJetsUseOneCoupledVelocity` (`AirflowGeneralityTests.cs:162`) |

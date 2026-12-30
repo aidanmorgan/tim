@@ -36,7 +36,7 @@ Story 7.0 Batch H named-identity spec. Legacy citations are pinned to `a6c914e` 
 
 ### Declaration detail (21 November 2026)
 
-Closest delivered shapes: Balloon for a gas store on a body (`elements/Balloon/BalloonElementDeclaration.cs:63`) and Battery for a static one-body part (`elements/Battery/BatteryElementDeclaration.cs:61`).
+Closest delivered shapes: Balloon for a gas store on a body (`elements/Balloon/BalloonElementDeclaration.cs:64`) and Battery for a static one-body part (`elements/Battery/BatteryElementDeclaration.cs:61`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:114`) and the one fluid port contract `ENGINE-GAS-NETWORK` keeps (today `IFluidElement`, `CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`).
 - **Body.** One static scene body `"."`, mass 0, `KinematicMode.Static`, no target class. Surface values as Battery's `SceneBodyGeometry` (`elements/Battery/BatteryElementDeclaration.cs:63`): restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s. Colliders are baked from the scene: the tank cylinder (r 0.35 m, length 1.1 m, axis X, centre (0, 0.2, 0)) the foot box (1.2 × 0.16 × 0.8 m, centre (0, −0.23, 0)) and the dial boss cylinder (r 0.18 m, length 0.06 m, axis Z, centre (0, 0.2, 0.33)).
@@ -140,7 +140,7 @@ Families ([element map row](../general-engine-element-map.md); [binding](../../c
 | G10 | Pressure work on a declared coordinate | missing | `ENGINE-GAS-NETWORK`; consumers are EL-230 and EL-231 |
 | G11 | Parameter units for Pa, m³ and m² | missing | `ParameterUnit` (`CuriousContraptions.Abstractions/ParameterDescriptor.cs:15`) has none of them. Owner: `ENGINE-GAS-NETWORK` (gap recorded in the batch summary) |
 | G12 | Wrong-kind link refusal; Run, Reset, save and load of authored state | present | `BundlePortsTests.AWrongDomainOrOutputToOutputLinkIsStillRefused` (`CuriousContraptions.tests/BundlePortsTests.cs:262`); `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`). Neither covers the Fluid domain until G6 lands |
-| G13 | Several links on one Output port | present, untested | `WorkshopConnections.ValidateIdentity` refuses a link only when the identical link is already present (`engine/gpu/WorkshopConnections.cs:132`–`:137`). No test of two links on one port was opened, and none can exist for the Fluid domain before G6 |
+| G13 | Several links on one Output port | present, untested | `ConnectionMachine` refuses an identical link as `AlreadyConnected` (`engine/gpu/ConnectionMachine.cs`); each kind's law decides how many links one port takes (`engine/gpu/ConnectionLaws.cs`). No test of two links on one port was opened, and none can exist for the Fluid domain before G6 |
 | G14 | A connection kind that carries declared values (line volume, throat area), a declared free end, the F9 start state and transfer clamped to equalisation (F5) | missing | `ENGINE-GAS-NETWORK`. Its text in `epics.md` names lines but none of these; the proposed additions are in `readiness/batch-h.md` section 4 |
 
 This spec needs G1–G7, G9 and G11–G14: 4 present, 2 present but untested, 1 narrower, 5 missing. Nothing here needs element-specific engine code.

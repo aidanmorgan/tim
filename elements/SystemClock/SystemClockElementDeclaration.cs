@@ -31,7 +31,7 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
         Parameters:
         [
             // The editor clamps an entry into range (the former interval spin box's behaviour); it is a Build-only value.
-            new("interval_seconds", ParameterUnit.Second, ParameterKind.Real, Minimum: 0.1f, Maximum: 12f, Default: 1f, Options: [],
+            new("interval_seconds", "Time between pulses", ParameterUnit.Second, ParameterKind.Real, Minimum: 0.1f, Maximum: 12f, Default: 1f, Options: [],
                 EditorPolicy: ParameterEditorPolicy.Clamp)
         ]);
 
@@ -39,8 +39,8 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.78f, 0f, 0f), -Vector3.UnitX),
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(.78f, 0f, 0f), Vector3.UnitX)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(-.78f, 0f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Pulse, new Vector3(.78f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -54,7 +54,7 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
 
 
     /// <summary>The pendulum pulses its ActivationOut once per declared interval while its PowerIn is supplied (CAT-017).</summary>
-    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalOscillatorDescriptor(new("signal"), new("interval_seconds"), PowerIn)];
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalOscillatorDescriptor(new("signal"), new("interval_seconds"), new("consumer"))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [

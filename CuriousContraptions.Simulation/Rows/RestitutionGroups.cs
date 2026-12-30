@@ -23,7 +23,7 @@ internal sealed class RestitutionGroups
         var n = bodies.Count;
         Grow(ref _parent, n); Grow(ref _groupOf, n); Grow(ref _rootGroup, n); Grow(ref _seeded, n);
         for (var i = 0; i < n; i++) { _parent[i] = i; _seeded[i] = false; }
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Softness[r] == RowSoftness.Declared) continue;
             var key = table.CoSolveKey(r);
@@ -48,7 +48,7 @@ internal sealed class RestitutionGroups
         Grow(ref BodyStart, GroupCount); Grow(ref BodyCount, GroupCount); Grow(ref RowStart, GroupCount); Grow(ref RowCount, GroupCount);
         Array.Clear(BodyCount, 0, GroupCount); Array.Clear(RowCount, 0, GroupCount);
         for (var i = 0; i < n; i++) if (_groupOf[i] >= 0) BodyCount[_groupOf[i]]++;
-        for (var r = 0; r < table.Count; r++) if (GroupOfRow(table, bodies, r) >= 0) RowCount[GroupOfRow(table, bodies, r)]++;
+        foreach (var r in table.Rows) if (GroupOfRow(table, bodies, r) >= 0) RowCount[GroupOfRow(table, bodies, r)]++;
         int bodyAt = 0, rowAt = 0;
         for (var g = 0; g < GroupCount; g++)
         {
@@ -57,7 +57,7 @@ internal sealed class RestitutionGroups
         }
         Grow(ref Bodies, bodyAt); Grow(ref Rows, rowAt);
         for (var i = 0; i < n; i++) if (_groupOf[i] >= 0) Bodies[BodyStart[_groupOf[i]] + BodyCount[_groupOf[i]]++] = i;
-        for (var o = 0; o < table.Count; o++)
+        for (var o = 0; o < table.RowCount; o++)
         {
             var r = table.Order[o];
             var g = GroupOfRow(table, bodies, r);

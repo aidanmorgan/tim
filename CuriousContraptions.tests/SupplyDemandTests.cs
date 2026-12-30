@@ -94,14 +94,12 @@ public sealed partial class SupplyDemandTests
     /// <summary>A read response carrying one electrical source row, as the device publishes it.</summary>
     internal static WorkshopResponse ReadResponse(ElectricalSourceRead source)
     {
-        var master = new ClockGeneration(5);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
-        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp,
+        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4),
             Electrical: new PhysicsElectricalRead([source]));
         return new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, Session, Publication: new(17), Cadence: new(3), MasterGeneration: master, Projection: new(5));
+            WorkshopSimulationPhase.Running, read, Session, Publication: new(17), Cadence: new(3), Projection: new(5));
     }
 
     // R1 (D2), through the one route check every path runs when it builds a supply topology (the editor's and the compiler's
@@ -145,16 +143,16 @@ public sealed partial class SupplyDemandTests
         var draw = new SupplyNodeDeclaration(new(13), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f));
         Assert.Equal(SupplyTopologyRefusal.StoreRouteTarget, Refused([StoreNode(11, 100), draw], PowerIn(11, 13)));
         var second = new SupplyNodeDeclaration(new(11), owner, SupplyNodeKind.Source, new(71));
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Draws(
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Refused(
             [source, second, Contact(12), draw], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
         Assert.Equal(new StandingDrawBinding(new(70), new(13), new(10f)),
             Assert.Single(Draws([source, Contact(12), draw], PowerIn(10, 12), PowerIn(12, 13))));
     }
 
     // D2 and D5 at admission, through CompiledSupplyGraph, which every admitted scene builds whatever produced it (the compiler, the
-    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores; a standing draw bound to a
-    // source with no PowerIn path to its consumer, or to either of two sources that reach it through one contact, is refused, typed
-    // StandingDrawSource (failures: a decoded scene that skipped the editor admitting two store payers for one drive; a draw billed to
+    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores; a standing draw that two
+    // sources reach through one contact is refused, typed ConsumerSources, whichever it is bound to; a standing draw bound to a source
+    // with no PowerIn path to its consumer is refused, typed StandingDrawSource (failures: a decoded scene that skipped the editor admitting two store payers for one drive; a draw billed to
     // a source its route never reaches; a draw billed to one source while another powers its route). Control: the same draw bound to
     // the one source that feeds it is admitted.
     [Fact]
@@ -184,8 +182,8 @@ public sealed partial class SupplyDemandTests
         SupplyEdge[] one = [PowerIn(21, 23), PowerIn(23, 22)];
         SupplyEdge[] both = [PowerIn(20, 23), PowerIn(21, 23), PowerIn(23, 22)];
         Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, one)).Reason);
-        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, both)).Reason);
-        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(71, both)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Assert.Throws<SupplyTopologyException>(() => Admitted(70, both)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Assert.Throws<SupplyTopologyException>(() => Admitted(71, both)).Reason);
         _ = Admitted(71, one);
     }
 
@@ -357,7 +355,7 @@ public sealed partial class SupplyDemandTests
     public void AStandingDrawNamesOnePositiveWattParameterAndAConsumerDeclaresAtMostOne()
     {
         var battery = TestBundle.Entry(new PartId("battery"));
-        ParameterDescriptor Watt(string key, float minimum) => new(key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
+        ParameterDescriptor Watt(string key, float minimum) => new(key, key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
             Maximum: 50f, Default: 20f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp);
         IReadOnlyList<BundleError> Validate(params SupplyTarget[] targets) => SupplyBundleValidation.Validate(battery with
         {
@@ -469,6 +467,42 @@ public sealed partial class SupplyDemandTests
         }, supplied: true);
         Assert.InRange(small, .98f * 5f * seconds, 1.02f * 5f * seconds);
         Assert.InRange(large, .98f * 20f * seconds, 1.02f * 20f * seconds);
+    }
+
+    // Draws commit their grants, so together they may claim more than their source held only by the rounding of their sum. 400 mixes of 1
+    // to 12 draws of 0.1 to 10 W each advance one tick on a source that holds what the mix needs in that tick, up to three rounding steps
+    // less, or 1 % less. The claims pass what left the source's balance by at most 3e-7 of what it held: an f32 rounding step (1.2e-7)
+    // each for the requests and the budget, and a rounding of the sum that compares them (0.6e-7); it covers these 1 to 12 draws on a battery,
+    // not dozens of loads or a generator. The balance never falls below zero, and the candidate check admits the tick (failures: draws that light a lamp with work no source had; a rounding step that stops the
+    // Run). When 1 % is missing every draw reads short of its request (failure: a shortage the grant hides).
+    [Fact]
+    public void DrawsClaimNoMoreThanTheirSourceHeldApartFromRounding()
+    {
+        var random = new Random(24);
+        for (var mix = 0; mix < 400; mix++)
+        {
+            var watts = Enumerable.Range(0, 1 + mix % 12).Select(_ => random.Next(10, 1000) / 100f).ToArray();
+            var shortage = mix % 5 == 4;
+            var held = watts.Sum() / 120f * (shortage ? .99f : 1f);
+            for (var step = 0; step < mix % 4; step++) held = MathF.BitDecrement(held);
+            var (world, _) = DrawRig(held, watts);
+            var source = (byte[])world.Admitted.Clone();
+            var candidate = new byte[source.Length];
+            var proposed = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces).Advance(source, candidate,
+                world.Inputs(source, HeldControls.None), world.InitialInteractions);
+            PhysicsGpuAbi.ValidateCandidate(candidate, source, new SimulationTick(1), proposed, world.InitialInteractions);
+
+            var draws = PhysicsGpuAbi.ReadStandingDraws(candidate);
+            var claimed = draws.Sum(draw => (double)draw.Debit.Value);
+            var name = $"mix {mix}: {string.Join(" + ", watts)} W on {held} J";
+            Assert.True(claimed > .98 * held, $"precondition, {name}: the draws were granted only {claimed} J");
+            var left = PhysicsGpuAbi.ReadElectrical(candidate)[0].Balance;
+            var remaining = (double)left.Bulk + left.Remainder;
+            Assert.True(remaining >= 0, $"{name}: the source is left with {remaining} J");
+            Assert.True(claimed <= held - remaining + 3e-7 * held, $"{name}: the draws claim {claimed} J, and the source gave {held - remaining} J");
+            if (shortage)
+                Assert.All(draws, draw => Assert.True(draw.Debit.Value < .995f * draw.Power.Value / 120f, $"{name}: a draw hides the shortage"));
+        }
     }
 
     // D5 at the candidate check. A 10 W draw on a 10 J, 120 W source advances one tick: the candidate check admits it, the draw's

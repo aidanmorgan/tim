@@ -102,3 +102,13 @@ Append-only. Contract: [spec-engine-capability-instances.md](../spec-engine-capa
   - G2: EL-073 and EL-074 cite `MaterialProperties` at `ColliderDescriptor.cs:23` (both places in each card). EL-107 cites the bend's arc at `:137`–`:143`, its bores at `:131` and `:135`, and the extractor's metadata read at `:249`. The collider-kind line in `epics.md` cites `ShapeRoutes.cs:47-61` and `HollowContactQuery.cs:57-69`. `decisions.md:122` cites `epics.md:934`.
   - `deferred-work.md`: CAT-016 leaves the past-the-end list, and seven more cards with the old `MaterialProperties` line are added.
 - **Remote.** `git ls-remote origin refs/heads/main` is `e1de3ceb10273ea1219009b41884012c7e1cadc4`, the merged main. Not pushed. The blind re-review has not reported.
+
+## C3-E6 Sub-slice C3 publication receipt (24 December 2026)
+
+- **Approval.** The blind re-review passed 9014464e. The informed reviewer's final check passed and granted SnapshotApproval for `ae0070e8b0c4fe331ba6394a07721b340dfb422a`, whose code is the merge `5d2c57e1673bd350367efd96287744996c51fa66`.
+- **Push.** The coordinator fast-forwarded main between 2026-12-24T06:03:05Z and 06:03:10Z, exit 0, after the ancestry check passed. `git ls-remote` read `e1de3ceb10273ea1219009b41884012c7e1cadc4` before and `ae0070e8b0c4fe331ba6394a07721b340dfb422a` after.
+- **Round.** The full round on 5d2c57e1 stands: 10,008/0/0, registration 1,265/0/0 (C3-E5). Later commits change only documentation and status files.
+- **Unverified.** The remote build, Pages artifact and deployment (owner, 29 October).
+- **Pending.** Browser qualification, until the post-catalogue E2E phase.
+- **Citation repair.** `CAT-059:68` named a `PhaseSeconds` constant that no longer exists, and C3-E5's merge had moved its other citation without correcting it. It now cites the allowance at `WorkshopPhysicsEngine.Supply.cs:117` and the tick's duration at `WorkshopPhysicsEngine.RowLedger.cs:55`. `ElectricalSupply.Reserve` is cited at `:10` there and at `CAT-059:83`.
+- **Status.** Sub-slice C3 is done. ENGINE-CAPABILITY-INSTANCES stays in progress: C2 is in repair, and D and E follow.

@@ -32,10 +32,10 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
 
     public ElementPresentation Presentation => new(.85f, PresentationAxes.None,
         [
-            new("Visual/Visual_Halo", PresentationProperty.UniformScale, PresentationDriver.Event, PresentationValueMapping.Identity, 1.02f, 1.02f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured),
-            new("Visual/Visual_Halo", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 189f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured),
-            new("Visual/Visual_Halo", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 244f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured),
-            new("Visual/Visual_Halo", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 189f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured)
+            new("Visual/Visual_Halo", PresentationProperty.UniformScale, PresentationDriver.Event, PresentationValueMapping.Identity, 1.02f, 1.02f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured),
+            new("Visual/Visual_Halo", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 85f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured),
+            new("Visual/Visual_Halo", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 101f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured),
+            new("Visual/Visual_Halo", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 115f / 255f, 1f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured)
         ], [], [], []);
 
     public ElementMetadata Metadata => new(
@@ -49,14 +49,14 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
         ScenePath: "res://elements/Receiver/basket.tscn",
         Parameters:
         [
-            new("capture_margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: CaptureAdmission.MarginFloor, Maximum: 1f, Default: 0.02f,
+            new("capture_margin", "Catch margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: CaptureAdmission.MarginFloor, Maximum: 1f, Default: 0.02f,
                 Options: []),
-            new("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
+            new("capture_speed_limit", "Fastest catch", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
                 Default: 1.5f, Options: []),
-            new("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.35f, Options: []),
-            new("capture_participation", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"]),
-            new("force_support_margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0f, Options: []),
-            new("force_maximum_acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Minimum: 0f, Maximum: 12f, Default: 0f, Options: [])
+            new("capture_dwell", "Time to catch", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.35f, Options: []),
+            new("capture_participation", "Catching", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"]),
+            new("force_support_margin", "Pull margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0f, Options: []),
+            new("force_maximum_acceleration", "Strongest pull", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Minimum: 0f, Maximum: 12f, Default: 0f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

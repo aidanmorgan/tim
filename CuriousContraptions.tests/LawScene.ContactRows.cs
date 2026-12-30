@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
@@ -42,7 +43,7 @@ internal sealed partial class LawScene
         ImmutableArray<GpuColliderId> set = colliders.Length == 0
             ? [.. _colliders.Where(c => c.Body == owner).Select(c => c.Id).OrderBy(c => c.Value)]
             : [.. colliders.OrderBy(c => c.Value)];
-        _integrityObservers.Add(new(id, owner, set, null, threshold, minimumApproach, repeat));
+        _integrityObservers.Add(new(id, owner, set, threshold, minimumApproach, repeat));
         return id;
     }
 
@@ -61,5 +62,24 @@ internal sealed partial class LawScene
     {
         var index = _colliders.FindIndex(value => value.Id == collider);
         _colliders[index] = _colliders[index] with { StressConcentration = concentration };
+    }
+}
+
+/// <summary>The signal wire from an integrity observer to a gas outlet, for law scenes, which run no activation network.</summary>
+internal static class WiredOutlet
+{
+    /// <summary>The <c>edit</c> of a <see cref="LawWorld.Step"/> whose first observer is wired to the outlet of
+    /// <paramref name="store"/>: a release request in the tick after the observer's first occurrence, as the network delivers it.</summary>
+    public static Func<int, byte[], PhysicsTickInputs, PhysicsTickInputs> OpensOnBreak(GasStoreId store)
+    {
+        var opened = false;
+        return (_, committed, inputs) =>
+        {
+            if (opened || PhysicsGpuAbi.ReadIntegrity(committed)[0].Phase != IntegrityPhase.Broken) return inputs;
+            opened = true;
+            var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(1, 0f),
+                new(new(1), new(1), new(1), new(1, 0f), new(0f), ActivationCauseKind.Physical));
+            return inputs with { PhysicalRequests = [new(PhysicalRequestTarget.ForGasOutlet(store), PhysicalRequestOperation.Release, occurrence)] };
+        };
     }
 }

@@ -63,19 +63,17 @@ public sealed class SupplyControlPortRouteTests
         Assert.All(Enum.GetValues<WorkshopConnectionDomain>(), domain =>
         {
             Assert.True(ConnectionDomains.TryGet(domain, out _), $"{domain}");
-            Assert.False(string.IsNullOrEmpty(Workshop.ConnectionViewOf(domain).Prompt));
+            Assert.False(string.IsNullOrEmpty(ConnectionKinds.Of(domain).Word));
         });
         Assert.False(ConnectionDomains.TryGet((WorkshopConnectionDomain)255, out _));
         Assert.All(Enum.GetValues<PortDirection>(), direction => Assert.True(WorkshopPortDirections.TryGetDeclared(direction, out _), $"{direction}"));
         Assert.False(WorkshopPortDirections.TryGetDeclared((PortDirection)255, out _));
-        Assert.All(Enum.GetValues<WorkshopPortDirection>(), direction => Assert.True(WorkshopPortDirections.TryGet(direction, out _), $"{direction}"));
-        Assert.False(WorkshopPortDirections.TryGet((WorkshopPortDirection)255, out _));
         Assert.All(Enum.GetValues<PortSignalKind>(), kind => Assert.True(WorkshopSignalKinds.TryGetDeclared(kind, out _), $"{kind}"));
         Assert.False(WorkshopSignalKinds.TryGetDeclared((PortSignalKind)255, out _));
         Assert.All(Enum.GetValues<WorkshopSignalKind>(), kind => Assert.True(WorkshopSignalKinds.TryGet(kind, out _), $"{kind}"));
         Assert.False(WorkshopSignalKinds.TryGet((WorkshopSignalKind)255, out _));
-        Assert.All(Enum.GetValues<ParameterUnit>(), unit => Assert.NotNull(Workshop.ParameterUnits(unit)));
-        Assert.Throws<System.Diagnostics.UnreachableException>(() => Workshop.ParameterUnits((ParameterUnit)255));
+        Assert.All(Enum.GetValues<ParameterUnit>(), unit => Assert.NotNull(ParameterUnitLabels.Of(unit)));
+        Assert.Throws<System.Diagnostics.UnreachableException>(() => ParameterUnitLabels.Of((ParameterUnit)255));
     }
 
     // ---- E1: supply node kinds ------------------------------------------------------------------------------------------------
@@ -202,7 +200,7 @@ public sealed class SupplyControlPortRouteTests
     }
 
     /// <summary>E1c: each kind admits its own fields (the unmodified scene) and refuses another kind's: a source identity, a logic
-    /// operation, a coordinate contact, a store; a source without its identity, a gate without its operation and a store node without its store are refused alike.</summary>
+    /// operation, a store; a source without its identity, a gate without its operation and a store node without its store are refused alike.</summary>
     [Theory]
     [MemberData(nameof(EntryPoints))]
     public void NodeKindsRefuseAnotherKindsFields(bool compiled)
@@ -218,7 +216,6 @@ public sealed class SupplyControlPortRouteTests
         const string Source = "A source capability requires a unique source.";
         const string Operation = "A logic capability requires a defined operation and two or more declared inputs.";
         const string Store = "A store capability requires a unique energy store.";
-        const string Contact = "A coordinate contact requires a defined endpoint and exact joint.";
         for (var i = 0; i < nodes.Length; i++)
         {
             var node = nodes[i];
@@ -229,8 +226,6 @@ public sealed class SupplyControlPortRouteTests
                 node.Kind == SupplyNodeKind.LogicGate ? (node with { InputCount = 1 }, Operation) : (node with { InputCount = 2 }, Operation),
                 node.Kind == SupplyNodeKind.Store ? (node with { Store = default }, Store) : (node with { Store = new(900) }, Store),
             };
-            if (node.Kind != SupplyNodeKind.Contact)
-                changes.Add((node with { CoordinateContact = new(new(1), CoordinateEndpoint.Lower) }, Contact));
             foreach (var (changed, message) in changes)
             {
                 var declared = (SupplyNodeDeclaration[])nodes.Clone();
@@ -515,7 +510,7 @@ public sealed class SupplyControlPortRouteTests
     {
         "Evaluate", "IsMonotone", "topology operation", "graph operation", "topology kind", "graph kind", "At", "edge terminal",
         "Admits", "ValueKind", "Resolves", "BoundsAdmitted", "Slot", "row read", "For", "Find", "TryCreate", "combined domain",
-        "unknown domain bit", "undefined role", "undefined direction", "undefined signal kind", "connection domain", "connection view",
+        "unknown domain bit", "undefined role", "undefined direction", "undefined signal kind", "connection domain", "connection kind",
         "parameter unit", "bundle domains", "owner read",
     };
 
@@ -572,13 +567,13 @@ public sealed class SupplyControlPortRouteTests
             case "undefined direction": Assert.Equal(ElementPortRejection.UnsupportedDirection, Rejected(signalPort with { Direction = (PortDirection)9 })); break;
             case "undefined signal kind": Assert.Equal(ElementPortRejection.SignalKindDisagrees, Rejected(signalPort with { Signal = (PortSignalKind)9 })); break;
             case "connection domain":
-                Assert.Equal("Unsupported or duplicate connection.", EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
+                EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () =>
                     new WorkshopConnections(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), 0)).Validate(RuntimeTestServices.Core.Supply,
-                        LaneBench(RunControlLane.SourceEnable).Instances)).Message);
+                        LaneBench(RunControlLane.SourceEnable).Instances));
                 break;
-            case "connection view": Parameter("domain", () => Workshop.ConnectionViewOf(0)); Parameter("domain", () => Workshop.ConnectionPrompt(0)); break;
+            case "connection kind": Parameter("domain", () => ConnectionKinds.Of(0)); break;
             case "parameter unit":
-                Message<System.Diagnostics.UnreachableException>("The admitted schema contains an undefined parameter unit.", () => Workshop.ParameterUnits((ParameterUnit)200));
+                Message<System.Diagnostics.UnreachableException>("The admitted schema contains an undefined parameter unit.", () => ParameterUnitLabels.Of((ParameterUnit)200));
                 break;
             case "bundle domains":
                 var battery = TestBundle.Entry(new("battery"));
@@ -659,45 +654,32 @@ public sealed class SupplyControlPortRouteTests
     private static void Validate(params WorkshopConnection[] links) =>
         new WorkshopConnections(links).Validate(RuntimeTestServices.Core.Supply, Parts.Value);
 
-    private static void RefusedAs(string message, params WorkshopConnection[] links) =>
-        Assert.Equal(message, EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Validate(links)).Message);
-
-    private const string NoMatchingPorts = "Connection does not own matching declared ports.";
+    private static void RefusedAs(WorkshopEditRejection cause, params WorkshopConnection[] links) =>
+        EditRefusal.Is(cause, () => Validate(links));
 
     public static TheoryData<WorkshopConnectionDomain> ConnectionDomainValues => new(Enum.GetValues<WorkshopConnectionDomain>());
 
     /// <summary>E7: each domain admits its real connection; the same ports under another domain, and (except the bidirectional rope)
-    /// the pair swapped, are refused as not owning matching declared ports. The Workshop's prompt, labels, status text and drawn link
-    /// are the values written here.</summary>
+    /// the pair swapped, are refused as no connection that two sockets could give.</summary>
     [Theory]
     [MemberData(nameof(ConnectionDomainValues))]
-    public void EveryConnectionDomainValidatesAndTalksAsToday(WorkshopConnectionDomain domain)
+    public void EveryConnectionDomainValidatesItsOwnPair(WorkshopConnectionDomain domain)
     {
-        var (real, other, expected) = domain switch
+        var (real, other) = domain switch
         {
             WorkshopConnectionDomain.Activation => (new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), domain),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click a part with an ActivationIn socket. Escape cancels.", "Disconnect signal", "Activation connected.",
-                    "Activation disconnected.", "#ffd899", .025f, false)),
+                WorkshopConnectionDomain.Electrical),
             WorkshopConnectionDomain.Electrical => (new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), domain),
-                WorkshopConnectionDomain.Activation,
-                new Workshop.ConnectionView("Click a part with a PowerIn socket. Escape cancels.", "Disconnect supply", "Supply connected.",
-                    "Supply disconnected.", "#293954", .035f, false)),
+                WorkshopConnectionDomain.Activation),
             WorkshopConnectionDomain.Rope => (new WorkshopConnection(new(8), new PortId("Tie"), new(9), new PortId("Tie"), domain, 3f),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click another Tie socket. Rope length is measured when connected. Escape cancels.", "Disconnect rope",
-                    "Rope connected.", "Rope disconnected.", "#d69c47", .025f, true)),
+                WorkshopConnectionDomain.Electrical),
             _ => (new WorkshopConnection(new(6), new PortId("Drive"), new(7), new PortId("DriveIn"), domain),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click a part with a DriveIn socket. Escape cancels.", "Disconnect shaft", "Shaft connected.",
-                    "Shaft disconnected.", null, 0f, false)),
+                WorkshopConnectionDomain.Electrical),
         };
         Validate(real);
-        RefusedAs(NoMatchingPorts, real with { Domain = other, RopeLength = null });
+        RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Domain = other, RopeLength = null });
         if (domain != WorkshopConnectionDomain.Rope)
-            RefusedAs(NoMatchingPorts, real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
-        Assert.Equal(expected, Workshop.ConnectionViewOf(domain));
-        Assert.Equal((expected.Prompt, expected.Disconnect), (Workshop.ConnectionPrompt(domain), Workshop.DisconnectLabel(domain)));
+            RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
     }
 
     public static TheoryData<string> ReachableRules => new()
@@ -713,50 +695,41 @@ public sealed class SupplyControlPortRouteTests
     {
         var rope = new WorkshopConnection(new(8), new PortId("Tie"), new(9), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         var drive = new WorkshopConnection(new(6), new PortId("Drive"), new(7), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
-        const string RopeLength = "Rope length must be between 0.05 and 200 metres.";
         switch (rule)
         {
             case "level output into a pulse input":
                 Validate(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
-                Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly, () =>
-                    Validate(new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))).Message);
+                RefusedAs(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+                    new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
                 break;
-            case "rope shorter than 0.05 m": Validate(rope with { RopeLength = .05f }); RefusedAs(RopeLength, rope with { RopeLength = .04f }); break;
-            case "rope longer than 200 m": Validate(rope with { RopeLength = 200f }); RefusedAs(RopeLength, rope with { RopeLength = 201f }); break;
+            case "rope shorter than 0.05 m": Validate(rope with { RopeLength = .05f }); RefusedAs(WorkshopEditRejection.RopeTooShort, rope with { RopeLength = .04f }); break;
+            case "rope longer than 200 m": Validate(rope with { RopeLength = 200f }); RefusedAs(WorkshopEditRejection.RopeTooLong, rope with { RopeLength = 201f }); break;
             case "length on a non-rope link":
                 var supply = new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
                 Validate(supply);
-                RefusedAs("Only rope connections carry length.", supply with { RopeLength = 1f });
+                RefusedAs(WorkshopEditRejection.MalformedConnection, supply with { RopeLength = 1f });
                 break;
             default:
                 Validate(drive);
-                RefusedAs("Duplicate mechanical drive connection to the same coordinate role.", drive, drive with { Source = new(10) });
+                RefusedAs(WorkshopEditRejection.DriveInputTaken, drive, drive with { Source = new(10) });
                 break;
         }
     }
 
     public static TheoryData<WorkshopPortDirection> PortDirections => new(Enum.GetValues<WorkshopPortDirection>());
 
-    /// <summary>E7c: a connection starts exactly at an Output or Bidirectional port and ends exactly at an Input or Bidirectional port.
-    /// A link from an Input port, or into an Output port, is refused; a rope links its bidirectional ties either way.</summary>
+    /// <summary>E7c: a link from an Input port, or into an Output port, is refused; a rope links its bidirectional ties either way.</summary>
     [Theory]
     [MemberData(nameof(PortDirections))]
     public void PortDirectionsStartAndEndConnections(WorkshopPortDirection direction)
     {
-        var (starts, ends) = direction switch
-        {
-            WorkshopPortDirection.Input => (false, true),
-            WorkshopPortDirection.Output => (true, false),
-            _ => (true, true),
-        };
-        Assert.Equal((starts, ends), (WorkshopPortDirections.StartsConnection(direction), WorkshopPortDirections.EndsConnection(direction)));
         switch (direction)
         {
             case WorkshopPortDirection.Input:
-                RefusedAs(NoMatchingPorts, new WorkshopConnection(new(5), new PortId("PowerIn"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+                RefusedAs(WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(5), new PortId("PowerIn"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
                 break;
             case WorkshopPortDirection.Output:
-                RefusedAs(NoMatchingPorts, new WorkshopConnection(new(6), new PortId("Drive"), new(10), new PortId("Drive"), WorkshopConnectionDomain.Mechanical));
+                RefusedAs(WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(6), new PortId("Drive"), new(10), new PortId("Drive"), WorkshopConnectionDomain.Mechanical));
                 break;
             default:
                 Validate(new WorkshopConnection(new(9), new PortId("Tie"), new(8), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f));
@@ -768,7 +741,7 @@ public sealed class SupplyControlPortRouteTests
 
     [Theory]
     [InlineData(ParameterUnit.None, "")]
-    [InlineData(ParameterUnit.InverseSecond, "s⁻¹")]
+    [InlineData(ParameterUnit.InverseSecond, "1/s")]
     [InlineData(ParameterUnit.RadianPerSecondPerNewton, "rad/s/N")]
     [InlineData(ParameterUnit.Metre, "m")]
     [InlineData(ParameterUnit.Kilogram, "kg")]
@@ -785,5 +758,5 @@ public sealed class SupplyControlPortRouteTests
     [InlineData(ParameterUnit.Newton, "N")]
     [InlineData(ParameterUnit.MetrePerRadian, "m/rad")]
     [InlineData(ParameterUnit.RadianPerMetre, "rad/m")]
-    public void EveryParameterUnitHasItsLabel(ParameterUnit unit, string label) => Assert.Equal(label, Workshop.ParameterUnits(unit));
+    public void EveryParameterUnitHasItsLabel(ParameterUnit unit, string label) => Assert.Equal(label, ParameterUnitLabels.Of(unit));
 }

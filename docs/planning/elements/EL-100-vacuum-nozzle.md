@@ -49,7 +49,8 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 | Flow sense | Converging (`ENGINE-REACTION-THRUST`, clause (b)) | force on a sample points from the sample to the origin |
 | Ambient reaction | none (a converging source has no ambient share, and the body is static) | |
 | Reach | 4.2 m | ends 2.4 m in front of the intake rim |
-| Terminal radius | 2.0 m | radius 0.476 × distance from the origin: 0.57 at the throat, 0.86 at the rim, 2.0 at full reach |
+| Outlet radius | 0.05 m | the flow narrows to the sink point |
+| Terminal radius | 2.0 m | radius 0.05 + 0.464 × distance from the origin: 0.61 at the throat, 0.89 at the rim, 2.0 at full reach |
 | Flow speed | 8 m/s | so that `force` × flow speed stays within 120 W |
 | Maximum force | parameter `force` | |
 | Maximum power | `force` × 8 m/s | the Fan's product form (`FanElementDeclaration.cs:51`–`:52`) |

@@ -17,7 +17,7 @@ public sealed class DeclaredOscillatorTests
         Connections: supplied ? new(new WorkshopConnection(Source, new PortId("Supply"), Owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) : new());
 
     // The declared capability selects the oscillator node with every field the record arm set: the owner's identity, the interval in
-    // whole ticks, the exact PowerIn provider (none when disconnected) and its node-owned pulse origin. Each value is stated.
+    // whole ticks, the clock's own supply node (wired or not) and its node-owned pulse origin. Each value is stated.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -25,16 +25,16 @@ public sealed class DeclaredOscillatorTests
     {
         var bench = Bench(2.5f, supplied);
         var node = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray());
-        var expectedProvider = supplied ? bench.Instances.Identities[Source].Supply.Values.First().Node : default;
+        var consumer = bench.Instances.Identities[Owner].Supply.Values.First().Node;
         Assert.Equal(new ActivationNodeDeclaration(bench.Instances.Identities[Owner].Signals[new("signal")].Node, Owner, ActivationNodeKind.Oscillator, default, 0, default, default, 0, 300,
-            expectedProvider), node);
+            consumer), node);
     }
 
-    // The oscillator selects the contact output; source accounting belongs only to consumers that debit a finite store.
+    // The oscillator reads its own supply node, whatever feeds it; source accounting belongs only to consumers that debit a finite store.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheOscillatorSelectsItsContactOutputIndependentOfUpstreamSourceCount(bool twoBatteries)
+    public void TheOscillatorReadsItsOwnSupplyNodeWhateverItsUpstreamSourceCount(bool twoBatteries)
     {
         GpuBodyId first = new(1), second = new(2), latch = new(3), clock = new(4);
         static WorkshopConnection Wire(GpuBodyId source, GpuBodyId target) =>
@@ -44,8 +44,8 @@ public sealed class DeclaredOscillatorTests
                 PlacedParts.Clock(clock, 0, 3, 0, 0, 0, 0, 1, 1f)),
             Connections: twoBatteries ? new(Wire(first, latch), Wire(second, latch), Wire(latch, clock)) : new(Wire(first, latch), Wire(latch, clock)));
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var latchProvider = bench.Instances.Identities[latch].Supply.Values.First().Node;
-        Assert.Equal(latchProvider, Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray(), node => node.Owner == clock).PowerProvider);
+        var clockNode = bench.Instances.Identities[clock].Supply.Values.First().Node;
+        Assert.Equal(clockNode,Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray(), node => node.Owner == clock).Supply);
     }
 
     private static byte[] Save(IReadOnlyList<(string Key, float Value)> parameters) => PayloadInstanceTests.GenericSave("clock", parameters);

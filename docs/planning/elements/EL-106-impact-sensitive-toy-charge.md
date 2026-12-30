@@ -15,7 +15,7 @@
 | Proof owner | S379 |
 | Disposition | To deliver as a single element after [EL-093 Toy dynamite charge](EL-093-toy-dynamite-charge.md). Not a Family member with it and not a duplicate: EL-093 releases on a signal and has a port; this part releases on a contact shock and has none. |
 | Planned package | id `shock_charge`, directory `elements/ShockCharge/`, class `ShockChargeElementDeclaration` |
-| Refines / extends | No CAT spec. Blast source of EL-093; shock law in the form of the Balloon's contact-integrity observer (`elements/Balloon/BalloonElementDeclaration.cs:68`) |
+| Refines / extends | No CAT spec. Blast source of EL-093; shock law in the form of the Balloon's contact-integrity observer (`elements/Balloon/BalloonElementDeclaration.cs:69`) |
 | Status | not started; blocked on the engine programme (owner decision 3a, which includes ENGINE-CONTACT-OBSERVATIONS), then ENGINE-FRACTURE (the observer's window-sum measure), then ENGINE-IGNITION-BLAST, then S7 |
 
 ## 2. Declaration

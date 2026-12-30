@@ -49,7 +49,8 @@ public static class WorkshopSceneCompiler
                 var source = bindings[i].SupplyNode is { } sourceNode ? identities.Supply[sourceNode].Source : default;
                 var capacity = source == default ? 0f : physics.Electrical.Sources[physics.Layout.GetElectricalSourceSlot(source)].Capacity.Value;
                 var supplyNode = bindings[i].Socket is { } socket
-                    ? identities.Supply[WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(owner.PartId), socket).Node].Node : default;
+                    ? identities.Supply[WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(owner.PartId), socket).Node].Node
+                    : bindings[i].SupplyNode is { } contact && source == default ? identities.Supply[contact].Node : default;
                 var finiteWork = bindings[i].FiniteWork is { } selectedWork ? identities.FiniteWorkActuators[selectedWork] : default;
                 var store = bindings[i].Store is { } selectedStore ? identities.EnergyStores[selectedStore] :
                     finiteWork == default ? default : physics.FiniteWorkActuators.ToArray().Single(value => value.Id == finiteWork).Store;

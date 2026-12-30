@@ -47,18 +47,10 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    /// <summary>The number of compiled contact-load rows in a world.</summary>
-    public static int ReadContactLoadCount(ReadOnlySpan<byte> data)
-    {
-        Header(data);
-        return Layout(data).ContactLoads;
-    }
-
     /// <summary>One compiled contact-load row, its frame and face resolved to identities and validated against the world.</summary>
-    public static ContactLoadSensorDeclaration ReadContactLoadDeclaration(ReadOnlySpan<byte> data, int index)
+    public static ContactLoadSensorDeclaration ReadContactLoadDeclaration(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         if (index < 0 || index >= layout.ContactLoads) throw new ArgumentException("Invalid contact-load row.");
         var record = data.Slice(layout.ContactLoadOffset(index), ContactLoadSensorBytes);
         var frame = R32(record, ContactLoadFrameOffset); var face = R32(record, ContactLoadRegionOffset);
@@ -85,11 +77,11 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>One row's committed measurement. The phase must be exactly the declared comparison of the measured f32 mass.</summary>
-    public static ContactLoadSensorRead ReadContactLoadSensor(ReadOnlySpan<byte> data, int index)
+    public static ContactLoadSensorRead ReadContactLoadSensor(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        if (ReadFailure(data) != PhysicsFailure.None) throw new ArgumentException("Invalid contact-load read.");
-        var declaration = ReadContactLoadDeclaration(data, index);
-        var record = data.Slice(Layout(data).ContactLoadOffset(index), ContactLoadSensorBytes);
+        if (ReadFailure(data, layout) != PhysicsFailure.None) throw new ArgumentException("Invalid contact-load read.");
+        var declaration = ReadContactLoadDeclaration(data, layout, index);
+        var record = data.Slice(layout.ContactLoadOffset(index), ContactLoadSensorBytes);
         var phase = (ContactLoadPhase)R32(record, ContactLoadPhaseOffset); var mass = RF(record, ContactLoadMassOffset);
         if (!ClosedSet.IsDefined(phase) || !float.IsFinite(mass) || mass < 0 || mass > 4096 || declaration.PhaseOf(mass) != phase)
             throw new ArgumentException("Invalid committed contact-load phase or mass.");
@@ -105,7 +97,7 @@ public static partial class PhysicsGpuAbi
             var offset = layout.ContactLoadOffset(i);
             if (!candidate.Slice(offset, ContactLoadDeclarationBytes).SequenceEqual(source.Slice(offset, ContactLoadDeclarationBytes)))
                 throw new ArgumentException("Contact-load declaration changed.");
-            _ = ReadContactLoadSensor(candidate, i);
+            _ = ReadContactLoadSensor(candidate, layout, i);
         }
     }
 }

@@ -1,3 +1,4 @@
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
 
@@ -53,5 +54,4 @@ public sealed class WorkshopAnimationTracksTests
         Assert.Throws<ArgumentException>(() => tracks.Apply(Ui(14) with { Kind = (AnimationControlKind)99 }, AnimationTestTime.Seconds(.75)));
         Assert.Equal(32, tracks.Capacity);
     }
-
 }

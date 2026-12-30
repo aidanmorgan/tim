@@ -7,23 +7,20 @@ namespace CuriousContraptions.Runtime;
 
 public sealed class CoreAnimationCodec : IAnimationCodec
 {
-    public byte[] Geometry(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence, MechanicalLinkSample sample) =>
-        MechanicalLinkWire.Encode(session, master, cadence, sample);
-    public MechanicalLinkSample ReadGeometry(ReadOnlySpan<byte> bytes, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence) =>
-        MechanicalLinkWire.Decode(bytes, session, master, cadence);
-    public byte[] Control(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence,
-        WorkshopAnimationControl control) => WorkshopAnimationWire.Control(session, master, cadence, control);
-    public WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence) => WorkshopAnimationWire.ReadControl(bytes, session, master, cadence);
+    public byte[] Channels(AnimationChannelBatch batch) => WorkshopWireFlatBuffers.EncodeChannels(batch);
+    public AnimationChannelBatch ReadChannels(ReadOnlySpan<byte> bytes) => WorkshopWireFlatBuffers.DecodeChannels(bytes);
+    public byte[] Control(RuntimeSessionId session, CadenceRevision cadence, WorkshopAnimationControl control) =>
+        WorkshopAnimationWire.Control(session, cadence, control);
+    public WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence) =>
+        WorkshopAnimationWire.ReadControl(bytes, session, cadence);
     public void Validate(WorkshopAnimationControl value) => WorkshopAnimationWire.Validate(value);
-    public WorkshopAnimationSample Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind) => WorkshopAnimationWire.Read(bytes, session, master, cadence, out kind);
+    public WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence,
+        out AnimationOutputKind kind) => WorkshopAnimationWire.Read(bytes, session, cadence, out kind);
     public bool IsChannel(AnimationProperty channel) => WorkshopAnimationWire.IsChannel(channel);
     public AnimationValue Value(AnimationProperty channel, float value) => WorkshopAnimationWire.Value(channel, value);
     public int ControlBytes => WorkshopAnimationWire.ControlBytes;
     public int OutputBytes => WorkshopAnimationWire.OutputBytes;
     public int SessionOffset => WorkshopAnimationWire.SessionOffset;
-    public int MasterOffset => WorkshopAnimationWire.MasterOffset;
     public int CadenceOffset => WorkshopAnimationWire.CadenceOffset;
     public int ControlSequenceOffset => WorkshopAnimationWire.ControlSequenceOffset;
     public int ControlGenerationOffset => WorkshopAnimationWire.ControlGenerationOffset;
@@ -39,8 +36,7 @@ public sealed class CoreAnimationCodec : IAnimationCodec
     public int ControlDurationOffset => WorkshopAnimationWire.ControlDurationOffset;
     public int ControlPropertyOffset => WorkshopAnimationWire.ControlPropertyOffset;
     public int OutputGenerationOffset => WorkshopAnimationWire.OutputGenerationOffset;
-    public int OutputPulseOffset => WorkshopAnimationWire.OutputPulseOffset;
-    public int OutputAppliedAtOffset => WorkshopAnimationWire.OutputAppliedAtOffset;
+    public int OutputSequenceOffset => WorkshopAnimationWire.OutputSequenceOffset;
     public int OutputValueOffset => WorkshopAnimationWire.OutputValueOffset;
     public int OutputKindOffset => WorkshopAnimationWire.OutputKindOffset;
     public int OutputTargetOffset => WorkshopAnimationWire.OutputTargetOffset;

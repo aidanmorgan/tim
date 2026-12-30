@@ -84,10 +84,10 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         {
             var declaration = package.Declaration;
             var id = new PartId(declaration.Metadata.Id);
-            var scene = Compile(Placed(id));
-            // The workbench plane (the body of the one plane collider) belongs to no part.
-            var plane = scene.Colliders.ToArray().Single(collider => collider.Shape == ColliderShapeKind.Plane).Body;
-            var bodies = scene.Bodies.ToArray().Where(body => body.Id != plane).ToArray();
+            var placed = new WorkshopInstances(Placed(id));
+            var scene = PlayRun.Compiled(placed).Scene;
+            // The bench belongs to no part.
+            var bodies = scene.Bodies.ToArray().Where(body => body.Id != placed.Identities.Bench).ToArray();
             Assert.True(new ElementFootprint(bodies.Length, bodies.Count(body => body.Motion != RigidMotionKind.Static), scene.Prismatics.Length, scene.Revolutes.Length) ==
                 declaration.Footprint, $"{package.Package}: footprint {declaration.Footprint} declared.");
             var colliders = scene.Colliders.ToArray().Where(collider => collider.Body == Owner).ToArray();
@@ -587,6 +587,15 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("force_support_margin", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("basket"), "force_support_margin"), []),
                 ("force_maximum_acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("basket"), "force_maximum_acceleration"), [])
             ],
+            "pool_pocket" =>
+            [
+                ("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1.5f, Generic(new PartId("pool_pocket"), "capture_speed_limit"), []),
+                ("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Lane.Single, .2f, Generic(new PartId("pool_pocket"), "capture_dwell"), []),
+                ("capture_participation", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, 1f, Generic(new PartId("pool_pocket"), "capture_participation"), Enum.GetNames<SensorParticipation>())
+            ],
+            "cradle" => [("outlet_width", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("cradle"), "outlet_width"), [])],
+            "weight_tray" => [("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 2f, Generic(new PartId("weight_tray"), "minimum_mass"), [])],
+            "size_grate" => [("opening", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, .62f, Generic(new PartId("size_grate"), "opening"), [])],
             "spring" =>
             [
                 ("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Lane.Single, 400f, Generic(new PartId("spring"), "stiffness"), []),
@@ -711,8 +720,8 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "fan" =>
             [
-                ("supply", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 0f, Generic(new("fan"), "supply"), ["Self-contained", "Electrical", "Shaft"]),
-                ("powered", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 1f, Generic(new("fan"), "powered"), ["Self-contained: Off", "Self-contained: On"]),
+                ("supply", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 0f, Generic(new("fan"), "supply"), ["Its own power", "Electrical", "Shaft"]),
+                ("powered", ParameterUnit.None, ParameterKind.Choice, Lane.Single, 1f, Generic(new("fan"), "powered"), ["Off", "On"]),
                 ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 9f, Generic(new("fan"), "force"), []),
                 ("reach", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 5f, Generic(new("fan"), "reach"), []),
                 ("width", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, .85f, Generic(new("fan"), "width"), [])
@@ -868,7 +877,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         Assert.Equal(40, scene.Prismatics.Length);
         Assert.True(scene.Colliders.Length > 256);
-        var allocated = new List<ulong> { identities.Plane.Value, identities.PlaneMaterial.Value, identities.PlaneCollider.Value };
+        List<ulong> allocated = [identities.Bench.Value, identities.BenchMaterial.Value, .. identities.BenchColliders.Select(id => id.Value)];
         foreach (var part in parts)
         {
             var rows = identities[part.Id];

@@ -68,7 +68,7 @@ Selection radius 1.2 (`:11`). Icon `elements/Counter/icon.svg`. At a glance it i
 
 **Compiled counts per instance.** 1 static body; 15 colliders (3 boxes, 12 spheres); 0 joints; 0 drives; 0 sensors; 1 signal node with one committed memory row; 1 supply node; 0 stores; 4 ports; 27 bindings. All are fixed at compile.
 
-**Catalogue.** Id `counter`, title "Counter", category Control, palette order 22, colour (0.91, 0.72, 0.39), description "Counts trigger events, lighting one dot per event. When the count reaches its target (1 to 9, default 3) it emits once and keeps its electrical contact closed until Reset. Connect a supply to power downstream devices." (`:43–50`). Coverage key `counter`.
+**Catalogue.** Id `counter`, title "Counter", category Control, palette order 22, colour (0.91, 0.72, 0.39), description "Counts trigger events, lighting one dot per event. When the count reaches its target (1 to 9, default 3) it emits once and keeps its electrical contact closed until you go back to building. Connect a supply to power downstream devices." (`:43–50`). Coverage key `counter`.
 
 ## 3. Engine capabilities and conformance
 

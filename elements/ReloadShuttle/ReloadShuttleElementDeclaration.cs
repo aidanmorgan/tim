@@ -10,7 +10,8 @@ namespace CuriousContraptions.Elements.ReloadShuttle;
 public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyElement, ISignalElement, ISceneGeometryElement
 {
     private static readonly PortId PowerIn = new("PowerIn"), AdvanceIn = new("AdvanceIn"), ReturnedIn = new("ReturnedIn"), HomeOut = new("HomeOut"), DeliveredOut = new("DeliveredOut");
-    private static readonly SignalNodeId Arrived = new("arrived"), Left = new("left"), Carrying = new("carrying"), Outlet = new("outlet");
+    private static readonly SignalNodeId Arrived = new("arrived"), Left = new("left"), Carrying = new("carrying"), Outlet = new("outlet"),
+        AtHome = new("home"), AtOutlet = new("delivered");
     private static readonly LocalSupplyNodeId Power = new("power"), Motor = new("motor"), Positive = new("positive"), Negative = new("negative"),
         Holding = new("holding"), Occupied = new("occupied"), Clear = new("clear"), Go = new("go"), Back = new("back"), Lower = new("lower"), Upper = new("upper");
     private static readonly LocalSupplyInputId On = new("on"), Condition = new("condition"), Advance = new("advance"), Returned = new("returned"), Loaded = new("loaded"), Free = new("free");
@@ -20,9 +21,9 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
         "Moves one waiting ball at a time to its outlet while its supply, its advance command and its launcher-returned input are on. It waits while a ball is still at the outlet.",
         new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
-        [new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
-         new("force", ParameterUnit.Newton, ParameterKind.Real, 10f, 80f, 40f, []),
-         new("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
+        [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
+         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 10f, 80f, 40f, []),
+         new("minimum_mass", "Lightest load", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -48,7 +49,7 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-1.2f, -.06f, .6f), Vector3.UnitZ),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-1.2f, -.06f, .6f), Vector3.UnitZ),
         new(AdvanceIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Advance"), null, new(-.85f, -.06f, .6f), Vector3.UnitZ),
         new(ReturnedIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Launcher returned"), null, new(-.5f, -.06f, .6f), Vector3.UnitZ),
         new(HomeOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Home"), null, new(-.15f, -.06f, .6f), Vector3.UnitZ),
@@ -56,7 +57,8 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     ];
 
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.Passage, Arrived), new(SimulationEventKind.Passage, Left),
-        new(SimulationEventKind.MemoryChanged, Carrying), new(SimulationEventKind.ContactLoad, Outlet)];
+        new(SimulationEventKind.MemoryChanged, Carrying), new(SimulationEventKind.LevelChanged, Outlet),
+        new(SimulationEventKind.LevelChanged, AtHome), new(SimulationEventKind.LevelChanged, AtOutlet)];
 
     /// <summary>A ball's centre falling past the pocket's upper part sets the memory, and falling below the deck through the drop hole clears
     /// it. So the pocket sets out only with a ball aboard and goes all the way home without one. The outlet pad weighs what rests on it, and
@@ -65,7 +67,12 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
         [new SignalPassageDescriptor(Arrived, new(0), new(-.3f, .5f, 0), AxialFrame, .45f, .02f, MechanicalValue.Fixed(0f)),
          new SignalPassageDescriptor(Left, new(0), new(.9f, -.5f, 0), AxialFrame, .5f, .02f, MechanicalValue.Fixed(0f)),
          new SignalMemoryDescriptor(Carrying),
-         new SignalContactLoadDescriptor(Outlet, new(0), new("minimum_mass"), 0, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, .6f, [0])];
+         new SignalThresholdDescriptor(Outlet, new ContactLoadObservation(new(0), 0, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, [0]),
+             ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f), ReleaseHold: MechanicalValue.Fixed(.6f)),
+         AtStop(AtHome, CoordinateMeasure.FromLower), AtStop(AtOutlet, CoordinateMeasure.FromUpper)];
+    private static SignalThresholdDescriptor AtStop(SignalNodeId id, CoordinateMeasure measure) =>
+        new(id, new CoordinateObservation(Pocket, measure), ThresholdSense.AtOrBelow,
+            MechanicalValue.Fixed(PhysicalTolerance.ActuatorStopSlopMetres), ThresholdLevel.OfOn(1f));
     public IReadOnlyList<SignalEdge> SignalEdges => [new(new(Arrived, SignalTerminal.Output), new(Carrying, SignalTerminal.Set)), new(new(Left, SignalTerminal.Output), new(Carrying, SignalTerminal.Reset))];
     public IReadOnlyList<SignalPortBinding> SignalPorts => [];
 
@@ -75,12 +82,12 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
         [new SupplyJunctionDescriptor(Power), new SupplyConsumerDescriptor(Motor, [new SupplyDriveTarget(Pocket)]),
          new SupplyConsumerDescriptor(Positive, []), new SupplyConsumerDescriptor(Negative, []),
          new SupplyContactDescriptor(Holding, new SignalStateContactControl(Carrying, SignalContactState.Latched)),
-         new SupplyContactDescriptor(Occupied, new SignalStateContactControl(Outlet, SignalContactState.Latched)),
+         new SupplyContactDescriptor(Occupied, new SignalStateContactControl(Outlet, SignalContactState.Asserted)),
          new SupplyLogicDescriptor(Clear, LogicGateOperation.Xor, [On, Condition]),
          new SupplyLogicDescriptor(Go, LogicGateOperation.And, [Advance, Returned, Loaded, Free]),
          new SupplyLogicDescriptor(Back, LogicGateOperation.Xor, [On, Condition]),
-         new SupplyContactDescriptor(Lower, new PrismaticContactControl(Pocket, CoordinateEndpoint.Lower)),
-         new SupplyContactDescriptor(Upper, new PrismaticContactControl(Pocket, CoordinateEndpoint.Upper))],
+         new SupplyContactDescriptor(Lower, new SignalStateContactControl(AtHome, SignalContactState.Asserted)),
+         new SupplyContactDescriptor(Upper, new SignalStateContactControl(AtOutlet, SignalContactState.Asserted))],
         [.. new[] { Motor, Holding, Occupied, Clear, Go, Back, Lower, Upper }.Select(node => new SupplyConnection(new(Power, SupplyTerminal.Output), new(node, SupplyTerminal.PowerIn))),
          new(new(Power, SupplyTerminal.Output), new(Clear, SupplyTerminal.Input, On)), new(new(Occupied, SupplyTerminal.Output), new(Clear, SupplyTerminal.Input, Condition)),
          new(new(Holding, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Loaded)), new(new(Clear, SupplyTerminal.Output), new(Go, SupplyTerminal.Input, Free)),

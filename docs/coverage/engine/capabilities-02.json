@@ -19938,13 +19938,8 @@
         },
         {
           "Path": "engine/gpu/WorkshopCadence.cs",
-          "Symbol": "WorkshopCadenceSettings",
+          "Symbol": "WorkshopRunClock",
           "FileHash": "367d585e4be02b0723386b3742e99a0f2d17cfa0dfffaed101c9827258d8a451"
-        },
-        {
-          "Path": "engine/gpu/WorkshopClockMapping.cs",
-          "Symbol": "WorkshopClockMapping",
-          "FileHash": "c70623feca3026a124c5582ce3ed5c99f39570bf6d2928c83ca7c89b962e6787"
         }
       ],
       "IndependentOracle": "Equal applied-tick replay agrees across independent render/animation rates and stalls; wall-time debt remains visible.",

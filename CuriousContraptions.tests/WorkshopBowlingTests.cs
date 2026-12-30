@@ -130,7 +130,7 @@ public sealed class WorkshopBowlingTests
                     scene.World.MaterialOffset(material) + PhysicsGpuAbi.MaterialRollingResistanceOffset)));
             }
         }
-        // The bench plane (the first material record) declares zero.
+        // The bench (the first material record) declares zero.
         Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(scene.World.MaterialOffset(0) + PhysicsGpuAbi.MaterialRollingResistanceOffset)));
         // The coefficient is a bounded, finite declaration in [0, 0.1].
         var declared = materials[0];
@@ -155,9 +155,10 @@ public sealed class WorkshopBowlingTests
             var bench = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), seventeen), new(1, 2)).World;
             Assert.Equal(17, bench.Dynamic);
         }
-        // The compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new WorkshopInstances(Bowling(1, 0))), new(1, 2)).World;
-        Assert.Equal((1 + 1, 1, 1 + 1, 0, 0, 0), (world.Bodies, world.Dynamic, world.Colliders, world.Triggers, world.ContactWorks, world.ElectricalSources));
+        // The compiled scene is the footprint authority; the bench adds one static body.
+        var (one, colliders) = PlayRun.Compiled(new WorkshopInstances(Bowling(1, 0)));
+        var world = one.World;
+        Assert.Equal((1 + 1, 1, 1, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
         Assert.Empty(DeclaredPorts.Current.Of(new PartId("bowling")).ToArray());
         Assert.Equal(PartAllowance.Unlimited, WorkbenchCapacityTests.FreePalette[new PartId("bowling")]);
         Assert.Contains(new PartId("bowling"), WorkbenchCapacityTests.FreePalette.Keys);

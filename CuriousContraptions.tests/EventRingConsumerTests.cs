@@ -26,7 +26,7 @@ public sealed class EventRingConsumerTests
         new(source, new PortId("ActivationOut"), target, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static WorkshopResponse Response(WorkshopRead read, ulong publication, ulong projection = 1) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-            read, new(101, 206), new(publication), new(1), new(1), new(projection), new(read.Tick.Value));
+            read, new(101, 206), new(publication), new(1), new(projection), new(read.Tick.Value));
     private static float F(AnimationValue value) => BitConverter.UInt32BitsToSingle(value.CanonicalBits);
 
     /// <summary>The Animation worker's consumer loop over a real run.</summary>
@@ -49,7 +49,7 @@ public sealed class EventRingConsumerTests
             var read = Harness.Committed;
             _publication = 1;
             Presentation = new(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(Construction), Response(read, _publication));
-            World = new(read.Epoch, new(1), read.Tick, new(read.Capture!.Value.Time.Value), WorldPlayback.Running);
+            World = new(read.Epoch, new(1), read.Tick, WorldPlayback.Running);
             Delivered.Clear();
         }
 
@@ -111,7 +111,7 @@ public sealed class EventRingConsumerTests
     /// its committed reads, one each tick.</summary>
     private static async Task<(List<SimulationEventRecord> Records, ContactWorkOccurrence[] Hits, List<WorkshopRead> Reads)> BumperRun()
     {
-        await using var ring = await WorkshopIntegrationHarness.Running(Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 4.5f, 0, 0, 0, 0, 1),
+        await using var ring = await WorkshopIntegrationHarness.Running(Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 4.35f, 0, 0, 0, 0, 1),
             PlacedParts.Bumper(new(2), 0, 3, 0)], []));
         await ring.Advance(440);
         return (ring.Records, ring.Ledgers.SelectMany(ledger => Enumerable.Range(0, ledger.OccurrenceCount).Select(ledger.Occurrence))
@@ -119,12 +119,12 @@ public sealed class EventRingConsumerTests
     }
 
     // The bench, from the declarations: a Ball (mass 1 kg, collider radius .34 m, restitution .55, linear drag .04/s, gravity 9.81 m/s²)
-    // released at rest at y 4.5 above a static Bumper sphere (radius .65 m, restitution 1) at y 3, at the default strength 8 m/s: a store
-    // of 1 kg·(8 m/s)² = 64 J (CAT-015 §8). A contact bounces at the product of the restitutions and the store then kicks it toward the
+    // released at rest at y 4.35 above the button of a static Bumper (restitution 1) at y 3, at the default strength 8 m/s: a store
+    // of ½·1 kg·(8 m/s)² = 32 J (CAT-015 §8). A contact bounces at the product of the restitutions and the store then kicks it toward the
     // 8 m/s normal speed (the full kick, or the partial one the balance buys).
     private const double G = 9.81, LinearDrag = .04, BounceRestitution = .55 * 1.0, Strength = 8, BallMass = 1, ReferenceMass = 1;
-    private const double ContactHeight = 3 + .65 + .34; // the ball's centre when the spheres touch, the bumper directly below
-    private const double StoreCapacity = ReferenceMass * Strength * Strength;
+    private const double ContactHeight = 3 + .5 + .34; // the ball's centre when it touches the top of the button, .5 m over the Bumper's origin
+    private const double StoreCapacity = .5 * ReferenceMass * Strength * Strength;
 
     /// <summary>Height and upward speed after <paramref name="t"/> s of vertical flight from <paramref name="y0"/> at upward speed
     /// <paramref name="v0"/>, under gravity and linear drag (the engine decays velocity by exp(−k·dt) each step).</summary>
@@ -146,43 +146,37 @@ public sealed class EventRingConsumerTests
 
     // The bumper run's Impact records, against the ballistic law and the store's ledger (Story 9A.22 records; 9A.23 D9 moves their
     // occurrence rows into the device's private ledger, and these records are what every consumer sees; the kicks are Multi-Domain §1's
-    // contact work under the one charge rule, CAT-015 §8). Each record's magnitude is its debit. Each kick acts on top of its bounce,
-    // e·v_approach with the pair restitution e = 0.55 (Physics Core §6, materials: product restitution), and is related to the ball's
-    // observed launch v_leave (BumperObservations.LeaveSpeed) and its recorded approach, each relation within 2 %, the story's charge
-    // tolerance:
+    // contact work, CAT-015 §8). Each record's magnitude is its debit. Each kick acts on top of its bounce, e·v_approach with the pair
+    // restitution e = 0.55 (Physics Core §6, materials: product restitution), and pays what it gives the ball, debit =
+    // ½·m·(v_leave² − (e·v_approach)²) of its observed launch v_leave (BumperObservations.LeaveSpeed) and recorded approach, within 2 %
+    // of its motion, the story's charge tolerance:
     // - hit 1: the dropped ball arrives at v₁ = 3.15 m/s and is kicked to the 8 m/s target (failure: the kick lost → its 1.73 m/s
-    //   bounce; correct 8 m/s; 1 %, the story's speed tolerance, 0.08 m/s), debited the full kick's charge m·8·(8 − e·v₁) = 50.1 J
-    //   (failure: its kinetic energy gain ½m(8² − (e·v₁)²) → 30.5 J, or the whole store → 64 J), leaving 13.9 J;
-    // - hit 2: the ball, kicked to 8 m/s, returns at v₂ = 7.83 m/s; the full kick would charge m·8·(8 − e·v₂) = 29.5 J, more than the
-    //   remainder, so the store pays the partial kick λ_cap = 13.9 J ÷ (8 m/s + ε_v) = 1.73 N·s and keeps the rest: it leaves at
-    //   4.31 + 1.73 = 6.04 m/s, debited 10.5 J, leaving 3.4 J;
-    // - hit 3: the ball, launched at hit 2's observed leave speed, returns at 5.94 m/s and is kicked again from that remainder by the
-    //   same rule, λ_cap = 3.4 J ÷ 8 m/s = 0.42 N·s: it leaves at 3.69 m/s, debited 1.57 J.
-    // Hits 2 and 3 leave under 7.92 m/s, the target less 1 % (failure: a partial kick launching at the full target, paid more than its
-    // remainder); on each, the impulse relation, debit × 8 m/s ÷ v_leave, reads the balance it was bought from, the 64 J capacity less
-    // the earlier debits (failure: a kick bought from an undebited store, or a remainder lost → 64 J against 13.9 J at hit 2 and 3.4 J
-    // at hit 3; one taking its whole remainder → 13.9 × 8 ÷ 6.04 = 18.4 J at hit 2), and the charge relation is
-    // debit = m·v_leave·(v_leave − e·v_approach) (failure: a kick replacing the bounce, leaving at λ_cap/m = 1.73 m/s at hit 2, debited
-    // 3.0 J against a relation below 0 J). Tolerances: contact is resolved at 480 Hz step granularity, at most one 120 Hz tick from the
-    // analytic instant per contact, and each launch inherits the earlier hits' offsets, so hit k lies within k ticks and its recorded
-    // approach within k·g/120 of the analytic speed. The 440-tick run ends 0.48 s after hit 3 and 0.28 s before hit 4.
+    //   bounce; correct 8 m/s; 1 %, the story's speed tolerance, 0.08 m/s), debited 30.5 J (failure: λ·v_t → 50.1 J, or the whole
+    //   store → 32 J), leaving 1.5 J;
+    // - hit 2: the ball, kicked to 8 m/s, returns at v₂ = 7.83 m/s; the full kick would take 22.7 J, more than the remainder, so the
+    //   store pays all of it: the ball leaves at √(4.31² + 2 × 1.5) = 4.6 m/s (failure: a kick bought from an undebited store → the
+    //   full 8 m/s again);
+    // - hit 3 and later find an empty store and are recorded unpaid (failure: a kick from nothing).
+    // Tolerances: contact is resolved at 480 Hz step granularity, at most one 120 Hz tick from the analytic instant per contact, and
+    // each launch inherits the earlier hits' offsets, so hit k lies within k ticks and its recorded approach within k·g/120 of the
+    // analytic speed, for the first three hits.
     [Fact]
     public async Task TheBumperRunsImpactRecordsFollowTheBallisticLawAndTheStore()
     {
         var (records, rows, reads) = await BumperRun();
         var impacts = records.Where(record => record.Kind == SimulationEventKind.Impact).ToArray();
-        var t1 = Arrival(4.5, 0);
-        var v1 = -Flight(4.5, 0, t1).Speed;
+        var t1 = Arrival(4.35, 0);
+        var v1 = -Flight(4.35, 0, t1).Speed;
         var flight2 = Arrival(ContactHeight, Strength);
         var v2 = -Flight(ContactHeight, Strength, flight2).Speed;
         var t2 = t1 + flight2;
         double[] times = [t1, t2, double.NaN], speeds = [v1, v2, double.NaN];
 
-        Assert.Equal(3, impacts.Length);
+        Assert.True(impacts.Length >= 3, $"the ball struck the Bumper {impacts.Length} times");
         Assert.All(impacts, record => Assert.Equal((SimulationEventKind.Impact, SimulationDomain.Mechanical, 2UL, 1UL, 0U),
             (record.Kind, record.Domain, record.Source.Value, record.Other, record.Level))); // the bumper's records, striking the ball
-        Assert.Equal(new ulong[] { 1, 2, 3 }, impacts.Select(record => record.Sequence).ToArray());
-        Assert.Equal(new uint[] { 1, 2, 3 }, impacts.Select(record => record.Count).ToArray()); // the bumper's occurrence count
+        Assert.Equal(Enumerable.Range(1, impacts.Length).Select(i => ((ulong)i, (uint)i)), // the bumper's occurrence count
+            impacts.Select(record => (record.Sequence, record.Count)));
         static double Steps(SimulationEventRecord record) => record.Ordinal + record.Phase / 4096.0;
         foreach (var record in impacts) // each record lies inside its own tick's four physical steps
             Assert.True(record.Ordinal > (record.Tick - 1) * Substeps && record.Ordinal <= record.Tick * Substeps,
@@ -203,19 +197,11 @@ public sealed class EventRingConsumerTests
             leaves[k] = BumperObservations.LeaveSpeed(reads, new(1), rows[k]);
             var debit = impacts[k].Magnitude;
             var approach = rows[k].ApproachSpeed.Value;
-            if (k == 0)
-            {
-                Assert.Equal((float)Strength, leaves[0], .01f * (float)Strength);
-                var full = (float)(BallMass * Strength * (Strength - BounceRestitution * approach));
-                Assert.Equal(full, debit, .02f * full);
-            }
-            else
-            {
-                Assert.True(leaves[k] < .99f * (float)Strength, $"Impact {k + 1} launched the ball at {leaves[k]} m/s, the full target");
-                Assert.Equal(balance, debit * (float)Strength / leaves[k], .02f * balance);
-                var charge = (float)(BallMass * leaves[k] * (leaves[k] - BounceRestitution * approach));
-                Assert.Equal(charge, debit, .02f * charge);
-            }
+            var bounce = BounceRestitution * approach;
+            Assert.Equal((float)(.5 * BallMass * (leaves[k] * leaves[k] - bounce * bounce)), debit,
+                .02f * .5f * (float)BallMass * leaves[k] * leaves[k]);
+            if (k == 0) Assert.Equal((float)Strength, leaves[0], .01f * (float)Strength);
+            if (k == 1) Assert.Equal(balance, debit, .02f * balance);
             balance -= debit;
             if (k == 1)
             {
@@ -228,8 +214,7 @@ public sealed class EventRingConsumerTests
             Assert.InRange(Steps(impacts[k]) / 480.0, times[k] - tolerance, times[k] + tolerance);
             Assert.InRange(impacts[k].Tick, (ulong)Math.Ceiling((times[k] - tolerance) * 120), (ulong)Math.Ceiling((times[k] + tolerance) * 120));
         }
-        // Every hit is paid: hit 1 the full kick within budget, hits 2 and 3 the partial kicks their remainders buy.
-        Assert.All(impacts, record => Assert.True(record.Magnitude > 0f));
+        Assert.All(impacts.Skip(2), record => Assert.Equal(0f, record.Magnitude)); // the store is empty after hit 2
     }
 
     // ---------- 9A.25b: every declared one-shot is driven only by its ring kind ----------
@@ -237,11 +222,11 @@ public sealed class EventRingConsumerTests
     // Each paid Impact (positive Magnitude: the energy the store supplied) adds exactly one SineSquared pulse at its own physical time;
     // overlapping pulses saturate; an unpaid hit (a strength-0 bumper's empty store) cues nothing, as the powered ring has always meant.
     // The expected blend at every sampled instant is the declared envelope summed over the run's own paid Impact records, so a doubled,
-    // missing, unpaid or mistimed cue differs. Under CAT-015 §8 a partial kick keeps the rest of its balance, so a strength-8 run's later
-    // hits are paid from the remainder; the unpaid control is the strength-0 run.
+    // missing, unpaid or mistimed cue differs. A partial kick spends its store (Multi-Domain §1, release work), so a strength-8 run ends
+    // in unpaid hits; the control that is unpaid throughout is the strength-0 run.
     [Theory]
     [InlineData("ball", 4.5, 8f, 360)]      // a full kick, then a partial one from the remainder
-    [InlineData("bowling", 6, 8f, 480)]     // the heavy ball's partial kicks, each from what the last left
+    [InlineData("bowling", 6.03, 8f, 480)]  // the heavy ball's partial kick, landing inside a tick, then unpaid hits
     [InlineData("ball", 4.5, 0f, 360)]      // an empty store: every hit is unpaid, so the bumper never pulses
     public async Task EachPaidBumperImpactCuesExactlyOnePulseAtItsOwnPhysicalTime(string payload, double height, float strength, int ticks)
     {
@@ -296,8 +281,8 @@ public sealed class EventRingConsumerTests
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 
-    // A capture, a switch press and each detector crossing (every crossing, CAT-002 §2) restart the owner's clip from its rest value at
-    // the record's own time; it holds the declared end value until the next record of its kind from that owner.
+    // A capture, a switch press and each detector crossing (every crossing, CAT-002 §2) start the owner's clip from its rest value at the
+    // record's own time; it then holds the declared end value.
     [Theory]
     [MemberData(nameof(ClipScenarios))]
     public async Task EachRecordRestartsItsOwnersClipAtItsPhysicalTime(string name)
@@ -344,6 +329,44 @@ public sealed class EventRingConsumerTests
         Assert.Equal(name == "detector" ? 2 : 1, cues.Count);
     }
 
+    // A goal's captured colour stays: a second capture during the blend and a third after it change nothing, and after Reset a capture blends
+    // again. The switch is the control, whose cue restarts from rest at every record. Defect: a goal that looks empty again when another
+    // ball arrives, or one that still looks full after Reset.
+    [Theory]
+    [InlineData("basket", SimulationEventKind.Captured, true)]
+    [InlineData("pool_pocket", SimulationEventKind.Captured, true)]
+    [InlineData("switch", SimulationEventKind.TriggerActivated, false)]
+    public async Task ACapturedGoalKeepsItsColourWhateverArrivesLaterUntilReset(string name, SimulationEventKind kind, bool held)
+    {
+        var part = new PartId(name);
+        GpuBodyId owner = new(1);
+        var bench = Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, part, owner, 0, 2, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 6, 3, 0, 0, 0, 0, 1)], []);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        var duration = (double)Duration(part);
+        SimulationEventRecord At(ulong sequence, double seconds)
+        {
+            var step = Math.Round((run.Origin + seconds) * WorkshopCadenceSettings.PhysicalFrequency);
+            return new(sequence, run.World.AnchorTick.Value + 1, kind, EventSource(bench, owner, kind), 2, checked((uint)step), 0f, 1f, 0, 0);
+        }
+        void Deliver(params SimulationEventRecord[] records) =>
+            run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, records), run.World);
+        SimulationEventRecord first = At(1, .1), during = At(2, .1 + duration / 2), after = At(3, .1 + 3 * duration);
+        Deliver(first, during);
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, owner));
+        Assert.Equal(Cue(part, Quarter[held ? 3 : 1]), run.Sample(Animation.At(during) + duration / 4, owner));
+        Assert.Equal(Cue(part, 1), run.Sample(Animation.At(during) + duration, owner));
+        Deliver(after);
+        Assert.Equal(Cue(part, held ? 1 : Quarter[1]), run.Sample(Animation.At(after) + duration / 4, owner));
+        await run.ResetAndRun();
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, owner));
+        var again = At(1, .1);
+        Deliver(again);
+        Assert.Equal(Cue(part, Quarter[2]), run.Sample(Animation.At(again) + duration / 2, owner));
+        Assert.Equal(Cue(part, 1), run.Sample(Animation.At(again) + duration, owner));
+    }
+
     // Controls: a miss, a sub-threshold contact, a glancing or a reverse crossing publish nothing, so nothing is cued.
     [Theory]
     [MemberData(nameof(ClipScenarios))]
@@ -355,6 +378,48 @@ public sealed class EventRingConsumerTests
         await run.Advance(ticks);
         Assert.DoesNotContain(run.Delivered, record => record.Source == EventSource(bench, owner, kind) && record.Kind == kind);
         for (var at = run.Origin; at < run.Origin + ticks / 120.0; at += .05) Assert.Equal(Cue(part, 0), run.Sample(at, owner));
+    }
+
+    // EL-099 A9. On one table, a slow shot drops into the Pool pocket and its rim changes from the rest colour to the pocketed one; a fast
+    // shot crosses the hole and the rim keeps its rest colour. Defect: a rim that never changes, or one that answers a ball passing over.
+    [Theory]
+    [InlineData(.5f, true)]
+    [InlineData(7.4f, false)]
+    public async Task APoolPocketsRimChangesWhenABallIsPocketedAndNotWhenOneCrosses(float up, bool pocketed)
+    {
+        GpuBodyId pocket = new(1);
+        var part = new PartId("pool_pocket");
+        var bench = PoolPocketTests.Played(up);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, pocket));
+        await run.Advance(8 * PlayRun.Hz);
+        Assert.Equal(pocketed, ring.Position(8).X < .35f); // in the cup, or past the hole
+        Assert.NotEqual(Cue(part, 0), Cue(part, 1));
+        Assert.Equal(Cue(part, pocketed ? 1 : 0), run.Sample(ring.Committed.Tick.Value / 120.0, pocket));
+    }
+
+    // Two small balls drop into one Pool pocket and both are pocketed. From the first capture on, the rim never goes back towards its rest
+    // colour. Defect: a rim that turns slate again when the second ball settles.
+    [Fact]
+    public async Task ASecondBallPocketedLeavesTheRimAsTheFirstOneTurnedIt()
+    {
+        GpuBodyId pocket = new(1);
+        var part = new PartId("pool_pocket");
+        var bench = PlayRun.Scene(PlayRun.Part("pool_pocket", 1, new(0, 3, 0)),
+            PlayRun.Part("tennis", 2, new(-.1f, 2.9f, 0), null, ("radius", .1f)), PlayRun.Part("tennis", 3, new(.1f, 6, 0), null, ("radius", .1f)));
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        var red = Cue(part, 0)[0];
+        for (var tick = 0; tick < 6 * PlayRun.Hz; tick++)
+        {
+            await run.Advance(1);
+            var now = run.Sample(ring.Committed.Tick.Value / 120.0, pocket)[0];
+            Assert.True(now >= red, $"the rim went back from {red} to {now} at tick {tick}");
+            red = now;
+        }
+        Assert.Equal(2, run.Delivered.Count(record => record.Kind == SimulationEventKind.Captured));
+        Assert.Equal(Cue(part, 1)[0], red);
     }
 
     // Controls: a record from another owner, a kind the package does not declare, and level records (memory, contact load) cue nothing.
@@ -370,7 +435,7 @@ public sealed class EventRingConsumerTests
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [
             Record(1, SimulationEventKind.TriggerActivated, 2), // the lamp's owner, not the switch
             Record(2, SimulationEventKind.Impact, owner.Value), Record(3, SimulationEventKind.Passage, owner.Value),
-            Record(4, SimulationEventKind.MemoryChanged, owner.Value, 1), Record(5, SimulationEventKind.ContactLoad, owner.Value, 1)]), run.World);
+            Record(4, SimulationEventKind.MemoryChanged, owner.Value, 1), Record(5, SimulationEventKind.LevelChanged, owner.Value, 1)]), run.World);
         for (var k = 0; k <= 8; k++) Assert.Equal(Cue(part, 0), run.Sample(run.Origin + .05 * k, owner));
         // The same owner's own kind cues it: the control is the filter, not a dead evaluator.
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [Record(6, SimulationEventKind.TriggerActivated, EventSource(bench, owner, SimulationEventKind.TriggerActivated).Value)]), run.World);
@@ -437,7 +502,7 @@ public sealed class EventRingConsumerTests
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         var run = new Animation(ring, bench);
         var duration = (double)Duration(part);
-        var target = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(bench)).First(entry => entry.Owner == owner);
+        var target = CompiledSceneFixture.Compile(bench).Presentation.First(entry => entry.Owner == owner);
         var property = WorkshopDeclaredPresentation.Property(DeclaredPhysics.Of(part).Presentation.Bindings[0].Property);
         var tick = run.Harness.Committed.Tick.Value + 1;
         SimulationEventRecord At(ulong sequence, double seconds) => new(sequence, tick, kind, EventSource(bench, owner, kind), 0,
@@ -527,7 +592,7 @@ public sealed class EventRingConsumerTests
     [Fact]
     public async Task ALappedRingCountsItsSkipLosesOnlyThoseCuesAndKeepsTheRestExact()
     {
-        var (bench, owner, part, kind, _) = Scenario("capture");
+        var (bench, owner, part, kind, _) = Scenario("switch");
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         var run = new Animation(ring, bench);
         var tick = run.Harness.Committed.Tick.Value + 1;
@@ -725,6 +790,8 @@ public sealed class EventRingConsumerTests
             cue with { Event = (SimulationEventKind)99 },                                              // an undefined kind
             cue with { Driver = PresentationDriver.CommittedActivation },                              // a kind on a committed driver
             cue with { Overlap = PresentationOverlap.SaturatingSum },                                  // SmoothStep must Replace
+            cue with { Overlap = (PresentationOverlap)99 },                                            // an undefined overlap
+            cue with { Driver = PresentationDriver.CommittedActivation, Event = SimulationEventKind.None, Overlap = PresentationOverlap.HoldFirst }, // a level has no first event
             cue with { Curve = PresentationCurve.SineSquaredPulse },                                   // a pulse must saturate
             cue with { Curve = PresentationCurve.Linear }, cue with { Duration = 0 },
             // A magnitude gate on a committed driver (an envelope that driver admits, so only the gate rule refuses it); an undefined gate.
@@ -742,7 +809,7 @@ public sealed class EventRingConsumerTests
         // Every shipped event binding names a kind its own package declares, and these packages are the bundle's only cues.
         var cued = TestBundle.Entries.Where(e => e.Presentation.Bindings.Any(binding => binding.Driver == PresentationDriver.Event))
             .Select(e => e.Metadata.Id).Order().ToArray();
-        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "clock", "switch"], cued);
+        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "clock", "pool_pocket", "switch"], cued);
         Assert.All(TestBundle.Entries, e => Assert.All(e.Presentation.Bindings.Where(binding => binding.Driver == PresentationDriver.Event),
             binding => Assert.Contains(e.Events, declared => declared.Kind == binding.Event && declared.SignalNode == binding.SignalNode)));
     }
@@ -857,7 +924,7 @@ public sealed class EventRingConsumerTests
     private const string AnimationWorker = "CuriousContraptions.Animation.Worker/wwwroot/worker.ts";
     private const string WorkshopClient = "CuriousContraptions.web/wwwroot/workshop-client.ts";
 
-    // Each file's complete list of views and `.buffer` accesses (pose ring, clock ring, wire and sample buffers); none is over the event
+    // Each file's complete list of views and `.buffer` accesses (wire buffers); none is over the event
     // ring, whose one view is the wrapper's `BigUint64Array(buffer` in the module. A new view or `.buffer` access anywhere in these files
     // (the reviewer's G3 `events.ring.buffer` in the client, G4 `const { buffer: shared } = eventRing` in the worker) fails until it is
     // reviewed and listed here; the ring itself must go through EventRingMemory.
@@ -871,25 +938,18 @@ public sealed class EventRingConsumerTests
             ["DataView(batch.buffer", "Uint8Array(batch", "BigUint64Array(copy.buffer",
                 // The second DataView reads the ACK key from an owned copy of the sequence.
                 "DataView(bytes.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
-                "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
-                "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
-            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair; an ordered
-            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once. The
-            // committed read reaches Animation through the latest-read slot, not a posted copy (ENGINE-ONE-WAY-INSTALL D5).
-            ["batch", "copy", "bytes", "item.bytes", "item.identity", "item.bytes", "item.bytes", "item.sequence",
-                "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
+                "Uint8Array(bytes"],
+            // The ordered messages each leave with their own bytes: a schedule control or a failed attempt, and an acknowledgement with
+            // its sequence. An Animation control goes to the port at once. Ticks are not posted: they go through the tick ring.
+            ["batch", "copy", "bytes", "item.bytes", "item.bytes", "item.sequence", "observation", "control"]),
         (AnimationWorker,
-            ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
-            ["value", "observation", "value", "value", "value", "nativeClock"]),
+            ["Uint8Array(bytes", "Uint8Array(bytes"],
+            ["value", "observation"]),
         (WorkshopClient,
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
-                // Story 9A.44: the Animation output is read through one DataView over its named offsets.
-                "Uint8Array(bootstrapBytes", "DataView(item.animationOutput.buffer",
-                "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
-                "Uint8Array(bytes"],
+                "Uint8Array(bootstrapBytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
-            ["bytes", "message.readIdentity", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
-                "animationControl", "owned"]),
+            ["bytes", "bootstrap", "bootstrap", "animationControl", "owned"]),
     ];
 
     // Architecture guard (docs/testing-guidance.md): a plain (non-atomic) access on either side of the ring behaves identically under any

@@ -12,7 +12,7 @@ public static partial class PhysicsGpuAbi
     public const int AirflowOriginOffset = 16;
     public const int AirflowAxisOffset = 28;
     public const int AirflowReachOffset = 40;
-    public const int AirflowRadiusOffset = 44;
+    public const int AirflowTerminalRadiusOffset = 44;
     public const int AirflowSpeedOffset = 48;
     public const int AirflowForceOffset = 52;
     public const int AirflowPowerOffset = 56;
@@ -38,6 +38,8 @@ public static partial class PhysicsGpuAbi
     /// other input.</summary>
     public const int AirflowShaftTorqueOffset = 136;
     public const int AirflowShaftPowerOffset = 140;
+    /// <summary>The jet's radius (m) where it leaves the source (Multi-Domain §4, Airflow source), declaration locked.</summary>
+    public const int AirflowOutletRadiusOffset = 144;
     public const int AirflowReceiverColliderOffset = 12;
     public const int AirflowSamplingOffset = 16;
     public const int AirflowSampleStartOffset = 20;
@@ -57,7 +59,8 @@ public static partial class PhysicsGpuAbi
             AirflowVector(row, AirflowOriginOffset, source.Origin);
             AirflowVector(row, AirflowAxisOffset, source.Axis);
             F32(row, AirflowReachOffset, source.Reach);
-            F32(row, AirflowRadiusOffset, source.TerminalRadius);
+            F32(row, AirflowOutletRadiusOffset, source.OutletRadius);
+            F32(row, AirflowTerminalRadiusOffset, source.TerminalRadius);
             F32(row, AirflowSpeedOffset, source.FlowSpeed);
             F32(row, AirflowForceOffset, source.MaximumForce);
             F32(row, AirflowPowerOffset, source.MaximumPower);
@@ -192,7 +195,8 @@ public static partial class PhysicsGpuAbi
         {
             var offset = layout.AirflowSourceOffset(i);
             if (!candidate.Slice(offset, AirflowAvailabilityOffset).SequenceEqual(source.Slice(offset, AirflowAvailabilityOffset)) ||
-                !candidate.Slice(offset + AirflowShaftTorqueOffset, 8).SequenceEqual(source.Slice(offset + AirflowShaftTorqueOffset, 8)))
+                !candidate[(offset + AirflowShaftTorqueOffset)..(offset + AirflowSourceBytes)].SequenceEqual(
+                    source[(offset + AirflowShaftTorqueOffset)..(offset + AirflowSourceBytes)]))
                 throw new ArgumentException("Airflow declaration changed during simulation.");
         }
         if (!candidate[layout.AirflowReceiversOffset..layout.CollidersOffset].SequenceEqual(
@@ -215,9 +219,7 @@ public static partial class PhysicsGpuAbi
         if (after.Work.Value < before.Work.Value || after.JetLoss.Value < before.JetLoss.Value ||
             after.CommitWork.Value > maximumWork + PhysicsReadValidation.Residual(maximumWork))
             throw new ArgumentException("Airflow cumulative work exceeded its elapsed power allowance or decreased.");
-        if (after.FlowSpeed != 0 && after.FlowSpeed != RF(declaration, AirflowSpeedOffset) ||
-            after.TransferPower > maximumPower + PhysicsReadValidation.Residual(maximumPower) ||
-            after.FlowSpeed == 0 && after.TransferPower != 0)
+        if (!after.WithinRatings(RF(declaration, AirflowSpeedOffset), maximumPower))
             throw new ArgumentException("Airflow observation exceeded its declared flow or power rating.");
     }
 }

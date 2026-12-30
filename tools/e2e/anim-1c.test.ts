@@ -11,7 +11,7 @@ import type { ConsoleMessage } from 'playwright';
 import { WorkshopDriver, type AnimationSampleRecord } from './workshop-driver.ts';
 
 const HINT_TARGET = '1';                        // fixed UI target (UiCurves.Hint)
-const GOAL_TARGET = '18446744073709551615';     // fixed UI target (UiCurves.Goal)
+const GOAL_TARGET = '2';                        // fixed UI target (AnimationTargets.Goal)
 const RECEIVER_HALO_TARGET = '12884901890';     // 3·2^32 + receiver body 2 (First principles authors ball 1, receiver 2)
 const SWITCH_TARGET = '4';                      // delayed_signal activation node 2 + 2
 const DELAY_TARGET = '4294967300';              // 2^32 + placed Delay node 4

@@ -45,12 +45,13 @@ public sealed class WorkshopFormatTests
             ["CuriousContraptions.Simulation/Program.cs"] = ["Versioning"],
             ["CuriousContraptions.Animation.Worker/Program.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopObservation.cs"] = ["Versioning"],
-            ["CuriousContraptions.web/wwwroot/native-clock.ts"] = ["fullVersionList", "version"],
+            ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
+            // The sentences that tell the player a new version of the game has been published.
+            ["CuriousContraptions.web/wwwroot/workshop-start.ts"] = ["version"],
             // A handle's slot generation, so a stale handle cannot address a reused slot.
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],
             // Commit stamps: a prepared commit applies only if nothing committed since it was prepared.
-            ["engine/gpu/WorkshopPoseHistory.cs"] = ["Version", "version", "_version"],
             ["engine/gpu/WorkshopClientCursor.cs"] = ["Version", "_version"],
         };
         var word = new Regex(@"\w*(?:Version|VERSION|(?<![A-Za-z0-9])version)\w*");
@@ -145,7 +146,7 @@ public sealed class WorkshopFormatTests
         WorkshopCadenceWire.Write(WorkshopCadenceSettings.Default(), settings);
         Assert.Equal(WorkshopCadenceSettings.Default(), WorkshopCadenceWire.Read(settings)); // control
         Assert.Equal((uint)WorkshopCadenceSettings.Default().Simulation, BinaryPrimitives.ReadUInt32LittleEndian(settings));
-        settings[24] = 1;
+        settings[28] = 1;
         Assert.Throws<ArgumentException>(() => WorkshopCadenceWire.Read(settings));
     }
 }

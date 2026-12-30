@@ -3,7 +3,14 @@ using System.Runtime.Intrinsics;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>One proportional allocation over finite nonnegative requests expressed in the same units.</summary>
+/// <summary>One proportional allocation over finite nonnegative requests expressed in the same units. When the budget covers the total
+/// request, every claimant is granted exactly its request; only a shortage scales them, by one common factor. Requests and budget are
+/// rounded products (a power times a tick), so loads that add up exactly to a source's rating may sum a rounding step past it. Each
+/// request is therefore rounded down one step of its own size, and their compensated sum is compared with the budget's next value up: the
+/// allowance stays a few rounding steps of the budget however many claimants there are, and an idle one adds nothing to it. The grants of
+/// a covered budget may pass it by that allowance. When a power rating is the limit the holder's balance pays it. When the balance is the
+/// limit payment stops there, and an airflow or drive may do that sliver of work unpaid, in the source's last supplied tick only. In a
+/// shortage the rounding left over stays with the holder.</summary>
 public static class ProportionalAllocation
 {
     public static void Grant(ReadOnlySpan<float> requests, float available, Span<float> grants)
@@ -18,6 +25,7 @@ public static class ProportionalAllocation
             largest = MathF.Max(largest, request);
         }
         if (largest == 0 || available == 0) { grants.Clear(); return; }
+        if (LeastTotal(requests) <= MathF.BitIncrement(available)) { requests.CopyTo(grants); return; }
         // Normalize before summing so many finite requests cannot overflow a finite allowance.
         var normalized = 0f;
         foreach (var request in requests) normalized += request / largest;
@@ -39,5 +47,20 @@ public static class ProportionalAllocation
             grants[i] = grant;
             spent += grant;
         }
+    }
+
+    /// <summary>The compensated sum of the requests, each rounded down one step. Not a number when the sum overflows, which covers
+    /// nothing.</summary>
+    private static float LeastTotal(ReadOnlySpan<float> requests)
+    {
+        float sum = 0, lost = 0;
+        foreach (var request in requests)
+        {
+            var least = MathF.BitDecrement(request);
+            var next = sum + least;
+            lost += MathF.Max(sum, least) - next + MathF.Min(sum, least);
+            sum = next;
+        }
+        return sum + lost;
     }
 }

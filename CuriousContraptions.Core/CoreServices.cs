@@ -10,10 +10,9 @@ namespace CuriousContraptions.Runtime;
 public sealed class CoreServices : ICoreServices
 {
     public IWorkshopClientCursor CreateClientCursor(RuntimeSessionId session) => new WorkshopClientCursor(session);
-    public IWorkshopPoseHistory CreatePoseHistory() => new WorkshopPoseHistory();
+    public IWorkshopShownTicks CreateShownTicks() => new WorkshopShownTicks();
     public IMemoryServices Memory { get; } = new CoreMemoryServices();
     public IWorkshopTurnRegistry CreateTurnRegistry() => new WorkshopTurnRegistry();
-    public IReliableReadLedger CreateReadLedger(RuntimeSessionId session) => new WorkshopReliableReadLedger(session);
     public IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute) => new WorkshopCommandRouter(execute);
     public IWorkshopCommandExecutor CreateCommandExecutor(IWorkshopGpuDevice device, IWorkshopCommandHost host, IWorkshopDiagnostics? diagnostics = null) => new WorkshopCommandExecutor(device, host, diagnostics);
     public IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document) => new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(publication), document);
@@ -26,16 +25,15 @@ public sealed class CoreServices : ICoreServices
     public IRunControlServices RunControls { get; } = new CoreRunControlServices();
     public CaptureLatch ConsumeCapture(CaptureLatch latch, ResidenceRead candidate) => CaptureLatchController.Consume(latch, candidate);
     public uint TimerDuration(float seconds, SimulationCadence cadence) => ActivationTimerTransitions.Duration(seconds, cadence);
-    public IClockServices Clocks { get; } = new CoreClockServices();
     public IRuntimeCodecs Codecs { get; } = new CoreRuntimeCodecs();
     public ISchedulingServices Scheduling { get; } = new CoreSchedulingServices();
     public IPresentationServices Presentation { get; } = new CorePresentationServices();
     public IWorkshopAnimationTracks CreateAnimationTracks(IAnimationServices animation) => new WorkshopAnimationTracks(animation);
     public IAnimationControlDeferral CreateAnimationDeferral(IWorkshopDiagnostics? diagnostics = null) => new AnimationControlDeferral(diagnostics);
     public IWorkshopDiagnostics CreateDiagnostics(Action<WorkshopDiagnostic>? publish = null) => new WorkshopDiagnostics(publish);
-    public IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device, IWorkshopCaptureClock clock, ICompiledScene scene, CadenceRevision revision,
+    public IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device,ICompiledScene scene, CadenceRevision revision,
         IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null) =>
-        new WorkshopSimulation(device, clock, scene, revision, installation, deviceOwnership, diagnostics);
+        new WorkshopSimulation(device, scene, revision, installation, deviceOwnership, diagnostics);
     public IPhysicsSceneDeclaration CreatePhysicsScene(PhysicsDocumentId document, ulong nextIdentity,
         ReadOnlySpan<RigidBodyDeclaration> bodies, ReadOnlySpan<ColliderDeclaration> colliders,
         ReadOnlySpan<ContactMaterialDeclaration> materials, ReadOnlySpan<ResidenceSensorDeclaration> sensors,

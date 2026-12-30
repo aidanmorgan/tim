@@ -25,9 +25,9 @@ public sealed class Fixture : ISliderElement
 
     public static IReadOnlyList<ParameterDescriptor> SpringParameters =>
     [
-        new("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 120f, 1200f, 400f, []),
-        new("damping", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, 0f, 8f, .2f, []),
-        new("initial_compression", ParameterUnit.Metre, ParameterKind.Real, 0f, .2f, 0f, [])
+        new("stiffness", "Stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 120f, 1200f, 400f, []),
+        new("damping", "Damping", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, 0f, 8f, .2f, []),
+        new("initial_compression", "Initial compression", ParameterUnit.Metre, ParameterKind.Real, 0f, .2f, 0f, [])
     ];
 
     public static readonly MaterialProperties Material = new(1f, .3f, 0f, .1f);
@@ -123,8 +123,8 @@ internal sealed class CompliantFixture : ICompliantSurfaceElement
     public ElementMetadata Metadata => new("compliant_fixture", ElementCategory.Motion, "Compliant fixture", "A compliant fixture.",
         new(.4f, .72f, .79f, 1f), 35, "res://elements/CompliantFixture/icon.svg", "res://elements/CompliantFixture/compliant.tscn",
         [
-            new("tension", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 120f, 1200f, 180f, []),
-            new("damping_ratio", ParameterUnit.None, ParameterKind.Real, 0.08f, 0.8f, 0.12f, [])
+            new("tension", "Tension", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 120f, 1200f, 180f, []),
+            new("damping_ratio", "Damping ratio", ParameterUnit.None, ParameterKind.Real, 0.08f, 0.8f, 0.12f, [])
         ]);
     public ElementFootprint Footprint { get; init; } = new(1, 0, 0, 0);
     public IReadOnlyList<PortDescriptor> Ports => [];
@@ -196,7 +196,7 @@ internal sealed class ImmersedPortFixture : SceneOwnedFixture, IImmersedPortElem
 /// <c>a</c>, whose X offset follows <c>reach</c>, and <c>b</c>, one outlet, <c>drain</c>, and one immersed port, <c>inlet</c>.</summary>
 internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement, IImmersedPortElement
 {
-    public SnapSocketFixture() => Parameters = [new("reach", ParameterUnit.Metre, ParameterKind.Real, .5f, 2f, 1f, [])];
+    public SnapSocketFixture() => Parameters = [new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .5f, 2f, 1f, [])];
 
     /// <summary>A 0.20 m, 20° socket.</summary>
     public static SnapSocketDescriptor Socket(string id, SnapSocketKind kind = SnapSocketKind.Joinable) => new(new(id), kind, .2f, MathF.PI / 9f);

@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to main ends the run that it overtakes, so the older build does not replace the newer page. Every other run stands alone.
+# Repeating an old run of main by hand still puts its page back.
+concurrency:
+  group: pages-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -44,10 +49,17 @@ jobs:
       - name: Check static deployment
         run: |
           test -s CuriousContraptions.web/AppBundle/index.html
+          grep -Eq '<meta name="build" content="[0-9]+">' CuriousContraptions.web/AppBundle/index.html
           test -s CuriousContraptions.web/AppBundle/404.html
-          test -s CuriousContraptions.web/AppBundle/godot.wasm
-          test -s CuriousContraptions.web/AppBundle/godot.pck
-          test -s CuriousContraptions.web/AppBundle/_framework/dotnet.js
+          test -s CuriousContraptions.web/AppBundle/workshop-isolation-worker.js
+          # The one folder that holds this build's files. A second one would make this path name nothing.
+          build=$(echo CuriousContraptions.web/AppBundle/build-*)
+          test -s "$build/godot.wasm"
+          test -s "$build/godot.pck"
+          test -s "$build/_framework/dotnet.js"
+          # Every scene, icon and glyph the exported catalogue names is in the pack, because a game missing one cannot start,
+          # and the pack holds nothing from outside the game's folders.
+          dotnet run --project tools/BundleElements --no-build -- --check-pack "$build/godot.pck"
           touch CuriousContraptions.web/AppBundle/.nojekyll
       - name: Record reusable browser artifact
         run: |
@@ -67,9 +79,6 @@ jobs:
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       pages: write

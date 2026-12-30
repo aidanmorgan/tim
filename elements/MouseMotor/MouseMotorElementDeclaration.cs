@@ -18,13 +18,13 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
     public ElementMetadata Metadata => new(Id: "mouse_motor", ElementCategory.Power, "Mouse motor",
         "A knock on the red pad wakes the mouse, which turns the wheel for a set time. It ignores knocks while it runs, and it runs only while its stamina lasts.",
         new(.494f, .737f, .831f, 1f), 307, "res://elements/MouseMotor/icon.svg", ScenePath: "res://elements/MouseMotor/mouse_motor.tscn",
-        [new("run_seconds", ParameterUnit.Second, ParameterKind.Real, .5f, 12f, 3f, []),
-         new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 12f, 6f, []),
-         new("trigger_threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp),
-         new("stamina", ParameterUnit.Joule, ParameterKind.Real, 20f, 2000f, 400f, []),
-         new("power", ParameterUnit.Watt, ParameterKind.Real, 10f, 120f, 48f, []),
-         new("initial_charge", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
-         new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)]);
+        [new("run_seconds", "Running time", ParameterUnit.Second, ParameterKind.Real, .5f, 12f, 3f, []),
+         new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 12f, 6f, []),
+         new("trigger_threshold", "Speed to trigger", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp),
+         new("stamina", "Stamina", ParameterUnit.Joule, ParameterKind.Real, 20f, 2000f, 400f, []),
+         new("power", "Most power", ParameterUnit.Watt, ParameterKind.Real, 10f, 120f, 48f, []),
+         new("initial_charge", "Stamina at start", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, []),
+         new("enabled", "Mouse", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -46,14 +46,14 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(new("Drive"), SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null, new(0, 0, .47f), Vector3.UnitZ,
+        new(new("Drive"), SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null, new(0, 0, .47f), Vector3.UnitZ,
             Coordinate: Wheel, CoordinatePerRadian: 1f, MechanicalRim: new(new(0), new(0, 0, .425f), Quaternion.Identity, Radius, 1f))
     ];
 
     /// <summary>The strike pad (the cage body's third collider) reports every separate knock faster than the threshold. The impulse floor
     /// only excludes a touch that carries nothing: the lightest ball, a 0.15 kg Baseball at 0.8 m/s, brings 0.12 N·s.</summary>
     public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers =>
-        [new(new(1), new(0), ContactOwnerForm.Colliders, [new(2)], null, MechanicalValue.Fixed(.02f), MechanicalValue.FromParameter("trigger_threshold"),
+        [new(new(1), new(0), ContactOwnerForm.Colliders, [new(2)], MechanicalValue.Fixed(.02f), MechanicalValue.FromParameter("trigger_threshold"),
             IntegrityRepeat.EveryStrike)];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>

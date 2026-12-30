@@ -53,7 +53,7 @@ Read against the package and the closure contract's "Duplicate decision" table. 
 
 ## 3. Engine capabilities
 
-Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S405): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The "Missing" list of the harvest baseline (Stories 8.1 and 9.6) is delivered. The probe below is the closure contract's, re-read here: 7 present, 0 present-untested, 1 narrower, 0 missing.
+Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S405): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The "Missing" list of the harvest baseline (Stories 8.1 and 9.6) is delivered. The probe below is the closure contract's, re-read here: 8 present, 0 present-untested, 0 narrower, 0 missing.
 
 | # | Capability | Mark | Symbol | Exercising test |
 | --- | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Families ([element map row](../general-engine-element-map.md); [binding](../../c
 | 3 | Finite source debit through a gate | present | `elements/Battery/BatteryElementDeclaration.cs:71` | `ComposableSupplyRoutingTests.LogicProvenanceFundsNoWorkWhilePowerSourceFundsWork` (`ComposableSupplyRoutingTests.cs:278`) |
 | 4 | Monotone cycle settles from unpowered each tick | present | `engine/gpu/SupplyRoute.cs:60` | `ElectricalOrTests.OrLoopIsAdmittedAndSettlesAtItsLeastFixedPointEveryTick` (`ElectricalOrTests.cs:155`) |
 | 5 | Nonmonotone cycle refused atomically, in edit and save | present | `engine/gpu/SupplyRoute.cs:69` | `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve` (`ElectricalXorTests.cs:263`) |
-| 6 | A gate wired to its own input is judged by the cycle rule | **narrower**: refused first as `InvalidConnection` (`engine/gpu/SupplyRoute.cs:50`–`:54`) | one-node branch `CuriousContraptions.Abstractions/SupplyCycles.cs:67` is unreachable | none; owned by the self-edge rule row of `ENGINE-SIGNAL-NODES` |
+| 6 | A gate wired to its own input is judged by the cycle rule | present: a monotone gate is admitted, any other is refused as `NonmonotoneFeedback` | `engine/gpu/SupplyAdmission.cs` | `SupplySelfEdgeTests.ASelfEdgeOnAMonotoneLogicNodeIsAdmittedAndNeverPowersItself`, `ASelfEdgeOnANonmonotoneLogicNodeIsRefusedAsFeedback` |
 | 7 | Committed socket lamps | present | `elements/BothGate/BothGateElementDeclaration.cs:44` | `BothGatePresentationTests.ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset` (`BothGateTests.cs:259`) |
 | 8 | Save and Load of electrical wiring; Reset | present | `engine/gpu/WorkshopSaveCodec.cs:19`, `:48` (cited from the closure contract; not re-opened here) | `ElectricalNorTests.ClosingOneSwitchRetractsTheOutputAndSaveLoadAndResetAreExact` (`ElectricalNorTests.cs:86`) |
 

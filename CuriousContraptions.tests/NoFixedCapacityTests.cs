@@ -133,13 +133,12 @@ public sealed class NoFixedCapacityTests
     private static void AssertCrossesResponseCodec(WorkshopRead read)
     {
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(1, 2), new(1), new(1), read.Capture!.Value.Generation, new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(1, 2), new(1), new(1), new(1), new(read.Tick.Value));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
         var actual = decoded.Read;
         AssertSameState(read, actual, "decoded committed read");
         Assert.Equal(read.Epoch, actual.Epoch);
         Assert.Equal(read.Revision, actual.Revision);
-        Assert.Equal(read.Capture, actual.Capture);
         Assert.Equal(read.Presentation.Actuators.ToArray(), actual.Presentation.Actuators.ToArray());
         Assert.Equal(read.Presentation.Loads.ToArray(), actual.Presentation.Loads.ToArray());
         Assert.Equal(read.Presentation.Logic.ToArray(), actual.Presentation.Logic.ToArray());

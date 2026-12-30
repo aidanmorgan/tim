@@ -17,7 +17,7 @@ public sealed class FlipperElementDeclaration : IHingeElement, ISupplyElement, I
     public ElementMetadata Metadata => new(Id: "flipper", ElementCategory.Power, "Flipper",
         "A strike command throws the paddle up and holds it there. When the command or the power goes, a spring brings it back.",
         new(.851f, .42f, .345f, 1f), 310, "res://elements/Flipper/icon.svg", ScenePath: "res://elements/Flipper/flipper.tscn",
-        [new("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 2f, 8f, 5f, [])]);
+        [new("strike_speed", "Strike speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 2f, 8f, 5f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -42,7 +42,7 @@ public sealed class FlipperElementDeclaration : IHingeElement, ISupplyElement, I
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-.2f, -.25f, .4f), Vector3.UnitZ),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-.2f, -.25f, .4f), Vector3.UnitZ),
         new(StrikeIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Strike"), null, new(.2f, -.25f, .4f), Vector3.UnitZ)
     ];
 

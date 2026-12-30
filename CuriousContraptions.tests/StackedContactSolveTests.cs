@@ -42,7 +42,7 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
         void Hook(WorkshopPhysicsEngine run) => run.RowAssembled = (_, table, _) =>
         {
             if (!float.IsNaN(landing)) return;
-            for (var r = 0; r < table.Count; r++)
+            foreach (var r in table.Rows)
             {
                 if (table.Key[r].Family != RowFamily.ContactNormal || table.EntryCount[r] != 2) continue;
                 var n = table.EntryTranslation[table.EntryStart[r]];

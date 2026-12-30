@@ -1,6 +1,7 @@
 namespace CuriousContraptions.Simulation.Rows;
 
-/// <summary>L7's energy caps (Physics Core §5.6 items 4 and 5). When a group's kinetic energy after a pass exceeds its cap, one factor
+/// <summary>L7's restitution energy cap (Physics Core §5.6 item 4); item 5's payment limit solves the same quadratic for a release's
+/// work and its share. When a group's kinetic energy after a pass exceeds its cap, one factor
 /// s ∈ [0, 1] scales the pass's velocity change and impulse increments alike. The kinetic energy is quadratic in s,
 /// K(s) = K₀ + K₁s + K₂s², and so is the pass's work, W(s) = W₁s + W₂s² (λ and v each linear in s; W(0) = 0), so the largest s
 /// with K(s) ≤ cap + W(s) is found in closed form with no trial. At s = 0 the group is at the pass's start and the cap holds.</summary>

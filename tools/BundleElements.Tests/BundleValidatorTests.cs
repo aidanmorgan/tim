@@ -15,7 +15,7 @@ public sealed class BundleValidatorTests
     {
         var entry = FixtureBake.Entry(new Fixture
         {
-            Parameters = [new("participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"])]
+            Parameters = [new("participation", "Participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"])]
         });
         var capturePayloads = TargetSelector.OfClasses(new TargetClassId("capture-payload"));
         var residence = new Abstractions.Mechanical.ResidenceSensorDescriptor(
@@ -126,11 +126,31 @@ public sealed class BundleValidatorTests
             error => error.Detail.Contains("TargetClasses[1]"));
     }
 
+    // PLAY-CONNECT-1a: the player reads a setting's label. Failure excluded: a part delivered with a nameless setting, an identifier
+    // for a name, a name too long for its row, or two settings that read the same.
+    [Theory]
+    [InlineData("", BundleErrorCode.EmptyText)]
+    [InlineData(" Speed", BundleErrorCode.EmptyText)]
+    [InlineData("top_speed", BundleErrorCode.OutOfRange)]
+    [InlineData("Speed of the wheel", BundleErrorCode.OutOfRange)]
+    [InlineData("Torque", BundleErrorCode.DuplicateId)]
+    public void ASettingLabelIsUpToThreePlainWordsAndUniqueInItsPart(string label, BundleErrorCode expected)
+    {
+        var speed = new ParameterDescriptor("speed", "Top wheel speed", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .5f, []);
+        var torque = speed with { Key = "torque", Label = "Torque" };
+        var entry = FixtureBake.Entry(new Fixture());
+        IReadOnlyList<Bundle.BundleError> Labels(string text) => [.. Bundle.BundleValidator.Validate([new("Fixture",
+            entry with { Metadata = entry.Metadata with { Parameters = [torque, speed with { Label = text }] } })])
+            .Where(error => error.Detail.Contains(".Label", StringComparison.Ordinal))];
+        Assert.Empty(Labels(speed.Label));
+        Assert.Equal(expected, Assert.Single(Labels(label)).Code);
+    }
+
     // Discharge owns qualification and speed; an independently identified store owns its capacity and charge.
     [Fact]
     public void ContactDischargeRequiresExactStoreAndTypedSpeed()
     {
-        var strength = new ParameterDescriptor("strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 20f, 8f, [], ParameterEditorPolicy.Clamp);
+        var strength = new ParameterDescriptor("strength", "Strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 20f, 8f, [], ParameterEditorPolicy.Clamp);
         var entry = FixtureBake.Entry(new Fixture { Parameters = [strength] });
         var work = new ContactWorkDescriptor(new("work"), new(0), new(1), MechanicalValue.FromParameter("strength"), .05f, 72);
         var energy = CuriousContraptions.Gpu.EnergyExpression.Direct(MechanicalValue.Fixed(400f));
@@ -141,7 +161,8 @@ public sealed class BundleValidatorTests
         static IReadOnlyList<Bundle.BundleError> Check(Bundle.BundleEntry candidate) => Bundle.BundleValidator.Validate([new("Fixture", candidate)]);
         Assert.Empty(Check(With(work, strength)));
         Assert.Empty(Check(With(work, strength with { Maximum = 64f })));
-        foreach (var edge in new[] { work with { CooldownPhysicalSteps = 9 }, work with { CooldownPhysicalSteps = 14400 },
+        // The longest cooldown is the longest Run a level may declare: 300 s of 480 Hz physical steps.
+        foreach (var edge in new[] { work with { CooldownPhysicalSteps = 9 }, work with { CooldownPhysicalSteps = 144000 },
                      work with { Threshold = 0f }, work with { Threshold = 64f } })
             Assert.Empty(Check(With(edge, strength)));
         foreach (var (name, candidate) in new[]
@@ -157,7 +178,7 @@ public sealed class BundleValidatorTests
             ("threshold above admitted speed", With(work with { Threshold = 64.5f }, strength)),
             ("nonfinite threshold", With(work with { Threshold = float.PositiveInfinity }, strength)),
             ("short cooldown", With(work with { CooldownPhysicalSteps = 8 }, strength)),
-            ("long cooldown", With(work with { CooldownPhysicalSteps = 14401 }, strength)),
+            ("long cooldown", With(work with { CooldownPhysicalSteps = 144001 }, strength)),
             ("duplicate identity", With(work, strength) with { Mechanical = With(work, strength).Mechanical! with { ContactWorks = [work, work] } })
         }) Assert.True(Check(candidate).Any(error => error.Detail.Contains(".ContactWorks.", StringComparison.Ordinal)), name);
         // ENGINE-CONTACT-OBSERVATIONS D2: a work may be owned by a dynamic body; the same work on a dynamic element has no work error.
@@ -171,7 +192,7 @@ public sealed class BundleValidatorTests
     [Fact]
     public void AStorelessContactWorkIsAdmittedOnlyAtTargetSpeedZero()
     {
-        var strength = new ParameterDescriptor("strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 20f, 8f, [], ParameterEditorPolicy.Clamp);
+        var strength = new ParameterDescriptor("strength", "Strength", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 20f, 8f, [], ParameterEditorPolicy.Clamp);
         var entry = FixtureBake.Entry(new Fixture { Parameters = [strength] });
         var hit = new ContactWorkDescriptor(new("hit"), new(0), null, MechanicalValue.Fixed(0f), .5f, 72);
         Bundle.BundleEntry With(ContactWorkDescriptor value) =>
@@ -301,7 +322,7 @@ public sealed class BundleValidatorTests
     {
         static IReadOnlyList<Bundle.BundleError> UnitErrors(ParameterUnit unit) => Bundle.BundleValidator.Validate([new("FixtureDrive", FixtureBake.Entry(new Fixture
         {
-            Parameters = [.. Fixture.SpringParameters, new("effort", unit, ParameterKind.Real, 1f, 60f, 20f, [])],
+            Parameters = [.. Fixture.SpringParameters, new("effort", "Effort", unit, ParameterKind.Real, 1f, 60f, 20f, [])],
             Ports = [Fixture.PowerIn],
             Sliders = [Fixture.Slider() with { Drive = Fixture.Drive() with { MaxEffort = MechanicalValue.FromParameter("effort") } }]
         }) with
@@ -372,7 +393,7 @@ public sealed class BundleValidatorTests
     [Fact]
     public void AMassPolynomialNamesARealParameterAndRejectsInvalidEvaluatedFrames()
     {
-        var mass = new ParameterDescriptor("mass", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8f, 4f, [], ParameterEditorPolicy.Clamp);
+        var mass = new ParameterDescriptor("mass", "Mass", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8f, 4f, [], ParameterEditorPolicy.Clamp);
         var entry = FixtureBake.Entry(new Fixture
         {
             Parameters = [mass],
@@ -428,7 +449,7 @@ public sealed class BundleValidatorTests
             [radial], [paired], [radial, paired with { Multiplier = .06f }], [radial, paired with { Offset = .16f }],
             [radial, paired with { Parameter = "size" }]
         }) Assert.Contains(Check(Bound(unequal) with { Metadata = entry.Metadata with { Parameters =
-            [mass, new("size", ParameterUnit.Metre, ParameterKind.Real, .25f, 8f, 4f, [])] } }),
+            [mass, new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, .25f, 8f, 4f, [])] } }),
             error => error.Detail.Contains("ColliderBindings[0].CylinderRadius", StringComparison.Ordinal));
         // Control: a box's radial lanes are independent.
         var box = Bound(radial) with { Colliders = [Fixture.Box(new(.35f, .28f, .35f))] };
@@ -461,7 +482,7 @@ public sealed class BundleValidatorTests
     {
         static IReadOnlyList<Bundle.BundleError> Check(float minimum)
         {
-            var depth = new ParameterDescriptor("depth", ParameterUnit.Metre, ParameterKind.Real, minimum, .5f, .25f, []);
+            var depth = new ParameterDescriptor("depth", "Depth", ParameterUnit.Metre, ParameterKind.Real, minimum, .5f, .25f, []);
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [depth] },
                 [Fixture.Box(new(.35f, .28f, .25f))], []) with { ColliderBindings = [new(0, GeometryComponent.HalfExtentZ, "depth", .5f, 0f)] })]);
         }
@@ -481,8 +502,8 @@ public sealed class BundleValidatorTests
     {
         static IReadOnlyList<Bundle.BundleError> Check(float boreMaximum)
         {
-            var outer = new ParameterDescriptor("outer", ParameterUnit.Metre, ParameterKind.Real, .5f, .7f, .7f, []);
-            var bore = new ParameterDescriptor("bore", ParameterUnit.Metre, ParameterKind.Real, .3f, boreMaximum, .4f, []);
+            var outer = new ParameterDescriptor("outer", "Outer", ParameterUnit.Metre, ParameterKind.Real, .5f, .7f, .7f, []);
+            var bore = new ParameterDescriptor("bore", "Bore", ParameterUnit.Metre, ParameterKind.Real, .3f, boreMaximum, .4f, []);
             var tube = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Tube, Radius = .7f, HalfExtents = new(.4f, 1.8f, 0f) };
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [outer, bore] }, [tube], []) with
             {
@@ -507,7 +528,7 @@ public sealed class BundleValidatorTests
     {
         static IReadOnlyList<Bundle.BundleError> Check(float bottomMinimum)
         {
-            var bottom = new ParameterDescriptor("bottom", ParameterUnit.Metre, ParameterKind.Real, bottomMinimum, .7f, .7f, []);
+            var bottom = new ParameterDescriptor("bottom", "Bottom", ParameterUnit.Metre, ParameterKind.Real, bottomMinimum, .7f, .7f, []);
             var frustum = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Frustum, Radius = .7f, HalfExtents = new(.05f, .9f, .5f) };
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [bottom] }, [frustum], []) with
             {
@@ -528,7 +549,7 @@ public sealed class BundleValidatorTests
     {
         var entry = FixtureBake.Entry(new Fixture
         {
-            Parameters = [new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp)],
+            Parameters = [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp)],
             Ports = [new(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
         }) with { Domains = [SimulationDomain.Signal], Mechanical = null,
             Signal = new([new SignalContactDescriptor(new("signal"), new(0), new("speed"), new(TargetSelectorKind.AllDynamic))], [], [new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))]) };
@@ -552,7 +573,7 @@ public sealed class BundleValidatorTests
     {
         var timer = FixtureBake.Entry(new Fixture
         {
-            Parameters = [new("seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 12f, 1f, [])],
+            Parameters = [new("seconds", "Seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 12f, 1f, [])],
             Ports = [
                 new(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX),
                 new(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
@@ -583,7 +604,7 @@ public sealed class BundleValidatorTests
         Assert.NotEmpty(Check(timer with { Signal = timer.Signal! with { Nodes = [((SignalTimerDescriptor)timer.Signal.Nodes[0]) with { DurationParameter = new("missing") }] } }));
         Assert.NotEmpty(Check(timer with { Ports = [] }));
         Assert.NotEmpty(Check(timer with { Metadata = timer.Metadata with
-            { Parameters = [new("seconds", ParameterUnit.Metre, ParameterKind.Real, .1f, 12f, 1f, [])] } }));
+            { Parameters = [new("seconds", "Seconds", ParameterUnit.Metre, ParameterKind.Real, .1f, 12f, 1f, [])] } }));
         var supply = timer with
         {
             Domains = [SimulationDomain.Electrical], Signal = null,
@@ -647,10 +668,10 @@ public sealed class BundleValidatorTests
     // Story 9A.39: a Source declares its finite store by four of its own parameters, inside the electrical source envelope.
     private static readonly ParameterDescriptor[] StoreParameters =
     [
-        new("capacity", ParameterUnit.Joule, ParameterKind.Real, 60f, 14400f, 3600f, [], ParameterEditorPolicy.Clamp),
-        new("power_limit", ParameterUnit.Watt, ParameterKind.Real, 10f, 480f, 120f, [], ParameterEditorPolicy.Clamp),
-        new("initial_charge", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, [], ParameterEditorPolicy.Clamp),
-        new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
+        new("capacity", "Capacity", ParameterUnit.Joule, ParameterKind.Real, 60f, 14400f, 3600f, [], ParameterEditorPolicy.Clamp),
+        new("power_limit", "Power limit", ParameterUnit.Watt, ParameterKind.Real, 10f, 480f, 120f, [], ParameterEditorPolicy.Clamp),
+        new("initial_charge", "Initial charge", ParameterUnit.None, ParameterKind.Real, 0f, 1f, 1f, [], ParameterEditorPolicy.Clamp),
+        new("enabled", "Enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
     ];
     private static readonly Abstractions.Electrical.SupplySourceStoreDescriptor Store = new(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled"));
 
@@ -745,11 +766,11 @@ public sealed class BundleValidatorTests
     {
         ParameterDescriptor[] parameters =
         [
-            new("rating", ParameterUnit.Watt, ParameterKind.Real, 1f, 200f, 60f, []),
-            new("brake", ParameterUnit.NewtonMetre, ParameterKind.Real, .1f, 100f, 10f, []),
-            new("cut_in", ParameterUnit.RadianPerSecond, ParameterKind.Real, .1f, 20f, 1f, []),
-            new("efficiency", ParameterUnit.None, ParameterKind.Real, .1f, 1f, .8f, []),
-            new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
+            new("rating", "Rating", ParameterUnit.Watt, ParameterKind.Real, 1f, 200f, 60f, []),
+            new("brake", "Brake", ParameterUnit.NewtonMetre, ParameterKind.Real, .1f, 100f, 10f, []),
+            new("cut_in", "Cut in", ParameterUnit.RadianPerSecond, ParameterKind.Real, .1f, 20f, 1f, []),
+            new("efficiency", "Efficiency", ParameterUnit.None, ParameterKind.Real, .1f, 1f, .8f, []),
+            new("enabled", "Enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
         ];
         var shaft = new SupplySourceShaftDescriptor(new(CoordinateKind.Revolute, 0), new("rating"), new("brake"), new("cut_in"), new("efficiency"), new("enabled"));
         var motor = Bundle.BundleSchema.Read(BundleGenerator.Generate(new CuriousContraptions.Bundle.BundleServices(), TestRepository.Root).Json!)
@@ -867,9 +888,9 @@ public sealed class BundleValidatorTests
             error => error.Detail.Contains("Metadata.Parameters[3].EditorPolicy", StringComparison.Ordinal));
         // A parameter bound to no lane (here a Choice on a part without a store or drive) may not be run-editable.
         Assert.NotEmpty(Errors(("Fixture", new Fixture { Parameters =
-            [new("participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)] })));
+            [new("participation", "Participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)] })));
         Assert.NotEmpty(Errors(("Fixture", new Fixture { Parameters =
-            [new("participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], ParameterEditorPolicy.Clamp)] })));
+            [new("participation", "Participation", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], ParameterEditorPolicy.Clamp)] })));
     }
 
     [Fact]
@@ -962,54 +983,18 @@ public sealed class BundleValidatorTests
         finally { Directory.Delete(root, true); }
     }
 
-    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: a socket glyph is an SVG its own package ships. A glyph file the package does not have,
-    /// or one in another package, fails the bundle build; a socket with no glyph (it shows its label) needs no asset.</summary>
-    [Fact]
-    public void ASocketGlyphIsAnAssetItsOwnPackageShips()
-    {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(root, "elements", "Fixture"));
-        Directory.CreateDirectory(Path.Combine(root, "elements", "Other"));
-        try
-        {
-            foreach (var file in new[] { "fixture.tscn", "icon.svg" }) File.WriteAllText(Path.Combine(root, "elements", "Fixture", file), "");
-            File.WriteAllText(Path.Combine(root, "elements", "Other", "socket_power.svg"), "");
-            BundlePackage[] Package(string? glyph) =>
-                [new("Fixture", new Fixture { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] })];
-            string[] Errors(string? glyph) => [.. PackageValidator.Assets(root, Package(glyph)).Select(error => error.ToString())];
-            Assert.Empty(Errors(null));
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Fixture/socket_power.svg"));
-            File.WriteAllText(Path.Combine(root, "elements", "Fixture", "socket_power.svg"), "");
-            Assert.Empty(Errors("res://elements/Fixture/socket_power.svg"));
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Other/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Other/socket_power.svg"));
-            // The package prefix alone does not admit a path: a parent step into another package, or a rooted segment, resolves
-            // outside elements/Fixture/ although each names an existing file.
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/../Other/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Fixture/../Other/socket_power.svg"));
-            var rooted = "res://elements/Fixture/" + Path.Combine(root, "elements", "Other", "socket_power.svg");
-            Assert.Equal([$"BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: '{rooted}' is not a file in elements/Fixture/"],
-                Errors(rooted));
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
-    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: the bundle refuses a socket glyph path that is padded, outside res://elements/, steps to
-    /// a parent, uses a backslash, or names a file that is not an SVG. A package SVG path is admitted.</summary>
+    /// <summary>The bundle refuses an icon path outside res://elements/, one that steps to a parent and one with a backslash. failure: a
+    /// package names a file that the exported game does not have, and no player can start it.</summary>
     [Theory]
-    [InlineData(" res://elements/Fixture/socket_power.svg", Bundle.BundleErrorCode.EmptyText)]
-    [InlineData("res://assets/icons/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture/../Other/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture\\socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture/socket_power.png", Bundle.BundleErrorCode.UnresolvedReference)]
-    public void AGlyphPathThatIsNotAPackageSvgIsRefusedByTheBundle(string glyph, Bundle.BundleErrorCode code)
+    [InlineData("res://assets/icons/icon.svg")]
+    [InlineData("res://elements/Fixture/../Other/icon.svg")]
+    [InlineData("res://elements/Fixture\\icon.svg")]
+    public void AnIconPathOutsideThePackagesIsRefusedByTheBundle(string icon)
     {
-        static Bundle.BundleError[] GlyphErrors(string glyph) => [.. Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture
-            { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] }))])
-            .Where(error => error.Detail.Contains(".Presentation.GlyphPath", StringComparison.Ordinal))];
-        Assert.Contains(GlyphErrors(glyph), error => error.Code == code);
-        Assert.Empty(GlyphErrors("res://elements/Fixture/socket_power.svg"));
+        static Bundle.BundleError[] IconErrors(string icon) => [.. Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { IconPath = icon }))])
+            .Where(error => error.Detail.Contains("Metadata.IconPath", StringComparison.Ordinal))];
+        Assert.Contains(IconErrors(icon), error => error.Code == Bundle.BundleErrorCode.UnresolvedReference);
+        Assert.Empty(IconErrors("res://elements/Fixture/icon.svg"));
     }
 
     [Fact]
@@ -1074,14 +1059,14 @@ public sealed class BundleValidatorTests
     [Fact]
     public void ADefaultOutsideItsBoundsIsRefused() =>
         Assert.Equal(["BUNDLE006 FixtureRange.Metadata.Parameters[0].Default: outside its declared range"],
-            Errors(("FixtureRange", new Fixture { Parameters = [new("length", ParameterUnit.Metre, ParameterKind.Real, 1f, 2f, 3f, [])] })));
+            Errors(("FixtureRange", new Fixture { Parameters = [new("length", "Length", ParameterUnit.Metre, ParameterKind.Real, 1f, 2f, 3f, [])] })));
 
     [Fact]
     public void AChoiceMustSpanItsOptions()
     {
-        Assert.Empty(Errors(("Fixture", new Fixture { Parameters = [new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"])] })));
+        Assert.Empty(Errors(("Fixture", new Fixture { Parameters = [new("enabled", "Enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"])] })));
         Assert.Equal(["BUNDLE006 FixtureChoice.Metadata.Parameters[0].Options: outside its declared range"],
-            Errors(("FixtureChoice", new Fixture { Parameters = [new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 2f, 1f, ["Disabled", "Enabled"])] })));
+            Errors(("FixtureChoice", new Fixture { Parameters = [new("enabled", "Enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 2f, 1f, ["Disabled", "Enabled"])] })));
     }
 
     [Fact]
@@ -1106,7 +1091,7 @@ public sealed class BundleValidatorTests
         var hinge = new RevoluteHingeDescriptor(new(0), new(new(0f, .3f, 0f), Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity),
             -.5f, .5f, RevoluteTravel.Limited, MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f),
             MechanicalValue.Fixed(0f), false, new(Fixture.Slider().MovingBody.MassFrame), null);
-        var surface = new ParameterDescriptor("surface", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .4f, []);
+        var surface = new ParameterDescriptor("surface", "Surface", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .4f, []);
         var entry = FixtureBake.Entry(new Fixture { Parameters = [.. Fixture.SpringParameters, surface], Sliders = [Fixture.Slider()],
             Footprint = new(3, 2, 1, 1) }, FixtureBake.Block, [FixtureBake.Plate, FixtureBake.Plate]);
         return entry with
@@ -1394,8 +1379,8 @@ public sealed class BundleValidatorTests
         {
             Metadata = powered.Metadata with
             {
-                Parameters = [.. powered.Metadata.Parameters, new("speed", speed, ParameterKind.Real, 0f, 20f, 6f, []),
-                    new("torque", torque, ParameterKind.Real, .1f, 100f, 20f, [])]
+                Parameters = [.. powered.Metadata.Parameters, new("speed", "Speed", speed, ParameterKind.Real, 0f, 20f, 6f, []),
+                    new("torque", "Torque", torque, ParameterKind.Real, .1f, 100f, 20f, [])]
             }
         };
         Assert.Empty(Check(With(Parameterised(ParameterUnit.RadianPerSecond, ParameterUnit.NewtonMetre), bound)));

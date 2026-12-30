@@ -115,7 +115,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "A port needs an identity.");
         if (!ClosedSet.IsDefined(port.Role))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
-        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || port.Presentation.GlyphPath is { } glyph && string.IsNullOrWhiteSpace(glyph))
+        if (string.IsNullOrWhiteSpace(port.Presentation.Label))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
         if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
             throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");
@@ -225,6 +225,14 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         return false;
     }
 
+    /// <summary>What a rope finds at one port: how it holds there, and which of the element's bodies it holds.</summary>
+    public RopeTopology.Attachment Attachment(PartId element, PortId portId)
+    {
+        foreach (var port in Of(element))
+            if (port.Id == portId) return new(port.AttachmentRole, port.Body);
+        throw new ElementPortRejectedException(ElementPortRejection.UndeclaredSocket, $"'{element}' declares no port '{portId}'.");
+    }
+
     /// <summary>The declared role of one port.</summary>
     public PortRole Role(PartId element, PortId portId)
     {
@@ -251,7 +259,11 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
     }
 
     /// <summary>Evaluates the port using this instance's admitted parameter values.</summary>
-    public Vector3 LocalPosition(WorkshopGenericInstance instance, PortId portId)
+    public Vector3 LocalPosition(WorkshopGenericInstance instance, PortId portId) => Anchor(instance, portId).Local;
+
+    /// <summary>Where a port lies on this instance: the body of the part that carries it, and its place in that body's frame at the
+    /// instance's admitted parameter values.</summary>
+    public (PackageBodyIndex Body, Vector3 Local) Anchor(WorkshopGenericInstance instance, PortId portId)
     {
         foreach (var port in Of(instance.PartId))
             if (port.Id == portId)
@@ -260,7 +272,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
                     ? binding.Evaluate(instance.Parameters[binding.Parameter]) : port.LocalPosition;
                 if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
                     throw new ElementPortRejectedException(ElementPortRejection.NonFinitePosition, "Port evaluation is not finite.");
-                return position;
+                return (port.Body, position);
             }
         throw new ElementPortRejectedException(ElementPortRejection.UndeclaredSocket, $"The instance does not declare port '{portId}'.");
     }

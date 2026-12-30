@@ -37,11 +37,11 @@ public sealed class StateLatchElementDeclaration : ISignalElement, ISupplyElemen
     /// <summary>The level output is high while memory is On (owner decision 18 Oct 2026) and is listed before Supply.</summary>
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(SetIn, SimulationDomain.Signal, PortDirection.Input, PortRole.SetIn, new("SetIn", "res://elements/StateLatch/socket_set.svg"), PortSignalKind.Pulse, new Vector3(-.45f, .72f, 0f), Vector3.UnitY),
-        new(ResetIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ResetIn, new("ResetIn", "res://elements/StateLatch/socket_reset.svg"), PortSignalKind.Pulse, new Vector3(.45f, .72f, 0f), Vector3.UnitY),
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Level, new Vector3(0f, -.56f, .38f), Vector3.UnitZ),
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
+        new(SetIn, SimulationDomain.Signal, PortDirection.Input, PortRole.SetIn, new("Set"), PortSignalKind.Pulse, new Vector3(-.45f, .72f, 0f), Vector3.UnitY),
+        new(ResetIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ResetIn, new("Reset"), PortSignalKind.Pulse, new Vector3(.45f, .72f, 0f), Vector3.UnitY),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Level, new Vector3(0f, -.56f, .38f), Vector3.UnitZ),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

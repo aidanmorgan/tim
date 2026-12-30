@@ -41,7 +41,6 @@ public static partial class WorkshopPhysicsCompiler
                 foreach (var observer in mechanical.IntegrityObservers)
                     integrityObservers.Add(new(rows.IntegrityObservers[observer.Id], identities.Body(instance.Id, observer.Body),
                         ContactRowColliderSet(instance.Id, observer.Body, observer.Form, observer.Colliders),
-                        observer.Store is { } store ? rows.GasStores[store] : null,
                         observer.Threshold.Evaluate(parameters), observer.MinimumApproachSpeed.Evaluate(parameters), observer.Repeat));
             }
         }

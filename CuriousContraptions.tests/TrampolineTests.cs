@@ -118,10 +118,9 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     private static float Surface(WorkshopRead read, GpuBodyId frame) =>
         Assert.Single(read.Presentation.Surfaces.ToArray(), surface => surface.Frame == frame).Deflection;
 
-    /// <summary>The evaluated local Y of the bed's <c>Visual/Visual_Bed</c> binding at the harness's current time.</summary>
+    /// <summary>The evaluated local Y of the bed's <c>Visual/Visual_Bed</c> binding at the committed tick.</summary>
     private static float BedVisualY(WorkshopIntegrationHarness harness, GpuBodyId frame) =>
-        Assert.Single(harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds)),
-            sample => sample.Owner == frame && sample.Binding == 0).Value.Metres.Value;
+        Assert.Single(harness.CommittedChannels(), sample => sample.Owner == frame && sample.Binding == 0).Value.Metres.Value;
 
     /// <summary>The membrane deflection a body's lowest point along −n implies, from its observed pose: rest − height clamped to the
     /// stroke, when that point is inside the footprint (zero otherwise). Independent of the engine's own computation.</summary>

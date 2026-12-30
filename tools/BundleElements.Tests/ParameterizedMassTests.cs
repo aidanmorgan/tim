@@ -12,10 +12,10 @@ public sealed class ParameterizedMassTests
         KinematicMode = KinematicMode.Dynamic,
         Footprint = new(1, 1, 0, 0),
         Parameters = [
-            new("length_input", ParameterUnit.Metre, ParameterKind.Real, .125f, 2f, .5f, []),
-            new("load_input", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8f, 2f, []),
-            new("acceleration_input", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0f, 16f, 8f, []),
-            new("damping_input", ParameterUnit.InverseSecond, ParameterKind.Real, 0f, .125f, .04f, [])
+            new("length_input", "Length input", ParameterUnit.Metre, ParameterKind.Real, .125f, 2f, .5f, []),
+            new("load_input", "Load input", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8f, 2f, []),
+            new("acceleration_input", "Acceleration input", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0f, 16f, 8f, []),
+            new("damping_input", "Damping input", ParameterUnit.InverseSecond, ParameterKind.Real, 0f, .125f, .04f, [])
         ],
         MassFrame = new(BodyMassSourceDeclaration.Declared(new(new ParameterId("load_input"), 0, 1, 0, 0),
             new(PrincipalMomentOperation.ScaledMassLengthSquared, default,
@@ -89,7 +89,7 @@ public sealed class ParameterizedMassTests
         var shape = Fixture.Box(new(.5f)) with { Material = original };
         var entry = FixtureBake.Entry(new Fixture
         {
-            Parameters = [.. Fixture.SpringParameters, new("surface", unit, ParameterKind.Real, 0, maximum, maximum / 2, [])],
+            Parameters = [.. Fixture.SpringParameters, new("surface", "Surface", unit, ParameterKind.Real, 0, maximum, maximum / 2, [])],
             Sliders = [Fixture.Slider()],
             Footprint = new(2, 1, 1, 0)
         }, [shape], [[shape, shape with { Offset = new(1, 0, 0) }]]) with { MaterialBindings = [new(new(1), component, new("surface"))] };
@@ -114,7 +114,7 @@ public sealed class ParameterizedMassTests
     {
         var entry = FixtureBake.Entry(new Fixture
         {
-            Parameters = Fixture.SpringParameters.Append(new ParameterDescriptor("surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, [])).ToArray(),
+            Parameters = Fixture.SpringParameters.Append(new ParameterDescriptor("surface", "Surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, [])).ToArray(),
             Sliders = [Fixture.Slider()], Footprint = new(2, 1, 1, 0)
         }) with { MaterialBindings = [new(new(1), MaterialComponent.Restitution, new("surface"))] };
         Assert.Empty(Check(entry));
@@ -138,7 +138,7 @@ public sealed class ParameterizedMassTests
     [Fact]
     public void AMaterialBindingOnTheBaseOfAPartWithoutBodiesIsRefused()
     {
-        var surface = new ParameterDescriptor("surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, []);
+        var surface = new ParameterDescriptor("surface", "Surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, []);
         BundleEntry Bound(BundleEntry entry) => entry with
         {
             Metadata = entry.Metadata with { Parameters = [surface] },

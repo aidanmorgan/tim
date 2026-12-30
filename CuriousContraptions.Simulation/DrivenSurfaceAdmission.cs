@@ -24,7 +24,7 @@ internal static class DrivenSurfaceAdmission
                 default, default);
         }
         var joints = new RevoluteConstraintDeclaration[layout.Revolutes];
-        for (var index = 0; index < joints.Length; index++) joints[index] = PhysicsGpuAbi.ReadRevolute(input, index);
+        for (var index = 0; index < joints.Length; index++) joints[index] = PhysicsGpuAbi.ReadRevolute(input, layout, index);
         PhysicsDeclarationValidation.ValidateAll(surfaces, colliders, joints);
     }
 

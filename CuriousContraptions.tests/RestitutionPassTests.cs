@@ -174,21 +174,21 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
     // states; the owner's ContactWork names it (target 4 m/s, a full 50 J store, admission speed 0.5 m/s, the minimum cooldown); pair
     // e = 0 (the sphere's 0 times the owner's 1), μ = 0.15 (both sides), bounce threshold 0.5 m/s. Why touching: from an open gap the
     // closing substep's speculative row (J·v ≥ −s/h) admits the release with part of the approach unstopped, and at e = 0 the Kick row
-    // reverses that approach too, so its charge λ·J·v_after includes that impact's dissipation (Multi-Domain §1, release unit; this sphere
-    // admitted 20 mm above the face is charged 22.78 J, leaving at the same 4 m/s and 3.1 m/s); the case starts touching so that it tests
-    // the grip and the 16 J the story derives (coordinator ruling of 13 December 2026, run log E46). Read 0.1 s into the Run: the release
+    // reverses that approach too, so its charge includes braking it (Multi-Domain §1, release work; this sphere admitted
+    // 20 mm above the face is charged 11.4 J, leaving at the same 4 m/s and 3.1 m/s); the case starts touching so that it tests
+    // the grip and the 8 J the launch gives (coordinator ruling of 13 December 2026, run log E46). Read 0.1 s into the Run: the release
     // fired and was paid; the sphere leaves at 4 m/s along the normal (within 1 %, 0.04 m/s; failure: no kick, 0 m/s) and 3.1 m/s along
     // the face (within 1 %, 0.031 m/s; failure: a kick with no grip, 3.7 m/s, or gripping by Relax's 2 N·s, 3.4 m/s), its store charged
-    // m·v_t·(v_t − v_bounce) = 1 kg × 4 m/s × 4 m/s = 16 J (within 2 %, 0.32 J; failure: a store paying for friction's share or for no
-    // kick). Control, μ = 0 (the sphere's friction 0, one cause): it keeps its 4 m/s along the face, with the same kick and charge
+    // ½·m·(v_t² − v_bounce²) = ½ · 1 kg · (4 m/s)² = 8 J (within 2 %, 0.16 J; failure: a store paying for friction's share, for no
+    // kick, or 16 J at the target speed throughout). Control, μ = 0 (the sphere's friction 0, one cause): it keeps its 4 m/s along the face, with the same kick and charge
     // (failure the control catches: a kick slowing a frictionless slide, which the positive row cannot tell from its grip). Open-gap
     // variant, the same μ = 0.15 rig admitted 20 mm above the face: the release is still paid and the sphere leaves at the same 4 m/s
-    // and 3.1 m/s (within 1 % each), charged at least the touching rig's 16 J less its 2 % tolerance, 15.68 J, since the charge then
-    // includes the impact's dissipation and never falls short of the launch's work (Multi-Domain §1, release unit; failure: an open-gap
+    // and 3.1 m/s (within 1 % each), charged at least the touching rig's 8 J less its 2 % tolerance, 7.84 J, since the charge then
+    // includes braking the approach and never falls short of the launch's work (Multi-Domain §1, release work; failure: an open-gap
     // landing launching weaker or slower, or charged less than the work it delivers). Its exact charge depends on where in a substep the
     // landing closes and is not pinned, but it is bounded above: with zero gravity, an approach of 2 m/s and e = 0, the Kick row's
-    // impulse reverses at most the whole approach and adds the target, λ ≤ m·(v_t + 2 m/s) = 6 N·s, so its charge λ·v_t is at most
-    // 24 J, asserted within the story's 2 % (failure excluded: a charge beyond any work the kick could do, a store drained by more
+    // impulse reverses at most the whole approach and adds the target, λ ≤ m·(v_t + 2 m/s) = 6 N·s, so its charge λ·v_t/2 is at most
+    // 12 J, asserted within the story's 2 % (failure excluded: a charge beyond any work the kick could do, a store drained by more
     // than the launch and the impact together). One declaration order: the sphere is the only dynamic body and its only pair is with
     // the owner, so the order cannot reach the outcome.
     [Theory]
@@ -219,10 +219,10 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         Assert.True(MathF.Abs(leaving.X - along) <= .01f * along, $"the sphere left at {leaving.X:F4} m/s along the face, not {along} m/s");
         if (openGap)
         {
-            Assert.True(charge >= 16f * .98f, $"the open-gap release was charged {charge:F4} J, less than the launch's 16 J");
-            Assert.True(charge <= 24f * 1.02f, $"the open-gap release was charged {charge:F4} J, more than the 24 J any kick could do");
+            Assert.True(charge >= 8f * .98f, $"the open-gap release was charged {charge:F4} J, less than the launch's 8 J");
+            Assert.True(charge <= 12f * 1.02f, $"the open-gap release was charged {charge:F4} J, more than the 12 J any kick could do");
         }
-        else Assert.True(MathF.Abs(charge - 16f) <= .32f, $"the store was charged {charge:F4} J, not 16 J");
+        else Assert.True(MathF.Abs(charge - 8f) <= .16f, $"the store was charged {charge:F4} J, not 8 J");
     }
 
     // :4652, a bounce shared through a non-bouncing contact keeps its group's starting energy and no more (Physics Core §5.6 item 4: the
@@ -341,7 +341,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         Vector3 Spin(uint handle) => next.Spin[next.IndexOf(handle)];
         var table = view.Table;
         var pair = new HashSet<uint> { (uint)slotB, (uint)slotD };
-        var rows = Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal &&
+        var rows = table.Rows.ToArray().Where(r => table.Key[r].Family == RowFamily.ContactNormal &&
             pair.SetEquals(Enumerable.Range(table.EntryStart[r], table.EntryCount[r]).Select(e => table.EntryBody[e]))).ToArray();
         Assert.True(rows.Length > 0, "guard: the strike substep holds no B–D contact row");
         var energy = spheres.Select(sphere => (uint)world.Scene.Layout.GetBodySlot(sphere)).Sum(h => .5f * 1f * Velocity(h).LengthSquared());

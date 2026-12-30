@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Reflection;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation;
@@ -103,7 +102,7 @@ internal static class RowKernelPerformanceFixtures
         var nozzle = scene.StaticBox(new(2.5f, 1.25f, 0f), new(.05f), material: PileMaterial);
         var airflowBattery = scene.StaticBox(new(-3f, .1f, -3f), new(.1f), material: PileMaterial);
         scene.ShapedElectricalAirflow(nozzle, scene.LimitedSource(airflowBattery, 1e6f, 20f), Vector3.UnitX, reach: 1f,
-            terminalRadius: .25f, flowSpeed: 5f, maximumForce: 2f, maximumPower: 10f);
+            outletRadius: .05f, terminalRadius: .25f, flowSpeed: 5f, maximumForce: 2f, maximumPower: 10f);
         scene.AirflowTarget(plate);
         return new(scene.Admit().Scene, [rotor, plate]);
     }
@@ -322,7 +321,7 @@ internal sealed class FixtureRun : IAsyncDisposable
 
 /// <summary>The captured-view side of the solver kernel test interface (testing guidance, defined interfaces): one production tick
 /// (<see cref="WorkshopPhysicsEngine.Advance"/>) of an engine of the capture's own, from a copy of a committed world and the inputs it
-/// was stepped with, its carried row state (warm store, capture reactions, shaft allowances, committed <c>ContactWork</c>
+/// was stepped with, its carried row state (warm values, capture reactions, shaft allowances, committed <c>ContactWork</c>
 /// occurrences) cold, so the Run that committed the world is unchanged. At the tick's substep <c>substep</c>, once L4 has assembled it
 /// (<see cref="WorkshopPhysicsEngine.RowAssembled"/>), it copies the row and body tables, the source tables L4 read (L3's contact points,
 /// the L2S row-source records, their consumers and the shaft inputs as lists of their own; the bodies, colliders, joints, transmissions
@@ -330,8 +329,8 @@ internal sealed class FixtureRun : IAsyncDisposable
 /// state at each substep's assembly; it copies what it reads and asserts nothing.</summary>
 internal sealed class RowCapture
 {
-    public RowTable Table { get; } = new();
-    public RowBodyTable Bodies { get; } = new();
+    public RowTable Table { get; private set; } = new();
+    public RowBodyTable Bodies { get; private set; } = new();
     public RowSources Sources { get; private set; } = new();
     public int CandidatePairs { get; private set; }
     public int ContactsProduced { get; private set; }
@@ -363,18 +362,14 @@ internal sealed class RowCapture
     }
 
     /// <summary>A copy of this capture's row and body tables, its sources shared, for a test that replaces one input of the view.</summary>
-    public RowCapture CopyTables()
+    public RowCapture CopyTables() => new()
     {
-        var copy = new RowCapture { Sources = Sources, CandidatePairs = CandidatePairs, ContactsProduced = ContactsProduced };
-        Columns(Table, copy.Table);
-        Columns(Bodies, copy.Bodies);
-        return copy;
-    }
+        Table = Table.Copy(), Bodies = Bodies.Copy(), Sources = Sources, CandidatePairs = CandidatePairs, ContactsProduced = ContactsProduced,
+    };
 
     private void Copy(WorkshopPhysicsEngine engine, RowTable table, RowBodyTable bodies)
     {
-        Columns(table, Table);
-        Columns(bodies, Bodies);
+        (Table, Bodies) = (table.Copy(), bodies.Copy());
         var s = engine.CapturedSources;
         Sources = new()
         {
@@ -384,17 +379,6 @@ internal sealed class RowCapture
             ShaftInputs = s.ShaftInputs.ToList(),
         };
         (CandidatePairs, ContactsProduced) = (engine.CapturedCandidatePairs, engine.CapturedContactsProduced);
-    }
-
-    /// <summary>Copies every column (public instance field) of a table, each array cloned, so the copy keeps the substep's values once
-    /// the engine reuses its table.</summary>
-    private static void Columns<T>(T from, T to) where T : class
-    {
-        foreach (var field in typeof(T).GetFields(BindingFlags.Public | BindingFlags.Instance))
-        {
-            var value = field.GetValue(from);
-            field.SetValue(to, value is Array array ? array.Clone() : value);
-        }
     }
 }
 
@@ -409,11 +393,11 @@ internal sealed partial class LawScene
 
     /// <summary>An electrically fed airflow source on <paramref name="frame"/> at its origin with every cone and work value declared.</summary>
     public AirflowSourceId ShapedElectricalAirflow(GpuBodyId frame, ElectricalSourceDeclaration supply, Vector3 axis, float reach,
-        float terminalRadius, float flowSpeed, float maximumForce, float maximumPower, float pressure = 1f)
+        float outletRadius, float terminalRadius, float flowSpeed, float maximumForce, float maximumPower, float pressure = 1f)
     {
         var consumer = new SupplyNodeId(_next++);
         var id = new AirflowSourceId(_next++);
-        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, terminalRadius, flowSpeed, maximumForce, maximumPower,
+        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, outletRadius, terminalRadius, flowSpeed, maximumForce, maximumPower,
             pressure, [ColliderOf(frame)], new(ContinuousWorkInputKind.Electrical, default, consumer, default, 0, true)));
         _supplyNodes.Add(new(consumer, frame, SupplyNodeKind.Consumer, ContinuousWork: [id]));
         var provider = _supplyNodes.Single(node => node.Source == supply.Id).Id;

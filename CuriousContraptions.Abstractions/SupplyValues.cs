@@ -39,14 +39,12 @@ public readonly record struct SupplyConsumer
         new(SupplyConsumerKind.MechanicalTransmission, default, default, transmission);
 }
 
-public readonly record struct PrismaticEndpointContact(PrismaticConstraintId Joint, CoordinateEndpoint Endpoint);
-
 /// <summary>One compiled supply node. <see cref="Store"/> is the energy store a <see cref="SupplyNodeKind.Store"/> node puts on its
 /// route, and unset on every other kind. <see cref="StandingDraw"/> is a consumer's standing draw (D5), 0 W when it has none.
 /// <see cref="InputCount"/> is a logic node's number of declared condition inputs (two or more, D6), and 0 on every other kind.</summary>
 public readonly record struct SupplyNodeDeclaration(SupplyNodeId Id, GpuBodyId Owner, SupplyNodeKind Kind,
     ElectricalSourceId Source = default, ImmutableArray<SupplyConsumer> Consumers = default, LogicGateOperation? Operation = null,
-    ImmutableArray<EnergyStoreId> Storages = default, PrismaticEndpointContact? CoordinateContact = null,
+    ImmutableArray<EnergyStoreId> Storages = default,
     ImmutableArray<AirflowSourceId> ContinuousWork = default, EnergyStoreId Store = default, Watts StandingDraw = default,
     int InputCount = 0);
 

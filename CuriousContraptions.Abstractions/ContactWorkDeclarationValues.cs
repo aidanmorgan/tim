@@ -67,9 +67,9 @@ public readonly record struct ContactWorkDeclaration(GpuContactWorkId Id, GpuBod
 {
     // A read retains one occurrence per pair/commit. The slowest admitted commit contains eight
     // physical steps, so its cooldown must extend beyond that interval. The upper bound is the
-    // existing finite run horizon, not a product-specific setting.
+    // longest admitted Run: a package declares its cooldown without knowing the level it is placed in.
     public static uint MinimumCooldownPhysicalSteps { get; } = MaximumStepsPerCommit() + 1;
-    public const uint MaximumCooldownPhysicalSteps = (uint)WorkshopCadenceSettings.PhysicalOrdinalLimit;
+    public static uint MaximumCooldownPhysicalSteps { get; } = (uint)RunLength.Maximum.PhysicalOrdinalLimit;
     public static bool AdmitsCooldown(uint steps) => steps >= MinimumCooldownPhysicalSteps && steps <= MaximumCooldownPhysicalSteps;
 
     private static uint MaximumStepsPerCommit()
@@ -124,7 +124,7 @@ public readonly record struct ContactWorkOccurrence(ContactWorkSlot Work, Collid
                 Effect != ContactWorkEffect.Passive)
                 throw new ArgumentException("Unused contact target retained an occurrence.");
         }
-        else if (EventOrdinal > WorkshopCadenceSettings.PhysicalOrdinalLimit || !PhysicalPhase.IsAdmitted(EventOrdinal, EventPhase) ||
+        else if (!PhysicalPhase.IsAdmitted(EventOrdinal, EventPhase) ||
             (Effect == ContactWorkEffect.Passive ? !Debit.HasSameBits(default) : Debit.Value <= 0f))
             throw new ArgumentException("Invalid contact-work event time or effect accounting.");
     }

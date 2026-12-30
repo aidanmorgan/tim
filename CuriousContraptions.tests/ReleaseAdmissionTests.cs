@@ -171,7 +171,7 @@ public sealed class ReleaseAdmissionTests
         var charge = new CompiledPresentationBinding(PresentationProperty.LocalX, PresentationDriver.CommittedCharge,
             PresentationValueMapping.Identity, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace,
             .5f, 0f, null, SimulationEventKind.None, PresentationEventMagnitude.Any);
-        CompiledPresentationTrack[] tracks = [new(new(WorkshopDeclaredPresentation.TargetBase), owner, 0, charge, default, capacity, Source: source.Id)];
+        CompiledPresentationTrack[] tracks = [new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase), owner, 0, charge, default, capacity, Source: source.Id)];
         var settings = WorkshopCadenceSettings.Default();
         var compiled = RuntimeTestServices.Core.CreateScene(new(1), new(1), settings, world.Scene,
             RuntimeTestServices.Core.CreateActivation([], []), tracks, world.Scene.Bodies.ToArray().Select(body => body.Id), []);
@@ -180,8 +180,8 @@ public sealed class ReleaseAdmissionTests
         device.Commit(new(1));
         var endpoint = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-            admitted.Read with { Revision = new(1), Capture = new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0)) },
-            new(101, 206), new(1), new(1), new(1), new(1));
+            admitted.Read with { Revision = new(1) },
+            new(101, 206), new(1), new(1), new(1));
         var sample = Assert.Single(new WorkshopDeclaredPresentation(RuntimeTestServices.Animation, compiled, endpoint)
             .Advance(AnimationTestTime.Seconds(0)));
         Assert.Equal(expected, BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits));

@@ -20,9 +20,9 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
     public ElementMetadata Metadata => new(Id: "boxing_glove", ElementCategory.Power, "Boxing glove",
         "One activation throws the glove out and holds it there for the cooldown; then a spring brings it home. It ignores activations until it is ready again.",
         new(.851f, .42f, .345f, 1f), 309, "res://elements/BoxingGlove/icon.svg", ScenePath: "res://elements/BoxingGlove/boxing_glove.tscn",
-        [new("reach", ParameterUnit.Metre, ParameterKind.Real, .3f, 1.2f, .8f, []),
-         new("punch_speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2f, 8f, 3f, []),
-         new("cooldown_seconds", ParameterUnit.Second, ParameterKind.Real, .3f, 5f, .6f, [])]);
+        [new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .3f, 1.2f, .8f, []),
+         new("punch_speed", "Punch speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2f, 8f, 3f, []),
+         new("cooldown_seconds", "Time between punches", ParameterUnit.Second, ParameterKind.Real, .3f, 5f, .6f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -45,8 +45,8 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-.4f, -.2f, .3f), Vector3.UnitZ),
-        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new(-.4f, .2f, .3f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-.4f, -.2f, .3f), Vector3.UnitZ),
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("Punch"), PortSignalKind.Pulse, new(-.4f, .2f, .3f), Vector3.UnitZ)
     ];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalTimerDescriptor(Strike, new("cooldown_seconds"), TimerCompletionPolicy.Rearm, TimerBoundary.BeforeNetworks, TimerElapsedSignal.None)];
