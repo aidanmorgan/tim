@@ -86,6 +86,17 @@ The limit: a moving machine gets no more than a tenth slower. The plane does not
 
 The machine of 133 parts could not be measured: its save has no Run length and is refused. The one of 33 parts takes its place.
 
+**The end of a cylinder on a box.** The table above gives means over two seconds, and they hid a slow half second: in ticks 30 to 89 the machine of 142 parts took 128.1 ms against 91.4 ms, 40 % more, because a cylinder that leaned by a degree was held at four or more points of its rim, one of them sometimes twice, where the plane had held it at one to three. The end now asks the deepest point of its rim and those 90, 180 and 270 degrees from it, as the plane does, in place of nine samples. Corners of the box and crossings of its edges with the rim stay.
+
+The limit is therefore read per window: no 30 ticks (0.25 s) in which the plane's side needs over 1 ms per tick may take more than a tenth more, in processor time or in instructions. Measured on 30 December 2026 against `90c442eb`, 600 ticks, four timed runs a side in turns, windows starting at every tick:
+
+| Parts | Dearest window, time | Dearest window, instructions | Ticks 30 to 89, time | All 600 ticks, time |
+| :--- | :--- | :--- | :--- | :--- |
+| 131 | +3.6 % | +2.5 % | -1.6 % | -29.5 % |
+| 142 | +3.9 % | +3.7 % | +2.0 % | -31.1 % |
+
+Below 1 ms per tick the machine of 131 parts takes up to 24 % more, 0.06 ms per tick, from tick 480 on: there 10 to 12 bodies are still awake on the plane and 14 to 21 on the bench, and they touch more. A single pair of a cylinder and a box is still dearer than one of a cylinder and a plane.
+
 ## Who is affected
 
 **Lessons.** All given and answer places in `content/puzzles.json` were checked: none lies beyond ±7 m or ±4 m, and none below the bench. Not one lesson has to be changed for its places. In Runs of 29 s with the stored answer, at each of the three precisions, no lesson drops a part off the bench and every one reaches its goal. `LaunchLessonSolveTests` replays the stored answers.
@@ -131,6 +142,7 @@ What a player sees, in the angled view, with human controls only:
 | A cylinder clear of a thin board, 3 mm in it, and standing through it (`CylinderDepthTests`) | No contact beyond the margin; the depth never contradicts the distance; the shorter way out, the same way all along it | Each is the others' control: a board that pushes a cylinder that is clear of it, one that loses it, or an edge that pushes it back in |
 | A rod through the side and a flat end of a round board; a post between two samples of a rim | A contact whose depth and way free the two | The clear poses of the row above: no contact |
 | A Weight's body and two thin discs cut by a board's edge at 105 leans and ways in | They come free without turning back, by no more than twice the shortest way; a Weight up to 50 mm deep, a disc up to three quarters of half its thickness | An edge that pushes the cylinder back in |
+| A cylinder's end on a box (`CylinderEndOnBoxTests`): leaning by a degree, flat, over an edge or corner, rocking through upright | Held at each place once and only within reach; flat, at four places round the rim and at rest; tips where its middle passes the edge; no swing higher than the one before | Flat against leaning, and middle inside against outside: a place counted twice, a rim held on one side only, energy when the deepest point changes sides |
 | 400 Weights that tip over the edge | Their speed changes by more than gravity gives only where a solid of theirs can have touched the bench | The touches on the bench: a jerk from nothing |
 
 Because the shared scene changes, one full local round runs, once, at the end.
@@ -148,5 +160,5 @@ It touches the contact search (`HollowContactQuery`, `WorkshopCollisionKernels`)
 ## Open
 
 - For the owner: nothing.
-- Rest on a box in place of the plane: as calm. In the machines of 33 and 142 parts as many bodies sleep after 12 s as on the plane, 14 and 60; in the one of 131 parts 68 in place of 69, with two parts off the bench. Three Weights fall asleep about half a second later.
+- Rest on a box in place of the plane: as calm. In the machines of 33 and 142 parts as many bodies sleep after 12 s as on the plane, 14 and 60; in the one of 131 parts 68 in place of 69, with two parts off the bench. In the one of 142 parts the last bodies fall asleep after 1.85 s, against 1.8 s on the plane; before the repair of the cylinder's end it was 2.3 s.
 - Not looked at in a browser: whether a body at the edge of the world, 64 m down, can be seen. Calculated, it is far outside the opening view, but inside the picture at the farthest zoom of an upright phone when the player looks down steeply.

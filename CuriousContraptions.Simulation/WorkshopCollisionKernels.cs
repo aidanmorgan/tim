@@ -819,6 +819,10 @@ internal static partial class WorkshopCollisionKernels
 
     private static Vector3 RimDirection(SimCollider c, int k) => RimCos[k] * c.U0 + RimSin[k] * c.U2;
 
+    /// <summary>The four directions in which a cap stands on a flat face: to its deepest rim point, and 90°, 180° and 270° from it.</summary>
+    private static Vector3 RimQuarter(Vector3 deepest, Vector3 across, int quarter) =>
+        quarter switch { 0 => deepest, 1 => across, 2 => -deepest, _ => -across };
+
     /// <summary>The component of <paramref name="v"/> perpendicular to the unit <paramref name="axis"/>.</summary>
     private static Vector3 Radial(Vector3 v, Vector3 axis) => v - Vector3.Dot(v, axis) * axis;
 
@@ -955,7 +959,7 @@ internal static partial class WorkshopCollisionKernels
             var across = Vector3.Cross(a, deepest);
             for (var k = 0; k < 4; k++)
             {
-                var v = cc + cyl.Radius * (k switch { 0 => deepest, 1 => across, 2 => -deepest, _ => -across });
+                var v = cc + cyl.Radius * RimQuarter(deepest, across, k);
                 var gap = Vector3.Dot(v - pp, n);
                 if (gap <= margin)
                     outList.Add(CylinderContact(cyl, plane, n, v - gap * 0.5f * n, gap, Feature(CylinderFeature.Cap, (capIndex << 3) | k),
@@ -1033,7 +1037,8 @@ internal static partial class WorkshopCollisionKernels
     /// directions from the axis to the box vertices (exact support projections, face preference) proves separation early. The gap and
     /// normal come from the exact closest features (`CylinderBoxClosest`); a shallow overlap is measured on the cylinder's core, and a
     /// deeper one takes the deepest feature or the SAT, whichever is shallower. Contacts follow n·a: cap-face against an aligned box
-    /// face (rim samples, the deepest rim point and box vertices inside the disc, edge crossings of the rim, reduced to four),
+    /// face (the deepest rim point and those 90°, 180° and 270° from it, as on a plane, box vertices inside the disc and edge crossings
+    /// of the rim, reduced to four),
     /// side-line (the generator clipped to a face, or a box edge within the cap tolerance of parallel: at most two, each end's own
     /// distance to the side), or one point between the closest
     /// features. No point claims more depth than the pair.</summary>
@@ -1628,16 +1633,19 @@ internal static partial class WorkshopCollisionKernels
         }
 
         if (MathF.Abs(denom) > 1e-6f)
-            // Eight fixed rim samples and the rim point deepest toward the face (the radial direction of −faceN).
-            for (var sample = 0; sample < 9; sample++)
+        {
+            var deepest = RadialUnit(-faceN, a, cyl.U0);
+            var across = Vector3.Cross(a, deepest);
+            for (var quarter = 0; quarter < 4; quarter++)
             {
-                var rim = cc + cyl.Radius * (sample < 8 ? RimDirection(cyl, sample) : RadialUnit(-faceN, a, cyl.U0));
+                var rim = cc + cyl.Radius * RimQuarter(deepest, across, quarter);
                 var gap = Vector3.Dot(fc - rim, faceN) / denom;
                 var onFace = rim + gap * capN - fc;
                 if (MathF.Abs(Vector3.Dot(onFace, axes[j])) <= extents[j] * (1f + InsideTolerance) &&
                     MathF.Abs(Vector3.Dot(onFace, axes[k])) <= extents[k] * (1f + InsideTolerance))
-                    Add(rim + gap * capN, gap, Feature(CylinderFeature.CapSample, (capIndex << 4) | sample));
+                    Add(rim + gap * capN, gap, Feature(CylinderFeature.Cap, (capIndex << 3) | quarter));
             }
+        }
 
         if (candidates.Count == 0) return;
         ReduceManifold(candidates, n);
