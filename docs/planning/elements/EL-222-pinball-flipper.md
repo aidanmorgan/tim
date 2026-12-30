@@ -27,7 +27,7 @@ Shape: the Impact lever's limited hinge (`elements/ImpactLever/ImpactLeverElemen
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |
-| `strike_speed` | Real, rad/s | 2–8 | 3 | Reject, build-only | A faster strike pushes less hard on the same Battery. Measured, a 1 kg Ball 0.8 m out: it rises 0.79 m at 2 rad/s and 0.45 m at 8 rad/s on a default Battery, and 2.53 m at 8 rad/s on a 480 W one |
+| `strike_speed` | Real, rad/s | 2–8 | 3 | Reject, build-only | A faster strike pushes less hard on the same Battery, so the description says that it needs a stronger one. Measured, a 1 kg Ball 0.8 m out: it rises 0.79 m at 2 rad/s and 0.45 m at 8 rad/s on a default Battery, and 2.53 m at 8 rad/s on a 480 W one |
 
 | Port | Domain | Direction, role | Position (m) | Meaning |
 | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ Tolerances: angle ±0.05 rad (3°, a tenth of the visible sweep is 5°); speeds 
 
 | Row | Given / When | Then | Control and boundary | Test |
 | --- | --- | --- | --- | --- |
-| F1 | A Ball on the paddle 0.8 m from the pivot; a default Battery; `StrikeIn` on | The paddle reaches 50° and the ball leaves at 2 m/s or more | Control: no supply, or no command: the paddle stays within 0.05 rad of rest. Boundary: 2 and 8 rad/s | `FlipperTests.ACommandWithSupplyStrikes`, `FlipperTests.EverySpeedLiftsTheBallAndAStrongerBatteryThrowsItHigher` |
+| F1 | A Ball on the paddle 0.8 m from the pivot; a default Battery; `StrikeIn` on | The paddle reaches 50° and the ball leaves at 2 m/s or more | Control: no supply, or no command: the paddle stays within 0.05 rad of rest. Boundary: 2 and 8 rad/s. On a 480 W Battery 8 rad/s throws the ball at least half as high again as the default 3 rad/s | `FlipperTests.ACommandWithSupplyStrikes`, `FlipperTests.EverySpeedLiftsTheBallAndAStrongerBatteryThrowsItHigher` |
 | F2 | `StrikeIn` held 3 s with a ball rolling down a table against the raised paddle | The ball stays behind it | Control: release the command and the ball passes | `FlipperTests.AHeldCommandHoldsTheBall` |
 | F3 | Supply or command cut during a hold | The paddle returns to rest within 2 s | — | `FlipperTests.ItHoldsUntilThePowerOrTheCommandGoes` |
 | F4 | A slab over the sweep | The paddle stops at it, and in the next second the drive draws under 1.2 J (failure: a blocked flipper draining its Battery as if it swung) | Control: F1 | `FlipperTests.ABlockedBatStopsAndIsNotChargedAsIfItSwung` |
@@ -100,7 +100,7 @@ Tolerances: angle ±0.05 rad (3°, a tenth of the visible sweep is 5°); speeds 
 | F7 | Impact switch → Delay → Hold timer → `StrikeIn` | The delayed command strikes the passing ball | Control: Delay unwired | `FlipperTests.TimingDecidesTheShot` |
 | F8 | Run, Reset, Run; Save, Load | Authored pose, parameter and wires restored | — | `FlipperTests.ResetAndASaveKeepTheMachine` |
 | F9 | Activation wire into `StrikeIn`; Mechanical link into `PowerIn`; `strike_speed` 1.9, 8.1 | Refused | — | `FlipperTests.WrongConnectionsAndSettingsAreRefused` |
-| F10 | A Tennis ball, a Basketball or a Bowling ball at rest near the tip; the default settings and Battery; one strike | The light ones rise more than the 0.65 m that the bat carries that spot, the Bowling ball more than 0.2 m | — | `FlipperTests.OneStrikeThrowsARestingBall` |
+| F10 | A Tennis ball, a Basketball or a Bowling ball at rest near the tip; the default settings and Battery; one strike | The light ones rise more than 0.75 m, midway between the 0.65 m that the bat carries that spot and a real throw (0.84 m and 0.86 m); the Bowling ball more than 0.2 m | — | `FlipperTests.OneStrikeThrowsARestingBall` |
 | F11 | The flipper upside down | The bat hangs under a third of its sweep open; a strike throws it to the stop | — | `FlipperTests.UpsideDownItStaysNearHomeAndStillStrikes` |
 
 The requirement's "beam receiver" collaborator is optical and undelivered; F7 uses an Impact switch and is repeated with a light receiver in that part's slice. There the receiver couples only through observation → signal node → signal-state contact, under one receiver law for all light (owner decision 9, 22 November 2026); see [EL-176 Red laser emitter](EL-176-red-laser-emitter.md) section 10.

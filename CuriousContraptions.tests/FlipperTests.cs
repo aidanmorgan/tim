@@ -54,11 +54,12 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     }
 
     // F10. What a player sees on the default settings and a default Battery: one strike throws a ball lying near the tip into the air. The
-    // two light ones rise higher than the .65 m that the bat itself carries that spot (failure: a push and no hit); the Bowling ball visibly
-    // rises (failure: a bat that it holds down, as at 5 rad/s on this Battery).
+    // two light ones rise clearly higher than the .65 m that the bat itself carries that spot (failure: a push and no hit, which ends at
+    // .65 m; the floor stands midway to a real throw); the Bowling ball visibly rises (failure: a bat that it holds down, as at 5 rad/s on
+    // this Battery).
     [Theory]
-    [InlineData("tennis", .25f, .68f)]
-    [InlineData("ball", .34f, .68f)]
+    [InlineData("tennis", .25f, .75f)]
+    [InlineData("ball", .34f, .75f)]
     [InlineData("bowling", .28f, .2f)]
     public async Task OneStrikeThrowsARestingBall(string ball, float radius, float least)
     {
@@ -85,7 +86,8 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
     }
 
     // F1, settings. On a default Battery both ends of the speed range still lift the ball to the stop, and the strongest Battery makes the
-    // fastest setting throw it at least half as high again (failure: a setting that does nothing, or that leaves the bat stuck).
+    // fastest setting throw it at least half as high again, both against the default Battery and against the default setting (failure: a
+    // setting that does nothing, that leaves the bat stuck, or that never makes a strike stronger).
     [Fact]
     public async Task EverySpeedLiftsTheBallAndAStrongerBatteryThrowsItHigher()
     {
@@ -100,8 +102,9 @@ public sealed class FlipperTests(NativeSceneFixture godot, ITestOutputHelper out
             return highest - from;
         }
         await Risen(2f, 120f);
-        var (weak, strong) = (await Risen(8f, 120f), await Risen(8f, 480f));
+        var (weak, usual, strong) = (await Risen(8f, 120f), await Risen(3f, 480f), await Risen(8f, 480f));
         Assert.True(strong > 1.5f * weak, $"the ball rose {weak} m on the default Battery and {strong} m on the strongest");
+        Assert.True(strong > 1.5f * usual, $"on the strongest Battery the ball rose {usual} m at 3 rad/s and {strong} m at 8 rad/s");
     }
 
     // F5. Aim: where the ball lies decides how high it goes. A light ball near the tip rises at least half as high again as one near the hinge.
