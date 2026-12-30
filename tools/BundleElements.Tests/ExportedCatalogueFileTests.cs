@@ -35,6 +35,23 @@ public sealed class ExportedCatalogueFileTests
         Assert.False(Matches("assets/icons/*", files[0]));
     }
 
+    /// <summary>Architecture guard. Defect: the build installs npm packages and writes build output beside the game, and an export packs
+    /// them. Correct: every preset leaves them out and still exports the game's own files.</summary>
+    [Theory]
+    [InlineData("node_modules/@scope/tool/package.json", true)]
+    [InlineData("ui/node_modules/tool/package.json", true)]
+    [InlineData("package-lock.json", true)]
+    [InlineData("docs/planning/record.json", true)]
+    [InlineData("CuriousContraptions.Core/obj/project.assets.json", true)]
+    [InlineData("elements/elements.bundle.json", false)]
+    [InlineData("scenes/workshop.tscn", false)]
+    public void EveryPresetLeavesOutWhatIsNotTheGame(string file, bool left)
+    {
+        var excludes = Filters(TestRepository.Read("export_presets.cfg"), "exclude_filter");
+        Assert.NotEmpty(excludes);
+        Assert.All(excludes, filter => Assert.Equal(left, Matches(filter, Scheme + file)));
+    }
+
     /// <summary>Defect: a pack that lacks a file its catalogue names passes the publish check and is deployed, and no player can start
     /// it. Correct: the check names each such file. A converted icon leaves only its .import file, as the broken deployment had.</summary>
     [Theory]
@@ -43,20 +60,52 @@ public sealed class ExportedCatalogueFileTests
     [InlineData("elements/elements.bundle.json", "elements/other.json", "res://elements/elements.bundle.json")]
     public void APackLackingACatalogueFileIsReportedByName(string file, string shipped, string named)
     {
-        var fixture = new Fixture { Ports = [Fixture.PowerIn] };
-        var services = RuntimeProviders.Bundle();
-        var files = new Dictionary<string, string>
-        {
-            ["elements/Fixture/fixture.tscn.remap"] = "[remap]",
-            ["elements/Fixture/icon.svg"] = "<svg/>",
-            ["elements/elements.bundle.json"] = services.WriteEntries([FixtureBake.Entry(fixture)])
-        };
-        using (var complete = Pack(files)) Assert.Empty(new ExportedPack(complete).MissingCatalogueFiles(services));
-
+        var files = CompleteGame();
         Assert.True(files.Remove(file, out var content));
         files.Add(shipped, content);
         using var broken = Pack(files);
-        Assert.StartsWith(named + ":", Assert.Single(new ExportedPack(broken).MissingCatalogueFiles(services)), StringComparison.Ordinal);
+        Assert.StartsWith(named + ":", Assert.Single(new ExportedPack(broken).Faults(RuntimeProviders.Bundle())), StringComparison.Ordinal);
+    }
+
+    /// <summary>Defect: the publish check accepts a pack that carries tool files or an unreadable catalogue, so it is deployed. Correct:
+    /// the command fails, and it passes a pack that holds the game alone, whatever its file names resemble.</summary>
+    [Theory]
+    [InlineData("elements/Fixture/node_modules_sign.svg", "<svg/>", 0)]
+    [InlineData("node_modules/tool/package.json", "{}", 1)]
+    [InlineData("ui/node_modules/tool/package.json", "{}", 1)]
+    [InlineData("package-lock.json", "{}", 1)]
+    [InlineData("CuriousContraptions.Core/CoreServices.cs", "", 1)]
+    [InlineData("elements/Fixture/obj/project.assets.json", "{}", 1)]
+    [InlineData("elements/elements.bundle.json", "not json", 1)]
+    public void ThePublishCheckAcceptsAPackOfTheGameAlone(string file, string content, int expected)
+    {
+        var files = CompleteGame();
+        files[file] = content;
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var pack = Pack(files)) File.WriteAllBytes(path, pack.ToArray());
+            var entry = typeof(ExportedPack).Assembly.EntryPoint!;
+            Assert.Equal(expected, entry.Invoke(null, [new[] { "--check-pack", path }]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Defect: the refusal hides a stray file behind an unreadable catalogue, so the publisher cannot tell which file to leave
+    /// out. Correct: both are reported, and the stray file is named.</summary>
+    [Fact]
+    public void AStrayFileIsNamedEvenWhenTheCatalogueCannotBeRead()
+    {
+        var files = CompleteGame();
+        files["docs/record.json"] = "{}";
+        files["elements/elements.bundle.json"] = "not json";
+        using var broken = Pack(files);
+        Assert.Collection(new ExportedPack(broken).Faults(RuntimeProviders.Bundle()),
+            stray => Assert.Contains("docs/record.json", stray, StringComparison.Ordinal),
+            catalogue => Assert.StartsWith("res://elements/elements.bundle.json:", catalogue, StringComparison.Ordinal));
     }
 
     /// <summary>Defect: a file the check cannot read counts as complete. Correct: it is refused.</summary>
@@ -67,14 +116,25 @@ public sealed class ExportedCatalogueFileTests
         Assert.Throws<InvalidDataException>(() => new ExportedPack(file));
     }
 
+    /// <summary>The files of a pack that holds one element and nothing else.</summary>
+    private static Dictionary<string, string> CompleteGame() => new()
+    {
+        ["project.binary"] = "",
+        ["elements/Fixture/fixture.tscn.remap"] = "[remap]",
+        ["elements/Fixture/icon.svg"] = "<svg/>",
+        ["elements/elements.bundle.json"] = RuntimeProviders.Bundle().WriteEntries([FixtureBake.Entry(new Fixture { Ports = [Fixture.PowerIn] })])
+    };
+
     private static bool IsKept(string import) => import.Split('\n').Contains("importer=\"keep\"");
 
     private static string[] Filters(string presets, string name) =>
         [.. Regex.Matches(presets, "^" + name + "=\"([^\"]*)\"", RegexOptions.Multiline).Select(match => match.Groups[1].Value)];
 
-    /// <summary>Godot matches each comma-separated filter against the whole path, and its * also crosses directories.</summary>
+    /// <summary>Godot matches each comma-separated filter against the whole path, with and without res://, in any letter case, and its *
+    /// also crosses directories.</summary>
     private static bool Matches(string filters, string file) => filters.Split(',').Any(filter =>
-        Regex.IsMatch(file[Scheme.Length..], "^" + Regex.Escape(filter.Trim()).Replace("\\*", ".*", StringComparison.Ordinal) + "$"));
+        Regex.IsMatch(file, "^(" + Regex.Escape(Scheme) + ")?" + Regex.Escape(filter.Trim()).Replace("\\*", ".*", StringComparison.Ordinal) + "$",
+            RegexOptions.IgnoreCase));
 
     /// <summary>A pack as Godot 4.7 writes one: a header, each file's bytes from the file base, then the directory.</summary>
     private static MemoryStream Pack(IReadOnlyDictionary<string, string> files)
