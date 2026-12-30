@@ -114,7 +114,7 @@ public partial class Workshop
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
             {
-                link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
+                link = RopeSections.Leg(World.Construction.Instances, link);
             }
             if (World.Construction.Connections.Contains(link) == add) return true; // A second tap on the same button.
             var previous = World.Construction;

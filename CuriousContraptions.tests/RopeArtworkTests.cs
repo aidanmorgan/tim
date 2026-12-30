@@ -232,7 +232,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         new(arm * MathF.Cos(degrees * MathF.PI / 180f), y + arm * MathF.Sin(degrees * MathF.PI / 180f), 0);
 
     private static WorkshopConnection Measured(WorkshopInstances parts, GpuBodyId source, PortId output, GpuBodyId target, PortId input) =>
-        WorkshopConnections.MeasureRope(parts, source, target, output, input);
+        RopeSections.Leg(parts, new(source, output, target, input, WorkshopConnectionDomain.Rope));
 
     /// <summary>In the first second of the Run the beam's tie stays where it started, within 2 cm.</summary>
     private static async Task AssertBeamRests(WorkshopInstances parts, float arm, Vector3 tie, params WorkshopConnection[] ropes)

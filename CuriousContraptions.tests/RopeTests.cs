@@ -1010,7 +1010,7 @@ public sealed class RopeTests
         }).ToArray();
         using var declared = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(entries));
         WorkshopConnection Measure(PortId output, PortId input) =>
-            WorkshopConnections.MeasureRope(instances, anchor.Id, load.Id, output, input);
+            RopeSections.Leg(instances, new(anchor.Id, output, load.Id, input, WorkshopConnectionDomain.Rope));
         var longer = Measure(second, first);
         var shorter = Measure(first, second);
         Assert.Equal((second, first), (longer.Output, longer.Input));
@@ -1036,18 +1036,18 @@ public sealed class RopeTests
     public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
     {
         var original = Hanging(false);
-        var measured = WorkshopConnections.MeasureRope(original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var measured = TiedLeg(original.Instances, 1, 2);
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
         var changed = withRope with { Instances = withRope.Instances.With(moved) };
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = WorkshopConnections.MeasureRope(changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var reconnected = TiedLeg(changed.Instances, 1, 2);
         Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
-        var reversed = WorkshopConnections.MeasureRope(original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
+        var reversed = TiedLeg(original.Instances, 2, 1);
         Assert.Equal(measured.RopeLength, reversed.RopeLength);
     }
 
@@ -1059,7 +1059,7 @@ public sealed class RopeTests
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -1f, 2f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1f), new(new("height"), 1f), new(new("thickness"), 2f)]));
         var instances = new WorkshopInstances(a, b, shelf);
-        var rope = WorkshopConnections.MeasureRope(instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+        var rope = TiedLeg(instances, 1, 2);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: new(rope));
         await using var forward = await WorkshopIntegrationHarness.Running(construction);
         await using var reverse = await WorkshopIntegrationHarness.Running(construction with
@@ -1179,19 +1179,24 @@ public sealed class RopeTests
     }
 
 
+    private static WorkshopConnection TiedLeg(WorkshopInstances instances, ulong source, ulong target) =>
+        RopeSections.Leg(instances, new(new(source), new PortId("Tie"), new(target), new PortId("Tie"), WorkshopConnectionDomain.Rope));
+
+    /// <summary>A rope between two fixed ends moves nothing, however long it is set.</summary>
     [Fact]
-    public async Task StaticFeasibleRoutesDisplayAndImmovableOverlengthRoutesRefuseAtomically()
+    public async Task ARopeBetweenTwoFixedEndsIsShownAndRunsAlsoWhenItIsSetShorterThanItsWay()
     {
         var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-            Connections: new(WorkshopConnections.MeasureRope(new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
-        await using var world = await WorkshopIntegrationHarness.Running(construction);
-        await world.Advance(2);
-        Assert.Equal(3f, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).CurrentLength);
-        var impossible = construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) };
-        Assert.Throws<ArgumentException>(() => WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, impossible, new(1, 2), new(1)));
-        Assert.Equal(RopeIntegrity.Intact, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).Integrity);
+            Connections: new(TiedLeg(new(a, b), 1, 2)));
+        foreach (var set in new[] { construction, construction with { Connections = new(construction.Connections[0] with { RopeLength = 2f }) } })
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(set);
+            await world.Advance(2);
+            var rope = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
+            Assert.Equal((3f, RopeIntegrity.Intact), (rope.CurrentLength, rope.Integrity));
+        }
     }
 
     [Fact]
@@ -1351,7 +1356,7 @@ public sealed class RopeTests
                 ? CanonicalRotation.Normalize(0, .70710677f, 0, .70710677f)
                 : CanonicalRotation.Normalize(0, 0, .70710677f, .70710677f) }).ToArray();
         var construction = original with { Instances = new(instances.Cast<IWorkshopInstance>().ToArray()),
-            Connections = new(WorkshopConnections.MeasureRope(new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
+            Connections = new(TiedLeg(new(instances.Cast<IWorkshopInstance>().ToArray()), 1, 2)) };
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         var initial = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
         for (var i = 0; i < 2; i++)
