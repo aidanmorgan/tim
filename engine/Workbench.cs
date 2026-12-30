@@ -1,18 +1,39 @@
 using Godot;
 using System;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>Visible adapter for canonical deck support and finite workbench extents (f32 metres).</summary>
+/// <summary>The picture of the bench: the rows of <see cref="WorkbenchSolids"/>, which are also its solids.</summary>
 public static class Workbench
 {
-    public readonly record struct RenderBox(Vector3 At, Vector3 HalfExtent);
-    public static readonly RenderBox Base = new(new(0, -.7f, 0), new(8.5f, .175f, 5f));
-    public static readonly RenderBox Deck = new(
-        new(0, WorkshopConstruction.WorkbenchSurface.Value - .03f, 0),
-        new(8.4f, .03f, 4.9f));
+    /// <summary>Draws every solid of the bench under <paramref name="stage"/>.</summary>
+    public static void Draw(Node3D stage)
+    {
+        foreach (var solid in WorkbenchSolids.Rows)
+        {
+            var (at, colour) = (Vector(solid.At), Colour(solid.Colour));
+            _ = solid.Kind switch
+            {
+                ColliderShapeKind.Box => WorkshopArtwork.Box(stage, Vector(solid.HalfExtents) * 2, colour, at),
+                ColliderShapeKind.Sphere => WorkshopArtwork.Sphere(stage, solid.Radius.Value, colour, at),
+                _ => throw new InvalidOperationException($"The bench has no picture for a {solid.Kind}.")
+            };
+        }
+    }
 
-    /// <summary>Whether a point lies over the drawn bench top.</summary>
-    public static bool Over(Vector3 point) => MathF.Abs(point.X) <= Deck.HalfExtent.X && MathF.Abs(point.Z) <= Deck.HalfExtent.Z;
+    /// <summary>Whether a point lies over the bench top.</summary>
+    public static bool Over(Vector3 point) => MathF.Abs(point.X) <= WorkbenchSolids.Deck.HalfExtents.X &&
+        MathF.Abs(point.Z) <= WorkbenchSolids.Deck.HalfExtents.Z;
+
+    private static Vector3 Vector(MetreVector value) => new(value.X, value.Y, value.Z);
+
+    private static Color Colour(WorkbenchColour role) => role switch
+    {
+        WorkbenchColour.Base => new("#b77c42"),
+        WorkbenchColour.Deck => new("#ead39b"),
+        WorkbenchColour.Stud => new("#9c743f"),
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "The bench has no such colour.")
+    };
 }

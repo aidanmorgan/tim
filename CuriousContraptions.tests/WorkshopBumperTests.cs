@@ -186,10 +186,10 @@ public sealed class WorkshopBumperTests
     [Fact]
     public void EveryLayerBelongsToTheOneKickingBodyWithItsDeclaredPreload()
     {
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(8f), new(1, 2));
+        var (scene, colliders) = PlayRun.Compiled(Construction(8f));
         // All that is neither the ball nor the bench is the Bumper: every layer is a solid of the body whose work kicks, in the one
         // declared material.
-        var layers = scene.Colliders.ToArray().Where(x => x.Body != new GpuBodyId(1) && x.Shape != ColliderShapeKind.Plane).ToArray();
+        var layers = colliders.Where(x => x.Body != new GpuBodyId(1)).ToArray();
         Assert.NotEmpty(layers);
         Assert.All(layers, layer => Assert.Equal(new GpuBodyId(2), layer.Body));
         var material = Assert.Single(scene.Materials.ToArray(), x => layers.Any(layer => layer.Material == x.Id));

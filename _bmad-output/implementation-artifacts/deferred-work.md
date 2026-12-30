@@ -1091,7 +1091,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** live playtest: a Basketball that rolls off the front slows and stops in mid-air after about 16 s.
 - **rationale:** a change of the shared physics scene, outside the opening view.
 - **destination:** its own story, owner this lane, after the second page commit.
-- **status:** open.
+- **status:** done with BENCH-EDGE (`spec-bench-edge.md`, 30 December 2026): the bench is solid where it is drawn (`WorkbenchSolids`), what falls comes to rest at the edge of the world (`PositionEdge`), and the page says so.
 
 ### HOLLOW-PAIR-COST: one exact test of two pipe walls that nearly touch holds a frame (lesson-goal-hotfix, 25 December 2026)
 

@@ -109,7 +109,7 @@ At build time `tools/BundleElements` discovers every `elements/<Name>/` package,
 | Pinball bumper / Battery | `0.87, 0.44, 0.35` | `#de7059` |
 
 ### Workbench, Geometry Fidelity & Lighting
-- **Workbench:** Solid physical tabletop (`16.8 × 0.06 × 9.8 m`, top at `Y = -0.46`) above a wooden base.
+- **Workbench:** A deck (`16.8 × 0.06 × 9.8 m`, top at `Y = -0.46`, `#ead39b`) lies on a wooden base (`17 × 0.35 × 10 m`, `#b77c42`), which it touches and which stands out `0.1 m` on every side; four studs (radius `0.09 m`, `#9c743f`) sit at `(±8, -0.43, ±4.5)`. All six are solid exactly where they are drawn, and nothing else is: one list, `WorkbenchSolids`, gives both the picture and the colliders. What passes the edge tips over it, falls to the [edge of the world](physics-core-and-soa.md#game-grade-envelope) and rests there out of sight until Reset. Parts are placed within `±7 m` and `±4 m`, clear of the rim.
 - **Mesh Segments:** Default spheres `24 × 12` rings, cylinders `24` radial segments, tori `32 × 8` (`64 × 16` for hollow collider-matched meshes satisfying the `<= 5 mm` chord error bound).
 - **Lighting:** Linear tone mapping; ambient `#fff5dd` (`0.65`), directional key `#fff0d6` (`1.3`, rotation `(-38°, -28°, 0°)` casting soft grounding shadows), cool fill `#b7ddea` (`0.45`, rotation `(-10°, 145°, 0°)`).
 
@@ -124,6 +124,7 @@ Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1
 - "SOLVED!" stands beside the level picker, between it and the Goal button and clear of both at every window size.
 - The parts panel is `220 px` wide whatever it shows. A setting stands under its own name, and a long name or button label wraps to a second line instead of widening the panel over the bench.
 - A refused edit (placing, moving, turning, sizing, connecting) says why in plain words beside the pointer and on the status line, and names both parts when one would overlap another. The next press or key puts the words beside the pointer away; on the status line they stand until something newer is said or a change is accepted.
+- During a run the status line says once of each loose part that has fallen wholly below the bench: "The Basketball fell off the bench." It uses the part's name in the parts list. The run goes on. A part that hangs over the edge by a rope or belt from one that has not fallen is not named; of several parts the last stands; a refusal stays before it, and once the goal is reached nothing more is said.
 - Keep goal/introduction panels collapsed initially; show long explanations only on explicit help requests (ordinary toolbar controls suppress hover tooltip noise).
 
 ---

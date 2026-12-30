@@ -49,7 +49,7 @@ internal static class LawTile
 /// <summary>Declared contact material of one law-test body (the same lanes ContactMaterialDeclaration admits).</summary>
 internal readonly record struct LawMaterial(float Restitution, float Threshold, float Friction, float Rolling)
 {
-    /// <summary>The compiler's workbench plane material (WorkshopPhysicsCompiler).</summary>
+    /// <summary>The compiler's bench material (WorkshopPhysicsCompiler).</summary>
     public static LawMaterial Bench => new(1f, .1f, .3f, 0f);
     public static LawMaterial Domino => LawTile.Material;
     public static LawMaterial Ball(LawBall ball) =>

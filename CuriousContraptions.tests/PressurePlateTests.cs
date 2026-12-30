@@ -340,12 +340,12 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         IWorkshopInstance[] instances = [plate];
         new WorkshopInstances([.. instances]).Validate(RuntimeTestServices.Bundle);
 
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(plate)), new(1, 2)).World;
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(plate));
+        var world = scene.World;
         Assert.Equal(1 + 1, world.Bodies);
         Assert.Equal(0, world.Dynamic);
-        Assert.Equal(10 + 1, world.Colliders);
+        Assert.Equal(10, colliders.Length);
         Assert.Equal(0, world.Triggers);
         Assert.Equal(0, world.ContactWorks);
         Assert.Equal(0, world.ElectricalSources);

@@ -52,8 +52,7 @@ public sealed class WorkbenchCapacityTests
         // 20 pipes (3 hollow colliders each: shell tube and two collar tori) and 10 pipe bends (5 each: arc, two stubs, two collars).
         var heavy = Population((new PartId("pipe"), 20), (new PartId("pipe_bend_45"), 10));
         Free(heavy).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(heavy), new(1, 2));
-        Assert.Equal(20 * 3 + 10 * 5 + 1, scene.Colliders.Length);
+        Assert.Equal(20 * 3 + 10 * 5, PlayRun.Compiled(Free(heavy)).Colliders.Length);
         // Story 9R.2: the 30-instance mixed bench also steps through the production engine.
         var reads = await WorkshopIntegrationHarness.Observe(Bench(heavy), SteppedTicks);
         Assert.Equal(new SimulationTick(SteppedTicks), reads[^1].Tick);
@@ -61,7 +60,7 @@ public sealed class WorkbenchCapacityTests
 
     // elements-visible-solid-sweep: the parts whose proud faces, lamps and sockets now collide carry more colliders per instance
     // (Counter 15, each logic gate 10, Latch 9, Clock and Hold timer 7, Pressure plate 5). Four of each, 3 m apart, validate and compile
-    // with every collider and the workbench plane: no collider limit applies.
+    // with every collider: no collider limit applies.
     [Theory]
     [InlineData("counter", 15)]
     [InlineData("both_gate", 10)]
@@ -75,8 +74,8 @@ public sealed class WorkbenchCapacityTests
         var instances = new WorkshopInstances([.. Enumerable.Range(0, 4).Select(i =>
             (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(part), Id(), (float)(-4.5 + 3 * i), 3, 0, 0, 0, 0, 1))]);
         new WorkshopInstances([.. instances]).Validate(RuntimeTestServices.Bundle);
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(instances), new(1, 2)).World;
-        Assert.Equal((4 + 1, 4 * colliders + 1), (world.Bodies, world.Colliders));
+        var (scene, solids) = PlayRun.Compiled(Free(instances));
+        Assert.Equal((4 + 1, 4 * colliders), (scene.World.Bodies, solids.Length)); // the bench is the fifth body
     }
 
     [Fact]
@@ -142,11 +141,10 @@ public sealed class WorkbenchCapacityTests
     public async Task EveryFreePaletteKindCompilesAndStepsPastTheRetiredPartTable(string kindId)
     {
         var kind = new PartId(kindId);
-        var perPart = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench(Grid(kind, 1)), new(1, 2)).Colliders.Length - 1;
+        var perPart = PlayRun.Compiled(Bench(Grid(kind, 1))).Colliders.Length;
         var bench = Bench(Grid(kind, PastThePartTable));
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
-        Assert.Equal(1 + PastThePartTable * perPart, scene.Colliders.Length);
+        Assert.Equal(PastThePartTable * perPart, PlayRun.Compiled(bench).Colliders.Length);
         var reads = await WorkshopIntegrationHarness.Observe(bench, SteppedTicks);
         Assert.Equal(new SimulationTick(SteppedTicks), reads[^1].Tick);
     }
@@ -164,26 +162,26 @@ public sealed class WorkbenchCapacityTests
         }
     }
 
-    // A 90° bend compiles 5 hollow colliders (engine-hollow-shapes: arc, two stubs, two collars). The plane alone, the full 9R.2 bench
-    // (32 bends), one past the retired part table, then 409 bends (2,046 colliders) and 410 bends (2,051) straddling the retired 2,048
-    // ceiling.
+    // A 90° bend compiles 5 hollow colliders (engine-hollow-shapes: arc, two stubs, two collars). The bench alone, the full 9R.2 bench
+    // (32 bends), one past the retired part table, then 408 bends (2,040 colliders of their own) and 410 bends (2,050) straddling the
+    // retired 2,048 ceiling.
     [Theory]
     [InlineData(0)]
     [InlineData(32)]
     [InlineData(PastThePartTable)]
-    [InlineData(409)]
+    [InlineData(408)]
     [InlineData(410)]
     public async Task BendBenchesAcrossTheRetiredColliderCeilingCompileAndStep(int bends)
     {
         var bench = Bench(Grid(new PartId("pipe_bend_90"), bends));
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        Assert.Equal(1 + bends * 5, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)).Colliders.Length);
+        Assert.Equal(bends * 5, PlayRun.Compiled(bench).Colliders.Length);
         var reads = await WorkshopIntegrationHarness.Observe(bench, SteppedTicks);
         Assert.Equal(new SimulationTick(SteppedTicks), reads[^1].Tick);
     }
 
-    // 410 bends to the left (5 colliders each), then (with the last bend) a cradle around the ball: 411 x 5 + plane + ball = 2,057
-    // colliders, and the ball rests inside the cradle's tube on colliders whose slots lie beyond the retired 2,048 ceiling. The cradle's
+    // 410 bends to the left (5 colliders each), then (with the last bend) a cradle around the ball: 411 x 5 + ball = 2,056
+    // colliders beside the bench's, and the ball rests inside the cradle's tube on colliders whose slots lie beyond the retired 2,048 ceiling. The cradle's
     // geometry is the capacity-9r Chrome bench's (placement plane y 3). Control: without that bend the ball falls to the bench.
     [Theory]
     [InlineData(true)]
@@ -200,8 +198,8 @@ public sealed class WorkbenchCapacityTests
         parts.Add(ball);
         var bench = Bench(new([.. parts]));
         bench.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
-        Assert.Equal((withLastBend ? 411 : 410) * 5 + 1 + 1, scene.Colliders.Length); // five per bend, the ball's sphere, plane
+        var (scene, solids) = PlayRun.Compiled(bench);
+        Assert.Equal((withLastBend ? 411 : 410) * 5 + 1, solids.Length); // five per bend and the ball's sphere
         if (withLastBend)
             Assert.All(Enumerable.Range(0, scene.Colliders.Length).Where(slot => scene.Colliders[slot].Body == cradle),
                 slot => Assert.True(slot > 2048, $"cradle collider slot {slot} lies beyond the retired ceiling"));

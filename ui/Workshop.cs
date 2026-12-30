@@ -217,12 +217,7 @@ public partial class Workshop : Node3D
         AddChild(new DirectionalLight3D { RotationDegrees = new(-10, 145, 0), LightColor = new("#b7ddea"), LightEnergy = .45f });
         var stage = new Node3D { Name = "Workbench" };
         AddChild(stage);
-        WorkshopArtwork.Box(stage, Workbench.Base.HalfExtent * 2, new("#b77c42"), Workbench.Base.At);
-        WorkshopArtwork.Box(stage, Workbench.Deck.HalfExtent * 2, new("#ead39b"), Workbench.Deck.At);
-        // A toy workbench, not a permanent drafting grid.
-        foreach (var x in new[] { -8f, 8f })
-            foreach (var z in new[] { -4.5f, 4.5f })
-                WorkshopArtwork.Sphere(stage, .09f, new("#9c743f"), new(x, -.43f, z));
+        Workbench.Draw(stage);
         _camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Near = .1f, Far = 100 };
         AddChild(_camera);
         UpdateCamera();
@@ -991,6 +986,7 @@ public partial class Workshop : Node3D
         }
         KeepRefusalReadable();
         if (_runWishes.IsEmpty) _refusal = null;
+        if (_refusal is null) TellFallenParts();
     }
 
     private void ShowHint()

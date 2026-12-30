@@ -51,6 +51,16 @@ internal static class PlayRun
         return world;
     }
 
+    /// <summary>The compiled scene of these parts, and the colliders that are theirs: all but the bench's.</summary>
+    public static (IPhysicsSceneDeclaration Scene, ColliderDeclaration[] Colliders) Compiled(WorkshopInstances placed) =>
+        Compiled(new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), placed));
+
+    public static (IPhysicsSceneDeclaration Scene, ColliderDeclaration[] Colliders) Compiled(WorkshopConstruction construction)
+    {
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        return (scene, [.. scene.Colliders.ToArray().Where(collider => collider.Body != construction.Instances.Identities.Bench)]);
+    }
+
     /// <summary>A part with these parameter values is refused when it is placed, when it is loaded from a save and when it arrives as a
     /// command.</summary>
     public static void RefusesParameters(string part, WorkshopSaveRejection save, params (string Key, float Value)[] values)

@@ -153,6 +153,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.TickAttempt",
         "CuriousContraptions.Gpu.TickContent",
         "CuriousContraptions.Gpu.WireFaultReason",
+        "CuriousContraptions.Gpu.WorkbenchColour",
         "CuriousContraptions.Gpu.WorkerEnvelopeRejection",
         "CuriousContraptions.Gpu.WorkshopCommandEffect",
         "CuriousContraptions.Gpu.WorkshopCommandRoute",

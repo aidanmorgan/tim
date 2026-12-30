@@ -205,15 +205,7 @@ public static partial class WorkshopPhysicsCompiler
 
         public IPhysicsSceneDeclaration Build()
         {
-            var plane = identities.Plane;
-            var planeMaterial = identities.PlaneMaterial;
-            var height = WorkshopInput.Position(WorkshopConstruction.WorkbenchSurface.Value);
-            bodies.Add(new(plane, plane, RigidMotionKind.Static, new(0, height.Cell, 0),
-                new(0f, height.Local, 0f), CanonicalRotation.Identity, default, default, new(0f), default, new(0f), default));
-            // Static surfaces and boxes declare zero rolling resistance; only a ball material carries a coefficient.
-            materials.Add(new(planeMaterial, new(1f), new(.1f), new(.3f), new(0f)));
-            colliders.Add(new(identities.PlaneCollider, plane, planeMaterial,
-                ColliderShapeKind.Plane, RigidLocalPose.Identity, new(0f), default));
+            CompileBench();
             CompileBodies();
             CompileGas();
             CompileSensors();
@@ -316,6 +308,22 @@ public static partial class WorkshopPhysicsCompiler
                     rotary.MaxSpeed.Evaluate(parameters)));
             }
         }
+        /// <summary>One static body at the origin with a collider for each solid of the bench.</summary>
+        private void CompileBench()
+        {
+            var bench = identities.Bench;
+            bodies.Add(new(bench, bench, RigidMotionKind.Static, default, default, CanonicalRotation.Identity,
+                default, default, new(0f), default, new(0f), default));
+            // Static surfaces and boxes declare zero rolling resistance; only a ball material carries a coefficient.
+            materials.Add(new(identities.BenchMaterial, new(1f), new(.1f), new(.3f), new(0f)));
+            for (var row = 0; row < WorkbenchSolids.Rows.Length; row++)
+            {
+                var solid = WorkbenchSolids.Rows[row];
+                colliders.Add(new(identities.BenchColliders[row], bench, identities.BenchMaterial, solid.Kind,
+                    new(solid.At, CanonicalRotation.Identity), solid.Radius, solid.HalfExtents));
+            }
+        }
+
         private void CompileBodies()
         {
             foreach (var instance in construction.Instances)
