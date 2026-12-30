@@ -152,8 +152,7 @@ public sealed class ComposedPhysicalObservationTests
             var port = entry.Ports.Single(row => row.Id == names[i]);
             var start = new Vector3(i == 0 ? -3 : 3, 3, 0) + DeclaredPorts.Current.LocalPosition(weights[i], new PortId("Tie"));
             var end = new Vector3(i == 0 ? -1 : 1, 3, 0) + DeclaredPorts.Current.LocalPosition(partners[i], new PortId("Tie"));
-            var length = RopeGeometry.EvaluateRoute(start, end,
-                [new(new(0, 6, -.12f), Quaternion.Identity, port.GuideRadius, port.GuideOffset)], new RopeRouteWorkspace()).TotalLength;
+            var length = UprightWheels.Lay(start, end, new RouteGuide(new Vector3(0, 6, -.12f) + port.GuideOffset, port.GuideRadius)).TotalLength;
             links.Add(new(weights[i].Id, new PortId("Tie"), owner.Id, names[i], WorkshopConnectionDomain.Rope, length / 2));
             links.Add(new(owner.Id, names[i], partners[i].Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2));
         }

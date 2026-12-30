@@ -46,6 +46,8 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PrismaticRowKind",
         "CuriousContraptions.Gpu.RevoluteDriveKind",
         "CuriousContraptions.Gpu.RevoluteRowKind",
+        "CuriousContraptions.Gpu.RopeTurn",
+        "CuriousContraptions.Gpu.RopeWay",
     ];
 
     private static readonly string[] TestOnlyCodec =
@@ -74,7 +76,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode",
         "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature",
         "CuriousContraptions.Gpu.HollowSurface",
-        "CuriousContraptions.Gpu.RopeWinding",
         "CuriousContraptions.Presentation.AnimationBatch.AnimationKind",
         "CuriousContraptions.Presentation.AnimationRepeat",
         "CuriousContraptions.ResizeAxes",

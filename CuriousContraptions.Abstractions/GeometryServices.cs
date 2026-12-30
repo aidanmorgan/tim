@@ -20,27 +20,27 @@ public enum MaterialQueryResult : byte { Clear, Intersecting, Unresolved }
 public enum HollowContactSupport : byte { Material, Axis, Witness }
 public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float Gap, int Feature, HollowContactSupport Support);
 
-public enum RopeWinding { Clockwise = -1, CounterClockwise = 1 }
+/// <summary>A wheel that a rope runs over: its centre in the world and the radius at which the rope lies.</summary>
+public readonly record struct RouteGuide(Vector3 Centre, float Radius);
 
-public readonly record struct RouteGuideFrame(
-    Vector3 Position,
-    Quaternion Rotation,
-    float Radius,
-    Vector3 Offset = default);
-
+/// <summary>The rope on one wheel: it turns by <see cref="Sweep"/> about <see cref="Normal"/> from the entry to the exit. A wheel that the
+/// rope has left has no sweep, and its entry and exit are one point of the straight piece that passes it.</summary>
 public readonly record struct RouteGuideArc(
     Vector3 Entry,
     Vector3 Exit,
-    float StartAngle,
+    Vector3 Normal,
     float Sweep,
     float Length);
 
+/// <summary>The path of a tight rope. A pull is the direction and the size, for a tension of one, of the force on an end or on a wheel: how
+/// much shorter the path becomes for each metre that the point moves along it. The legs are the straight pieces between the ends and the
+/// wheels, one more than the wheels; legs and arcs together are the total length.</summary>
 public readonly record struct EvaluatedRopeRoute(
-    Vector3 TangentA,
-    Vector3 TangentB,
-    Vector3 UnitA,
-    Vector3 UnitB,
+    Vector3 PullA,
+    Vector3 PullB,
+    ReadOnlyMemory<Vector3> GuidePulls,
     ReadOnlyMemory<RouteGuideArc> Arcs,
+    ReadOnlyMemory<float> Legs,
     float TotalLength);
 
 public readonly record struct HollowSolidDeclaration(ColliderShapeKind Kind, Vector3 Position, Vector3 X, Vector3 Y, Vector3 Z,
@@ -54,6 +54,7 @@ public interface ICoreGeometry
     bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop);
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
     Vector3[] EvaluateRope(Vector3 from, Vector3 destination, float maximum, RopeState state);
-    /// <summary>The path of a tight rope over its guides, in their order.</summary>
-    EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuideFrame> guides);
+    /// <summary>The path of a tight rope over its guides, in their order, as it is laid when the machine starts: on the side of each guide
+    /// where its mark lies. A mark is a direction from the guide's centre.</summary>
+    EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks);
 }

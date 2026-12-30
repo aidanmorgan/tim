@@ -4,7 +4,14 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
   summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.
   evidence: With the Weight standing still and its eye near the axis, the measured way changed between 4.38 and 5.50 m, 1.1 m (native probe). It concerns eyes within the wheel's radius of 0.4 m of the axis. By the formula, a side that is kept still leaves a jump of up to 1.26 m when the eye crosses the axis, so keeping the side is no repair.
-  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice.
+  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice. The contract is [spec-rope-wheel-plane.md](spec-rope-wheel-plane.md).
+  status: open.
+
+<a id="engine-strand-loss"></a>
+- source_spec: `_bmad-output/implementation-artifacts/spec-rope-wheel-plane.md`
+  summary: **ENGINE-STRAND-LOSS.** A Weight that swings on a rope hardly loses any swing and never comes to rest, so it keeps its machine awake for the whole Run. Nothing in the engine takes energy from a strand that bends where it is held, and the Weight declares no drag.
+  evidence: A native probe on `cc025215`, a Weight on a straight rope of 1.8 m, 300 s, the longest Run. Swing to one side in the first and the last 10 s. Started at 0.5 rad with 4 kg, 0.863 m and 0.674 m, 22 % less; at 0.5 rad with 0.25 kg, 0.863 m and 0.711 m, 18 % less; at 0.05 rad with 4 kg, 0.090 m and 0.089 m, 1 % less. None of the three slept in 300 s. Control: a Weight of 4 kg hung at rest did not move and slept from about 0.5 s on.
+  destination: a slice of its own, not part of ENGINE-ROPE-WHEEL-PLANE. Direction (coordinator, 30 December 2026): a general loss where a strand is held, so that free falls keep their speed; no extra drag on bodies.
   status: open.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-named-el-239.md`

@@ -59,9 +59,6 @@ public sealed partial class WireEnumMirrorTests
         // In process: the profile quad's nearest edge index names its surface.
         ("CuriousContraptions.Gpu.HollowSolid.Quad(System.Numerics.Vector2, out System.Numerics.Vector2, out System.Numerics.Vector2, out CuriousContraptions.Gpu.HollowSurface)",
             "CuriousContraptions.Gpu.HollowSurface", 1),
-        // In process: the winding's value is the tangent's sign, -1 or +1.
-        ("CuriousContraptions.Gpu.RopeGeometry.TangentAngles(System.Numerics.Vector2, System.Numerics.Vector2, CuriousContraptions.Gpu.RopeWinding, float)",
-            "CuriousContraptions.Gpu.RopeWinding", 1),
         // In process: the animation kind indexes its rule table, checked against the rule's own kind.
         ("CuriousContraptions.Presentation.AnimationBatch.Rule(CuriousContraptions.Presentation.AnimationBatch.AnimationKind)",
             "CuriousContraptions.Presentation.AnimationBatch.AnimationKind", 1),

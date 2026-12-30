@@ -489,8 +489,10 @@ internal sealed partial class WorkshopPhysicsEngine
             route.LocalB = lastSpan.Declared.LocalB;
 
             route.Guides.Clear();
+            route.States.Clear();
             for (var i = 0; i < list.Count - 1; i++)
             {
+                route.States.Add(PhysicsGpuAbi.ReadTensileGuideState(span, list[i].Offset));
                 var body = _allBodies[(int)ReadU32(span, list[i].Offset + PhysicsGpuAbi.TensileBodyBOffset)];
                 route.Guides.Add(new(body, list[i].Declared.GuideRadius, list[i].Declared.GuideOffset));
             }
@@ -947,23 +949,20 @@ internal sealed partial class WorkshopPhysicsEngine
 
     }
 
-    /// <summary>A taut span route's committed travel (its length at or beyond its maximum at the substep's committed pose): its ends'
-    /// committed speeds along the route's end directions, averaged over its dynamic ends, times the substep.</summary>
-    private static void AdvanceSpanTravel(SimTensileRoute route, float dt)
+    /// <summary>A span route's committed substep: how it lies on its guides at the committed pose, and a taut one's travel (its length at or
+    /// beyond its maximum): its ends' committed speeds along the pulls, averaged over its dynamic ends, times the substep.</summary>
+    private static void AdvanceSpan(SimTensileRoute route, float dt)
     {
         if (!route.Complete || route.Cut) return;
-        var aPoint = route.A.Position + Vector3.Transform(route.LocalA, route.A.Rotation);
-        var bPoint = route.B.Position + Vector3.Transform(route.LocalB, route.B.Rotation);
-        var guides = route.Geometry.PrepareGuides(route.Guides.Count);
-        for (var i = 0; i < route.Guides.Count; i++)
-            guides[i] = new(route.Guides[i].Body.Position, route.Guides[i].Body.Rotation, route.Guides[i].Radius, route.Guides[i].Offset);
-        var evaluated = RopeGeometry.EvaluateRoute(aPoint, bPoint, guides, route.Geometry);
+        var evaluated = route.Evaluate();
         var length = evaluated.TotalLength;
-        if (!(length >= route.Maximum) || !(length > 1e-6f) || !float.IsFinite(length)) return;
-        var vA = route.A.LinearVelocity + Vector3.Cross(route.A.AngularVelocity, aPoint - route.A.CentreOfMass);
-        var vB = route.B.LinearVelocity + Vector3.Cross(route.B.AngularVelocity, bPoint - route.B.CentreOfMass);
-        var termA = Vector3.Dot(evaluated.UnitA, vA);
-        var termB = -Vector3.Dot(evaluated.UnitB, vB);
+        if (!float.IsFinite(length)) return;
+        route.KeepStates();
+        if (!(length >= route.Maximum) || !(length > 1e-6f)) return;
+        var vA = route.A.LinearVelocity + Vector3.Cross(route.A.AngularVelocity, route.PointA - route.A.CentreOfMass);
+        var vB = route.B.LinearVelocity + Vector3.Cross(route.B.AngularVelocity, route.PointB - route.B.CentreOfMass);
+        var termA = Vector3.Dot(evaluated.PullA, vA);
+        var termB = -Vector3.Dot(evaluated.PullB, vB);
         var dynamicA = route.A.Motion == RigidMotionKind.Dynamic;
         var dynamicB = route.B.Motion == RigidMotionKind.Dynamic;
         var rate = dynamicA && dynamicB ? (termA + termB) * 0.5f : dynamicA ? termA : termB;
@@ -975,12 +974,13 @@ internal sealed partial class WorkshopPhysicsEngine
 
         foreach (var tensile in _tensile)
         {
-            AdvanceSpanTravel(tensile, dt);
+            AdvanceSpan(tensile, dt);
             foreach (var offset in tensile.Offsets)
             {
                 WriteF32(span, offset + PhysicsGpuAbi.TensileImpulseOffset, tensile.Impulse);
                 WriteF32(span, offset + PhysicsGpuAbi.TensileTravelOffset, tensile.Travel);
             }
+            for (var i = 0; i < tensile.States.Count; i++) PhysicsGpuAbi.WriteTensileGuideState(span, tensile.Offsets[i], tensile.States[i]);
         }
         foreach (var joint in _joints)
         {

@@ -101,7 +101,8 @@ public static partial class PhysicsGpuAbi
             var travel = ordered.Length > 0 ? ordered[0].raw.Travel : 0f;
             var impulse = ordered.Length > 0 ? ordered[0].raw.Impulse : 0f;
 
-            var routeGuides = new RouteGuideFrame[ordered.Length > 1 ? ordered.Length - 1 : 0];
+            var routeGuides = new RouteGuide[ordered.Length - 1];
+            var states = new RouteGuideState[routeGuides.Length];
             for (var i = 0; i < ordered.Length - 1; i++)
             {
                 var radius = ordered[i].raw.Span.GuideRadius;
@@ -113,12 +114,13 @@ public static partial class PhysicsGpuAbi
                         : 0f;
                     guideMap[ordered[i].raw.Span.Guide] = (travel, angle);
                 }
-                routeGuides[i] = new(ordered[i].raw.FrameBPos, ordered[i].raw.FrameBRot, radius, offset);
+                routeGuides[i] = new(ordered[i].raw.FrameBPos + Vector3.Transform(offset, ordered[i].raw.FrameBRot), radius);
+                states[i] = ReadTensileGuideState(bytes, layout.TensileSpanOffset(ordered[i].index));
             }
 
             var terminalA = ordered[0].raw.From;
             var terminalB = ordered[^1].raw.To;
-            var evaluated = RopeGeometry.EvaluateRoute(terminalA, terminalB, routeGuides, geometry);
+            var evaluated = RopeGeometry.EvaluateRoute(terminalA, terminalB, routeGuides, states, geometry);
             var totalLength = evaluated.TotalLength;
             var totalMax = ordered.Sum(x => x.raw.Span.MaximumLength);
             var isCutOrIncomplete = ordered.Any(x => x.raw.Integrity == RopeIntegrity.Cut || !x.raw.Span.Complete);
