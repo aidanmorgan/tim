@@ -818,12 +818,14 @@ public sealed class PutDownTests
         var registry = Registry();
         var stand = Placed(new(at), 1, PutDown(new(at), new(0f, Bench, 0f), [], registry: registry));
         var shared = new List<string>();
+        // Several of the points put the part down in the same place, which is looked through once.
+        var seen = new HashSet<(Vector3, Quaternion)>();
         for (var turn = 0; turn < 360; turn += 5)
             foreach (var target in from x in new[] { -.9f, -.45f, 0f, .45f, .9f } from y in new[] { Bench, .2f, .88f } select new Vector3(x, y, .2f))
             {
                 var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [stand], new(new(part), new(99), false), Pointed(target, [stand]), 0f,
                     new Quaternion(Vector3.Up, Mathf.DegToRad(turn)));
-                if (made.Refusal == PlacementRefusal.None && Shared(stand, Placed(new(part), 2, made)) is { } point)
+                if (made.Refusal == PlacementRefusal.None && seen.Add((made.Position, made.Rotation)) && Shared(stand, Placed(new(part), 2, made)) is { } point)
                     shared.Add($"{part} turned {turn} pointed at {target} stands at {made.Position}: {point} is in both");
             }
         Assert.Empty(shared);

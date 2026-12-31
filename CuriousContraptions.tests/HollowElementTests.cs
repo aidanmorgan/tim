@@ -219,7 +219,7 @@ public sealed class HollowElementTests
     /// only by crossing the pipe wall's mid-plane. A rolling ball is a moving body, so Physics Core §7 Temporary Penetration binds it:
     /// each contact is less than min(5 mm, t/2) deep, t the wall's thickness, here the declared shell Tube's outer radius less its bore
     /// (0.7 − 0.65 = 0.05 m, so t/2 = 25 mm and 5 mm binds). The surface-error bound 1e-5 m covers the SDF.</summary>
-    private static readonly double RollingBoreAllowance = PipeRollingAllowance();
+    private static double RollingBoreAllowance => PipeRollingAllowance();
 
     private static double PipeRollingAllowance()
     {

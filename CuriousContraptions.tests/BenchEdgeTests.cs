@@ -7,8 +7,8 @@ namespace CuriousContraptions.Tests;
 public sealed class BenchEdgeTests
 {
     private const float BaseX = 8.5f, BaseZ = 5f, DeckX = 8.4f, DeckZ = 4.9f, Top = -.46f, Underside = -.87f;
-    private static readonly float Radius = LawBalls.Radius(LawBall.Basketball);
-    private static readonly float OnDeck = Top + Radius;
+    private static float Radius => LawBalls.Radius(LawBall.Basketball);
+    private static float OnDeck => Top + Radius;
 
     /// <summary>A Basketball on the compiled bench, already moving.</summary>
     private static LawWorld Ball(Vector3 at, Vector3 velocity, Vector3 spin = default)

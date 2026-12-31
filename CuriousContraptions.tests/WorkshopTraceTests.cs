@@ -10,7 +10,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
     private static readonly RuntimeSessionId Session = new(0x20000000000001, ulong.MaxValue);
     private static readonly WorkshopCadenceSettings Settings = WorkshopCadenceSettings.Default();
     private static readonly WorkshopGpuProfile Profile = new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1));
-    private static readonly WorkshopConstruction Construction = new(new(7), Settings, new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(3), 0, 8.875f, 0, 0, 0, 0, 1)));
+    private static WorkshopConstruction Construction => new(new(7), Settings, new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(3), 0, 8.875f, 0, 0, 0, 0, 1)));
 
     [Fact]
     public void RoundedCommittedRotationPreservesDeclaredNumericValues()
