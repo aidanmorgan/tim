@@ -47,16 +47,22 @@ In ticks with a kick, 3 of the 1,320 scenes gained more than the kickers paid, 6
 
 220 seeds of each mix of the new machines, 5 s each: before the repair 28, 14, 0 and 24 of them gained energy; after it none.
 
-**Rest and grip**, ten neighbouring starts each. A belt carries its load 0.02 mm behind; a brake holds without slipping; slope, wall and pyramid do not creep. Stacked plates creep 0 to 3 mm (before 3 to 14) and sleep in 10 of 10 (before 9). A heap creeps 0.001 to 171 mm (before 0.013 to 174) and sleeps in 3 of 10 (before 4). That is inside the spread of the starts.
+**Rest and grip**, ten neighbouring starts each. A belt carries its load 0.02 mm behind; a brake holds without slipping; slope, wall and pyramid do not creep. Stacked plates creep 0 to 3 mm (before 3 to 14) and sleep in 10 of 10 (before 9). A heap creeps 0.001 to 171 mm (before 0.013 to 174) and sleeps in 3 of 10 (before 4). That is inside the spread of the starts. Measured again after the repair of fault 3, with the same result.
+
+**The bounce itself.** Basketball, Tennis ball, Pool ball and Bowling ball, dropped from two heights: on the bench and on the Trampoline every height they return to is the same to 0.1 mm as before. On the Bumper, struck off its middle, the later heights differ by at most 5 mm in 4.6 m.
 
 ## Cost
 
 Processor instructions, order A B B A, starts varied.
 
-- 14 ordinary machines: within 1 %, except the lift over three pulleys, +1 to +7 %, whose motion is now another.
-- 150 standing parts +1 %, 33 driven ones +0.7 %.
-- **A heap of 40 balls costs 5 to 8 % more.** Its worst tick goes from 121 to 129, 101 to 143 and 134 to 157 million instructions. Contacts part all the time there, so Push is solved a second time.
-- The pile of 256 and the heap of 120 balls were not measured. The repair of fault 3 came after these figures; it changes one sum.
+All on the final code, except where it says otherwise.
+
+- 13 ordinary machines: within 1 %, one start of a light one +1.6 %.
+- **The lift over three pulleys costs 4 % more**, ten starts, +0.6 to +7.8 %: 2.24 for 2.15 million instructions a tick. It is no spread: all but one of the ten now cost the same, where they used to differ.
+- 150 standing parts +1 %, 33 driven ones +0.7 %, both measured before the repair of fault 3, which changes one sum.
+- **A heap of 40 balls costs 4 to 9 % more**, three starts. Its worst tick goes from 122 to 129, 101 to 126 and 134 to 148 million instructions. Contacts part all the time there, so Push is solved a second time.
+- A heap of 120 balls: −9 % and +7 %, two starts, so no trend.
+- The pile of 256 was not measured.
 
 ## What must hold
 
@@ -72,10 +78,14 @@ Processor instructions, order A B B A, starts varied.
 | R8 | A kicker under a ball, alone and pressed by one to three others, 199 seeds | Pressed it spends at least half of what it spends alone | `…AKickerPaysForAPressedBallInACrowdAsForTheBallAlone` |
 | R9 | A ball driven at 15 m/s in a gap 5 mm wider than itself | No more energy after the hit than before | `RestitutionRunTests.ABallDrivenAgainstTheFloorOfANarrowGapGainsNoEnergy` |
 
+| R10 | A ball of 0.3 kg pinched between two of 10 kg, no gravity | No tick ends with more than 1.02 times the energy of the one before | `WorkshopPhysicsLawFrictionTests.ALightBallPinchedBetweenTwoHeavyOnesGainsNoEnergyFromFriction` |
+| R11 | A spinning ball that has struck a wall, from ten starts | Once it has left, it strays less than 1 mm a tick from its way | `…ABallThatHasLeftAWallIsNoLongerDraggedAlongIt` |
+
 - **A failure** names seed, tick and the smallest machine that still shows it.
 - **Not checked, by design:** a machine with a running motor or belt need not sleep, because the rest rule keeps awake what they touch. A ball that spins on its place keeps a machine awake; that is the open story ENGINE-SPIN-REST.
 - **Left out by name:** seed 35 of R8, the open entry [ENGINE-LOADED-KICK](deferred-work.md#engine-loaded-kick).
-- **Without the repairs** R3 fails in 27 machines or more, and R9 with 163 J.
+- **Without the repairs** R3 fails in 27 machines or more, R9 with 163 J, R10 with 48.0 J after 42.6 J and R11 with 10.2 mm. R10 and R11 were run on the engine of `8885b2cd`.
+- **The growing set** of fault 1 is held by seed 197 in R3: taking back one contact at a time left its gain there.
 
 ## What stays open
 

@@ -24,6 +24,10 @@ The two friction rules, their text in Physics Core, and the deferred entries. Th
 
 The after-measurement still had one scene with a gain: seed 218 with kickers, ticks 588, 608 and 634, the last with 77.7 J from nothing. Traced to the rounding allowance of the restitution energy cap, which was measured by the energy of the unscaled pass, 20 MJ here. One ball in a gap shows it: 162.6 J out of 112.5 J in a tick. With the allowance measured by the two compared energies the same scan of 72 cases never exceeds 112.5 J.
 
+## R5 Small tests, and the final measurements
+
+The two friction faults got a small scene each, run on the engine of `8885b2cd` and on the repaired one: 48.0 J after 42.6 J, and 10.2 mm off the way, against none. Rest, bounce and cost were measured on both builds; the figures are in the contract. The affected round of commit `4495821c` had run no test: the command named one class twice and was refused. Then main `2808879a`, documents and tools only.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
