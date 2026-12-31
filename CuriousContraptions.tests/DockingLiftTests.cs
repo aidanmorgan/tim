@@ -20,7 +20,7 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
         [Part("docking_lift", Lift, new(0, Bench + LiftY, 0), null, set), Part("battery", Main, new(-4, 3, -4)), Part("battery", UpPower, new(-2, 3, -4)), Part("battery", DownPower, new(2, 3, -4))];
 
     /// <summary>A ball just above the middle of the resting tray.</summary>
-    private static WorkshopGenericInstance Aboard(string ball, ulong id = Load, float x = 0f, float drop = .45f) => Part(ball, id, new(x, Bench + LiftY + TrayRest + drop, 0));
+    private static WorkshopGenericInstance Aboard(string ball, ulong id = Load, float x = 0f, float drop = .45f, params (string, float)[] set) => Part(ball, id, new(x, Bench + LiftY + TrayRest + drop, 0), null, set);
 
     private static float Height(Machine machine) => machine.At(Lift, 1).Y - (Bench + LiftY + TrayRest);
     private static PrismaticDrivePhase Phase(Machine machine) => machine.Joint(Lift).Motor!.Value.Phase;
@@ -41,17 +41,20 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     }
 
     // L1. With power at Up the tray carries a ball to the top, and there the ball rolls out over the front plate by itself. Without power the tray
-    // and the ball stay below (failure: a tray that stops short of the plate's top edge keeps its ball).
+    // and the ball stay below (failure: a tray that stops short of the plate's top edge keeps its ball). The Tennis ball of 0.35 m radius is the
+    // largest ball that the part's text promises.
     [Theory]
-    [InlineData("ball", .5f)]
-    [InlineData("ball", 2f)]
-    [InlineData("ball", 6f)]
-    [InlineData("bowling", 2f)]
-    [InlineData("tennis", 2f)]
-    [InlineData("pool_ball", 2f)]
-    public async Task ItCarriesABallUpAndLetsItRollOutAtTheTop(string ball, float travel)
+    [InlineData("ball", .5f, .34f)]
+    [InlineData("ball", 2f, .34f)]
+    [InlineData("ball", 6f, .34f)]
+    [InlineData("bowling", 2f, .28f)]
+    [InlineData("tennis", 2f, .25f)]
+    [InlineData("tennis", 2f, .35f)]
+    [InlineData("pool_ball", 2f, .2f)]
+    public async Task ItCarriesABallUpAndLetsItRollOutAtTheTop(string ball, float travel, float radius)
     {
-        await using var machine = await Started([.. Placed(("travel", travel)), Aboard(ball)], up: true);
+        var load = Aboard(ball, set: ball == "tennis" ? [("radius", radius)] : []);
+        await using var machine = await Started([.. Placed(("travel", travel)), load], up: true);
         var last = float.MinValue;
         Assert.True(await machine.Until(20 * Hz, () =>
         {
@@ -61,7 +64,7 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
         output.WriteLine($"{ball}, {travel} m: rolled out with the tray at {last:F3} m, {machine.Run.Committed.Tick.Value / (float)Hz:F1} s after the start");
         Assert.InRange(last, travel - .05f, travel + .02f);
 
-        await using var still = await Started([.. Placed(("travel", travel)), Aboard(ball)], up: false);
+        await using var still = await Started([.. Placed(("travel", travel)), load], up: false);
         await still.Advance(5 * Hz);
         Assert.InRange(Height(still), -.02f, .02f);
         Assert.True(IsAboard(still));

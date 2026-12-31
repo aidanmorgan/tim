@@ -31,6 +31,7 @@
 - Up to 12 rad/s, about two turns a second, the table keeps to the disc. Above that it begins to jump; it stays between its guides at the Motor's fastest.
 - It carries a Tennis ball and a Bowling ball at the Motor's own setting.
 - A Motor of 0.1 N·m stops on the rise.
+- It works upright and on every side. Upside down the table falls to the far end of its guides, 0.2 m from its rest, where the lobe does not reach it: only the weak spring pulls it back. The parts' texts tell this.
 
 **Decisions.** The lift is fixed at 0.15 m: no requirement asks for a size setting. The table has no socket: it acts on other parts by contact.
 
@@ -63,6 +64,7 @@ The same rows hold for the three cams; each test has a case for each. Stall guar
 | C8 | Reset takes lobe and table home, and a saved cam keeps its belt and lifts again | — | `ResetAndASaveKeepTheMachine` |
 | C9 | A cord into the shaft is refused | — | `ACordIntoTheShaftIsRefused` |
 | C10 | The marked tip is up when the table is highest; lobe and table are drawn on their bodies; every drawn solid is solid | — | `TheMarkedTipIsUnderTheTableWhenItIsHighest`; `VisibleSolidColliderTests` rows |
+| C11 | On its side the table follows its lobe | Upside down it hangs clear of the lobe | `ItWorksOnItsSideButNotUpsideDown` |
 
 ## 6. Open questions
 

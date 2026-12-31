@@ -16,7 +16,7 @@ public sealed class PausingCamElementDeclaration : ISliderElement, IHingeElement
     private const float Axle = .5f, Foot = .68f, Guide = .2f;
 
     public ElementMetadata Metadata => new(Id: "pausing_cam", ElementCategory.Motion, "Hold cam",
-        "Turn its shaft with a belt: once each turn its broad lobe lifts the table 12 cm, holds it up for a quarter turn and lets it down again. It can lift a ball, or push up what stands above it. At more than one turn a second the table begins to jump.",
+        "Turn its shaft with a belt: once each turn its broad lobe lifts the table 12 cm, holds it up for a quarter turn and lets it down again. It can lift a ball, or push up what stands above it. At more than one turn a second the table begins to jump. It works upright or on its side; upside down the table hangs clear of the lobe.",
         new(.84f, .61f, .28f, 1f), 128, "res://elements/PausingCam/icon.svg", ScenePath: "res://elements/PausingCam/pausing_cam.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

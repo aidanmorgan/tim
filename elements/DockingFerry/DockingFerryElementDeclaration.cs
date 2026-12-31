@@ -20,7 +20,7 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, ISupplyElem
 
     public ElementMetadata Metadata => new(Id: "docking_ferry", ElementCategory.Power, "Docking ferry",
         "Its deck carries balls along two rails to the far dock. It needs power at Power in; then power at Forward sends the deck out and power at Return brings it back. " +
-        "With both or neither, it stays where it is. Balls roll in slowly over the high dock, and roll out when the deck stops at the low one, 1.5 to 6 m away. The deck takes one ball up to 70 cm across, or two small ones." +
+        "With both or neither, it stays where it is. Balls roll in slowly over the high dock, and roll out when the deck stops at the low one, 1.5 to 6 m away. It travels at 2.5 to 4 m/s. The deck takes one ball up to 70 cm across, or two small ones." +
         " A ball that arrives while the deck is away falls between the rails and can stop it on its way back.",
         new(.87f, .44f, .345f, 1f), 313, "res://elements/DockingFerry/icon.svg", ScenePath: "res://elements/DockingFerry/docking_ferry.tscn",
         [new("travel", "Distance", ParameterUnit.Metre, ParameterKind.Real, 1.5f, 6f, 1.6f, []),

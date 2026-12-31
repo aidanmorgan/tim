@@ -33,7 +33,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are C1–C10 with C2h (the three cams, one shared test class), L1–L10 (Docking lift), F1–F11 (Docking ferry) and R1–R8 (Rack drive). Each row names its test.
+**Acceptance:** section 5 of each element's spec. The rows are C1–C11 with C2h (the three cams, one shared test class), L1–L10 (Docking lift), F1–F11 (Docking ferry) and R1–R8 (Rack drive). Each row names its test.
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 

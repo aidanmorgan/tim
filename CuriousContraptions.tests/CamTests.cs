@@ -196,6 +196,31 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
         Assert.True(highest > .1f);
     }
 
+    // C11. On its side the table still comes back to the lobe after each lift; upside down it hangs at the far end of its guides, clear of the lobe.
+    [Theory]
+    [InlineData(Single, 90f, true)]
+    [InlineData(Single, 180f, false)]
+    [InlineData(Double, 90f, true)]
+    [InlineData(Double, 180f, false)]
+    [InlineData(Hold, 90f, true)]
+    [InlineData(Hold, 180f, false)]
+    public async Task ItWorksOnItsSideButNotUpsideDown(string cam, float turned, bool follows)
+    {
+        var turn = Turn(Vector3.UnitZ, turned);
+        var place = new Vector3(0, 3, 0);
+        await using var machine = await Start([Part(cam, Cam, place, turn), .. Drive()], Supplied, Driven);
+        await machine.Advance(2 * Hz);
+        var (low, high) = (float.MaxValue, float.MinValue);
+        await machine.Advance(5 * Hz, () =>
+        {
+            var lift = Vector3.Dot(machine.At(Cam, 1) - place, Vector3.Transform(Vector3.UnitY, turn)) - Rest(cam);
+            (low, high) = (MathF.Min(low, lift), MathF.Max(high, lift));
+        });
+        output.WriteLine($"{cam} turned {turned} degrees: from {low:F3} to {high:F3} m");
+        if (follows) { Assert.InRange(low, -Same, Same); Assert.InRange(high, Peak(cam) - Same, Peak(cam) + Same); }
+        else Assert.True(low > Peak(cam) + Same, $"the table came down to {low} m");
+    }
+
     // C6. A Motor too weak for the load stops on the rise: the lift costs work.
     [Theory]
     [MemberData(nameof(Cams))]

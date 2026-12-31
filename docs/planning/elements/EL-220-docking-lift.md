@@ -64,7 +64,7 @@ Stall guards are 30 s or less.
 
 | Row | Given / Then | Control and boundary | Test in `DockingLiftTests` |
 | --- | --- | --- | --- |
-| L1 | With power at Up a ball rides to the top and rolls out over the plate | Without power it stays below; the lowest, the usual and the greatest height; four kinds of ball | `ItCarriesABallUpAndLetsItRollOutAtTheTop` |
+| L1 | With power at Up a ball rides to the top and rolls out over the plate | Without power it stays below; the lowest, the usual and the greatest height; four kinds of ball, and one of 70 cm, the largest that the text promises | `ItCarriesABallUpAndLetsItRollOutAtTheTop` |
 | L2 | Power cut on the way: tray and ball stay, and go on when it returns | — | `WithoutPowerTheLoadedTrayStaysWhereItIs` |
 | L3 | A Wall across the way stops the tray, and the lamp says so | A Wall beside the way does not | `AWallInTheWayStopsTheTray` |
 | L4 | The ball stays on a tray that goes down at the fastest setting | — | `TheBallStaysOnATrayThatGoesDown` |
