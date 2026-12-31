@@ -240,3 +240,17 @@ S3776 is still not measured.
 | Lint, `git diff --check` | Passed |
 | Web build and pack check | Passed |
 | The commit hook | 180/0/0 |
+
+## E10 Three catalogue-wide tests after publication
+
+On main at `91c5f330` three classes that walk the whole catalogue failed because of this batch. The registration filter in `docs/delivery-workflow.md` did not select them, so E9's 2,659 tests did not include them. The filter now names every such class.
+
+| Class | Cause | Repair |
+| --- | --- | --- |
+| `EventRingProducerTests` | The Generator and the Mouse motor produce `ElectricalPowered` from their supply source but did not declare it. A player noticed nothing: the engine sends the event from the compiled source, and only the bundle check and tests read the declared list | Both declare it |
+| `PutDownTests` | The Reload shuttle's collar end walls were 0.1 m thick, one step of the put-down search, with their faces on its steps. Every ray met an edge and missed the top | The collar's outer faces are 2 cm further out, art and collider alike. The opening is unchanged, and so is the shared search |
+| `SourceStoreInstanceTests` | Its last line held that only the Battery has a supply source, which was true only of the parts of that time | It holds that a synthetic store and a synthetic shaft-fed source each compile their own keys and values, and that every part compiles as many sources as it declares |
+
+The settled-queue grid of E9 was repeated on the new shape: Cannonball, and .62 m and .78 m balls of 6 kg; two to five balls; .5, 1 and 2 m/s; 160, 180 and 240 N; 32 starts each. No stroke jammed and none fed two balls. Queues of two to four are as in E9. With five Cannonballs, one run of 32 at .5 m/s and two at 1 and 2 m/s had a ball roll off the outside, where E9 had none, and 8 or 9 rested on the rim, where E9 had 8. The part's description already says that extra balls may roll off or stop on its rim.
+
+The whole `CuriousContraptions.tests` project ran once with the first two repairs: 11,375 passed, 3 failed, 0 skipped. One was `SourceStoreInstanceTests`, above. The other two were static-gate cases that found no compile in the logs of the two tool scripts, which that run had built without `--no-incremental`. The new shape was not looked at in Chrome.

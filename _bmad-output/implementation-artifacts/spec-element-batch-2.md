@@ -45,7 +45,7 @@ deferred: []
 - Merged with main at `634e90b7`. The last code commit is `db6c94a5`; its checks and their totals are in [run log E9](run-logs/spec-element-batch-2.md#e9-closing-repair-of-the-reload-shuttle).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
-- The first review's findings are repaired. The reviewers' check of the repair, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
+- Published on main at `91c5f330`; the live playtest is pending. Three catalogue-wide test classes failed there; their repair is in [run log E10](run-logs/spec-element-batch-2.md#e10-three-catalogue-wide-tests-after-publication). Browser qualification is pending post-catalogue.
 
 | Element | Package id | Commit | Shape, strength or sockets reworked | Review repair | Tests |
 | --- | --- | --- | --- | --- | --- |
