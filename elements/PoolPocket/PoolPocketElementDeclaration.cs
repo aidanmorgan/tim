@@ -35,7 +35,7 @@ public sealed class PoolPocketElementDeclaration : IResidenceSensorElement, ISce
         Id: "pool_pocket",
         Category: ElementCategory.Goals,
         DisplayName: "Pool pocket",
-        Description: "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled.",
+        Description: "A hole with a cup under it. A ball counts only once it has dropped in and come to rest.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 201,
         IconPath: "res://elements/PoolPocket/icon.svg",

@@ -14,7 +14,7 @@ public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegi
     private static readonly PortId PowerIn = new("PowerIn");
     private static readonly PortId ActivationIn = new("ActivationIn");
     public ElementMetadata Metadata => new(Id: "cannon", Category: ElementCategory.Motion, DisplayName: "Toy cannon",
-        Description: "Load a ball through the open muzzle. A separate electrical supply charges the finite store; an activation fires only a fully charged, seated single ball through a clear muzzle. Empty or obstructed attempts retain charge. It never creates ammunition.",
+        Description: "Drop one ball into its mouth. Power charges it, and a signal fires the ball once it is fully charged. A signal that comes too early does nothing.",
         Color: new(.4f, .72f, .79f, 1f), PaletteOrder: 42, IconPath: "res://elements/Cannon/icon.svg", ScenePath: "res://elements/Cannon/cannon.tscn",
         Parameters: [new("capacity", "Shot energy", ParameterUnit.Joule, ParameterKind.Real, 1f, 200f, 114f, []),
          new("charge_power", "Charging power", ParameterUnit.Watt, ParameterKind.Real, 1f, 100f, 60f, [])]);

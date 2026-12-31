@@ -1137,7 +1137,6 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(expected, rows);
             var impact = scene.World.Registry.Definitions[new PartId("switch")];
             Assert.Equal("Impact switch", impact.Title);
-            Assert.Equal("A qualifying impact sends one activation and closes the independently supplied electrical contact.", impact.Description);
             Assert.Equal(new Color(.94f, .43f, .33f, 1), impact.Color);
             Assert.Equal("res://elements/ImpactSwitch/icon.svg", impact.IconPath);
             var control = Assert.Single(buttons, button => button.GetMeta("part_kind").AsString() == "switch");

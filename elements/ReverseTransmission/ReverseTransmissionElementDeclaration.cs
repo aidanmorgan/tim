@@ -15,7 +15,7 @@ public sealed class ReverseTransmissionElementDeclaration : IHingeElement, IMech
         Id: "reverse_transmission",
         Category: ElementCategory.Motion,
         DisplayName: "Reverse gear",
-        Description: "Reverses rotation at the same speed; two reversers restore the original direction.",
+        Description: "Turns the second belt the opposite way to the first, at the same speed.",
         Color: new(.84f, .61f, .28f, 1f),
         PaletteOrder: 39,
         IconPath: "res://elements/ReverseTransmission/icon.svg",

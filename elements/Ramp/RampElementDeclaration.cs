@@ -17,7 +17,7 @@ public sealed class RampElementDeclaration : IMechanicalElement, ISceneGeometryE
         Id: "ramp",
         Category: ElementCategory.Structure,
         DisplayName: "Ramp",
-        Description: "Rotate a ramp to guide a falling ball. Its width extends into depth.",
+        Description: "Things roll and slide down it. Turn it to make it steeper or to face the other way.",
         Color: new(0.76f, 0.56f, 0.32f, 1f),
         PaletteOrder: 8,
         IconPath: "res://elements/Ramp/icon.svg",

@@ -32,7 +32,7 @@ public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISuppl
         Id: "pressure_plate",
         Category: ElementCategory.Control,
         DisplayName: "Pressure plate",
-        Description: "Senses resting mass on its top plate. Closes an internal electrical circuit while its threshold mass is met.",
+        Description: "While enough weight rests on it, it gives a signal and lets power through.",
         Color: new(0.91f, 0.72f, 0.39f, 1f),
         PaletteOrder: 21,
         IconPath: "res://elements/PressurePlate/icon.svg",

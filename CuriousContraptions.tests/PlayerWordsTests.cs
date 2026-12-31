@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
@@ -118,7 +119,8 @@ public sealed class PlayerWordsTests
     {
         PlainWords.AssertPlain(PuzzleCatalogue.Playable.Select(PuzzleCatalogue.Presentation).SelectMany(lesson => new[] { lesson.Title, lesson.Task, lesson.Hint }), "a lesson");
         PlainWords.AssertPlain(TestBundle.Entries.SelectMany(entry => entry.Ports.Select(port => port.Presentation.Label)
-            .Concat(entry.Metadata.Parameters.Select(parameter => parameter.Label)).Append(entry.Metadata.DisplayName)), "a part");
+            .Concat(entry.Metadata.Parameters.Select(parameter => parameter.Label)).Append(entry.Metadata.DisplayName).Append(entry.Metadata.Description)), "a part");
+        Assert.All(TestBundle.Entries, entry => Assert.EndsWith(".", entry.Metadata.Description, StringComparison.Ordinal));
         PlainWords.AssertPlain(Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
         {
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
@@ -127,6 +129,29 @@ public sealed class PlayerWordsTests
         PlainWords.AssertPlain(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage), "a refused place");
         PlainWords.AssertPlain(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)), "a refused connection");
         PlainWords.AssertPlain(Enum.GetValues<WorkshopConnectionDomain>().Select(domain => ConnectionKinds.RemoveLabel(domain, true, "Weight")), "a row of the panel");
+    }
+
+    /// <summary>P3. A name inside a sentence about a part is one that the player can find: a socket of this part, a part of the game, or Run.
+    /// failure: a socket gets another name, and the words about its part still tell the player to give power to the old one.</summary>
+    [Theory]
+    [MemberData(nameof(Parts))]
+    public void TheWordsAboutAPartUseNamesThatThePlayerFinds(PartId part)
+    {
+        var entry = TestBundle.Entry(part);
+        Assert.Empty(StrangeNames(entry.Metadata.Description, entry.Ports.Select(port => port.Presentation.Label)));
+    }
+
+    /// <summary>Control: a socket that this part does not have, and a part that the game does not have.</summary>
+    [Fact]
+    public void AStrangeNameIsFoundInTheWordsAboutAPart() => Assert.Equal(["Trigger", "Anvil"],
+        StrangeNames("Moves while Power in and Trigger have power. The next Battery lifts an Anvil. Send is a socket.", ["Power in", "Send"]));
+
+    /// <summary>The words inside the sentences that begin with a capital letter and belong to none of these sockets, to no part and not to Run.</summary>
+    private static string[] StrangeNames(string words, IEnumerable<string> sockets)
+    {
+        var known = sockets.Concat(TestBundle.Entries.Select(entry => entry.Metadata.DisplayName)).Append("Run").OrderByDescending(name => name.Length);
+        var rest = known.Aggregate(words, (text, name) => Regex.Replace(text, $@"\b{Regex.Escape(name)}\b", "-"));
+        return [.. Regex.Matches(rest, @"(?<!^|[.!?:] )\b\p{Lu}\w*").Select(match => match.Value)];
     }
 
     /// <summary>Control for W2: the sentences that the page had before. failure: the rule lets them come back.</summary>

@@ -20,7 +20,7 @@ sources:
 
 ## Why
 
-The game at `3fee2812` was played in Chrome on 26 December 2026 in the role of a new player. What annoyed most is repaired here, in eight slices, each with its own update of the live site. This contract takes in the draft for placement cues, which is deleted: its points are in `PLAY-WORDS`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS`.
+The game at `3fee2812` was played in Chrome on 26 December 2026 in the role of a new player. What annoyed most is repaired here, in nine slices, each with its own update of the live site. This contract takes in the draft for placement cues, which is deleted: its points are in `PLAY-WORDS`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS`.
 
 Desktop only, with mouse and keyboard, at the [page sizes](../../docs/design/player-experience.md#scope).
 
@@ -28,15 +28,16 @@ Desktop only, with mouse and keyboard, at the [page sizes](../../docs/design/pla
 | :--- | :--- | :--- | :--- |
 | 1 | `PLAY-WORDS` | Every sentence in plain words, and the lesson's task on the page when it opens | The first screen of the first lesson speaks of "physical nudging" |
 | 2 | `PLAY-KEEP` | A reload or another lesson no longer loses the machine | It is the only point of the list that destroys what the player made |
-| 3 | `PLAY-NEXT` | The page says why a Run did not solve the lesson, and leads from a solved lesson to the next | A new player meets it in the first Run; its marks for solved lessons use what `PLAY-KEEP` builds |
-| 4 | `PLAY-CONTRAST` | Strands, the part in hand and clear parts stand out from the bench | From the second lesson on the player has to see wires, and the next slice gives him more of them |
-| 5 | `PLAY-STRANDS`, then `PLAY-LENGTHS` | Strands over several parts, then their lengths. They have their own contracts: [strands](spec-play-strands.md), [lengths](spec-play-lengths.md) | The owner asked for both in so many words |
-| 6 | `PLAY-FITS` | A place that does not fit shows it before the click | Every lesson begins with putting down a part |
-| 7 | `PLAY-CUES` | Depth and distance can be read | "The domino effect" took six Runs and a look at the answer |
-| 8 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
-| 9 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
+| 3 | `PLAY-PARTS` | The page says what each part does, and which socket a wire or a rope takes | The list has over fifty parts and gives only their names; a wire at the wrong socket looks like one at the right socket |
+| 4 | `PLAY-NEXT` | The page says why a Run did not solve the lesson, and leads from a solved lesson to the next | A new player meets it in the first Run; its marks for solved lessons use what `PLAY-KEEP` builds |
+| 5 | `PLAY-CONTRAST` | Strands, the part in hand and clear parts stand out from the bench | From the second lesson on the player has to see wires, and the next slice gives him more of them |
+| 6 | `PLAY-STRANDS`, then `PLAY-LENGTHS` | Strands over several parts, then their lengths. They have their own contracts: [strands](spec-play-strands.md), [lengths](spec-play-lengths.md) | The owner asked for both in so many words |
+| 7 | `PLAY-FITS` | A place that does not fit shows it before the click | Every lesson begins with putting down a part |
+| 8 | `PLAY-CUES` | Depth and distance can be read | "The domino effect" took six Runs and a look at the answer |
+| 9 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
+| 10 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
 
-The coordinator set this order on 26 December 2026; `PLAY-KEEP` and `PLAY-NEXT` came in on 30 December.
+The coordinator set this order on 26 December 2026; `PLAY-KEEP` and `PLAY-NEXT` came in on 30 December, `PLAY-PARTS` on 31 December.
 
 **The second playtest.** The tool bar (`c310faeb`, live in `8b58acd9`) was played with mouse and keyboard as by a new player. All kinds of strand can be laid, removed and undone. Where he hesitated goes here:
 
@@ -293,6 +294,35 @@ Two tabs: the last write counts, for each level by itself, and a level that is o
 - **M11** Every state of the table with every event gives the state that the table names, and is read, written and told as it says. On the page: a lesson that cannot be written, left, not reached at once and built on again is stored as soon as the browser works, and the sentence of rule 6 is said only of a machine that is not kept. A lesson changed while the browser does not answer, and left at once, is told in the Free workshop by its name, once, and not over a refusal that has just come. Control: the write gets through, and nothing is said.
 - **M12** After an Undo of "Start again", of a Load or of a change made at another difficulty, the slider and its word show the machine's difficulty, and the one from before the Undo can be chosen again.
 
+## PLAY-PARTS
+
+### Why before the reasons of a Run
+
+The live playtest of the second element batch, of 31 December 2026, met parts that a new player cannot know. Each part declares what it does, and the page showed none of it. The Flipper has two power sockets, and every sentence about a wire was the same for both.
+
+### What changes
+
+1. **Every part says what it does.** While the mouse rests on a row of the parts list, or the keyboard has it, the status line says "Battery: Gives power through a power wire. ..."; a grey row says first why it is grey. The panel of a chosen part, placed or fixed and also in a Run, has the same words under its name. Nothing floats and nothing has to be closed. The words are the part's own `Description`, rewritten for all parts: what it does when something happens to it, what it needs, and what surprises. A description is plain, consists of whole sentences and fits the two lines of the status line in the smallest window.
+2. **A connection names its socket.** Where a part declares more than one socket of the same kind and direction, the sentences and the rows of the panel name the one that was taken, at each end by itself: "Connected: Battery to Flipper, Strike.", "Disconnected: Battery from Flipper, Strike.", "Undone: Battery connected to Flipper, Strike." In a panel the socket of its own part stands behind in brackets: "Remove power from Battery (Strike)". A part with one such socket keeps the short sentence.
+3. **The point that a click takes stands out before the click.** Under the pointer its mark gets a wider ring than the others that fit, and where the names of the part are shown, its name lights up.
+4. **The names of points never cover each other or a mark.** A name stands beside its mark, away from the part, or as near as there is room all round. One that has to stand off, or that stands near another mark, has a thin line to its own.
+5. **With nothing on the bench each tool names a giver and a taker that show something at once.** Of all pairs that fit, the page takes the one whose taker moves, lights up or hangs by itself, then the one whose giver has energy of its own, then the one that needs the fewest further connections, then the first of the list. With something on the bench the one part that it names is chosen in the same way. All of it is read from the declarations.
+
+**In the code.** `SocketWords` is the one place that names an end of a connection. `LessonTools` ranks the pairs. `SocketMarks.Names` finds the places and the lines. No part is named in any of them.
+
+**Draws again:** the status line and the panel by their text; the marks when another one is under the pointer, as before.
+
+### Acceptance
+
+- **P1** Each row says the whole description at 1440 × 900, 1366 × 650 and 1280 × 720, over no control, by mouse and by keyboard; a grey row says why first, in a Run and when a lesson has no more of the part.
+- **P2** The panel says it for a placed and for a fixed part, also in a Run, and not when no part is chosen. The words are whole in the panel at 1366 × 650 for every part and take at most half of it.
+- **P3** Every description is plain by the rule of `PLAY-WORDS`, consists of whole sentences and speaks of no socket that the part does not have.
+- **P4** Battery to Flipper at Strike and at Power in, and a Linear pusher's output to the Flipper: connected, both panels, taken off and undone. Control: Battery to Electric motor keeps the short sentences.
+- **P5** Between two free sockets the one that the click then takes has the wider ring and its name; with the names shown, its name is lit. The same on the body of a part where one socket fits; where several fit, none stands out.
+- **P6** On an empty bench each tool names a pair by the rule of 5, and once both are put down the tool has something to do.
+- **P7** The names of every part with several points of a kind, from 25 angles and at the edge of the page: whole, clear of each other and of every mark, and each beside its own mark or with a line to it. Away from the edge no line runs under another name. While the view turns, a name stays on its side of the mark as long as there is room.
+- **P8** Chrome in the angled view with a player's controls: rows under the mouse (no key reaches them before `PLAY-FOCUS`), panels, both sockets of the Flipper, one wire taken off, the names of the Reload shuttle and the Linear pusher, the empty bench with each tool.
+
 ## PLAY-NEXT
 
 ### What changes
@@ -321,14 +351,14 @@ Two tabs: the last write counts, for each level by itself, and a level that is o
 11. **A refused connection names the tool.** In place of "This part takes something else." the line says what the part takes and which tool brings it, for example "AND gate takes power. Choose Power at the top." The gates need Power although they stand beside Delay and Latch, which use Signal.
 12. **Two ends of the same kind say what to do.** "Both of these give, or both take. One has to do the other." gets the next step: press the other point, or another part.
 13. **The hint of "The domino effect" can be followed.** Nothing on the page shows a metre, so "one metre from middle to middle" goes. The hint says that the ball falls straight down and must catch the top of the first domino; a domino moved 0.2 m under the ball solved it. This is the same place as `PLAY-CUES` 3 and 4; whichever slice comes first does it.
-14. **On an empty bench each tool names two parts that work together.** Power now names Pinball bumper and Impact switch, neither of which gives power; Signal and Belt have the same fault. The words name one part that gives and one that takes, both from the declared points.
+14. Done in `PLAY-PARTS` 5: on an empty bench each tool names two parts that work together.
 15. **Fine rotate explains itself.** Tip, Turn and Tilt each have their own words; a step reads "5 degrees further" and not "on by 5 degrees", which sounds like switching on; "Layer" and "depth in use" are explained or replaced; "1 parts" is "1 part". Its buttons are reached without scrolling, and Move and Turn stay in sight while the line names them.
 16. **Settings have names that a player can choose by.** Still to do: Stiffness, Tension, Winding per turn, Lift, Air drag, Shot energy, Charging power, Capacity, and "Charge at start (0 to 1)", which becomes a share in percent. The Battery's "Supply: Enabled" and the Fan's "Switch: On" get one wording. Damping, Stroke, Torque and the Fan's "Runs on" were done in `PLAY-KEEP`.
-17. **Sockets say what they do:** a gate's First, Second and Power in; Set, Reset and Turning out. Two rows never read the same: "Remove signal from Impact switch" names the socket, and so does "Connected" after Set and after Reset.
-18. **A refusal beside the pointer stays readable** at the left edge, where it now slides under the parts list.
+17. **Sockets say what they do:** a gate's First, Second and Power in; Set, Reset and Turning out. That "Connected" and the rows of the panel name the socket is done in `PLAY-PARTS` 2.
+18. **A refusal beside the pointer stays readable** at the left edge, where it now slides under the parts list. Seen with a Battery in hand at about (-8.6, 2.4): "The part would stick out over the edge of the bench here." is partly covered there; at the bottom edge it is whole.
 19. **The two turning rings can be told apart where they overlap.** The ring that lights up is the one that a press takes.
 20. **A part that leaves the top of the picture is named** as a fallen one is. The Balloon now goes without a word.
-21. **Everything on the page explains itself when the pointer rests on it:** also the lesson chooser, Atmosphere, Difficulty, the depth box and the rows of parts.
+21. **Everything on the page explains itself when the pointer rests on it:** also the lesson chooser, Atmosphere, Difficulty and the depth box. The rows of parts do since `PLAY-PARTS`.
 22. **Milder words:** Atmosphere "Standard" and "Vacuum", Hold timer, Linear pusher, Clutch, and the sign for "without end", each with a word or an explanation that needs no schooling.
 
 **Draws again:** the line and the word beside the clock by their text, the button with "SOLVED!", the list when it opens. No row is added for the bench.
@@ -347,8 +377,8 @@ Two tabs: the last write counts, for each level by itself, and a level that is o
 - **N10** "Precise" ends at the right end of the slider, "Forgiving" begins at its left end.
 - **N11** Chrome: someone who has not seen the game goes from opening the page through three lessons without being told where the next one is.
 - **N12** A connection refused because of its kind names what the part takes and the tool for it, one row for each kind of strand; the tool that it names then connects the part. Two giving and two taking ends each name the next step.
-- **N13** On an empty bench the two parts that each tool names can be connected with that tool.
-- **N14** The two connections of one part to Set and Reset have rows and messages that differ.
+- **N13** Done in `PLAY-PARTS` (P6).
+- **N14** Done in `PLAY-PARTS` (P4).
 - **N15** Near the left edge a refusal is wholly beside the parts list. Where two rings overlap, the lit one turns the part.
 - **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
 - **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
@@ -489,13 +519,12 @@ The order is one list in one place. Controls register nothing by themselves, and
 - Native tests play the real page (`NativeSceneFixture`) with mouse and key input. Pictures and the word "seen" need Chrome on the live site with human controls only.
 - The slice takes its rows from here to `docs/design` as present behaviour, and takes the "not built yet" away there.
 - `Workshop.cs`, `WorkshopGuidance.cs` and `WorkshopConnections.cs` do not grow.
-- `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-NEXT`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS` change the page and its content. By the table Proportionate testing in [AGENTS.md](../../AGENTS.md) that is the row "Page, client or interface": the hook, the affected test classes, the source-scan and static-gate classes, the affected Node harnesses and a short Chrome check. No full round, because nothing here touches the solver, collision, wire format or substep order. `PLAY-CONTRAST` changes the drawing of all parts, `PLAY-PREPARED` the reading of lessons and the goal: the same, and all stored solutions are played.
+- `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-PARTS`, `PLAY-NEXT`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS` change the page and its content. By the table Proportionate testing in [AGENTS.md](../../AGENTS.md) that is the row "Page, client or interface": the hook, the affected test classes, the source-scan and static-gate classes, the affected Node harnesses and a short Chrome check. No full round, because nothing here touches the solver, collision, wire format or substep order. `PLAY-CONTRAST` changes the drawing of all parts, `PLAY-PREPARED` the reading of lessons and the goal: the same, and all stored solutions are played.
 
 ## Not in this package
 
 - The reasons why a connection does not fit (`PLAY-CONNECT-3`), what is missing (`PLAY-CONNECT-4`), the drawn hand and the bench by keyboard (`PLAY-CONNECT-6`), height and turn in a lesson (`PLAY-POSE`).
 - The phone.
-- The descriptions in the packages, for example "Lights when its ActivationIn socket receives a signal." The page shows none of them. Whoever shows them first rewrites them.
 - Any new rule for where a click puts a part.
 
 ## To check at the start of a slice
@@ -505,5 +534,6 @@ This contract was written by reading `8bfca4e6`, while the tool bar was still be
 - `PLAY-WORDS`: whether the wire from battery to motor solves "Saved for later", and whether the new parts list shows every name whole. The tool bar's T1 asks for it; if it is so, "Ball scoop" is still the better name.
 - `PLAY-NEXT`: whether the page can already read that everything rests, that nothing is still timed, and on which part a body lies. If one is missing, it is a general reading of the engine for any body, and comes first as a slice of its own.
 - `PLAY-CONTRAST`: which technique for the edge works in the web build, and what the measurement says of all 54 parts.
+- `PLAY-FOCUS`: seen in Chrome in `PLAY-PARTS`: after a click on Goal or Menu, `Tab`, `Shift+Tab` and the arrow keys leave the ring on that button for good, because it stands directly on the page's canvas layer. Inside the parts list `Tab` goes from row to row, but no key brings a player there. So K8 also reads a row's description by keyboard; `PLAY-PARTS` proved those words natively only. `AButtonReachedWithTheKeyboardIsNamed` counts steps and not buttons, and passes with a ring that never moves.
 
 No question is open for the owner.

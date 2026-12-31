@@ -23,7 +23,6 @@ public sealed class FunnelTests(NativeSceneFixture godot)
         Assert.Equal("funnel", def.Id);
         Assert.Equal("Funnel", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Motion, def.Category);
-        Assert.Equal("A wide hollow funnel. Gathers falling balls from a wide 2.6-unit mouth into the standard 1.3-unit tube bore by gravity and contact alone.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("funnel"));
