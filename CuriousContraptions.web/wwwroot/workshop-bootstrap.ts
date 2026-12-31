@@ -68,6 +68,84 @@ const GODOT_CONFIG: EngineConfiguration = {
     'gdextensionLibs': []
 };
 const GODOT_THREADS_ENABLED = false;
+function amountWords(stage: LoadingStage, done: number, total: number) {
+    if (done === 0) return '';
+    if (stage === LoadingStage.LoadingSimulation) return ` (${done} ${done === 1 ? 'file' : 'files'} so far)`;
+    const megabytes = (bytes: number) => Math.round(bytes / 1000000);
+    return total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
+}
+/** Without a known total the bar only shows that something goes on. */
+function showAmount(bar: HTMLProgressElement, done: number, total: number) {
+    if (done > 0 && total > 0) {
+        bar.value = done;
+        bar.max = total;
+    } else {
+        bar.removeAttribute('value');
+        bar.removeAttribute('max');
+    }
+}
+/** The engine counts the unpacked bytes of all files. The player reads the bytes that travel: the same share of the packed files. */
+function reportDownload(files: { file: string; size: number }[], arrivals: ReadonlyMap<string, Arrival>, current: number, total: number) {
+    let packed: number | null = 0, held = 0, travelling = 0, unknown = total <= 0;
+    for (const { file, size } of files) {
+        const arrival = arrivals.get(file);
+        if (!arrival) unknown = true;
+        else if (arrival.fromStore) held += size;
+        else { travelling += size; packed = packed === null || arrival.bytes === null ? null : packed + arrival.bytes; }
+    }
+    if (travelling === 0) reportStage(LoadingStage.LoadingGame);
+    else if (unknown || packed === null) reportStage(LoadingStage.DownloadingGame);
+    // What the browser holds arrives first, and is not counted.
+    else reportStage(LoadingStage.DownloadingGame, packed * Math.max(0, current - held) / travelling, packed);
+}
+function reportTimings(downloadsDone: boolean) {
+    performance.mark('2dog:first-frame');
+    const total = performance.measure('2dog:total', '2dog:boot', '2dog:first-frame').duration;
+    let text = '2dog: first frame ' + Math.round(total) + ' ms after boot';
+    if (downloadsDone) {
+        const tail = performance.measure('2dog:tail', '2dog:downloads-done', '2dog:first-frame').duration;
+        text += ' (' + Math.round(total - tail) + ' ms downloading, ' + Math.round(tail) + ' ms starting)';
+    }
+    console.log(text);
+    // Detail table on demand (?2dog-timing). transferSize reads 0
+    // for memory-cache hits - measure with caching disabled.
+    if (!new URLSearchParams(location.search).has('2dog-timing')) {
+        return;
+    }
+    const rows = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+        .filter((entry) => entry.transferSize > 100000)
+        .sort((a, b) => b.transferSize - a.transferSize)
+        .map((entry) => ({
+            file: entry.name.replace(/.*\//, ''),
+            'wire kB': Math.round(entry.transferSize / 1000),
+            ms: Math.round(entry.duration),
+        }));
+    if (rows.length) console.table(rows);
+}
+function reasonOf(err: unknown) {
+    const description = err instanceof Error ? err.message : String(err);
+    return typeof description === 'string' && description.trim().length > 0
+        ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
+}
+// The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
+// unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
+// uncaught error. Neither counts when it is not an error, or when its stack names a browser extension and not this site.
+const site = new URL('./', location.href).href;
+function startFailure(value: unknown): Error | undefined {
+    // The engine reports its own exit with an object that is not an Error.
+    if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus')
+        return new Error('The engine stopped: ' + ('message' in value ? String(value.message) : 'no reason given'), { cause: value });
+    if (!(value instanceof Error)) return undefined;
+    const stack = value.stack ?? '';
+    return /-extension:\/\//.test(stack) && !stack.includes(site) ? undefined : value;
+}
+/** What failed while the engine's loader worked. It loads the files and reserves the memory of the program. So a file is the cause, unless the
+ * browser refused the memory, which it says with a RangeError, or the program has itself stopped. */
+function loaderFailure(value: unknown) {
+    const failure = startFailure(value);
+    if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
+    return failure instanceof RangeError ? new MemoryFailure(failure) : new FileFailure(failure.message, failure);
+}
 (async function () {
     performance.mark('2dog:boot');
 
@@ -107,16 +185,8 @@ const GODOT_THREADS_ENABLED = false;
         waitsForPlayer = stage === LoadingStage.OtherTabs;
         showExplanations();
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
-        const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ? ` (${done} ${done === 1 ? 'file' : 'files'} so far)`
-            : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
-        if (done > 0 && total > 0) {
-            statusProgress.value = done;
-            statusProgress.max = total;
-        } else {
-            statusProgress.removeAttribute('value');
-            statusProgress.removeAttribute('max');
-        }
+        statusAmount.textContent = amountWords(stage, done, total);
+        showAmount(statusProgress, done, total);
     }
 
     function setStatusMode(mode: StatusMode) {
@@ -149,11 +219,6 @@ const GODOT_THREADS_ENABLED = false;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }
-    function reasonOf(err: unknown) {
-        const description = err instanceof Error ? err.message : String(err);
-        return typeof description === 'string' && description.trim().length > 0
-            ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
-    }
 
     /** What has answered, by address. */
     const arrivals = new Map<string, Arrival>();
@@ -175,43 +240,7 @@ const GODOT_THREADS_ENABLED = false;
         }
         if (engineLoaded) return;
         if (total > 0 && current >= total) { reportStage(LoadingStage.LoadingEngine); return; }
-        // The engine counts the unpacked bytes of all files. The player reads the bytes that travel: the same share of the packed files.
-        let packed: number | null = 0, held = 0, travelling = 0, unknown = total <= 0;
-        for (const { file, size } of largeFiles()) {
-            const arrival = arrivals.get(file);
-            if (!arrival) unknown = true;
-            else if (arrival.fromStore) held += size;
-            else { travelling += size; packed = packed === null || arrival.bytes === null ? null : packed + arrival.bytes; }
-        }
-        if (travelling === 0) reportStage(LoadingStage.LoadingGame);
-        else if (unknown || packed === null) reportStage(LoadingStage.DownloadingGame);
-        // What the browser holds arrives first, and is not counted.
-        else reportStage(LoadingStage.DownloadingGame, packed * Math.max(0, current - held) / travelling, packed);
-    }
-
-    function reportTimings() {
-        performance.mark('2dog:first-frame');
-        const total = performance.measure('2dog:total', '2dog:boot', '2dog:first-frame').duration;
-        let text = '2dog: first frame ' + Math.round(total) + ' ms after boot';
-        if (downloadsDone) {
-            const tail = performance.measure('2dog:tail', '2dog:downloads-done', '2dog:first-frame').duration;
-            text += ' (' + Math.round(total - tail) + ' ms downloading, ' + Math.round(tail) + ' ms starting)';
-        }
-        console.log(text);
-        // Detail table on demand (?2dog-timing). transferSize reads 0
-        // for memory-cache hits - measure with caching disabled.
-        if (!new URLSearchParams(location.search).has('2dog-timing')) {
-            return;
-        }
-        const rows = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-            .filter((entry) => entry.transferSize > 100000)
-            .sort((a, b) => b.transferSize - a.transferSize)
-            .map((entry) => ({
-                file: entry.name.replace(/.*\//, ''),
-                'wire kB': Math.round(entry.transferSize / 1000),
-                ms: Math.round(entry.duration),
-            }));
-        if (rows.length) console.table(rows);
+        reportDownload(largeFiles(), arrivals, current, total);
     }
 
     const missing = Engine.getMissingFeatures({
@@ -239,25 +268,6 @@ const GODOT_THREADS_ENABLED = false;
     // A game that has stopped needs the page loaded again. If that brings another build, the player hears of it first.
     async function nameNewBuild() {
         if (await workshopStart.newBuildPublished()) statusNotice.textContent += '\n' + workshopStart.reloadForNewBuild;
-    }
-    // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
-    // unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
-    // uncaught error. Neither counts when it is not an error, or when its stack names a browser extension and not this site.
-    const site = new URL('./', location.href).href;
-    function startFailure(value: unknown): Error | undefined {
-        // The engine reports its own exit with an object that is not an Error.
-        if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus')
-            return new Error('The engine stopped: ' + ('message' in value ? String(value.message) : 'no reason given'), { cause: value });
-        if (!(value instanceof Error)) return undefined;
-        const stack = value.stack ?? '';
-        return /-extension:\/\//.test(stack) && !stack.includes(site) ? undefined : value;
-    }
-    /** What failed while the engine's loader worked. It loads the files and reserves the memory of the program. So a file is the cause, unless the
-     * browser refused the memory, which it says with a RangeError, or the program has itself stopped. */
-    function loaderFailure(value: unknown) {
-        const failure = startFailure(value);
-        if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
-        return failure instanceof RangeError ? new MemoryFailure(failure) : new FileFailure(failure.message, failure);
     }
     const rejected = (event: PromiseRejectionEvent) => { const failure = loaderFailure(event.reason); if (failure) stopIsolation(failure); };
     const thrown = (event: ErrorEvent) => { const failure = startFailure(event.error); if (failure) stopIsolation(failure); };
@@ -294,7 +304,7 @@ const GODOT_THREADS_ENABLED = false;
             requireIsolation();
             await waitForQualification();
             removeEventListener('error', thrown);
-            reportTimings();
+            reportTimings(downloadsDone);
             setStatusMode(StatusMode.Hidden);
         })
         .catch(error => stopIsolation(startFailure(error) ?? error));

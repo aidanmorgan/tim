@@ -167,9 +167,8 @@ public sealed record CurrentCatalogue(PlannedCatalogue[] Elements, PlannedFixtur
     private static PlannedMode ParseMode(string text)
     {
         var fields = text.Split('=');
-        if (fields.Length != 2 || !Enum.TryParse<ModeDimension>(fields[0], false, out var dimension) ||
-            !Enum.IsDefined(dimension) || Enum.GetName(dimension) != fields[0] ||
-            !Enum.TryParse<ModeChoice>(fields[1], false, out var choice) || !Enum.IsDefined(choice) || Enum.GetName(choice) != fields[1])
+        if (fields.Length != 2 || !EnumNames<ModeDimension>.All.TryGetValue(fields[0], out var dimension) ||
+            !EnumNames<ModeChoice>.All.TryGetValue(fields[1], out var choice))
             throw new InvalidDataException("Unknown planned mode discriminant.");
         var valid = dimension switch
         {

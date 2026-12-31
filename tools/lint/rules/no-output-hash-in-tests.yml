@@ -4,8 +4,7 @@ severity: error
 message: Tests assert behaviour, not hashes or digests of output.
 note: Assert the decoded values. Only the integrity checks of files and build inputs named under "ignores" may hash (AGENTS.md, "tests assert behaviour, not hashes").
 files:
-  - CuriousContraptions.tests/**
-  - tools/*.Tests/**
+  - "**/*.{tests,Tests}/**"
 ignores:
   - CuriousContraptions.tests/CSharpStaticGateTests.cs
   - CuriousContraptions.tests/VendoredFlatBuffersIdentityTests.cs
