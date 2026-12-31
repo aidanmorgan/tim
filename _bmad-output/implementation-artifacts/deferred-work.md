@@ -1604,7 +1604,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **One shared horizontal tension:** the first touch is smooth only if the divided curve is the undivided one at that moment. So all pieces of a rope share one horizontal tension. That replaces today's sharing of the slack by the cube of the lengths.
   - **What would still jump:** an end that stands above its own wheel, the 1.9 m case. The loop must hang down on one side of the wheel. When its lowest part passes the wheel's centre line, it changes sides, and the arc changes by up to half a turn. The curve cannot remove that choice; the side would have to be remembered.
   - **What stays:** a loose rope still clings to the underside of a wheel, unless its arc may loosen too.
-- **scratch files** (not in git, in the worktree `lane-rope-creep`): `.tools/rope/sag-down/` (the trial with the sag straight down) and `.tools/rope/blind-jump/` (counts the jumps of the picture), run with `.tools/rope/blind.sh`.
-- **likely home:** a slice of its own.
+- **status:** closed by [ENGINE-ROPE-SAG](spec-rope-sag.md) with that curve. One part stays open, with an entry of its own: [an end above its own wheel](#rope-end-above-wheel).
+
+<a id="rope-end-above-wheel"></a>
+
+### A loose rope changes sides at once when its end passes over its own wheel (ENGINE-ROPE-SAG, 31 December 2026)
+
+- **source:** ENGINE-ROPE-SAG, known when it was planned.
+- **summary:** an end that stands above or inside the wheel that its rope lies on last lets the loop fall down on one side of the wheel. When the end moves on over the middle, the loop falls down on the other side.
+- **evidence:** a jump of up to 3.24 m of picture with about 1 m or more to spare, in 105 of the 1,560 random machines of [its measurement](spec-rope-sag.md#measured); up to 4.06 m on main before it.
+- **cause:** the loop has to hang on one side. Nothing remembers which, so it follows the place of the end.
+- **idea (not calculated):** keep the side as running state until the loop would slide over by itself.
+- **likely home:** none yet; a Weight seldom stands above its own Pulley with a loose rope.
 - **owner:** the rope lane.
-- **status:** open.
+- **status:** open, deferred.

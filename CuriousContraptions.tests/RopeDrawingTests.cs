@@ -140,7 +140,7 @@ public sealed class RopeDrawingTests
     [Fact]
     public async Task ARopeThatJustRestsOnAWheelIsDrawnAsOneThatJustHangsClear()
     {
-        const float touching = .315f, step = .01f, sinks = .026f;
+        const float touching = .28f, step = .01f, sinks = .026f;
         var centres = Row(4, .6f);
         async Task<Vector3[]> Drawn(float loose)
         {
@@ -167,6 +167,47 @@ public sealed class RopeDrawingTests
             return Length(Path((await world.Advance(1))[0].Presentation.Ropes.ToArray()));
         }
         Assert.InRange(await Drawn(.002f) - await Drawn(0), -RopeDrawingTests.Drawn, RopeDrawingTests.Drawn);
+    }
+
+    /// <summary>spec-rope-sag S1 to S4: the eye of a loose rope stands 2 cm to one side and then 2 cm to the other of the place straight
+    /// below the rim, or below the other eye, in the second row also .3 m in front of the wheel. The rope hangs down from the rim to it in
+    /// both, and moves no more than the eye does, 2 cm. failure: the piece stands out to one side by .2 to .8 m, and turns over to the other
+    /// side between the two; or it hangs through the wheel. The bounds of 5 cm are the strand's radius.</summary>
+    [Theory]
+    [InlineData(true, .4f, 0f)]
+    [InlineData(true, .4f, .3f)]
+    [InlineData(false, 0f, 0f)]
+    public async Task ALooseRopeHangsDownAndDoesNotTurnOver(bool wheel, float below, float before)
+    {
+        const float beside = .01f;
+        async Task<Vector3[]> Hung(float x)
+        {
+            var end = WheelRopes.Anchor(9, new(x, -1, before));
+            await using var world = await WorkshopIntegrationHarness.Running(Loosened(.8f, wheel
+                ? [Left, WheelRopes.Pulley(2, default), end] : [WheelRopes.Anchor(1, new(0, Radius, 0)), end]));
+            var ropes = (await world.Advance(1))[0].Presentation.Ropes.ToArray();
+            var path = Path(ropes);
+            Assert.InRange(Length(path), ropes.Sum(rope => rope.MaximumLength) - Drawn, ropes.Sum(rope => rope.MaximumLength) + Drawn);
+            var lay = ropes[^1].Lay;
+            Assert.All(RuntimeTestServices.Core.Geometry.DrawRope(ropes[^1]), point =>
+                Assert.InRange(Aside(point, lay.Start, lay.End), 0f, Strand));
+            if (wheel) Assert.True(Nearest(path, default) > Radius - AtTheRim, $"The rope is drawn {Nearest(path, default)} m from the centre, inside the wheel.");
+            return Evenly(path);
+        }
+        var (one, other) = (await Hung(below + beside), await Hung(below - beside));
+        Assert.All(one.Zip(other, Vector3.Distance), moved => Assert.InRange(moved, 0f, Strand));
+    }
+
+    /// <summary>spec-rope-sag S6: .6 m to spare over two wheels 3 m apart, with a leg of 3 m straight down on both sides. One pull goes
+    /// through the whole rope, and a leg that hangs down has nothing to bend it, so all of it hangs between the wheels: √(3/8 · 3 · .6) = .82 m
+    /// deep. failure: each of the three pieces gets a third, and the middle one hangs √(3/8 · 3 · .2) = .47 m deep.</summary>
+    [Fact]
+    public async Task WhatARopeHasToSpareHangsBetweenTheWheelsAndNotInItsUprightLegs()
+    {
+        await using var world = await WorkshopIntegrationHarness.Running(Loosened(.6f, [WheelRopes.Anchor(1, new(-Radius, -3, 0)),
+            .. Pulleys([default, new(3, 0, 0)]), WheelRopes.Anchor(9, new(3 + Radius, -3, 0))]));
+        var path = Path((await world.Advance(1))[0].Presentation.Ropes.ToArray());
+        Assert.InRange(Radius - HeightAt(path, 1.5f), .65f, .99f);
     }
 
     /// <summary>In the later tick the rope has lifted off a wheel on which it only rested. failure: a path halfway between the two, which goes
@@ -226,6 +267,29 @@ public sealed class RopeDrawingTests
 
     /// <summary>How near to a wheel's centre the rope is drawn.</summary>
     private static float Nearest(Vector3[] path, Vector3 centre) => path.Min(point => Vector3.Distance(point, WheelRopes.Wheel + centre));
+
+    /// <summary>How far a point lies to the side of the upright strip between two others, seen from above.</summary>
+    private static float Aside(Vector3 point, Vector3 from, Vector3 to)
+    {
+        Vector2 at = new(point.X - from.X, point.Z - from.Z), way = new(to.X - from.X, to.Z - from.Z);
+        var along = way.LengthSquared() > 0 ? Math.Clamp(Vector2.Dot(at, way) / way.LengthSquared(), 0f, 1f) : 0f;
+        return Vector2.Distance(at, way * along);
+    }
+
+    /// <summary>A hundred places along a path, evenly by its length.</summary>
+    private static Vector3[] Evenly(Vector3[] path)
+    {
+        var gaps = Length(path) / 99;
+        var places = new List<Vector3> { path[0] };
+        var gone = 0f;
+        foreach (var (from, to) in path.Zip(path.Skip(1)))
+        {
+            var step = Vector3.Distance(from, to);
+            for (; places.Count < 99 && places.Count * gaps <= gone + step; ) places.Add(Vector3.Lerp(from, to, (places.Count * gaps - gone) / step));
+            gone += step;
+        }
+        return [.. places, path[^1]];
+    }
 
     /// <summary>A span that hangs from above onto the right side of a wheel at the origin and lies on it over an angle.</summary>
     private static RopeSpanRead Leg(ulong span, ulong route, float sweep, float length)

@@ -12,14 +12,19 @@ public static partial class RopeGeometry
     /// <summary>How far a hanging piece must reach into a wheel to rest on it, 1 mm: far above rounding, a small part of the strand.</summary>
     private const float Resting = .001f;
 
+    /// <summary>How often the ends of the pieces and their lengths are fitted to each other. After three times a piece runs into its wheel by
+    /// no more than the chords of a drawn arc do.</summary>
+    private const int Fits = 3;
+
     /// <summary>The places of a whole rope's spans on its path. What a loose rope is longer than its path hangs in the straight pieces
     /// (<see cref="Hang"/>). A piece that runs past wheels that the rope has left belongs to the span where it begins; the spans after them,
-    /// up to the next wheel, have no length.</summary>
+    /// up to the next wheel, have no length. <paramref name="workspace"/> is the one in which the route was evaluated.</summary>
     internal static void LaySpans(Vector3 terminalA, Vector3 terminalB, ReadOnlySpan<RouteGuide> guides, EvaluatedRopeRoute route,
-        ReadOnlySpan<RouteGuideState> states, float maximum, RopeState state, Span<RopeLay> lays)
+        RopeRouteWorkspace workspace, float maximum, RopeState state, Span<RopeLay> lays)
     {
         var arcs = route.Arcs.Span;
-        var (start, round) = (terminalA, 0f);
+        var states = workspace.States.Span;
+        var start = terminalA;
         for (var from = 0; from < lays.Length;)
         {
             var to = from;
@@ -30,18 +35,19 @@ public static partial class RopeGeometry
                 : RopeLay.Straight(start, end);
             start = to < guides.Length ? arcs[to].Exit : terminalB;
             for (var passed = from + 1; passed <= to; passed++) lays[passed] = RopeLay.Straight(start, start);
-            if (to < guides.Length) round += guides[to].Radius * lays[from].Sweep;
             from = to + 1;
         }
-        if (state == RopeState.Slack) Hang(guides, states, maximum - round, lays);
+        if (state == RopeState.Slack) Hang(guides, workspace, maximum, lays);
     }
 
     /// <summary>Hangs a loose rope of the given length in its pieces. A piece that would hang through a wheel it runs past rests on that wheel
     /// and is two pieces from there. The wheels are taken in the order in which a rope that is let out meets them, so that none is left hanging
     /// clear by a later one.</summary>
-    private static void Hang(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, float length, Span<RopeLay> lays)
+    private static void Hang(ReadOnlySpan<RouteGuide> guides, RopeRouteWorkspace workspace, float length, Span<RopeLay> lays)
     {
-        ReadOnlySpan<RopeLay> tight = lays.ToArray();
+        var states = workspace.States.Span;
+        workspace.EnsureLays(lays.Length);
+        lays.CopyTo(workspace.TightLays);
         LetOut(lays, length);
         for (var rests = 0; rests < guides.Length && FirstMet(guides, states, lays) is { } met; rests++)
         {
@@ -52,76 +58,179 @@ public static partial class RopeGeometry
             lays[met.Wheel + 1] = piece with { Start = met.Place };
             LetOut(lays, length);
         }
-        LetOut(lays, length - Wrap(guides, states, tight, lays));
+        lays.CopyTo(workspace.RestingLays);
+        for (var fit = 0; fit < Fits; fit++)
+        {
+            Wrap(guides, workspace, lays);
+            LetOut(lays, length);
+        }
     }
 
     /// <summary>A hanging piece runs steeper than the tight one and would cut into the rim where it ends on a wheel. There the arc goes on
-    /// until the piece leaves the rim along it. What the <paramref name="tight"/> rope runs into the rim already does not count: between wheels
-    /// at different depths it does so a little. It runs into no wheel on which the rope only rests. Gives the length that the arcs gain; the
-    /// pieces still have to be let out again.</summary>
-    private static float Wrap(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, ReadOnlySpan<RopeLay> tight, Span<RopeLay> lays)
+    /// until the piece leaves the rim along it. On a wheel on which the rope only rests the arc begins as one point and may move either way.
+    /// The ends are always sought from where the tight or resting rope has them; the pieces keep their bend and have to be let out again.</summary>
+    private static void Wrap(ReadOnlySpan<RouteGuide> guides, RopeRouteWorkspace workspace, Span<RopeLay> lays)
     {
-        ReadOnlySpan<RopeLay> hung = lays.ToArray();
-        var (gained, before, tightBefore) = (0f, 0, 0);
-        for (var after = 1; after < hung.Length; after++)
+        const float back = -1.5f; // Radians: a little less than a quarter turn.
+        var states = workspace.States.Span;
+        ReadOnlySpan<RopeLay> tight = workspace.TightLays, resting = workspace.RestingLays;
+        var bends = workspace.Bends.AsSpan(0, lays.Length);
+        for (var piece = 0; piece < lays.Length; piece++) bends[piece] = HangingCurve.OfLength(lays[piece].End - lays[piece].Start, lays[piece].Length).Bend;
+        var (before, tightBefore) = (0, 0);
+        for (var after = 1; after < lays.Length; after++)
         {
             var wheel = guides[after - 1];
             var lies = states[after - 1].RopeLiesOn;
-            if (!lies && !(hung[after].Length > 0f)) continue;
-            var (into, outOf) = (hung[before], hung[after]);
-            var (tightInto, tightOutOf) = lies
-                ? (IntoRim(tight[tightBefore].End, tight[tightBefore].Start, wheel), IntoRim(tight[after].Start, tight[after].End, wheel))
-                : (0f, 0f);
+            if (!lies && !(resting[after].Length > 0f)) continue;
+            var axis = resting[before].Axis;
+            var entry = new RimEnd(wheel, axis, resting[before].End, -1f, lies ? IntoRim(tight[tightBefore].End, tight[tightBefore].Start, wheel) : 0f);
+            var exit = new RimEnd(wheel, axis, resting[after].Start, 1f, lies ? IntoRim(tight[after].Start, tight[after].End, wheel) : 0f);
             if (lies) tightBefore = after;
-            var entering = Steeper(into.End, into.Start, into.Length, wheel, tightInto);
-            var leaving = Steeper(outOf.Start, outOf.End, outOf.Length, wheel, tightOutOf);
-            var exit = wheel.Centre + Turned(outOf.Start - wheel.Centre, into.Axis, leaving);
-            lays[before] = lays[before] with { End = wheel.Centre + Turned(into.End - wheel.Centre, into.Axis, -entering), Sweep = into.Sweep + entering + leaving };
-            for (var passed = before + 1; passed < after; passed++) lays[passed] = RopeLay.Straight(exit, exit);
-            lays[after] = outOf with { Start = exit };
-            gained += wheel.Radius * (entering + leaving);
+            var least = lies ? 0f : back;
+            var entering = entry.Meeting(lays[before].Start, bends[before], least, entry.AngleTo(lays[before].End));
+            var leaving = exit.Meeting(lays[after].End, bends[after], least, exit.AngleTo(lays[after].Start));
+            if (entering + leaving < 0f) (entering, leaving) = ((entering - leaving) / 2f, (leaving - entering) / 2f);
+            var left = exit.At(leaving);
+            lays[before] = lays[before] with { End = entry.At(entering), Sweep = resting[before].Sweep + entering + leaving };
+            for (var passed = before + 1; passed < after; passed++) lays[passed] = RopeLay.Straight(left, left);
+            lays[after] = lays[after] with { Start = left };
             before = after;
         }
-        return gained;
     }
 
-    /// <summary>The slope at which a straight piece runs into a wheel at the end that lies on its rim, or 0 if it runs clear of it.</summary>
+    /// <summary>The angle at which a straight piece runs into a wheel at the end that lies on its rim, or 0 if it runs clear of it. Between
+    /// wheels at different depths the tight rope does so a little, and that does not count as hanging.</summary>
     private static float IntoRim(Vector3 rim, Vector3 far, RouteGuide wheel)
     {
         var way = Vector3.Distance(rim, far);
-        return way > 0f ? MathF.Max(0f, -Vector3.Dot(far - rim, rim - wheel.Centre)) / (way * wheel.Radius) : 0f;
+        return way > 0f ? MathF.Asin(Math.Clamp(-Vector3.Dot(far - rim, rim - wheel.Centre) / (way * wheel.Radius), 0f, 1f)) : 0f;
     }
 
-    /// <summary>The angle by which a hanging piece runs into a wheel at the end that lies on its rim, beyond the slope that the
-    /// <paramref name="tight"/> rope has there, less what it loses as that end moves round the rim and the piece gets shorter. 0 if it runs
-    /// clear of the wheel.</summary>
-    private static float Steeper(Vector3 rim, Vector3 far, float length, RouteGuide wheel, float tight)
+    /// <summary>One end of the arc on a wheel, which can go on round the rim. Angles count from <paramref name="Place"/> away from the arc;
+    /// <paramref name="Sense"/> is 1 at the exit and -1 at the entry. A piece may run into the rim there by the angle
+    /// <paramref name="Into"/>.</summary>
+    private readonly record struct RimEnd(RouteGuide Wheel, Vector3 Axis, Vector3 Place, float Sense, float Into)
     {
-        var way = Vector3.Distance(rim, far);
-        if (!(way > 0f)) return 0f;
-        var sag = Sag(rim, far, length);
-        var outwards = rim - wheel.Centre;
-        var slope = -Vector3.Dot(far - rim + 4f * sag, outwards) / (way * wheel.Radius) - tight;
-        return MathF.Atan(MathF.Max(0f, slope) / (1f + 8f * sag.Length() * wheel.Radius / (way * way)));
+        /// <summary>The largest error of a meeting place: a ten-thousandth of a radian, .04 mm on a .4 m wheel.</summary>
+        private const float Near = 1e-4f;
+
+        private const int Steps = 8;
+
+        public Vector3 At(float angle) => Wheel.Centre + Turned(Place - Wheel.Centre, Axis, Sense * angle);
+
+        public float AngleTo(Vector3 place)
+        {
+            var (from, to) = (Place - Wheel.Centre, place - Wheel.Centre);
+            return Sense * MathF.Atan2(Vector3.Dot(Axis, Vector3.Cross(from, to)), Vector3.Dot(from, to));
+        }
+
+        /// <summary>The angle at which a piece with the given bend, from its other end <paramref name="far"/>, meets the rim along it: false
+        /// position between an angle at which it still dips into the wheel and one at which it stands off. If the far end is inside the wheel no
+        /// piece can do so, and it goes straight out from there.</summary>
+        public float Meeting(Vector3 far, float bend, float least, float angle)
+        {
+            if (Vector3.DistanceSquared(far, Wheel.Centre) <= Wheel.Radius * Wheel.Radius) return MathF.Max(0f, AngleTo(far));
+            var (low, high) = (least, MathF.PI);
+            var (dips, stands) = (0f, 0f);
+            var last = 0;
+            angle = Math.Clamp(angle, low, high);
+            for (var step = 0; step < Steps && high - low > Near; step++)
+            {
+                var dip = Dip(angle, far, bend);
+                if (MathF.Abs(dip) < Near || (dip < 0f && angle <= least)) break;
+                // The side that stays where it is counts for less each time, so that both close in.
+                if (dip > 0f) (low, dips, stands, last) = (angle, dip, last > 0 ? stands / 2f : stands, 1);
+                else (high, stands, dips, last) = (angle, dip, last < 0 ? dips / 2f : dips, -1);
+                angle = dips > 0f && stands < 0f ? low + (high - low) * dips / (dips - stands)
+                    : dips > 0f ? MathF.Min(angle + dip, (low + high) / 2f) : MathF.Max(angle + dip, low);
+            }
+            return angle;
+        }
+
+        /// <summary>The angle by which a piece that begins at an angle on the rim dips into the wheel there, less than 0 if it stands off.</summary>
+        private float Dip(float angle, Vector3 far, float bend)
+        {
+            var from = At(angle);
+            var chord = far - from;
+            var curve = HangingCurve.OfBend(chord, bend);
+            var way = Vector3.Normalize(new(chord.X / curve.Width, curve.Slope(0f), chord.Z / curve.Width));
+            var outwards = (from - Wheel.Centre) / Wheel.Radius;
+            return MathF.Atan2(-Vector3.Dot(way, outwards), Sense * Vector3.Dot(way, Vector3.Cross(Axis, outwards))) - Into;
+        }
     }
 
-    /// <summary>Shares what the rope is longer than its straight pieces among them, by the cube of their lengths. The same pull then goes
-    /// through the whole rope, which bends all of it alike, and a piece that begins to rest on a wheel keeps its shape.</summary>
+    /// <summary>Lets the pieces of a loose rope out until the whole rope, with its arcs, has the given length. One level pull goes through all
+    /// of it, so all pieces have the same bend. A piece that begins to rest on a wheel therefore keeps its shape.</summary>
     private static void LetOut(Span<RopeLay> lays, float length)
     {
-        var (straight, cubes) = (0f, 0f);
-        foreach (var lay in lays)
-        {
-            var way = Vector3.Distance(lay.Start, lay.End);
-            straight += way;
-            cubes += way * way * way;
-        }
-        var share = cubes > 0f ? MathF.Max(0f, length - straight) / cubes : 0f;
+        var spare = length;
+        foreach (ref readonly var lay in lays) spare -= Vector3.Distance(lay.Start, lay.End) + lay.Sweep * Vector3.Distance(lay.End, lay.Centre);
+        var bend = spare > 0f ? CommonBend(lays, spare) : 0f;
+        var taken = 0f;
+        foreach (ref readonly var lay in lays) taken += new LoosePiece(lay).Taken(bend);
+        // What the last of Newton's steps leaves over goes to the pieces by what they took, so that the length is exact.
+        var part = taken > 0f ? spare / taken : 0f;
         foreach (ref var lay in lays)
         {
-            var way = Vector3.Distance(lay.Start, lay.End);
-            lay = lay with { Length = way + share * way * way * way };
+            var piece = new LoosePiece(lay);
+            lay = lay with { Length = piece.Way + piece.Taken(bend) * part };
         }
+    }
+
+    /// <summary>The bend with which the pieces together are longer than their straight ways by <paramref name="spare"/>. Newton's steps come
+    /// down to it from the least bend with which one piece alone would be.</summary>
+    private static float CommonBend(ReadOnlySpan<RopeLay> lays, float spare)
+    {
+        const int steps = 3;
+        var bend = float.MaxValue;
+        foreach (ref readonly var lay in lays)
+            if (lay.Start != lay.End) bend = MathF.Min(bend, new LoosePiece(lay).BendAbove(spare));
+        if (bend == float.MaxValue) return 0f;
+        for (var step = 0; step < steps && bend > 0f; step++)
+        {
+            var (taken, rate) = (0f, 0f);
+            foreach (ref readonly var lay in lays)
+            {
+                var piece = new LoosePiece(lay);
+                taken += piece.Taken(bend);
+                rate += piece.Rate(bend);
+            }
+            if (rate > 0f) bend = MathF.Max(0f, bend - (taken - spare) / rate);
+        }
+        return bend;
+    }
+
+    /// <summary>How a piece takes up loose rope. A rope that hangs has no bend where it is upright, so a piece counts by its
+    /// <see cref="Width"/>, how far it goes sideways. A fifth of its rise counts too: without it, what a rope with only upright pieces has to
+    /// spare would have no piece to go to.</summary>
+    private readonly record struct LoosePiece(float Way, float Width)
+    {
+        private const float OfTheRise = .2f;
+
+        public LoosePiece(in RopeLay lay) : this(Vector3.Distance(lay.Start, lay.End), WidthOf(lay.End - lay.Start)) { }
+
+        /// <summary>How much longer than its straight way it is at a bend.</summary>
+        public float Taken(float bend)
+        {
+            var bow = bend * Width;
+            var swell = HangingCurve.Swell(bow);
+            // The square of the swell less 1; for a slight bow by its series, as the difference has no digits left.
+            var more = Width * Width * (bow < .3f ? bow * bow / 3f * (1f + bow * bow * 2f / 15f) : swell * swell - 1f);
+            return more > 0f ? more / (MathF.Sqrt(Way * Way + more) + Way) : 0f;
+        }
+
+        /// <summary>How fast <see cref="Taken"/> grows with the bend.</summary>
+        public float Rate(float bend)
+        {
+            var bow = bend * Width;
+            var swell = HangingCurve.Swell(bow);
+            return Width > 0f ? Width * Width * swell * (MathF.Cosh(bow) - swell) / (bend * (Way + Taken(bend))) : 0f;
+        }
+
+        /// <summary>A bend a little above that at which it alone takes <paramref name="spare"/>.</summary>
+        public float BendAbove(float spare) => HangingCurve.BowAbove(spare * (2f * Way + spare) / (Width * Width)) / Width;
+
+        private static float WidthOf(Vector3 way) => MathF.Sqrt(way.X * way.X + way.Z * way.Z + OfTheRise * OfTheRise * way.Y * way.Y);
     }
 
     /// <summary>Where a piece that is let out first comes to rest on a wheel: the span where it begins, the wheel, and the place on its rim.
@@ -142,22 +251,36 @@ public static partial class RopeGeometry
         return first;
     }
 
-    /// <summary>Where a piece touches a wheel first on its way from straight to as deep as it hangs, or null if it stays clear of it.</summary>
+    /// <summary>Where a piece that hangs down into a wheel from above rests on it, or null if it stays clear of it or runs past below it. The
+    /// place is sought in the piece's own upright plane: there the wheel is as wide as its cut with that plane.</summary>
     private static (Vector3 Place, float Bend)? Meets(RouteGuide wheel, RopeLay piece)
     {
+        const int steps = 6;
         var chord = piece.End - piece.Start;
-        var along = Vector3.Dot(wheel.Centre - piece.Start, chord) / chord.LengthSquared();
-        if (!(along > 0f && along < 1f)) return null;
-        var sag = Sag(piece.Start, piece.End, piece.Length) * Depth(along);
-        var depth = sag.Length();
-        if (!(depth > Resting)) return null;
-        var down = sag / depth;
-        var from = piece.Start + chord * along - wheel.Centre;
-        var nearest = -Vector3.Dot(from, down);
-        if (!(nearest > 0f) || (from + down * MathF.Min(nearest, depth)).Length() > wheel.Radius - Resting) return null;
-        var aside = from.LengthSquared() - nearest * nearest;
-        var fall = MathF.Max(0f, nearest - MathF.Sqrt(MathF.Max(0f, wheel.Radius * wheel.Radius - aside)));
-        return (wheel.Centre + from + down * fall, fall / (chord.LengthSquared() * Depth(along)));
+        var flat = new Vector3(chord.X, 0f, chord.Z);
+        if (!(flat.LengthSquared() > Resting * Resting)) return null;
+        var curve = HangingCurve.OfLength(chord, piece.Length);
+        var ahead = flat / curve.Width;
+        var centre = wheel.Centre - piece.Start;
+        var across = Vector3.Dot(centre, ahead);
+        var aside = centre - ahead * across - Vector3.UnitY * centre.Y;
+        var cut = wheel.Radius * wheel.Radius - aside.LengthSquared();
+        var slope = chord.Y / curve.Width;
+        if (!(cut > 0f) || centre.Y > across * slope) return null;
+        var radius = MathF.Sqrt(cut);
+        // The rope rests where the rim is as steep as the curve above it.
+        var (along, normal) = (0f, Vector2.UnitY);
+        for (var step = 0; step < steps; step++)
+        {
+            normal = Vector2.Normalize(new(-slope, 1f));
+            along = (across + radius * normal.X) / curve.Width;
+            if (!(along > 0f && along < 1f)) return null;
+            slope = curve.Slope(along);
+        }
+        var height = centre.Y + radius * normal.Y;
+        if (!((height - curve.Height(along)) * normal.Y > Resting)) return null;
+        var place = piece.Start + aside + ahead * (along * curve.Width) + Vector3.UnitY * height;
+        return (place, (along * chord.Y - height) / (curve.Width * chord.Length() * along * (1f - along)));
     }
 
     /// <summary>The turn from the entry to the exit of an arc. It is the arc's sweep, but for an end nearer than the radius: there the sweep
