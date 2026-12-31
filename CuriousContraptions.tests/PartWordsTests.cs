@@ -33,6 +33,7 @@ public sealed partial class PalettePlacementTests
     public void ARowReachedWithTheKeyboardSaysWhatItsPartDoes() => OnPage(1440, 900, 1, (scene, _) =>
     {
         Point(scene, EmptyBench(scene));
+        PaletteRows(scene)[0].GrabFocus();
         var read = 0;
         for (var step = 0; step < 30; step++)
         {
@@ -77,6 +78,15 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ThePanelSaysWhatTheChosenPartDoes() => OnPage(1366, 650, 1, (scene, _) =>
     {
+        Open(scene, new("wind_then_release"));
+        Assert.Null(PanelWords(scene));
+        var locked = scene.World.Parts.First(part => part.Locked);
+        Assert.Empty(Select(scene, locked));
+        Frame(scene);
+        Assert.Equal(DescriptionOf(locked.PartId.Value), PanelWords(scene));
+        Strike(scene, Key.Escape, Key.Escape);
+        Assert.Null(PanelWords(scene));
+
         Lay(scene, ("flipper", -2, 3), ("wall", 2, 3));
         foreach (var (id, part) in new[] { (1ul, "flipper"), (2ul, "wall") })
         {
@@ -88,15 +98,6 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(Select(scene, PartOf(scene, 1)));
         Frame(scene);
         Assert.Equal(DescriptionOf("flipper"), PanelWords(scene));
-
-        Open(scene, new("wind_then_release"));
-        Assert.Null(PanelWords(scene));
-        var locked = scene.World.Parts.First(part => part.Locked);
-        Assert.Empty(Select(scene, locked));
-        Frame(scene);
-        Assert.Equal(DescriptionOf(locked.PartId.Value), PanelWords(scene));
-        Strike(scene, Key.Escape, Key.Escape);
-        Assert.Null(PanelWords(scene));
     });
 
     /// <summary>P2. With the words of any part the panel still shows its first controls without scrolling. failure: the words push Remove and the

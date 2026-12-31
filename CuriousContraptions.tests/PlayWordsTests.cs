@@ -328,10 +328,10 @@ public sealed partial class PalettePlacementTests
     /// <summary>PLAY-PARTS P6. failure: the first machine of a new player is a Pinball bumper and an Impact switch, which give each other no
     /// power, so nothing happens. The first part named gives, and the second shows it by itself.</summary>
     [Theory]
-    [InlineData("Power", "Battery", "Electric motor")]
-    [InlineData("Signal", "Ball detector", "Signal lamp")]
+    [InlineData("Power", "Battery", "Powered gate")]
+    [InlineData("Signal", "Domino", "Signal lamp")]
     [InlineData("Belt", "Mouse motor", "Conveyor belt")]
-    [InlineData("Rope", "Rope anchor", "Balloon")]
+    [InlineData("Rope", "Rope anchor", "Weight")]
     public void AnEmptyBenchGetsAPairThatShowsSomething(string tool, string gives, string shows) => OnPage(1366, 650, 1, (scene, _) =>
     {
         TakeTool(scene, tool);

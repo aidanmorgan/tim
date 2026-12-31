@@ -38,12 +38,12 @@ internal static class LessonTools
         bool IsThere(ConnectionSocket socket) => socket.End.Part.Value <= last;
     }
 
-    /// <summary>A pair whose taking part shows something goes before one whose does not. Then the one that needs fewer further connections
-    /// goes first, and then the one that comes first.</summary>
+    /// <summary>A pair whose taking part shows something goes before one whose does not, then one whose giving part has energy of its own.
+    /// Then the one that needs fewer further connections goes first, and then the one that comes first.</summary>
     private static (ConnectionSocket Gives, ConnectionSocket Takes)? Best(ElementPortCatalogue ports, WorkshopConnectionDomain domain,
         IEnumerable<(ConnectionSocket Gives, ConnectionSocket Takes)> pairs) =>
         pairs.Select(pair => ((ConnectionSocket Gives, ConnectionSocket Takes)?)pair)
-            .MinBy(pair => (Shows(domain, pair!.Value.Gives, pair.Value.Takes) ? 0 : 1, OpenInputs(ports, pair.Value.Gives.Part) + OpenInputs(ports, pair.Value.Takes.Part)));
+            .MinBy(pair => (Shows(domain, pair!.Value.Gives, pair.Value.Takes) ? 0 : 1, HasEnergy(pair.Value.Gives.Part) ? 0 : 1, OpenInputs(ports, pair.Value.Gives.Part) + OpenInputs(ports, pair.Value.Takes.Part)));
 
     /// <summary>Whether the taking part moves, lights up or hangs by this connection alone, as it is declared.</summary>
     private static bool Shows(WorkshopConnectionDomain domain, ConnectionSocket gives, ConnectionSocket takes)
@@ -59,6 +59,10 @@ internal static class LessonTools
             _ => throw new ArgumentOutOfRangeException(nameof(domain))
         };
     }
+
+    /// <summary>Whether the part brings energy of its own, unlike one that is first turned, blown on or supplied.</summary>
+    private static bool HasEnergy(WorkshopGenericInstance part) => DeclaredPhysics.Of(part.PartId).Electrical?.SupplyGraph.Nodes
+        .OfType<SupplySourceDescriptor>().Any(source => source.Payment is not SupplySourceShaftDescriptor) == true;
 
     /// <summary>How many of its sockets take something, as the part is now.</summary>
     private static int OpenInputs(ElementPortCatalogue ports, WorkshopGenericInstance part) =>

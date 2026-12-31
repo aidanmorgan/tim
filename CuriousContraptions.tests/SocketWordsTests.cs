@@ -25,7 +25,7 @@ public sealed partial class PalettePlacementTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
         {
-            Lay(scene, (giver, -3, 5), (taker, 3, 2.5f));
+            Lay(scene, (giver, -3, 3), (taker, 3, 2.5f));
             TakeTool(scene, "Power");
             Press(scene, StandsAt(scene, SocketAt(scene, 1, output)));
             Press(scene, StandsAt(scene, SocketAt(scene, 2, input)));
@@ -55,7 +55,7 @@ public sealed partial class PalettePlacementTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
         {
-            Lay(scene, ("battery", -3, 5), ("flipper", 3, 2.5f));
+            Lay(scene, ("battery", -3, 3), ("flipper", 3, 2.5f));
             TakeTool(scene, "Power");
             Press(scene, StandsAt(scene, SocketAt(scene, 1, "Supply")));
             var (one, two) = (StandsAt(scene, SocketAt(scene, 2, aimed)), StandsAt(scene, SocketAt(scene, 2, other)));
@@ -81,7 +81,7 @@ public sealed partial class PalettePlacementTests
         MoveTo(scene, EmptyBench(scene));
         Assert.Empty(LitNames());
         MoveTo(scene, StandsAt(scene, SocketAt(scene, 2, "AdvanceIn")));
-        Assert.Equal(["Reload shuttle: Send"], LitNames());
+        Assert.True(LitNames() is ["Reload shuttle: Send"], $"{Status(scene)} | {string.Join(';', Names(scene))} | {SocketAt(scene, 2, "AdvanceIn")} {StandsAt(scene, SocketAt(scene, 2, "AdvanceIn"))} | {string.Join(' ', Marks(scene, "Power"))}");
 
         string[] LitNames()
         {
