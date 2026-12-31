@@ -285,6 +285,8 @@ public sealed class VisibleSolidColliderTests
         // EL-164 Alternating diverter: the same, with the counting lines printed on the lanes.
         [new PartId("diverter_alternating")] = new([.. Tray, .. SwungBlade], null, [], [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/Dash*"],
             ["Visual/Rack", "Visual/Blade"]),
+        // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
+        [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

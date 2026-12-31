@@ -17,7 +17,7 @@ public sealed class TubeMouthSnapTests
     private const float StandardBore = .65f;
     private const float FunnelInletBore = 1.3f;
     private static readonly PartId[] TubeParts =
-        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector")];
+        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector"), new PartId("spiral_pipe")];
 
     private static IReadOnlyDictionary<PartId, PartDefinition> Definitions()
     {

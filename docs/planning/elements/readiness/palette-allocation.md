@@ -57,7 +57,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 115 | [EL-163](../EL-163-powered-ball-diverter.md) | Powered ball diverter | `diverter_powered` | 27 |
 | 116 | [EL-164](../EL-164-alternating-ball-diverter.md) | Alternating ball diverter | `diverter_alternating` | 27 |
 | 117 | [EL-184](../EL-184-mechanical-ball-gate.md) | Mechanical ball gate | `mechanical_gate` | 28a |
-| 118 | [EL-107](../EL-107-spiral-delay-tube.md) | Spiral gravity-delay tube | `spiral_tube` | 28b |
+| 118 | [EL-107](../EL-107-spiral-delay-tube.md) | Spiral gravity-delay tube | `spiral_pipe` | 28b |
 | 119 | [EL-109](../EL-109-speed-trapdoor.md) | Speed-sensitive trapdoor | `speed_trapdoor` | 28b |
 | 120 | [EL-238](../EL-238-selective-trap-door.md) | Selective trap door | `trap_door` | 28c |
 | 121 | [EL-232](../EL-232-gears.md) | Gears | `gear` | 33 |
