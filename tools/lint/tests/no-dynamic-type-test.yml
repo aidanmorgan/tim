@@ -1,0 +1,20 @@
+id: no-dynamic-type
+valid:
+  - 'class C { void M() { var dynamic = 1; N(dynamic); } }'
+  - 'class C { void M(object dynamic) { } }'
+  - 'class C { void M() { foreach (var dynamic in xs) { } } }'
+invalid:
+  - 'class C { void M() { dynamic a = 1; } }'
+  - 'class C { void M(dynamic a) { } }'
+  - 'class C { dynamic A { get; } }'
+  - 'class C { void M() { var a = (dynamic)b; } }'
+  - 'class C { void M() { var a = new List<dynamic>(); } }'
+  - 'class C { dynamic[] F; }'
+  - 'class C { dynamic? F; }'
+  - 'class C { void M() { foreach (dynamic d in xs) { } } }'
+  - 'class C { void M() { N(out dynamic d); } }'
+  - 'class C { void M() { dynamic N() => 1; } }'
+  - 'delegate dynamic D();'
+  - 'class C { dynamic this[int i] => 1; }'
+  - 'class C { void M() { var a = b as dynamic; } }'
+  - 'class C { void M((dynamic a, int b) pair) { } }'

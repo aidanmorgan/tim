@@ -2,7 +2,7 @@ id: no-sync-file-io-in-async
 language: csharp
 severity: error
 message: An async method awaits its file access. Write await File.ReadAllTextAsync(path, cancellationToken), or the Async form of the call you have (CA1849).
-note: The compiler refuses the same call as CA1849, but only in a build. The nearest enclosing method, local function, lambda or delegate decides.
+note: The compiler refuses such a call as CA1849, but only in a build, and not in an async void method, which this rule reads as well. The nearest enclosing method, local function, lambda or delegate decides.
 utils:
   function:
     any:

@@ -6,6 +6,11 @@ valid:
   - const read = cursor.read(5n); assert.equal(read.skipped, 1n);
   - await workerScope.skipWaiting();
   - "run({ only: 1 });"
+  - "function skipHeader(context: Reader): void { context.skip(4); }"
+  - "const skipHeader = (t: Reader) => { t.skip(4); };"
+  - test('a', () => { reader.skip(4); });
+  - test('a', t => { rows.forEach(row => { row.skip(1); }); });
+  - 'const read = ({ skip }: Options) => skip;'
 invalid:
   - test.skip('a', () => {});
   - it.only('a', () => {});
@@ -15,3 +20,16 @@ invalid:
   - "describe('a', { only: true }, () => {});"
   - test('a', t => { t.skip(); });
   - test('a', t => { t.todo('later'); });
+  - "test('a', { skip }, () => {});"
+  - "test('a', { 'skip': true }, () => {});"
+  - "test('a', async t => { await t.test('b', { skip: true }, () => {}); });"
+  - test('a', ctx => { ctx.skip(); });
+  - "test('a', { timeout: 5 }, async (context: TestContext) => { if (slow) { context.skip('later'); } });"
+  - test('a', function (t) { rows.forEach(row => { t.skip(); }); });
+  - 'function needsGpu(t: TestContext) { t.skip(''no gpu''); }'
+  - 'const body = (t: TestContext) => { t.skip(); }; test(''a'', body);'
+  - 'test(''a'', ({ skip }) => { skip(); });'
+  - 'test(''a'', ({ skip: leave }) => { leave(); });'
+  - 'test(''a'', t => { t?.skip(); });'
+  - 'function f(t?: TestContext) { t?.skip(); }'
+  - 'test(''a'', ({ skip = leave }) => { skip(); });'

@@ -1,0 +1,34 @@
+---
+title: 'Lint rules for the mistakes that recurred in two months of corrections'
+type: 'chore'
+created: '2026-12-31'
+status: 'in-progress'
+baseline_commit: 'e018a413fe75711a967e68fa789f552fcadf4c61'
+review_tier: 'engine tier; three review passes and the closing check are used, one reviewer approves the exact merge (coordinator, 31 December 2026)'
+---
+
+# Contract
+
+Owner, 31 December 2026: "can we add more ast-grep and oxc rules for common mistakes based on the last 2 months of session logs and corrections", "async void is an antipattern and we need to find a better way to implement it [...] we should never accept async void as it causes race conditions that are hard to diagnose".
+
+**Behaviour.** `npm run lint:check`, the after-edit hook and the compiler refuse these mistakes when the code is written, not at review. The game plays as before.
+
+**Required now**
+1. Every new ast-grep rule has cases that it accepts and cases that it refuses in `tools/lint/tests`.
+2. No rule has an exception for a file or a member that breaks it. Code that broke a new rule is repaired.
+3. No `async void` in the tree. `Workshop._Ready` and `MachineWorld._ExitTree` keep the task they start, in `Startup` and `Disposal`. A start that fails is still shown to the player, at once or later.
+4. The stand-in program of the test round still gives the round a process that never ends by itself, and one that ends with code 0 before it reports its end. It returns from `Main` and awaits, because `Environment.Exit` and `Thread.Sleep` are now refused.
+
+**Not in this slice.** Strict types for the page and worker TypeScript, the one check command, the other analyzer packages and unused usings: each has its own slice.
+
+# Where each deleted check is covered
+
+| Deleted | Covered by |
+|---|---|
+| `WorkshopHandlerBoundaryTests.EveryAsyncVoidUiHandlerIsACatchingBoundaryOverItsTaskMethod` | The rule `no-async-void` refuses every `async void` in C#, so no handler is left whose shape could be checked. That a failed start is caught and shown: `WorkshopStartupRefusalTests` |
+| `WorkshopHandlerBoundaryTests.TheEngineKeepsOnlyItsAuditedAsyncVoidOverride` | The same rule: the one audited `async void` in `engine/` is gone. That leaving the tree disposes the world: `BasketballResourceTests` |
+
+# Run log
+
+- 31 December 2026: three review passes and the closing check on the slice without main's test round. Pass.
+- 31 December 2026: put onto `e018a413`. New since the closing check: `tools/TestRound.StandIn/Program.cs` (item 4) and this record.

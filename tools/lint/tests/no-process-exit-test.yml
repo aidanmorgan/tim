@@ -1,0 +1,8 @@
+id: no-process-exit
+valid:
+  - 'class C { void M() { Environment.ExitCode = 1; } }'
+  - 'class C { void M() { host.Exit(1); } }'
+invalid:
+  - 'class C { void M() { Environment.Exit(1); } }'
+  - 'class C { void M() { System.Environment.Exit(1); } }'
+  - 'class C { void M() { Environment.FailFast("a"); } }'

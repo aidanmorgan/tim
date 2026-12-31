@@ -2,7 +2,7 @@ id: no-skipped-tests
 language: csharp
 severity: error
 message: No test is skipped or explicit. Repair the test, or provide what it needs to run; delete it only when its behaviour is removed or proven elsewhere.
-note: A hard rule in AGENTS.md ("no skipped tests"). The commit hook refuses the same forms (TEST-001), but only after its builds.
+note: A hard rule in AGENTS.md ("no skipped tests"). The commit hook refuses these forms too (TEST-001), and more, but only after its builds.
 files:
   - "**/*.{tests,Tests}/**"
 rule:

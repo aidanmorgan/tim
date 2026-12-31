@@ -9,6 +9,10 @@ valid:
   - record Handle(int Slot, ulong Version);
   - class C { private ulong _version; private ulong[] _versions = []; }
   - class C { void M() { var version = checked(_versions[index] + 1); } }
+  - "interface I { /** <summary>Applies while <see cref=\"Version\"/> is unchanged.</summary> */ ulong? Version { get; } }"
+  - class C { IReadOnlyList<ulong> _versions; void M(Span<ulong> versions) { foreach (ulong version in versions) { } } }
+  - class C { void M() { foreach (var version in xs) { } r.TryRead(out var version); } }
+  - 'interface I { /** <see cref="Handle.Version"/> */ ulong? A { get; } }'
 invalid:
   - class C { const int FormatVersion = 2; }
   - class C { const int STATE_VERSION = 2; }
@@ -23,3 +27,11 @@ invalid:
   - class C { string M() => "wrong version"; }
   - class C { string M() => @"wrong version"; }
   - class C { string M() => $"{x} version"; }
+  - class C { /* see cref="VersionHeader" */ }
+  - class C { void M() { r.TryRead(out uint version); } }
+  - class C { void M() { foreach (int version in xs) { } } }
+  - class C { bool M(object o) => o is int version; }
+  - class C { uint Version() => 2; }
+  - class Version { }
+  - 'class C { /* see Save.Version for it */ }'
+  - 'class C { /* see cref="Save.VersionHeader" */ }'

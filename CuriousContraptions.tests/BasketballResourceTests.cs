@@ -478,6 +478,50 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         Assert.Contains(diagnostics, diagnostic => diagnostic.Site == FaultSite.Disposal && diagnostic.ExceptionType == typeof(WorkshopTransportException).FullName);
     }
 
+    // Defect: nobody waits for the workers of a world that has left the page, so a failure that comes later is lost or stops the page.
+    // Correct: it is recorded once, and the disposal is over without a failure of its own.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADisposalThatFailsAfterTheWorldHasGoneIsRecordedAndOver(bool late)
+    {
+        await using var client = new RetiringUiClient();
+        var world = RuntimeTestServices.CreateWorld();
+        await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(client));
+        var diagnostics = world.Diagnostics;
+        var workersEnd = new TaskCompletionSource();
+        if (!late) workersEnd.SetResult();
+        client.DisposalEnds = workersEnd.Task;
+        client.DisposalFailure = new InvalidOperationException("the worker would not end");
+        world._ExitTree();
+        Assert.Equal(!late, world.Disposal.IsCompleted);
+        world.Free();
+        workersEnd.TrySetResult();
+        await world.Disposal;
+        client.DisposalFailure = null;
+        var fault = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(diagnostics.Snapshot()));
+        Assert.Equal((FaultSite.Disposal, WorkshopFaultKind.Fault), (fault.Site, fault.Kind));
+        Assert.Contains("the worker would not end", fault.Detail, StringComparison.Ordinal);
+    }
+
+    // Defect: a second exit forgets the workers that the first one is still ending, so their owner goes on too early.
+    // Correct: the disposal is over when all of them are.
+    [Fact]
+    public async Task ASecondExitStillWaitsForTheWorkersOfTheFirst()
+    {
+        await using var client = new RetiringUiClient();
+        var world = RuntimeTestServices.CreateWorld();
+        await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(client));
+        var workersEnd = new TaskCompletionSource();
+        client.DisposalEnds = workersEnd.Task;
+        world._ExitTree();
+        world._ExitTree();
+        Assert.False(world.Disposal.IsCompleted);
+        workersEnd.SetResult();
+        await world.Disposal;
+        world.Free();
+    }
+
     private static async Task<WorkshopFaultDiagnostic[]> PresentAndDispose(RetiringUiClient client, WorkshopTransportState state,
         Exception disposalFailure)
     {
@@ -502,6 +546,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         public int Controls { get; private set; }
         public Exception? ReadFailure { get; init; }
         public Exception? DisposalFailure { get; set; }
+        public Task DisposalEnds { get; set; } = Task.CompletedTask;
         public WorkshopTransportState TransportState { get; set; } = WorkshopTransportState.Ready;
         private void Retire()
         {
@@ -532,7 +577,11 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             response = default; return false;
         }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
-        public ValueTask DisposeAsync() => DisposalFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(DisposalFailure);
+        public async ValueTask DisposeAsync()
+        {
+            await DisposalEnds;
+            if (DisposalFailure is not null) throw DisposalFailure;
+        }
     }
 
     private sealed class HeldWorkshopClient : IWorkshopClient
