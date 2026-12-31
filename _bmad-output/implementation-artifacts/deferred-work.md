@@ -1516,3 +1516,28 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the playability lane.
 - **owner:** unassigned.
 - **status:** open.
+
+<a id="rope-side-beside-opposite"></a>
+
+### A rope changes sides through a wheel when an eye passes beside the opposite one (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the live rope playtest after `27a56ab2` (its scenes looseOverWheel and edgeBalloon), and the implementer's search for the deeper cuts among eight wheels.
+- **summary:** when the direction to one neighbour of a wheel passes close beside the one opposite the other neighbour, the wheel's plane turns over and takes the rope with it, through the wheel. A rope laid under a Pulley then carries its Weight over it. At the start of a Run a rope can be laid under the first Pulley of a row and run straight through the others.
+- **evidence:** native runs. In looseOverWheel the straight line between the ends passes .056 m beside the wheel's centre, inside the wheel, and the rope goes from under to over it within about 6 ticks. In edgeBalloon it passes about .01 m beside the centre and the rope goes from over to under while it is tight. Laid at the start: .9% to 1.8% of random rows of two to eight Pulleys with a Hook and a Weight ([run log, E16](run-logs/spec-rope-wheel-plane.md)).
+- **cause:** the contract's section 1 keeps the way and turns the plane, however close the two directions pass. It does not ask whether the line between the neighbours runs through the wheel or past its face.
+- **likely home:** a slice of its own after this drawing repair (coordinator, 31 December 2026).
+- **owner:** the rope lane.
+- **status:** open.
+
+<a id="rope-sag-sideways"></a>
+
+### A loose rope bulges sideways where it hangs almost straight down (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the blind review of `ceccb4ee`, point 2. The fault is older than that slice.
+- **summary:** the page draws the sag of a piece square to it. A loose piece between a rim and a Weight close below it stands out to one side, and turns over to the other at once when the Weight passes below the rim.
+- **evidence:** with .6 m of slack the bulge on one side changes by .32 m while the Weight moves 2 cm. In the random movements of [run log, E17](run-logs/spec-rope-wheel-plane.md) the picture jumps in 92% to 100% of the machines with one or two wheels.
+- **cause:** `RopeGeometry.Sag` takes the direction down, square to the piece. For a vertical piece there is none.
+- **tried:** the sag straight down, with the place where a piece first meets a wheel worked out for it. The jumps below a wheel go, but where an end stands above its wheel the arcs no longer fit: the deepest cuts double, to .21 to .29 m, and jumps of up to 1.9 m remain. So the length of the arcs (`Steeper`) must change with it, and a choice is needed of the side on which a loop beside a wheel falls.
+- **likely home:** a slice of its own.
+- **owner:** the rope lane.
+- **status:** open.
