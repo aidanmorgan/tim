@@ -26,7 +26,7 @@ public sealed class DiverterAlternatingElementDeclaration : ISliderElement, IHin
     private static readonly Quaternion Start = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Swing / 2f);
 
     public ElementMetadata Metadata => new(Id: "diverter_alternating", ElementCategory.Motion, "Alternating diverter",
-        "With power it sends balls down its two lanes in turn, gold first. After each the blade swings for 1.4 s: a ball close behind may share the lane or be knocked back. The lamp stays blue while it pushes on one. Balls up to 80 cm wide fit, one behind another.",
+        "With power, balls take its lanes in turn, gold first. The blade swings for 1.4 s: a ball close behind may share the lane or be knocked back. The lamp stays blue while it pushes on one. Balls up to 80 cm wide fit, one behind another.",
         new(.76f, .56f, .32f, 1f), 116, "res://elements/DiverterAlternating/icon.svg", ScenePath: "res://elements/DiverterAlternating/diverter_alternating.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;

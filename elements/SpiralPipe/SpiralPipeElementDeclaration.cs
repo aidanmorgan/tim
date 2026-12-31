@@ -12,7 +12,7 @@ public sealed class SpiralPipeElementDeclaration : IMechanicalElement, ISceneGeo
     private const float JoinRange = .45f, JoinAngle = MathF.PI / 9f;
 
     public ElementMetadata Metadata => new(Id: "spiral_pipe", ElementCategory.Motion, "Spiral tube",
-        "A clear tube that winds down two full turns. A ball rolls in at the top and comes out below much later than if it had dropped. Pipes join both ends. Balls up to 1.2 m wide fit. End a ramp a little above the lower rim: a slow ball cannot climb over it.",
+        "A clear tube that winds down two full turns. A ball comes out below much later than if it had dropped. Pipes join both ends. Balls up to 1.2 m wide fit. End a ramp a little above the lower rim: a slow ball cannot climb over it.",
         new(.4f, .72f, .79f, 1f), 118, "res://elements/SpiralPipe/icon.svg", ScenePath: "res://elements/SpiralPipe/spiral_pipe.tscn", []);
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

@@ -105,6 +105,10 @@ Both reviewers passed all seven parts and dropped none. Their findings, repaired
 
 **Probes.** Three diverters and the cue stood on end, in four turns with three kinds of ball; balls too large for a diverter; one Battery for a diverter, the cue and a Motor; power cut at 0.15, 0.3 and 0.5 m of the cue's stroke. Nothing was flung, stuck inside a solid or stopped the Run. The cue holds within 2 cm of where the power went and finishes when it is back. No probe became a test.
 
+**Descriptions in the panel.** After the merge of `1f0ca479` the panel shows them whole. `TheWordsLeaveTheControlsInSight` found the Powered diverter's one line too long. It, the Alternating diverter's and the Spiral tube's were shortened; all seven now fit.
+
+**Page check** of the repaired parts, as in E5: both powered diverters side by side from four sides, portraits of all seven, the Alternating diverter with and without power, the Screw slide pushing, against a Wall and on end, and 24 pictures in 0.8 s of the turning thread. No page fault, no console error. The crests travel with the block. The page script pressed the words "Turn its wheel" instead of the Turn button at first; that was the script.
+
 ## Close note
 
 - **Recurring finding classes:** a part's id that is a word in the solver's sources or in a built bundle (E3); balls that settle in a corner which falling balls never find (E2); catalogue-walking tests found only by the whole project (E4).
