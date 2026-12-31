@@ -136,6 +136,25 @@ What hindered the player, worst first. The first two are old gaps of the page, n
 12. **A label runs off the right edge of the page.** Put an Exactly one gate near the right end (x 5.4, z −3.2), choose Power and click it: "Exactly one gate: Power o…" is cut off (`logic-all6/point-not-seen.png`). Suggested: turn the label to the other side of its button there.
 13. **"Fine rotate" lies below the visible part of the menu.** Only the scroll bar hints at it (`menu3.png`).
 
+**From playing the levels live**, same date, version and view. Start again gave back the opened bench in all 15 levels, and no level can be solved without building. Solving pictures: `won.png`, `won2.png`.
+
+14. **Spring forward: its hint does not solve it.** "Stand the springboard under the ball and tilt it a little towards the basket."
+    - Steps: put the Springboard on the bench under the ball, tilt it 5, 10, 15, 20 or 25 degrees towards the basket, Run.
+    - A player sees the ball bounce too low and fall short of the basket every time (`s2-1.png`, `s2-3.png`).
+    - It is solved with the board 1 m above the bench at 15 degrees, or on the bench at 10 degrees with Stiffness 1200 and Bounce lost 0. Suggested: name one of the two in the hint, or make the plain board strong enough.
+15. **The domino effect: its hint does not solve it.** Four dominoes, one metre from middle to middle, counted back from the last.
+    - A player sees the ball fall just beside the first domino and rest there (`s3.png`). It is solved with the first domino 0.2 m nearer the ball. Suggested: move the ball, or say that the first domino stands under it.
+16. **Three bumper levels hang on the Kick, which their hints do not mention.** The Pinball bumper starts with Kick 8.
+
+    | Level | With Kick 8 | Solved with |
+    | --- | --- | --- |
+    | A little sidekick | Fails with the bumper at x 5.0 (`s4.png`) | Kick 8 at x 4.9: 0.1 m decides |
+    | Bounce into depth | Fails at z 2.7, 2.6 and 2.5 (`s5.png`) | Kick 12 at z 2.7; 10 fails |
+    | Build the rebound | Fails at x 5.0, 4.9 and 4.8 | Kick 10 at x 5.0 |
+
+    Build the rebound does not say either that the wall has to be turned a quarter. Suggested: name Kick in the hints, or start these levels with a stronger bumper.
+17. **Resizing leaves long numbers.** In Meet in the middle, the red square shortens the pipe; the Length field then shows 2.304699. Suggested: two decimals.
+
 ## The elements, and what a player should do and see
 
 These steps are for the live playtest. They follow the machines in each element's native tests, whose files give exact positions; the tests do not cover every step in this order. On a local web build the first machine of each part has been built and run with the mouse; the variations after it have not. A Run lasts 30 seconds. Every part's icon must show in the palette.
