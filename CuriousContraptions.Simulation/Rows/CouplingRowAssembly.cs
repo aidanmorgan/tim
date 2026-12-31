@@ -124,16 +124,11 @@ internal sealed class CouplingRowAssembly
     {
         if (!route.Complete || route.Cut) return;
         if (!BodyEntries.IsDynamic(route.A) && !BodyEntries.IsDynamic(route.B)) return;
-        var a = route.A.Position + Vector3.Transform(route.LocalA, route.A.Rotation);
-        var b = route.B.Position + Vector3.Transform(route.LocalB, route.B.Rotation);
-        var guides = route.Geometry.PrepareGuides(route.Guides.Count);
-        for (var i = 0; i < route.Guides.Count; i++)
-            guides[i] = new(route.Guides[i].Body.Position, route.Guides[i].Body.Rotation, route.Guides[i].Radius, route.Guides[i].Offset);
-        var evaluated = RopeGeometry.EvaluateRoute(a, b, guides, route.Geometry);
+        var evaluated = route.Evaluate();
         var length = evaluated.TotalLength;
         if (!(length > 1e-6f) || !float.IsFinite(length)) return;
-        var row = new PrismaticRow(evaluated.UnitA, evaluated.UnitB, Vector3.Cross(a - route.A.CentreOfMass, evaluated.UnitA),
-            Vector3.Cross(b - route.B.CentreOfMass, evaluated.UnitB), route.Maximum - length);
+        var row = new PrismaticRow(evaluated.PullA, evaluated.PullB, Vector3.Cross(route.PointA - route.A.CentreOfMass, evaluated.PullA),
+            Vector3.Cross(route.PointB - route.B.CentreOfMass, evaluated.PullB), route.Maximum - length);
         var slack = row.Error;
         if (slack > 0f)
         {

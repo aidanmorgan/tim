@@ -1015,9 +1015,9 @@ public sealed class VisibleSolidColliderTests
         // 0.085 face. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.53) the ball clears
         // the mount's near edge (z 0.475, height 0.3) by √(0.325² + 0.23²) = 0.398 m, beyond its 0.34 radius.
         Feature.PulleyPost => (new PartId("pulley"), Front, .19, 0, .15f, 1),
-        // CAT-053: the Pulley on its back: the rim's tube (centreline radius 0.4, tube 0.035) lies flat at height 0.1, its top 0.135,
-        // 0.05 above the wheel's 0.085 face. Dropped at x 0.4, over the tube.
-        Feature.PulleyRim => (new PartId("pulley"), Back, .1 + .035, .4f, 0, 1),
+        // CAT-053: the Pulley on its back: the rim's tube (centreline radius 0.315, tube 0.035) lies flat at height 0.1, its top 0.135,
+        // 0.05 above the wheel's 0.085 face. Dropped at x 0.315, over the tube.
+        Feature.PulleyRim => (new PartId("pulley"), Back, .1 + .035, .315f, 0, 1),
         // CAT-028: the upright Fan: the top of the ring's tube (centreline radius 0.56, tube 0.07) at the origin's x and z; the
         // hub's top is 0.49 m lower. The ball is outside the Fan's stream: its cone has no radius at the source plane.
         Feature.FanRing => (new PartId("fan"), NumQuaternion.Identity, .56 + .07, 0, 0, 1),

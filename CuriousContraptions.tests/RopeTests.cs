@@ -1402,12 +1402,7 @@ public sealed class RopeTests
         var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));
         var posA = new Vector3(-2.4f, heightA, 0f) + tieA;
         var posB = new Vector3(2.4f, heightB, 0f) + tieB;
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(-2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f)),
-            new(new(2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(posA, posB, guides, new RopeRouteWorkspace());
+        var evaluated = UprightWheels.Lay(posA, posB, new RouteGuide(new(-2f, 6f, 0f), .4f), new RouteGuide(new(2f, 6f, 0f), .4f));
         var len = totalLength ?? evaluated.TotalLength;
         var span1 = 4.0f;
         var remaining = MathF.Max(0.1f, len - span1);
@@ -1489,12 +1484,7 @@ public sealed class RopeTests
         var b = scene.Cylinder(new(2.4f, 3f, 0f), .2f, .2f, 10f, LawMaterial.Domino, Quaternion.Identity, gravity: -9.81f);
         var posA = new Vector3(-2.4f, 3.2f, 0f);
         var posB = new Vector3(2.4f, 3.2f, 0f);
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(-2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f)),
-            new(new(2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(posA, posB, guides, new RopeRouteWorkspace());
+        var evaluated = UprightWheels.Lay(posA, posB, new RouteGuide(new(-2f, 6f, 0f), .4f), new RouteGuide(new(2f, 6f, 0f), .4f));
         var totalLength = evaluated.TotalLength;
         var compiled = scene.Admit().Scene;
         var span0 = (totalLength - 4f) * .5f;
@@ -1535,11 +1525,7 @@ public sealed class RopeTests
         var tieWeight = DeclaredPorts.Current.LocalPosition(weight, new PortId("Tie"));
         var posAnchor = new Vector3(-2f, 6f, 0f);
         var posWeight = new Vector3(0.4f, 3f, 0f) + tieWeight;
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(0f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(posAnchor, posWeight, guides, new RopeRouteWorkspace());
+        var evaluated = UprightWheels.Lay(posAnchor, posWeight, new RouteGuide(new(0f, 6f, 0f), .4f));
         var totalLength = evaluated.TotalLength;
         var span0 = Vector3.Distance(posAnchor, new Vector3(0f, 6.4f, 0f));
         var span1 = totalLength - span0;

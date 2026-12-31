@@ -285,6 +285,13 @@ public sealed class WireConformanceTests
         ExpectF32(errors, "currentLength", expected.CurrentLength, rope);
         ExpectF32(errors, "x", expected.AttachmentA.X, rope.GetProperty("attachmentA"));
         ExpectF32(errors, "x", expected.AttachmentB.X, rope.GetProperty("attachmentB"));
+        var lay = rope.GetProperty("lay");
+        ExpectF32(errors, "y", expected.Lay.Start.Y, lay.GetProperty("start"));
+        ExpectF32(errors, "z", expected.Lay.End.Z, lay.GetProperty("end"));
+        ExpectF32(errors, "length", expected.Lay.Length, lay);
+        ExpectF32(errors, "x", expected.Lay.Centre.X, lay.GetProperty("centre"));
+        ExpectF32(errors, "y", expected.Lay.Axis.Y, lay.GetProperty("axis"));
+        ExpectF32(errors, "sweep", expected.Lay.Sweep, lay);
     }
 
     [Theory]
@@ -889,7 +896,7 @@ public sealed class WireConformanceTests
         var first = response.Read.Bodies[0];
         var second = first with { Body = first.Body with { Id = new(42), Cell = new(2, 0, 0) } };
         var rope = new RopeSpanRead(new(71), new(61), 0, first.Body.Id, second.Body.Id,
-            Vector3.Zero, new(.125f, 0, 0), .25f, .125f, RopeIntegrity.Intact, RopeState.Slack, default);
+            Vector3.Zero, new(.125f, 0, 0), .25f, .125f, RopeIntegrity.Intact, RopeState.Slack, default, RopeLay.Straight(Vector3.Zero, new(.125f, 0, 0)));
         return response with
         {
             Publication = new(FirstWidePublication),
@@ -1064,7 +1071,8 @@ public sealed class WireConformanceTests
             [new(new(31), frame, new(51), .75f, ContactLoadPhase.Loaded)],
             [new(new(29), frame, 2, ElectricalLogicRead.Words([false, true]), true, false)],
             [new(new(26), new(52), 0, owner, frame, new(.375f, 0, 0), Vector3.Zero,
-                .5f, .375f, RopeIntegrity.Intact, RopeState.Slack, default)],
+                .5f, .375f, RopeIntegrity.Intact, RopeState.Slack, default,
+                new(new(.375f, .75f, 0), new(0, 0, .875f), 1.25f, new(2.5f, 0, 0), new(0, -1, 0), 1.5f))],
             [new(new(27), .25f, -.5f)],
             [new(frame, .0625f)],
             [new(new(28), frame, .5f, TransmissionEngagementPhase.Closing)],
