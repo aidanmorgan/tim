@@ -1522,6 +1522,44 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="artwork-bounds-too-large"></a>
+
+### A part's drawn size is measured too large when its meshes stand askew (element batch 3, 31 December 2026)
+
+- **source:** the first run of the whole test project on element batch 3: `PalettePlacementTests.EveryPartCanBeStoodOnTheBench` and `EveryPartStandsWhereThePlayerPoints` failed for the Spiral tube.
+- **summary:** `PlacementShadows.ArtworkBounds` (`ui/PlacementShadows.cs`) turns each mesh's own box into the world and takes the box around that turned box. For a round mesh that stands askew the result reaches past what is drawn, by up to 41% of the mesh's radius at 45°. A player can see it as a dashed outline larger than the part, and as turning rings further out than needed. `Workshop.HasFallen` also reads it, so a part can count as fallen a little late.
+- **evidence:** the Spiral tube's lowest collar touches the bench, yet its box reached 0.13 m below it. The lowest chord of its coil has a radius of 0.7 m and leans 21°. Measured by the test, and the same by calculation from the scene.
+- **what was done here:** the seven lowest chords were rolled about their own axis by four of their 64 sides, which changes neither the picture nor the solid. Other parts were not examined.
+- **next idea:** measure the drawn corners of each mesh once and keep them, and take the world box of those.
+- **likely home:** the next slice that changes the shared presentation or the part handles.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="build-page-observations-batch-3"></a>
+
+### Three things the build page makes harder than needed (element batch 3, 31 December 2026)
+
+- **source:** the page check of element batch 3 in Chrome, with mouse and keyboard, in the 3D view.
+- **summary:** (1) With the pointer near the left side, the message beside it is partly covered by the parts list. (2) The rings that turn a part overlap where a big part stands behind a small one, so a drag can take a ring of the wrong axis. (3) With Power, Signal, Rope or Belt in hand, a press within 24 units of a mark takes that mark. On a part with several sockets, a press on its middle can therefore join one of them without asking which.
+- **evidence:** (2) a 1.4 m Ramp in front of the Spiral tube tilted sideways instead of downhill, and its ball never entered the tube. (3) a press on the Pool cue's middle joined Strike without asking; since its sockets were moved apart, only a press on the very middle still takes a mark, Draw back's.
+- **ways round it today:** turn a part in the open and move it in with the arrows; press the socket itself.
+- **likely home:** the playability lane.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="drive-blocked-through-a-joined-body"></a>
+
+### A drive does not notice that a load holds it when the load touches a joined body (element batch 3, 31 December 2026)
+
+- **source:** the review of element batch 3, finding F7, on the Powered and the Alternating diverter.
+- **summary:** a supplied slider counts as blocked only while something presses on its own body. In both diverters the driven bar turns the blade through a gear, and a ball presses on the blade. The bar then stands still under full push, but its state stays "moving", so the lamp stays blue and does not turn gold. Any part whose drive works through a joint or a gear does the same.
+- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar.
+- **way round it today:** both parts' descriptions say that the lamp stays blue while the motor pushes against a ball.
+- **next idea:** call a drive blocked when it is commanded, pushes at its limit and does not move, whatever holds it. One rule for every supplied slider, in place of the contact on its own body.
+- **likely home:** an engine slice of its own, or the next one that changes supplied drives.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="rope-side-beside-opposite"></a>
 
 ### A rope changes sides through a wheel when an eye passes beside the opposite one (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
@@ -1530,7 +1568,54 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** when the direction to one neighbour of a wheel passes close beside the one opposite the other neighbour, the wheel's plane turns over and takes the rope with it, through the wheel. A rope laid under a Pulley then carries its Weight over it. At the start of a Run a rope can be laid under the first Pulley of a row and run straight through the others.
 - **evidence:** native runs. In looseOverWheel the straight line between the ends passes .056 m beside the wheel's centre, inside the wheel, and the rope goes from under to over it within about 6 ticks. In edgeBalloon it passes about .01 m beside the centre and the rope goes from over to under while it is tight. Laid at the start: .9% to 1.8% of random rows of two to eight Pulleys with a Hook and a Weight ([run log, E16](run-logs/spec-rope-wheel-plane.md)).
 - **cause:** the contract's section 1 keeps the way and turns the plane, however close the two directions pass. It does not ask whether the line between the neighbours runs through the wheel or past its face.
-- **likely home:** a slice of its own after this drawing repair (coordinator, 31 December 2026).
+- **tried and rejected (coordinator, 31 December 2026):** the rope keeps its side while the straight line between the two neighbours passes the axis between the wheel's two faces, with more than 120° between the legs. It then takes the other way, and its length changes at once. The Pulley's solid wheel, disc and rim, ends .205 m behind the groove and .015 m before it. The trial also laid the first rope without depth ([its own entry](#rope-first-lay)).
+
+  | | on main | with the rule |
+  |---|---|---|
+  | other side depending on the step size, steps of 2 to 20 mm | up to 99% for a miss under 2 mm, up to 91% for 2 to 10 mm | 0% |
+  | looseOverWheel | goes from under to over at .62 s | stays under, but the caught fall changes the speed by 9.2 m/s in one tick, not 5.6 |
+  | edgeBalloon | under at 1.00 s, over at 2.21 s | changes only at 2.36 s; 1 mm at the start still decides whether it is then over or under |
+  | the other scenes of 30 s (25) | | 23 the same; drawnUp and steep differ |
+  | `RopeWheelPlaneTests`, the rule alone | pass | three tests of W2 fail |
+
+- **why rejected:**
+  - Two scenes that passed live change. In drawnUp the rope no longer goes under the wheel for a moment, and the ends are up to 8.26 m from where they were. In steep the Weight swings round behind the wheel and comes back through its thickness; the rope is then kept on the new side, slides off, and the Weight hangs straight from the Hook.
+  - W2 no longer holds. The length jumps by 1.2 cm exactly through the opposite place and by 6 cm in a step of 1 cm where the rope leaves a twisted wheel, and a wheel that the rope has left still has a say (9.67 m, not 8.97 m).
+  - The tug cannot be spread. At once, the length jumps by up to .46 m at the back face. Spread over the thickness, the sideways pull is 2.9 times the rope's own near the front face and 13 to 26 times near the back face (calculated, not run in the engine).
+  - The threshold only moves: the front face is 1.5 cm before the groove, so a pass 1 cm further forward decides the outcome.
+  - It needs a new declared field that joins a rope's port to its wheel's colliders, and a change of the wire format.
+- **a later attempt must:** give the same side for every step size without a new place where millimetres decide; keep W2 and the live scenes, drawnUp and steep among them; pull no harder than the contract's section 3 allows; and not make the side depend on a wheel that the rope has left.
+- **scratch files** (not in git, in the worktree `lane-rope-creep`, folder `.tools/rope/`): `side-tree/engine/gpu/RopeGeometry.Route.cs` (the trial; `ROPE_SIDE=0` gives main's rule), `side-tree/.tools/rope/side/Scenes.cs` with `side-run.sh` (scenes and test classes), `side-out/` (`scenes-faces.txt`, `scenes-faces-2.txt`, `little-faces.txt`, `tight.txt`, `steep.txt`), `blind-step/` with `out-faces.txt` (step size and tug), `side-tests-faces-only.log`.
+- **likely home:** none yet; the rule that was tried is not adopted. The part of the fault that shows at the start of a Run goes to [the first lay](#rope-first-lay).
+- **owner:** the rope lane.
+- **status:** open, deferred.
+
+<a id="rope-first-lay"></a>
+
+### The first lay of a Run puts some ropes on the wrong side of a wheel (ENGINE-ROPE-FIRST-LAY, 31 December 2026)
+
+- **source:** the study of the [entry above](#rope-side-beside-opposite).
+- **summary:** a rope is sometimes laid on the other side of a wheel than its mark, and then in some rows straight through the next wheels, only because its ends stand some centimetres before or behind the wheels' plane.
+- **law:** at the start, choose the side and the way of every wheel as if all points had the same depth, by the rule of the contract's section 1. The lengths and planes then follow from the real places as today. Nothing changes during the Run.
+- **evidence:** 20,000 random rows for each kind and each number of wheels (1 to 5 and 8), all wheels in one plane and all marks on top. "Wrong" is another side than the rope has when its ends stand in that plane too. The law starts from that lay, so its figure only counts what turns over when the ends then go to their real places.
+
+  | place of the ends, seen from the groove | wrong side, today | wrong side, with the law | cut over .1 m, today | cut over .1 m, with the law |
+  |---|---|---|---|---|
+  | a Hook .06 m before, a Weight .12 m behind | 0 to 2.6% | 0 | 0 to 2.6% | 0 to .8%, at most .40 m |
+  | two Hooks | 0 to 2.5% | 0 | 0 to 2.4% | 0 to 1.3%, at most .20 m |
+  | both one step behind | 0 to 1.5% | 0 | 0 to 1.9% | 0 to 1.3%, at most .18 m |
+  | three steps apart | .4 to 9.3% | 0 to .2% | 0 to 5.5% | 0 to 3.0%, at most .39 m |
+  | a metre each way | 2.4 to 29.5% | 0 to 1.8% | 0 to 14.3% | 0 to 10.7%, at most .39 m |
+
+- **what remains:** the cuts in the last column. In the rows looked at, the points lie almost on one level line, and the rope leaves the wheels. With ends a metre each way and some marks below, up to 5.3% stay on the wrong side (28% to 32% today with two or more wheels). With two wheels and ends far apart, a few cuts are new: .9% of the rows at three steps, not .2%, and .2% at a metre, not 0.
+- **sentences to change in** [the contract](spec-rope-wheel-plane.md): section 1, "At the start the rope takes the way that touches the wheel"; and the known limit "a tight rope laid under a wheel and through the next ones", with its .9% to 1.8% and its .30 m.
+- **open points:**
+  - The law alone has not run in the 27 scenes. Together with the rejected rule, every scene started on the same sides as on main.
+  - `ARopeThatHasLeftAWheelRunsAsIfTheWheelWereNotThere` (W2) fails with it: 8.97 m, not 7.73 m. Probably the ropes over two and over three wheels now start on different sides, so that the test's layout must change; that is not proved.
+  - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
+  - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
+- **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
 
@@ -1543,6 +1628,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** with .6 m of slack the bulge on one side changes by .32 m while the Weight moves 2 cm. In the random movements of [run log, E17](run-logs/spec-rope-wheel-plane.md) the picture jumps in 92% to 100% of the machines with one or two wheels.
 - **cause:** `RopeGeometry.Sag` takes the direction down, square to the piece. For a vertical piece there is none.
 - **tried:** the sag straight down, with the place where a piece first meets a wheel worked out for it. The jumps below a wheel go, but where an end stands above its wheel the arcs no longer fit: the deepest cuts double, to .21 to .29 m, and jumps of up to 1.9 m remain. So the length of the arcs (`Steeper`) must change with it, and a choice is needed of the side on which a loop beside a wheel falls.
+- **idea for the slice (reasoned, not calculated):** draw a loose piece as a real hanging curve of its given length, in the upright plane through its two ends.
+  - **Why nothing turns over:** there is one such curve for each length. As one end passes above the other, the curve narrows to a loop below the lower end and opens again on the other side. The plane is undefined there, but the loop has no width.
+  - **On a wheel:** a wheel that the curve meets divides it, as now, and the arc goes on until the curve leaves the rim along it.
+  - **One shared horizontal tension:** the first touch is smooth only if the divided curve is the undivided one at that moment. So all pieces of a rope share one horizontal tension. That replaces today's sharing of the slack by the cube of the lengths.
+  - **What would still jump:** an end that stands above its own wheel, the 1.9 m case. The loop must hang down on one side of the wheel. When its lowest part passes the wheel's centre line, it changes sides, and the arc changes by up to half a turn. The curve cannot remove that choice; the side would have to be remembered.
+  - **What stays:** a loose rope still clings to the underside of a wheel, unless its arc may loosen too.
+- **scratch files** (not in git, in the worktree `lane-rope-creep`): `.tools/rope/sag-down/` (the trial with the sag straight down) and `.tools/rope/blind-jump/` (counts the jumps of the picture), run with `.tools/rope/blind.sh`.
 - **likely home:** a slice of its own.
 - **owner:** the rope lane.
 - **status:** open.

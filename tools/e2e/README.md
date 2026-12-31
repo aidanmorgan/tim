@@ -2,6 +2,24 @@
 
 Every suite runs with installed Chrome against the production preview: the bundle `dotnet publish CuriousContraptions.web` writes (no `PlaytestDiagnostics` property: every suite runs only against the production build; the PlaytestDiagnostics variant adds diagnostic recording and is never a gate). The read-only observations the suites decode (`CCGPU` acknowledgements, `CCGPU_RETAINED` energy and event commits, the `globalThis.Workshop*` read hooks) ship in the production build until Story 9A.24 replaces them with the typed observation port. Read-only observations supplement actual UI construction; they are not test control hooks.
 
+## Playing the game: `playtest.ts`
+
+`playtest.ts` plays the game as a person would, with pointer, wheel and keyboard on the visible controls only, and judges it from the screen. It needs macOS (its text recognition reads the canvas) and installed Chrome. It is not a suite: no required run includes it. It takes its parts and lessons from the shipped lists of this tree, whatever game it plays, and prints the commit they come from: play a served game from a tree of the same commit. It reads the status line after every action and exits 1 on any wrong result, fault text or console, page or network problem, and on a Run whose status line does not say that it goes on or has had its time.
+
+It uses enums, which Node does not run itself, so it runs through the tsx version of the browser suites:
+
+```sh
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts                                             # publish this tree, serve it, play it (run `npm ci` once first)
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --url https://aidanmorgan.github.io/tim/    # play the live site
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>  # the short check before a push, with a closer look at named parts
+```
+
+What it concludes from the text on the screen is in `tools/runtime/playtest-judgement.ts`, which `playtest-judgement.test.ts` beside it proves without a browser.
+
+To check a returning player, run it with `--smoke --profile <directory>` just before a deployment and again, with the same directory, just after it. That also does one Shift+Reload.
+
+Serving a bundle needs a built preview (`dotnet build tools/Preview`). The report and its pictures go to `.tools/playtest/<time>/`, or to `--out <directory>`. A person still judges motion from the pictures. `playtest-player.ts` is the player it uses.
+
 ## Running the suites: `tools/E2eRunner`
 
 The runner consumes an explicit CI artifact (`--artifact <A>`), validates its receipt, bundle and applicable production source before starting Preview or Chrome, then runs each `tools/e2e/*.test.ts` file in its own `node --test` process with its own Chrome, against its own preview on a free port, and writes one summary. It never retries a failed file into green.
@@ -31,7 +49,7 @@ The runner gives every suite an explicit environment: `PATH`, `HOME` and `TMPDIR
 
 ## The timing catalogue and declaring a suite
 
-`tools/E2eRunner/SuiteCatalogue.cs` declares every suite file: its `SuiteId`, its timing (`Parallel` or `SerialAlone`) with typed reasons, its primary element, the parts it places, the levels it selects, the domains it wires and the Workshop areas it exercises. A new suite needs a `SuiteId` member, its `FileName` arm and its declaration; the runner refuses to start while any `tools/e2e/*.test.ts` file is undeclared. `TimingDeclarationTests` (in `dotnet test`) checks, on the real tree:
+`tools/E2eRunner/SuiteCatalogue.cs` declares every suite file: its `SuiteId`, its timing (`Parallel` or `SerialAlone`) with typed reasons, its primary element, the parts it places, the levels it selects, the domains it wires and the Workshop areas it exercises. A new suite needs a `SuiteId` member, its `FileName` arm and its declaration; the runner refuses to start while any `tools/e2e/*.test.ts` file is undeclared. `TimingDeclarationTests` (in `tools/E2eRunner.Tests`) checks, on the real tree:
 
 - the catalogue and the suite files are a bijection;
 - no Parallel suite, or any module it imports, has a timing-detector hit: R1 a busy-wait loop (a wall-clock condition with no `await` in the loop), R2 a reassigned or redefined clock or `page.clock`/`context.clock`, R3 a child process or thread, R4 a stored, returned, logged or asserted wall-clock difference (`now() - x` that is not a direct operand of `<`, `<=`, `>` or `>=`);
@@ -79,12 +97,6 @@ The shipped C# physics engine's numerical laws are stepped natively in `CuriousC
 
 Browser/E2E tests are disabled until the post-catalogue browser phase under the AGENTS.md browser exception. The single list in `tools/E2eRunner/BrowserDeferral.cs` gives each test's reason, re-enable gate and owner. It covers the Chrome suites (`tools/e2e/*.test.ts`), the Run/Reset snapshot unit checks above, `tools/workshop-close-findings.test.ts`, `tools/workshop-console.test.ts` and the 15 named `tools/E2eRunner.Tests` methods that need the browser-suite toolchain. That toolchain uses tsx 4.23.15, TypeScript 6.0.3 and @types/node 26.0.1 from the npx cache, Playwright types from the Homebrew Playwright MCP, and the pinned `flatbuffers` runtime from the root `package.json`, installed by `npm ci`.
 
-After the [matching local builds](../../docs/delivery-workflow.md#reproducible-local-verification), use the generated filter for the required local solution tests:
+[`tools/TestRound`](../../docs/delivery-workflow.md#test-round) runs the local tests. It reads this list, never asks for the 15 methods, prints how many it left out, and fails when a listed name no longer exists.
 
-```sh
-local_deferred_filter=$(dotnet run --project tools/E2eRunner --no-build -c Debug -- deferred-filter)
-dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse \
-  --filter "$local_deferred_filter" -- RunConfiguration.TreatNoTestsAsError=true
-```
-
-`BrowserDeferralTests` checks the list entries and the generated filter. It accounts for every test file of the game system outside the C# test projects as a `NodeHarnessTests` runtime harness or a deferral-list entry. Its named `OutsideTheSystemProof` scope identifies vendored tooling, evidence and runner fixtures. The required full local solution round executes the C# test projects and the admitted runtime harnesses with the generated filter. CI builds and deploys production and supplies artifacts for the post-catalogue browser phase.
+`BrowserDeferralTests` checks the list entries and that a round leaves out exactly those methods. It accounts for every test file of the game system outside the C# test projects as a `NodeHarnessTests` runtime harness or a deferral-list entry. Its named `OutsideTheSystemProof` scope identifies vendored tooling, evidence and runner fixtures. The required full local solution round executes the C# test projects and the admitted runtime harnesses. CI builds and deploys production and supplies artifacts for the post-catalogue browser phase.

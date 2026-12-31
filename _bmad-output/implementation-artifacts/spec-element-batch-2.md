@@ -2,7 +2,7 @@
 title: 'Element batch 2: Generator, Boxing glove, Flipper, Mouse motor, Trap door and Reload shuttle'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'ae0070e8'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -45,7 +45,7 @@ deferred: []
 - Merged with main at `634e90b7`. The last code commit is `db6c94a5`; its checks and their totals are in [run log E9](run-logs/spec-element-batch-2.md#e9-closing-repair-of-the-reload-shuttle).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
-- Published on main at `91c5f330`; the live playtest is pending. Three catalogue-wide test classes failed there; their repair is in [run log E10](run-logs/spec-element-batch-2.md#e10-three-catalogue-wide-tests-after-publication). Browser qualification is pending post-catalogue.
+- Published on main at `91c5f330`; the live playtest passed on 31 December 2026 (receipt below). Three catalogue-wide test classes failed there; their repair is in [run log E10](run-logs/spec-element-batch-2.md#e10-three-catalogue-wide-tests-after-publication), published as `b44e0774` and played live too (E11). Browser qualification is pending post-catalogue.
 
 | Element | Package id | Commit | Shape, strength or sockets reworked | Review repair | Tests |
 | --- | --- | --- | --- | --- | --- |
@@ -57,6 +57,109 @@ deferred: []
 | [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d`, `cbf357c5`, `db6c94a5` | `ReloadShuttleTests` |
 
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
+
+## Terminal receipt — 31 December 2026
+
+- **Published:** commit `91c5f33067260cb054fb7c1f5d4be3ad2c604c87`, Pages run 52862512077 success, build mark 639342716814340648 on the live page.
+- **Live playtest: PASS**, 31 December 2026, in Chrome through Playwright with a player's controls only. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Generator | PASS | Turned by a belt it opens a gate; without the belt the gate stays shut. Its Most power setting was not read back after Load |
+| Boxing glove | PASS | Punches the ball, harder at 8 m/s; without power, no punch |
+| Flipper | PASS | Throws the ball lying on it and returns; without power it stays still; after Load it throws again at 8 rad/s |
+| Mouse motor | PASS | A knock wakes it and its belt carries a ball off; with a high trigger speed or no stamina it stays still |
+| Trap door | PASS | A Basketball crosses and a Bowling ball drops through; with Counterweight 12 the Bowling ball crosses |
+| Reload shuttle | PASS | Feeds three Cannonballs one at a time, falling in or settled, at the defaults and at 160 N with 2 m/s |
+| All six in one machine; six with older parts | PASS | Both work as built and again after Save, reload and Load |
+| One lesson; the machine of the last playtest | PASS | First principles is solved; the old machine loads and runs twice |
+
+**Not tested:** the listed limits except the Flipper's sockets.
+
+### For PLAY-NEXT
+
+What hindered the player, worst first. The first two are old gaps of the page, not of this batch.
+
+1. **No part's description is shown.** The list shows a name and an icon; a placed part's panel shows its name, settings and connections. Suggested: show the declared description when the pointer rests on a row and in the panel of a chosen part. The Flipper's, for example: "Power at both sockets throws the bat up and holds it there. When either loses its power, a spring brings the bat back. A faster strike needs a stronger Battery."
+2. **A connection does not say which socket it took.** A click near a socket takes that socket without asking. Both wires of a Flipper went into one socket that way, and nothing said why it never struck.
+
+   | Where | A player sees | Suggested |
+   | --- | --- | --- |
+   | Status line | "Connected: Battery to Flipper." | "Connected: Battery to Flipper, Strike." |
+   | Status line, connection taken off | "Disconnected: Battery from Flipper." | "Disconnected: Battery from Flipper, Strike." |
+   | The Flipper's panel | "Remove power from Battery", twice | "Remove power from Battery (Strike)" and "Remove power from Battery (Power in)" |
+
+   By their declarations these parts can be mistaken in the same way, because they have several sockets of one kind:
+
+   | Part | Sockets of one kind |
+   | --- | --- |
+   | Both gate, Not both gate, Neither gate, Either gate, Exactly one gate | Power taken: First, Second, Power in |
+   | Linear pusher | Power taken: Power in, Push out, Pull back. Power given: Power when in, Power when out |
+   | Reload shuttle | Power taken: Power in, Send, Launcher back. Power given: Pocket home, Pocket out |
+   | Latch | Signal taken: Set, Reset |
+   | Impact lever | Rope: First rope, Second rope |
+
+3. **Labels cover each other on the Reload shuttle.** "Reload shuttle: Send" hides the lower half of "Reload shuttle: Power in" while the player chooses a socket. The words are right; the labels need places that do not overlap.
+4. **An empty bench suggests odd pairs.** Each pair can be joined, but the power, signal and belt pairs do nothing useful alone. Suggested: name a source and something it visibly works.
+
+   | Tool | A player sees | Suggested |
+   | --- | --- | --- |
+   | Power | "Nothing here can be joined by a power wire yet. Put down Pinball bumper and Reload shuttle first." | "… Put down Battery and Electric motor first." |
+   | Signal | "Nothing here can be joined by a signal wire yet. Put down Domino and Wound spring first." | "… Put down Impact switch and Boxing glove first." |
+   | Belt | "Nothing here can be joined by a belt yet. Put down Conveyor belt and Reverse gear first." | "… Put down Electric motor and Conveyor belt first." |
+
+5. **White parts stand out poorly on the cream bench:** the rails of the Trap door and the Reload shuttle. No words are involved; they need a darker edge or shadow.
+6. **A ball beside a Flipper takes the click meant for the Flipper.** A player sees "This part has nothing to connect." Suggested: name the part that was clicked, "Basketball has nothing to connect."
+
+**From playing all 60 parts live**, 31 December 2026, on `41eac175` (build mark 639342903722811586), in the angled view with mouse and keyboard. No part is missing or dead. What hindered the player, worst first. Pictures are in the reserved lane's `.tools/play/out/`, which is not in git.
+
+7. **The Toy cannon says nothing about a ball that does not fit.**
+   - Steps: join a Battery to a Repeating clock (2 s) and a Toy cannon, and the clock to the cannon with Signal. Pull a ball into the barrel. Run.
+   - A player sees the clock tick, the cannon charge and the ball lie in the barrel for the whole 30 s, without a word (`cannon-balls.png`).
+
+   | Ball, as placed | Width | Result |
+   | --- | --- | --- |
+   | Basketball | 0.68 m | Fires |
+   | Soccer ball, Cannonball | 0.64 m | Fire at the clock's first pulse |
+   | Bowling ball | 0.56 m | Never fires |
+   | Baseball | 0.52 m | Never fires |
+   | Tennis ball | 0.50 m | Never fires |
+   | Pool ball | 0.40 m | Never fires |
+
+   Suggested: a sentence at the press on Run, or beside the cannon: "The Tennis ball is too small for the Toy cannon." The description does not give the widths either; add "It fires balls 0.60 to 0.84 m across: Basketball, Soccer ball and Cannonball."
+8. **A click lands on another part than the one meant.** It is item 6 again on two more parts. A click on the barrel of a loaded Toy cannon meets the ball: "This part has nothing to connect." (`clicks.png`, left). A click on the middle of a Powered gate meets the pipe when one is lined up with its opening (`pipes-all1/join-refused.png`, after the refusal); a gate standing alone takes the click. Suggested: with a connection tool in hand, pass over parts that this tool cannot join.
+9. **Faded buttons take the click.** Choose Power, click a Battery's button as the start, then the middle of a small Linear pusher: the click meets one of its faded buttons and the page says "Both of these give, or both take. One has to do the other." (`signals-all2/pusher-points.png`). Suggested: only buttons that can be chosen take clicks.
+10. **The Ball scoop is very hard to make work,** and nothing says what it needs. It worked at the third try, with a ball 0.68 m across at about 5.5 m/s, on the scoop's middle line, over ramps without steps (`scoop-close6.png`). Ramps lined up with Shift stand on a 0.1 m grid; the steps of a few centimetres between them threw the ball over the cup (`scoop-close5.png`). Suggested: describe the ball, the speed and the straight run-up.
+11. **Labels of one logic gate cover its neighbours.** Put two gates about 2.4 m apart, choose Power and click one. Its labels and buttons lie over the next gate and the row in front, so the wrong gate is easily joined (`logic-all7/points-neithergate-powerout.png`). It is item 3 again.
+12. **A label runs off the right edge of the page.** Put an Exactly one gate near the right end (x 5.4, z −3.2), choose Power and click it: "Exactly one gate: Power o…" is cut off (`logic-all6/point-not-seen.png`). Suggested: turn the label to the other side of its button there.
+13. **"Fine rotate" lies below the visible part of the menu.** Only the scroll bar hints at it (`menu3.png`).
+
+**From playing the levels live**, same date, version and view. Start again gave back the opened bench in all 15 levels, and no level can be solved without building. Solving pictures: `won.png`, `won2.png`.
+
+14. **Spring forward: its hint does not solve it.** "Stand the springboard under the ball and tilt it a little towards the basket."
+    - Steps: put the Springboard on the bench under the ball, tilt it 5, 10, 15, 20 or 25 degrees towards the basket, Run.
+    - A player sees the ball bounce too low and fall short of the basket every time (`s2-1.png`, `s2-3.png`).
+    - It is solved with the board 1 m above the bench at 15 degrees, or on the bench at 10 degrees with Stiffness 1200 and Bounce lost 0. Suggested: name one of the two in the hint, or make the plain board strong enough.
+15. **The domino effect: its hint does not solve it.** Four dominoes, one metre from middle to middle, counted back from the last.
+    - A player sees the ball fall just beside the first domino and rest there (`s3.png`). It is solved with the first domino 0.2 m nearer the ball. Suggested: move the ball, or say that the first domino stands under it.
+16. **Three bumper levels hang on the Kick, which their hints do not mention.** The Pinball bumper starts with Kick 8.
+
+    | Level | With Kick 8 | Solved with |
+    | --- | --- | --- |
+    | A little sidekick | Fails with the bumper at x 5.0 (`s4.png`) | Kick 8 at x 4.9: 0.1 m decides |
+    | Bounce into depth | Fails at z 2.7, 2.6 and 2.5 (`s5.png`) | Kick 12 at z 2.7; 10 fails |
+    | Build the rebound | Fails at x 5.0, 4.9 and 4.8 | Kick 10 at x 5.0 |
+
+    Build the rebound does not say either that the wall has to be turned a quarter. Suggested: name Kick in the hints, or start these levels with a stronger bumper.
+17. **Resizing leaves long numbers.** In Meet in the middle, the red square shortens the pipe; the Length field then shows 2.304699. Suggested: two decimals.
+
+**From the rope playtest**, 31 December 2026, on `09f38c81` (build mark 639343082524005033).
+
+18. **Nothing says how to change a laid rope.**
+    - Steps: join a Rope anchor and a Weight with Rope, keep the tool in hand, then click the rope or pull its middle.
+    - A player sees "Every rope that fits here is laid." and nothing happens (`after3-edit.png`). The one way is "Remove rope to Rope anchor" in the Weight's panel, then a new rope.
+    - Suggested: "To change a rope, choose a part it is tied to."
+    - Missing behind it: editing on the rope itself, which the design describes ([How long a strand is](../../docs/design/player-experience.md#length)) and which is not built. The hint goes when that is delivered.
 
 ## The elements, and what a player should do and see
 

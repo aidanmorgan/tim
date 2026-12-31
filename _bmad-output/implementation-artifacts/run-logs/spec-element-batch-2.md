@@ -254,3 +254,22 @@ On main at `91c5f330` three classes that walk the whole catalogue failed because
 The settled-queue grid of E9 was repeated on the new shape: Cannonball, and .62 m and .78 m balls of 6 kg; two to five balls; .5, 1 and 2 m/s; 160, 180 and 240 N; 32 starts each. No stroke jammed and none fed two balls. Queues of two to four are as in E9. With five Cannonballs, one run of 32 at .5 m/s and two at 1 and 2 m/s had a ball roll off the outside, where E9 had none, and 8 or 9 rested on the rim, where E9 had 8. The part's description already says that extra balls may roll off or stop on its rim.
 
 The whole `CuriousContraptions.tests` project ran once with the first two repairs: 11,375 passed, 3 failed, 0 skipped. One was `SourceStoreInstanceTests`, above. The other two were static-gate cases that found no compile in the logs of the two tool scripts, which that run had built without `--no-incremental`. The new shape was not looked at in Chrome.
+
+## E11 Terminal receipt of the repair in E10 (31 December 2026, playtest lane)
+
+- **Approved and published:** SnapshotApproval on commit `b44e07742e029e7fb603ebf19b642e2d7ac7f0d5` (reported by the coordinator), Pages run 52891637135 success, build mark 639342841931006403 on every page load of the playtest.
+- **Live playtest: PASS**, 31 December 2026, in Chrome through Playwright with a player's controls only, in the angled view. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Reload shuttle put on an occupied place | PASS | On a Wall, a Battery and another Reload shuttle it goes to a free place right beside. That this is the nearest one was judged by eye |
+| A Domino and a Basketball put on the collar | PASS | Each stands on all four rims |
+| The collar from near | PASS | Closed, without gaps or flicker. From the far side the white part hardly stands out from the bench, as noted for the batch |
+| Balls through the shuttle | PASS | Three settled Cannonballs are fed one at a time; two Basketballs too, also after Save, reload and Load at 240 N and 2 m/s |
+| Generator | PASS | Opens the gate, not without its belt, and again after Load |
+| Mouse motor | PASS | A knock drives the belt; with a high trigger speed or no stamina it stays still; it works again after Load |
+
+## E12 Terminal receipt of the batch (31 December 2026, playtest lane)
+
+- **Published before the repair in E10:** commit `91c5f33067260cb054fb7c1f5d4be3ad2c604c87`, Pages run 52862512077 success, build mark 639342716814340648. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 31 December 2026. What was played is in [the contract's receipt](../spec-element-batch-2.md#terminal-receipt--31-december-2026).

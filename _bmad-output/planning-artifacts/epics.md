@@ -48,7 +48,7 @@ Every story is an INVEST vertical slice: delivering one player-observable behavi
 - **NFR-03 (Forward-Only Refactoring):** Zero backwards-compatibility shims, legacy flags, or CPU fallback paths. Superseded code is deleted in the slice that replaces it.
 - **NFR-04 (Game-Grade Numerical Envelope):** Clamp-or-continue numerical policy. Residuals clamp; non-finite states preserve prior poses; ticks never fault.
 - **NFR-05 (Strict Type Safety):** Closed sets are enums end-to-end; extensible identities use strongly typed IDs; string conversions exist only at external boundaries.
-- **NFR-06 (Automated Verification Rigor):** Every slice must pass the C# static gate (`dotnet build CuriousContraptions.slnx` with analyzers and warnings as errors, 0 warnings; anvil does not analyse C#), `anvil check --changed` with 0 warnings for non-C# files, `dotnet test CuriousContraptions.slnx` 100% (557+ tests), and the Playwright E2E suites its verification tiers require in actual Chrome, run by `tools/E2eRunner` (the Tier 2 impact selection, plus the Tier 3 full run by `tools/E2eRunner` when required; [Verification tiers](autonomous-development-guide.md#verification-tiers)).
+- **NFR-06 (Automated Verification Rigor):** Every slice must pass the C# static gate (`dotnet build CuriousContraptions.slnx` with analyzers and warnings as errors, 0 warnings; anvil does not analyse C#), `anvil check --changed` with 0 warnings for non-C# files, the C# tests at 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round) in the extent that Proportionate testing in [AGENTS.md](../../AGENTS.md) sets, and the Playwright E2E suites its verification tiers require in actual Chrome, run by `tools/E2eRunner` (the Tier 2 impact selection, plus the Tier 3 full run by `tools/E2eRunner` when required; [Verification tiers](autonomous-development-guide.md#verification-tiers)).
 
 ---
 
@@ -56,7 +56,7 @@ Every story is an INVEST vertical slice: delivering one player-observable behavi
 
 Every single story across all epics must formally satisfy the following mandatory Story Completion Criteria before it can be accepted or marked complete:
 
-1. **C# Unit Tests Pass 100%:** `dotnet test CuriousContraptions.slnx` passes 100% with 0 failures (557+ tests).
+1. **C# Unit Tests Pass 100%:** [`tools/TestRound`](../../docs/delivery-workflow.md#test-round) prints PASSED, with 0 failures and `Skipped: 0`. Proportionate testing in [AGENTS.md](../../AGENTS.md) sets which tests: the affected classes, or one full round.
 2. **C# Static Gate Clean:** `dotnet build CuriousContraptions.slnx` reports **0 warnings and 0 errors** with the .NET analyzers and warnings as errors (`Directory.Build.props`, Story 9R.0), in the default configuration and with `-p:PlaytestDiagnostics=true`, and the web host's own sources compile clean. `CSharpStaticGateTests` passes (no suppression, no widened exemption, no swallowed exception). The repository pre-commit hook checks all of this on a from-scratch snapshot of the staged index and refuses a commit that fails; CI repeats the builds. Until the Story 9.4b rebase, the one expected warning is IL2125. Anvil does not analyse C#: `anvil check --changed` with 0 warnings applies to non-C# files only and is never evidence for C# code.
 3. **Browser-Based Playwright E2E Suite Passes 100%:** The story's dedicated browser-based Playwright E2E test suite (`tools/e2e/<suite>.test.ts`) executed in actual Chrome via the Playwright browser connector passes 100%.
 4. **Required E2E Tiers Pass 100% in Chrome:** Impact-selected functional suites and controls pass in actual Chrome. Full is required only when demonstrated cross-family or unknown impact cannot be resolved by bounded checks, justified in the independent review matrix; an engine filename or absent T.2 coverage alone does not require it. Timing-sensitive suites run alone, others use measured parallel workers ([Verification tiers](autonomous-development-guide.md#verification-tiers)). Every required check must pass; a known regression blocks completion.
@@ -83,7 +83,7 @@ Every single story across all epics must formally satisfy the following mandator
 5. After all named intrinsic element implementations, complete the bounded native stage of [Story 15.0](#story-150-physical-placement-nudging--difficulty-assistance) and all remaining required native mode/collaborator integrations under their existing owners. Story 15.0 owns the CAT-049/CAT-050 assistance clauses retained by Stories 6.9/6.10. This native behavior precedes catalogue closure; exhaustive difficulty/campaign sweeps and browser proof do not.
 6. Verify full catalogue closure at `catalogue-native-closure`: every CAT obligation and all 302 named contracts have actual implementation and passing unit AND integration proof, including Story 15.0 native assistance and later collaborator cases. Then, in the roadmap's order (steps 4 and 5 of the current programme): `test-quality-cleanup` sub-slice E; the [LEGACY-0 gate](../../docs/planning/invest/vertical-delivery.md#legacy-0-gate); the [CAMPAIGN-n slices](../../docs/planning/invest/vertical-delivery.md#campaign-slices) (at least 150 levels; 244 planned) and the retained product features; the [CAMPAIGN gate](../../docs/planning/invest/vertical-delivery.md#campaign-gate); and the [browser phase](../../docs/planning/invest/vertical-delivery.md#browser-phase), which re-enables the explicit browser deferral list and runs post-catalogue Chrome E2E, exhaustive difficulty/campaign, device/performance and release gates. AGENTS.md's **Early level proof** rule is the one exception: once the engine features it uses are delivered (owner decision 24an) and before the LEGACY-0 gate, a planned level that uses only delivered parts may be authored and proven natively; its browser proof stays in the browser phase.
 
-**Required-now proof:** production C# unit and shared native integration tests; node harnesses test shipped compiler output at genuine browser/worker boundaries. Given each source construction, when the real production system advances bounded ticks, then independently derived outcomes, controls, boundaries, Reset/save/load and ordinary lifecycle hold. All required native tests run with Skipped: 0. No browser test writing, execution or provisioning is a prerequisite now. Existing story Chrome clauses are retained in the final-phase backlog; they do not govern implementation completion before catalogue closure. One matching build, then `--no-build --no-restore`; no output hashes/private reach-ins. Separate implementer/reviewer and individual publication remain required.
+**Required-now proof:** production C# unit and shared native integration tests; node harnesses test shipped compiler output at genuine browser/worker boundaries. Given each source construction, when the real production system advances bounded ticks, then independently derived outcomes, controls, boundaries, Reset/save/load and ordinary lifecycle hold. All required native tests run with Skipped: 0. No browser test writing, execution or provisioning is a prerequisite now. Existing story Chrome clauses are retained in the final-phase backlog; they do not govern implementation completion before catalogue closure. One matching build, then [the test tool](../../docs/delivery-workflow.md#test-round); no output hashes/private reach-ins. Separate implementer/reviewer and individual publication remain required.
 
 ### Stabilization contracts
 
@@ -498,7 +498,7 @@ Story order follows the owner re-ordering of 9 Oct 2026 (dependencies): each sto
 ### End-to-end scope rule (latest owner decision, 21 Oct 2026)
 
 This changes enforcement cadence for every story AC/spec below, including per-story Chrome and cumulative Full wording; behavior, requirement IDs and named release E2E remain intact:
-- Per change, build the affected closure once and run fast unit/native controls with matching outputs using `--no-build --no-restore`. Rebuild only when relevant inputs change; never test stale binaries.
+- Per change, build the affected closure once and run fast unit/native controls with [the test tool](../../docs/delivery-workflow.md#test-round), whose own incremental build recompiles only what changed; never test stale binaries.
 - Routine E2E is deferred until all puzzle elements are implemented, then used to find remaining gaps. Each slice explicitly includes dead-code/caller/fixture cleanup and latest-design alignment tasks. Implementation completion requires production C# UNIT tests as PRIMARY proof, integration supplemental, covering interactions, negative/boundary cases, tick progression and supported Reset/save/load, plus independent review. Browser qualification stays pending. Keep pending element/infrastructure/integration cases in existing records; no counter or new test/fixture framework.
 - No Chrome is required during catalogue implementation, including for simulation unit tests. Use the existing native C# execution path. Broaden post-catalogue E2E gap-finding as necessary; preserve earlier evidence and failures.
 - Follow the [verification guide](autonomous-development-guide.md#verification-tiers) and [standing cadence](../../docs/delivery-workflow.md#fast-test-cadence); eventual release gates retain all pending browser acceptance behavior, without a pre-catalogue E2E trigger.
@@ -923,7 +923,7 @@ So that new parts can be authored as declarative resources without modifying clo
 - **And** closed enum `WorkshopPartKind` is eliminated from active part registration, creation, inventory, and machine parts.
 - **And** `PartRegistry.Create(PartId)` instantiates parts from `definition.Scene` and calls `Configure(definition)` without switch statements.
 - **And** Free Workshop mode palette populates dynamically from discovered `PartRegistry.Definitions` with unlimited allowances.
-- **And** all 796 native solution tests pass with zero warnings (`dotnet test CuriousContraptions.slnx`).
+- **And** the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and the build has zero warnings.
 - **And** existing cumulative Chrome Playwright E2E suites pass 100% serially.
 
 ### Story 6.5c: glTF Asset-Driven Geometry & Collider Extraction (ENGINE-CORE-2d)
@@ -1006,7 +1006,7 @@ So that Curious Contraptions contains strictly zero procedural mesh building rou
 - **And** all remaining switch statements or branches based on part kind in `ui/`, `engine/`, `parts/`, and tests are eradicated.
 - **And** codebase grep confirms 0 occurrences of `PartArt` or `WorkshopPartKind` across all active C# source files.
 - **And** `anvil check --changed` passes with 0 warnings.
-- **And** `dotnet test CuriousContraptions.slnx` passes 100% (all unit tests).
+- **And** the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round).
 - **And** all cumulative Playwright E2E suites execute serially in Chrome and pass 100%.
 - **And** strictly zero backwards compatibility shims, adapters, or fallback wrappers remain.
 
@@ -1276,7 +1276,7 @@ So that the core engine and solver remain completely data-driven with strictly z
 - **And** continuous simulation data updates stream via a zero-copy lock-free pose ringbuffer, and discrete simulation occurrences stream via a lock-free multi-consumer Event Ringbuffer supporting independent read cursors and consumer-side predicate filtering.
 - **And** all project boundaries, inter-thread communication, and element integrations satisfy the Balanced Coupling model (coupling.dev) with zero intrusive or functional coupling across project/worker boundaries.
 - **And** `anvil check` on all modified/new files reports 0 errors and 0 warnings.
-- **And** `dotnet test CuriousContraptions.slnx` passes 100% across all unit test suites.
+- **And** the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round).
 - **And** all existing Playwright E2E suites (`cat-052`, `cat-051`, `cat-050`, `cat-049`, `cat-048b`, `cat-048a`, `cat-002`, `cat-030`, `cat-020`) pass 100% in Chrome serially.
 
 ### Story 9.3: System Clock Periodic Pulse Generator (CAT-017)
@@ -1970,7 +1970,7 @@ As a developer, I want Chrome to keep each part's required UI proof and drop var
 
 **Acceptance Criteria:**
 - F18-1: a committed test refuses a save whose puzzle inventory names an unknown element id. Today the mutant that removes this check survives, although head refuses it correctly.
-- F18-2: `dotnet test tools/Coverage.Tests` passes on a fresh clone without a prior solution build: generate the bundle first, or declare the dependency.
+- F18-2: `tools/Coverage.Tests` builds by itself and passes on a fresh clone without a prior solution build: generate the bundle first, or declare the dependency.
 - F18-3: a committed test proves the worker's decoder knows no element outside the bundle (the reverse direction of the parity check).
 - F18-4 (Low): the schema guard matches field types and tables as well as field names.
 - F18-5 (Low): the 101 test call sites that lack a space after the comma are formatted.
@@ -2122,7 +2122,7 @@ So that the lamp shows when something heavy enough rests on the plate.
 - **And** the plate's supplied contact still switches a gate at the same time, so both domains work on one plate.
 - **And** Run/Reset matches the snapshot (lamp Slate), and Save/Load preserves the `activation_out` wire.
 - **And** the new `tools/e2e/cat-052-lamp.test.ts`, `cat-052` and `cat-037` pass 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.5b: Every Physics Table Sized at Run (No Fixed Capacities)
 *Status: Done (21 Oct 2026). Murdoch-12 gave a scoped Pass on `a5a6c494` ([review](../implementation-artifacts/review-9r-5b-physics-tables-sized-at-run.md)).*
@@ -2217,7 +2217,7 @@ So that the Springboard lesson can be completed.
 - **And** zero preload or a misplaced board leaves the goal unsolved (negative control).
 - **And** Run/Reset matches the snapshot, and Save/Load preserves the board and its settings.
 - **And** `tools/e2e/spring-forward.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.9: Ball Detector Forward Pass Lights the Lamp Exactly Once (Story 6.8 Repair)
 *Status: Backlog. Merged into C-Lamp+Detector (21 Oct 2026) as a suite-first guard. These ACs stay here and apply there in full.*
@@ -2236,7 +2236,7 @@ So that I can trust it to count.
 - **And** a second forward crossing in the same run, after full clearance, lights the wired counter(target 2) lamp target exactly once, or publishes exactly one more `Passage` record (Count 2); the first-input lamp stays at one. *(Amended by Story 9A.22, coordinator decision 23 Oct 2026, C-Lamp review F1: a first-input lamp cannot show a second activation in one run.)*
 - **And** Run/Reset matches the snapshot.
 - **And** `cat-002` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.10: System Clock Pulses, Pause and Reset Proven in Chrome (Reopened Story 9.3)
 *Status: Backlog. Merged into C-Clock (21 Oct 2026) as its suite-first guard. These ACs stay here and apply there in full.*
@@ -2285,7 +2285,7 @@ So that the first part I learn behaves as the lesson says.
 - **And** a ball resting on the flat bench stays at rest with no drift (control).
 - **And** Run/Reset matches the snapshot, and Save/Load preserves pose and material.
 - **And** `tools/e2e/cat-001.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.12: Receiver Suite `cat-004` (Reopened Story 6.5d)
 *Status: Backlog. Merged into C-Ramp+Receiver (21 Oct 2026) as a suite-first guard. These ACs stay here and apply there in full.*
@@ -2301,7 +2301,7 @@ So that goals are fair.
 - **And** a ball passing outside the mouth is not captured (negative control).
 - **And** Run/Reset matches the snapshot, and Save/Load preserves pose and settings.
 - **And** `tools/e2e/cat-004.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.13: Ramp Suite `cat-054` (Reopened Story 6.5d)
 *Status: Backlog. Merged into C-Ramp+Receiver (21 Oct 2026) as a suite-first guard. These ACs stay here and apply there in full.*
@@ -2318,7 +2318,7 @@ So that I can shape a ball's path.
 - **And** Run/Reset matches the snapshot, and Save/Load preserves length and width.
 - **And** (coordinator decision, 18 Oct 2026) dragging a Ramp resize handle past a declared limit clamps at that limit and keeps the gesture alive, instead of cancelling it. The declared 0.125 m minimum is reachable by hand, and no out-of-range value is ever saved.
 - **And** `tools/e2e/cat-054.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.14: Wall Suite `cat-066` (Reopened Story 6.5d)
 *Status: Backlog. Merged into Story 9A.27 (21 Oct 2026) as its suite-first guard. These ACs stay here and apply there in full. The out-of-range resize clamps, per the resize rule.*
@@ -2334,7 +2334,7 @@ So that I can block paths reliably.
 - **And** the same path with no Wall lets the ball continue (control), and an out-of-range resize is refused (negative).
 - **And** Run/Reset matches the snapshot, and Save/Load preserves dimensions.
 - **And** `tools/e2e/cat-066.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.15: Impact Switch Suite `cat-063` (Reopened Story 6.5e)
 *Status: Backlog. Merged into C-Switch (21 Oct 2026) as its suite-first guard. These ACs stay here and apply there in full. The threshold editor is the generic parameter editor, not a per-element panel.*
@@ -2372,7 +2372,7 @@ So that I can see that my machine fired.
 - **And** an unwired lamp stays dark (control), and a lamp that follows a level output refuses a second signal (negative).
 - **And** Run/Reset matches the snapshot (Slate), and Save/Load preserves wires.
 - **And** `tools/e2e/cat-035.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.17: Delay Box Suite `cat-022` (Reopened Story 6.5e)
 *Status: Backlog. Merged into Story 9.5a (21 Oct 2026) as its suite-first guard. These ACs stay here and apply there in full.*
@@ -2388,7 +2388,7 @@ So that I can time my machines.
 - **And** the lamp does not light before the duration elapses (negative control), and a Delay link to a Powered Gate is refused (control).
 - **And** Run/Reset matches the snapshot, and Save/Load preserves the duration and wires.
 - **And** `tools/e2e/cat-022.test.ts` passes 100% in Chrome serially.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9R.18: Independent Re-Verification and Dated Review Addenda
 *Status: Dropped as a separate story (coordinator, 21 Oct 2026).*
@@ -2432,7 +2432,7 @@ So that `done` means proven.
   - **9.2b:** → 9A.0 and Epic 9A.
 - **And** Story 8.1 is re-verified against its amended acceptance: Powered Gate and Bumper store consumers, with the Motor clause moved to Story 11.1 by owner decision on 18 Oct 2026.
 - **And** each done story with an open clause (6.9 and 6.10 nudging, 6.11 integrations, 8.2 CAT-051 Q6) is recorded with its owning later story.
-- **And** the re-runs include every story's AC-named suite plus one full serial Chrome run of every `tools/e2e/*.test.ts` suite against the production preview, and `dotnet build` (Story 9R.0 gate) plus `dotnet test`, all passing 100%.
+- **And** the re-runs include every story's AC-named suite plus one full serial Chrome run of every `tools/e2e/*.test.ts` suite against the production preview, and `dotnet build` (Story 9R.0 gate) plus the C# tests in the extent of [Proportionate testing](../../AGENTS.md) with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), all passing 100%.
 - **And** `sprint-status.yaml` marks each reopened story `done` only when its addendum records a fresh terminal Pass.
 
 ### Visual repair stories 9R.19–9R.22 (owner report and coordinator decision, 19 Oct 2026)
@@ -3455,7 +3455,7 @@ So that `MachinePart` applies every element's presentation generically.
 - **And** sampled node properties at fixed curve times equal the pre-change values for every element (golden test). The shipped values are preserved, including whatever Story 9.4 decides for the State Latch curve (review-9-4 F5).
 - **And** in actual Chrome, per-element motion screenshots match the Story 9.4b baseline.
 - **And** `anim-1a`, `anim-1b` and `anim-1c` pass.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9A.26: Lessons and Puzzles as Content Data
 *Status: Backlog. Position 22, the first deletion slot after C-Switch (21 Oct 2026). Its eight lesson files build records of most families, so deleting them first spares every later conversion a lesson edit.*
@@ -3726,7 +3726,7 @@ So that timers are selected by declaration.
 - **Given** a Delay between a switch and a lamp, **When** the switch fires, **Then** the lamp lights after exactly the declared duration (this story adds the generic timer compile), and it does not light earlier (negative control).
 - **And** Run/Reset and Save/Load are exact.
 - **And** `anim-1b`, `anim-1c` and `cat-062` pass.
-- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, `dotnet test CuriousContraptions.slnx` passes 100%, and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
+- **And** `dotnet build CuriousContraptions.slnx` reports 0 warnings, the C# tests in the extent of [Proportionate testing](../../AGENTS.md) pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), and every `tools/e2e/*.test.ts` suite passes 100% in one serial Chrome run against the production preview.
 
 ### Story 9A.39: Generic Instance — Battery (CAT-005)
 *Status: Backlog. Position 34 (Delivery order, 21 Oct 2026). It also deletes the `"battery"` arm of `CaptureInstance` and this story's 9A.45a entries. AC: `rg -w "WorkshopBattery|AddBatteryConfiguration"` returns 0 production hits, and `git ls-files ui/WorkshopBattery.cs` returns nothing. The review appends the addendum that re-verifies Story 8.1 against its amended acceptance.*
@@ -5331,7 +5331,7 @@ Each story below lands before the first element that needs it; where an earlier-
 - *Probe* (6 present, 1 present-untested, 1 narrower owned here, 0 missing): monotonicity `SupplyCycles.IsMonotone`/`Monotone` (`ABS/SupplyCycles.cs:13`, `:24`; `ABS/ElectricalContractValues.cs:25`), tested by `ElectricalOrTests.LawMonotonicityAndUndefinedValuesAreClosed`; cycle rule over components (`GPU/SupplyRoute.cs:60`–`:74`), `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`; one-node component cyclic (`ABS/SupplyCycles.cs:67`–`:68`), present-untested, added here; self-edge reaching the rule, narrower (`GPU/SupplyRoute.cs:50`, `:267`; `CuriousContraptions.Bundle/SupplyBundleValidation.cs:162`–`:163`), a validator case with no law, ABI, wire or presentation change; least-fixed-point settle (`GPU/SupplyRoute.cs:343`–`:351`, `_cyclic`), `ElectricalOrTests.OrLoopIsAdmittedAndSettlesAtItsLeastFixedPointEveryTick`; edit refusal mapping (`GPU/WorkshopSupplyCompiler.cs:41`–`:50`) and save-load inner reason (`GPU/WorkshopSavePrevalidation.cs:154`–`:156`, reached from `WorkshopSaveCodec.Decode` `:48`–`:50`), the Xor test's `saveRefusal` assertions; worker admission from the decoded scene (`GPU/PhysicsDeclarations.cs:223`; edge record `GPU/WorkshopWireFlatBuffers.Compiled.cs:695`–`:704`), `ElectricalOrTests.PureOrLoopIsAdmittedBySaveAndConstruct` and the settle test, both through the worker (`WorkshopIntegrationHarness.cs:239`–`:242`).
 - *Read and unchanged:* `GPU/WorkshopSupplyCompiler.cs`, `GPU/WorkshopConnections.cs:134` (a same-part electrical link is permitted), `WorkshopSaveCodec.cs`, `GPU/PhysicsGpuAbi.Airflow.cs:43` and `SupplyTopology.UpstreamSources` (`GPU/SupplyRoute.cs:77`, a visited-set walk that tolerates cycles), `GPU/WorkshopMessages.cs:153` (read admission recomputes the declared law, consistent for a self-fed node), `ui/WorkshopConnections.cs:95`, `:106`, `:181`, `SIM/WorkshopGpuDevice.cs:326` (second caller of `Resolve`), `ABS/SupplyContractValues.cs:66`–`:69` (the terminal rule that still refuses source, consumer and contact-condition self-edges), `schemas/`, generated wire code, TypeScript, every element package, `GPU/ActivationNetwork.cs:119`.
 - *Law-test cases* (`ASelfEdgedNodeSettlesFromUnpoweredInASyntheticGraph`, synthetic `ElectricalSourceDeclaration` rows and a `PhysicsElectricalRead` with charge): (a) Or self-fed on `PowerIn` and `FirstIn` alone, unpowered on every call; (b) source → Or (self on `FirstIn`, second source on `SecondIn` enabled then disabled) → consumer, unpowered on the first `Resolve` after the disable; (c) source → contact (self on `PowerIn`) → consumer, closed then open; (d) source → And (self on `FirstIn`, second source on `SecondIn`) → consumer, never powered; (b) enabled and (c) closed power the consumer.
-- *Affected run:* `dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse --filter` over `SupplySelfEdgeTests`, `BothGateTests`, `ElectricalOrTests`, `ElectricalXorTests`, `ElectricalNorTests`, `ElectricalNandTests`, `ComposableSupplyRoutingTests`, `PackageLocalPortsTests`, `ElectricalSupplyTests`, `SwitchElectricalTests`, `LatchSupplyFixtureTests`, `BundleValidatorTests`; plus the registration check (a test file is added), the maintainability gate and the full round.
+- *Affected run:* [`tools/TestRound`](../../docs/delivery-workflow.md#test-round) with one `--class` for each of `SupplySelfEdgeTests`, `BothGateTests`, `ElectricalOrTests`, `ElectricalXorTests`, `ElectricalNorTests`, `ElectricalNandTests`, `ComposableSupplyRoutingTests`, `PackageLocalPortsTests`, `ElectricalSupplyTests`, `SwitchElectricalTests`, `LatchSupplyFixtureTests`, `BundleValidatorTests`; plus the registration check (a test file is added), the maintainability gate and the full round.
 - *Rules:* E1, E2, E4, E5, E7, E8, E9, D4 and D5 apply; D6 holds because the law is unchanged; E3, E6, D1–D3 and D7 are unaffected.
 
 *Not in this slice:* the row's oscillator clauses (a cycle through an oscillator is admitted; an oscillator's enable may name a public `PowerIn` or a supply node of its own package) are planned as their own slice of this story, with the oscillator supply node row (coordinator decision 16).

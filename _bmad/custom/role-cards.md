@@ -39,7 +39,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 4. Affected tests pass, and the acceptance-to-test table names a test that ran for every row.
 5. `git add -N` your new files, then `git diff --check <baseline_revision>` is clean.
 6. Inspect the full owned diff for needless branches, duplicate rules and unrelated churn.
-7. The affected tests, as Proportionate testing in AGENTS.md sets them: zero failures, `Skipped: 0`. A required full round runs later, once, on the final reviewed commit.
+7. The affected tests, as Proportionate testing in AGENTS.md sets them, run with [`tools/TestRound` and their class names](../../docs/delivery-workflow.md#test-round): zero failures, `Skipped: 0`. A required full round runs later, once, on the final reviewed commit.
 
 Run a long command (a build, the full round) in the foreground with a timeout, or start it in the background, and wait for it with the host's blocking tool call in the same turn until it exits, waiting again whenever a timeout expires or the host moves it to the background ([waiting](bmad-loop-protocol.md#capacity-and-independence)); never end your turn while a command you started is still running or while saying work is pending.
 

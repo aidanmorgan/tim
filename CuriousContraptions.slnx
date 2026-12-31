@@ -73,6 +73,13 @@
     <Project Path="elements/WeightTray/WeightTray.csproj" />
     <Project Path="elements/SizeGrate/SizeGrate.csproj" />
     <Project Path="elements/TipsyPlatform/TipsyPlatform.csproj" />
+    <Project Path="elements/DiverterPowered/DiverterPowered.csproj" />
+    <Project Path="elements/BallDiverter/BallDiverter.csproj" />
+    <Project Path="elements/DiverterAlternating/DiverterAlternating.csproj" />
+    <Project Path="elements/SpiralPipe/SpiralPipe.csproj" />
+    <Project Path="elements/ScrewSlide/ScrewSlide.csproj" />
+    <Project Path="elements/PoolCue/PoolCue.csproj" />
+    <Project Path="elements/PassiveWheel/PassiveWheel.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/BundleElements/BundleElements.csproj" />
@@ -104,6 +111,12 @@
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>
   <Project Path="tools/E2eRunner.Tests/E2eRunner.Tests.csproj">
+    <BuildType Solution="Editor|*" Project="Debug" />
+  </Project>
+  <Project Path="tools/TestRound/TestRound.csproj">
+    <BuildType Solution="Editor|*" Project="Debug" />
+  </Project>
+  <Project Path="tools/TestRound.StandIn/TestRound.StandIn.csproj">
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>
   <Project Path="tools/WorkerAotGuard/WorkerAotGuard.csproj">
