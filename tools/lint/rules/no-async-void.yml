@@ -1,0 +1,15 @@
+id: no-async-void
+language: csharp
+severity: error
+message: 'No async void, not even in an override, a signal handler or a local function. Start a Task that catches its own failure, and keep it where its owner can await it.'
+note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(). An async lambda or anonymous method given to an Action is async void too; that needs types and is not read here.'
+rule:
+  any:
+    - kind: method_declaration
+      all:
+        - has: { kind: modifier, regex: ^async$ }
+        - has: { field: returns, regex: ^void$ }
+    - kind: local_function_statement
+      all:
+        - has: { kind: modifier, regex: ^async$ }
+        - has: { field: type, regex: ^void$ }

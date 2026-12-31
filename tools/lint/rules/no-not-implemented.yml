@@ -1,0 +1,10 @@
+id: no-not-implemented
+language: csharp
+severity: error
+message: 'No NotImplementedException. Finish the member, or leave it out.'
+note: 'It compiles and then fails in the player''s hands.'
+ignores:
+  - CuriousContraptions.FlatBuffers/**
+rule:
+  kind: object_creation_expression
+  has: { field: type, regex: '(^|\.)NotImplementedException$' }

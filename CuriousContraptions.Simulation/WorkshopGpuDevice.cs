@@ -62,7 +62,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     private readonly EventRingOutbox _outbox = new();
     /// <summary>The committed records awaiting publication, with the ring's epoch, capacity and sequence.</summary>
     internal EventRingOutbox Events => _outbox;
-    /// <summary>The committed world's compiled event rows.</summary>
     /// <summary>The committed world's device-private contact-work ledger (Story 9A.23 D9): the occurrence rows behind its Impact records.</summary>
     internal ContactWorkLedger CommittedContactWork => _committedSources.ContactWorks;
     /// <summary>The committed world memory, read only through <see cref="PhysicsGpuAbi"/>'s defined row readers (for example a compliant

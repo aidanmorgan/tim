@@ -1,0 +1,15 @@
+id: no-format-version-word-ts
+valid:
+  - // the conversion and the inversion of a matrix
+  - const conversion = inversion(matrix);
+  - const text = 'A new version of the game has been published.';
+invalid:
+  - const formatVersion = 2;
+  - const STATE_VERSION = 2;
+  - const version = 2;
+  - const word = header.version;
+  - "const header = { version: 2 };"
+  - "const { version } = header;"
+  - // the version comes first
+  - const text = 'wrong version';
+  - const text = `${x} version`;

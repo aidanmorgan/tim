@@ -17,11 +17,13 @@ public interface ITargetClassElement : IMechanicalElement
     IReadOnlyList<TargetClassId> TargetClasses { get; }
 }
 
+/// <summary>A mechanical element whose base body carries moving bodies on prismatic sliders.</summary>
 public interface ISliderElement : IMechanicalElement
 {
     IReadOnlyList<PrismaticSliderDescriptor> Sliders { get; }
 }
 
+/// <summary>A mechanical element whose base body carries moving bodies on revolute hinges.</summary>
 public interface IHingeElement : IMechanicalElement
 {
     IReadOnlyList<RevoluteHingeDescriptor> Hinges { get; }

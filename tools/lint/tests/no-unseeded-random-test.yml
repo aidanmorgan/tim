@@ -1,0 +1,17 @@
+id: no-unseeded-random
+valid:
+  - 'class C { void M() { var a = new Random(7); } }'
+  - 'class C { void M() { var a = new RandomTable(); } }'
+  - 'class C { Random r = new(7); }'
+  - 'class C { Table r = new(); }'
+invalid:
+  - 'class C { void M() { var a = Random.Shared; } }'
+  - 'class C { void M() { var a = Random.Shared.Next(3); } }'
+  - 'class C { void M() { var a = new Random(); } }'
+  - 'class C { void M() { var a = new System.Random(); } }'
+  - 'class C { void M() { Random r = new(); } }'
+  - 'class C { private static readonly Random _r = new(); }'
+  - 'class C { Random R { get; } = new(); }'
+  - 'class C { void M() { var a = new global::System.Random(); } }'
+  - 'class C { Random R() => new(); }'
+  - 'class C { object R() => new Random() { }; }'

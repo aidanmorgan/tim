@@ -47,7 +47,7 @@ public sealed partial class CSharpStaticGateTests
         ["engine/MachineWorld.Gpu.cs:MachineWorld.PresentWorkshopRead"] = 1,
         ["engine/MachineWorld.Gpu.cs:MachineWorld.DisposeWorkshop"] = 1,
         ["CuriousContraptions.Simulation/Program.cs:Program.RunLoop"] = 1,
-        ["ui/Workshop.cs:Workshop._Ready"] = 1,
+        ["ui/Workshop.cs:Workshop.StartAsync"] = 1,
         ["ui/Workshop.cs:Workshop.ReadyAsync"] = 1,
         ["ui/Workshop.cs:Workshop.PlaceAsync"] = 2,
         ["ui/Workshop.cs:Workshop.SendRunAsync"] = 1,
@@ -149,6 +149,130 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.IDE0052.severity = warning",
         "dotnet_diagnostic.IDE0059.severity = warning",
         "dotnet_diagnostic.IDE0060.severity = warning",
+        "dotnet_diagnostic.CA1012.severity = warning",
+        "dotnet_diagnostic.CA1019.severity = warning",
+        "dotnet_diagnostic.CA1024.severity = warning",
+        "dotnet_diagnostic.CA1033.severity = warning",
+        "dotnet_diagnostic.CA1040.severity = warning",
+        "dotnet_diagnostic.CA1046.severity = warning",
+        "dotnet_diagnostic.CA1052.severity = warning",
+        "dotnet_diagnostic.CA1054.severity = warning",
+        "dotnet_diagnostic.CA1055.severity = warning",
+        "dotnet_diagnostic.CA1056.severity = warning",
+        "dotnet_diagnostic.CA1058.severity = warning",
+        "dotnet_diagnostic.CA1063.severity = warning",
+        "dotnet_diagnostic.CA1064.severity = warning",
+        "dotnet_diagnostic.CA1066.severity = warning",
+        "dotnet_diagnostic.CA1713.severity = warning",
+        "dotnet_diagnostic.CA1813.severity = warning",
+        "dotnet_diagnostic.CA1820.severity = warning",
+        "dotnet_diagnostic.CA1867.severity = warning",
+        "dotnet_diagnostic.CA2002.severity = warning",
+        "dotnet_diagnostic.CA2207.severity = warning",
+        "dotnet_diagnostic.CA2214.severity = warning",
+        "dotnet_diagnostic.CA2216.severity = warning",
+        "dotnet_diagnostic.CA2217.severity = warning",
+        "dotnet_diagnostic.CA2227.severity = warning",
+        "dotnet_diagnostic.CA2234.severity = warning",
+        "dotnet_diagnostic.CA2235.severity = warning",
+        "dotnet_diagnostic.CA2237.severity = warning",
+        "dotnet_diagnostic.CA2243.severity = warning",
+        "dotnet_diagnostic.CA2100.severity = warning",
+        "dotnet_diagnostic.CA2119.severity = warning",
+        "dotnet_diagnostic.CA2153.severity = warning",
+        "dotnet_diagnostic.CA2300.severity = warning",
+        "dotnet_diagnostic.CA2301.severity = warning",
+        "dotnet_diagnostic.CA2302.severity = warning",
+        "dotnet_diagnostic.CA2350.severity = warning",
+        "dotnet_diagnostic.CA2351.severity = warning",
+        "dotnet_diagnostic.CA2352.severity = warning",
+        "dotnet_diagnostic.CA2353.severity = warning",
+        "dotnet_diagnostic.CA2354.severity = warning",
+        "dotnet_diagnostic.CA2355.severity = warning",
+        "dotnet_diagnostic.CA2362.severity = warning",
+        "dotnet_diagnostic.CA3001.severity = warning",
+        "dotnet_diagnostic.CA3003.severity = warning",
+        "dotnet_diagnostic.CA3006.severity = warning",
+        "dotnet_diagnostic.CA3008.severity = warning",
+        "dotnet_diagnostic.CA3009.severity = warning",
+        "dotnet_diagnostic.CA3011.severity = warning",
+        "dotnet_diagnostic.CA3012.severity = warning",
+        "dotnet_diagnostic.CA5358.severity = warning",
+        "dotnet_diagnostic.CA5361.severity = warning",
+        "dotnet_diagnostic.CA5362.severity = warning",
+        "dotnet_diagnostic.CA5367.severity = warning",
+        "dotnet_diagnostic.CA5378.severity = warning",
+        "dotnet_diagnostic.CA5380.severity = warning",
+        "dotnet_diagnostic.CA5381.severity = warning",
+        "dotnet_diagnostic.CA5386.severity = warning",
+        "dotnet_diagnostic.CA5387.severity = warning",
+        "dotnet_diagnostic.CA5388.severity = warning",
+        "dotnet_diagnostic.CA5389.severity = warning",
+        "dotnet_diagnostic.CA5393.severity = warning",
+        "dotnet_diagnostic.CA5398.severity = warning",
+        "dotnet_diagnostic.CA5399.severity = warning",
+        "dotnet_diagnostic.CA5400.severity = warning",
+        "dotnet_diagnostic.CA5401.severity = warning",
+        "dotnet_diagnostic.CA5403.severity = warning",
+        "csharp_style_namespace_declarations = file_scoped",
+        "csharp_style_expression_bodied_methods = when_on_single_line",
+        "csharp_style_expression_bodied_constructors = when_on_single_line",
+        "csharp_style_expression_bodied_operators = when_on_single_line",
+        "csharp_style_expression_bodied_properties = when_on_single_line",
+        "csharp_style_expression_bodied_indexers = when_on_single_line",
+        "csharp_style_expression_bodied_accessors = when_on_single_line",
+        "csharp_style_allow_blank_line_after_colon_in_constructor_initializer_experimental = false",
+        "csharp_style_allow_blank_line_after_token_in_conditional_expression_experimental = false",
+        "dotnet_diagnostic.IDE0016.severity = warning",
+        "dotnet_diagnostic.IDE0018.severity = warning",
+        "dotnet_diagnostic.IDE0020.severity = warning",
+        "dotnet_diagnostic.IDE0023.severity = warning",
+        "dotnet_diagnostic.IDE0024.severity = warning",
+        "dotnet_diagnostic.IDE0025.severity = warning",
+        "dotnet_diagnostic.IDE0026.severity = warning",
+        "dotnet_diagnostic.IDE0027.severity = warning",
+        "dotnet_diagnostic.IDE0029.severity = warning",
+        "dotnet_diagnostic.IDE0030.severity = warning",
+        "dotnet_diagnostic.IDE0033.severity = warning",
+        "dotnet_diagnostic.IDE0036.severity = warning",
+        "dotnet_diagnostic.IDE0041.severity = warning",
+        "dotnet_diagnostic.IDE0043.severity = warning",
+        "dotnet_diagnostic.IDE0054.severity = warning",
+        "dotnet_diagnostic.IDE0056.severity = warning",
+        "dotnet_diagnostic.IDE0063.severity = warning",
+        "dotnet_diagnostic.IDE0064.severity = warning",
+        "dotnet_diagnostic.IDE0065.severity = warning",
+        "dotnet_diagnostic.IDE0066.severity = warning",
+        "dotnet_diagnostic.IDE0070.severity = warning",
+        "dotnet_diagnostic.IDE0071.severity = warning",
+        "dotnet_diagnostic.IDE0074.severity = warning",
+        "dotnet_diagnostic.IDE0076.severity = warning",
+        "dotnet_diagnostic.IDE0077.severity = warning",
+        "dotnet_diagnostic.IDE0080.severity = warning",
+        "dotnet_diagnostic.IDE0082.severity = warning",
+        "dotnet_diagnostic.IDE0083.severity = warning",
+        "dotnet_diagnostic.IDE0100.severity = warning",
+        "dotnet_diagnostic.IDE0110.severity = warning",
+        "dotnet_diagnostic.IDE0121.severity = warning",
+        "dotnet_diagnostic.IDE0150.severity = warning",
+        "dotnet_diagnostic.IDE0161.severity = warning",
+        "dotnet_diagnostic.IDE0170.severity = warning",
+        "dotnet_diagnostic.IDE0180.severity = warning",
+        "dotnet_diagnostic.IDE0220.severity = warning",
+        "dotnet_diagnostic.IDE0240.severity = warning",
+        "dotnet_diagnostic.IDE0241.severity = warning",
+        "dotnet_diagnostic.IDE0250.severity = warning",
+        "dotnet_diagnostic.IDE0260.severity = warning",
+        "dotnet_diagnostic.IDE0280.severity = warning",
+        "dotnet_diagnostic.IDE0302.severity = warning",
+        "dotnet_diagnostic.IDE0304.severity = warning",
+        "dotnet_diagnostic.IDE0340.severity = warning",
+        "dotnet_diagnostic.IDE0360.severity = warning",
+        "dotnet_diagnostic.IDE0380.severity = warning",
+        "dotnet_diagnostic.IDE0390.severity = warning",
+        "dotnet_diagnostic.IDE1005.severity = warning",
+        "dotnet_diagnostic.IDE2004.severity = warning",
+        "dotnet_diagnostic.IDE2005.severity = warning",
         "[engine/gpu/WorkshopSimulation.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Gpu.WorkshopSimulation.Initialize|M:CuriousContraptions.Gpu.WorkshopSimulation.Construct(CuriousContraptions.Gpu.ICompiledScene)|M:CuriousContraptions.Gpu.WorkshopSimulation.AdvanceCore(System.Boolean)|M:CuriousContraptions.Gpu.WorkshopSimulation.Reset",
         "[engine/MachineWorld.Gpu.cs]",
@@ -156,7 +280,7 @@ public sealed partial class CSharpStaticGateTests
         "[CuriousContraptions.Simulation/Program.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)",
         "[ui/Workshop.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.StartAsync|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync",
         "[ui/WorkshopConfiguration.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopPresses.cs]",
@@ -1575,6 +1699,41 @@ public sealed partial class CSharpStaticGateTests
         }
     }
 
+    // A folder that Git ignores can hold an old build whose TypeScript is not project source. The hook's copy of the tree is not a
+    // repository, so these tools cannot ask Git and name the folders themselves. "anvil" is left out: tools/anvil is project source.
+    // Only names that Git ignores everywhere are read here; the two ignored paths under docs and archives hold no TypeScript.
+    [Fact]
+    public void TheLintToolsReadSourceFoldersButNoFolderNameThatGitIgnores()
+    {
+        string[] ignored = [.. Regex.Matches(Read(".gitignore"), @"^(?:\*\*/)?([\w.-]+)/$", RegexOptions.Multiline).Select(match => match.Groups[1].Value).Where(name => name != "anvil")];
+        Assert.Contains("AppBundle", ignored);
+        Assert.Equal((1, 1, 1), LintToolExitCodesForFaultsIn("source"));
+        Assert.All(ignored, folder => Assert.Equal((0, 0, 0), LintToolExitCodesForFaultsIn(folder)));
+    }
+
+    /// <summary>Plants a comment that switches a rule off, a function under the maintainability limit and an import cycle in the folder, beside one sound file.</summary>
+    private static (int Suppressions, int Maintainability, int Cycles) LintToolExitCodesForFaultsIn(string folder)
+    {
+        var directory = Directory.CreateTempSubdirectory("lint-folders-");
+        try
+        {
+            var root = directory.FullName;
+            var planted = directory.CreateSubdirectory(Path.Combine("project", folder)).FullName;
+            var terms = string.Concat(Enumerable.Range(0, 200).Select(term => $"    total += values[{term}] * {term};\n"));
+            File.WriteAllText(Path.Combine(root, "sound.ts"), "export const sound = 1;\n");
+            File.WriteAllText(Path.Combine(planted, "first.ts"), "import { second } from './second.ts';\n// oxlint" + "-disable-next-line\nexport const first = () => second;\n");
+            File.WriteAllText(Path.Combine(planted, "second.ts"), "import { first } from './first.ts';\nexport function second(values: number[]) {\n    let total = 0;\n" + terms + "    return first() ? total : 0;\n}\n");
+            File.WriteAllText(Path.Combine(root, "tsconfig.runtime.json"), "{ \"files\": [\"sound.ts\"] }\n");
+            return (SuppressionSearchExitCode(root),
+                ExitCode(root, "node", Path.Combine(Root, "tools/lint/maintainability.ts")),
+                ExitCode(root, Path.Combine(Root, "node_modules/.bin/depcruise"), "--config", Path.Combine(Root, "tools/lint/dependency-cruiser.json"), "."));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     // A rule whose files were moved or renamed would check nothing and still pass.
     [Fact]
     public void EveryPathInALintRuleMatchesAFile()
@@ -1590,10 +1749,12 @@ public sealed partial class CSharpStaticGateTests
         .Replace(@"\*\*", ".*", StringComparison.Ordinal).Replace(@"\*", "[^/]*", StringComparison.Ordinal)
         .Replace(@"\{", "(", StringComparison.Ordinal).Replace("}", ")", StringComparison.Ordinal).Replace(",", "|", StringComparison.Ordinal) + "$";
 
-    private static int SuppressionSearchExitCode(string workingDirectory, params string[] paths)
+    private static int SuppressionSearchExitCode(string workingDirectory, params string[] paths) =>
+        ExitCode(workingDirectory, "sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), .. paths]);
+
+    private static int ExitCode(string workingDirectory, string program, params string[] arguments)
     {
-        using var process = Process.Start(new ProcessStartInfo("sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), .. paths])
-            { WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException("Could not start sh.");
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { WorkingDirectory = workingDirectory }) ?? throw new InvalidOperationException($"Could not start {program}.");
         process.WaitForExit();
         return process.ExitCode;
     }

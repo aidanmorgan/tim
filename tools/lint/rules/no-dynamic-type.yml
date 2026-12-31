@@ -1,0 +1,24 @@
+id: no-dynamic-type
+language: csharp
+severity: error
+message: 'No dynamic. Give the value its type.'
+note: 'dynamic moves every type error to run time, and it needs code generation that the browser build does not have.'
+rule:
+  kind: identifier
+  regex: ^dynamic$
+  any:
+    - inside: { kind: variable_declaration, field: type }
+    - inside: { kind: parameter, field: type }
+    - inside: { kind: tuple_element, field: type }
+    - inside: { kind: method_declaration, field: returns }
+    - inside: { kind: property_declaration, field: type }
+    - inside: { kind: cast_expression, field: type }
+    - inside: { kind: type_argument_list }
+    - inside: { kind: array_type, field: type }
+    - inside: { kind: nullable_type, field: type }
+    - inside: { kind: foreach_statement, field: type }
+    - inside: { kind: declaration_expression, field: type }
+    - inside: { kind: local_function_statement, field: type }
+    - inside: { kind: delegate_declaration, field: type }
+    - inside: { kind: indexer_declaration, field: type }
+    - inside: { kind: as_expression, field: right }

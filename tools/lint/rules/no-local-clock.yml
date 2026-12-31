@@ -1,0 +1,11 @@
+id: no-local-clock
+language: csharp
+severity: error
+message: 'Nothing reads the local date and time. Use DateTime.UtcNow for a record, or simulation ticks for game time. A test reads no clock.'
+note: 'A local time changes with the time zone and with summer time, so two machines disagree.'
+rule:
+  any:
+    - kind: member_access_expression
+      regex: '\.(GetLocalNow|ToLocalTime)$|^(global::)?(System\.)?(DateTime|DateTimeOffset)\.(Now|Today)$'
+    - kind: member_binding_expression
+      regex: '^\.(GetLocalNow|ToLocalTime)$'

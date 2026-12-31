@@ -1,0 +1,8 @@
+id: no-process-exit
+language: csharp
+severity: error
+message: 'No code ends the process. Return an exit code from Main, or throw.'
+note: 'Environment.Exit skips every using and finally block, and in the browser it stops the game.'
+rule:
+  kind: invocation_expression
+  has: { field: function, regex: '(^|\.)Environment\.(Exit|FailFast)$' }
