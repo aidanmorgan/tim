@@ -7,14 +7,14 @@
 // It exits 1 when any check fails: a wrong result, any fault text on the status line, or any console, page or network problem.
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Player, shippedParts } from './playtest-player.ts';
+import { Player, lessonTitles, shippedParts } from './playtest-player.ts';
 import type { Region } from './playtest-player.ts';
 
 interface Check { readonly name: string; readonly passed: boolean; readonly detail: string; readonly picture: string }
@@ -70,20 +70,21 @@ async function check(player: Player, name: string, action: () => Promise<string>
     if (!await player.isBuilding()) await player.reset();
 }
 function expect(holds: boolean, problem: string): void { if (!holds) throw new Error(problem); }
-const around = (x: number, y: number): Region => { const [left, top] = Player.screen(x, y); return { x: left - 22, y: top - 22, width: 44, height: 44 }; };
 
-/** A ball presses a switch that lights a lamp: something falls, a signal travels and a picture answers. */
-async function buildSignalMachine(player: Player): Promise<void> {
+/** A ball presses a switch that lights a lamp: something falls, a signal travels and a picture answers. Returns where the lamp is seen. */
+async function buildSignalMachine(player: Player): Promise<Region> {
     const plate = await player.place('switch', -3, 0.6), lamp = await player.place('lamp', 0, 1);
     await player.place('ball', -3, 4);
-    await player.connect(plate, 'ActivationOut', lamp, 'ActivationIn');
+    await player.connect('Signal', plate, lamp);
     await player.key('Escape');
+    const [x, y] = player.spot(lamp);
+    return { x: x - 22, y: y - 22, width: 44, height: 44 };
 }
-async function runSignalMachine(player: Player): Promise<string> {
-    const built = await player.look(), dark = await player.look(around(0, 1));
+async function runSignalMachine(player: Player, lamp: Region): Promise<string> {
+    const built = await player.look(), dark = await player.look(lamp);
     await player.run();
     await player.wait(2500);
-    const lit = await player.difference(dark, await player.look(around(0, 1)));
+    const lit = await player.difference(dark, await player.look(lamp));
     const frames = await player.framesPerSecond();
     await player.checkStatus('running the machine');
     await player.shot('machine-running');
@@ -95,10 +96,9 @@ async function runSignalMachine(player: Player): Promise<string> {
     return `the ball lit the lamp and Reset restored the bench; about ${frames.toFixed(0)} frames a second`;
 }
 
-/** Loads the saved machine on a newly opened page. Loading shows the 3D view, so the front view is chosen afterwards. */
+/** Loads the saved machine on a newly opened page. */
 async function loadSaved(player: Player, built: Buffer): Promise<void> {
     const said = await player.menuTop('Load');
-    await player.frontView();
     const left = await player.difference(built, await player.look());
     expect(left < 0.01, `After Load, ${(left * 100).toFixed(2)}% of the picture differs from the saved machine; the game said "${said}".`);
 }
@@ -106,19 +106,18 @@ async function loadSaved(player: Player, built: Buffer): Promise<void> {
 /** One lesson of each goal kind, built where the lesson's own answer puts the parts. */
 const solutions: Readonly<Record<string, (player: Player) => Promise<void>>> = {
     'First principles': async player => {
-        await player.tilt(await player.place('ramp', -3.4, 4.3), -20);
-        await player.tilt(await player.place('ramp', -0.7, 2.7), -20);
+        await player.turn(await player.place('ramp', -3.4, 4.3), 2, -20);
+        await player.turn(await player.place('ramp', -0.7, 2.7), 2, -20);
     },
     'Wait for it': async player => {
         const delay = await player.place('delay', 0, 1);
-        await player.connect(player.existing('switch', -3, 1), 'ActivationOut', delay, 'ActivationIn');
-        await player.connect(delay, 'ActivationOut', player.existing('lamp', 3, 1), 'ActivationIn');
+        await player.connect('Signal', player.existing('switch', -3, 1), delay);
+        await player.connect('Signal', delay, player.existing('lamp', 3, 1));
     },
     'A change of lift': async player => { await player.place('bowling', 0, 6.5); },
 };
 async function solve(player: Player, title: string): Promise<string> {
     await player.chooseLevel(title);
-    await player.frontView();
     await solutions[title](player);
     await player.run();
     const solved = await player.watchForSolved(12);
@@ -128,9 +127,6 @@ async function solve(player: Player, title: string): Promise<string> {
     expect(solved, 'The machine ran but the game never said it was solved.');
     return 'solved';
 }
-const shippedLessons = (): readonly string[] =>
-    (JSON.parse(readFileSync(new URL('content/puzzles.json', repository), 'utf8')) as { title: string; placements?: unknown }[])
-        .filter(lesson => lesson.placements !== undefined).map(lesson => lesson.title);
 
 /** Opens the game and records whether it became ready; null when it did not, so the report still says so. */
 async function visit(address: string, profile: string, name: string): Promise<Player | null> {
@@ -167,9 +163,16 @@ async function play(address: string): Promise<void> {
         expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
         return `all ${parts.length} shipped parts are offered`;
     });
-    await player.frontView();
-    await check(player, 'build a machine', async () => { await buildSignalMachine(player); return 'placed and connected'; });
-    await check(player, 'run and reset', async () => runSignalMachine(player));
+    // The page opens in the first lesson, or for a returning player where he left it.
+    await check(player, 'open the Free workshop', async () => {
+        await player.chooseLevel('Free workshop');
+        // The page kept a returning player's last machine on the bench.
+        if (options.profile !== undefined) await player.menuTop('Start again');
+        return 'opened';
+    });
+    let lamp: Region = { x: 0, y: 0, width: 1, height: 1 };
+    await check(player, 'build a machine', async () => { lamp = await buildSignalMachine(player); return 'placed and connected'; });
+    await check(player, 'run and reset', async () => runSignalMachine(player, lamp));
     if (!options.smoke) {
         await check(player, 'save, reload, load', async () => {
             const built = machine = await player.look();
@@ -179,12 +182,12 @@ async function play(address: string): Promise<void> {
             await loadSaved(player, built);
             return 'the saved machine came back';
         });
-        await check(player, 'the loaded machine runs', async () => runSignalMachine(player));
+        await check(player, 'the loaded machine runs', async () => runSignalMachine(player, lamp));
         await check(player, 'edits', async () => {
             const before = await player.look();
             let ramp = await player.place('ramp', 3, 5);
-            await player.tilt(ramp, 15);
-            ramp = await player.move(ramp, 4, 3);
+            await player.turn(ramp, 2, 15);
+            ramp = await player.pull(await player.pull(ramp, 0, 4), 1, 3);
             await player.select(ramp);
             const weight = await player.place('weight', 3, 7);
             await player.remove(weight);
@@ -216,7 +219,7 @@ async function play(address: string): Promise<void> {
     });
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
     else {
-        for (const title of shippedLessons()) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });
+        for (const title of lessonTitles) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });
         for (const title of Object.keys(solutions)) await check(player, `solve ${title}`, async () => solve(player, title));
     }
     await player.close();

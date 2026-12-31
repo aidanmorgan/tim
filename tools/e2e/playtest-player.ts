@@ -15,12 +15,9 @@ const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp
 const { chromium } = requireMcp('playwright') as typeof import('playwright');
 const execute = promisify(execFile);
 
-type PortDirection = 'Input' | 'Output' | 'Bidirectional';
-interface ShippedPort { readonly Id: string; readonly Domain: string; readonly Direction: PortDirection; readonly Presentation: { readonly GlyphPath: string | null } }
 interface ShippedParameter { readonly Key: string; readonly Options: readonly string[]; readonly Default: number }
 export interface ShippedPart {
     readonly Metadata: { readonly Id: string; readonly Category: string; readonly DisplayName: string; readonly PaletteOrder: number; readonly Parameters: readonly ShippedParameter[] };
-    readonly Ports: readonly ShippedPort[];
 }
 
 const categories = ['Motion', 'Goals', 'Power', 'Control', 'Structure'];
@@ -36,12 +33,22 @@ export function shippedParts(repository: URL): readonly ShippedPart[] {
     return bundle.Elements.toSorted((a, b) => group(a) - group(b) || a.Metadata.PaletteOrder - b.Metadata.PaletteOrder);
 }
 
+/** A lesson as the shipped list writes it: some name themselves and count their parts by id, others do both in entries of their own. */
+interface ShippedLesson {
+    readonly availability: string; readonly title?: string; readonly presentation?: { readonly title: string };
+    readonly inventory: readonly { readonly part: string }[] | Readonly<Record<string, number>>;
+}
+const shippedLessons = JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as readonly ShippedLesson[];
+const titleOf = (lesson: ShippedLesson) => lesson.title ?? lesson.presentation?.title ?? '';
+/** The names of the lessons that can be played; the page's list leaves out the planned ones. */
+export const lessonTitles: readonly string[] = shippedLessons.filter(lesson => lesson.availability === 'Playable').map(titleOf);
+
 /** The part ids the named lesson's palette offers, from the shipped lesson list. */
 function offered(title: string): ReadonlySet<string> {
-    const lessons = JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as { title: string; inventory: readonly { part: string }[] }[];
-    const lesson = lessons.find(candidate => candidate.title === title);
-    if (lesson === undefined) throw new Error(`No shipped lesson is called ${title}.`);
-    return new Set(lesson.inventory.map(entry => entry.part));
+    const inventory = shippedLessons.find(lesson => titleOf(lesson) === title)?.inventory;
+    if (inventory === undefined) throw new Error(`No shipped lesson is called ${title}.`);
+    const entries: readonly (readonly [string, number | { readonly part: string }])[] = Object.entries(inventory);
+    return new Set(entries.map(([id, entry]) => typeof entry === 'number' ? id : entry.part));
 }
 
 export interface Region { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
@@ -57,13 +64,14 @@ export interface PutDown { readonly preview: Region | null; readonly seen: Regio
 /** A fault the status line showed, and what the player had just done. */
 export interface Fault { readonly after: string; readonly line: string }
 
-const pixelsPerMetre = 900 / 13.8;
 /** The height of the bench top (m). */
 const benchTop = -0.46;
-/** Where a new part goes in the angled view: onto the bench under the pointer, or, on pages before that rule, 3 m above the bench. */
-const ontoBench = process.env.PLAYTEST_PLACING === 'bench';
-const dock: Region = { x: 24, y: 94, width: 420, height: 782 };
-const statusLine: Region = { x: 330, y: 862, width: 780, height: 34 };
+/** The parts list, or the panel of the chosen part in its place. */
+const dock: Region = { x: 16, y: 74, width: 250, height: 812 };
+const statusLine: Region = { x: 282, y: 840, width: 1142, height: 54 };
+const menuPanel: Region = { x: 1030, y: 74, width: 394, height: 704 };
+/** The row with Run and Undo (ui/PageLayout.cs), between the bench and the status line. */
+const buttonRow: Region = { x: 282, y: 786, width: 1142, height: 52 };
 export const bench: Region = { x: 300, y: 80, width: 1130, height: 720 };
 const faultWords = /fault|stopped|capacity|retired|reversed|failed|refused|rejected|missing|exception|error|cannot|invalid|unavailable|no longer/i;
 
@@ -245,15 +253,6 @@ export class Player {
         return line;
     }
 
-    private async samplePixels(picture: Buffer): Promise<readonly number[]> {
-        return await this.eye.evaluate(async data => {
-            const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
-            const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
-            if (context === null) throw new Error('No 2D canvas to read a picture.');
-            context.drawImage(image, 0, 0);
-            return [...context.getImageData(0, 0, 1, 1).data];
-        }, picture.toString('base64'));
-    }
     /** The colours the player sees at points of the page. */
     private async colours(points: readonly ScreenPoint[]): Promise<readonly (readonly number[])[]> {
         return await this.eye.evaluate(async ([data, spots]) => {
@@ -287,11 +286,24 @@ export class Player {
         const cream = (await this.colours(top)).filter(([red, green, blue]) => red > 235 && green > 230 && blue > 190 && blue < red);
         return cream.length >= 5;
     }
-    /** Whether the level picker has its light, enabled Build colour; it is greyed out while a machine runs. */
-    async isBuilding(): Promise<boolean> {
-        const [red, , blue] = await this.samplePixels(await this.look({ x: 800, y: 40, width: 4, height: 4 }));
-        return red > 200 && red > blue;
+    /** The button that starts a Run or ends it, found by its word; "Cancel" stands there while a Run is being prepared. */
+    private async runButton(): Promise<{ readonly starts: boolean; readonly at: ScreenPoint }> {
+        let seen: readonly Seen[] = [];
+        for (let look = 0; look < 8; look++) {
+            seen = await this.read(buttonRow);
+            for (const line of seen) {
+                // The button's icon can be read as a letter or two before its word.
+                const label = /^.{0,2}(run|backtobuilding|cancel)$/.exec(line.text.toLowerCase().replace(/[^a-z]/g, ''))?.[1];
+                if (label !== undefined) return { starts: label === 'run', at: [line.x, line.y] };
+            }
+            await this.wait(250);
+        }
+        await this.shot('no-run-button');
+        throw new Error(`Cannot see Run or Back to building; the button row shows: ${seen.map(line => line.text).join(' | ')}`);
     }
+    /** Whether the page offers Run, as it does in a lesson and in the Free workshop while the player builds. */
+    async isBuilding(): Promise<boolean> { return (await this.runButton()).starts; }
+    private async pressRunButton(): Promise<void> { await this.click(...(await this.runButton()).at); }
 
     /** After an edit the player must still be building. A bench that fell into a dead Run is stopped, as a player would. */
     private async settleEdit(action: string): Promise<void> {
@@ -300,12 +312,13 @@ export class Player {
         for (let attempt = 0; !await this.isBuilding(); attempt++) {
             if (attempt === 0) this.faults.push({ after: action, line: 'The bench left Build after an edit.' });
             if (attempt === 4) throw new Error(`The bench did not return to Build after: ${action}.`);
-            await this.click(688, 836);
+            await this.pressRunButton();
             await this.wait(700);
         }
     }
 
-    static screen(x: number, y: number): readonly [number, number] { return [720 + pixelsPerMetre * x, 450 - pixelsPerMetre * (y - 3.6)]; }
+    /** Where the front view shows a point of the working depth. */
+    static screen(x: number, y: number): ScreenPoint { return new Camera(0, 0).screen([x, y, 0]); }
     /** Where the player sees a part's centre in the current view. */
     spot(placed: Placed): ScreenPoint { return placed.seen ?? (this.camera === null ? Player.screen(placed.x, placed.y) : this.camera.screen(centre(placed))); }
     /** Clicks a part where it is seen. The front view picks only on the working depth, so the player goes there first. */
@@ -314,28 +327,27 @@ export class Player {
         await this.click(...this.spot(placed));
     }
 
-    async openMenu(): Promise<void> { await this.click(1392, 46); }
+    /** Opens the menu, or shuts it when it is open. */
+    async openMenu(): Promise<void> { await this.clickText('Menu', { x: 1220, y: 8, width: 212, height: 54 }); }
     /** Opens the menu's fine controls and chooses the front view, where a screen point is a bench X and height. */
     async frontView(): Promise<void> {
         await this.openMenu();
-        await this.wheel(1200, 500, 6);
-        await this.click(1056, 734);
-        await this.wheel(1200, 560, 9);
-        await this.click(1056, 558);
+        await this.click(1064, 708);
+        await this.wheel(1250, 560, 15); await this.wait(300);
+        await this.click(1064, 560);
         await this.wait(700);
         this.camera = null;
-        await this.key('Escape');
-    }
-    /** A menu button in the panel's top part: Save, Load, Pause, Resume, Step. */
-    async menuTop(button: 'Save' | 'Load' | 'Pause' | 'Resume' | 'Step'): Promise<string> {
-        const at = { Save: [1056, 161], Load: [1100, 161], Pause: [1068, 247], Resume: [1142, 247], Step: [1212, 247] } as const;
         await this.openMenu();
-        await this.wheel(1200, 560, -9);
-        await this.click(at[button][0], at[button][1]);
+    }
+    /** A menu button in the panel's top part. */
+    async menuTop(button: 'Save' | 'Load' | 'Start again' | 'Pause' | 'Resume' | 'Step' | 'View left' | 'View right' | 'Reset camera'): Promise<string> {
+        await this.openMenu();
+        await this.wheel(1250, 560, -15); await this.wait(250);
+        await this.clickText(button, menuPanel);
         await this.wait(600);
         const line = await this.checkStatus(button);
-        // Load closes the menu by itself; Escape closes it after the others and does no harm here.
-        await this.key('Escape');
+        // Load closes the menu by itself; the others leave it open.
+        if ((await this.read({ ...menuPanel, height: 46 })).some(seen => /workshop/i.test(seen.text))) await this.openMenu();
         return line;
     }
 
@@ -350,19 +362,19 @@ export class Player {
         const shown = this.lesson === null ? this.parts : this.parts.filter(candidate => this.lesson?.has(candidate.Metadata.Id));
         if (!shown.includes(part)) throw new Error(`This lesson does not offer ${id}.`);
         const headings = [...new Set(shown.map(candidate => candidate.Metadata.Category))];
-        const row = 47 + 51 * shown.indexOf(part) + 25 * headings.indexOf(part.Metadata.Category);
-        if (this.lesson !== null) { await this.key('Escape'); await this.click(130, 132 + row); return; }
-        const height = 732, notch = 3 * height / 8;
-        const end = 47 + 51 * (this.parts.length - 1) + 25 * (categories.length - 1) + 22 - height;
+        const place = (one: ShippedPart) => 130 + 52 * shown.indexOf(one) + 18 * headings.indexOf(one.Metadata.Category);
+        const row = place(part);
         await this.key('Escape');
-        await this.wheel(130, 400, -8);
-        const notches = Math.max(0, Math.ceil((row - height + 30) / notch));
-        await this.wheel(130, 400, notches);
-        await this.click(130, 132 + row - Math.min(notches * notch, end));
+        if (this.lesson !== null) { await this.click(120, row); return; }
+        const notch = 294.75, end = place(shown[shown.length - 1]) - 846;
+        await this.wheel(120, 400, -12);
+        const notches = Math.max(0, Math.ceil((row - 840) / notch));
+        await this.wheel(120, 400, notches); await this.wait(150);
+        await this.click(120, row - Math.min(notches * notch, end));
     }
 
     async place(id: string, x: number, y: number, settings: Readonly<Record<string, number>> = {}): Promise<Placed> {
-        if (this.camera !== null && ontoBench) return await this.placeAt(id, [x, y, 0], settings);
+        if (this.camera !== null) return await this.placeAt(id, [x, y, 0], settings);
         const part = this.partNamed(id);
         await this.pickFromPalette(id);
         const [screenX, screenY] = Player.screen(x, y);
@@ -460,34 +472,17 @@ export class Player {
         await this.find(placed.part.Metadata.DisplayName, dock, line => line.left < 47);
     }
 
-    /** Picks the target's socket. Some parts show their sockets as pictures, stacked in port order just above the dock's last row. */
-    private async chooseSocket(source: Placed, output: string, target: Placed, input: string): Promise<void> {
-        const domain = source.part.Ports.find(port => port.Id === output)?.Domain;
-        const offered = target.part.Ports.filter(port => port.Domain === domain && port.Direction !== 'Output');
-        const index = offered.findIndex(port => port.Id === input);
-        if (index < 0) throw new Error(`${target.part.Metadata.Id} has no ${input} socket for ${output}.`);
-        if (offered[index].Presentation.GlyphPath === null) await this.clickText(`${output} to ${input}`);
-        else { await this.wait(300); await this.click(134, 730 - 56 * (offered.length - 1 - index)); }
-    }
-
-    async connect(source: Placed, output: string, target: Placed, input: string): Promise<void> {
-        const action = `connecting ${source.part.Metadata.Id} ${output} to ${target.part.Metadata.Id} ${input}`;
-        for (let attempt = 1; ; attempt++) {
-            try {
-                await this.select(source);
-                await this.clickText(`Connect ${output}`);
-                await this.clickPart(target);
-                await this.chooseSocket(source, output, target, input);
-                break;
-            } catch (error) {
-                // A bench that died halfway is recorded as a fault and stopped; the player then starts the connection again.
-                if (attempt === 3 || await this.isBuilding()) throw error;
-                await this.settleEdit(action);
-            }
-        }
-        await this.settleEdit(action);
+    /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts and the part where it ends. */
+    async connect(tool: 'Rope' | 'Power' | 'Signal' | 'Belt', source: Placed, target: Placed): Promise<void> {
+        const action = `connecting ${source.part.Metadata.Id} to ${target.part.Metadata.Id}`;
+        await this.key('Escape'); await this.key('Escape');
+        await this.key({ Rope: '1', Power: '2', Signal: '3', Belt: '4' }[tool]);
+        await this.clickPart(source); await this.wait(250);
+        await this.clickPart(target); await this.wait(300);
         const line = await this.checkStatus(action);
-        if (!/connected|choose a part|drag to slide/i.test(line)) throw new Error(`After ${action} the game said: ${line}`);
+        await this.key('Escape'); await this.key('Escape');
+        await this.settleEdit(action);
+        if (!/connected/i.test(line)) throw new Error(`After ${action} the game said: ${line}`);
     }
 
     /** Opens Configure, types numbers into their fields or picks choices from their lists, and applies them. */
@@ -526,22 +521,13 @@ export class Player {
         return { ...placed, x, y };
     }
 
-    /** The menu's camera buttons are icons in rows below the word Camera: step turns, zoom, Reset camera. */
-    private async cameraButton(x: number, below: number): Promise<void> {
-        await this.openMenu();
-        await this.wheel(1200, 560, -9);
-        const heading = await this.find('Camera', { x: 1020, y: 94, width: 390, height: 680 });
-        await this.click(x, heading.y + below);
-        await this.wait(300);
-        await this.key('Escape');
-    }
     /** Chooses Reset camera, which shows the bench in the angled 3D view. */
-    async angledView(): Promise<void> { await this.cameraButton(1056, 150); this.camera = new Camera(); }
+    async angledView(): Promise<void> { await this.menuTop('Reset camera'); this.camera = new Camera(); }
     private angled(): Camera {
         if (this.camera === null) throw new Error('The player is in the front view.');
         return this.camera;
     }
-    async stepTurn(direction: 1 | -1): Promise<void> { const camera = this.angled(); await this.cameraButton(direction > 0 ? 1100 : 1056, 42); camera.step(direction); }
+    async stepTurn(direction: 1 | -1): Promise<void> { const camera = this.angled(); await this.menuTop(direction > 0 ? 'View right' : 'View left'); camera.step(direction); }
     /** Right-drags over the bench to look from another side; from the front view this also leaves it. */
     async lookAround(right: number, down: number): Promise<void> {
         await this.page.mouse.move(860, 300); await this.wait(60);
@@ -557,11 +543,11 @@ export class Player {
     async placeAt(id: string, at: Point, settings: Readonly<Record<string, number>> = {}): Promise<Placed> {
         const part = this.partNamed(id);
         await this.pickFromPalette(id);
-        const [x, y] = this.angled().screen([at[0], ontoBench ? benchTop : 3, at[2]]);
+        const [x, y] = this.angled().screen([at[0], benchTop, at[2]]);
         await this.page.mouse.move(x, y, { steps: 3 }); await this.wait(120);
         await this.click(x, y);
         await this.settleEdit(`placing ${part.Metadata.DisplayName}`);
-        const first = ontoBench ? await this.standing(part.Metadata.DisplayName, at[0], at[2]) : { x: at[0], y: 3 };
+        const first = await this.standing(part.Metadata.DisplayName, at[0], at[2]);
         let placed: Placed = { part, x: first.x, y: first.y, z: at[2], settings: new Map(part.Metadata.Parameters.map(parameter => [parameter.Key, parameter.Default])) };
         if (Math.abs(at[1] - first.y) > 0.05) placed = await this.pull(placed, 1, at[1]);
         if (Math.abs(at[0] - first.x) > 0.05) placed = await this.pull(placed, 0, at[0]);
@@ -636,14 +622,8 @@ export class Player {
         return { preview, seen: await this.changedBox(before, await this.look()), said };
     }
 
-    /** Presses the dock's arrows or rings button. Its row ends the parts panel, which is only as tall as a lesson's few parts need. */
-    private async handles(kind: 'arrows' | 'rings'): Promise<void> {
-        const rows = Array.from({ length: 260 }, (_, index) => 890 - 3 * index);
-        const colours = await this.colours(rows.map(y => [34, y] as const));
-        const bottom = rows[colours.findIndex(([red, green, blue]) => red > 238 && green > 238 && blue > 222)];
-        if (bottom === undefined) throw new Error('Cannot see the parts panel.');
-        await this.click(kind === 'arrows' ? 64 : 108, bottom - 34);
-    }
+    /** Presses the panel's Move or Turn, which shows the arrows or the rings. */
+    private async handles(kind: 'arrows' | 'rings'): Promise<void> { await this.clickText(kind === 'arrows' ? 'Move' : 'Turn'); await this.wait(200); }
     /** The length of the selected part's arrows and the radius of its rings in metres, measured on the picture along an arrow. */
     private async handleReach(placed: Placed): Promise<number> {
         await this.handles('arrows');
@@ -684,7 +664,7 @@ export class Player {
 
     async undo(): Promise<void> {
         await this.key('Escape');
-        await this.click(744, 836);
+        await this.clickText('Undo', buttonRow);
         await this.settleEdit('Undo');
     }
 
@@ -705,13 +685,13 @@ export class Player {
 
     async run(): Promise<void> {
         await this.key('Escape');
-        await this.click(688, 836);
+        await this.pressRunButton();
         for (let i = 0; i < 20 && await this.isBuilding(); i++) await this.wait(100);
         await this.checkStatus('Run');
         if (await this.isBuilding()) throw new Error('Run did not start.');
     }
     async reset(): Promise<void> {
-        await this.click(688, 836);
+        await this.pressRunButton();
         for (let i = 0; i < 30 && !await this.isBuilding(); i++) await this.wait(100);
         await this.checkStatus('Reset');
         if (!await this.isBuilding()) throw new Error('Reset did not return to Build.');
@@ -719,13 +699,12 @@ export class Player {
     }
 
     async chooseLevel(title: string): Promise<void> {
-        await this.click(700, 46);
+        await this.click(356, 34);
         await this.wait(400);
-        await this.clickText(title, { x: 545, y: 68, width: 350, height: 470 });
+        await this.clickText(title, { x: 236, y: 60, width: 254, height: 445 });
         await this.wait(1200);
         this.lesson = title === 'Free workshop' ? null : offered(title);
-        // The Free workshop opens in the angled view, a lesson in the front view.
-        this.camera = this.lesson === null ? new Camera() : null;
+        this.camera = new Camera();
         await this.settleEdit(`choosing the level ${title}`);
     }
     /** A part the lesson put on the bench itself, at the place the player sees it. */
@@ -733,7 +712,7 @@ export class Player {
     /** Watches a running lesson until the game says it is solved. */
     async watchForSolved(seconds: number): Promise<boolean> {
         for (const end = Date.now() + seconds * 1000; Date.now() < end; await this.wait(300))
-            if ((await this.read({ x: 545, y: 0, width: 760, height: 130 })).some(line => /solved/i.test(line.text))) return true;
+            if ((await this.read({ x: 490, y: 5, width: 740, height: 56 })).some(line => /solved/i.test(line.text))) return true;
         return false;
     }
 

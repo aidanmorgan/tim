@@ -1,25 +1,38 @@
-// Where a bench point appears on a 1440 x 900 page in the angled 3D view, from the documented camera (docs/design/visual-and-ux-design.md,
-// section 6): orthographic, azimuth 0.6 rad, elevation 0.48 rad. It follows only what the player did.
+// Where a bench point appears on a 1440 x 900 page, from the documented camera (docs/design/visual-and-ux-design.md, section 6):
+// orthographic, azimuth 0.6 rad and elevation 0.48 rad in the angled 3D view, 0 and 0 in the front view. It follows only what the player did.
 
 export type Point = readonly [x: number, y: number, z: number];
 export type ScreenPoint = readonly [x: number, y: number];
 export type Axis = 0 | 1 | 2;
 
-/** What the angled view shows when it opens: the height it looks at, the metres from top to bottom, and how far to the right the bench
- *  stands, clear of the parts panel, as a part of the page's height. */
-interface Opening { readonly focus: number; readonly height: number; readonly aside: number }
-const wholeBench: Opening = { focus: 1.9, height: 16.6, aside: 0.1355 };
-// Until the whole-bench view is live: 85929552 and earlier open closer, with the bench in the middle of the page.
-const closeBench: Opening = { focus: 3.6, height: 13.8, aside: 0 };
-const opening = process.env.PLAYTEST_VIEW === 'close' ? closeBench : wholeBench;
+/** The part of the page that no control covers (ui/PageLayout.cs, Bench): its middle and its size. */
+const free = { x: 853, y: 423, width: 1142, height: 698 };
+/** The corners of the bench top (engine/Workbench.cs). */
+const corners: readonly Point[] = [[-8.4, -0.46, -4.9], [8.4, -0.46, -4.9], [8.4, -0.46, 4.9], [-8.4, -0.46, 4.9]];
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export class Camera {
-    azimuth = 0.6;
-    elevation = 0.48;
+    azimuth: number;
+    elevation: number;
     /** Metres of bench from the top of the page to its bottom. */
-    height = opening.height;
+    height: number;
+    /** The bench point in the middle of the free part of the page. */
+    private readonly focus: Point;
+
+    /** The view opens with the whole bench in the free part of the page (ui/OpeningView.cs). A lesson with parts high above the bench
+     *  opens a little differently, because those parts are shown too. */
+    constructor(azimuth = 0.6, elevation = 0.48) {
+        this.azimuth = azimuth; this.elevation = elevation;
+        const seen = corners.map(corner => this.flat(corner)), across = seen.map(([right]) => right), up = seen.map(([, rise]) => rise);
+        const [left, right, low, high] = [Math.min(...across), Math.max(...across), Math.min(...up), Math.max(...up)];
+        this.height = clamp(Math.max((right - left) * 1.06 / free.width, (high - low) * 1.06 / free.height) * 900, 13.8, 22);
+        const [aside, rise] = [(left + right) / 2, (low + high) / 2];
+        this.focus = [
+            aside * Math.cos(azimuth) - rise * Math.sin(azimuth) * Math.sin(elevation), rise * Math.cos(elevation),
+            -aside * Math.sin(azimuth) - rise * Math.cos(azimuth) * Math.sin(elevation),
+        ];
+    }
 
     get pixelsPerMetre(): number { return 900 / this.height; }
 
@@ -36,10 +49,13 @@ export class Camera {
     /** Wheel notches; positive shows more of the bench. */
     zoom(notches: number): void { this.height = clamp(this.height + 0.6 * notches, 8, 22); }
 
-    screen([x, y, z]: Point): ScreenPoint {
-        const up = y - opening.focus, right = x * Math.cos(this.azimuth) - z * Math.sin(this.azimuth);
+    /** How far to the right and how high the eye sees a point, in metres. */
+    private flat([x, y, z]: Point): ScreenPoint {
         const towards = x * Math.sin(this.azimuth) + z * Math.cos(this.azimuth);
-        const rise = up * Math.cos(this.elevation) - towards * Math.sin(this.elevation);
-        return [720 + 900 * opening.aside + this.pixelsPerMetre * right, 450 - this.pixelsPerMetre * rise];
+        return [x * Math.cos(this.azimuth) - z * Math.sin(this.azimuth), y * Math.cos(this.elevation) - towards * Math.sin(this.elevation)];
+    }
+    screen(at: Point): ScreenPoint {
+        const [right, up] = this.flat(at), [middle, level] = this.flat(this.focus);
+        return [free.x + this.pixelsPerMetre * (right - middle), free.y - this.pixelsPerMetre * (up - level)];
     }
 }
