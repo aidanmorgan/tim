@@ -53,6 +53,7 @@
     <Project Path="elements/Motor/Motor.csproj" />
     <Project Path="elements/Airlift/Airlift.csproj" />
     <Project Path="elements/PipeLarge/PipeLarge.csproj" />
+    <Project Path="elements/MechanicalBrake/MechanicalBrake.csproj" />
     <Project Path="elements/Fan/Fan.csproj" />
     <Project Path="elements/Windmill/Windmill.csproj" />
     <Project Path="elements/Conveyor/Conveyor.csproj" />
