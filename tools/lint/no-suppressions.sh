@@ -1,14 +1,15 @@
 #!/bin/sh
-# Fails if a C# or TypeScript file under the given paths holds a comment that switches a lint rule off.
+# Fails if a C# or TypeScript file under the given paths, or in the whole tree without any, holds a comment that switches a lint rule off.
 # It is a text search, not a lint rule, because such a comment would switch a lint rule off too.
-# Build output, installed packages and the generated wire bindings are not project source.
+# Build output, installed packages, folders whose name starts with a dot (generated code) and BMAD's files are not project source.
 set -u
+[ $# -gt 0 ] || set -- .
 # The macOS grep reports a missing path as "nothing found" when --include is given.
 for path in "$@"; do
     [ -e "$path" ] || { echo "error: $path does not exist, so its lint suppressions were not checked." >&2; exit 2; }
 done
-found=$(grep -rnE --include='*.cs' --include='*.ts' --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj \
-    --exclude-dir=.wire 'ast-grep-ignore|(oxlint|eslint)-disable' "$@")
+found=$(grep -rnE --include='*.cs' --include='*.ts' --include='*.mts' --include='*.cts' --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj \
+    --exclude-dir='.?*' --exclude-dir='_bmad*' 'ast-grep-ignore|(oxlint|eslint)-disable' "$@")
 case $? in
 0)
     printf '%s\n' "$found"

@@ -34,7 +34,7 @@ repository() { git -C "$1" rev-parse --path-format=absolute --git-common-dir; }
 [ "$(repository "$root")" = "$(repository "$hooks")" ] || path=""
 case "$path" in
 _bmad*) ;;
-*.cs | *.ts)
+*.cs | *.ts | *.mts | *.cts)
     if [ ! -f sgconfig.yml ]; then
         lint="The lint rules did not run: $root has none. Merge origin/main."
     elif [ ! -x "$bin/ast-grep" ] || [ ! -x "$bin/oxlint" ]; then
@@ -42,7 +42,7 @@ _bmad*) ;;
     else
         lint=$("$bin/ast-grep" scan --report-style short "$path" 2>&1) && lint=""
         case "$path" in
-        *.ts) more=$("$bin/oxlint" -f unix "$path" 2>&1) || lint="$lint
+        *.ts | *.mts | *.cts) more=$("$bin/oxlint" -f unix "$path" 2>&1) || lint="$lint
 $more" ;;
         esac
         more=$(tools/lint/no-suppressions.sh "$path" 2>&1) || lint="$lint

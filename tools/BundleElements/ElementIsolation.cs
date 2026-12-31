@@ -191,7 +191,7 @@ public sealed class ElementIsolation
 
     private static HashSet<string> ResolvePartAliases(SyntaxNode syntax) =>
         syntax.DescendantNodes().OfType<UsingDirectiveSyntax>()
-            .Where(use => use.Alias is not null && use.Name?.ToString().Split('.').Last() == "PartId")
+            .Where(use => use.Alias is not null && use.Name?.GetLastToken().ValueText == "PartId")
             .Select(use => use.Alias!.Name.Identifier.ValueText).Append("PartId").ToHashSet(StringComparer.Ordinal);
 
     private void ScanMembers(SyntaxNode syntax, HashSet<string> partAliases, Action<SyntaxToken, Rule, string> add)
@@ -200,7 +200,7 @@ public sealed class ElementIsolation
         {
             if (Aliases.ContainsKey(member.Name.Identifier.ValueText) && (partAliases.Contains(member.Expression.ToString()) || member.Expression.ToString().EndsWith(".PartId", StringComparison.Ordinal)))
                 add(member.Name.Identifier, Rule.NamedPart, member.Name.Identifier.ValueText);
-            else if (member.Expression.ToString() == "CosmeticCurves" && Aliases.ContainsKey(member.Name.Identifier.ValueText))
+            else if (member.Expression is IdentifierNameSyntax { Identifier.ValueText: "CosmeticCurves" } && Aliases.ContainsKey(member.Name.Identifier.ValueText))
                 add(member.Name.Identifier, Rule.PackageIdentifier, "CosmeticCurves." + member.Name.Identifier.ValueText);
         }
     }

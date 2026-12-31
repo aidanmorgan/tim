@@ -21,7 +21,7 @@ const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: load
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, idleBeat:ReturnType<typeof setInterval> | undefined;
-let lifetime = 0, disposed = false;
+let disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 // ENGINE-ONE-TICK: every committed tick, once, for the page and the Animation worker. The first installation gives it its size.
@@ -137,7 +137,7 @@ function publishEvents() {
 }
 
 function disposeOwned() {
-    disposed = true; lifetime++;
+    disposed = true;
     ticks.detach();
     if (idleBeat !== undefined) { clearInterval(idleBeat); idleBeat = undefined; }
     if (animationPort) { animationPort.onmessage = null; animationPort.close(); animationPort = undefined; }

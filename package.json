@@ -14,6 +14,6 @@
     "typescript": "5.9.3"
   },
   "scripts": {
-    "lint:check": "ls CuriousContraptions.Simulation/Rows/IslandKernel.cs && tools/lint/no-suppressions.sh CuriousContraptions.* elements engine ui tools && ast-grep test --skip-snapshot-tests && ast-grep scan && tools/lint/complexity-canary.sh && oxlint && tsc --noEmit --strict --skipLibCheck --module nodenext --target es2022 --types node tools/lint/maintainability.ts && node tools/lint/maintainability.ts && depcruise --config tools/lint/dependency-cruiser.json CuriousContraptions.Simulation/wwwroot CuriousContraptions.web/wwwroot CuriousContraptions.Animation.Worker/wwwroot tools"
+    "lint:check": "tools/lint/no-suppressions.sh && ast-grep test --skip-snapshot-tests && ast-grep scan && tools/lint/complexity-canary.sh && oxlint && tsc -p tools/lint && node tools/lint/maintainability.ts && depcruise --config tools/lint/dependency-cruiser.json ."
   }
 }

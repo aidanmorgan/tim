@@ -1,7 +1,6 @@
 // Fails when a TypeScript function has a maintainability index under 25, the limit that the C# gate uses (0 to 100, higher is better).
 // The lines and branches of a nested function also count towards the function around it. Tests are not measured.
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analyseFile, DEFAULT_THRESHOLDS } from 'code-multivitals';
@@ -16,23 +15,28 @@ function findings(file: string) {
         .map(measured => `${file}:${measured.startLine}: ${measured.name} has a maintainability index of ${measured.maintainabilityIndex}. The lowest allowed is ${LOWEST_INDEX}.`);
 }
 
-/** The check must report a long function and a file that does not parse, and must leave a short function alone. */
+/** A function that adds up the given number of terms, one on each line. */
+function sumOf(name: string, terms: number) {
+    const lines = Array.from({ length: terms }, (_, term) => `    total += values[${term}] * ${term};`).join('\n');
+    return `function ${name}(values: number[]) {\n    let total = 0;\n${lines}\n    return total;\n}\n`;
+}
+
+/** The check must report a function just under the limit (24.9) and a file that does not parse, and must leave a function at the limit alone. */
 function checkItself() {
     const folder = mkdtempSync(join(tmpdir(), 'maintainability-'));
     try {
         const planted = join(folder, 'planted.ts'), broken = join(folder, 'broken.ts');
-        const lines = Array.from({ length: 300 }, (_, line) => `    total += values[${line}] * ${line};`).join('\n');
-        writeFileSync(planted, `function short(a: number) { return a; }\nfunction long(values: number[]) {\n    let total = 0;\n${lines}\n    return total;\n}\n`);
+        writeFileSync(planted, sumOf('within', 149) + sumOf('under', 150));
         writeFileSync(broken, 'function broken( {');
         const reported = findings(planted);
-        if (reported.length !== 1 || !reported[0].includes(': long has')) throw new Error(`Only the long function must be reported, not: ${reported.join('; ')}`);
+        if (reported.length !== 1 || !reported[0].includes(': under has')) throw new Error(`Only the function under the limit must be reported, not: ${reported.join('; ')}`);
         if (findings(broken).length !== 1) throw new Error('A file that does not parse must be reported.');
     } finally { rmSync(folder, { recursive: true }); }
 }
 
 checkItself();
-const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--deduplicate', '--', '*.ts', ':(exclude)*.test.ts', ':(exclude)_bmad', ':(exclude)_bmad-output'],
-    { encoding: 'utf8' }).split('\n').filter(Boolean);
+// Not listed with Git: the pre-commit hook runs this in a copy of the tree that is not a repository.
+const files = globSync('**/*.{ts,mts,cts}', { exclude: ['**/.*', '**/node_modules', '**/bin', '**/obj', '_bmad', '_bmad-output', '**/*.test.{ts,mts,cts}'] }).sort();
 if (files.length === 0) throw new Error('No TypeScript file was found.');
 const reported = files.flatMap(findings);
 for (const finding of reported) console.error(finding);

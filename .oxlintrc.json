@@ -8,9 +8,8 @@
     "no-empty": "error"
   },
   "overrides": [
-    { "files": ["tools/**"], "rules": { "no-unused-vars": "error" } },
-    { "files": ["**/*.ts"], "rules": { "complexity": ["error", 20], "sonarjs/cognitive-complexity": ["error", 25] } },
-    { "files": ["**/*.test.ts"], "rules": { "complexity": "off", "sonarjs/cognitive-complexity": "off" } }
+    { "files": ["**/*.{ts,mts,cts}"], "rules": { "no-unused-vars": ["error", { "vars": "local", "varsIgnorePattern": "^_" }], "complexity": ["error", 20], "sonarjs/cognitive-complexity": ["error", 25] } },
+    { "files": ["**/*.test.{ts,mts,cts}"], "rules": { "complexity": "off", "sonarjs/cognitive-complexity": "off" } }
   ],
   "ignorePatterns": ["_bmad/**", "_bmad-output/**"]
 }

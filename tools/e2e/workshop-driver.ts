@@ -585,7 +585,8 @@ export class WorkshopDriver {
         await this.pressKey('Escape');
         await this.frames(UI_SETTLE_FRAMES);
         const level = this.currentLevel, free = level === 'free_workshop';
-        if (!free && LESSONS_OFFERING[kind]?.includes(level) === false) throw new Error(`Level ${level} does not offer this part`);
+        const lessons = LESSONS_OFFERING[kind];
+        if (!free && lessons?.includes(level) === false) throw new Error(`Level ${level} does not offer this ${lessons.length === 0 ? 'free-workshop part' : 'part'}`);
         const bottomRow = BOTTOM_ROW[kind];
         if (free && bottomRow !== undefined) {
             if (!this.paletteScrolled) await this.scrollPalette(2000);
