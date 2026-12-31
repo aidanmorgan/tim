@@ -279,6 +279,9 @@ public sealed class VisibleSolidColliderTests
         // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
         [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
+        // EL-164 Alternating diverter: the same, with the counting lines printed on the lanes.
+        [new PartId("diverter_alternating")] = new([.. Tray, .. SwungBlade], null, [], [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/Dash*"],
+            ["Visual/Rack", "Visual/Blade"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
