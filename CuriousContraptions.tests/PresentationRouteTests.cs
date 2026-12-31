@@ -3292,8 +3292,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         // Same loaded-guide setup as GuideBench: tangent path length from both authored weight ties.
         var left = new System.Numerics.Vector3(-1, 3, 0) + DeclaredPorts.Current.LocalPosition(light, new PortId("Tie"));
         var right = new System.Numerics.Vector3(1, 3, 0) + DeclaredPorts.Current.LocalPosition(heavy, new PortId("Tie"));
-        var length = RopeGeometry.EvaluateRoute(left, right,
-            [new(new(0, 6, -.12f), System.Numerics.Quaternion.Identity, guide.GuideRadius, guide.GuideOffset)], new RopeRouteWorkspace()).TotalLength;
+        var length = UprightWheels.Lay(left, right,
+            new RouteGuide(new System.Numerics.Vector3(0, 6, -.12f) + guide.GuideOffset, guide.GuideRadius)).TotalLength;
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(owner, light, heavy),
             Connections: new(new WorkshopConnection(light.Id, new PortId("Tie"), owner.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2),
                 new WorkshopConnection(owner.Id, new PortId("Tie"), heavy.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2)));
