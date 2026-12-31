@@ -16,7 +16,7 @@ public sealed class BothGateElementDeclaration : ISupplyElement, ISceneGeometryE
         Id: "both_gate",
         Category: ElementCategory.Control,
         DisplayName: "Both gate",
-        Description: "Both numbered controls must be powered to pass the separate bottom supply to the output. No supply means no output.",
+        Description: "Lets power through while First and Second both have power. What it passes on comes from Power in.",
         Color: new(.4f, .72f, .79f, 1f),
         PaletteOrder: 26,
         IconPath: "res://elements/BothGate/icon.svg",

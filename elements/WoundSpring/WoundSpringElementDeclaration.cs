@@ -11,7 +11,7 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
     private static readonly PortId DriveIn = new("DriveIn");
     private static readonly PortId ActivationIn = new("ActivationIn");
     public ElementMetadata Metadata => new(Id: "wound_spring", ElementCategory.Motion, "Wound spring",
-        "A belt winds a finite spring. Its latch holds charge after power stops; a separate trigger releases the guided plunger.",
+        "A belt winds it up, and it stays wound. A signal lets its plunger shoot out.",
         new(.4f, .72f, .79f, 1f), 41, "res://elements/WoundSpring/icon.svg",
         ScenePath: "res://elements/WoundSpring/wound_spring.tscn",
         [new("stiffness", "Stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 40f, 240f, 160f, []),

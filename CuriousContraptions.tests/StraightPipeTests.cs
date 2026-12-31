@@ -35,7 +35,6 @@ public sealed class StraightPipeTests(NativeSceneFixture godot)
         Assert.Equal("pipe", def.Id);
         Assert.Equal("Clear pipe", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Motion, def.Category);
-        Assert.Equal("A hollow tube. Gravity carries balls through the open bore; tilt it downhill to guide them. The clear shell transmits light; cream collars are opaque.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("pipe"));

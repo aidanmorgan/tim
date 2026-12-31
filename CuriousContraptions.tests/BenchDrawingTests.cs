@@ -33,7 +33,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     {
         picture.Lead(socket, Here);
         picture.Mark(kind, WorkshopPortDirection.Output, Here, MarkLook.Lit);
-        picture.Label(new(120, 90, 60, 20), name);
+        picture.Label(new(120, 90, 60, 20), name, false);
     }
 
     /// <summary>Colour is never the only difference between two kinds. failure: a colour-blind player cannot tell power from rope.</summary>
@@ -75,14 +75,14 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         }
     }
 
-    /// <summary>A mark is no more than 28 units wide, and with its ring no more than the place that the points keep free for it. failure:
-    /// marks 48 apart, or a mark and its name, overlap.</summary>
+    /// <summary>A mark is no more than 28 units wide, and with its ring no more than the place that the points keep free for it. The wide ring
+    /// of the one that a click takes ends where names begin. failure: marks 48 apart, or a mark and its name, overlap.</summary>
     [Theory]
     [MemberData(nameof(Domains))]
     public void AMarkKeepsToItsPlace(WorkshopConnectionDomain domain)
     {
         foreach (var direction in Enum.GetValues<WorkshopPortDirection>())
-            foreach (var (look, reach) in new[] { (MarkLook.Plain, 14f), (MarkLook.Lit, BenchPoints.MarkReach) })
+            foreach (var (look, reach) in new[] { (MarkLook.Plain, 14f), (MarkLook.Lit, BenchPoints.MarkReach), (MarkLook.Aimed, 21f) })
                 foreach (var paint in Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, look)))
                 {
                     var (line, half) = paint switch
@@ -150,8 +150,8 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AnEmptyNameDrawsNothing()
     {
         Assert.Empty(InHand(hand => hand.AtFinger(new(0, 0, 80, 20), "", true)).Words);
-        Assert.Empty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "")));
-        Assert.NotEmpty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "Hook")));
+        Assert.Empty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "", false)));
+        Assert.NotEmpty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "Hook", false)));
     }
 
     /// <summary>A mark that the strand in hand does not fit is a third as strong as one that waits to be judged. failure: the player cannot
@@ -263,6 +263,29 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
                         if (mark is { } by) Assert.True(Distance(place, finger + by) >= 27.9f, $"{where}: on the mark");
                     }
         static float Distance(Rect2 place, Vector2 at) => at.DistanceTo(at.Clamp(place.Position, place.End));
+    }
+
+    /// <summary>On the body of a part a click can take a mark farther away. The words stay at the pointer and leave that mark in sight.
+    /// failure: they float beside a mark that the player does not point at, or cover the mark that stands out.</summary>
+    [Theory]
+    [InlineData(0, -41), InlineData(40, -40), InlineData(-60, 0), InlineData(60, 0), InlineData(0, 41), InlineData(0, -400)]
+    public void TheWordsStayAtThePointerAndOffAMarkFartherAway(float across, float down)
+    {
+        Vector2 page = new(1440, 900), words = new(200, 26), by = new(across, down);
+        for (var x = 0f; x <= page.X; x += 60)
+            for (var y = 0f; y <= page.Y; y += 60)
+            {
+                Vector2 pointer = new(x, y), mark = pointer + by;
+                var place = BenchPoints.AtFinger(page, pointer, mark, words);
+                Assert.True(new Rect2(Vector2.Zero, page).Grow(.01f).Encloses(place), $"pointer {pointer}, words {place}: off the page");
+                // In a corner only two places at the pointer are on the page, and a mark less than 28 + 26 + 17 away can lie on both. Only
+                // there the words may stand past it.
+                var corner = Mathf.Min(pointer.Y, page.Y - pointer.Y) < 28 + words.Y && Mathf.Min(pointer.X, page.X - pointer.X) < 28 + words.X;
+                var farthest = corner && by.Length() < 28 + 26 + 17 ? by.Length() + 28.1f : 28.1f;
+                Assert.InRange(pointer.DistanceTo(pointer.Clamp(place.Position, place.End)), 27.9f, farthest);
+                // The drawn mark reaches 17 from its middle.
+                Assert.True(mark.DistanceTo(mark.Clamp(place.Position, place.End)) >= 16.9f, $"pointer {pointer}, mark {mark}, words {place}: on the mark");
+            }
     }
 
     /// <summary>Away from the top edge the words stand above the finger, where the hand does not cover them.</summary>

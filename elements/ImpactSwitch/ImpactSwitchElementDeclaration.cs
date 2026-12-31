@@ -26,7 +26,7 @@ public sealed class ImpactSwitchElementDeclaration : IMechanicalElement, ISignal
         Id: "switch",
         Category: ElementCategory.Power,
         DisplayName: "Impact switch",
-        Description: "A qualifying impact sends one activation and closes the independently supplied electrical contact.",
+        Description: "A hard enough knock sends one signal. From then on it also lets power through.",
         Color: new(0.94f, 0.43f, 0.33f, 1f),
         PaletteOrder: 3,
         IconPath: "res://elements/ImpactSwitch/icon.svg",

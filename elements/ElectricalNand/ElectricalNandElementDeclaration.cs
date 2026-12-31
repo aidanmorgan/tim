@@ -16,7 +16,7 @@ public sealed class ElectricalNandElementDeclaration : ISupplyElement, ISceneGeo
         Id: "electrical_nand",
         Category: ElementCategory.Control,
         DisplayName: "Not both gate",
-        Description: "Passes the separate bottom supply when the numbered inputs are not both powered. No supply means no output. The numbered inputs are conditions, not the source of output power.",
+        Description: "Lets power through unless First and Second both have power. What it passes on comes from Power in.",
         Color: new(.4f, .72f, .79f, 1f),
         PaletteOrder: 27,
         IconPath: "res://elements/ElectricalNand/icon.svg",

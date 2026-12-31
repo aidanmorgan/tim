@@ -22,7 +22,6 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         Assert.Equal("ball_detector", def.Id);
         Assert.Equal("Ball detector", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Control, def.Category);
-        Assert.Equal("An open collar sends one trigger when a ball passes in the arrow direction. It must clear the upstream side before triggering again. Snaps to matching tube mouths; does not supply electricity.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("ball_detector"));

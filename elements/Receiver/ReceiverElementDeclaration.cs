@@ -42,7 +42,7 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
         Id: "basket",
         Category: ElementCategory.Goals,
         DisplayName: "Basket",
-        Description: "Catch and hold the named ball. The halo shows the current tolerance.",
+        Description: "Catches a ball that comes in slowly enough, and holds it. Its rim turns white when the ball is caught.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 2,
         IconPath: "res://elements/Receiver/icon.svg",

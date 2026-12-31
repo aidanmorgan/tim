@@ -22,7 +22,7 @@ public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometr
         Id: "lamp",
         Category: ElementCategory.Goals,
         DisplayName: "Signal lamp",
-        Description: "Lights when its ActivationIn socket receives a signal.",
+        Description: "Lights up when it gets a signal.",
         Color: new(0.98f, 0.86f, 0.51f, 1f),
         PaletteOrder: 4,
         IconPath: "res://elements/SignalLamp/icon.svg",
