@@ -109,6 +109,8 @@ Both reviewers passed all seven parts and dropped none. Their findings, repaired
 
 **Page check** of the repaired parts, as in E5: both powered diverters side by side from four sides, portraits of all seven, the Alternating diverter with and without power, the Screw slide pushing, against a Wall and on end, and 24 pictures in 0.8 s of the turning thread. No page fault, no console error. The crests travel with the block. The page script pressed the words "Turn its wheel" instead of the Turn button at first; that was the script.
 
+**Proof** on `8aa5a683`, which holds the merges of `1f0ca479` and `e018a413`: the classes of the seven parts, the shared and catalogue classes, source-scan and static gates, and the whole registration list, run with `tools/TestRound`. 3,136 passed, 0 failed, 0 skipped, 0 not run (2,656 + 92 + 264 + 28 + 96). Gate builds, lint, maintainability and whitespace are clean. Only this record changed afterwards.
+
 ## Close note
 
 - **Recurring finding classes:** a part's id that is a word in the solver's sources or in a built bundle (E3); balls that settle in a corner which falling balls never find (E2); catalogue-walking tests found only by the whole project (E4).
