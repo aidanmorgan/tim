@@ -32,3 +32,4 @@ Owner, 31 December 2026: "can we add more ast-grep and oxc rules for common mist
 
 - 31 December 2026: three review passes and the closing check on the slice without main's test round. Pass.
 - 31 December 2026: put onto `e018a413`. New since the closing check: `tools/TestRound.StandIn/Program.cs` (item 4) and this record.
+- 31 December 2026: merged `021f595e` (element batch 3 and the playtest tool). The rules reported nothing in the new parts and eight places in the playtest tool. Seven `replace` calls with a global pattern became `replaceAll`, with the same result. The eighth was a false alarm: `unicorn/no-array-method-this-argument` cannot see types and took the tool's own `find(label, region)` for the array method, so that rule is not used.

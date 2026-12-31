@@ -1,6 +1,6 @@
 # Current delivery
 
-**In progress.** Element batch 2 (Generator, Boxing glove, Flipper, Mouse motor, Trap door, Reload shuttle) is built on the published main `634e90b7`, on `elements-batch-2`. Each part, and one machine of all six, has been played on a local web build. The first review's findings are repaired. Next: the reviewers' check of that repair, publication, then the live playtest. [Contract and playtest steps](_bmad-output/implementation-artifacts/spec-element-batch-2.md)
+**Published predecessor.** Element batch 2 (Generator, Boxing glove, Flipper, Mouse motor, Trap door, Reload shuttle) fast-forwarded `origin/main` to `91c5f330`, from `634e90b7`. Pages run 52862512077 deployed it; live playtest Pass, 31 December 2026. [Contract and receipt](_bmad-output/implementation-artifacts/spec-element-batch-2.md#terminal-receipt--31-december-2026)
 
 **Lane `complexity-limits`.** The maintainability gate has stricter C# limits, a third metric (cognitive complexity) and a list of the members already over them that can only shrink ([decision 24at](docs/planning/elements/readiness/owner-decisions-2026-11-22.md), [E9](_bmad/custom/project-engineering-contract.md#e9--maintainability-gate)). TypeScript has the same limits, without a list, enforced by `npm run lint:check`. Next: the list is shortened in small groups, tools first.
 

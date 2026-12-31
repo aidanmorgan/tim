@@ -177,7 +177,6 @@
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-accessor-recursion": "error",
     "unicorn/no-array-fill-with-reference-type": "error",
-    "unicorn/no-array-method-this-argument": "error",
     "unicorn/no-await-in-promise-methods": "error",
     "unicorn/no-confusing-array-with": "error",
     "unicorn/no-console-spaces": "error",

@@ -25,7 +25,7 @@ All native tests are in `PalettePlacementTests`, except P3 (`PlayerWordsTests`) 
 
 **Checks on `dfa8c84f`:** the whole of `CuriousContraptions.tests` with compiler logs of the same code, 11,510 passed; `BundleElements.Tests` 410, `Coverage.Tests` 140, `E2eRunner.Tests` 378, `WorkerAotGuard.Tests` 28. 0 failed, 0 skipped. Policy with maintainability and lint pass. After it only this log and three sentences in the documents were written. No Node harness was run: the slice changes no TypeScript.
 
-**Close note.** Published, live playtest pending, once it is on main. The live playtest looks at the rows, the panel of a fixed part, both sockets of the Flipper, the names of the Reload shuttle and the Linear pusher, and the empty bench with each tool.
+**Close note.** Published in `1f0ca479`; live playtest Pass, 31 December 2026 ([receipt](../spec-play-clear.md#publication-receipt-of-play-parts-31-december-2026)).
 
 ## Entry 2 — repair after the first review (31 December 2026, implementation owner)
 

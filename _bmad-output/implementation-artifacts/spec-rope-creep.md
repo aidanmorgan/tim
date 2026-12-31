@@ -77,4 +77,9 @@ The refusal is older than this repair and is recorded in [deferred work](deferre
 - The rule for edits, and so the length of a rope that a player completes or whose part is moved: stage 2 of [SPEC-play-lengths](spec-play-lengths.md#plan). Until then the page stores the straight measure for a leg to a pulley, and the start rule makes up for it.
 - An eye in front of a wheel's axis: the way jumps there. It is [the next slice](deferred-work.md#rope-wheel-side), design first.
 - The drawn rope does not follow the arc. The next slice draws it along the way that is solved.
-- No proof in a browser.
+- No proof in a browser before publication.
+
+## Publication receipt, 30 December 2026
+
+- **Published:** commit `90c442eb9a83e1ed01bb7726bb0d045bc149e59f`, together with [PLAY-MOVE-PULLEY](spec-play-move-pulley.md), Pages run 52715725748 success, build mark 639342189148196567. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 30 December 2026, with a player's controls only: a rope over a Pulley that is slid, turned and lifted, a loose rope, hanging Weights for 30 s, old saves, the tool bar, every part in the list and five whole Runs. A Weight is no longer drawn up by itself. No page or console error. The last two parts, the Signal tool, the Fan and the large machines were played on `9a0efe33` (build mark 639342201955991073), which has the same game code.

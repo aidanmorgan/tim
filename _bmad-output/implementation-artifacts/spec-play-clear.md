@@ -537,3 +537,23 @@ This contract was written by reading `8bfca4e6`, while the tool bar was still be
 - `PLAY-FOCUS`: seen in Chrome in `PLAY-PARTS`: after a click on Goal or Menu, `Tab`, `Shift+Tab` and the arrow keys leave the ring on that button for good, because it stands directly on the page's canvas layer. Inside the parts list `Tab` goes from row to row, but no key brings a player there. So K8 also reads a row's description by keyboard; `PLAY-PARTS` proved those words natively only. `AButtonReachedWithTheKeyboardIsNamed` counts steps and not buttons, and passes with a ring that never moves.
 
 No question is open for the owner.
+
+## Publication receipt of PLAY-WORDS, 31 December 2026
+
+- **Published:** commit `634e90b723b40738286190630cd2972f9dc0b6fa`, Pages run 52796188053 success, build mark 639342472420382234. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 31 December 2026, with a player's controls only: the messages, buttons and tools, lessons 1 to 3 from their words, the four kinds of connection made and refused, a fallen ball named under a resting pointer, and whole Runs with Save and Load. No page or console error. The words that still hindered are under [PLAY-NEXT](#play-next).
+
+## Publication receipt of PLAY-PARTS, 31 December 2026
+
+- **Published:** commit `1f0ca479`, Pages run 52955940883 success, build mark 639343144895288987. During the playtest `e018a413` replaced it (Pages run 52961496828 success, build mark 639343168955756893), with the same game: it changes only tools, their tests and documents. SnapshotApproval: not recorded.
+- **Live playtest: PASS** for both commits, 31 December 2026, in Chrome in the angled view, with a player's controls only. No page or console error.
+  - The rows of all 60 parts give their description, also after scrolling. The panels of fixed parts in a lesson and of placed parts show their words whole.
+  - Every socket that is switched on shows its name with its tool, on every part that has sockets, among them both of the Flipper, five of the Reload shuttle and five of the Linear pusher. The names are whole at the four edges and in the four corners of the page, and follow the view while it turns.
+  - Each tool on the empty bench names two parts that work together.
+  - A click takes the part under the pointer after a move, a resize, Undo and Reset.
+  - A machine of more than 13 parts with all four kinds of strand ran, came back with Reset, and was the same after Save, Load and a reload.
+  - The committed playing tool, on `e018a413`: 29 of 29 checks passed; it read all 60 parts from the list, solved three lessons, and measured about 60 frames a second.
+- **Left over, small:**
+  - On a crowded bench the name at the pointer can cover part of another mark, against [rule 1.5](../../docs/design/player-experience.md#points). It follows the pointer, so it blocks little.
+  - A name with a thin line can stand right beside the mark of a neighbouring part, and then reads as that part's name.
+  - No key brings a player to a row of the parts list; `PLAY-FOCUS` has it.

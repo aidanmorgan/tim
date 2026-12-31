@@ -95,3 +95,34 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 **Checks:** 2,053 tests in the page's, affected, scan and static-gate classes; 0 failed, 0 skipped. Policy with maintainability and lint pass.
 
 **Chrome:** 29 checks, all seen. Two were missing at first, both through the play itself: it let the browser drop the held request at once, so the sentence came before the lesson was left; and it was slower than the late answer. Both sections were corrected and played again on the same build.
+
+## Entry 5 — terminal receipt (31 December 2026, playtest lane)
+
+- **Published:** commit `265b42017b942a7b8a33c024ba6ea88d11d33f21`, Pages run 52885645068 success, build mark 639342816535460276 on every page load of the playtest.
+- **Live playtest:** keeping works. No machine that the page keeps was lost to a reload, a closed tab or browser, a change of level or a lost connection. One scene fails: with site data off the game does not start, in code that PLAY-KEEP did not change. Played in Chrome through Playwright with a player's controls only, in the angled view. No crash, no empty bench, and no page or console error except the page requests that failed while offline.
+- **State:** reopened for repair because of that scene. SnapshotApproval: not recorded.
+
+"Same" means that 0.00 % of the bench differs in the picture.
+
+| Scene | Result | Seen on the live page |
+| :--- | :--- | :--- |
+| First visit, untouched reload, empty Save | PASS | The task is shown again after the reload; the empty Save stores nothing and says so |
+| Two lessons and the Free workshop | PASS | Each comes back the same, also after Start again, its Undo, and a reload after either |
+| 13 parts with four kinds of strand, Balloon and Fan | PASS | Three whole Runs of 30 s with the same outcome. The same after a reload, a reload during a Run, and a closed tab |
+| Browser closed and opened again | PASS | The machine is there and runs |
+| Save, Load, Undo, change, reload | PASS | The same at every step, also for a Load from a lesson |
+| Two tabs | PASS by the contract | The last change counts; see 2 |
+| Reload at 600, 300, 100 and 0 ms after a click, and a level left at once | PASS | Every part placed is there, in three rounds |
+| Network gone and back | PASS | Building, Run and other levels work offline; the same once online again |
+| Old save with ropes | PASS | Loads, runs 30 s, the same after a reload. Never saved over |
+| Old save with 142 parts, then a Balloon and a Fan added | PASS | Four whole Runs, the same after each reload. Never saved over |
+| Site data off, empty profile | **FAIL** | The game does not start; see 1 |
+
+**Not seen:** the sentences for a browser that does not keep the machine, for a lost machine and for a machine without room; a player's controls did not bring them about. The two known limits did not show either.
+
+### For PLAY-NEXT, worst first
+
+1. **With site data off the game does not start.** A player sees "The game could not start. Failed to register a ServiceWorker for scope (…) with script (…): The user denied permission to use Service Worker." and a Reload button that does not help. So the sentence that this browser does not keep the machine is never reached. Suggested: "The game needs site data, and this browser blocks it. Allow site data for this page, then reload."
+2. **The change of one tab goes without a word.** A Balloon put down in the first tab was gone after its reload, because the second tab had changed the level later. The line said "Your machine is as you left it.", which is not true for that tab.
+3. **Save replaces the one earlier save without a word.** With a workshop machine saved, Save in an untouched lesson says "Saved in this browser."; Load then opens the empty lesson. The workshop's kept machine was still there, but the saved one was gone. Suggested: do not save a level that nobody has changed, and say when an earlier save is replaced.
+4. **Undo of a Load from a lesson leaves the player in the Free workshop,** not in the lesson where he pressed Load. The lesson keeps its machine.
