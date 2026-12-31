@@ -35,6 +35,7 @@ Shape: the Motor's housing and rotor (`elements/Motor/MotorElementDeclaration.cs
 | `DriveIn` | Mechanical | Input, DriveIn; rim radius 0.3 m on the rotor | (0, 0, 0.65) |
 | `Supply` | Electrical | Output, Supply | (0.55, 0, 0) |
 
+- **Events.** `ElectricalPowered`, as the Battery: one each time the supply starts or stops being available.
 - **Presentation.** Rotor body binding; output lamp from `CommittedSupply` (slate to gold).
 - **Palette.** Power, "Generator"; order 306 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 

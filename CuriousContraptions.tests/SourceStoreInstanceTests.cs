@@ -184,8 +184,21 @@ public sealed class SourceStoreInstanceTests
         var batteryStore = (DeclaredPhysics.Of(new PartId("battery")).Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>().Single().Payment;
         var identities = GateBench(battery).Instances.Identities[Source];
         Assert.Equal(WorkshopPhysicsCompiler.ElectricalSourceFor(identities.Supply.Values.First().Source, Source, batteryStore, battery.Parameters, identities.Hinges), compiled);
-        // Only a declared Source compiles a store: no other part does.
-        Assert.All(TestBundle.Entries.Where(entry => entry.Metadata.Id != "battery"), entry => Assert.Null((entry.Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>().FirstOrDefault()?.Payment));
+        // A synthetic source its shaft pays keeps its own keys and values too, names the hinge it declares, and stores nothing.
+        var hinge = new CompiledHingeIdentities(new(11), new(1), [], new(12));
+        var shaft = WorkshopPhysicsCompiler.ElectricalSourceFor(new(10), new(9),
+            new SupplySourceShaftDescriptor(new(CoordinateKind.Revolute, 0), new("p"), new("t"), new("w"), new("e"), new("on")),
+            new([new(new("p"), 33.25f), new(new("t"), 7.5f), new(new("w"), 2.25f), new(new("e"), .625f), new(new("on"), 0f)]), [hinge]);
+        Assert.Equal((new GpuBodyId(9), 33.25f, 0f, ElectricalEnable.Disabled),
+            (shaft.Owner, shaft.MaximumPower.Value, shaft.InitialEnergy.Value, shaft.Enabled));
+        Assert.Equal(new ElectricalShaftPayment(hinge.Joint, 7.5f, 2.25f, .625f), shaft.Shaft);
+        // Only a declared Source compiles one: every part compiles as many as it declares, and most declare none.
+        Assert.All(TestBundle.Entries, entry =>
+        {
+            var part = PackageRuntimeParityTests.Placed(new PartId(entry.Metadata.Id));
+            var sources = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(2), Settings, new(part)), new(1, 2)).Electrical.Sources.ToArray();
+            Assert.Equal((entry.Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>().Count(), sources.Count(source => source.Owner == part.Id));
+        });
     }
 
     // The run-time control is the declaration's: a Source store whose enable state is RunControl has one, and so does the Motor, whose
