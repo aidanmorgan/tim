@@ -1549,15 +1549,54 @@ public sealed partial class CSharpStaticGateTests
                 Directory.CreateDirectory(source);
                 File.WriteAllText(Path.Combine(source, file), text + "\n");
             }
-            using var process = Process.Start(new ProcessStartInfo("sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), source])
-                { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException("Could not start sh.");
-            process.WaitForExit();
-            Assert.Equal(expected, process.ExitCode);
+            Assert.Equal(expected, SuppressionSearchExitCode(directory.FullName, source));
         }
         finally
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    // The macOS grep matches an excluded folder's pattern against "./tools" when the search starts at ".", so a pattern for
+    // hidden folders can skip every folder. lint:check runs the search in this way.
+    [Theory]
+    [InlineData("tools", 1)]
+    [InlineData(".wire", 0)]
+    public void TheSuppressionSearchReadsTheWholeTreeWithoutPathsButNotItsHiddenFolders(string folder, int expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("lint-suppressions-");
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.CreateSubdirectory(folder).FullName, "part.ts"), "// oxlint" + "-disable-next-line\n");
+            Assert.Equal(expected, SuppressionSearchExitCode(directory.FullName));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // A rule whose files were moved or renamed would check nothing and still pass.
+    [Fact]
+    public void EveryPathInALintRuleMatchesAFile()
+    {
+        var paths = Files.Where(path => path.StartsWith("tools/lint/rules/", StringComparison.Ordinal))
+            .SelectMany(rule => Regex.Matches(Read(rule), "^  - \"?([^\"\\s:]+)\"?$", RegexOptions.Multiline).Select(match => match.Groups[1].Value))
+            .Distinct().ToArray();
+        Assert.NotEmpty(paths);
+        Assert.All(paths, path => Assert.Contains(Files, file => Regex.IsMatch(file, GlobPattern(path), RegexOptions.CultureInvariant)));
+    }
+
+    private static string GlobPattern(string glob) => "^" + Regex.Escape(glob).Replace(@"\*\*/", "(.*/)?", StringComparison.Ordinal)
+        .Replace(@"\*\*", ".*", StringComparison.Ordinal).Replace(@"\*", "[^/]*", StringComparison.Ordinal)
+        .Replace(@"\{", "(", StringComparison.Ordinal).Replace("}", ")", StringComparison.Ordinal).Replace(",", "|", StringComparison.Ordinal) + "$";
+
+    private static int SuppressionSearchExitCode(string workingDirectory, params string[] paths)
+    {
+        using var process = Process.Start(new ProcessStartInfo("sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), .. paths])
+            { WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException("Could not start sh.");
+        process.WaitForExit();
+        return process.ExitCode;
     }
 
     [Theory]

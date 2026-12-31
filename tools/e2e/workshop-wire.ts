@@ -149,17 +149,7 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
 
     // The generated object packer always writes motion, even when empty. Use the direct builder to leave it absent.
     WorkshopResponse.startWorkshopResponse(builder);
-    if (params.sequence !== undefined) WorkshopResponse.addSequence(builder, params.sequence);
-    if (params.kind !== undefined) WorkshopResponse.addKind(builder, params.kind);
-    if (params.outcome !== undefined) WorkshopResponse.addOutcome(builder, params.outcome);
-    if (params.reason !== undefined) WorkshopResponse.addReason(builder, params.reason);
-    if (params.phase !== undefined) WorkshopResponse.addPhase(builder, params.phase);
-    if (params.epoch !== undefined) WorkshopResponse.addEpoch(builder, params.epoch);
-    if (params.tick !== undefined) WorkshopResponse.addTick(builder, params.tick);
-    if (params.revision !== undefined) WorkshopResponse.addRevision(builder, params.revision);
-    if (params.publication !== undefined) WorkshopResponse.addPublication(builder, params.publication);
-    if (params.cadence !== undefined) WorkshopResponse.addCadence(builder, params.cadence);
-    if (params.projection !== undefined) WorkshopResponse.addProjection(builder, params.projection);
+    addResponseFields(builder, params);
     WorkshopResponse.addSession(builder, session);
     WorkshopResponse.addBodies(builder, bodies);
     WorkshopResponse.addCaptures(builder, captures);
@@ -171,6 +161,21 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
     WorkshopResponse.addPhysicalCommit(builder, physicalCommit.pack(builder));
     builder.finishSizePrefixed(WorkshopResponse.endWorkshopResponse(builder), rootIdentifier(WireRootIdentifier.WorkshopResponse));
     return Buffer.from(builder.asUint8Array());
+}
+
+// A field that the test leaves out stays absent from the message.
+function addResponseFields(builder: flatbuffers.Builder, params: MockResponseParams) {
+    if (params.sequence !== undefined) WorkshopResponse.addSequence(builder, params.sequence);
+    if (params.kind !== undefined) WorkshopResponse.addKind(builder, params.kind);
+    if (params.outcome !== undefined) WorkshopResponse.addOutcome(builder, params.outcome);
+    if (params.reason !== undefined) WorkshopResponse.addReason(builder, params.reason);
+    if (params.phase !== undefined) WorkshopResponse.addPhase(builder, params.phase);
+    if (params.epoch !== undefined) WorkshopResponse.addEpoch(builder, params.epoch);
+    if (params.tick !== undefined) WorkshopResponse.addTick(builder, params.tick);
+    if (params.revision !== undefined) WorkshopResponse.addRevision(builder, params.revision);
+    if (params.publication !== undefined) WorkshopResponse.addPublication(builder, params.publication);
+    if (params.cadence !== undefined) WorkshopResponse.addCadence(builder, params.cadence);
+    if (params.projection !== undefined) WorkshopResponse.addProjection(builder, params.projection);
 }
 
 function structVector(builder: flatbuffers.Builder, rows: flatbuffers.IGeneratedObject[] | undefined,

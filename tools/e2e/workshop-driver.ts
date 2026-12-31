@@ -315,6 +315,45 @@ const UI_ANCHORS = {
 
 export type WorkshopLevel = 'free_workshop' | 'first_principles' | 'delayed_signal' | 'domino_effect' | 'bumper_sidekick' | 'bumper_depth' | 'wall_and_bumper' | 'clear_pipe' | 'gentle_bend' | 'quarter_bend' | 'joined_pipe';
 
+type ToolKind = 'basketball' | 'bowling' | 'wall' | 'ramp' | 'bumper' | 'switch' | 'delay' | 'lamp' | 'receiver' | 'domino' | 'battery' | 'pipe' | 'ball_detector' | 'pipe_bend_45' | 'pipe_bend_90' | 'funnel' | 'powered_gate' | 'pressure_plate' | 'counter' | 'clock' | 'latch';
+
+// The levels, beside the free workshop, whose palette offers a part. A part without an entry is not restricted.
+const LESSONS_OFFERING: Partial<Record<ToolKind, readonly WorkshopLevel[]>> = {
+    bowling: [], battery: [], ball_detector: [], funnel: [], powered_gate: [], pressure_plate: [], counter: [], clock: [], latch: [],
+    pipe: ['clear_pipe', 'joined_pipe'],
+    pipe_bend_45: ['gentle_bend'],
+    pipe_bend_90: ['quarter_bend'],
+};
+
+// Row centres with the free-workshop palette scrolled to its end (51 px rows; the Set/Reset latch is the last row).
+const BOTTOM_ROW: Partial<Record<ToolKind, number>> = {
+    pipe: 382,
+    ball_detector: 433,
+    pipe_bend_45: 484,
+    pipe_bend_90: 535,
+    funnel: 586,
+    powered_gate: 637,
+    pressure_plate: 688,
+    counter: 739,
+    clock: 790,
+    latch: 841,
+};
+
+// Rows that differ from UI_ANCHORS.palette: an authored inventory has its own first rows.
+const FIRST_ROW = { x: 130, y: 155 };
+const LEVEL_ROWS: Partial<Record<WorkshopLevel, Partial<Record<ToolKind, { x: number; y: number }>>>> = {
+    free_workshop: { ramp: { x: 130, y: 511 } }, // Ramp is the appended eighth free-workshop palette row.
+    delayed_signal: { delay: FIRST_ROW },
+    domino_effect: { domino: FIRST_ROW },
+    bumper_sidekick: { bumper: FIRST_ROW },
+    bumper_depth: { bumper: FIRST_ROW },
+    wall_and_bumper: { wall: FIRST_ROW, bumper: { x: 130, y: 202 } },
+    clear_pipe: { pipe: FIRST_ROW },
+    joined_pipe: { pipe: FIRST_ROW },
+    gentle_bend: { pipe_bend_45: FIRST_ROW },
+    quarter_bend: { pipe_bend_90: FIRST_ROW },
+};
+
 export class WorkshopDriver {
     readonly browser: Browser;
     readonly context: BrowserContext;
@@ -542,61 +581,35 @@ export class WorkshopDriver {
     }
 
     // High-level UI operations (encapsulating all UI button locations)
-    async selectTool(kind: 'basketball' | 'bowling' | 'wall' | 'ramp' | 'bumper' | 'switch' | 'delay' | 'lamp' | 'receiver' | 'domino' | 'battery' | 'pipe' | 'ball_detector' | 'pipe_bend_45' | 'pipe_bend_90' | 'funnel' | 'powered_gate' | 'pressure_plate' | 'counter' | 'clock' | 'latch'): Promise<void> {
+    async selectTool(kind: ToolKind): Promise<void> {
         await this.pressKey('Escape');
         await this.frames(UI_SETTLE_FRAMES);
-        // The Bowling ball row exists only in the free-workshop palette; no authored level offers it.
-        if ((kind === 'bowling' || kind === 'battery' || kind === 'ball_detector' || kind === 'powered_gate' || kind === 'pressure_plate' || kind === 'counter' || kind === 'clock' || kind === 'latch') && this.currentLevel !== 'free_workshop') throw new Error(`Level ${this.currentLevel} does not offer this free-workshop part`);
-        if (kind === 'pipe' && this.currentLevel !== 'free_workshop' && this.currentLevel !== 'clear_pipe' && this.currentLevel !== 'joined_pipe') throw new Error(`Level ${this.currentLevel} does not offer this part`);
-        if (kind === 'pipe_bend_45' && this.currentLevel !== 'free_workshop' && this.currentLevel !== 'gentle_bend') throw new Error(`Level ${this.currentLevel} does not offer this part`);
-        if (kind === 'pipe_bend_90' && this.currentLevel !== 'free_workshop' && this.currentLevel !== 'quarter_bend') throw new Error(`Level ${this.currentLevel} does not offer this part`);
-        // Row centres with the free-workshop palette scrolled to its end (51 px rows; the Set/Reset latch is the last row).
-        const bottomRow: Record<string, number> = {
-            pipe: 382,
-            ball_detector: 433,
-            pipe_bend_45: 484,
-            pipe_bend_90: 535,
-            funnel: 586,
-            powered_gate: 637,
-            pressure_plate: 688,
-            counter: 739,
-            clock: 790,
-            latch: 841,
-        };
-        if (kind in bottomRow && this.currentLevel === 'free_workshop') {
-            if (!this.paletteScrolled) {
-                await this.page.mouse.move(100, 500);
-                for (let i = 0; i < 4; i++) {
-                    await this.page.mouse.wheel(0, 2000);
-                    await this.frames(2);
-                }
-                this.paletteScrolled = true;
-            }
-            await this.clickAt(100, bottomRow[kind]);
+        const level = this.currentLevel, free = level === 'free_workshop';
+        const lessons = LESSONS_OFFERING[kind];
+        if (!free && lessons?.includes(level) === false) throw new Error(`Level ${level} does not offer this ${lessons.length === 0 ? 'free-workshop part' : 'part'}`);
+        const bottomRow = BOTTOM_ROW[kind];
+        if (free && bottomRow !== undefined) {
+            if (!this.paletteScrolled) await this.scrollPalette(2000);
+            this.paletteScrolled = true;
+            await this.clickAt(100, bottomRow);
             return;
         }
-        if (kind === 'funnel' && this.currentLevel !== 'free_workshop') throw new Error(`Level ${this.currentLevel} does not offer this part`);
-        if (this.currentLevel === 'free_workshop') {
-            await this.page.mouse.move(100, 500);
-            for (let i = 0; i < 4; i++) {
-                await this.page.mouse.wheel(0, -2000);
-                await this.frames(2);
-            }
+        if (free) {
+            await this.scrollPalette(-2000);
             this.paletteScrolled = false;
         }
-        const anchors: Partial<Record<typeof kind, { x: number; y: number }>> = UI_ANCHORS.palette;
-        let anchor: { x: number; y: number } | undefined = anchors[kind];
-        if ((this.currentLevel === 'delayed_signal' && kind === 'delay') || (this.currentLevel === 'domino_effect' && kind === 'domino') || ((this.currentLevel === 'bumper_sidekick' || this.currentLevel === 'bumper_depth') && kind === 'bumper') || ((this.currentLevel === 'clear_pipe' || this.currentLevel === 'joined_pipe') && kind === 'pipe') || (this.currentLevel === 'gentle_bend' && kind === 'pipe_bend_45') || (this.currentLevel === 'quarter_bend' && kind === 'pipe_bend_90')) {
-            anchor = { x: 130, y: 155 }; // the authored inventory's single palette row
-        }
-        if (this.currentLevel === 'wall_and_bumper' && (kind === 'wall' || kind === 'bumper')) {
-            anchor = { x: 130, y: kind === 'wall' ? 155 : 202 };
-        }
-        if (this.currentLevel === 'free_workshop' && kind === 'ramp') {
-            anchor = { x: 130, y: 511 }; // Ramp is the appended eighth free-workshop palette row.
-        }
+        const anchors: Partial<Record<ToolKind, { x: number; y: number }>> = UI_ANCHORS.palette;
+        const anchor = LEVEL_ROWS[level]?.[kind] ?? anchors[kind];
         if (!anchor) throw new Error(`Unknown tool: ${kind}`);
         await this.clickAt(anchor.x, anchor.y);
+    }
+
+    private async scrollPalette(distance: number): Promise<void> {
+        await this.page.mouse.move(100, 500);
+        for (let i = 0; i < 4; i++) {
+            await this.page.mouse.wheel(0, distance);
+            await this.frames(2);
+        }
     }
 
     async selectLevel(level: WorkshopLevel): Promise<void> {
