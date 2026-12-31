@@ -1460,3 +1460,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** a slice of its own on who frees the materials that the parts make.
 - **owner:** unassigned.
 - **status:** open.
+
+<a id="rope-straight-row-jump"></a>
+
+### A rope's length can jump past a straight row of wheels (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the informed review of `5c696364`, and the implementer's walks in the closing repair.
+- **summary:** when a rope leaves the wheels of a straight row and takes them up again, its length can change at once, in one plane. The player sees the load fall until the rope is tight, or sees it drawn in slowly. It needs both ends moving freely past the row, or wheels threaded in another order than they stand.
+- **evidence:** wheels in order, both ends moving: 288 jumps in 21.6 million steps, up to .785 m with three wheels .9 to 1.2 m apart between the centres, at most .19 m from 1.6 m on; with one end fixed none. Wheels in another order: with one end fixed too, up to .83 m, and up to .27 m from 1.6 m on ([run log, E15](run-logs/spec-rope-wheel-plane.md)). These are calculated movements. It has not been seen in a Run.
+- **cause:** for wheels in order, by reading, not shown: the rope has left both wheels, touches the second, and takes the first up again with an old turning sense, because two wheels off the rope never compare theirs. For wheels in another order it has not been examined.
+- **likely home:** the next change to the rope's route, once a machine that a player can build shows it.
+- **owner:** unassigned.
+- **status:** open.

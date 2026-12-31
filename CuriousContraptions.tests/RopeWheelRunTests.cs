@@ -80,6 +80,25 @@ public sealed class RopeWheelRunTests
         Assert.True(jerk < 3, $"The Weight was pulled at {jerk} times its weight.");
     }
 
+    /// <summary>Four pulleys level on the grid, threaded out of their order, and a Weight that swings from the last. After 2.6 s the rope leaves a
+    /// wheel, and another one that it had left then stands on one line with its two new neighbours. The Weight swings on: it goes on moving,
+    /// and never has more than it began with. failure: the wheel on the line loses its direction, and the Run stops at once.</summary>
+    [Fact]
+    public async Task ARopeThatLeavesAWheelOfAStraightRowSwingsOn()
+    {
+        const int past = 320;
+        var weight = WheelRopes.Weight(6, new(4.22609f, 1.2359838f, 0), 1);
+        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(WheelRopes.Anchor(1, new(-1, 0, 0)),
+            WheelRopes.Pulley(2, new(5, 0, 0)), WheelRopes.Pulley(3, new(3, 0, 0)), WheelRopes.Pulley(4, default),
+            WheelRopes.Pulley(5, new(1.5f, 0, 0)), weight));
+        var reads = await world.Advance(Part);
+
+        var eyes = reads.Skip(past).Select(WheelRopes.LastEye).ToArray();
+        Assert.True(eyes.Max(eye => eye.X) - eyes.Min(eye => eye.X) > .5f, "The Weight stopped swinging.");
+        var gained = reads.Max(read => WheelRopes.Worth(read, weight)) - WheelRopes.Worth(reads[0], weight);
+        Assert.True(gained < Still, $"The Weight had {gained} m of height more than at the start.");
+    }
+
     /// <summary>8 kg draw a Weight up that hangs in front of the wheel. It crosses to the far side, and the two together never have more
     /// height and motion than at the start, so the Weight is as fast as the fall of the other explains and no faster. failure: the rope
     /// flings the Weight across the wheel with energy that nothing gave.</summary>

@@ -88,11 +88,19 @@ If the arc on the short way falls to nothing, the rope is straight and does not 
 
 While it is off the wheel, the wheel's state goes on following the rope that runs past it. So a wheel that is touched again takes its side and its turning from where the rope then is, not from where it left. Its turning, with or against its neighbours, changes only while the rope is clear of the wheel with the one turning and with the other. If the wheel lies in the way with either, it keeps the turning that it has. So the rope takes a wheel up when it first touches it, and never with a finished arc. After each move the rope drops the wheel that it touches least, or takes up the one that is most in its way, until neither is left.
 
-One wheel off the rope says nothing about the side on which the rope runs past it: one whose two neighbours lie to the same side of it. When the rope leaves or takes up a wheel beside it, its neighbours change, and its old side would lay the rope round it the wrong way, by up to .64 m in a row of two. So it forgets that side and takes the near way from its new neighbours.
+One wheel off the rope says nothing about the side on which the rope runs past it: one whose two neighbours lie to the same side of it. When the rope leaves or takes up a wheel beside it, its neighbours change, and its old side would lay the rope round it the wrong way, by up to .64 m in a row of two. So it forgets that side and takes the near way from its new neighbours. Where these lie on one line with it they show no way round. Then it takes the side on which the rope runs over them, as a wheel at the start takes the side of its mark. One rule serves both, and it always gives a direction, so a wheel never has a state without one.
 
-One jump in one plane is left. A straight piece meets only the wheels between its two points in the order of the rope. Where the rope doubles back past a wheel that stands close beside, it can run through that wheel unseen, until it leaves the wheel before it and the other one is suddenly in the way. Among 21 million steps with one to eight wheels that happened once, by .13 m, with two wheels .25 m apart between the rims.
+**Known limit with a straight row of wheels.** In one plane the length can still jump when the rope leaves the wheels of a straight row and takes them up again:
 
-**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass. What a player sees of it depends on the direction. If the path round the wheels is at once *shorter*, the rope is too long for it: it hangs loose, and the Weight falls freely by up to that much until the rope is tight again. If the path is at once *longer*, the rope stays tight and draws the Weight in slowly: by .065 m, about 1.3 mm a tick, in the case measured on the engine. A shorter path gives the Weight no energy. A longer one can give it a little, up to about its weight times the jump: in 900 swings the most was 1.7 cm of height, from a jump of 4.3 cm, and no Weight came more than .7 cm above what it had at the start.
+- Wheels threaded in the order in which they stand, one end fixed: no jump in 21.6 million steps with two and three wheels.
+- The same with both ends moving freely past the row: 288 jumps in 21.6 million steps, by up to .785 m with three wheels .9 to 1.2 m apart between the centres, and by at most .19 m from 1.6 m on.
+- Wheels threaded in another order than they stand, so that the rope doubles back: jumps with one end fixed too, by up to .83 m at .9 to 1.2 m, and up to .27 m from 1.6 m on.
+
+The cause of the second is known by reading: two wheels off the rope never compare their turning senses. The third has not been examined. Both are [deferred work](deferred-work.md#rope-straight-row-jump).
+
+**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass. What a player sees of it depends on the direction. If the path round the wheels is at once *shorter*, the rope is too long for it: it hangs loose, and the Weight falls freely by up to that much until the rope is tight again. If the path is at once *longer*, the rope stays tight and draws the Weight in slowly: by .065 m, about 1.3 mm a tick, in the case measured on the engine. A shorter path gives the Weight no energy. A longer one can give it a little, up to about its weight times the jump: the most measured was 7 cm of height, from a jump of 8.8 cm, and no Weight came more than .7 cm above what it had at the start.
+
+With 1 m or more between the rims the largest jump measured is .36 m; with twisted wheels that almost touch it is 1.28 m, with eight of them.
 
 Twisted wheels can also jump, rarely, while the rope lies on the same wheels: by up to 1.4 cm in most layouts, and once by .33 m with two wheels almost touching ([run log, E14](run-logs/spec-rope-wheel-plane.md)).
 
@@ -151,6 +159,13 @@ Estimated, not measured. Counted: about 80 calls of angle functions for each whe
 | 50 | 1.5 ms | 0.25 ms |
 
 A tick has 8.3 ms. The build measures 1, 10 and 50 before and after.
+
+Ropes over many wheels, measured natively on the build: one evaluation in microseconds, eight a tick. "Four at most" is the version in which at most four wheels could choose their way round ([run log, E14](run-logs/spec-rope-wheel-plane.md)).
+
+| Wheels | 1 | 2 | 4 | 6 | 8 | 16 | 32 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Four at most | .11 | | | 5.62 | | | |
+| Every wheel | .12 | .50 | 1.60 | 3.81 | 6.90 | 22 to 25 | 51 |
 
 ## Acceptance
 

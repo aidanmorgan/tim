@@ -149,13 +149,13 @@ f9042c2c let four wheels at most choose their way round. In a tackle the wheels 
 | Row, 2 wheels | 3 (.64) | 1 (.13) |
 | All others | 0 | 0 |
 
-The one that is left: two wheels with 1.05 m between the centres; section 4 of the contract says how it comes about. The length was never longer than the shortest combination, counted one by one. The three jumps in the row of two on f9042c2c came from the side of a wheel that the rope had left (section 4).
+The one that is left: two wheels with 1.05 m between the centres. It is not the only one of its kind: E15 has a walk that finds more of them. The length was never longer than the shortest combination, counted one by one. The three jumps in the row of two on f9042c2c came from the side of a wheel that the rope had left (section 4).
 
-**Twisted wheels.** 36 million steps on each version, with two, three and five wheels, twisted or with their centres in a line: 508 jumps on f9042c2c, 509 on the repair, and in each of the 24 layouts the same largest jump that makes the rope shorter. With five wheels in a line and .4 to 1 m between the rims the largest that makes it longer went from .161 to .218 m; elsewhere it is the same. With 1 m and more between the rims the worst was .22 m, in the informed reviewer's walks .34 m, and in the moves of E11 .36 m. With less than .4 m the worst was 1.05 m, in the reviewer's walks 1.09 m. The .501 m of E3 has .53 m between the rims of one pair of its wheels, so it does not contradict the figure for 1 m and more.
+**Twisted wheels.** 36 million steps on each version, with two, three and five wheels, twisted or with their centres in a line: 508 jumps on f9042c2c, 509 on the repair, and in each of the 24 layouts the same largest jump that makes the rope shorter. With five wheels in a line and .4 to 1 m between the rims the largest that makes it longer went from .161 to .218 m; elsewhere it is the same. With 1 m and more between the rims the worst was .22 m, in the informed reviewer's walks .34 m, and in the moves of E11 .36 m. With less than .4 m the worst was 1.05 m, in the reviewer's walks 1.09 m with three wheels and 1.28 m with eight. The .501 m of E3 has .53 m between the rims of one pair of its wheels, so it does not contradict the figure for 1 m and more.
 
 Twelve of the 509 came while the rope lay on the same wheels: eleven by .2 to 1.4 cm, and one by .33 m, with two wheels 9.5 cm apart whose centres nearly stood in a line with the end. All are on f9042c2c too.
 
-**Energy.** 900 machines with two or three twisted wheels and a swinging Weight of .25 or 4 kg, 10 s each, all of what the Weight has: height, motion and spin. Seven had a jump of more than 2 cm that makes the path longer. Afterwards the Weight had at most 1.7 cm of height more, from a jump of 4.3 cm; that one came .7 cm above its start, no other did. None gained from a path that became shorter. The informed reviewer's figures on f9042c2c, .070 m from a jump of .088 m and .040 from .073, leave out the spin. A swinging Weight exchanges height for spin all the time, so such a figure can show too much.
+**Energy.** 900 machines with two or three twisted wheels and a swinging Weight of .25 or 4 kg, 10 s each, all of what the Weight has: height, motion and spin. Seven had a jump of more than 2 cm that makes the path longer. Afterwards the Weight had at most 1.7 cm of height more, from a jump of 4.3 cm; that one came .7 cm above its start, no other did. None gained from a path that became shorter. The informed reviewer's swings gave more: .070 m of height from a jump of .088 m, and .040 from .073, both with three wheels. They measured this again on 5c696364 with the spin counted. The .070 m, with 4 kg, stays; without the spin it is .078. Before the jump the Weight kept what it had to .1 mm. So .070 m is the most measured. This Weight too did not come above its start.
 
 **An end inside a wheel.** The pull reaches 7.4 in the walks and 8.0 in a finer cut of one step of them. There the length also steps by 1.8 cm: 1.9 mm from the wheel's centre, where the legs come to 120° from each other and the choice ends. f9042c2c has the same step. A Weight cannot bring its eye there, because the wheel is solid.
 
@@ -171,3 +171,24 @@ Twelve of the 509 came while the rope lay on the same wheels: eleven by .2 to 1.
 With one wheel and both ends in the middle of the rounding it is .26 on f9042c2c and .38 now.
 
 **In Chrome.** A production build, three tackles of six wheels with a swinging load of 4 kg, .6 and 1 m between the wheels, one of them for the whole Run of 30 s. The strand lay on every wheel while the load hung on either side of the last one. Reset brought back the picture from before, and the console had no message.
+
+## E15. Wheels in one straight line (the closing repair after 5c696364, 31 December 2026)
+
+**The fault.** On 5c696364 a wheel off the rope lost its direction when a wheel beside it was taken up or left, and got a new one from its new neighbours. Where both lay on exactly one line with it, they gave none, and the wheel kept a direction of length 0. The next tick refused that state with "Invalid tensile guide state", and the Run stopped. The blind reviewer found it, with a rope over three or more Pulleys in one row or column, threaded in another order than they stand.
+
+**The repair.** The rule by which a wheel gets its direction at the start now serves here too: the two neighbours give it, and where they lie on one line, the side that the rope is on gives it. At the start that side is the wheel's mark; later it is the side on which the rope runs over the neighbours. The rule always gives a direction of length 1. The check that refused the state is unchanged.
+
+**Runs.** The blind reviewer's 130 machines, 8 s each on the engine: none stops, and no Weight gains more than 1 mm. On 5c696364 the four named machines stop after ticks 312, 336, 320 and 160.
+
+**Walks past a straight row.** The informed reviewer's walk (wheels .4 m in radius, two or three, threaded in the order in which they stand), and the same with three to five wheels threaded in any order:
+
+| Order of the wheels | Ends that move | Steps | Jumps, 5c696364 | Jumps, repair | States without a direction, 5c696364 | The same, repair |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| As they stand | One | 21.6 million | 0 | 0 | 0 | 0 |
+| As they stand | Both | 21.6 million | 288 | 288 | 0 | 0 |
+| Any | One | 32.4 million | 674 | 674 | 93,855 | 0 |
+| Any | Both | 32.4 million | 844 | 844 | 120,551 | 0 |
+
+The largest jump is the same on both versions in each of the 60 layouts. As the wheels stand it is .785 m (three wheels, .9 to 1.2 m between the centres) and at most .193 m from 1.6 m on. In any order it is .834 m, and .272 m from 1.6 m on. On f9042c2c the informed reviewer counted 409 jumps in the second row of the table, up to 14 m. So the repair ends the fault and leaves these jumps as they were; they are [deferred work](../deferred-work.md#rope-straight-row-jump).
+
+**Other walks.** One to eight wheels in rows and zigzags, and the 36 million steps among twisted wheels, give the same figures as 5c696364. The cost is the same within the spread of the measurement.

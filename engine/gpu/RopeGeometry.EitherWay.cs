@@ -101,7 +101,7 @@ public static partial class RopeGeometry
     /// <summary>Whether the rope goes far round a wheel and could turn the other way there. Where the legs are nearly opposite it could not:
     /// such a wheel is settled within its span, as the rope may leave it when a wheel beside it turns the other way.</summary>
     private static bool HasChoice(RopeRouteWorkspace workspace, int wheel, int count) =>
-        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace, wheel, count);
+        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace, Before(workspace, wheel), wheel, After(workspace, wheel, count));
 
     /// <summary>The place of a span, or of what is known at it, for whether the rope turns the other way on its first wheel and on its
     /// last.</summary>

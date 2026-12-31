@@ -23,6 +23,7 @@ public sealed class RopeWheelPlaneTests
         public Vector3 A, B;
         public RouteGuide[] Wheels { get; }
         private RouteGuideState[] _states;
+        public IReadOnlyList<RouteGuideState> States => _states;
 
         public Rope(Vector3 a, Vector3 b, params RouteGuide[] wheels)
             : this(a, b, wheels, Enumerable.Repeat(Vector3.UnitY, wheels.Length).ToArray()) { }
@@ -220,6 +221,39 @@ public sealed class RopeWheelPlaneTests
         }
         Assert.Equal(RopeGeometry.Lay(rope.A, rope.B, wheels, marks, new()).TotalLength, path.TotalLength, .001f);
         Assert.Equal(Radius / reach, Vector3.Dot(path.PullB, On(-140f - 90f)), .001f);
+    }
+
+    public static TheoryData<int, bool> StraightRows()
+    {
+        var rows = new TheoryData<int, bool>();
+        for (var wheels = 2; wheels <= 6; wheels++) { rows.Add(wheels, false); rows.Add(wheels, true); }
+        return rows;
+    }
+
+    // W2. Wheels exactly on one line, level or upright, 1 m apart and threaded in any order, and both ends led through their centres. The rope
+    // leaves and takes up wheels whose neighbours lie on one line with them, which gives no plane. Every wheel still keeps a direction of
+    // length 1, to the .001 that the running state is read with. failure: a wheel left without one has length 0, and the Run stops.
+    [Theory]
+    [MemberData(nameof(StraightRows))]
+    public void EveryWheelOfAStraightRowKeepsADirection(int wheels, bool upright)
+    {
+        var random = new Random(31 * wheels + (upright ? 1 : 0));
+        for (var walk = 0; walk < 60; walk++)
+        {
+            var line = upright ? Vector3.UnitY : Vector3.UnitX;
+            var centres = Enumerable.Range(0, wheels).Select(i => i * line).ToArray();
+            random.Shuffle(centres);
+            Vector3 Beside() => new((random.NextSingle() * 2f - .5f) * wheels, (random.NextSingle() * 2f - .5f) * wheels, 0f);
+            Vector3[] Way() => [.. Enumerable.Range(0, 8).Select(i => i % 2 == 0 ? Beside() : centres[random.Next(wheels)])];
+            var (a, b) = (Way(), Way());
+            var rope = new Rope(a[0], b[0], [.. centres.Select(centre => new RouteGuide(centre, Radius))]);
+            for (var i = 1; i <= 1400; i++)
+            {
+                (rope.A, rope.B) = (Along(a, i / 1400f), Along(b, i / 1400f));
+                rope.Commit();
+                Assert.All(rope.States, state => Assert.Equal(1f, state.Normal.Length(), .001f));
+            }
+        }
     }
 
     private static Vector3 Along(Vector3[] places, float share)

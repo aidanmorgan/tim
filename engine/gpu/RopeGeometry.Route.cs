@@ -116,21 +116,27 @@ public static partial class RopeGeometry
     private static RouteGuideState Laid(RouteGuide guide, Vector3 toPrevious, Vector3 toNext, Vector3 mark)
     {
         var (u, v) = (Unit(toPrevious), Unit(toNext));
-        var cross = Vector3.Cross(u, v);
-        var sine = cross.Length();
-        if (sine < OneLine)
-        {
-            // The legs lie on one line and give no plane: the mark gives it, and where the mark lies on that line too, any plane does.
-            var normal = Unit(Vector3.Cross(u, mark));
-            if (normal == Vector3.Zero) normal = Unit(Vector3.Cross(u, MathF.Abs(u.X) < .9f ? Vector3.UnitX : Vector3.UnitY));
-            if (normal == Vector3.Zero) normal = Vector3.UnitZ;
-            return new(normal, Vector3.Dot(u, v) < 0f ? RopeWay.Near : RopeWay.Far, RopeTurn.Same, RopeTouch.On);
-        }
+        var axis = Axis(u, v, mark);
+        var sine = Vector3.Cross(u, v).Length();
+        if (sine < OneLine) return new(axis, Vector3.Dot(u, v) < 0f ? RopeWay.Near : RopeWay.Far, RopeTurn.Same, RopeTouch.On);
         var taken = MathF.Acos(MathF.Min(1f, guide.Radius / toPrevious.Length())) + MathF.Acos(MathF.Min(1f, guide.Radius / toNext.Length()));
         var touches = MathF.Atan2(sine, Vector3.Dot(u, v)) > taken;
         return touches && Vector3.Dot(u + v, mark) > 0f
-            ? new(cross / sine, RopeWay.Near, RopeTurn.Same, RopeTouch.On)
-            : new(-cross / sine, RopeWay.Far, RopeTurn.Same, RopeTouch.On);
+            ? new(axis, RopeWay.Near, RopeTurn.Same, RopeTouch.On)
+            : new(-axis, RopeWay.Far, RopeTurn.Same, RopeTouch.On);
+    }
+
+    /// <summary>The unit axis about which a rope turns the near way from the direction <paramref name="u"/> of a wheel's previous neighbour to
+    /// the direction <paramref name="v"/> of its next. Where the two lie on one line they give no plane. The <paramref name="mark"/>, a
+    /// direction from the centre to the side that the rope is on, then gives it, and where the mark lies on that line too, any plane does.</summary>
+    private static Vector3 Axis(Vector3 u, Vector3 v, Vector3 mark)
+    {
+        var cross = Vector3.Cross(u, v);
+        var sine = cross.Length();
+        if (sine >= OneLine) return cross / sine;
+        var normal = Unit(Vector3.Cross(u, mark));
+        if (normal == Vector3.Zero) normal = Unit(Vector3.Cross(u, MathF.Abs(u.X) < .9f ? Vector3.UnitX : Vector3.UnitY));
+        return normal == Vector3.Zero ? Vector3.UnitZ : normal;
     }
 
     /// <summary>The path of a rope as it is laid when the machine starts: <see cref="Start"/>, then <see cref="EvaluateRoute"/>.</summary>
@@ -145,8 +151,7 @@ public static partial class RopeGeometry
 
     /// <summary>What a wheel's state becomes when its neighbours have moved. Up to <see cref="KeptWay"/> between the legs the way is kept and
     /// the plane follows; beyond it the axis of turning is kept and says which way that is. So each decides where the other is settled. On the
-    /// far way the axis is kept too, so that the rope can go a little more than the full turn round (<see cref="Turning"/>). A wheel
-    /// without an axis takes the near way.</summary>
+    /// far way the axis is kept too, so that the rope can go a little more than the full turn round (<see cref="Turning"/>).</summary>
     private static RouteGuideState Follow(RouteGuideState kept, Vector3 toPrevious, Vector3 toNext)
     {
         var cross = Vector3.Cross(Unit(toPrevious), Unit(toNext));
@@ -161,9 +166,8 @@ public static partial class RopeGeometry
 
     private static bool LegsAreTogether(Vector3 toPrevious, Vector3 toNext) => Vector3.Dot(Unit(toPrevious), Unit(toNext)) >= KeptWay;
 
-    private static bool LegsAreTogether(RopeRouteWorkspace workspace, int wheel, int count) =>
-        LegsAreTogether(workspace.Points[Before(workspace, wheel)] - workspace.Points[wheel],
-            workspace.Points[After(workspace, wheel, count)] - workspace.Points[wheel]);
+    private static bool LegsAreTogether(RopeRouteWorkspace workspace, int before, int wheel, int after) =>
+        LegsAreTogether(workspace.Points[before] - workspace.Points[wheel], workspace.Points[after] - workspace.Points[wheel]);
 
     /// <summary>The path of a tight rope whose wheels were left in <paramref name="states"/>. The states that they have now are in the
     /// workspace.</summary>
@@ -304,20 +308,40 @@ public static partial class RopeGeometry
         FollowPath(workspace, count, from, to);
         for (var changes = 4 * (count + 2); changes > 0 && Misplaced(workspace, count, from, to) is var wheel and > 0; changes--)
         {
-            ForgetSides(workspace, count, wheel);
-            ref var state = ref workspace.Kept[wheel - 1];
-            state = state with { Touch = state.Touch == RopeTouch.On ? RopeTouch.Off : RopeTouch.On };
+            TakeUpOrLeave(workspace, count, wheel);
             FollowPath(workspace, count, from, to);
         }
     }
 
-    /// <summary>A wheel off the rope whose neighbours lie to the same side of it does not say on which side the rope runs past it. If its
-    /// neighbours now change, as the rope leaves or takes up a wheel beside it, its old axis would say so wrongly.</summary>
-    private static void ForgetSides(RopeRouteWorkspace workspace, int count, int changing)
+    /// <summary>The rope takes up a wheel or leaves it, so the wheels off the rope beside it get new neighbours. One whose old neighbours lay
+    /// to the same side of it did not say on which side the rope runs past it, and its old axis would say so wrongly now. It takes the near
+    /// way between its new neighbours, on the side on which the rope runs over them.</summary>
+    private static void TakeUpOrLeave(RopeRouteWorkspace workspace, int count, int changing)
     {
-        var after = After(workspace, changing, count);
-        for (var wheel = Before(workspace, changing) + 1; wheel < after; wheel++)
-            if (wheel != changing && LegsAreTogether(workspace, wheel, count)) workspace.Kept[wheel - 1] = workspace.Kept[wheel - 1] with { Normal = default };
+        var (before, after) = (Before(workspace, changing), After(workspace, changing, count));
+        ref var state = ref workspace.Kept[changing - 1];
+        var leaves = state.Touch == RopeTouch.On;
+        state = state with { Touch = leaves ? RopeTouch.Off : RopeTouch.On };
+        for (var wheel = before + 1; wheel < after; wheel++)
+        {
+            if (wheel == changing) continue;
+            var (with, without) = (wheel < changing ? (before, changing) : (changing, after), (before, after));
+            var ((oldBefore, oldAfter), (newBefore, newAfter)) = leaves ? (with, without) : (without, with);
+            if (!LegsAreTogether(workspace, oldBefore, wheel, oldAfter)) continue;
+            var centre = workspace.Points[wheel];
+            var (u, v) = (Unit(workspace.Points[newBefore] - centre), Unit(workspace.Points[newAfter] - centre));
+            var side = Vector3.Cross(NeighboursAxis(workspace, count, newBefore, wheel, newAfter), u);
+            workspace.Kept[wheel - 1] = workspace.Kept[wheel - 1] with { Normal = Axis(u, v, side) };
+        }
+    }
+
+    /// <summary>The axes of a wheel's two neighbours together, each as the rope would turn on the wheel. An end has none.</summary>
+    private static Vector3 NeighboursAxis(RopeRouteWorkspace workspace, int count, int before, int wheel, int after)
+    {
+        var axis = Vector3.Zero;
+        if (before > 0) axis += Sign(workspace, before, wheel) * workspace.Kept[before - 1].Normal;
+        if (after <= count) axis += Sign(workspace, wheel, after) * workspace.Kept[after - 1].Normal;
+        return axis;
     }
 
     /// <summary>The wheel that the rope lies on without touching it, else the one off the rope that is in its way, or 0 if there is
@@ -350,10 +374,7 @@ public static partial class RopeGeometry
     /// runs. That is settled only while the rope is clear of the wheel with either turning, so that it is never thrown onto the wheel.</summary>
     private static void CompareTurns(RopeRouteWorkspace workspace, int count, int before, int wheel, int after)
     {
-        var axis = workspace.Kept[wheel - 1].Normal;
-        var agreement = 0f;
-        if (before > 0) agreement += Sign(workspace, before, wheel) * Vector3.Dot(workspace.Kept[before - 1].Normal, axis);
-        if (after <= count) agreement += Sign(workspace, wheel, after) * Vector3.Dot(axis, workspace.Kept[after - 1].Normal);
+        var agreement = Vector3.Dot(NeighboursAxis(workspace, count, before, wheel, after), workspace.Kept[wheel - 1].Normal);
         if (!(agreement < 0f) || Lying(workspace, before, wheel, after) > 0f) return;
         TurnOver(workspace, count, wheel);
         if (Lying(workspace, before, wheel, after) > 0f) TurnOver(workspace, count, wheel);
