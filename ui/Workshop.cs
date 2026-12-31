@@ -766,7 +766,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = UndoExchange(step) ?? UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
+        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -934,25 +934,27 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Save(AnsweredNow);
-    private void Save(SaveQuestion? answered) => Ask(_ =>
+    private void Save() => Ask(_ =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
-        else if (World.Construction.Instances.Count == 0 || StandsAsAtFirst) RefuseSave();
+        // There is one save, and nobody means to replace a machine by nothing.
+        else if (World.Construction.Instances.Count == 0) RefuseEmptySave();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
-        else return StoreAsync(answered);
+        else return StoreAsync();
         return Task.FromResult(true);
     });
-    /// <summary>False when the browser did not store the construction.</summary>
-    private async Task<bool> StoreAsync(SaveQuestion? answered)
+    /// <summary>True when the construction is stored.</summary>
+    private async Task<bool> StoreAsync()
     {
         var stored = false;
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            stored = await StoreOwnAsync(answered);
-            if (!stored || _workshopUiRemoved) return true;
+            var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
+            await SaveStore.Save(StoredPlace.OwnSave, bytes);
+            stored = true;
+            if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.
@@ -965,7 +967,7 @@ public partial class Workshop : Node3D
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (_workshopUiRemoved) return stored;
             if (stored) _status.Text = Saved;
-            else SayNotDone(NotSaved(failure));
+            else SayNotDone("Not saved. An earlier save stays as it was. " + failure);
         }
         finally { FinishFileEdit(); }
         return stored;
@@ -993,7 +995,7 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var encoded = await MachineKeeper.InTime(SaveStore.Load(StoredPlace.OwnSave), KeepingClock);
+            var encoded = await SaveStore.Load(StoredPlace.OwnSave);
             if (_workshopUiRemoved) return false;
             if (encoded.Length == 0) { SayNotDone("Nothing is saved in this browser yet."); return false; }
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
@@ -1001,14 +1003,14 @@ public partial class Workshop : Node3D
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
             if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
-            var replaced = await ReplacedInAsync(saved.Construction.Puzzle.Id);
-            if (_workshopUiRemoved) return false;
+            if (await MachineOfAsync(saved.Construction.Puzzle.Id) is not { } replaced) return false;
             // SubmitConstruction owns the existing GPU admission and installation barrier.
-            var previous = World.Construction;
-            (_gpuPending, submitted) = (false, true);
+            var priorRevision = World.Construction.Revision;
+            _gpuPending = false;
+            submitted = true;
             var accepted = await SubmitConstruction(saved.Construction, RefusedRequest.Load);
             // Authority may have committed even if subsequent scene restoration failed.
-            applied = World.Construction.Revision.Value > previous.Revision.Value &&
+            applied = World.Construction.Revision.Value > priorRevision.Value &&
                 World.Construction.Instances.Equals(saved.Construction.Instances) &&
                 World.Construction.Puzzle == saved.Construction.Puzzle &&
                 World.Construction.Connections.Equals(saved.Construction.Connections);
@@ -1019,7 +1021,7 @@ public partial class Workshop : Node3D
                 if (applied) _status.Text = LoadedInPart;
                 return false;
             }
-            PresentLoaded(previous, replaced, encoded);
+            PresentLoaded(replaced);
             return true;
         }
         catch (Exception error)
@@ -1030,6 +1032,6 @@ public partial class Workshop : Node3D
                 : $"{failure} {MachineStays}");
             return false;
         }
-        finally { _keeper.ForgetUnshown(); FinishFileEdit(); }
+        finally { FinishFileEdit(); }
     }
 }

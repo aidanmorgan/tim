@@ -398,36 +398,15 @@ function openConstructionStorage() {
         request.onsuccess = () => { if (refused) request.result.close(); else resolve(request.result); };
     });
 }
-/** The text of a stored value that is not this game's or cannot be read (IWorkshopSaveStore.Unreadable). It is no base64. */
-const unreadable = '?';
-/** The stored bytes as base64, empty when there are none. */
-function textOf(bytes: unknown) {
-    if (bytes === undefined) return '';
-    return bytes instanceof Uint8Array ? btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')) : unreadable;
-}
-/** Reads what is stored under the key. A read that fails ends the transaction, except for the player's own save: he is asked before that one is
- * replaced, and the page replaces what it keeps itself unasked. */
-function readText(store: IDBObjectStore, key: string | number, found: (text: string) => void) {
-    const request = store.get(key);
-    request.onsuccess = () => found(textOf(request.result));
-    if (key === constructionSlot) request.onerror = event => { event.preventDefault(); found(unreadable); };
-}
-/** Stores the bytes as what the page keeps under a name, or without a name as the player's own save. With known texts it replaces only one of
- * those. The look and the write are one transaction, so no other tab comes between them. The answer: whether it has stored them. */
-export async function saveConstruction(bytes: Uint8Array, kept: string | null, known: string[] | null) {
+/** Stores the bytes as what the page keeps under a name, or without a name as the player's own save. */
+export async function saveConstruction(bytes: Uint8Array, kept: string | null) {
     const value = new Uint8Array(bytes);
     const database = await openConstructionStorage();
     try {
-        return await new Promise<boolean>((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
             const transaction = database.transaction(constructionStore, 'readwrite');
-            const store = transaction.objectStore(constructionStore), key = kept ?? constructionSlot;
-            let stores = known === null;
-            if (known === null) store.put(value, key);
-            else readText(store, key, text => {
-                stores = text === '' || known.includes(text);
-                if (stores) store.put(value, key);
-            });
-            transaction.oncomplete = () => resolve(stores);
+            transaction.objectStore(constructionStore).put(value, kept ?? constructionSlot);
+            transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(transaction.error ?? new Error('Construction was not stored.'));
         });
     } finally { database.close(); }
@@ -437,10 +416,16 @@ export async function loadConstruction(kept: string | null) {
     try {
         return await new Promise<string>((resolve, reject) => {
             const transaction = database.transaction(constructionStore, 'readonly');
-            let stored = '';
-            readText(transaction.objectStore(constructionStore), kept ?? constructionSlot, text => { stored = text; });
+            const request = transaction.objectStore(constructionStore).get(kept ?? constructionSlot);
             transaction.onabort = () => reject(transaction.error ?? new Error('Construction could not be loaded.'));
-            transaction.oncomplete = () => resolve(stored);
+            transaction.oncomplete = () => {
+                const bytes: unknown = request.result;
+                if (bytes === undefined) { resolve(''); return; }
+                if (!(bytes instanceof Uint8Array)) {
+                    reject(new Error('Unsupported construction save.')); return;
+                }
+                resolve(btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')));
+            };
         });
     } finally { database.close(); }
 }

@@ -23,29 +23,24 @@ internal readonly record struct StoredPlace
 /// an answer that can no longer come is a <see cref="TimeoutException"/>.</summary>
 internal interface IWorkshopSaveStore
 {
-    /// <param name="known">Only one of these stored texts may be replaced; null when any may. Nothing comes between the look and the write.</param>
-    /// <returns>Whether the bytes are stored. False when the place holds another text.</returns>
-    Task<bool> Save(StoredPlace place, byte[] bytes, string[]? known);
-    /// <summary>The stored bytes as base64, empty when there are none, or <see cref="Unreadable"/>.</summary>
+    Task Save(StoredPlace place, byte[] bytes);
+    /// <summary>The stored bytes as base64, empty when there are none.</summary>
     Task<string> Load(StoredPlace place);
-    /// <summary>The text of a place whose value the browser cannot give as bytes, though it stores and gives others (`unreadable` in
-    /// workshop-client.ts). It is no base64, so no stored bytes have it.</summary>
-    const string Unreadable = "?";
 }
 
 internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
 {
     [JSImport("saveConstruction", "workshopClient")]
-    private static partial Task<bool> SaveBytes(byte[] bytes, string? kept, string[]? known);
+    private static partial Task SaveBytes(byte[] bytes, string? kept);
     [JSImport("loadConstruction", "workshopClient")]
     private static partial Task<string> LoadBytes(string? kept);
 
-    public async Task<bool> Save(StoredPlace place, byte[] bytes, string[]? known)
+    public async Task Save(StoredPlace place, byte[] bytes)
     {
         try
         {
             await ImportPage();
-            return await SaveBytes(bytes, Key(place), known);
+            await SaveBytes(bytes, Key(place));
         }
         catch (JSException error) { throw new IOException("The browser did not store this.", error); }
         catch (TaskCanceledException error) { throw NoAnswer(error); }

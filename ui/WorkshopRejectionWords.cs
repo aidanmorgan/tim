@@ -26,12 +26,8 @@ internal static class WorkshopRejectionWords
     // Said of the machine that the browser keeps by itself.
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
-    public static string NotKeptIn(PuzzleId level) => $"This browser does not keep your machine in {NameOf(level)}. A reload loses it.";
-    /// <summary>Another tab has changed the machine of the level on the bench, or of the one that is named.</summary>
-    public static string ChangedInOtherTab(string where) =>
-        $"Another tab has changed your machine {where}. Changes in this tab are not kept: a reload opens the other machine.";
-    /// <summary>How a level is called within a sentence.</summary>
-    public static string NameOf(PuzzleId level) => level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop";
+    public static string NotKeptIn(PuzzleId level) =>
+        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
     public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
     public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
 
@@ -41,15 +37,13 @@ internal static class WorkshopRejectionWords
         Keeping.NotFetched => NotFetched,
         Keeping.Withheld => "Your machine is still in this browser. Changes here are not kept.",
         Keeping.WithheldUnwritten => "This browser may not have your machine yet. Changes here are not kept.",
-        Keeping.Overtaken or Keeping.OvertakenAndTold => ChangedInOtherTab("here") + " Save puts this one away.",
         _ => null
     };
 
     private const string LevelNotBuilt = "This level cannot be opened.";
 
-    // Said of a save, whether its own check or a rule of the machine refuses it, or Save asks before it replaces it.
-    public const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
-    public const string SaveDamaged = "This save is damaged and cannot be opened.";
+    // Said of a save, whether its own check or a rule of the machine refuses it.
+    private const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
     private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
     private const string SaveWithWrongConnection = "This save connects parts in a way that this game does not allow.";
 
@@ -112,7 +106,7 @@ internal static class WorkshopRejectionWords
             WorkshopSaveRejection.UnknownIdentifier or WorkshopSaveRejection.VerifierRejected or WorkshopSaveRejection.MissingField or
             WorkshopSaveRejection.UndefinedEnum or WorkshopSaveRejection.NonFinite or WorkshopSaveRejection.OutOfRange or
             WorkshopSaveRejection.DuplicateInstance or WorkshopSaveRejection.UnresolvedReference or WorkshopSaveRejection.InvalidAllocator =>
-            SaveDamaged,
+            "This save is damaged and cannot be opened.",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };
 
