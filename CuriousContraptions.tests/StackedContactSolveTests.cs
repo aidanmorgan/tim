@@ -4,25 +4,28 @@ using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>The exact solve on stacked contacts whose normals tilt slightly, which are nearly dependent rows (Physics Core §8, Solver
-/// Annex). A solver that loses their small difference in f32 never settles which contacts push, and ends by the stop rule, which keeps
-/// the bounds but not the targets, so a landing stack sinks or jitters.</summary>
+/// <summary>ENGINE-ROW-KERNEL's exact solve on stacked contacts (Physics Core §8, Solver Annex: Terms, Rank, Termination). Before the
+/// refinement step and the f32 rank tolerance, a face of stacked contacts whose normal tilts slightly gave hard pivots of a few 10⁻⁴ of
+/// their row, the f32 face solve then missed its own minimiser by up to 7·10⁻³ m/s and its multipliers by several N·s, phase 2 released
+/// rows whose true multiplier was positive, and the face history repeated: the solve stalled and ended by the stop rule, which keeps
+/// the bounds but not the targets, so a landing stack sinks or jitters (run log of spec-engine-row-kernel, E22).</summary>
 public sealed class StackedContactSolveTests(ITestOutputHelper output)
 {
     /// <summary>Physics Core §7: Temporary Penetration 5 mm; δ_rest = 1/512 m, the deepest a contact may rest; at rest under 0.01 m/s
     /// and 0.02 rad/s held for 0.5 s.</summary>
     private const float TemporaryPenetration = .005f, RestDepth = 1f / 512f, RestSpeed = .01f, RestSpin = .02f;
 
-    // A falling cylinder lands flat on a resting box and the stack settles (failure excluded: a landing solve ending by the
+    // A falling cylinder lands flat on a resting box and the stack settles (failure excluded: a stalled landing solve ending by the
     // stop rule, which keeps the bounds but not the targets, so a contact is left closing at up to v_push, 0.15 m/s, and the stack never
     // holds under 0.01 m/s, or sinks). A 0.2 m, 1 kg box rests on a static floor; a 1 kg solid cylinder (radius 0.1 m, height 0.2 m)
     // stands above it, its axis tilted 2.4·10⁻⁴ rad about x, its bottom face 0.447 m above the box's top, so it lands at 2.96 m/s on
     // its rim (pair e = 0, μ = 0.5). Precondition, a setup read of the assembled rows: at the landing's first substep a box–cylinder
-    // contact normal tilts off vertical by at least 10⁻⁴ rad (2.8·10⁻³ observed), so the contact rows are nearly dependent but not
-    // quite (an upright cylinder lands with a 2.2·10⁻⁴ rad tilt as well, so it is no control). Within the 3 s guard both bodies come to rest; no contact goes deeper than
+    // contact normal tilts off vertical by at least 10⁻⁴ rad (the low end of the "few 10⁻⁴" pivots above; 2.8·10⁻³ observed), so the
+    // box's columns carry small hard-row entries, the small-pivot face the refinement step exists for (an upright cylinder lands with
+    // a 2.2·10⁻⁴ rad tilt as well, so it is no control). Within the 3 s guard both bodies come to rest; no contact goes deeper than
     // Temporary Penetration at any tick, none rests deeper than δ_rest, and once at rest the stack stays at rest to the end of the Run. Every solve
-    // converges: the solver diagnostics interface reports no stopped solve over the Run (its output, asserted directly,
-    // since a solve the stop rule ends within its bounds need not move the stack past the bounds above).
+    // converges: the solver diagnostics interface reports no stall and no work-cap stop over the Run (its output, asserted directly,
+    // since a stall the stop rule ends within its bounds need not move the stack past the bounds above).
     [Fact]
     public void AFallingCylinderLandsOnARestingBoxAndTheStackSettles()
     {
@@ -65,7 +68,7 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
         world.Step(3 * world.TicksPerSecond, (tick, state) =>
         {
             for (var s = 0; s < engine.RowDiagnostics.Substeps; s++)
-                stops += engine.RowDiagnostics.WorkCapStops(s) + engine.RowDiagnostics.CertificateStops(s);
+                stops += engine.RowDiagnostics.Stalls(s) + engine.RowDiagnostics.WorkCapStops(s);
             var (b, c) = (state[box], state[cylinder]);
             var depth = MathF.Max(-Lowest(b), (b.Position.Y + half) - Bottom(c));
             deepest = MathF.Max(deepest, depth);
@@ -78,11 +81,11 @@ public sealed class StackedContactSolveTests(ITestOutputHelper output)
         }, prepare: run => { engine = run; Hook(run); });
         output.WriteLine($"landing normal tilt {landing:E3} rad: deepest {deepest * 1000:F3} mm, at rest from tick {settled}, rest depth " +
             $"{restDeepest * 1000:F3} mm, ticks moving after rest {movedAfter}, solver stops {stops}");
-        Assert.True(landing >= 1e-4f, $"precondition: the landing's contact normals tilt {landing:E3} rad, too little for nearly dependent rows");
+        Assert.True(landing >= 1e-4f, $"precondition: the landing's contact normals tilt {landing:E3} rad, too little for a small pivot");
         Assert.True(settled >= 0, "guard: the stack did not come to rest within the 3 s guard");
         Assert.True(deepest < TemporaryPenetration, $"a contact reached {deepest * 1000:F3} mm deep");
         Assert.True(restDeepest <= RestDepth, $"at rest a contact is {restDeepest * 1000:F3} mm deep");
         Assert.Equal(0, movedAfter);
-        Assert.True(stops == 0, $"the solver diagnostics report {stops} stopped solves");
+        Assert.True(stops == 0, $"the solver diagnostics report {stops} stalls and work-cap stops");
     }
 }

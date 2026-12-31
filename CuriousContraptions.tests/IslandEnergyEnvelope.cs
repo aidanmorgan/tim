@@ -26,11 +26,8 @@ namespace CuriousContraptions.Tests;
 /// Gains that build over time are not this reading's: §7 Creep bounds drift after rest and
 /// <c>WorkshopPhysicsLawRestitutionTests.AnElasticBallDroppedHalfAMetreNeverBouncesHigher</c> bounds the gain of repeated bounces.
 /// Margin (Physics Core §7 Island Energy): the transient margin is half the smallest admitted capture margin, 1/64 m ÷ 2 = 1/128 m
-/// (7.8 mm), so a transient cannot carry a body out of a capture or sensor window. The sustained margin is the energy that raises the
-/// set's lightest body by <see cref="StillMetres"/>, the least movement the rest rule tells from standing still, plus the energy
-/// evaluation's own f32 rounding over the whole set. Failure: a contact that keeps its Push speed (§7 Push-Out Speed, 0.15 m/s) gives
-/// a body 11.25 mJ per kilogram, 37 times the margin's 0.30 mJ. Taking the lightest body keeps a heavy set from hiding a light part's
-/// launch.</summary>
+/// (7.8 mm), so a transient cannot carry a body out of a capture or sensor window. <see cref="RoundingPerKilogram"/> is the energy
+/// evaluation's own f32 rounding, not a gameplay allowance.</summary>
 internal static class IslandEnergyEnvelope
 {
     /// <summary>The settling window of Physics Core §7 Island Energy, in committed ticks.</summary>
@@ -43,14 +40,6 @@ internal static class IslandEnergyEnvelope
     /// 1 µm of height (a few f32 steps of a position near 2 m) at default gravity, J/kg.</summary>
     public const double RoundingPerKilogram = 1e-5;
 
-    /// <summary>The least difference between two half windows that the rest rule (§5.3) reads as movement, 31 µm.</summary>
-    private const double StillMetres = 31e-6;
-
-    /// <summary>The largest unpaid gain that no player could see: the lightest body raised by <see cref="StillMetres"/> at default
-    /// gravity, plus the evaluation's rounding over the whole set (J).</summary>
-    public static double SustainedMargin(double totalMass, double lightestMass) =>
-        lightestMass * 9.81 * StillMetres + totalMass * RoundingPerKilogram;
-
     /// <summary>The speeds (m/s, rad/s) up to which a set has settled, those that restart a rest window (§5.3, rest rule). Settled is not
     /// yet at rest, which is measured by distance.</summary>
     public const double StillSpeed = .01, StillSpin = .02;
@@ -59,10 +48,9 @@ internal static class IslandEnergyEnvelope
     /// sink), the bodies of the tick's contact islands (<see cref="BodiesInContact"/>) and whether every body of the set is still.</summary>
     public readonly record struct Sample(double Energy, double SinkAllowance, int BodiesInContact, bool Still);
 
-    public readonly record struct Reading(int Reference, double SustainedExcess, int SustainedAt, double TransientMetres, int TransientFrom,
-        double LightestMass)
+    public readonly record struct Reading(int Reference, double SustainedExcess, int SustainedAt, double TransientMetres, int TransientFrom)
     {
-        public static readonly Reading None = new(-1, double.NegativeInfinity, -1, 0, -1, 0);
+        public static readonly Reading None = new(-1, double.NegativeInfinity, -1, 0, -1);
     }
 
     /// <summary>The bodies held by the committed tick's contact islands: per substep, the bodies of its Relax solves that hold a row,
@@ -96,7 +84,7 @@ internal static class IslandEnergyEnvelope
         if (first < 0) throw new InvalidOperationException("The dropped pair never made contact: the case has no contact event to read.");
         var reference = first - 1;
         var bound = samples[reference].Energy + samples[reference].SinkAllowance;
-        var reading = Reading.None with { Reference = reference, LightestMass = lightestMass };
+        var reading = Reading.None with { Reference = reference };
         var windowEnd = first;
         for (var i = first; i < n; i++)
         {
@@ -119,12 +107,12 @@ internal static class IslandEnergyEnvelope
 
     /// <summary>Whether both parts of the row hold on one reading of a set of total mass <paramref name="totalMass"/> kg.</summary>
     public static bool Holds(Reading reading, double totalMass) =>
-        reading.SustainedExcess <= SustainedMargin(totalMass, reading.LightestMass) && reading.TransientMetres <= TransientMetres;
+        reading.SustainedExcess <= totalMass * RoundingPerKilogram && reading.TransientMetres <= TransientMetres;
 
     /// <summary>Asserts both parts of the row on one reading of a set of total mass <paramref name="totalMass"/> kg.</summary>
     public static void Assert(Reading reading, double totalMass, string label)
     {
-        Xunit.Assert.True(reading.SustainedExcess <= SustainedMargin(totalMass, reading.LightestMass),
+        Xunit.Assert.True(reading.SustainedExcess <= totalMass * RoundingPerKilogram,
             $"{label}: tick {reading.SustainedAt} holds {reading.SustainedExcess * 1000:F3} mJ above the state before the first " +
             $"contact (tick {reading.Reference})");
         Xunit.Assert.True(reading.TransientMetres <= TransientMetres,

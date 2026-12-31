@@ -296,7 +296,7 @@
 <a id="energy-certificate-stop-reachability"></a>
 - source_spec: `spec-test-quality-cleanup-b.md` (decision D7, coordinator under owner delegation, 19 December 2026); run log E2 of that contract
   summary: The exact solve's energy-certificate stop (a converged solve whose returned state breaks E(v) ≤ E(v*) + Σ λ·t ends by the stop rule) has been reached in no Run. `StoppedSolveTests.AnExactSolveThatBreaksTheEnergyCertificateEndsByTheStopRuleAndLaunchesNoPart` still replays the captured view `CuriousContraptions.tests/Fixtures/row-views/r2-tick414-step3-certificate.view` through `RowViewFixtureFile.cs`, the last captured view kept (a scope deviation accepted by D7).
-  evidence: the fair moving scene (`RowKernelPerformanceFixtures.FairMovingScene`, 480 ticks): 12 stalls, 0 work-cap stops, 0 certificate stops. R2 for 840 ticks (4 minutes wall time): 96 stalls, 0 certificate stops, first stop at tick 474. The view was captured at R2's tick 414 before later engine changes.
+  evidence: the fair moving scene (`RowKernelPerformanceFixtures.FairMovingScene`, 480 ticks): 12 stalls, 0 work-cap stops, 0 certificate stops. R2 for 840 ticks (4 minutes wall time): 96 stalls, 0 certificate stops, first stop at tick 474. The view was captured at R2's tick 414 before later engine changes. **Since 31 December 2026 a Run reaches the stop:** a pile of 256 mixed bodies stops on it 8 times in ticks 517 to 526, and the solver before the [first slice of ENGINE-LARGE-ISLAND](spec-engine-large-island.md) stops on the same starts. So the certificate stop stays. That Run takes minutes, so the captured view stays too, until a smaller Run reaches the stop.
   owner: the engine kernel performance stories. That owner decides whether a certificate stop can be reached in a Run (then the case becomes that Run and the view and `RowViewFixtureFile.cs` are deleted) or the certificate stop is deleted from the solver (then the case and the view go with it). `StoppedSolveTests.TheFairMovingScenesStoppedSolvesLaunchNoPart` depends on the current kernel stalling (its precondition); a kernel that removes the stalls moves that case here too.
 
 <a id="redundant-fit-whole-scale-reachability"></a>
@@ -1422,7 +1422,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **in the browser:** not seen. None of the slice's Chrome scenes has a large pile; the machine of 142 standing parts runs its 30 s in 30.0 s.
 - **reproduce:** [the saved probe](evidence-strong-parts/Pile.cs.txt), with its scene, its command and the ticks around the rise. The scene has no random part.
 - **cause:** not examined.
-- **likely home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md), whose own text already names a pile of about 250 loose bodies that costs seconds per tick once it is one island.
+- **home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md). Its [first slice](spec-engine-large-island.md) takes the settled pile from 1,240 to 409 ms a tick (31 December 2026), still about 50 times too slow. Its next slices go on.
 - **status:** open.
 
 ### The solver kernel's namespace lint rule goes quiet if the kernel moves (lint through Anvil, 30 December 2026)
@@ -1451,5 +1451,34 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
 - **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
+- **owner:** unassigned.
+- **status:** open.
+
+### Some solves of a large heap stop before they have an answer (large piles, 31 December 2026)
+
+- **source:** the implementer's runs of ENGINE-LARGE-ISLAND; its [contract](spec-engine-large-island.md) has the figures.
+- **summary:** in a heap, some exact solves come back to a contact choice they had before, or break the energy check, and end by the stop rule. The bodies then sink into each other a little for a step.
+- **evidence:** 120 balls, ticks 121 to 240: 97 of 2,066 solves, the same on main `9fb885f3`. The pile of 256 at rest: 16 solves against 47 on main from one start (ticks 721 to 960), 87 against 10 from another (ticks 721 to 900). Given the same starts, both solvers stop on nearly the same solves: 128 here, 145 on main, 117 of them shared. What is left over is 0.05 mm of sinking in a substep in the middle case, 0.5 mm in the worst.
+- **energy check:** 8 solves of the pile in ticks 517 to 526 stop on it. Given the same starts, main's solver stops on it too, with the same velocities. So this stop is reached in a Run, which [the earlier entry](#energy-certificate-stop-reachability) left open.
+- **solves of the first start that only this slice stops:** 4, in tick 338, once, 0.015 m/s, while four equal stacks settle.
+- **what it could need:** the reason why a choice repeats in `f32`, found on one of these solves.
+- **owner:** ENGINE-LARGE-ISLAND, in its next slices.
+- **status:** open.
+
+### A drum held twice, 50 µm off its axis, stops by itself (large piles, 31 December 2026)
+
+- **source:** the implementer's scan for `TouchedDrumBeltTests` in ENGINE-LARGE-ISLAND.
+- **summary:** a drum turns on a hinge while a fixed block touches its rim. When the drum's rim is 50 µm or more off its axis, the hinge and the block disagree by that much, and the solve brakes the drum far harder than its bearing does. Through the belt it brakes the ball that rides on it.
+- **evidence:** the ball's extra slowing at 120 ticks per second, in halves of the gap that the test allows (1 is its limit). Up to 20 µm no value passes .73 on either tree.
+
+| Ball | Main `9fb885f3`, 50 µm | This slice, 50 µm | Main, 100 µm | This slice, 100 µm |
+|---|---|---|---|---|
+| 0.05 kg | −53.2 | −53.2 | stopped at once | stopped at once |
+| 1 kg | −138.7 | −138.7 | −221.1 | −221.1 |
+| 5 kg | −308.8 | −308.2 | −767.9 | −768.1 |
+
+- **older than the slice:** yes; main's own exact solve gives it. The test therefore ends at 20 µm and says so.
+- **in the game:** not looked for in the lessons. A player can build it by standing a fixed part against a belt's drum.
+- **cause:** not examined. The two holds ask for speeds that differ by the drum's spin times the offset, .25 mm/s at 5 rad/s and 50 µm.
 - **owner:** unassigned.
 - **status:** open.

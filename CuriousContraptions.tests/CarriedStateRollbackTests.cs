@@ -69,15 +69,17 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
     }
 
     // A discarded candidate leaves no exact row's warm state, and a committed one keeps its own (failure excluded: a retried tick's
-    // exact solve started from the discarded attempt's sides, or a committed tick's lost). The row at its lower bound kept; a
+    // exact solve started from the discarded attempt's active set, or a committed tick's lost). The row at its lower bound kept; a
     // candidate commits it at its upper bound; discarded, the row reads its lower bound; kept, its upper bound. The Coulomb blocks' warm
     // impulses are observed on Runs and are not asserted here: a no-op Keep by DeviceDiscardRetryTests.cs:533 (the rolling Bowling
     // ball's retried spin), a Keep that drops the live store by its sticking control (:529), and a discarded candidate's by its
     // Conveyor rig. An exact row's committed impulse is read again only while its island sleeps (ENGINE-ISLANDS-SLEEP), and is
     // asserted by IslandSleepTests' sensor and wake rows. Not observed by a Run on an awake island: an exact row's warm state there is
-    // only the sides the exact solve starts from, not an impulse. A converged solve returns the one minimiser of a strictly convex
-    // energy from any start, so a wrong or missing Keep could change a result only by moving a solve across its work cap, which no Run
-    // stages. Kept built by the owner's ruling of 17 December 2026 ("Keep the built test").
+    // only the exact solve's starting working set and bound side
+    // (SubstepPasses.cs:458-460, IslandKernel.cs:207-211), not an impulse. A converged solve returns the unique minimiser of its strictly
+    // convex face problem from any starting set (ExactRowSolver.Solve), and the stop rule restarts cold, λ = 0 and v = v* (StopRule),
+    // so a wrong or missing Keep could change a result only by moving a solve across its work cap (OverCap) or into a stall,
+    // which no Run stages. Kept built by the owner's ruling of 17 December 2026 ("Keep the built test").
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
