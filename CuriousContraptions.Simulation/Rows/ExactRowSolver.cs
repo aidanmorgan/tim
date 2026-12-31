@@ -65,8 +65,6 @@ internal sealed partial class ExactRowSolver
     public float[] Velocity = [], Lambda = [];
     /// <summary>The rows of a dependent equality set whose targets conflicted and were replaced by their least-squares fit.</summary>
     public bool[] RowFitted = [];
-    /// <summary>Factorisations used by the last solve.</summary>
-    public int Factorisations;
 
     public void Begin(int bodies, int rows)
     {
@@ -241,7 +239,6 @@ internal sealed partial class ExactRowSolver
     /// Jacobians, the masses and the order are all unchanged.</summary>
     private bool Build(ReadOnlySpan<bool> set)
     {
-        Factorisations++;
         var nb = BodyCount; var n = _n = nb * Dof;
         ScaleDofs(nb);
         var ne = EntryCount;
@@ -252,7 +249,6 @@ internal sealed partial class ExactRowSolver
         ScaleRows();
         if (SameFactor(m, nb, ne, n))
         {
-            Factorisations--;
             for (var k = 0; k < nb; k++) { _fronts[k].Generation = _generation; _fronts[k].Rebuilt = false; }
             return true;
         }
@@ -933,7 +929,7 @@ internal sealed partial class ExactRowSolver
     /// minimiser's (or, after the stop rule, the sweep's multipliers with the velocity they give).</summary>
     public ExactSolveEnd Solve()
     {
-        Factorisations = 0; _capped = false; _stalled = false;
+        _capped = false; _stalled = false;
         if (!PrepareSolve()) return ExactSolveEnd.NonFinite;
         var set = _set.AsSpan(0, RowCount);
         if (!SolveFace(set)) return ExactSolveEnd.NonFinite;

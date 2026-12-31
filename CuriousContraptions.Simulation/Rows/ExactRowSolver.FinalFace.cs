@@ -77,7 +77,7 @@ internal sealed partial class ExactRowSolver
         return change > RoundingTolerance * whole;
     }
 
-    /// <summary>Whether the kept rows span row r:it passes through the factor's eliminations, body by body, with the rank decision a
+    /// <summary>Whether the kept rows span row r: it passes through the factor's eliminations, body by body, with the rank decision a
     /// build would take, and leaves no remainder beyond <see cref="RankTolerance"/> of its running magnitude.</summary>
     private bool Spans(int r)
     {

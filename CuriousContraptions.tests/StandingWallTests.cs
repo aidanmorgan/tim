@@ -22,6 +22,7 @@ public sealed class StandingWallTests(ITestOutputHelper output)
     [Theory]
     [InlineData(Bond.ShiftedByAQuarter, 0f, 0)]
     [InlineData(Bond.ShiftedByAQuarter, .003f, 5)]
+    [InlineData(Bond.ClosedByHalfBricks, 0f, 0)]
     [InlineData(Bond.ClosedByHalfBricks, .0003f, 3)]
     [InlineData(Bond.ClosedByHalfBricks, .001f, 4)]
     [InlineData(Bond.Pyramid, 0f, 0)]

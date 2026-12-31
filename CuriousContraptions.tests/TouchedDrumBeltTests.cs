@@ -54,8 +54,8 @@ public sealed class TouchedDrumBeltTests
         return (samples, 1f / world.TicksPerSecond);
     }
 
-    // Not covered: a drum 50 or 100 µm off centre. Two holds that disagree by that much still brake the drum, and did before a contact
-    // could take another's place without a new factor; the deferred work names it ("A drum held twice, 50 µm off its axis").
+    // Not covered: a drum 50 or 100 µm off centre. Two holds that disagree by that much still brake the drum, as they did on the solver
+    // before ENGINE-LARGE-ISLAND; the deferred work names it ("A drum held twice, 50 µm off its axis").
     [Theory]
     [InlineData(.05f)]
     [InlineData(1f)]

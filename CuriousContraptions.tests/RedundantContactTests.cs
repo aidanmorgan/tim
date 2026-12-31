@@ -48,7 +48,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     //   each box's velocity. Failures excluded: a contact lost or left with a wrong load, so that a box keeps about a quarter of its
     //   push, 0.25 m/s (the bounds are a tenth of it for the pushes and a twenty-fifth for the approach); and a solve that ends early and
     //   gives its loads away for a rough start from none, which leaves boxes that approach at about 0.6 m/s. Correct: 0. The approach
-    //   comes near its bound in one stack only, 159, whose solve ends early; a change in the order of rows or in rounding can move it.
+    //   comes near its bound in one stack only, 159, whose solve ends early; a change in the order of rows or in rounding can move it. The velocity that no push accounts for
+    //   stands at 0.020 of its 0.025 m/s.
     // - in the answer of a solve that ended by itself, no contact pushes boxes that part. Failure excluded: a contact pushes 0.25 N·s at
     //   0.25 m/s, 0.06 J; or one that touches within rounding but is nearly redundant is met exactly by a large motion no contact pushes
     //   (0.46 m/s). Correct: 0.
