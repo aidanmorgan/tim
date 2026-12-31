@@ -148,6 +148,7 @@ public static partial class Program
         if (header.Session != Session || header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Animation)
             throw new ArgumentException("Wrong Animation schedule identity or route.");
         _awaitingInstallation = false;
+        Preparation? takenBack = null;
         var data = bytes.AsSpan(Core.Codecs.Schedules.HeaderBytes);
         switch (header.Kind)
         {
@@ -156,10 +157,10 @@ public static partial class Program
             case ScheduleControlKind.Commit:
                 CommitSchedule(bytes, header, send); break;
             case ScheduleControlKind.Abort:
-                AbortSchedule(header); break;
+                takenBack = _prepared; AbortSchedule(header); break;
             default: throw new ArgumentException("Unsupported Animation schedule control.");
         }
-        if (Deferred.Release() is { } held && ReceiveAnimationControl(held, now, send) is { } answer) reply(answer);
+        if (Deferred.Release() is { } held && AnswerHeld(held, takenBack, now, send) is { } answer) reply(answer);
     }
 
     private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header)
@@ -352,33 +353,25 @@ public static partial class Program
     }
 
     /// <summary>Applies one main-thread control and returns the reply that settles its lease: an Acknowledgement, or a Rejected when
-    /// the control's installation has retired. A deferred control has no reply until it is released.</summary>
+    /// the control's installation has retired. A deferred control has no reply until it is released. The page hears of an installation by
+    /// another route than this worker, so a control can come before the installation that it names; it waits for it.</summary>
     public static byte[]? ReceiveAnimationControl(byte[] bytes, MonotonicNanoseconds now, Action<byte[]> send)
     {
-        if (_schedule is not { } schedule || bytes.Length != Core.Codecs.Animation.ControlBytes)
-            throw new InvalidOperationException("Animation installation is not available.");
-        var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(Core.Codecs.Animation.CadenceOffset)));
-        cadence.Validate();
-        var control = Core.Codecs.Animation.ReadControl(bytes, Session,cadence);
-        if (control.Sequence <= _commandSequence || cadence.Value > schedule.Revision.Value ||
-            control.World.Value > schedule.World.WorldGeneration.Value)
-            throw new ArgumentException("Foreign channel control.");
-        if (_prepared is not null)
+        var (control, cadence) = ReadControl(bytes);
+        if (control.Sequence <= _commandSequence) throw new ArgumentException("Foreign channel control.");
+        if (_prepared is not null || _schedule is not { } schedule ||
+            NamesLater(control, cadence, schedule.Revision, schedule.World.WorldGeneration, schedule.World.Epoch))
         {
             Deferred.Hold(bytes, AnimationDeferralCause.Preparation);
             return null;
         }
         if (cadence.Value < schedule.Revision.Value ||
             (control.World.Value != 0 && control.World != schedule.World.WorldGeneration))
-        {
-            _commandSequence = control.Sequence;
-            return Encode(AnimationOutputKind.Rejected, control, control.From, cadence);
-        }
+            return Refuse(control, cadence);
         if (control.Target.Value >= Core.Presentation.TargetBase)
         {
             // Run, Pause and the like keep the world and its presentation, so a change sent just before one of them still holds.
-            if (control.Kind != AnimationControlKind.Visibility || control.World != schedule.World.WorldGeneration ||
-                control.Generation > schedule.World.Epoch.Value || _declared is null)
+            if (control.Kind != AnimationControlKind.Visibility || control.World != schedule.World.WorldGeneration || _declared is null)
                 throw new ArgumentException("Foreign declared visibility control.");
             _declared.SetVisible(control.Target, control.Property, control.Visible);
             _commandSequence = control.Sequence;
@@ -390,6 +383,39 @@ public static partial class Program
         var applied = Controls.Apply(control, PhysicalTime.FromNanoseconds(now.Value));
         _commandSequence = control.Sequence;
         return Encode(AnimationOutputKind.Acknowledgement, control, applied.Value, cadence);
+    }
+
+    private static (WorkshopAnimationControl Control, CadenceRevision Cadence) ReadControl(byte[] bytes)
+    {
+        if (bytes.Length != Core.Codecs.Animation.ControlBytes) throw new ArgumentException("Animation control has another length.");
+        var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(Core.Codecs.Animation.CadenceOffset)));
+        cadence.Validate();
+        return (Core.Codecs.Animation.ReadControl(bytes, Session, cadence), cadence);
+    }
+
+    /// <summary>Whether a control names a later installation than the one given. A control of a declared channel has the projection as its
+    /// generation; one of the interface counts its own.</summary>
+    private static bool NamesLater(WorkshopAnimationControl control, CadenceRevision cadence, CadenceRevision revision, SimulationEpoch world,
+        ProjectionEpoch projection) =>
+        cadence.Value > revision.Value || control.World.Value > world.Value ||
+        (control.Target.Value >= Core.Presentation.TargetBase && control.Generation > projection.Value);
+
+    private static byte[] Refuse(WorkshopAnimationControl control, CadenceRevision cadence)
+    {
+        _commandSequence = control.Sequence;
+        return Encode(AnimationOutputKind.Rejected, control, control.From, cadence);
+    }
+
+    /// <summary>Answers a control that has waited: refused when it waited for the installation that was taken back just now, or else as if it
+    /// came now, so it may wait on.</summary>
+    private static byte[]? AnswerHeld(byte[] held, Preparation? takenBack, MonotonicNanoseconds now, Action<byte[]> send)
+    {
+        var (control, cadence) = ReadControl(held);
+        var installed = _schedule ?? default;
+        return takenBack is { } gone &&
+            NamesLater(control, cadence, installed.Revision, installed.World.WorldGeneration, installed.World.Epoch) &&
+            !NamesLater(control, cadence, gone.Header.Revision, gone.World, gone.Header.Projection)
+            ? Refuse(control, cadence) : ReceiveAnimationControl(held, now, send);
     }
 
     /// <summary>Writes one reply into the worker's one output buffer, which the next reply overwrites.</summary>

@@ -1147,6 +1147,79 @@ public sealed class WorkerHostStartupTests
             PrepareControl.Alter(original, endpoint, transition, predecessor, settings);
     }
 
+    public enum LaterInstallation { TheFirst, TheNextLevel, TheRun }
+
+    /// <summary>The page hears of an installation by one route and the Animation worker by another, so a control that the page sends at once can
+    /// come first. It waits for its installation and is then answered. failure: the worker refuses it, the page retires the worker, and every
+    /// animation stands still (after a reload the game may not open at all).</summary>
+    [Theory]
+    [InlineData(LaterInstallation.TheFirst)]
+    [InlineData(LaterInstallation.TheNextLevel)]
+    [InlineData(LaterInstallation.TheRun)]
+    public async Task AControlThatComesBeforeItsInstallationIsAnsweredAfterIt(LaterInstallation later)
+    {
+        var onTheWay = new Queue<byte[]>();
+        using var page = PageAheadOfItsAnimation(onTheWay);
+        var battery = PlacedParts.Battery(new(1), 0, 1, 0);
+        if (later != LaterInstallation.TheFirst)
+        {
+            if (later == LaterInstallation.TheRun) await page.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
+            Arrive();
+            if (later == LaterInstallation.TheRun) await page.Client.Execute(WorkshopCommandKind.Run);
+            else await page.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
+            page.Client.SetDeclaredVisible(battery.Id, false);
+        }
+        else page.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
+        var control = Assert.Single(page.Controls);
+
+        Assert.Null(page.Animation.Control(WorkshopAnimationWire.Control(page.Client.Observation.Session, page.Schedule.Revision, control), page.WorkerNow()));
+        Assert.NotEmpty(onTheWay);
+        Assert.Empty(page.Animation.TakeReleasedReplies());
+        Arrive();
+        Assert.Equal((AnimationOutputKind.Acknowledgement, control.Sequence), Answer(Assert.Single(page.Animation.TakeReleasedReplies())));
+
+        void Arrive() { while (onTheWay.TryDequeue(out var bytes)) page.Animation.Receive(bytes, page.WorkerNow()); }
+    }
+
+    /// <summary>An installation that a waiting control names may be taken back. The control is then refused by its answer, and the next one is
+    /// taken. failure: the page waits for that answer for ever and sends no control again.</summary>
+    [Fact]
+    public async Task AControlWhoseInstallationIsTakenBackIsRefusedAndTheNextIsTaken()
+    {
+        var onTheWay = new Queue<byte[]>();
+        using var page = PageAheadOfItsAnimation(onTheWay);
+        while (onTheWay.TryDequeue(out var first)) page.Animation.Receive(first, page.WorkerNow());
+        page.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
+        var control = Assert.Single(page.Controls);
+        var release = page.HoldPreparedCandidate();
+        var proposal = page.Client.Execute(WorkshopCommandKind.ConfigureCadence, settings: page.Schedule.Settings with { Simulation = SimulationCadence.Hz60 });
+        await page.Client.CancelPending();
+        await proposal;
+        release();
+        byte[] prepare = onTheWay.Dequeue(), abort = onTheWay.Dequeue();
+        Assert.Empty(onTheWay);
+        var takenBack = WorkshopScheduleWire.ReadHeader(prepare).Revision;
+        byte[] Control(CadenceRevision revision, ulong sequence) =>
+            WorkshopAnimationWire.Control(page.Client.Observation.Session, revision, control with { Sequence = sequence });
+
+        Assert.Null(page.Animation.Control(Control(takenBack, control.Sequence), page.WorkerNow()));
+        page.Animation.Receive(prepare, page.WorkerNow());
+        Assert.Empty(page.Animation.TakeReleasedReplies());
+        page.Animation.Receive(abort, page.WorkerNow());
+        Assert.Equal((AnimationOutputKind.Rejected, control.Sequence), Answer(Assert.Single(page.Animation.TakeReleasedReplies())));
+
+        var next = page.Animation.Control(Control(page.Schedule.Revision, control.Sequence + 1), page.WorkerNow());
+        Assert.Equal((AnimationOutputKind.Acknowledgement, control.Sequence + 1), Answer(Assert.IsType<byte[]>(next)));
+    }
+
+    /// <summary>A page whose Animation worker has not yet read the schedule controls that lie in <paramref name="onTheWay"/>.</summary>
+    private static WorkshopActivationAnimationTests.NativeClient PageAheadOfItsAnimation(Queue<byte[]> onTheWay) =>
+        new(configureTransport: native => native.AnimationScheduleDelivery = bytes => onTheWay.Enqueue(bytes.ToArray()));
+
+    private static (AnimationOutputKind Kind, ulong Sequence) Answer(byte[] reply) =>
+        ((AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(WorkshopAnimationWire.OutputKindOffset)),
+            BinaryPrimitives.ReadUInt64LittleEndian(reply.AsSpan(WorkshopAnimationWire.OutputSequenceOffset)));
+
     internal sealed class AnimationHost : IDisposable
     {
         private readonly AssemblyLoadContext _context = new(null, isCollectible: true);

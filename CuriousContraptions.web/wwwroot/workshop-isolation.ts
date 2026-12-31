@@ -3,7 +3,7 @@
 // another game window it goes on waiting, and the page starts with the present one. A controller answering in any other shape is refused.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
-export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, NewBuild, OtherTabs }
+export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, FetchingMachine, NewBuild, OtherTabs }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
 /** A file of the game did not arrive, or does not fit the others. Raised where the file is loaded: every browser words it differently, so nobody
  * can tell it from the text later. */
@@ -28,6 +28,8 @@ let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;
 /** Tells the loading screen what the start is doing now. */
 export const reportStage: ShowStage = (stage, done, total) => { if (phase === Phase.waiting || phase === Phase.booting) showStage?.(stage, done, total); };
+/** The game waits for what the browser has kept. Without a loading screen the game says it itself. */
+export function fetchingMachine() { reportStage(LoadingStage.FetchingMachine); }
 /** The time since the player opened the page, including the part before the planned reload. */
 export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;

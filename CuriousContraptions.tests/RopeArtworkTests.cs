@@ -246,7 +246,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
 
     private async Task InWorkshop(Func<Workshop, WorkshopIntegrationHarness, Task> play)
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness));

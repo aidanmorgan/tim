@@ -36,7 +36,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
 
     private Workshop Scene()
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         _client = new HintReadClient();
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(_client);

@@ -5,14 +5,15 @@ public partial class Workshop
 {
     private const string OneMoment = "ONE MOMENT";
 
-    /// <summary>What a lesson asks for, from when it opens until the player chooses something.</summary>
-    private string? _openingTask;
+    /// <summary>What is said of a level from when it opens until the player chooses something: what the lesson asks for, or that his machine
+    /// stands there again.</summary>
+    private string? _openingWords;
 
     /// <summary>What the player can do next while building: with a part in hand, with a tool or a strand, with a part selected, or with none.</summary>
     private string BuildStatus => _tool is not null ? "Choose a place on the bench."
         : _tools.Taken is { } domain ? _tools.Held is { } held ? HeldWords(held, domain) : StartWords(domain)
         : _selected is { } part ? part.Locked ? WorkshopRejectionWords.FixedPart : "Drag the part to slide it, or choose Move or Turn."
-        : _openingTask ?? RestingWords;
+        : _openingWords ?? RestingWords;
 
     /// <summary>Says what the player can do next. Where a strand can start is said anew when more is known, until something else is said.</summary>
     private void SayWhatCanBeDone()

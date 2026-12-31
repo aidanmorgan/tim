@@ -973,7 +973,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **Already guarded:** `PackageRuntimeParityTests.cs:669` pins the labels, and `FanIntegrationTests.cs:504` and `FanAdmissionTests.cs:208` drive each index to its behaviour.
   - **Hardening:** derive the choice labels from the enum, so one declaration owns both the order and the names.
 - **destination:** the Fan element's next change, or a declarative-choice slice that derives labels from closed sets. No Fan code changed in B2a.
-- **status:** open.
+- **status:** done, 31 December 2026 (PLAY-KEEP, small words): the Fan's options are read from its enum, and are called "Its own power", "Power" and "Belt".
 
 ### Latent enum-conversion forms the B2a guard does not decide (ENGINE-CAPABILITY-INSTANCES B2a owner deferral, 22 December 2026)
 
@@ -1048,7 +1048,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** found by reading. It has not been seen in Chrome. The native test client delivers both in step, so no native test can show it.
 - **rationale:** ordering across the channels is a protocol change, outside the hotfix.
 - **destination:** the next Animation worker lifecycle slice, with the entry above.
-- **status:** open.
+- **status:** RESOLVED by `PLAY-KEEP` (31 December 2026; [contract](spec-play-clear.md#play-keep), "Settled while building"). It was seen in Chrome when the page began to open a kept machine: 12 of 33 reloads hung. The worker now holds a request for a later installation until that one comes. Tests: `WorkerHostStartupTests.AControlThatComesBeforeItsInstallationIsAnsweredAfterIt` and `AControlWhoseInstallationIsTakenBackIsRefusedAndTheNextIsTaken`.
 
 ### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
 
@@ -1331,7 +1331,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **a third place since the board edge repair (`9fb885f3`):** `RefreshPhysicsObservation` (`ui/Workshop.cs`) tells a fallen part only when the line does not hold `_refusedWords`. It is meant so: a refusal is read first.
 - **decision:** deferred by the coordinator on 30 December 2026 until the board edge repair and PLAY-WORDS have met.
 - **owner and destination:** `PLAY-KEEP`, the next slice that changes the status line.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026). All three places compare `StatusLine.Said`; no kept sentence is left.
 
 ### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
 
@@ -1340,7 +1340,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
 - **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
 - **owner and destination:** `PLAY-KEEP`.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026): `RefusedRequest.Lesson` and `RefusedRequest.Difficulty` have their own words.
 
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
 
@@ -1457,8 +1457,27 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a test of `PalettePlacementTests` can fail on two errors that Godot prints together: `Parameter "material" is null` (`material_set_shader`, in the dummy renderer that the tests use) and `Condition "p_elem->_root != this" is true` (`self_list.h`). No check of the test itself fails.
 - **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
 - **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
+- **tried by PLAY-KEEP (31 December 2026), without showing the two errors:** a second thread that forces one collection after another, first while a bench test places and undoes every part of the catalogue (3 rounds of 60 s, 3,510 parts, 21,895 collections), then while the test makes, copies and drops bare materials (2 rounds). In round 2 of the materials (120,000 made, 11,759 collections) there were 1,272 errors, all "Handle is not initialized" from Godot's C# bridge; so were the 22 errors of the parts. That is a fault of collecting at full speed beside the binding, not this one, and it hides whatever comes after it. The trial is not kept.
+- **what the code shows:** a part's own copies of materials are released on the main thread when the part goes (`PartOpacity.Release`). The materials that the art, the shadows and the turning ring make are left to the collector.
+- **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
-- **owner:** unassigned.
+- **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
+- **status:** open.
+
+### "Your machine is kept." can come up to ten seconds too early (PLAY-KEEP, 31 December 2026)
+
+- **source:** the third review pass of `PLAY-KEEP`.
+- **summary:** if the connection to the machine is lost while a write is under way, the page says "Reload the page. Your machine is kept." before the browser has answered. If that write then fails, the page corrects its words, but a player who reloaded at once has lost the last change.
+- **evidence:** seen in the reviewer's native play and read from the code: `Workshop.LostByReload` counts a machine whose write has not ended as kept, and a write counts as failed after 10 seconds. It needs two faults within that time.
+- **likely home:** the next slice that changes what the page says when the connection is lost.
+- **status:** open.
+
+### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
+
+- **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.
+- **summary:** the Conveyor belt's "Belt per turn" and the Wound spring's "Winding per turn" do not say what they do for the machine. "Belt speed" and "Winding speed" would.
+- **why not now:** another lane holds the rope, pulley and belt packages.
+- **likely home:** that lane's next slice.
 - **status:** open.
 
 <a id="rope-straight-row-jump"></a>

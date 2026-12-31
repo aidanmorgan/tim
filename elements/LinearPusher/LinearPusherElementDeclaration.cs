@@ -13,7 +13,7 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
     public ElementMetadata Metadata => new(Id: "linear_pusher", ElementCategory.Power, "Linear pusher",
         "Separate extend and retract commands move the head. Both commands, no command, or lost power lock its current position.",
         new(.4f, .72f, .79f, 1f), 40, "res://elements/LinearPusher/icon.svg", ScenePath: "res://elements/LinearPusher/linear_pusher.tscn",
-        [new("stroke", "Stroke", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, []),
+        [new("stroke", "Reach", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, []),
          new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, []),
          new("acceleration", "Acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 1f, 30f, 12f, []),
          new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 1f, 100f, 40f, [])]);

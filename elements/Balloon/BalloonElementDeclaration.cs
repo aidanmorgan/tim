@@ -16,7 +16,7 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
     private const float DryRadius = .0625f;
     private const float VolumeFactor = 4f * MathF.PI / 3f;
     public ElementMetadata Metadata => new(Id: "balloon", Category: ElementCategory.Motion, DisplayName: "Balloon",
-        Description: "A sealed buoyant envelope. Radius is measured in Standard atmosphere. Tie at its center; strong impacts release its gas.",
+        Description: "A sealed buoyant envelope. Radius is measured in Standard atmosphere. Tie at its centre; strong impacts release its gas.",
         Color: new(237f / 255f, 99f / 255f, 120f / 255f, 1), PaletteOrder: 65,
         IconPath: "res://elements/Balloon/icon.svg", ScenePath: "res://elements/Balloon/balloon.tscn",
         Parameters: [
@@ -38,7 +38,7 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
     public ElementFootprint Footprint => new(1, 1, 0, 0);
     public IReadOnlyList<PortDescriptor> Ports =>
         [new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie,
-            new("Center tie"), null, Vector3.Zero, -Vector3.UnitY, RopeAttachmentRole.Load)];
+            new("Rope"), null, Vector3.Zero, -Vector3.UnitY, RopeAttachmentRole.Load)];
     public IReadOnlyList<AirflowReceiverDescriptor> AirflowReceivers =>
         [new(new(1), new(new(0), new(0)), AirflowSampling.ColliderNormalized,
             [new(new(0, .5f, 0), .25f), new(new(0, -.5f, 0), .25f),
