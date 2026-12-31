@@ -463,7 +463,11 @@ export class Player implements Watched {
         return best.spread > 4 ? null : best.height;
     }
 
-    private async handles(kind: Handles): Promise<void> { await this.clickText(kind); await this.wait(200); }
+    /** Presses Move or Turn. A description may begin with the same word ("Turn its wheel with a belt"), so a longer line is not the button. */
+    private async handles(kind: Handles): Promise<void> {
+        const { x, y } = await this.find(kind, dock, line => plain(line.text).length <= kind.length + 2);
+        await this.click(x, y); await this.wait(200);
+    }
     /** The length of the selected part's arrows and the radius of its rings in metres, measured on the picture along an arrow. */
     private async handleReach(placed: Placed): Promise<number> {
         await this.handles(Handles.Arrows);

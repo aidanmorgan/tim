@@ -751,7 +751,7 @@ development_status:
   named-el-197: backlog # element-197
   named-el-198: backlog # element-198
   named-el-211: backlog # element-211
-  named-el-053: review # element-053; package screw_slide built in element batch 3 (spec-element-batch-3.md); browser pending
+  named-el-053: done # element-053; package screw_slide, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
   named-el-054: backlog # element-054
   named-el-055: backlog # element-055
   named-el-056: backlog # element-056
@@ -774,7 +774,7 @@ development_status:
   named-el-242: backlog # element-242 (ledgered 23 Nov 2026, coordinator decision 27); Family slice "Metal bends" with named-el-072
   named-el-073: backlog # element-073
   named-el-074: backlog # element-074
-  named-el-107: review # element-107; package spiral_pipe built in element batch 3 (spec-element-batch-3.md); browser pending
+  named-el-107: done # element-107; package spiral_pipe, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
   named-el-108: backlog # element-108
   named-el-109: backlog # element-109
   named-el-110: backlog # element-110
@@ -782,9 +782,9 @@ development_status:
   named-el-156: backlog # element-156
   named-el-157: backlog # element-157
   named-el-158: backlog # element-158
-  named-el-162: review # element-162; package ball_diverter built in element batch 3 (spec-element-batch-3.md); browser pending
-  named-el-163: review # element-163; package diverter_powered built in element batch 3 (spec-element-batch-3.md); browser pending
-  named-el-164: review # element-164; package diverter_alternating built in element batch 3 (spec-element-batch-3.md); browser pending
+  named-el-162: done # element-162; package ball_diverter, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
+  named-el-163: done # element-163; package diverter_powered, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
+  named-el-164: done # element-164; package diverter_alternating, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
   named-el-184: backlog # element-184
   named-el-185: backlog # element-185
   named-el-186: backlog # element-186
@@ -879,7 +879,7 @@ development_status:
   named-el-094: backlog # element-094
   named-el-095: backlog # element-095
   named-el-096: review # element-096; element batch 1 (spec-element-batch-1.md), 1a4fdb55; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
-  named-el-097: review # element-097; package pool_cue built in element batch 3 (spec-element-batch-3.md); browser pending
+  named-el-097: done # element-097; package pool_cue, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
   named-el-098: review # element-098; element batch 1 (spec-element-batch-1.md), 162128b4; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-099: review # element-099; element batch 1 (spec-element-batch-1.md), 2b6ae51a; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-100: backlog # element-100
@@ -893,7 +893,7 @@ development_status:
   named-el-113: backlog # element-113
   named-el-114: backlog # element-114
   named-el-115: backlog # element-115
-  named-el-116: review # element-116; package wheel built in element batch 3 (spec-element-batch-3.md); browser pending
+  named-el-116: done # element-116; package passive_wheel, element batch 3 (spec-element-batch-3.md), published 021f595e, live playtest Pass 1 January 2027; browser qualification pending post-catalogue
   named-el-117: backlog # element-117
   named-el-118: backlog # element-118
   named-el-119: backlog # element-119
