@@ -1,16 +1,57 @@
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>Where one span of a rope runs: a piece of the given length from <paramref name="Start"/> to <paramref name="End"/>, which hangs
+/// if it is longer than the way between them, and then an arc on the wheel after it, from the end round <paramref name="Centre"/> by
+/// <paramref name="Sweep"/> about the unit <paramref name="Axis"/>. A span without an arc has no sweep.</summary>
+public readonly record struct RopeLay(Vector3 Start, Vector3 End, float Length, Vector3 Centre, Vector3 Axis, float Sweep)
+{
+    public static RopeLay Straight(Vector3 start, Vector3 end) => new(start, end, Vector3.Distance(start, end), end, Vector3.UnitZ, 0f);
+
+    /// <summary>One thousandth is far above the rounding of a unit axis and moves no point of an arc visibly.</summary>
+    internal bool IsValid => float.IsFinite(Start.LengthSquared() + End.LengthSquared() + Centre.LengthSquared()) && Length is >= 0f and < float.PositiveInfinity &&
+        Sweep is >= 0f and < float.PositiveInfinity && MathF.Abs(Axis.LengthSquared() - 1f) < 1e-3f;
+
+    /// <summary>Whether the rope lies on the same wheels, turning the same way, so that there is a path between the two.</summary>
+    internal bool Follows(RopeLay earlier) => (Sweep > 0f) == (earlier.Sweep > 0f) && Vector3.Dot(Axis, earlier.Axis) > 0f;
+
+    internal RopeLay Towards(RopeLay later, float part) => new(Vector3.Lerp(Start, later.Start, part), Vector3.Lerp(End, later.End, part),
+        float.Lerp(Length, later.Length, part), Vector3.Lerp(Centre, later.Centre, part), Vector3.Normalize(Vector3.Lerp(Axis, later.Axis, part)),
+        float.Lerp(Sweep, later.Sweep, part));
+}
+
+/// <summary>One span of a rope at a tick. The attachments are the sockets that it is tied or led to; <paramref name="Lay"/> is where it
+/// runs, which on a wheel is not its socket.</summary>
 public readonly record struct RopeSpanRead(RopeSpanId Id, RopeRouteId Route, uint Order, GpuBodyId BodyA, GpuBodyId BodyB,
     Vector3 AttachmentA, Vector3 AttachmentB, float MaximumLength, float CurrentLength,
-    RopeIntegrity Integrity, RopeState State, RopeSpanId CutSpan)
+    RopeIntegrity Integrity, RopeState State, RopeSpanId CutSpan, RopeLay Lay)
 {
+    /// <summary>The ropes at a moment between two ticks, <paramref name="part"/> of the way from the earlier one. A rope that is laid
+    /// otherwise in the later tick, because it left a wheel, met one, or was cut, is drawn as it was in the earlier one.</summary>
+    public static RopeSpanRead[] Between(ReadOnlySpan<RopeSpanRead> earlier, ReadOnlySpan<RopeSpanRead> later, float part)
+    {
+        var relaid = new HashSet<RopeRouteId>();
+        for (var i = 0; i < earlier.Length; i++)
+            if ((earlier[i].State == RopeState.Open) != (later[i].State == RopeState.Open) || !later[i].Lay.Follows(earlier[i].Lay))
+                relaid.Add(earlier[i].Route);
+        var between = earlier.ToArray();
+        for (var i = 0; i < between.Length; i++)
+        {
+            if (relaid.Contains(between[i].Route)) continue;
+            var a = Vector3.Lerp(earlier[i].AttachmentA, later[i].AttachmentA, part);
+            var b = Vector3.Lerp(earlier[i].AttachmentB, later[i].AttachmentB, part);
+            between[i] = earlier[i] with { AttachmentA = a, AttachmentB = b, CurrentLength = Vector3.Distance(a, b), Lay = earlier[i].Lay.Towards(later[i].Lay, part) };
+        }
+        return between;
+    }
+
     public void Validate()
     {
         if (Id.Value == 0 || Route.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
@@ -18,7 +59,7 @@ public readonly record struct RopeSpanRead(RopeSpanId Id, RopeRouteId Route, uin
             !float.IsFinite(MaximumLength) || MaximumLength < .05f || MaximumLength > 200f ||
             !float.IsFinite(CurrentLength) || CurrentLength < 0f || CurrentLength != Vector3.Distance(AttachmentA, AttachmentB) ||
             (Integrity == RopeIntegrity.Intact) != (CutSpan.Value == 0) ||
-            (Integrity == RopeIntegrity.Cut && State != RopeState.Open))
+            (Integrity == RopeIntegrity.Cut && State != RopeState.Open) || !Lay.IsValid)
             throw new ArgumentException("Invalid committed rope observation.");
     }
     private static bool Finite(Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);

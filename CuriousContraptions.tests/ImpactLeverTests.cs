@@ -423,12 +423,7 @@ public sealed class ImpactLeverTests
         var tieLever = new Vector3(-1.8f, 3f, 0f);
         var tieWeight = new Vector3(-4.0f, 4.5f, 0f) + DeclaredPorts.Current.LocalPosition(weight, new PortId("Tie"));
 
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(-1.8f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f)),
-            new(new(-4.0f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(tieLever, tieWeight, guides, new RopeRouteWorkspace());
+        var evaluated = UprightWheels.Lay(tieLever, tieWeight, new RouteGuide(new(-1.8f, 6f, 0f), .4f), new RouteGuide(new(-4f, 6f, 0f), .4f));
         var len = evaluated.TotalLength;
 
         var span0 = Vector3.Distance(tieLever, new Vector3(-1.8f, 6f, 0f));
@@ -526,12 +521,7 @@ public sealed class ImpactLeverTests
         var tieLever = new Vector3(1.8f, 3f, 0f);
         var tieWeight = new Vector3(4.0f, 4.5f, 0f) + DeclaredPorts.Current.LocalPosition(weight, new PortId("Tie"));
 
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(1.8f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f)),
-            new(new(4.0f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(tieLever, tieWeight, guides, new RopeRouteWorkspace());
+        var evaluated = UprightWheels.Lay(tieLever, tieWeight, new RouteGuide(new(1.8f, 6f, 0f), .4f), new RouteGuide(new(4f, 6f, 0f), .4f));
         var len = evaluated.TotalLength;
 
         var span0 = Vector3.Distance(tieLever, new Vector3(1.8f, 6f, 0f));

@@ -8,7 +8,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class RopeArtworkTests(NativeSceneFixture godot)
 {
-    /// <summary>A drawn end this far from its tie, in metres, still looks tied: the strand's radius is 2.5 cm.</summary>
+    /// <summary>A drawn end this far from its tie, in metres, still looks tied: the strand's radius is 5 cm.</summary>
     private const float Tied = .01f;
     /// <summary>The Impact lever's ties lie 1.8 m from its hinge, at the ends of its beam.</summary>
     private const float Arm = 1.8f;
@@ -145,13 +145,15 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         var pulley = Part("pulley", 3, 3, 6, -.12f);
         await Build(scene, [Part("impact_lever", 1, 0, 3, 0), weight, pulley],
             Rope(pulley.Id, Tie, weight.Id, Tie, fromLever), Rope(Lever, TieB, pulley.Id, Tie, fromLever));
-        // The pulley's tie is the top of its 0.4 m wheel, 0.12 m before the part.
-        var guide = new Vector3(3, 6.4f, 0);
         Vector3 LeverEnd() => BeamPoint(scene, harness, Lever, Arm);
         Vector3 WeightEnd() => BodyPoint(harness, weight.Id, new(0, .5771f, 0));
+        // The rope leaves the 0.4 m wheel on the Weight's side, where its leg touches the rim at a right angle to the radius.
+        var centre = new Vector3(3, 6, 0);
+        var leg = WeightEnd() - centre;
+        var leaves = centre + .4f * (leg / leg.Length()).Rotated(new(0, 0, 1), MathF.Acos(.4f / leg.Length()));
 
         AssertPoints([LeverEnd(), WeightEnd()], Knots(scene));
-        AssertStrands(scene, (LeverEnd(), guide), (guide, WeightEnd()));
+        AssertStrands(scene, (LeverEnd(), leaves), (leaves, WeightEnd()));
 
         Run(scene);
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);

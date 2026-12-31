@@ -1,11 +1,12 @@
 using System;
+using System.Linq;
 using System.Numerics;
 
 namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
-    public const int TensileSpanBytes = 112;
+    public const int TensileSpanBytes = 128;
     public const int TensileRouteOffset = 8;
     public const int TensileOrderOffset = 16;
     public const int TensileBodyAOffset = 20;
@@ -21,6 +22,11 @@ public static partial class PhysicsGpuAbi
     public const int TensileGuideIdentityOffset = 96;
     public const int TensileGuideRadiusOffset = 80;
     public const int TensileGuideOffsetOffset = 84;
+    // How the rope lies on the span's guide now (RouteGuideState): running state, zero on a span without a guide.
+    public const int TensileGuideNormalOffset = 104;
+    public const int TensileGuideWayOffset = 116;
+    public const int TensileGuideTurnOffset = 120;
+    public const int TensileGuideTouchOffset = 124;
 
     private static void WriteTensileAdmission(Span<byte> data, IPhysicsSceneDeclaration scene)
     {
@@ -42,6 +48,54 @@ public static partial class PhysicsGpuAbi
             F32(row, TensileGuideRadiusOffset, value.GuideRadius);
             F32Vector(row, TensileGuideOffsetOffset, value.GuideOffset.X, value.GuideOffset.Y, value.GuideOffset.Z);
         }
+        foreach (var route in scene.TensileSpans.ToArray().Select((span, slot) => (Span: span, Slot: slot)).GroupBy(row => row.Span.Route))
+            LayRoute(data, scene, [.. route.OrderBy(row => row.Span.Order)]);
+    }
+
+    /// <summary>Lays a route over its guides as the parts stand at the start. A guide's mark is the attachment that its spans meet at.</summary>
+    private static void LayRoute(Span<byte> data, IPhysicsSceneDeclaration scene, (TensileSpanDeclaration Span, int Slot)[] route)
+    {
+        var guides = new RouteGuide[route.Length - 1];
+        var marks = new Vector3[guides.Length];
+        for (var i = 0; i < guides.Length; i++)
+        {
+            var span = route[i].Span;
+            guides[i] = new(StartPoint(data, scene, span.BodyB, span.GuideOffset), span.GuideRadius);
+            marks[i] = StartPoint(data, scene, span.BodyB, span.LocalB) - guides[i].Centre;
+        }
+        var states = new RouteGuideState[guides.Length];
+        RopeGeometry.Start(StartPoint(data, scene, route[0].Span.BodyA, route[0].Span.LocalA),
+            StartPoint(data, scene, route[^1].Span.BodyB, route[^1].Span.LocalB), guides, marks, states);
+        for (var i = 0; i < states.Length; i++) WriteTensileGuideState(data, scene.World.TensileSpanOffset(route[i].Slot), states[i]);
+    }
+
+    private static Vector3 StartPoint(ReadOnlySpan<byte> data, IPhysicsSceneDeclaration scene, GpuBodyId body, Vector3 local)
+    {
+        var frame = PresentationFrame(data.Slice(scene.Layout.GetBodyOffset(body), BodyBytes));
+        return frame.Position + Vector3.Transform(local, frame.Rotation);
+    }
+
+    /// <summary>Writes how a rope lies on the guide of the span record at <paramref name="offset"/>.</summary>
+    public static void WriteTensileGuideState(Span<byte> data, int offset, RouteGuideState state)
+    {
+        F32Vector(data, offset + TensileGuideNormalOffset, state.Normal.X, state.Normal.Y, state.Normal.Z);
+        U32(data, offset + TensileGuideWayOffset, (uint)state.Way);
+        U32(data, offset + TensileGuideTurnOffset, (uint)state.Turn);
+        U32(data, offset + TensileGuideTouchOffset, (uint)state.Touch);
+    }
+
+    /// <summary>How a rope lies on the guide of the span record at <paramref name="offset"/>, which must have one.</summary>
+    public static RouteGuideState ReadTensileGuideState(ReadOnlySpan<byte> data, int offset)
+    {
+        var row = data.Slice(offset, TensileSpanBytes);
+        var state = new RouteGuideState(new(RF(row, TensileGuideNormalOffset), RF(row, TensileGuideNormalOffset + 4), RF(row, TensileGuideNormalOffset + 8)),
+            (RopeWay)R32(row, TensileGuideWayOffset), (RopeTurn)R32(row, TensileGuideTurnOffset),
+            (RopeTouch)R32(row, TensileGuideTouchOffset));
+        // The normal is a direction: 1e-3 separates f32 rounding from a lane that holds anything else.
+        if (!(MathF.Abs(state.Normal.Length() - 1f) < 1e-3f) || !ClosedSet.IsDefined(state.Way) || !ClosedSet.IsDefined(state.Turn) ||
+            !ClosedSet.IsDefined(state.Touch))
+            throw new ArgumentException("Invalid tensile guide state.");
+        return state;
     }
 
     public static TensileSpanDeclaration ReadTensileSpan(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
@@ -58,10 +112,11 @@ public static partial class PhysicsGpuAbi
         if (a >= layout.Bodies || b >= layout.Bodies || R32(row, TensileCompleteOffset) > 1 ||
             !ClosedSet.IsDefined(integrity) || (integrity == RopeIntegrity.Intact) != (cut == 0) ||
             !float.IsFinite(impulse) || impulse < 0f || (integrity == RopeIntegrity.Cut && impulse != 0f) ||
-            !float.IsFinite(travel) || !AllZero(row[104..]) ||
+            !float.IsFinite(travel) || (!(guideRadius > 0f) && !AllZero(row[TensileGuideNormalOffset..])) ||
             !float.IsFinite(guideRadius) || guideRadius < 0f ||
             !float.IsFinite(guideOffset.X) || !float.IsFinite(guideOffset.Y) || !float.IsFinite(guideOffset.Z))
             throw new ArgumentException("Invalid tensile span.");
+        if (guideRadius > 0f) _ = ReadTensileGuideState(row, 0);
         var value = new TensileSpanDeclaration(new(R64(row, 0)), new(R64(row, TensileRouteOffset)),
             R32(row, TensileOrderOffset), new(R64(data, layout.BodyOffset((int)a))),
             new(RF(row, TensileLocalAOffset), RF(row, TensileLocalAOffset + 4), RF(row, TensileLocalAOffset + 8)),
@@ -85,7 +140,8 @@ public static partial class PhysicsGpuAbi
             if (R32(source, offset + TensileIntegrityOffset) == (uint)RopeIntegrity.Cut &&
                 (!candidate.Slice(offset + TensileIntegrityOffset, 12).SequenceEqual(source.Slice(offset + TensileIntegrityOffset, 12))))
                 throw new ArgumentException("A committed cut cannot heal.");
-            if (!candidate.Slice(offset + TensileGuideRadiusOffset, 32).SequenceEqual(source.Slice(offset + TensileGuideRadiusOffset, 32)))
+            const int declared = TensileGuideNormalOffset - TensileGuideRadiusOffset;
+            if (!candidate.Slice(offset + TensileGuideRadiusOffset, declared).SequenceEqual(source.Slice(offset + TensileGuideRadiusOffset, declared)))
                 throw new ArgumentException("Tensile declaration changed.");
         }
     }

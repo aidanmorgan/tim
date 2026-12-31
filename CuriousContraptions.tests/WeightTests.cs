@@ -1056,17 +1056,13 @@ public sealed class WeightTests(ITestOutputHelper output)
         var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));
         var posA = new Vector3(-2.4f, heightA, 0f) + tieA;
         var posB = new Vector3(2.4f, heightB, 0f) + tieB;
-        var guides = new RouteGuideFrame[]
-        {
-            new(new(-2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f)),
-            new(new(2f, 6f, -.12f), Quaternion.Identity, 0.4f, new(0f, 0f, 0.12f))
-        };
-        var evaluated = RopeGeometry.EvaluateRoute(posA, posB, guides, new RopeRouteWorkspace());
+        var (left, right) = (new RouteGuide(new(-2f, 6f, 0f), .4f), new RouteGuide(new(2f, 6f, 0f), .4f));
+        var evaluated = UprightWheels.Lay(posA, posB, left, right);
         var len = evaluated.TotalLength;
         var span1 = 4.0f;
         var remaining = MathF.Max(0.1f, len - span1);
-        var distA = Vector3.Distance(posA, guides[0].Position);
-        var distB = Vector3.Distance(posB, guides[1].Position);
+        var distA = Vector3.Distance(posA, left.Centre);
+        var distB = Vector3.Distance(posB, right.Centre);
         var span0 = remaining * (distA / (distA + distB));
         var span2 = remaining - span0;
 

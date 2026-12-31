@@ -72,20 +72,8 @@ public partial class MachineWorld
     public ReadOnlySpan<RopeSpanRead> ShownRopes => _workshopPresentation.World == WorkshopRead.Epoch
         ? _shownRopes : WorkshopRead.Presentation.Ropes;
 
-    /// <summary>The ends of each rope between the two ticks around the drawn moment. Whether it is whole is that of the earlier one.</summary>
-    private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn)
-    {
-        var ropes = drawn.Presentation.Ropes.ToArray();
-        if (drawn.Following is not { } following) return ropes;
-        for (var index = 0; index < ropes.Length; index++)
-        {
-            var (rope, next) = (ropes[index], following.Ropes[index]);
-            var a = System.Numerics.Vector3.Lerp(rope.AttachmentA, next.AttachmentA, drawn.Part);
-            var b = System.Numerics.Vector3.Lerp(rope.AttachmentB, next.AttachmentB, drawn.Part);
-            ropes[index] = rope with { AttachmentA = a, AttachmentB = b, CurrentLength = System.Numerics.Vector3.Distance(a, b) };
-        }
-        return ropes;
-    }
+    private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn) => drawn.Following is { } following
+        ? RopeSpanRead.Between(drawn.Presentation.Ropes, following.Ropes, drawn.Part) : drawn.Presentation.Ropes.ToArray();
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
