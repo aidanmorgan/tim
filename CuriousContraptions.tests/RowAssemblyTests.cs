@@ -8,7 +8,7 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ROW-KERNEL L4 assembly. The canonical row order (Physics Core §5.3 and §8; epics.md, ENGINE-ROW-KERNEL
-/// architecture guards G4 and G6) fixes the Bland index, the sweep, the elimination's ties and the commit, which no behaviour test can
+/// architecture guards G4 and G6) fixes the ascent's equal choices, the sweep, the elimination's ties and the commit, which no behaviour test can
 /// see except through a tie, so it is read as a structural rule, on the rows L4 assembles from a Run's captured contact points and on
 /// hand-built keys through <see cref="RowTable.Sort"/>. A coupling's summed entry on a shared body, a stop's and a span's softness by
 /// their gap, and the drive demand a shared source splits are read in Runs, by what the bodies do; the row table's merge of a second
@@ -54,7 +54,7 @@ public sealed class RowAssemblyTests
     }
 
     /// <summary>Architecture guard G6 of the canonical row order (Physics Core §8, canonical row order; testing guidance, architecture
-    /// guards; epics.md, ENGINE-ROW-KERNEL architecture guards): the order fixes the Bland index, the sweep, the elimination's ties and
+    /// guards; epics.md, ENGINE-ROW-KERNEL architecture guards): the order fixes the ascent's equal choices, the sweep, the elimination's ties and
     /// the commit, which no behaviour test can see except through a tie, so it is read as a structural rule on hand-built keys through
     /// <see cref="RowTable.Sort"/>, the order the assembly sorts by. Rows sort first by co-solve key, the sorted dynamic body handles
     /// compared element by element, a key that is a prefix of another first; then by family; then by table id in its declared order;

@@ -153,4 +153,4 @@ Matched whole-tick/frame remediation of one accepted interaction; reject unmeasu
 <a id="p034-qualify"></a>
 ### P0-034 · p034-qualify
 
-Aggregate device × workload qualification under the P0-003 workload set: 30–60 FPS windows, 2.5 ms tick p95, memory after 20 cycles, $\ge 3$ complete UI attempts, 5-minute thermal sessions, exact build/device identities. An unsupported required tier blocks release.
+Aggregate device × workload qualification under the P0-003 workload set: 30–144 FPS windows, 2.5 ms tick p95, memory after 20 cycles, $\ge 3$ complete UI attempts, 5-minute thermal sessions, exact build/device identities. An unsupported required tier blocks release.

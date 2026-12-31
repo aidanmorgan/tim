@@ -77,8 +77,8 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
     // asserted by IslandSleepTests' sensor and wake rows. Not observed by a Run on an awake island: an exact row's warm state there is
     // only the exact solve's starting working set and bound side
     // (SubstepPasses.cs:458-460, IslandKernel.cs:207-211), not an impulse. A converged solve returns the unique minimiser of its strictly
-    // convex face problem from any starting set (ExactRowSolver.cs:962-1003), and the stop rule restarts cold, λ = 0 and v = v*
-    // (:1455-1458), so a wrong or missing Keep could change a result only by moving a solve across its work cap (:1231) or into a stall,
+    // convex face problem from any starting set (ExactRowSolver.Solve), and the stop rule starts from that solve's own loads (StopRule),
+    // so a wrong or missing Keep could change a result only by moving a solve across its work cap (OverCap) or into a stall,
     // which no Run stages. Kept built by the owner's ruling of 17 December 2026 ("Keep the built test").
     [Theory]
     [InlineData(false)]

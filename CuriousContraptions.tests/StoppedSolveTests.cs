@@ -11,7 +11,7 @@ namespace CuriousContraptions.Tests;
 /// 338.7 m/s (Push) and 38.5 m/s (Relax), R2's at tick 414 one at 3.9·10⁶ m/s (run logs of spec-engine-row-kernel, E24 and E25). A
 /// converged exact solve can also certify a wrong face: R2's step 3, reduced to six bodies, converges 62 J above the energy bound. The
 /// failure these cases exclude: a stopped or wrongly converged solve launches a part.</summary>
-public sealed class StoppedSolveTests
+public sealed class StoppedSolveTests(ITestOutputHelper output)
 {
     /// <summary>§7 Launch at the fixtures' default gravity, 9.81 m/s²: a passive body leaves its supports with unpaid speed below
     /// min(g × 0.05 s, √(2g · 1/64 m)) = 0.49 m/s, the speed at which a hop outlasts the shortest release hold.</summary>
@@ -20,13 +20,11 @@ public sealed class StoppedSolveTests
     /// <summary>§7 Push-Out Speed, 0.15 m/s, the most a position-only recovery moves a body in one of the scene's 120 Hz ticks.</summary>
     private const float PushOutSpeed = .15f, TicksPerSecond = 120f;
 
-    // The stop rule in a Run (failure excluded: a stalled or work-capped exact solve launching a part, as the earlier rule launched
+    // Near-degenerate stacked faces in a Run (failure excluded: an exact solve launching a part, as an earlier stop rule launched
     // bodies at 38.5 and 338.7 m/s in this scene, or one keeping its bounds but not its targets, so a part sinks into its support). The
     // fair moving scene (RowKernelPerformanceFixtures.FairMovingScene: 210 boxes and spheres of half-size 0.1 m and 1 to 4 kg sliding
-    // and rolling down fourteen lanes tilted 0.12 rad, above a floor at y = 0, all starting at rest) runs its 480 ticks. Precondition,
-    // so the case exercises the stop rule: its solves stop (stalls plus work-cap stops, read on the solver diagnostics, more than 0; 12
-    // stalls on the current kernel, the first at tick 193). The precondition depends on the current kernel stalling: a kernel that
-    // removes the stalls fails it, and this case then joins the certificate case's reachability entry
+    // and rolling down fourteen lanes tilted 0.12 rad, above a floor at y = 0, all starting at rest) runs its 480 ticks. Its solves
+    // need not stop: the solves that do stop, and the energy they return, are read by RedundantContactTests on its leaning stacks
     // (deferred-work.md#energy-certificate-stop-reachability). Outcomes, at every tick: the scene's kinetic plus potential energy rises
     // by at most the Launch allowance, ½ × 1 kg × (0.49 m/s)² = 0.12 J, its lightest body launched at Launch's bound, plus what Push's
     // position-only recovery may lift, m·g·v_push ÷ 120 Hz for each body (0.049 J at 4 kg), summed over every dynamic body since which
@@ -36,7 +34,7 @@ public sealed class StoppedSolveTests
     // Penetration, 5 mm, below its lane's top face (measured in the lane's frame, for a body above the lane's mid-plane and within its
     // footprint) or below the floor (any other body).
     [Fact]
-    public void TheFairMovingScenesStoppedSolvesLaunchNoPart()
+    public void TheFairMovingSceneLaunchesAndSinksNoPart()
     {
         const float half = .1f, temporaryPenetration = .005f, laneHalfLength = 6.5f, laneHalfWidth = .3f, laneTop = .1f;
         var fixture = RowKernelPerformanceFixtures.FairMovingScene();
@@ -64,15 +62,11 @@ public sealed class StoppedSolveTests
                     (c & 2) == 0 ? -half : half, (c & 4) == 0 ? -half : half), body.Rotation), into).Y);
             return lowest;
         }
-        WorkshopPhysicsEngine engine = null!;
-        var stops = 0;
         var previous = double.NaN;
         var rise = (Joules: 0d, Tick: 0);
         var deepest = (Metres: float.NegativeInfinity, Tick: 0);
         world.Step(RowKernelPerformanceFixtures.FairTicks, (tick, state) =>
         {
-            var diagnostics = engine.RowDiagnostics;
-            for (var s = 0; s < diagnostics.Substeps; s++) stops += diagnostics.Stalls(s) + diagnostics.WorkCapStops(s);
             var energy = 0d;
             for (var i = 0; i < fixture.Bodies.Count; i++)
             {
@@ -86,11 +80,66 @@ public sealed class StoppedSolveTests
             }
             if (!double.IsNaN(previous) && energy - previous > rise.Joules) rise = (energy - previous, tick);
             previous = energy;
-        }, supplied: true, prepare: run => engine = run);
-        Assert.True(stops > 0, "precondition: the fair moving scene's solves no longer stop, so it no longer exercises the stop rule");
+        }, supplied: true);
         Assert.True(rise.Joules <= allowance, $"tick {rise.Tick}: the scene's energy rose {rise.Joules:F4} J, above the Launch and push-out allowance {allowance:F3} J");
         Assert.True(deepest.Metres <= temporaryPenetration,
             $"tick {deepest.Tick}: a body's lowest point is {deepest.Metres * 1000:F2} mm below its support, deeper than Temporary Penetration");
+    }
+
+    // Stopped solves that hold hinges (RedundantContactTests reads them on contacts alone). Four planks of 0.3 to 5 kg are hinged end to
+    // end between two posts, every second one rests on a block, and each carries two boxes of 0.1 to 20 kg. The hinges, the blocks and
+    // the boxes hold the planks more often than they need. Outcomes in a Run of 2 s: at least one solve stops; no hinge opens by Joint
+    // Rest Error, 0.5 mm, at any tick; and all planks sleep. Failures excluded: a stopped solve that gives its loads away and starts from
+    // none, or a solve that calls itself converged although a contact it could meet still approaches. Either keeps the planks moving, and
+    // none sleeps. The hinge bound is the player's: a gap at a hinge that shows. Those two faults stay below it, at 0.24 and 0.07 mm.
+    [Fact]
+    public void AStoppedSolveHoldsTheHingesOfALoadedBridge()
+    {
+        const float hingeAt = .25f, pitch = 2f * hingeAt, height = 1f, plankHalf = .11f, jointRestError = .0005f;
+        var random = new Random(3);
+        float Between(float low, float high) => low + (high - low) * random.NextSingle();
+        float Mass(float low, float high) => MathF.Exp(Between(MathF.Log(low), MathF.Log(high)));
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, -.5f, 0f), new(8f, .5f, 8f), material: material);
+        var count = random.Next(3, 7);
+        Vector3 Hinge(int i) => new(i * pitch, height, 0f);
+        void Join(GpuBodyId left, GpuBodyId right) => scene.Revolute(left, right, new(new(hingeAt, 0f, 0f), Quaternion.Identity),
+            new(new(-hingeAt, 0f, 0f), Quaternion.Identity), -.4f, .4f, .02f);
+
+        var planks = new List<GpuBodyId>();
+        var previous = scene.StaticBox(Hinge(0) - new Vector3(hingeAt, 0f, 0f), new(.02f), material: material);
+        for (var i = 0; i < count; i++)
+        {
+            planks.Add(scene.Box(Hinge(i) + new Vector3(hingeAt, 0f, 0f), new(.23f, plankHalf, .2f), Mass(.3f, 5f), material));
+            Join(previous, planks[i]);
+            previous = planks[i];
+        }
+        Join(previous, scene.StaticBox(Hinge(count) + new Vector3(hingeAt, 0f, 0f), new(.02f), material: material));
+        for (var i = 0; i < count; i += 2)
+            scene.StaticBox(new(i * pitch + hingeAt, height - plankHalf - .15f, 0f), new(.15f), material: material);
+        for (var i = 0; i < 2 * count; i++)
+            scene.Box(new(i % count * pitch + hingeAt + Between(-.05f, .05f), height + .22f + i / count * .21f, Between(-.05f, .05f)), new(.1f), Mass(.1f, 20f), material);
+
+        // How far the two sides of hinge i are apart.
+        Vector3 End(LawBody plank, float side) => plank.Position + Vector3.Transform(new Vector3(side * hingeAt, 0f, 0f), plank.Rotation);
+        float Opening(LawState state, int i) => Vector3.Distance(i == 0 ? Hinge(0) : End(state[planks[i - 1]], 1f), i == count ? Hinge(count) : End(state[planks[i]], -1f));
+
+        var world = scene.Admit();
+        var ticks = 2 * world.TicksPerSecond;
+        var stopped = 0; var opened = 0f; var resting = 0;
+        WorkshopPhysicsEngine engine = null!;
+        world.Step(ticks, (tick, state) =>
+        {
+            for (var s = 0; s < engine.RowDiagnostics.Substeps; s++)
+                stopped += engine.RowDiagnostics.Stalls(s) + engine.RowDiagnostics.WorkCapStops(s) + engine.RowDiagnostics.CertificateStops(s);
+            for (var i = 0; i <= count; i++) opened = MathF.Max(opened, Opening(state, i));
+            if (tick == ticks) resting = planks.Count(state.Asleep);
+        }, prepare: run => engine = run);
+        output.WriteLine($"{count} planks: {stopped} stopped solves, a hinge opens {opened * 1000f:F3} mm, {resting} planks asleep");
+        Assert.True(stopped > 0, "precondition: no solve stopped, so the stop rule was not read");
+        Assert.True(opened < jointRestError, $"a hinge opens {opened * 1000f:F2} mm");
+        Assert.Equal(count, resting);
     }
 
     // A converged exact solve whose returned state breaks E(v) ≤ E(v*) + Σ λ·t certified a wrong face: R2's step 3, reduced to six

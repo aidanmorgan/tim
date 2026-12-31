@@ -7,8 +7,7 @@ internal static class Completeness
 
     public static IEnumerable<RoundFault> Check(IReadOnlyList<TestCase> asked, IReadOnlyList<ProcessReport> reports)
     {
-        var byCase = reports.SelectMany((report, process) => report.Results.Select(row =>
-            new Reported(process, row, report.Totals.TryGetValue(row.Case, out var total) ? total : null))).ToLookup(reported => reported.Row.Case);
+        var byCase = ByCase(reports);
         var names = asked.ToDictionary(test => test.Key, test => test.Name);
         return asked.SelectMany(test => CheckCase(test.Name, [.. byCase[test.Key]]))
             .Concat(reports.SelectMany(CheckEnd))
@@ -18,8 +17,19 @@ internal static class Completeness
                 .Select(reported => new RoundFault(FaultKind.NotPassed, reported.Row.Name, $"{reported.Row.Outcome} {reported.Row.Message}")));
     }
 
+    /// <summary>The cases without one complete pass.</summary>
+    public static IEnumerable<TestCase> NotPassed(IReadOnlyList<TestCase> asked, IReadOnlyList<ProcessReport> reports)
+    {
+        var byCase = ByCase(reports);
+        return asked.Where(test => CheckCase(test.Name, [.. byCase[test.Key]]).Any() || byCase[test.Key].Any(reported => reported.Row.Outcome != RowOutcome.Passed));
+    }
+
+    private static ILookup<CaseKey, Reported> ByCase(IReadOnlyList<ProcessReport> reports) =>
+        reports.SelectMany((report, process) => report.Results.Select(row =>
+            new Reported(process, row, report.Totals.TryGetValue(row.Case, out var total) ? total : null))).ToLookup(reported => reported.Row.Case);
+
     /// <summary>A process that ends with code 0 before its cleanup has not proved anything about that cleanup.</summary>
-    private static IEnumerable<RoundFault> CheckEnd(ProcessReport report)
+    public static IEnumerable<RoundFault> CheckEnd(ProcessReport report)
     {
         var (totals, seen) = (report.AssemblyTotals, report.Results.Count);
         if (totals.Count != 1) yield return new(FaultKind.NotFinished, report.Program, $"one of its processes reported its end {totals.Count} times, not once");

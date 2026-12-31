@@ -8,7 +8,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// and the warm commit. It is driven by built tables through the solver kernel test interface and by the step scheduler alike.
 /// <list type="bullet">
 /// <item>Warm application before Push: an exact row (<c>Declared</c> rows among them) takes its previous activity and bound side and no
-/// impulse; each <c>Coulomb</c> block (friction patches and rolling rows, by their pair and a matching patch normal) is warm-applied
+/// impulse, in Push those Push ended with and in Relax those Relax ended with, because the passes differ in their targets and so in
+/// the rows that carry load; each <c>Coulomb</c> block (friction patches and rolling rows, by their pair and a matching patch normal) is warm-applied
 /// with its accumulated impulses clamped to its coefficient times the previous substep's committed normal total, into the velocity
 /// both Push and Relax start from.</item>
 /// <item>Push solves each island from that velocity; its velocities only move positions (L7 integrates them) and are then discarded.</item>
@@ -21,7 +22,7 @@ namespace CuriousContraptions.Simulation.Rows;
 /// before the substep's loads plus its gravity work over the substep's displacement, scaling the pass's velocity change and impulse
 /// increments by one factor.</item>
 /// <item>Clamp 2 then bounds every body's speed and spin; the committed impulse of a row is its total over the passes after Push, and
-/// the warm state of the next substep is committed from it (an exact row's activity and side from Relax, a <c>Coulomb</c> row's impulse
+/// the warm state of the next substep is committed from it (an exact row's activity and side from Push and from Relax, a <c>Coulomb</c> row's impulse
 /// without the Kick pass). A discarded pass commits nothing for its rows, which start cold, and its island's bodies keep their
 /// velocities from before the warm impulses were applied, so no impulse that no row records moves them.</item>
 /// <item>A sleeping component's rows (L5's sleep rule) are solved by no pass: each commits again the impulse, activity and side it
@@ -57,8 +58,11 @@ internal sealed class SubstepPasses
     private float[] _relax = [], _postBounce = [], _kick = [], _earlier = [], _kickMass = [], _kickSpeed = [], _share = [];
     /// <summary>Each sleeping row's retained impulse, committed again this substep (0 for every awake row).</summary>
     private float[] _held = [];
-    private bool[] _warmActive = [], _relaxActive = [], _committed = [];
-    private BoxSide[] _warmSide = [], _relaxSide = [];
+    /// <summary>Each exact row's activity and side: those Relax starts with and ends with, and those Push starts with, which its result
+    /// replaces.</summary>
+    private bool[] _warmActive = [], _relaxActive = [], _pushActive = [];
+    private BoxSide[] _warmSide = [], _relaxSide = [], _pushSide = [];
+    private bool[] _committed = [];
     private int[] _seeds = [], _kicks = [], _blockRows = [], _blockFirst = [];
     private readonly BudgetResolver _kickSplit = new();
 
@@ -79,7 +83,8 @@ internal sealed class SubstepPasses
         Grow(ref _relaxSide, rows); Grow(ref _seeds, rows);
         Grow(ref _kick, rows); Grow(ref _earlier, rows); Grow(ref _kickMass, rows); Grow(ref _kickSpeed, rows);
         Grow(ref _kicks, rows); Grow(ref _share, rows); Grow(ref _held, rows);
-        Grow(ref ReleaseWorks, rows);
+        Grow(ref ReleaseWorks, rows); Grow(ref _pushActive, rows); Grow(ref _pushSide, rows);
+        Array.Clear(_pushActive, 0, rows); Array.Clear(_pushSide, 0, rows);
         Array.Clear(ReleaseWorks, 0, rows); Array.Clear(Impulse, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(StartImpulse, 0, rows); Array.Clear(_relax, 0, rows);
         Array.Clear(_postBounce, 0, rows); Array.Clear(_warmActive, 0, rows); Array.Clear(_relaxActive, 0, rows);
         Array.Clear(_committed, 0, rows); Array.Clear(_warmSide, 0, rows); Array.Clear(_relaxSide, 0, rows); Array.Clear(_kick, 0, rows);
@@ -93,14 +98,15 @@ internal sealed class SubstepPasses
         }
         ApplyWarm(table, bodies);
         Array.Copy(_startV, PushVelocity, n); Array.Copy(_startW, PushSpin, n);
-        SetState(_startV, _startW, StartImpulse, null, _warmActive, _warmSide);
+        SetState(_startV, _startW, StartImpulse, null, _pushActive, _pushSide);
         for (var island = 0; island < Islands.IslandCount; island++)
         {
-            var bodySet = Islands.IslandBodies(island);
+            var bodySet = Islands.IslandBodies(island); var rowSet = Islands.IslandRows(island);
             var view = Islands.ViewOf(island);
-            Islands.BuildView(table, bodies, bodySet, Islands.IslandRows(island), SolverPass.Push, step, view, _state);
+            Islands.BuildView(table, bodies, bodySet, rowSet, SolverPass.Push, step, view, _state);
             var result = _kernel.Solve(view, SolverPass.Push);
             diagnostics.RecordSolve(SolverPass.Push, view, result);
+            for (var k = 0; k < rowSet.Length; k++) (_pushActive[rowSet[k]], _pushSide[rowSet[k]]) = (result.FinalActive[k], result.FinalSide[k]);
             for (var k = 0; k < bodySet.Length; k++)
             {
                 var b = bodySet[k];
@@ -118,11 +124,12 @@ internal sealed class SubstepPasses
     {
         var n = bodies.Count;
         Array.Copy(_startV, _v, n); Array.Copy(_startW, _w, n);
+        SetState(_startV, _startW, StartImpulse, null, _warmActive, _warmSide);
         for (var island = 0; island < Islands.IslandCount; island++)
         {
             var bodySet = Islands.IslandBodies(island); var rowSet = Islands.IslandRows(island);
-            // Relax starts where Push did, from the same velocities, impulses and activity, so only the targets differ.
-            Islands.Retarget(table, island, SolverPass.Relax);
+            // Relax starts from the same velocities and impulses as Push, so only the targets and the start activity differ.
+            Islands.Retarget(table, island, SolverPass.Relax, _state);
             var view = Islands.ViewOf(island);
             var result = _kernel.Solve(view, SolverPass.Relax);
             diagnostics.RecordSolve(SolverPass.Relax, view, result);
@@ -558,7 +565,7 @@ internal sealed class SubstepPasses
     }
 
     /// <summary>Warm application (Physics Core §5.5 row laws), in the canonical row order: exact rows, <c>Declared</c> rows among them,
-    /// take their previous activity and side; each <c>Coulomb</c> block the impulses of the previous block its pair and patch normal
+    /// take the activity and side each pass ended with before; each <c>Coulomb</c> block the impulses of the previous block its pair and patch normal
     /// match, scaled into the ball of its coefficient times that block's committed normal total, applied to the start velocity. A
     /// sleeping row applies nothing: it holds its warm impulse (an exact row its committed λ) with its activity and side, to commit
     /// again.</summary>
@@ -577,6 +584,8 @@ internal sealed class SubstepPasses
             if (!warm.Kept) continue;
             _warmActive[r] = warm.Active;
             _warmSide[r] = warm.Side;
+            _pushActive[r] = warm.PushActive;
+            _pushSide[r] = warm.PushSide;
             if (!Islands.RowAsleep[r]) continue;
             _held[r] = warm.Impulse.X;
             _relaxActive[r] = warm.Active;
@@ -627,8 +636,8 @@ internal sealed class SubstepPasses
         }
     }
 
-    /// <summary>The warm commit (L8), into the rows' slots for the next substep: every committed exact row's impulse with its Relax
-    /// activity and side, and a <c>Coulomb</c> block, on its head, with its rows' impulses without their Kick pass and its normal rows'
+    /// <summary>The warm commit (L8), into the rows' slots for the next substep: every committed exact row's impulse with its activity
+    /// and side after Push and after Relax, and a <c>Coulomb</c> block, on its head, with its rows' impulses without their Kick pass and its normal rows'
     /// committed total. A row that committed nothing keeps nothing.</summary>
     private void KeepImpulses(RowTable table)
     {
@@ -636,7 +645,11 @@ internal sealed class SubstepPasses
         {
             var r = table.Order[o];
             if (table.Bound[r] != RowBoundKind.Coulomb)
-                table.Warm[r] = _committed[r] ? new(true, _relaxActive[r], _relaxSide[r], new(Impulse[r], 0f, 0f), 0f, default, o) : default;
+                table.Warm[r] = !_committed[r] ? default : new(true, _relaxActive[r], _relaxSide[r], new(Impulse[r], 0f, 0f), 0f, default, o)
+                {
+                    PushActive = _pushActive[r],
+                    PushSide = _pushSide[r],
+                };
             else if (_blockFirst[table.CoulombBlock[r]] == r)
                 KeepBlock(table, r, o);
         }
