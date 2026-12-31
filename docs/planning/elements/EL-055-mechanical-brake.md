@@ -26,7 +26,7 @@
 
 - **Presentation.** While it holds, the pads come out to the drum and the lamp turns from slate to gold.
 - **Palette.** Power, order 305. **Icon:** a drum between two pads.
-- **Art.** Navy foot, cream plate, pale steel drum with printed navy marks that show it turn, slate pulleys with ochre flanges, coral pads. Marks and the pads' faces are printed; every other drawn solid has its collider.
+- **Art.** Navy foot, blue plate, pale steel drum with printed navy marks that show it turn, slate pulleys with ochre flanges, coral pads. Marks and the pads' faces are printed; every other drawn solid has its collider.
 
 **Decision.** Power applies the brake. A brake that holds without power is made with a Neither gate in front of it (row C6), so one part does both.
 
@@ -54,6 +54,7 @@ Nothing is missing. **Conformance:** declaration data only; hinge, drive, supply
 | C10, C11 | A force outside its range, power on the shaft and a belt on the socket are refused | — | `WrongSettingsAndWiresAreRefused` |
 | C12 | The lamp is lit while the brake has power | — | `TheLampShowsThatTheBrakeHolds` |
 | C13 | Markings are printed flat, every drawn solid is solid, and the drum's mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
+| C14 | At its greatest force it stops the strongest, fastest Motor with a Cannonball on the Conveyor, holds both, and lets go without power | One ordinary Battery each | `ItStopsAndHoldsTheStrongestMotorWithItsLoad` |
 
 ## 6. Open questions
 

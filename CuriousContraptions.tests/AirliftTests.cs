@@ -62,6 +62,8 @@ public sealed class AirliftTests(NativeSceneFixture godot, ITestOutputHelper out
     [InlineData("bowling", .28f, 14f, 120f, false)]
     [InlineData("bowling", .28f, 60f, 480f, true)]
     [InlineData("bowling", .28f, 60f, 120f, false)]
+    [InlineData("cannonball", .32f, 60f, 480f, false)] // 58.9 N: too heavy, as the description says
+    [InlineData("tennis", .25f, 60f, 120f, true)]
     public async Task TheForceDecidesWhatRises(string ball, float radius, float force, float watts, bool rises)
     {
         await using var machine = await Start([Placed(force), Supply(watts), Standing(ball, radius)], Wired);

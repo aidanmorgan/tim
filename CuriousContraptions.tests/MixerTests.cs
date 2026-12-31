@@ -77,10 +77,13 @@ public sealed class MixerTests(NativeSceneFixture godot, ITestOutputHelper outpu
     [Fact]
     public async Task ABlockedPaddleStandsStill()
     {
-        var wall = Part("wall", Stop, new(.4f, Bench + .3f, 0), null, ("width", .4f), ("height", .4f), ("thickness", .12f));
+        // The paddle starts along X and turns toward the back, where the wall stands across the bowl a quarter of a turn on.
+        var wall = Part("wall", Stop, new(0, Bench + .3f, -.4f), Turn(Vector3.UnitY, 90), ("width", .4f), ("height", .4f), ("thickness", .12f));
         await using var machine = await Start([Placed(), Supply(), wall], Wired);
+        var from = machine.Joint(Mixer).Coordinate;
         await machine.Advance(2 * Hz);
         var (angle, paid) = (machine.Joint(Mixer).Coordinate, machine.Paid(Power));
+        Assert.InRange(MathF.Abs(angle - from), 1f, MathF.PI / 2); // it turned until it met the wall
         await machine.Advance(5 * Hz, () => Assert.InRange(machine.Joint(Mixer).Coordinate, angle - .05f, angle + .05f));
         Assert.InRange(machine.Paid(Power) - paid, 0f, 2.4f); // 1% of 48 W for 5 s
     }
@@ -107,10 +110,56 @@ public sealed class MixerTests(NativeSceneFixture godot, ITestOutputHelper outpu
     public async Task AnEmptyBatteryStopsThePaddle()
     {
         await using var machine = await Start([Placed(), Supply(60, .002f), .. Balls], Wired);
+        Assert.True(await machine.Until(2 * Hz, () => MathF.Abs(machine.Joint(Mixer).Speed) > .2f), "the paddle never turned");
         await machine.Advance(10 * Hz);
         Assert.InRange(MathF.Abs(machine.Joint(Mixer).Speed), 0f, .05f);
         Assert.InRange(machine.Paid(Power), .01f, .121f); // all of 0.12 J
         Assert.All([First, Second, Third], ball => Assert.False(Out(machine, ball)));
+    }
+
+    // A14. At its greatest speed, on one ordinary Battery, the paddle is not stopped for good by the heaviest ball, wherever that lies beside
+    // the resting paddle.
+    [Theory]
+    [InlineData(8f, 60f)]
+    [InlineData(8f, 110f)]
+    [InlineData(8f, 240f)]
+    [InlineData(8f, 290f)]
+    [InlineData(12f, 60f)]
+    [InlineData(12f, 240f)]
+    public async Task TheHeaviestBallDoesNotStopIt(float torque, float degrees)
+    {
+        await using var machine = await Start([Placed(10, torque), Supply(), Lying("cannonball", First, .32f, .5f, degrees)], Wired);
+        var (last, turned, standing, longest, left) = (machine.Joint(Mixer).Coordinate, 0f, 0, 0, false);
+        await machine.Advance(20 * Hz, () =>
+        {
+            var now = machine.Joint(Mixer).Coordinate;
+            turned += MathF.Abs(MathF.IEEERemainder(now - last, MathF.Tau));
+            last = now;
+            standing = MathF.Abs(machine.Joint(Mixer).Speed) < .1f ? standing + 1 : 0;
+            longest = Math.Max(longest, standing);
+            left |= Out(machine, First);
+        });
+        output.WriteLine($"{torque} N·m, ball at {degrees}: turned {turned} rad, stood for {longest} ticks at most, left {left}, ball {machine.At(First)}");
+        Assert.True(turned > 20, $"the paddle turned {turned} rad"); // three turns and more in 20 s
+        Assert.InRange(standing, 0, Hz);
+    }
+
+    // A15. When the power goes in the middle of its work, the paddle comes to rest and what is still in the bowl stays there; when it returns,
+    // the paddle goes on. The lamp shows both.
+    [Fact]
+    public async Task ItGoesOnWhereItStopped()
+    {
+        await using var machine = await Start([Placed(1), Supply(), Lying("bowling", First, .28f, .55f, 90)], Wired);
+        Assert.True(await machine.Until(4 * Hz, () => machine.Joint(Mixer).Speed > .5f && machine.Lit(Mixer, "Visual/Lamp")), "the paddle never turned with its lamp lit");
+        await machine.Enable(Power, false);
+        await machine.Advance(2 * Hz);
+        Assert.False(machine.Lit(Mixer, "Visual/Lamp"));
+        Assert.InRange(MathF.Abs(machine.Joint(Mixer).Speed), 0f, .05f);
+        Assert.InRange(Away(machine, First), 0f, .85f);
+        var at = machine.At(First);
+        await machine.Enable(Power, true);
+        Assert.True(await machine.Until(6 * Hz, () => Vector3.Distance(machine.At(First), at) > .3f), $"the ball stayed at {machine.At(First)}");
+        Assert.True(machine.Lit(Mixer, "Visual/Lamp"));
     }
 
     // A9. Settings outside their range are refused, and so is a signal where power belongs.

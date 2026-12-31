@@ -15,6 +15,9 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
     private static FiniteWorkActuatorRead Work(Machine machine) => machine.Run.Committed.FiniteWorkActuators[0];
     private static float Ready(Machine machine) => machine.Run.Committed.EnergyStores[0].Energy.Value;
 
+    /// <summary>How many of the six dots on its grip are lit.</summary>
+    private static int DotsLit(Machine machine) => Enumerable.Range(0, 6).Count(dot => machine.Lit(Blaster, $"Visual/Dot{dot}"));
+
     /// <summary>A ball that lies at the back of the barrel.</summary>
     private static WorkshopGenericInstance Loaded(string ball, float radius, Quaternion turn) =>
         Part(ball, Ball, Stand + Vector3.Transform(new(-.499f + radius, turn == Up ? 0 : -.279f + radius, 0), turn));
@@ -86,10 +89,19 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
         await using var machine = await Start([Part("toy_revolver", Blaster, Stand, Up, ("magazine", magazine)), Loaded("tennis", .25f, Up),
             Part("clock", Trigger, Stand + new Vector3(-4, 0, 0), null, ("interval_seconds", .5f)), Part("battery", Power, Stand + new Vector3(-7, 0, 0))],
             Feed(Power, Trigger), Signal(Trigger, Blaster));
-        Assert.True(await machine.Until(60 * Hz, () => Work(machine).OccurrenceCount == shots),
-            $"{Work(machine).OccurrenceCount} shots, {Work(machine).LastResult}, ball {machine.At(Ball)}");
-        output.WriteLine($"{shots} shots after {machine.Run.Committed.Tick}");
+        var (ready, most) = (false, 0);
+        Assert.True(await machine.Until(60 * Hz, () =>
+        {
+            ready |= machine.Lit(Blaster, "Visual/Lamp");
+            most = Math.Max(most, DotsLit(machine));
+            return Work(machine).OccurrenceCount == shots;
+        }), $"{Work(machine).OccurrenceCount} shots, {Work(machine).LastResult}, ball {machine.At(Ball)}");
+        output.WriteLine($"{shots} shots after {machine.Run.Committed.Tick}, {most} dots at most");
+        Assert.True(ready, "the lamp never showed that it was ready");
+        Assert.True(most >= 5, $"{most} dots were lit"); // the charge of the first shot may already have put one out
         await machine.Advance(5 * Hz);
+        Assert.Equal(0, DotsLit(machine));
+        Assert.False(machine.Lit(Blaster, "Visual/Lamp"));
         Assert.Equal((shots, FiniteWorkRequestResult.Uncharged), (Work(machine).OccurrenceCount, Work(machine).LastResult));
         Assert.InRange(machine.Source(Blaster).Remaining.Value, 0f, .1f); // the last two joules go into the store of the shot that never comes
     }

@@ -26,7 +26,7 @@ public sealed class AirliftElementDeclaration : IAirflowSourceElement, ISupplyEl
     private static readonly LocalSupplyNodeId Consumer = new("consumer");
 
     public ElementMetadata Metadata => new(Id: "airlift", ElementCategory.Power, "Airlift",
-        "Blows balls up a clear tube and out at the top. Roll them in at the foot, one at a time. It needs power. Heavy balls need more force, and a Battery that gives more power.",
+        "Blows balls up a clear tube and out at the top. Roll them in at the foot, one at a time. It needs power. Heavy balls need more force, and a Battery that gives more power. A Cannonball is too heavy for it.",
         new(.4f, .72f, .79f, 1f), 304, "res://elements/Airlift/icon.svg", ScenePath: "res://elements/Airlift/airlift.tscn",
         [new(Height, "Exit height", ParameterUnit.Metre, ParameterKind.Real, 3f, 7f, 4f, []),
          new(Force, "Force", ParameterUnit.Newton, ParameterKind.Real, 0f, 60f, 14f, [])]);

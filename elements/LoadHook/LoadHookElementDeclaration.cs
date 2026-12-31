@@ -16,7 +16,7 @@ public sealed class LoadHookElementDeclaration : IMechanicalElement, ISceneGeome
     private static readonly PortId Tie = new("Tie");
 
     public ElementMetadata Metadata => new(Id: "load_hook", ElementCategory.Motion, "Hook",
-        "Hangs on a rope and lifts what it reaches under. Put it through the ring of a Weight, the handle of a bucket or the ring of a cage.",
+        "Hangs on a rope and lifts what it reaches under. Put it through the ring of a Weight, the handle of a bucket or the ring of a cage. A fast lift that stops suddenly can throw the load off.",
         new(.8f, .85f, .87f, 1f), 106, "res://elements/LoadHook/icon.svg", ScenePath: "res://elements/LoadHook/load_hook.tscn", []);
     public ElementFootprint Footprint => new(1, 1, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope;

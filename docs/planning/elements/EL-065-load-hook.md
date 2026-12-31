@@ -20,7 +20,7 @@
 - **Port.** `Tie` "Rope" at the swivel takes a rope.
 - **Parameters.** None.
 - **Palette.** Motion, order 106. **Icon:** a crane hook.
-- **Art.** Pale steel hook, navy neck, gold swivel. Every drawn solid has its collider.
+- **Art.** Navy hook with a coral tip, gold swivel. Every drawn solid has its collider.
 
 ## 3. Engine capabilities
 
@@ -43,6 +43,9 @@ Nothing is missing. **Conformance:** declaration data only; contact and rope law
 | H3, H6 | A load heavier than the Weight on the other side stays down, and so does one under a slack hook | H1 | `ALoadThatIsTooHeavyStaysDown` |
 | H4, H5 | Every drawn solid is solid, and the mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | H9 | A wire on its socket is refused | — | `ItsSocketTakesOnlyARope` |
+| H10 | The load stays on the hook when the lift stops short, with a Weight up to twice as heavy as the load on the other side | A Weight, a Hanging bucket and a Cage | `ALiftThatStopsShortKeepsItsLoad` |
+
+A much heavier Weight stops so hard that it can fling the load off the open hook: 1 kg against 4 kg came off, 1 kg against 8 kg was caught again. The description says so, and no row claims either.
 
 ## 6. Open questions
 

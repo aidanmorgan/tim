@@ -53,6 +53,7 @@ Nothing is missing. **Conformance:** declaration data only; contact and rope law
 | C6 | Every drawn solid is solid, and the mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | C7, C9 | An opening outside its range and a wire on the ring are refused | — | `WrongSettingsAndConnectionsAreRefused` |
 | C10 | A Hook in its ring lifts it | A hook that misses lifts nothing | `LoadHookTests.WhatItReachesUnderRisesWithIt` |
+| C11 | It keeps its ball when it, or the Weight on the other side, meets the bench and the rope stops short | Up and down, gate shut and raised | `ItKeepsItsBallWhenItStopsShort` |
 
 ## 6. Open questions
 

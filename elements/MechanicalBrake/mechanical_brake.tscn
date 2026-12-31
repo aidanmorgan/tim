@@ -2,34 +2,42 @@
 
 [sub_resource type="StandardMaterial3D" id="Mat_Navy"]
 albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
 
-[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
-albedo_color = Color(1, 0.973, 0.914, 1)
+[sub_resource type="StandardMaterial3D" id="Mat_Blue"]
+albedo_color = Color(0.4, 0.72, 0.79, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Slate"]
 albedo_color = Color(0.333, 0.396, 0.451, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Steel"]
 albedo_color = Color(0.8, 0.85, 0.875, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Ochre"]
 albedo_color = Color(0.851, 0.62, 0.196, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Coral"]
 albedo_color = Color(0.87, 0.44, 0.35, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Gold"]
 albedo_color = Color(0.969, 0.796, 0.322, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Lamp"]
 albedo_color = Color(0.333, 0.396, 0.451, 1)
+roughness = 0.48
 
 [sub_resource type="BoxMesh" id="Mesh_Base"]
 material = SubResource("Mat_Navy")
 size = Vector3(1.4, 0.12, 0.9)
 
 [sub_resource type="BoxMesh" id="Mesh_Plate"]
-material = SubResource("Mat_Cream")
+material = SubResource("Mat_Blue")
 size = Vector3(1.2, 1, 0.2)
 
 [sub_resource type="BoxMesh" id="Mesh_Block"]

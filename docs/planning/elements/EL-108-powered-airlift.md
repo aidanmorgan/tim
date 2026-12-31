@@ -34,7 +34,7 @@
 ### Behaviour and numbers
 
 - The push falls to nothing as a ball nears 8 m/s, and is only paid for while a ball takes it. An empty tower costs nothing.
-- 9 N leave a Basketball on the floor; 14 N raise it. A Bowling ball needs about 60 N, and at 60 N × 8 m/s = 480 W a Battery that may give that much.
+- 9 N leave a Basketball on the floor; 14 N raise it. A Bowling ball needs about 60 N, and at 60 N × 8 m/s = 480 W a Battery that may give that much. A Cannonball weighs 58.9 N and stays down: no Battery gives more than 480 W.
 - One ball at a time. Two share the force.
 
 **Decisions.** The drafted flat roof with a slanting board became a round bend, because the board stopped the ball. The tube is clear, so that the player sees the ball rise.
@@ -57,7 +57,7 @@ Nothing is missing. **Conformance:** declaration data only; airflow, supply and 
 | Row | Given / Then | Control and boundary | Test |
 | --- | --- | --- | --- |
 | A1 | With power a light ball goes up and out, from anywhere on the floor | Without a supply it stays. Lowest and highest tower | `AirliftTests.APoweredBallGoesUpAndOut` |
-| A2 | It sorts by weight: 9 N against 14 N for a Basketball, 14 N against 60 N for a Bowling ball | A Battery limited to 120 W does not raise the Bowling ball at 60 N | `TheForceDecidesWhatRises` |
+| A2 | It sorts by weight: 9 N against 14 N for a Basketball, 14 N against 60 N for a Bowling ball | A Battery limited to 120 W does not raise the Bowling ball at 60 N, but does raise a Tennis ball. A Cannonball stays down at 60 N and 480 W | `TheForceDecidesWhatRises` |
 | A3 | A ball beside or above the tower is not moved, and an empty tower costs nothing | — | `OnlyWhatIsInsideIsBlown` |
 | A4 | When the supply goes on the way up, the ball falls back; when it returns, the ball rises | — | `ABallFallsBackWhenThePowerStops` |
 | A5 | A ball from a Ramp goes in at the foot and leaves through a Pipe on the upper mouth | Again after a Reset and a load | `BallsRollInAndOutThroughPipes` |

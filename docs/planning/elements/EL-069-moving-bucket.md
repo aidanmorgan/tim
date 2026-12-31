@@ -20,7 +20,7 @@
 - **Ports.** `Tie` "Handle rope" at the top of the handle and `TipTie` "Tipping rope" at the lug. Both take a rope.
 - **Parameters.** None.
 - **Palette.** Motion, order 108. **Icon:** a pail with its handle.
-- **Art.** Steel shell, seen from inside too, navy floor, ochre rim, slate handle, gold lug. Every drawn solid has its collider.
+- **Art.** Coral shell, seen from inside too, navy floor, ochre rim, slate handle, gold lug. Every drawn solid has its collider.
 
 **Decision.** The handle is rigid. A hinged one would let the pail swing under it; the rope already does that.
 
@@ -49,6 +49,7 @@ Nothing is missing. **Conformance:** declaration data only; contact and rope law
 | K7 | Every drawn solid is solid, and the mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | K9 | A wire on either socket is refused | — | `ItsSocketsTakeOnlyARope` |
 | K10 | A Hook under its handle lifts it | A hook that misses lifts nothing | `LoadHookTests.WhatItReachesUnderRisesWithIt` |
+| K11 | It keeps its ball when it, or the Weight on the other side, meets the bench and the rope stops short | A Tennis ball and a Bowling ball; up, against 3 to 8 kg, and down | `ItKeepsItsBallWhenItStopsShort` |
 
 ## 6. Open questions
 

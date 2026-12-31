@@ -7,18 +7,23 @@ cull_mode = 0
 
 [sub_resource type="StandardMaterial3D" id="Mat_Navy"]
 albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Cream"]
 albedo_color = Color(1, 0.973, 0.914, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Coral"]
 albedo_color = Color(0.87, 0.44, 0.35, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Slate"]
 albedo_color = Color(0.333, 0.396, 0.451, 1)
+roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Mat_Gold"]
 albedo_color = Color(0.969, 0.796, 0.322, 1)
+roughness = 0.48
 
 [sub_resource type="CylinderMesh" id="Mesh_Barrel"]
 material = SubResource("Mat_Clear")

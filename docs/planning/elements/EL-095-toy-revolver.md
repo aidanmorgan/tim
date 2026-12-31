@@ -52,7 +52,7 @@ Nothing is missing. **Conformance:** declaration data only; chamber, store, fini
 | --- | --- | --- | --- |
 | A1, A10 | A signal shoots the loaded ball along the barrel, a Baseball faster than a Tennis ball | Twice over a Reset and after a load | `ToyRevolverTests.ASignalShootsTheLoadedBall` |
 | A2, A3, A6, A7, A8 | It shoots nothing, then or later, when it is empty, not charged, not yet charged, given a Basketball or blocked | A1 | `ItShootsOnlyAReadyBall` |
-| A4, A4b | Pointing up it catches its ball and shoots it again until its supply is used: six times, or twelve with 98 J | Then it answers "not charged" | `ItHoldsEnoughForSoManyShots` |
+| A4, A4b | Pointing up it catches its ball and shoots it again until its supply is used: six times, or twelve with 98 J | Then it answers "not charged", its lamp stays dark and its six dots are out | `ItHoldsEnoughForSoManyShots` |
 | A9 | Values outside their ranges and a power wire on Fire are refused | — | `WrongSettingsAndConnectionsAreRefused` |
 | A13 | Every drawn solid is solid | — | `VisibleSolidColliderTests` row |
 

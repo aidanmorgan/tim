@@ -58,6 +58,27 @@ public sealed class LoadHookTests(ITestOutputHelper output)
         }
     }
 
+    // H10. The load stays on the hook when the Weight on the other side lands on the bench and the lift stops short. The Weight is up to twice
+    // as heavy as the load: a much heavier one flings the load up, and it can come off, as the part's description says.
+    [Theory]
+    [InlineData("weight", 1f, 1.5f)]
+    [InlineData("weight", 1f, 2f)]
+    [InlineData("moving_bucket", 0f, 2.5f)]
+    [InlineData("moving_cage", 0f, 4f)]
+    public async Task ALiftThatStopsShortKeepsItsLoad(string part, float mass, float counterweight)
+    {
+        await using var machine = await Start(Lifting(part, mass, counterweight));
+        Vector3 hook = machine.At(Hook), load = machine.At(Load);
+        var (highest, slack) = (0f, 0f);
+        await machine.Advance(15 * Hz, () =>
+        {
+            highest = MathF.Max(highest, machine.At(Load).Y - load.Y);
+            slack = MathF.Max(slack, Vector3.Distance(machine.At(Hook) - machine.At(Load), hook - load));
+        });
+        output.WriteLine($"{part} {mass} against {counterweight}: rose {highest} m, now {machine.At(Load).Y - load.Y} m, hook {machine.At(Hook).Y - hook.Y} m, slip up to {slack}");
+        Assert.True(machine.At(Load).Y > load.Y + 1, $"the load rose {highest} m and is at {machine.At(Load)}, the hook at {machine.At(Hook)}");
+    }
+
     // H2. A Weight whose ring the hook passes by stays where it stands.
     [Fact]
     public async Task AHookThatMissesLiftsNothing()

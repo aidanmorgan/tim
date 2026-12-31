@@ -46,12 +46,14 @@ Supplied hinge drive, contact and rolling: present. Nothing is missing. **Confor
 | --- | --- | --- | --- |
 | A1, A10, A12 | With power the paddle throws a Basketball and two Tennis balls out over the sills, and the Battery pays | Again after a Reset and a load | `MixerTests.APoweredPaddlePushesTheBallsOut` |
 | A2 | Without power every ball stays | — | `WithoutPowerTheBallsStay` |
-| A4 | A Wall in its way stops the paddle, which then uses no energy | — | `ABlockedPaddleStandsStill` |
+| A4 | A Wall a quarter of a turn on stops the turning paddle, which then uses no energy | — | `ABlockedPaddleStandsStill` |
 | A5–A7 | A slow paddle pushes a Tennis ball and a Bowling ball round and leaves them in | The default speed throws the same Tennis ball out | `ASlowPaddleOnlyStirs` |
 | A8 | A speed set during Run takes effect, and Reset brings the authored one back | — | `TheSpeedCanBeSetDuringRun` |
 | A9 | Settings outside their range and a signal at Power in are refused | — | `WrongSettingsAndWiresAreRefused` |
 | A11 | An almost empty Battery stops the paddle and the balls stay | — | `AnEmptyBatteryStopsThePaddle` |
 | A13 | Stripes are printed flat, every drawn solid is solid, and the paddle's mass data are its solids' own | — | `TheStripesArePrintedOnThePaddle`; `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
+| A14 | At its greatest speed, on one ordinary Battery, a Cannonball anywhere beside the paddle does not stop it | Default and greatest force | `TheHeaviestBallDoesNotStopIt` |
+| A15 | When the power goes, the paddle comes to rest, the lamp goes out and the ball stays in; when it returns, the paddle goes on | — | `ItGoesOnWhereItStopped` |
 
 A Bowling ball at the default speed may stay in or go, depending on how it lies; no row claims either.
 

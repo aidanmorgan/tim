@@ -46,6 +46,27 @@ public sealed class MovingCageTests(ITestOutputHelper output)
         }
     }
 
+    // C11. A loaded cage keeps its ball when it is stopped short, down or up, with its gate shut and raised.
+    [Theory]
+    [InlineData(2f, 0f)]
+    [InlineData(2f, .9f)]
+    [InlineData(8f, 0f)]
+    [InlineData(8f, .9f)]
+    public async Task ItKeepsItsBallWhenItStopsShort(float weight, float opening)
+    {
+        var down = weight < 3 ? 3f : 4f;
+        var at = WheelRopes.Wheel + new Vector3(-WheelRopes.Radius, -down - Ring, 0);
+        var roped = WheelRopes.Roped(Placed(at, null, opening), WheelRopes.Pulley(Left, Vector3.Zero), WheelRopes.Pulley(Right, new(2, 0, 0)),
+            WheelRopes.Weight(Load, new(2 + WheelRopes.Radius, weight < 3 ? -2.5f : -4f, 0), weight));
+        await using var machine = await Start(roped with { Instances = new([.. roped.Instances, Part("ball", Ball, at + new Vector3(0, Floor + .342f, 0))]) });
+        var fastest = 0f;
+        await machine.Advance(10 * Hz, () => fastest = MathF.Max(fastest, machine.Velocity(Cage).Length()));
+        output.WriteLine($"{weight} kg, open {opening}: cage from {at} to {machine.At(Cage)}, fastest {fastest} m/s, ball {machine.At(Ball)}");
+        Assert.True(MathF.Abs(machine.At(Cage).Y - at.Y) > 1, $"the cage is still at {machine.At(Cage)}");
+        Assert.InRange(machine.Velocity(Cage).Length(), 0f, .5f);
+        Assert.True(Inside(machine), $"the ball is at {machine.At(Ball)}, the cage at {machine.At(Cage)}");
+    }
+
     // C2. On a slope that falls towards its gate, a ball rolls out when the gate is raised, and stays when it is shut or not far enough open.
     [Theory]
     [InlineData(.9f, true)]
@@ -94,9 +115,15 @@ public sealed class MovingCageTests(ITestOutputHelper output)
         var end = new Vector3(-1, Bench + .2f, 0);
         await using var machine = await Start([Slope(Ground, end, 20, 4), Part("bowling", Ball, OnSlope(end, 20, 3, .28f)),
             Placed(new(0, Bench, 0), Turn(Vector3.UnitY, turn), .9f), Part("wall", 10, new(.8f, Bench + 1, 0), Turn(Vector3.UnitY, 90), ("width", 2), ("height", 2))]);
-        var entered = await machine.Until(5 * Hz, () => Inside(machine));
-        output.WriteLine($"turn {turn}: ball {machine.At(Ball)}, cage {machine.At(Cage)}");
+        var nearest = float.MaxValue;
+        var entered = await machine.Until(5 * Hz, () =>
+        {
+            nearest = MathF.Min(nearest, MathF.Abs(machine.At(Ball).X - machine.At(Cage).X));
+            return Inside(machine);
+        });
+        output.WriteLine($"turn {turn}: ball {machine.At(Ball)}, cage {machine.At(Cage)}, nearest {nearest}");
         Assert.Equal(enters, entered);
+        Assert.InRange(nearest, 0f, .95f); // it came to the cage: half its depth, the ball's radius and 7 cm
     }
 
     // C5. Hung from an anchor by its ring it hangs level, whether the gate is shut or raised.

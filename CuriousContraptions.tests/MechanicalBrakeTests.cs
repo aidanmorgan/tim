@@ -66,6 +66,29 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
         Assert.InRange(machine.Paid(BrakePower) - before, 0f, .01f);
     }
 
+    // C14. At its greatest force the brake stops the strongest, fastest motor with the heaviest ball on the belt, on one ordinary Battery for
+    // both, and holds it with its load until the brake loses its power.
+    [Fact]
+    public async Task ItStopsAndHoldsTheStrongestMotorWithItsLoad()
+    {
+        await using var machine = await Start(
+        [
+            Part("motor", Motor, new(-3, 2, 0), null, ("torque", 100f), ("speed", 20f)), Part("mechanical_brake", Brake, new(0, 2, 0), null, ("torque_capacity", 200f)),
+            Part("conveyor", Belt, BeltAt), Part("cannonball", Cargo, BeltAt + new Vector3(-1, .55f, 0)),
+            Part("battery", MotorPower, new(-3, 5, 0)), Part("battery", BrakePower, new(0, 5, 0))
+        ], [.. Belts, Applied]);
+        await machine.Enable(BrakePower, false);
+        var from = machine.At(Cargo).X;
+        Assert.True(await machine.Until(4 * Hz, () => machine.Joint(Brake).Speed > 5 && machine.At(Cargo).X > from + .1f),
+            $"the shaft turns at {machine.Joint(Brake).Speed}, the ball is at {machine.At(Cargo)}");
+        await machine.Enable(BrakePower, true);
+        Assert.True(await machine.Until(2 * Hz, () => MathF.Abs(machine.Joint(Brake).Speed) < Held), $"the shaft turns at {machine.Joint(Brake).Speed}");
+        var held = machine.Joint(Brake).Coordinate;
+        await machine.Advance(3 * Hz, () => Assert.InRange(machine.Joint(Brake).Coordinate, held - Held, held + Held));
+        await machine.Enable(BrakePower, false);
+        Assert.True(await machine.Until(4 * Hz, () => machine.Joint(Brake).Speed > 5), $"the shaft turns at {machine.Joint(Brake).Speed}");
+    }
+
     // C4, C5. The brake holds a motor a tenth weaker than itself and slips against one a tenth stronger, without using energy of its own.
     [Theory]
     [InlineData(20f, 22f, true)]

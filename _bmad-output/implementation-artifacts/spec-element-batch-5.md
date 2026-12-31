@@ -35,7 +35,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); anything of element batch 4 (cams, docking lift, docking ferry, rack drive); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are A1–A8 (Airlift), A1–A8 (Large clear pipe), C1–C13 without C8 and C9 (Brake), A1–A13 without A3 (Electric mixer), K1–K10 (Hanging bucket), C1–C10 (Cage), H1–H9 (Hook) and A1–A13 without A5, A11 and A12 (Ball blaster). Each row names its test. For the Ball diverter: a Pool ball on the exact middle goes by at Wedge position 0, and a Basketball still stops there.
+**Acceptance:** section 5 of each element's spec. The rows are A1–A8 (Airlift), A1–A8 (Large clear pipe), C1–C14 without C8 and C9 (Brake), A1–A15 without A3 (Electric mixer), K1–K11 (Hanging bucket), C1–C11 (Cage), H1–H10 (Hook) and A1–A13 without A5, A11 and A12 (Ball blaster). Each row names its test. For the Ball diverter: a Pool ball on the exact middle goes by at Wedge position 0, and a Basketball still stops there.
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -79,7 +79,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 2. Set Force to 9. The Ball stays at the foot. A Tennis ball still goes up.
 3. Switch the Battery off while the Ball rises. It falls back.
 
-**Limit:** one ball at a time. A Bowling ball needs a high Force and a Battery that gives more power than the default.
+**Limit:** one ball at a time. A Bowling ball needs a high Force and a Battery that gives more power than the default. A Cannonball is too heavy.
 
 ### EL-102 Large clear pipe
 
@@ -91,7 +91,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 ### EL-055 Brake
 
 1. Belt a Motor to the Brake's Turning in, and the Brake's Turning out to a Conveyor. Give the Motor a Battery. Run. The Conveyor runs.
-2. Give the Brake a Battery of its own. Its pads close, its lamp turns gold, and Motor and Conveyor stand still.
+2. Give the Brake a Battery of its own. Its pads close, its lamp turns gold, and the Motor and Conveyor stand still.
 3. Switch that Battery off during the Run. The Conveyor starts.
 4. Set Holding force below the Motor's force. The Brake slips and the Conveyor creeps.
 
@@ -122,7 +122,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 1. Hang a Hook over a Pulley, a heavier Weight on the other end. Place the Hook so that its bowl passes through the ring of a Weight on the bench. Run. The Hook lifts the Weight.
 2. Move the Weight a third of a metre aside. The Hook goes up alone.
 
-**Limit:** the player has to put the hook through the ring; nothing pulls it in.
+**Limit:** the player has to put the hook through the ring; nothing pulls it in. A Weight more than twice as heavy as the load can throw it off when the lift stops.
 
 ### EL-095 Ball blaster
 

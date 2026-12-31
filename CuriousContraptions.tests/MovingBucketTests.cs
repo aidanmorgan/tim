@@ -71,7 +71,7 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
         var balance = Balance(.25f, 1.5f, 4, Above(1.5f, ball, Beside), hold);
         if (tipped) balance = balance with { Connections = new([.. balance.Connections, new WorkshopConnection(new(Hold), Tie, new(Bucket), TipTie, WorkshopConnectionDomain.Rope, 1.95f)]) };
         await using var machine = await Start(balance);
-        var lowest = 1f;
+        var (lowest, from) = (1f, machine.At(Bucket).Y);
         await machine.Advance(6 * Hz, () => lowest = MathF.Min(lowest, Vector3.Transform(Vector3.UnitY, machine.Facing(Bucket)).Y));
         output.WriteLine($"{ball}: axis {lowest}, bucket {machine.At(Bucket)}, ball {machine.At(Ball)}");
         Assert.Equal(!tipped, Aboard(machine));
@@ -80,7 +80,32 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
             Assert.True(lowest < .28f, $"the bucket's axis stood no lower than {lowest}"); // 74 degrees, where its wall slopes down to the rim
             Assert.InRange(machine.At(Ball).Y, Bench + .1f, Bench + .4f);
         }
-        else Assert.True(lowest > .9f, $"the bucket tipped by itself to {lowest}");
+        else
+        {
+            Assert.True(machine.At(Bucket).Y < from - 1, $"the bucket did not come down: {machine.At(Bucket)}");
+            Assert.True(lowest > .9f, $"the bucket tipped by itself to {lowest}");
+        }
+    }
+
+    // K11. A loaded bucket keeps its ball when it is stopped short: on the way down when the Weight meets the pulley, on the way up when the
+    // Weight lands on the bench.
+    [Theory]
+    [InlineData("bowling", 3f, 3f, 2.5f)]
+    [InlineData("bowling", 6f, 4f, 4f)]
+    [InlineData("bowling", 8f, 4f, 4f)]
+    [InlineData("tennis", 3f, 4f, 4f)]
+    [InlineData("tennis", 8f, 4f, 4f)]
+    public async Task ItKeepsItsBallWhenItStopsShort(string ball, float weight, float bucketDown, float weightDown)
+    {
+        await using var machine = await Start(Balance(weight, bucketDown, weightDown,
+            Part(ball, Ball, Base(bucketDown) + new Vector3(0, .36f, .2f))));
+        var from = machine.At(Bucket).Y;
+        var fastest = 0f;
+        await machine.Advance(10 * Hz, () => fastest = MathF.Max(fastest, machine.Velocity(Bucket).Length()));
+        output.WriteLine($"{ball} against {weight} kg: bucket from {from} to {machine.At(Bucket)}, fastest {fastest} m/s, ball {machine.At(Ball)}");
+        Assert.True(MathF.Abs(machine.At(Bucket).Y - from) > 1, $"the bucket is still at {machine.At(Bucket)}");
+        Assert.InRange(machine.Velocity(Bucket).Length(), 0f, .5f);
+        Assert.True(Aboard(machine), $"the ball is at {machine.At(Ball)}, the bucket at {machine.At(Bucket)}");
     }
 
     // K4. The rim lets in every delivered ball beside the handle; one 1.6 m across lies on top.
