@@ -29,7 +29,7 @@ const { values: options } = parseArgs({ options: {
 if (options.url !== undefined && options.bundle !== undefined) throw new Error('Give --url or --bundle, not both.');
 const parts = shippedParts(repository);
 for (const id of options.part) if (!parts.some(part => part.id === id)) throw new Error(`No shipped part is called ${id}.`);
-const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replace(/[:.]/g, '-')));
+const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/g, '-')));
 mkdirSync(output, { recursive: true });
 
 function git(...args: readonly string[]): string {
@@ -126,7 +126,7 @@ async function solve(player: Player, title: string): Promise<string> {
     await solutions[title](player);
     await player.run();
     const solved = await player.watchForSolved(12);
-    await player.shot(`lesson-${title.replace(/[^a-z]/gi, '')}`);
+    await player.shot(`lesson-${title.replaceAll(/[^a-z]/gi, '')}`);
     await player.checkRun(`running ${title}`);
     await player.reset();
     expect(solved, 'The machine ran but the game never said it was solved.');

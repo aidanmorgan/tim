@@ -9,7 +9,7 @@ for path in "$@"; do
     [ -e "$path" ] || { echo "error: $path does not exist, so its lint suppressions were not checked." >&2; exit 2; }
 done
 # In the pattern for hidden folders, [!/] keeps the macOS grep from matching the start path itself (./tools).
-found=$(grep -rnE --include='*.cs' --include='*.ts' --include='*.mts' --include='*.cts' --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj \
+found=$(grep -rnE --include='*.cs' --include='*.ts' --include='*.mts' --include='*.cts' --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=build --exclude-dir=AppBundle --exclude-dir=TestResults --exclude-dir=plans \
     --exclude-dir='.[!/]*' --exclude-dir='_bmad*' 'ast-grep-ignore|(oxlint|eslint)-disable' "$@")
 case $? in
 0)

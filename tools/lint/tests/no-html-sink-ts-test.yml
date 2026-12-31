@@ -1,0 +1,19 @@
+id: no-html-sink-ts
+valid:
+  - 'a.textContent = b;'
+  - 'const c = a.innerHTML;'
+  - 'stream.write(b);'
+  - 'a.textContent += b;'
+invalid:
+  - 'a.innerHTML = b;'
+  - 'a.b.outerHTML = c;'
+  - 'a.insertAdjacentHTML(''beforeend'', b);'
+  - 'document.write(a);'
+  - 'a.innerHTML += b;'
+  - 'a.innerHTML ??= b;'
+  - 'a[''innerHTML''] = b;'
+  - 'globalThis.document.write(b);'
+  - 'range.createContextualFragment(b);'
+  - 'a[`innerHTML`] = text;'
+  - 'a[''insertAdjacentHTML''](''beforeend'', text);'
+  - 'frame.contentDocument.write(text);'

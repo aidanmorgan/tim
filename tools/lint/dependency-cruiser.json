@@ -9,7 +9,7 @@
     }
   ],
   "options": {
-    "exclude": { "path": "(^|/)(node_modules|bin|obj|_bmad[^/]*|\\.[^./][^/]*)/" },
+    "exclude": { "path": "(^|/)(node_modules|bin|obj|build|AppBundle|TestResults|plans|_bmad[^/]*|\\.[^./][^/]*)/" },
     "tsConfig": { "fileName": "tsconfig.runtime.json" },
     "tsPreCompilationDeps": true
   }

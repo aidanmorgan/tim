@@ -1,0 +1,14 @@
+id: interpolated-append-names-culture
+valid:
+  - class C { void M() { text.Append(CultureInfo.InvariantCulture, $"{x}"); } }
+  - class C { void M() { text.AppendLine(CultureInfo.InvariantCulture, $"{x}"); } }
+  - class C { void M() { text.Append("x"); } }
+  - class C { void M() { text.Append($"x"); } }
+  - class C { void M() { text.AppendLine(); } }
+  - class C { void M() { list.Add($"{x}"); } }
+invalid:
+  - class C { void M() { text.Append($"{x}"); } }
+  - class C { void M() { text.AppendLine($"tick {x}"); } }
+  - class C { void M() { text.Append("a").AppendLine($"tick {x}"); } }
+  - class C { void M() { text?.AppendLine($"tick {x}"); } }
+  - class C { void M() { text.AppendLine($"""tick {x}"""); } }

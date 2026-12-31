@@ -1,0 +1,8 @@
+id: no-vacuous-assert
+language: csharp
+severity: error
+message: 'An assertion checks a result. Assert.True(true) can never fail.'
+note: 'Assert.True(false) reads as a failure with no message; write Assert.Fail(message).'
+rule:
+  kind: invocation_expression
+  regex: '(^|\.)Assert\.(True|False)\(\s*(true|false)\s*[,)]'

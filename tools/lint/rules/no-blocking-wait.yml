@@ -1,0 +1,10 @@
+id: no-blocking-wait
+language: csharp
+severity: error
+message: 'No sleep and no blocking wait for a task. Await the task or the signal.'
+note: 'A blocked thread stops the browser page or a worker, and in a test it makes the result depend on the machine. WaitAsync, WaitForExitAsync and Task.Delay are the awaited forms. A wait with a time limit, WaitOne, Result and GetResult() need the type of the value and are not read here.'
+rule:
+  kind: invocation_expression
+  any:
+    - has: { field: function, regex: '(^|\.)(Thread\.Sleep|Task\.Wait(All|Any))$' }
+    - regex: '\.Wait\(\)$'

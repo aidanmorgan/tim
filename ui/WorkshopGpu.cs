@@ -91,8 +91,8 @@ public partial class Workshop
         }
     }
 
-    /// <summary>The boundary of every async void Workshop handler. In the browser an exception escaping one is posted to the thread
-    /// pool, where it terminates the .NET runtime (Story 9R.0c F1), so it is logged with its handler and shown, never rethrown.</summary>
+    /// <summary>The boundary of every task that no caller awaits. Its failure would be lost, so it is logged with its handler and
+    /// shown, never rethrown.</summary>
     private void HandlerFailed(string handler, Exception error)
     {
         EngineLog.Error($"Workshop handler '{handler}' failed: {error}");
@@ -151,7 +151,7 @@ public partial class Workshop
             _state.Text = "BUILD MODE";
             return new(true);
         }
-        // Every construction edit ends here, including from async void handlers with no catch of their own (place,
+        // Every construction edit ends here, including from handlers with no catch of their own (place,
         // delete, undo): a declared refusal is a rejection, anything else a logged fault with a fault status
         // (WorkshopUiFailure.Report). Selected pose edits capture their proposal and settle their preview before submission.
         catch (Exception error)

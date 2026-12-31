@@ -1,0 +1,19 @@
+id: no-half-precision-word-ts
+valid:
+  - const halfSide = box.HalfSide;
+  - // half the shape's extent, in half-precision terms
+  - const title = 'Half the Battle';
+  - const text = '0.5 seconds';
+  - const value = view.getFloat32(56, true);
+  - const rounded = Math.fround(value);
+  - const rounded = other.f16round(value);
+invalid:
+  - // Half a second later the ball stops.
+  - const text = 'Half';
+  - const text = `${x} Half`;
+  - const value = decodeFloat16(bits);
+  - const value = view.getFloat16(56, true);
+  - const lanes = new Float16Array(buffer);
+  - const rounded = Math.f16round(value);
+  - "const lane = { f16: 1 };"
+  - "let lane: Half;"

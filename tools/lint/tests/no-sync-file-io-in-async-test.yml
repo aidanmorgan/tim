@@ -1,0 +1,14 @@
+id: no-sync-file-io-in-async
+valid:
+  - class C { void M() { File.ReadAllText(path); } }
+  - class C { async Task M() { await File.ReadAllTextAsync(path, token); } }
+  - class C { async Task M() { if (File.Exists(path)) await N(); } }
+  - class C { async Task M() { string Read() => File.ReadAllText(path); await N(Read()); } }
+  - class C { async Task M() { await N(() => File.ReadAllText(path)); } }
+invalid:
+  - class C { async Task M() { File.WriteAllText(path, text); await N(); } }
+  - class C { static async Task<string> M() { await N(); return System.IO.File.ReadAllText(path); } }
+  - class C { async Task M() { if (x) { foreach (var line in File.ReadAllLines(path)) await N(line); } } }
+  - class C { void M() { N(async () => { File.AppendAllText(path, text); await N(); }); } }
+  - class C { void M() { N(async delegate { File.WriteAllBytes(path, bytes); await N(); }); } }
+  - class C { void M() { async Task Read() { await N(File.ReadAllBytes(path)); } } }

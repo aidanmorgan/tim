@@ -1,0 +1,9 @@
+id: no-vacuous-assert
+valid:
+  - 'class C { void M() { Assert.True(ready); } }'
+  - 'class C { void M() { Assert.Fail("a"); } }'
+  - 'class C { void M() { Assert.True(trueCount > 1); } }'
+invalid:
+  - 'class C { void M() { Assert.True(true); } }'
+  - 'class C { void M() { Assert.False(false); } }'
+  - 'class C { void M() { Assert.True(false, "a"); } }'

@@ -1,0 +1,18 @@
+id: no-half-precision-word
+valid:
+  - class C { float HalfSide; float CosineHalfAngle; }
+  - class C { /* half the shape's extent, in half-precision terms */ }
+  - class C { string M() => "0.5 seconds"; }
+  - class C { string M() => "Half the Battle"; }
+  - class C { float M() => BitConverter.Int32BitsToSingle(bits); }
+invalid:
+  - class C { void M(Half value) { } }
+  - class C { float M() => (Half)value; }
+  - class C { /* Half a second later the ball stops. */ }
+  - class C { string M() => "Half"; }
+  - class C { string M() => @"Half a turn"; }
+  - class C { string M() => $"{x} Half"; }
+  - class C { string M() => """Half a turn"""; }
+  - class C { float M() => ReadF16(span, 0); }
+  - class C { ushort M() => BitConverter.HalfToUInt16Bits(value); }
+  - class C { uint DragBits; }
