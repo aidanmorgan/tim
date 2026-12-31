@@ -15,6 +15,8 @@ internal sealed partial class ExactRowSolver
     private bool[] _unmet = [];
     /// <summary>The rows that already moved alone at the present face.</summary>
     private bool[] _asked = [];
+    /// <summary>Whether a load moved for one of them: a violated row that some distance meets, unless the face changes.</summary>
+    private bool _moved;
     private bool[] _bodyTaken = [];
     /// <summary>The present face, and the factorised working sets the ascent has used.</summary>
     private ulong _face;
@@ -199,19 +201,26 @@ internal sealed partial class ExactRowSolver
 
     // ---- joining --------------------------------------------------------------------------------------------------------------
     /// <summary>All loads have reached the face, whose velocity and multipliers become the solve's. Violated rows join. When that led back
-    /// to the same face, their joint start gained nothing there, and one row moves alone. Done when none is left to ask; an earlier
-    /// face that comes back is a stall.</summary>
+    /// to the same face, their joint start gained nothing there, and one row moves alone. Done when every violated row was asked and no
+    /// distance meets one. A face that comes back is a stall: an earlier one, or the present one although a load moved for a row that it
+    /// still violates, which is rounding.</summary>
     private Step JoinAtFace(Span<bool> set)
     {
         PruneDependent(set);
         Array.Copy(_xv, _v, BodyCount * Dof);
         TakeMultipliers();
         var face = Hash(set);
-        if (face == _face) return JoinDeepest(set) ? Step.Moved : Step.Done;
-        if (!_history.Add(face)) { _stalled = true; return Step.Stopped; }
-        _face = face;
+        if (face == _face) return JoinDeepest(set) ? Step.Moved : _moved ? Stall() : Step.Done;
+        if (!_history.Add(face)) return Stall();
+        _face = face; _moved = false;
         Array.Clear(_asked, 0, RowCount);
         return JoinViolated(set) ? Step.Moved : Step.Done;
+    }
+
+    private Step Stall()
+    {
+        _stalled = true;
+        return Step.Stopped;
     }
 
     /// <summary>What meeting row r alone would raise the dual objective by, twice; 0 for a member or a row that is not violated.</summary>
@@ -274,6 +283,7 @@ internal sealed partial class ExactRowSolver
         var own = energy > RankTolerance * RankTolerance * Mobility(q) ? -slack / energy : float.PositiveInfinity;
         if (own < distance) (distance, first) = (own, -1);
         if (!float.IsFinite(distance)) return true;
+        _moved = true;
         MoveAlong(sign * distance);
         set[q] = true;
         if (IsBox(q)) _bstate[q] = BoxSide.Free;

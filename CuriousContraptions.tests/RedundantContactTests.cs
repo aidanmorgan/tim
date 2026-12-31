@@ -46,15 +46,16 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     // - no solve spends its work cap. Failure excluded: a solve that takes and drops such a contact without end.
     // - in every answer, that of a solve that ended early included, no two boxes approach, no contact pulls and the pushes account for
     //   each box's velocity. Failures excluded: a contact lost or left with a wrong load, so that a box keeps about a quarter of its
-    //   push, 0.25 m/s (the bounds are a tenth of it for the pushes and a twenty-fifth for the approach); and a solve that ends early and
-    //   gives its loads away for a rough start from none, which leaves boxes that approach at about 0.6 m/s. Correct: 0. The approach
-    //   comes near its bound in one stack only, 159, whose solve ends early; a change in the order of rows or in rounding can move it. The velocity that no push accounts for
-    //   stands at 0.020 of its 0.025 m/s.
+    //   push, 0.25 m/s; and a solve that ends early and gives its loads away for a rough start from none, which leaves boxes that approach
+    //   at about 0.6 m/s. Correct: 0. The approach may reach two fifths of the smaller failure, 0.1 m/s: that sinks a box by
+    //   0.1 m/s ÷ 480 = 0.2 mm in the substep of the solve, a tenth of Rest Depth (1.95 mm), and less than the 0.31 mm that Physics Core
+    //   allows a stopped solve (Terms, stop rule). The next test asks what a solve that converged may leave. The velocity that no push
+    //   accounts for may reach a tenth of that failure; it stands at 0.020 of these 0.025 m/s.
     // - in the answer of a solve that ended by itself, no contact pushes boxes that part. Failure excluded: a contact pushes 0.25 N·s at
     //   0.25 m/s, 0.06 J; or one that touches within rounding but is nearly redundant is met exactly by a large motion no contact pushes
     //   (0.46 m/s). Correct: 0.
     // - the same for a solve that ended early, with a wider bound: it need not have found which contacts let go, so a push can remain on
-    //   one that parts, and the next test asks what follows from it. Failure excluded: the rough start from none, which leaves 0.265 J on
+    //   one that parts, and the last test asks what follows from it. Failure excluded: the rough start from none, which leaves 0.265 J on
     //   the worst contact of these stacks; the bound is just under half of it.
     // - no answer leaves a stack with more kinetic energy than it had, because its contacts only hold. Failure excluded: a stopped solve
     //   that launches a box. At Launch's bound, 0.49 m/s, one box has 0.12 J; the bound is a tenth.
@@ -86,7 +87,7 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
         }
         output.WriteLine($"{early} of {Stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, {earlyPartingWork:E1} J where a solve ended early, energy gained {gained:E1} J");
         Assert.True(early > 0, "precondition: no solve ended early, so the stop rule was not read");
-        Assert.True(approach < .01f,$"two boxes approach at {approach} m/s");
+        Assert.True(approach < .1f, $"two boxes approach at {approach} m/s");
         Assert.True(pull <= 0f, $"a contact pulls with {pull} N·s");
         Assert.True(unaccounted < .025f,$"the pushes miss a box's velocity by {unaccounted} m/s");
         Assert.True(partingWork < .006f, $"a parting contact pushes with {partingWork} J");
@@ -94,7 +95,27 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
         Assert.True(gained < .012f, $"a solve gave a stack {gained} J");
     }
 
-    // The same stacks, those whose first solve ends early, held by their contacts for one second: gravity, 480 substeps, each with a solve
+    // More of the same stacks, read for what the solve says of itself: when it ends as converged, no two boxes approach. Failure excluded:
+    // a load moves for a contact that is still pressed in, rounding hands it back, and the solve calls the unchanged answer converged.
+    // That leaves 0.28 m/s in stack 3608, and 0.014 m/s at the least where it was found in a Run. Correct: 0. The bound is half of 0.014.
+    [Fact]
+    public void ASolveThatConvergesLeavesNoContactApproaching()
+    {
+        var converged = 0; var approach = 0f; var worst = 0;
+        for (var seed = 0; seed < 4 * Stacks; seed++)
+        {
+            var solver = LeaningStack(new Random(seed), Boxes);
+            if (solver.Solve() != ExactSolveEnd.Converged) continue;
+            converged++;
+            for (var r = 0; r < solver.RowCount; r++)
+                if (-Speed(solver, r, solver.Velocity) is var speed && speed > approach) (approach, worst) = (speed, seed);
+        }
+        output.WriteLine($"{converged} of {4 * Stacks} converged; approach {approach:E1} m/s, in stack {worst}");
+        Assert.True(converged > 2 * Stacks, $"only {converged} solves converged");
+        Assert.True(approach < .007f, $"two boxes approach at {approach} m/s in stack {worst}, whose solve converged");
+    }
+
+    // The first thousand stacks again, those whose first solve ends early, held by their contacts for one second: gravity, 480 substeps, each with a solve
     // that pushes overlap out at up to 0.15 m/s and one that does not. Outcomes: the boxes do not sink into each other, and the stack
     // never gains energy. Failure excluded: the stopped solve gives its loads away and leaves boxes approaching at about 0.6 m/s. They
     // sink 0.6 m/s ÷ 480 = 1.25 mm in that substep, and pushing them out lifts the four boxes at 0.15 m/s, ½ × 4 kg × (0.15 m/s)² = 45 mJ.
