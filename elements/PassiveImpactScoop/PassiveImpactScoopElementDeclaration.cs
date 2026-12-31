@@ -20,7 +20,7 @@ public sealed class PassiveImpactScoopElementDeclaration : IHingeElement, IScene
         Id: "passive_impact_scoop",
         Category: ElementCategory.Motion,
         DisplayName: "Ball scoop",
-        Description: "A fast ball swings the hanging cup up and is turned onto the perch above its entry.",
+        Description: "The hanging cup swings up when a fast ball flies in, and puts the ball on the perch above.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 130,
         IconPath: "res://elements/PassiveImpactScoop/icon.svg",

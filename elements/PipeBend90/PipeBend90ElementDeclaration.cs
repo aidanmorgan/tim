@@ -17,7 +17,7 @@ public sealed class PipeBend90ElementDeclaration : IMechanicalElement, ISceneGeo
         Id: "pipe_bend_90",
         Category: ElementCategory.Motion,
         DisplayName: "90° pipe bend",
-        Description: "A 90-degree hollow curve. Turns falling balls through a right angle with a smooth hollow bend.",
+        Description: "A pipe with a right angle. It turns falling balls to the side.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 18,
         IconPath: "res://elements/PipeBend90/icon.svg",

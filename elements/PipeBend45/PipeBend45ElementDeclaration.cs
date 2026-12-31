@@ -17,7 +17,7 @@ public sealed class PipeBend45ElementDeclaration : IMechanicalElement, ISceneGeo
         Id: "pipe_bend_45",
         Category: ElementCategory.Motion,
         DisplayName: "45° pipe bend",
-        Description: "A 45-degree hollow curve. Turns falling balls smoothly through a gentle angle under gravity.",
+        Description: "A pipe that bends gently, by 45°. Falling balls come out at a slant.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 17,
         IconPath: "res://elements/PipeBend45/icon.svg",

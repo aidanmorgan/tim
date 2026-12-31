@@ -26,7 +26,7 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
         Id: "powered_gate",
         Category: ElementCategory.Motion,
         DisplayName: "Powered gate",
-        Description: "Electricity retracts the gold shutter. Without power it returns closed, stopping if a ball blocks its path. Its mouths snap to tubes.",
+        Description: "Its gold shutter opens while it has power and closes without. A ball in the way stops it from closing. Its ends fit onto pipes.",
         Color: new(0.97f, 0.796f, 0.322f, 1f),
         PaletteOrder: 20,
         IconPath: "res://elements/PoweredGate/icon.svg",

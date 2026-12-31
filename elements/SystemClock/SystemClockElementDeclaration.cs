@@ -23,7 +23,7 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
         Id: "clock",
         Category: ElementCategory.Control,
         DisplayName: "Repeating clock",
-        Description: "Connect electricity to start the pendulum. Sends one trigger each second, starting after a full interval. Losing power resets its timing; reconnecting begins a fresh interval.",
+        Description: "Sends a signal again and again while it has power, the first after one full wait. Set how long it waits.",
         Color: new(0.91f, 0.72f, 0.39f, 1f),
         PaletteOrder: 23,
         IconPath: "res://elements/SystemClock/icon.svg",

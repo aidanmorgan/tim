@@ -29,7 +29,7 @@ public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryE
         Id: "pipe",
         Category: ElementCategory.Motion,
         DisplayName: "Clear pipe",
-        Description: "A hollow tube. Gravity carries balls through the open bore; tilt it downhill to guide them. The clear shell transmits light; cream collars are opaque.",
+        Description: "A hollow pipe. Balls roll through it downhill, so tilt it.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 15,
         IconPath: "res://elements/Pipe/icon.svg",

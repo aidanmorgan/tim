@@ -16,7 +16,7 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
         Id: "domino",
         Category: ElementCategory.Motion,
         DisplayName: "Domino",
-        Description: "A physical tile: knock it over to hit the next domino. Its activation output signals once it has turned 45° from its placed pose.",
+        Description: "Falls when it is knocked and can knock over the next one. It sends a signal once it has tipped halfway over.",
         Color: new(0.91f, 0.83f, 0.65f, 1f),
         PaletteOrder: 9,
         IconPath: "res://elements/Domino/icon.svg",
