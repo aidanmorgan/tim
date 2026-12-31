@@ -753,7 +753,7 @@ development_status:
   named-el-211: backlog # element-211
   named-el-053: review # element-053; package screw_slide built in element batch 3 (spec-element-batch-3.md); browser pending
   named-el-054: backlog # element-054
-  named-el-055: backlog # element-055
+  named-el-055: review # element-055; package mechanical_brake built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-056: backlog # element-056
   named-el-057: backlog # element-057
   named-el-058: review # element-058; element batch 1 (spec-element-batch-1.md), 466cf83b; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
@@ -763,19 +763,19 @@ development_status:
   named-el-062: backlog # element-062
   named-el-063: backlog # element-063
   named-el-064: backlog # element-064
-  named-el-065: backlog # element-065
+  named-el-065: review # element-065; package load_hook built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-066: backlog # element-066
   named-el-067: backlog # element-067
   named-el-068: backlog # element-068
-  named-el-069: backlog # element-069
-  named-el-070: backlog # element-070
+  named-el-069: review # element-069; package moving_bucket built in element batch 5 (spec-element-batch-5.md); browser pending
+  named-el-070: review # element-070; package moving_cage built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-071: backlog # element-071
   named-el-072: backlog # element-072
   named-el-242: backlog # element-242 (ledgered 23 Nov 2026, coordinator decision 27); Family slice "Metal bends" with named-el-072
   named-el-073: backlog # element-073
   named-el-074: backlog # element-074
   named-el-107: review # element-107; package spiral_pipe built in element batch 3 (spec-element-batch-3.md); browser pending
-  named-el-108: backlog # element-108
+  named-el-108: review # element-108; package airlift built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-109: backlog # element-109
   named-el-110: backlog # element-110
   named-el-111: backlog # element-111
@@ -861,7 +861,7 @@ development_status:
   named-el-076: backlog # element-076
   named-el-077: review # element-077; element batch 1 (spec-element-batch-1.md), 5837a59d; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-078: backlog # element-078
-  named-el-079: backlog # element-079
+  named-el-079: review # element-079; package mixer built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-080: backlog # element-080
   named-el-081: backlog # element-081
   named-el-082: backlog # element-082
@@ -877,14 +877,14 @@ development_status:
   named-el-092: backlog # element-092
   named-el-093: backlog # element-093
   named-el-094: backlog # element-094
-  named-el-095: backlog # element-095
+  named-el-095: review # element-095; package toy_revolver built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-096: review # element-096; element batch 1 (spec-element-batch-1.md), 1a4fdb55; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-097: review # element-097; package pool_cue built in element batch 3 (spec-element-batch-3.md); browser pending
   named-el-098: review # element-098; element batch 1 (spec-element-batch-1.md), 162128b4; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-099: review # element-099; element batch 1 (spec-element-batch-1.md), 2b6ae51a; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-100: backlog # element-100
   named-el-101: backlog # element-101
-  named-el-102: backlog # element-102
+  named-el-102: review # element-102; package pipe_large built in element batch 5 (spec-element-batch-5.md); browser pending
   named-el-103: backlog # element-103
   named-el-104: backlog # element-104
   named-el-105: backlog # element-105

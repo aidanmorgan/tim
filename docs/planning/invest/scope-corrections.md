@@ -109,6 +109,46 @@ The Pool pocket (EL-099) is a real opening over a walled cup. It reports a captu
 
 The Pool cue (EL-097) is a stick on a powered slide. It strikes along the way it is aimed, with the energy its supply gives, and misses a ball that is not in line. It does not aim, guide the ball or change the ball's speed by itself.
 
+<a id="s480"></a>
+### S480 · Airlift: air raises a ball inside a tube
+
+The Airlift (EL-108) blows air up a clear tube with finite force and power. A ball rises when the air's force is more than its weight, and falls back when the supply goes. It moves nothing outside the tube, and it does not place a ball at the top in any other way.
+
+<a id="s362"></a>
+### S362 · Large clear pipe: a bore for big balls
+
+The Large clear pipe (EL-102) carries balls that are too wide for the Clear pipe. It joins only pipes of its own bore. There is no reducer, and a ball wider than the bore stays outside by contact.
+
+<a id="s341"></a>
+### S341 · Brake: power holds the shaft
+
+The Brake (EL-055) holds a shaft between two belts while it has power, up to its holding force, and lets it turn when it has none. It never turns the shaft itself. A logic gate before it makes a brake that lets go on an order.
+
+<a id="s649"></a>
+### S649 · Electric mixer: a paddle that throws balls out
+
+The Electric mixer (EL-079) turns a paddle in a bowl while it has power. The paddle moves the balls by contact, and a fast one throws light balls out over the two low sides. It processes nothing and changes no ball.
+
+<a id="s369"></a>
+### S369 · Hanging bucket: an open load on a rope
+
+The Hanging bucket (EL-069) hangs from a rope and carries what drops in by contact, with its weight. A second rope at its foot can tip it out through its rim. It counts and holds nothing.
+
+<a id="s370"></a>
+### S370 · Cage: a gate set before Run
+
+The Cage (EL-070) hangs from a rope and keeps a ball between solid bars. How far its gate stands open is set while building. A ball leaves through the gate or, when it is thin enough, between two bars.
+
+<a id="s333"></a>
+### S333 · Hook: it holds by contact alone
+
+The Hook (EL-065) lifts what its bowl reaches under. No part is named, joined or attracted, so a load comes free when it is set down and one that the hook misses stays.
+
+<a id="s665"></a>
+### S665 · Ball blaster: a limited number of shots
+
+The Ball blaster (EL-095) shoots a ball that the player has loaded, with 8 J from its own finite supply, when a signal comes. It makes no ball, and it shoots nothing when it is empty, not charged or blocked.
+
 <a id="s330"></a>
 ### S330 · Wheel: a loose wheel that rolls
 
