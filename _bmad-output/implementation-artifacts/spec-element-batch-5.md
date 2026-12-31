@@ -91,9 +91,9 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 ### EL-055 Brake
 
 1. Belt a Motor to the Brake's Turning in, and the Brake's Turning out to a Conveyor. Give the Motor a Battery. Run. The Conveyor runs.
-2. Give the Brake a Battery of its own. Its pads close, its lamp turns gold, and the Motor and Conveyor stand still.
+2. Give the Brake a Battery of its own. Run. The pads close, the lamp turns gold, and the Motor and the Conveyor stand still.
 3. Switch that Battery off during the Run. The Conveyor starts.
-4. Set Holding force below the Motor's force. The Brake slips and the Conveyor creeps.
+4. Set Holding force to 10, with the Brake's Battery on. The Brake slips and the Conveyor runs.
 
 ### EL-079 Electric mixer
 
