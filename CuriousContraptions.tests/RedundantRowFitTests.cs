@@ -292,7 +292,7 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
     // inside half that gap. Owner-delegated exception (coordinator, 19 December 2026), on a built view: no Run reaches a Relax fit past a
     // cap. The only equality rows with a finite push cap are joint locks, whose Relax target is 0 (JointRowAssembly.Lock sets only the
     // Push target), so a Relax fit of them is 0; the Run attempt, a slider falling at 1 m/s onto its stop, is stopped by Relax within a
-    // tick, more than v_push, but its stop row is one-sided and never enters the fit (ExactRowSolver.ThroughEqualitiesOnly)
+    // tick, more than v_push, but its stop row is one-sided and never enters the fit (the bilateral rows pivot first)
     // (deferred-work.md#redundant-fit-whole-scale-reachability).
     [Fact]
     public void AFitPastItsPushCapStandsUnscaledInRelax()

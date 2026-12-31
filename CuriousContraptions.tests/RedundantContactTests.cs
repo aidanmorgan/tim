@@ -4,9 +4,9 @@ using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>The Solver Annex's swap between redundant unilateral rows, read on built views: which of a face's touching rows share the
-/// load is the exact solve's own output, and no Run observes how many factorisations it took.</summary>
-public sealed class RedundantContactSwapTests(ITestOutputHelper output)
+/// <summary>The exact solve on more touching contacts than hold the bodies (Physics Core §8, Solver Annex, Termination), read on built
+/// views: a Run cannot be given the choice of contacts a solve starts from, or contacts at the edge of the rank decision.</summary>
+public sealed class RedundantContactTests(ITestOutputHelper output)
 {
     private const float Half = .1f, Mass = 1f;
 
@@ -17,9 +17,8 @@ public sealed class RedundantContactSwapTests(ITestOutputHelper output)
     // 9 rad/s; the bound is a hundredth of the at-rest spin 0.02 rad/s); no contact pulls; and the contacts carry the push and its
     // moment within 1 per cent (a load left on the wrong corner is off by at least the 0.1 a push at 0.06 m gives a corner).
     [Fact]
-    public void ALoadMovesBetweenTheFourCornersOfAFaceWithoutANewFactor()
+    public void TheFourCornersOfAFaceCarryAPushTowardsAnyOfThem()
     {
-        var swaps = 0;
         for (var corner = 0; corner < 4; corner++)
         {
             float x = (corner & 1) == 0 ? -.06f : .06f, z = (corner & 2) == 0 ? -.06f : .06f;
@@ -31,40 +30,69 @@ public sealed class RedundantContactSwapTests(ITestOutputHelper output)
                 push += solver.Lambda[r];
                 momentX += solver.Lambda[r] * CornerZ(r); momentZ += solver.Lambda[r] * CornerX(r);
             }
-            output.WriteLine($"push at {x} {z}: {end}, factors {solver.Factorisations}, swaps {solver.Swaps}, corners " +
-                $"{solver.Lambda[0]:F3} {solver.Lambda[1]:F3} {solver.Lambda[2]:F3} {solver.Lambda[3]:F3}");
-            swaps += solver.Swaps;
+            output.WriteLine($"push at {x} {z}: {end}, corners {solver.Lambda[0]:F3} {solver.Lambda[1]:F3} {solver.Lambda[2]:F3} {solver.Lambda[3]:F3}");
             Assert.Equal(ExactSolveEnd.Converged, end);
             Assert.All(solver.Velocity.Take(6), v => Assert.InRange(v, -2e-4f, 2e-4f));
             Assert.All(solver.Lambda.Take(4), l => Assert.True(l >= 0f, $"a contact pulls with {l} N·s"));
             Assert.InRange(push, .99f, 1.01f);
             Assert.InRange(momentX / z, .99f, 1.01f);
             Assert.InRange(momentZ / x, .99f, 1.01f);
-            // Architecture guard: an exchange between redundant contacts keeps the factor. No outcome shows it, and a pile's speed rests on
-            // it; an exchange that builds a new one needs three.
-            Assert.Equal(1, solver.Factorisations);
         }
-        Assert.True(swaps > 0, "precondition: none of the four pushes needed another choice of corners");
     }
 
-    // Stacks of four pushed boxes on four contacts each, whose normals lean by 1e-5 to 1e-3. That is where the rank decision turns (2^-14 =
-    // 6e-5), so a contact that stops a tipping box can be independent of the held rows by the old factor and redundant in a new one: about
-    // one stack in 200. Outcome: no solve is ended by its work cap of 4 x 16 + 32 = 96 factors. (Many of these ambiguous stacks do repeat
-    // a face and end by the stop rule, which is not in question here.) Failure excluded: a solve that lets such a contact stop the box and
-    // then drops it again, over and over, always spends the whole cap; in a pile of 120 balls that is 1,500 factors for one solve.
+    // Stacks of four boxes, each pushed down with 1 N·s, on four contacts each whose normals lean by 1e-5 to 1e-3. That is where the rank
+    // decision turns (2^-14 = 6e-5): a contact can be redundant beside one choice of the others and independent beside another. Outcomes:
+    // - no solve spends its work cap, and at most one in five ends early. Failure excluded: a solve that takes and drops such a contact
+    //   until it meets an earlier choice again. It ends early in 594 of these stacks; the bound is a third of that.
+    // - the answer of every other solve is the right one, which four conditions fix: no two boxes approach, no contact pulls, the pushes
+    //   account for each box's velocity, and no contact pushes boxes that part. Failures excluded: a contact lost or left with a wrong
+    //   load (a box then keeps about a quarter of its push, 0.25 m/s, or a contact pushes 0.25 N·s at such a speed, 0.06 J); and a
+    //   contact that touches within rounding but is nearly redundant, met exactly by a large motion no contact pushes (0.46 m/s).
+    // - no solve, one that ended early included, leaves a stack with more kinetic energy than it had, because its contacts only hold.
+    //   Failure excluded: a stopped solve that launches a box. At Launch's bound, 0.49 m/s, one box has 0.12 J; the bound is a tenth.
     [Fact]
-    public void AContactAtTheEdgeOfRedundancyDoesNotStopABoxOverAndOver()
+    public void AContactAtTheEdgeOfRedundancyCarriesItsLoadOrLetsGo()
     {
-        var most = 0;
-        for (var seed = 0; seed < 1000; seed++)
+        const int stacks = 1000;
+        var early = 0;
+        float approach = 0f, pull = 0f, unaccounted = 0f, partingWork = 0f, gained = float.NegativeInfinity;
+        for (var seed = 0; seed < stacks; seed++)
         {
             var solver = LeaningStack(new Random(seed), 4);
             var end = solver.Solve();
-            most = Math.Max(most, solver.Factorisations);
-            Assert.True(end != ExactSolveEnd.WorkCapStop, $"stack {seed}: the solve used up its work cap with {solver.Factorisations} factors");
+            Assert.True(end is ExactSolveEnd.Converged or ExactSolveEnd.Stall or ExactSolveEnd.CertificateStop, $"stack {seed} ended as {end}");
+            gained = MathF.Max(gained, Energy(solver, solver.Velocity, 1f) - Energy(solver, solver.Momentum, -1f));
+            if (end != ExactSolveEnd.Converged) { early++; continue; }
+            var left = Enumerable.Range(0, 6 * solver.BodyCount).Select(k => solver.BodyMass[k] * solver.Velocity[k] - solver.Momentum[k]).ToArray();
+            for (var r = 0; r < solver.RowCount; r++)
+            {
+                var speed = 0f;
+                for (var j = 6 * solver.RowStart[r]; j < 6 * solver.RowStart[r + 1]; j++)
+                {
+                    var k = 6 * solver.EntryBody[j / 6] + j % 6;
+                    speed += solver.EntryJ[j] * solver.Velocity[k];
+                    left[k] -= solver.EntryJ[j] * solver.Lambda[r];
+                }
+                approach = MathF.Max(approach, -speed);
+                pull = MathF.Max(pull, -solver.Lambda[r]);
+                partingWork = MathF.Max(partingWork, solver.Lambda[r] * speed);
+            }
+            // Per unit of mass, and at a corner for the moments.
+            for (var k = 0; k < left.Length; k++) unaccounted = MathF.Max(unaccounted, MathF.Abs(left[k]) / solver.BodyMass[k] * (k % 6 < 3 ? 1f : Half));
         }
-        output.WriteLine($"at most {most} factors");
+        output.WriteLine($"{early} of {stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, energy gained {gained:E1} J");
+        Assert.True(5 * early <= stacks, $"{early} of {stacks} solves ended early");
+        Assert.True(early > 0, "precondition: no solve ended early, so the stop rule was not read");
+        Assert.True(gained < .012f, $"a solve gave a stack {gained} J");
+        Assert.True(approach < .01f, $"two boxes approach at {approach} m/s");
+        Assert.True(pull <= 0f, $"a contact pulls with {pull} N·s");
+        Assert.True(unaccounted < .025f, $"the pushes miss a box's velocity by {unaccounted} m/s");
+        Assert.True(partingWork < .006f, $"a parting contact pushes with {partingWork} J");
     }
+
+    /// <summary>½ Σ m·x² (<paramref name="power"/> 1, x a velocity) or ½ Σ x²/m (−1, x a momentum) over the bodies.</summary>
+    private static float Energy(ExactRowSolver solver, float[] x, float power) =>
+        Enumerable.Range(0, 6 * solver.BodyCount).Sum(k => .5f * x[k] * x[k] * MathF.Pow(solver.BodyMass[k], power));
 
     private static ExactRowSolver LeaningStack(Random random, int boxes)
     {
