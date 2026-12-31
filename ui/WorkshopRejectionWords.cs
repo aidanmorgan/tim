@@ -27,6 +27,7 @@ internal static class WorkshopRejectionWords
         $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
     public const string NotFetched = "Your machine here could not be fetched. It may still be in Load.";
     public const string KeptFromElsewhere = "Your last machine here cannot be opened in this version of the game.";
+    public static string SavesFromElsewhere(int count) => $"{count} {(count == 1 ? "save" : "saves")} cannot be opened in this version of the game.";
 
     private const string LevelNotBuilt = "This level cannot be opened.";
 

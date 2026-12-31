@@ -86,12 +86,7 @@ public partial class Workshop
             _savesRows.AddChild(RowOf(row));
         }
         _deleteUnreadable.Visible = unreadable > 0;
-        words ??= unreadable switch
-        {
-            1 => "1 save cannot be opened in this version of the game.",
-            > 1 => $"{unreadable} saves cannot be opened in this version of the game.",
-            _ => ""
-        };
+        words ??= unreadable > 0 ? WorkshopRejectionWords.SavesFromElsewhere(unreadable) : "";
         (_savesWords.Text, _savesWords.Visible) = (words, words.Length > 0);
     }
 
