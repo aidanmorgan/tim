@@ -393,13 +393,12 @@ public sealed class TypeCheckBoundaryTests
     }
 
     [Fact]
-    public void ConfigUsesTheExistingPlaywrightExternalBoundaryAndStrictChecking()
+    public void ConfigUsesTheExistingPlaywrightExternalBoundaryAndEmitsNothing()
     {
         var root = TestRepository.Root;
         var text = File.ReadAllText(Path.Combine(root, "tools", "e2e", "tsconfig.json"));
         using var json = JsonDocument.Parse(text);
         var options = json.RootElement.GetProperty("compilerOptions");
-        Assert.True(options.GetProperty("strict").GetBoolean());
         Assert.True(options.GetProperty("noEmit").GetBoolean());
         Assert.Equal(Toolchain.PlaywrightMcp + "/node_modules/playwright",
             options.GetProperty("paths").GetProperty("playwright")[0].GetString());

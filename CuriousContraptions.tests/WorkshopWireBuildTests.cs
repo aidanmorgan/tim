@@ -1416,7 +1416,7 @@ public sealed class WorkshopWireBuildTests
                     : [path]);
             // The observation harness imports this source through its emitted .js specifier.
             var sources = inputs.Append("CuriousContraptions.web/wwwroot/workshop-observation.ts");
-            foreach (var path in sources.Append(config).Concat(RuntimeManifests))
+            foreach (var path in sources.Append(config).Append("tools/strict-options.json").Concat(RuntimeManifests))
             {
                 var destination = PathOf(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
