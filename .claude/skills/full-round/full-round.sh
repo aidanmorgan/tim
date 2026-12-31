@@ -27,12 +27,6 @@ fi
 commit=$(ask_git rev-parse HEAD)
 shared=$(ask_git rev-parse --git-common-dir)
 records=$(cd "$shared" && pwd -P)/tim-rounds
-passed=$records/$commit.passed
-if [ -f "$passed" ] && [ -z "$reason" ]; then
-    echo "full-round: $commit already passed; not repeated"
-    cat "$passed"
-    exit 0
-fi
 
 toolchain=$HOME/.local/share/tim-toolchain
 if [ -d "$toolchain/dotnet-10.0.403" ]; then
@@ -44,15 +38,34 @@ if [ "$(node --version)" != v26.12.1 ] || [ "$(dotnet --version)" != 10.0.403 ];
     exit 2
 fi
 
-# A repeat replaces the earlier result, so a failed repeat must not leave the old pass behind.
-rm -f "$passed"
+# Every test project of the solution; TestRoundTests compares this list with the solution.
+set -- \
+    CuriousContraptions.tests \
+    tools/BundleElements.Tests \
+    tools/Coverage.Tests \
+    tools/E2eRunner.Tests \
+    tools/WorkerAotGuard.Tests
+
+[ -z "$reason" ] || set -- --again "$reason" "$@"
+
+# Asked before the builds, so a second call on a commit that passed costs seconds. With --again the tool notes the repeat here and says no:
+# whatever ends this round, no earlier pass counts after it. Only its no (3) starts the builds; without an answer an earlier pass may still count.
+answer=0
+dotnet run --project tools/TestRound -c Debug -- --passed --full-round "$commit" "$@" || answer=$?
+if [ "$answer" -eq 0 ]; then
+    echo "PASSED: $commit, by the earlier run above; not repeated"
+    exit 0
+elif [ "$answer" -ne 3 ]; then
+    echo "FAILED: the test tool did not say whether $commit already passed; it ended with $answer"
+    exit 1
+fi
+
 if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w $$ & fi
 
 logs=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tim-round.XXXXXX")" && pwd -P)
 export CSHARP_STATIC_GATE_BINLOGS="$logs"
 echo "full-round: $commit in $PWD"
 echo "logs: $logs"
-[ -z "$reason" ] || echo "repeated because: $reason"
 start=$(date +%s)
 
 build() {
@@ -73,14 +86,9 @@ if ! build > "$logs/build.log" 2>&1; then
     exit 1
 fi
 
-# Every test project of the solution; TestRoundTests compares this list with the solution.
 status=0
 dotnet run --project tools/TestRound -c Debug -- --processes 4 --logs "$logs/tests" --times "$records/test-times.json" \
-    CuriousContraptions.tests \
-    tools/BundleElements.Tests \
-    tools/Coverage.Tests \
-    tools/E2eRunner.Tests \
-    tools/WorkerAotGuard.Tests > "$logs/test.log" 2>&1 || status=$?
+    --full-round "$commit" "$@" > "$logs/test.log" 2>&1 || status=$?
 
 minutes=$((($(date +%s) - start) / 60))
 cat "$logs/test.log"
@@ -95,7 +103,4 @@ if [ "$commit_now" != "$commit" ] || [ -n "$changes" ]; then
     echo "FAILED: the worktree changed during the round, so the result belongs to no commit"
     exit 1
 fi
-
-mkdir -p "$records"
-{ echo "commit: $commit"; cat "$logs/test.log"; echo "duration: $minutes min"; echo "logs: $logs"; } > "$passed"
 echo "PASSED: $commit"

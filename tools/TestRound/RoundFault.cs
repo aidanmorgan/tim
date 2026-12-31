@@ -5,7 +5,7 @@ internal enum FaultKind
 {
     BuildFailed = 1, ListingFailed, NothingToRun, ListedTwice, NotListed, NamedTwice, DeferredNotFound, DeferredTwice,
     NoResult, RowsLost, ResultTwice, TwoProcesses, NotAskedFor, NotPassed, NotFinished,
-    UnreadableLine, ErrorReported, ProcessFailed, Idle, TooLong,
+    UnreadableLine, ErrorReported, ProcessFailed, Idle, TooLong, PassVoided,
 }
 
 /// <summary>One fault: what it concerns (a test by its name, or a test program) and what is wrong with it.</summary>
