@@ -79,3 +79,19 @@ Repairs the findings on `fcdf4196`. Code: `fc2436c7`; checked as `bf01831f`, its
 **Checks:** 5,721 tests of the game in the affected, registration, scan and static-gate classes; the tool test projects (410, 140, 378 and 28); the worker classes and the tests of the six new parts (883). None failed, 0 skipped; policy with maintainability and lint pass. A run before it had two failures, both rules for handlers and catches that this repair had broken; the code was changed, and the boundary `WriteKeptAsync` is now `UnwaitedAsync` in the list of permitted catches, still one.
 
 **Chrome:** 69 checks, all seen. One was missing at first: the slider section followed another in the same browser, which had used up the lesson's ramps, so there was no step to undo. Played alone in a fresh browser on the same build, its 4 checks are seen.
+
+## Entry 4 — closing repair (31 December 2026, implementation owner)
+
+Repairs the findings of the third review pass on `da000643`. The code is the commit that adds this entry.
+
+| Finding | Native test (`KeepingTests`) | Chrome, Release build |
+| :--- | :--- | :--- |
+| C1: changes were not kept after Undo of a Load had brought back a machine that had no room before, written or not | `AMachineWithoutRoomComesBackWhenThereIsRoom` | none |
+| C2: the late second sentence of an empty Save replaced a refusal | `AnEmptySaveHoldsUpNothing` | An answer after 9.5 s: added when nothing else was said, left out after a placement. A refusal itself: none |
+| C3: a write that failed after its level was left was not told | `AMachineThatIsLostAfterItsLevelWasLeftIsToldWithTheLevel` | A lesson changed, left at once, no answer: named in the Free workshop after about 11 s, and the change is gone after a reload. Control: nothing is said |
+
+**The reviewer's random play** on this code: 4,500 steps each with refusing, damaged and silent storage; every loss was told. On `da000643` the silent storage gave 50 losses without a word. The example that was not traced (seed 9) left its level by a Load instead of the picker, and is C3 too.
+
+**Checks:** 2,053 tests in the page's, affected, scan and static-gate classes; 0 failed, 0 skipped. Policy with maintainability and lint pass.
+
+**Chrome:** 29 checks, all seen. Two were missing at first, both through the play itself: it let the browser drop the held request at once, so the sentence came before the lesson was left; and it was slower than the late answer. Both sections were corrected and played again on the same build.

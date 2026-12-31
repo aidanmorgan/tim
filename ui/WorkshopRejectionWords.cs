@@ -25,6 +25,9 @@ internal static class WorkshopRejectionWords
 
     // Said of the machine that the browser keeps by itself.
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
+    /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
+    public static string NotKeptIn(PuzzleId level) =>
+        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
     public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
     public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
 
@@ -168,15 +171,16 @@ internal static class WorkshopRejectionWords
     };
 
     /// <summary>The words of a refused Reset. The run goes on, so no part can be taken away to make room.</summary>
-    public static string OfReset(WorkshopCommandResult result, bool keeps) => result.Reason == WorkshopRejection.Capacity
-        ? $"This device has no memory free to go back to building. Try again, or reload the page. {OfReload(keeps)}"
+    /// <param name="lost">What a reload loses, in words; null when nothing.</param>
+    public static string OfReset(WorkshopCommandResult result, string? lost) => result.Reason == WorkshopRejection.Capacity
+        ? $"This device has no memory free to go back to building. Try again, or reload the page. {OfReload(lost)}"
         : Of(result);
 
     /// <summary>The words of a lost connection, which only a reload mends.</summary>
-    public static string Disconnected(bool keeps) => $"The machine no longer answers. Reload the page. {OfReload(keeps)}";
+    /// <param name="lost">What a reload loses, in words; null when nothing.</param>
+    public static string Disconnected(string? lost) => $"The machine no longer answers. Reload the page. {OfReload(lost)}";
 
-    /// <summary>What a reload does to the machine.</summary>
-    private static string OfReload(bool keeps) => keeps ? "Your machine is kept." : NotKept;
+    private static string OfReload(string? lost) => lost ?? "Your machine is kept.";
 
     /// <summary>The words that answer Cancel. A request that was answered already may have been carried out or refused; its own answer
     /// says which.</summary>

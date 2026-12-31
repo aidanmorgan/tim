@@ -167,7 +167,7 @@ public partial class Workshop
             }
             return new(false, error is WorkshopTransportException ? null : failure, error is not WorkshopEditRejectedException);
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+        finally { if (!_workshopUiRemoved) { HearWhatStands(); _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the

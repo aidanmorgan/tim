@@ -1457,6 +1457,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
 - **status:** open.
 
+### "Your machine is kept." can come up to ten seconds too early (PLAY-KEEP, 31 December 2026)
+
+- **source:** the third review pass of `PLAY-KEEP`.
+- **summary:** if the connection to the machine is lost while a write is under way, the page says "Reload the page. Your machine is kept." before the browser has answered. If that write then fails, the page corrects its words, but a player who reloaded at once has lost the last change.
+- **evidence:** seen in the reviewer's native play and read from the code: `Workshop.LostByReload` counts a machine whose write has not ended as kept, and a write counts as failed after 10 seconds. It needs two faults within that time.
+- **likely home:** the next slice that changes what the page says when the connection is lost.
+- **status:** open.
+
 ### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
 
 - **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.

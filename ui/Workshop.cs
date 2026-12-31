@@ -830,7 +830,7 @@ public partial class Workshop : Node3D
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return false;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result, Keeps); return false; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result, LostByReload); return false; }
             _runWishes.Close();
             if (!result.Applicable) return true;
             ResetUiAnimations(); _inRun = false; SetBuildUi();
@@ -900,7 +900,7 @@ public partial class Workshop : Node3D
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
-            _status.Text = WorkshopRejectionWords.Disconnected(Keeps);
+            _status.Text = WorkshopRejectionWords.Disconnected(LostByReload);
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)
@@ -933,7 +933,7 @@ public partial class Workshop : Node3D
         if (!_runWishes.IsEmpty) return;
         _refusal = null;
         // The answer to a press writes its own words, and a refusal is read first: the news of the page come after both.
-        if (!ShowsRefusal) { TellFallenParts(); TellKeeping(); }
+        TellNews();
     }
 
     private void Save() => Ask(_ =>

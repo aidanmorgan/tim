@@ -29,8 +29,6 @@ public partial class Workshop
     private MachineKeeper Keeper() =>
         new(SaveStore, machine => WorkshopSaveCodec.Encode(_core.Supply, _bundle, machine), ReadKept, KeepingClock, Diagnostics);
 
-    private bool Keeps => _keeper.StateOf(World.Construction.Puzzle.Id) is Keeping.Kept or Keeping.Unwritten;
-
     /// <summary>Keeps the machine on the bench after an accepted request. A level that was only opened is as the browser has it already.</summary>
     private void KeepMachine(RefusedRequest request)
     {
@@ -39,6 +37,13 @@ public partial class Workshop
         var after = machine.Instances.Count == 0 ? 1 : checked(machine.Instances.Max(part => part.Id.Value) + 1);
         _keeper.Keep(machine.Puzzle.Id, new(machine, new(Math.Max(_nextId.Value, after))));
         _ = UnwaitedAsync(_keeper.WriteAsync);
+    }
+
+    /// <summary>After every request for a machine, whatever became of it: where the level's own machine stands on the bench, its changes are kept
+    /// from here on.</summary>
+    private void HearWhatStands()
+    {
+        if (_keeper.Stands(World.Construction)) _ = UnwaitedAsync(_keeper.WriteAsync);
     }
 
     /// <summary>Remembers the level on the bench as the one that a reload opens.</summary>
@@ -130,7 +135,6 @@ public partial class Workshop
             if (sent.Applied)
             {
                 _nextId = new(Math.Max(_nextId.Value, kept.Machine.NextBodyId.Value));
-                _keeper.Shown(level, noRoom: false);
                 PresentLevel(StandsAsAtFirst ? null : AsLeft, withTask: false);
                 return true;
             }
@@ -261,12 +265,37 @@ public partial class Workshop
     private async Task SayEmptyAsync()
     {
         SayNotDone(EmptyNotSaved);
-        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved && ShowsRefusal) SayNotDone($"{EmptyNotSaved} Load opens what you saved before.");
+        var said = _status.Said;
+        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved && _status.Said == said) SayNotDone($"{EmptyNotSaved} Load opens what you saved before.");
     }
 
-    /// <summary>Tells once that the browser does not keep the machine on the bench, when nothing else is being said.</summary>
+    /// <summary>What the page tells of its own accord, asked in every frame.</summary>
+    private void TellNews()
+    {
+        if (!ShowsRefusal) TellFallenParts();
+        TellKeeping();
+    }
+
+    /// <summary>How long words stand on the status line before news that the player did not ask for may take their place.</summary>
+    private static readonly TimeSpan ReadingTime = TimeSpan.FromSeconds(8);
+    /// <summary>What was said last, and since when it stands there.</summary>
+    private (int Said, long Since) _stands = (-1, 0);
+
+    /// <summary>Tells once of each machine that the browser does not keep, also in a level that the player has left. What only
+    /// says what can be done next comes back by itself and gives way at once; any other words stay until he has had time to read them.</summary>
     private void TellKeeping()
     {
-        if (_line.IsEmpty && _keeper.MustTell(World.Construction.Puzzle.Id)) _status.Text = WorkshopRejectionWords.NotKept;
+        if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
+        if (!_line.IsEmpty || _keeper.NotKept(World.Construction.Puzzle.Id, untold: true) is not { } level) return;
+        if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
+        _status.Text = WordsOfLoss(level);
+        _keeper.Told(level);
     }
+
+    private string WordsOfLoss(PuzzleId level) =>
+        level == World.Construction.Puzzle.Id ? WorkshopRejectionWords.NotKept : WorkshopRejectionWords.NotKeptIn(level);
+
+    /// <summary>What a reload loses, here or in a level that the player has left. Null when his machines are kept.</summary>
+    private string? LostByReload => _keeper.StateOf(World.Construction.Puzzle.Id) is not (Keeping.Kept or Keeping.Unwritten) ? WorkshopRejectionWords.NotKept
+        : _keeper.NotKept(World.Construction.Puzzle.Id, untold: false) is { } level ? WordsOfLoss(level) : null;
 }

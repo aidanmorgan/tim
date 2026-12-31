@@ -32,6 +32,7 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
 {
     private static readonly TimeSpan AnswersWithin = TimeSpan.FromSeconds(10);
 
+    /// <param name="Machine">The level's own machine: the one that was fetched last or, once the player changed it, the one on the bench.</param>
     private sealed record Newest(Keeping State, Func<byte[]>? Bytes = null, WorkshopSavedConstruction Machine = default)
     {
         /// <summary>Newer than the store, which other windows write too.</summary>
@@ -91,16 +92,35 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     /// <summary>What there is of this level did not get onto the bench, so nothing may replace what the browser has.</summary>
     public void NotShown(PuzzleId level) => Happens(StoredPlace.MachineOf(level), KeepingEvent.NotShown);
 
-    /// <summary>The level stands on the bench, either with what there was of it or, where the device has no room for that now, as at first.</summary>
+    /// <summary>The level opens as at first, either because there is nothing else that could ever stand there, or because the device has no room
+    /// for its machine now.</summary>
     public void Shown(PuzzleId level, bool noRoom) => Happens(StoredPlace.MachineOf(level), noRoom ? KeepingEvent.NoRoom : KeepingEvent.Opened);
 
-    /// <summary>Whether the player must be told now that this level's machine is not kept. The caller tells him.</summary>
-    public bool MustTell(PuzzleId level)
+    /// <summary>Hears what stands on the bench. Where that is the level's own machine, which was withheld, the level has opened with it, whatever
+    /// brought it there.</summary>
+    /// <returns>Whether it is that machine.</returns>
+    public bool Stands(WorkshopConstruction machine)
     {
-        var tells = StateOf(level) == Keeping.Failed;
-        Happens(StoredPlace.MachineOf(level), KeepingEvent.Told);
-        return tells;
+        var place = StoredPlace.MachineOf(machine.Puzzle.Id);
+        if (At(place) is not { Changes: false } kept || kept.Machine.Construction with { Revision = machine.Revision } != machine) return false;
+        Happens(place, KeepingEvent.Opened);
+        return true;
     }
+
+    /// <summary>A level whose machine could not be written, though the player may have left it: this one, if it is one of them.</summary>
+    /// <param name="untold">Only one of which the player has not been told.</param>
+    public PuzzleId? NotKept(PuzzleId first, bool untold)
+    {
+        if (IsNotKept(StateOf(first))) return first;
+        foreach (var (place, newest) in _places)
+            if (place.Kind == StoredKind.KeptMachine && IsNotKept(newest.State)) return place.Level;
+        return null;
+
+        bool IsNotKept(Keeping state) => state == Keeping.Failed || (!untold && state == Keeping.FailedAndTold);
+    }
+
+    /// <summary>The player reads now that this level's machine is not kept.</summary>
+    public void Told(PuzzleId level) => Happens(StoredPlace.MachineOf(level), KeepingEvent.Told);
 
     /// <summary>Writes what is not written yet, each once, unless a write is under way, which goes on with it.</summary>
     public async Task WriteAsync()
@@ -165,9 +185,12 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
 
     private async Task<KeptMachine> FoundAsync(PuzzleId level, Task<string> stored, Exception? failure)
     {
-        Happens(StoredPlace.MachineOf(level), failure is null ? KeepingEvent.Fetched : KeepingEvent.NoAnswer);
-        if (failure is null) return await stored is { Length: > 0 } text ? read(level, text) : default;
-        return new(_answered || failure is TimeoutException ? KeptState.NoAnswer : KeptState.NoStore);
+        var place = StoredPlace.MachineOf(level);
+        Happens(place, failure is null ? KeepingEvent.Fetched : KeepingEvent.NoAnswer);
+        if (failure is not null) return new(_answered || failure is TimeoutException ? KeptState.NoAnswer : KeptState.NoStore);
+        var found = await stored is { Length: > 0 } text ? read(level, text) : default;
+        _places[place] = At(place) with { Machine = found.Machine };
+        return found;
     }
 
     /// <summary>Why the browser does not do what it was asked for in time; null when it does.</summary>
