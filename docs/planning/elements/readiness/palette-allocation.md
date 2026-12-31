@@ -52,7 +52,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 110 | [EL-066](../EL-066-scissors.md) | Scissors | `scissors` | 17b |
 | 111 | [EL-116](../EL-116-passive-wheel.md) | Passive wheel | `wheel` | 18 |
 | 112 | [EL-102](../EL-102-large-bore-ball-pipe.md) | Large-bore ball pipe | `pipe_large` | 24a |
-| 113 | [EL-162](../EL-162-fixed-ball-diverter.md) | Fixed ball diverter | `diverter_fixed` | 26a |
+| 113 | [EL-162](../EL-162-fixed-ball-diverter.md) | Fixed ball diverter | `ball_diverter` | 26a |
 | 114 | [EL-241](../EL-241-ball-hopper.md) | Ball hopper with one-ball escapement | `ball_hopper` | 26a |
 | 115 | [EL-163](../EL-163-powered-ball-diverter.md) | Powered ball diverter | `diverter_powered` | 27 |
 | 116 | [EL-164](../EL-164-alternating-ball-diverter.md) | Alternating ball diverter | `diverter_alternating` | 27 |

@@ -276,6 +276,9 @@ public sealed class VisibleSolidColliderTests
             "Visual/Socket_ReturnedIn", "Visual/Socket_HomeOut", "Visual/Socket_DeliveredOut", "Visual/Pocket/RearWall", "Visual/Pocket/LeadWall",
             "Visual/Pocket/SideFront", "Visual/Pocket/SideBack", "Visual/Pocket/Shutter"], null, [],
             ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
+        // EL-162 Ball diverter: the wedge follows its setting; the lane stripes are printed on the floor.
+        [new PartId("ball_diverter")] = new([.. Tray, "Visual/Tray/BackWallFront", "Visual/Tray/BackWallBack", "Visual/Tray/Beam", "Visual/Tray/PostFront",
+            "Visual/Tray/PostBack", .. new[] { "PanelFront", "PanelBack", "Stem", "Shoe" }.Select(name => $"Visual/Tray/Plough/{name}")], null, [], LaneStripes, []),
         // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
         [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
