@@ -198,6 +198,62 @@ public sealed class RopeDrawingTests
         Assert.All(one.Zip(other, Vector3.Distance), moved => Assert.InRange(moved, 0f, Strand));
     }
 
+    /// <summary>spec-rope-sag S7: a loose rope carries a wheel from below. One leg, or both, runs up 1 cm to one side and then 1 cm to the
+    /// other of upright; the other leg is upright, or stands far out. failure: a leg that leans in is wound once or twice more round the wheel,
+    /// and the rope is drawn 1.3 to 2.7 m too long. A leg that leans in by 1 cm may hang into the wheel by that much, and as it passes upright
+    /// the rope may shift by what it has to spare.</summary>
+    [Theory]
+    [InlineData(-Radius, false)]
+    [InlineData(-1.5f, false)]
+    [InlineData(-Radius, true)]
+    public async Task ALooseRopeThatCarriesAWheelIsNotWoundRoundItAgain(float other, bool both)
+    {
+        const float beside = .01f, loose = .1f;
+        async Task<Vector3[]> Hung(float outwards)
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(Loosened(loose, [WheelRopes.Anchor(1, new(both ? other - outwards : other, 2, 0)),
+                WheelRopes.Pulley(2, default, true), WheelRopes.Anchor(9, new(Radius + outwards, 2, 0))]));
+            return AsLongAsItIs((await world.Advance(1))[0].Presentation.Ropes.ToArray());
+        }
+        var (outside, inside) = (await Hung(beside), await Hung(-beside));
+        Assert.All([outside, inside], path => Assert.True(Nearest(path, default) > Radius - beside - AtTheRim, "The rope is drawn inside the wheel."));
+        Assert.All(Evenly(outside).Zip(Evenly(inside), Vector3.Distance), moved => Assert.InRange(moved, 0f, loose));
+    }
+
+    /// <summary>spec-rope-sag S8: the first row has two wheels that touch, so that the piece between them has no length; the second has one
+    /// nearly below the other; the third has two that touch at a slant. failure: in the first the rope has no place at all and the Run stops;
+    /// in the second it is wound once more round the lower wheel, and is drawn 1 m too long; in the third the arcs take more rope than there
+    /// is, .5 m.</summary>
+    [Theory]
+    [InlineData(-1.5f, -.7f, 0f, true, -3.5f, -1f, 1.3f, 1f)]
+    [InlineData(0f, .1f, -1.4f, false, -.4f, -2f, .8f, -3.6f)]
+    [InlineData(-.1f, .54f, .48f, false, -2.4f, -.3f, -1.76f, 2.88f)]
+    public async Task ALooseRopeOverWheelsThatStandCloseIsDrawnAsLongAsItIs(float first, float x, float y, bool under, float fromX, float fromY, float toX, float toY)
+    {
+        Vector3[] centres = [new(first, 0, 0), new(x, y, 0)];
+        await using var world = await WorkshopIntegrationHarness.Running(Loosened(.5f, [WheelRopes.Anchor(1, new(fromX, fromY, 0)),
+            WheelRopes.Pulley(2, centres[0]), WheelRopes.Pulley(3, centres[1], under), WheelRopes.Anchor(9, new(toX, toY, 0))]));
+        var path = AsLongAsItIs((await world.Advance(1))[0].Presentation.Ropes.ToArray());
+        Assert.All(centres, centre => Assert.True(Nearest(path, centre) > Radius - Drawn, "The rope is drawn inside a wheel."));
+    }
+
+    /// <summary>spec-rope-sag S9: a tight rope clears one of two wheels, and a loose one comes to rest on it where the rim is steep. It runs over
+    /// that wheel. failure: in the first row the place on the rim is not found, and the rope is drawn .26 m deep through the wheel; in the second
+    /// the arc goes round the wrong way, and the rope passes below the wheel.</summary>
+    [Theory]
+    [InlineData(-.5f, .2f, .6f, -.2f, .7f, .7f, false, .7f)]
+    [InlineData(-.6f, -.1f, 1.6f, -.9f, .9f, 1.2f, true, 0f)]
+    public async Task ALooseRopeRunsOverAWheelThatItMeetsOnASteepRim(float fromX, float fromY, float toX, float toY, float x, float y, bool under, float over)
+    {
+        await using var world = await WorkshopIntegrationHarness.Running(Loosened(1.1f, [WheelRopes.Anchor(1, new(fromX, fromY, 0)),
+            WheelRopes.Pulley(2, default), WheelRopes.Pulley(3, new(x, y, 0), under), WheelRopes.Anchor(9, new(toX, toY, 0))]));
+        var path = AsLongAsItIs((await world.Advance(1))[0].Presentation.Ropes.ToArray());
+        Assert.All([default, new Vector3(x, y, 0)], centre => Assert.True(Nearest(path, centre) > Radius - Drawn, "The rope is drawn inside a wheel."));
+        var above = over > 0f ? y : 0f;
+        Assert.True(path.Where(point => MathF.Abs(point.X - WheelRopes.Wheel.X - over) < .1f).Max(point => point.Y) > WheelRopes.Wheel.Y + above + Radius - Strand,
+            "The rope does not run over the wheel.");
+    }
+
     /// <summary>spec-rope-sag S6: .6 m to spare over two wheels 3 m apart, with a leg of 3 m straight down on both sides. One pull goes
     /// through the whole rope, and a leg that hangs down has nothing to bend it, so all of it hangs between the wheels: √(3/8 · 3 · .6) = .82 m
     /// deep. failure: each of the three pieces gets a third, and the middle one hangs √(3/8 · 3 · .2) = .47 m deep.</summary>
@@ -311,6 +367,14 @@ public sealed class RopeDrawingTests
         }
         Assert.InRange(Vector3.Distance(path[^1], ropes[^1].AttachmentB), 0f, AtTheRim);
         return [.. path];
+    }
+
+    /// <summary>The path of a rope, which must be drawn as long as the rope is.</summary>
+    private static Vector3[] AsLongAsItIs(RopeSpanRead[] ropes)
+    {
+        var path = Path(ropes);
+        Assert.InRange(Length(path), ropes.Sum(rope => rope.MaximumLength) - Drawn, ropes.Sum(rope => rope.MaximumLength) + Drawn);
+        return path;
     }
 
     private static float Length(Vector3[] path) => path.Zip(path.Skip(1), Vector3.Distance).Sum();

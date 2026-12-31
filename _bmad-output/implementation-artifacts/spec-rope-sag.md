@@ -1,6 +1,6 @@
 # ENGINE-ROPE-SAG: a loose rope hangs as a real rope does
 
-Status: built, awaiting independent review. Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
+Status: repaired after two reviews failed `823a6e86`, awaiting re-review. Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
 
 ## The defect
 
@@ -27,22 +27,30 @@ The sag is only in the picture. The rope's law (`RopeGeometry.EvaluateRoute`: le
 | S4 | The drawn length equals the length of the rope | A rope that seems to stretch or shrink |
 | S5 | A tight rope is drawn as before | Any change of the tight way |
 | S6 | Two pieces of one rope share the slack by one horizontal pull: a piece that begins to rest on a wheel keeps its shape | The picture jumps when a piece meets a wheel |
+| S7 | A loose rope that carries a wheel from below lies once round it, also when a leg leans in a little | It is wound once or twice more round the wheel and drawn up to 2.8 m too long |
+| S8 | A loose rope over wheels that touch, or that stand nearly one above the other, is as long as it is | The Run stops, or the rope is drawn up to 1.3 m too long |
+| S9 | A loose rope that comes to rest on a wheel where its rim is steep runs over that wheel | It is drawn through the wheel, or round its wrong side |
 
-Tests, all in `RopeDrawingTests`: S1 to S4 `ALooseRopeHangsDownAndDoesNotTurnOver`; S3 and S4 over rows also `ALooseRopeRestsOnTheWheelsThatItReaches`; S5 `ATightRopeIsDrawnAlongTheRimsAndAsLongAsItIs`; S6 `WhatARopeHasToSpareHangsBetweenTheWheelsAndNotInItsUprightLegs` and `ARopeThatJustRestsOnAWheelIsDrawnAsOneThatJustHangsClear`. The four new cases fail on main.
+Tests, all in `RopeDrawingTests`: S1 to S4 `ALooseRopeHangsDownAndDoesNotTurnOver`; S3 and S4 over rows also `ALooseRopeRestsOnTheWheelsThatItReaches`; S5 `ATightRopeIsDrawnAlongTheRimsAndAsLongAsItIs`; S6 `WhatARopeHasToSpareHangsBetweenTheWheelsAndNotInItsUprightLegs` and `ARopeThatJustRestsOnAWheelIsDrawnAsOneThatJustHangsClear`; S7 `ALooseRopeThatCarriesAWheelIsNotWoundRoundItAgain`; S8 `ALooseRopeOverWheelsThatStandCloseIsDrawnAsLongAsItIs`; S9 `ALooseRopeRunsOverAWheelThatItMeetsOnASteepRim`. The cases for S1 to S6 that this slice added fail on main. Those for S7 to S9 pass there or are drawn otherwise; they fail on `823a6e86`, the first version of this slice, whose two reviews found the defects. The third row of S8 was wrong only in the first form of the repair.
 
-Chains and cables use the same code and get the same curve. Belts and other wheel links are drawn elsewhere and do not change.
+A chain or cable tied between parts as a rope section would use this code and get this curve; no such part exists yet. Belts and other wheel links are drawn elsewhere, power cords as one straight line, and neither changes.
 
 ## What stays
 
 - The law, its running state, the wire format, saves, and the lay that comes first at a start (`rope-first-lay` is its own slice).
-- An end that stands above or inside its own wheel: the rope falls to the one or the other side of it, and the picture changes over at once ([deferred work](deferred-work.md#rope-end-above-wheel)).
+- An end that stands above or inside its own wheel: the piece stands on the rim below its end, and its loop hangs down into the wheel; or the picture changes sides at once ([deferred work](deferred-work.md#rope-end-above-wheel)). **More pictures cut a wheel in this way than on main.**
 - A loose rope that runs under a wheel clings to its underside.
+- An upright loose piece hangs a loop of up to .2 to .33 m below its lower end. If that end is low, the loop goes through the Weight or the bench. The picture knows neither.
+- Both ends exactly on the rim of one wheel: no straight piece is left in which the slack could hang, so the rope is drawn as if tight, short by its slack.
 
 ## The calculation
 
 - **The curve** is the catenary of the given length. Its bow comes from four Newton steps. Ends one above the other count as 1 mm apart, so the loop hangs straight down and has no side.
 - **Sharing.** All pieces have the same bend (the weight against the level pull). A real rope without bending stiffness gives an upright piece none of the slack. So that a rope with only upright pieces still has a place for it, a fifth of a piece's rise counts as width. This one number is chosen, not derived.
-- **On a wheel** the end of the arc and the lengths are fitted to each other three times. Each end is found by at most eight steps, 2.7 on average. All loops are bounded, and the scratch space is made once for each read.
+- **On a wheel** the end of the arc and the lengths are fitted to each other three times. Each end is found by at most eight steps.
+- **How far an arc may go on.** Not past the place where the rim faces down, or where it stands straight below the far end of the piece; and not farther than the piece reaches, as rope that goes on to the rim comes off the piece. So arcs and straight ways are never longer than the rope, and no end finds a second place farther round.
+- **Coming to rest.** The place on a wheel that the tight rope clears is found by halving, twelve steps. The arc there turns the way in which the rope runs along the rim.
+- All loops are bounded, and the scratch space is made once for each read.
 
 <a id="measured"></a>
 ## Measured
@@ -51,13 +59,36 @@ Random machines with one to eight wheels, in a level row, with low wheels betwee
 
 | | main | this slice |
 |---|---|---|
-| Machines whose picture jumps as the end moves | 1,481 | 113 |
-| of these with the end above the rim | 167 | 105 |
-| Largest such jump | 4.06 m | 3.24 m |
-| Low-row machines that jump as the slack grows, of 360 | 18 | 11 |
+| Machines whose picture jumps as the end moves | 1,481 | 79 |
+| of these with the end above the rim | 167 | 71 |
+| Largest such jump | 4.06 m | 1.11 m |
+| Low-row machines that jump as the slack grows, of 360 | 18 | 12 |
 | Largest such jump | .047 m | .034 m |
 | Deepest cut into a wheel that the tight rope is clear of | .116 m | .023 m |
 | Drawn length off by at most | .010 m | .012 m |
+
+Jumps that come with a change of the law's own way are not in these numbers. In the 8 machines that jump with the end not above the rim, a loose piece comes to rest on a low wheel or lifts off it, and one piece becomes two or two become one: .02 to .035 m.
+
+These machines have no rope under a wheel with ends high above it, and no wheels close together. So a second set was made after the reviews: one to four wheels .8 to 3 m apart in any direction, ropes over and under, ends anywhere outside the wheels, 0 to 2 m to spare, the end led on by 1 cm a step. "Carried" has one wheel in the rope, "touching" wheels exactly .8 m apart, "stacked" wheels nearly above each other. Main first, this slice second:
+
+| | Any, 200,000 | Carried, 40,000 | Touching, 40,000 | Stacked, 40,000 |
+|---|---|---|---|---|
+| Pictures, in thousands | 7,493 / 7,386 | 1,753 / 1,647 | 1,489 / 1,468 | 1,489 / 1,470 |
+| Not a number | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Length off by more than 2 cm | 13,549 / 10,762 | 0 / 0 | 14 / 0 | 0 / 0 |
+| Most | .305 / .348 m | .003 / .004 m | .023 / .018 m | .015 / .015 m |
+| Cut deeper than 3 cm | 391,338 / 366,060 | 3,495 / 221,507 | 118,328 / 101,183 | 80,061 / 37,675 |
+| of these with an end above its own wheel | 70,691 / 92,378 | 3,495 / 221,507 | 19,877 / 21,475 | 11,610 / 18,955 |
+| Deepest | .400 / .400 m | .114 / .400 m | .400 / .400 m | .400 / .400 m |
+| Jumps | 10,707 / 1,444 | 27,677 / 3 | 2,664 / 272 | 2,889 / 313 |
+| Largest | 3.84 / 2.46 m | 4.02 / .02 m | 3.74 / 1.73 m | 3.97 / 1.81 m |
+| Machines that jump farther than on main | 633 | 0 | 125 | 64 |
+
+What this does not reach:
+
+- **Length.** Among "Any", 10,762 pictures are more than 2 cm off, the worst .348 m against .305 m on main. Nearly all have wheels at different depths, where the tight way of the law is itself not as long as its arcs and pieces, as on main. In a sample of 60,000 machines the only ones off with all wheels at one depth were at most .027 m off. Pictures with an end inside a wheel are not in the table: 3,509 of them are off, 3,580 on main.
+- **Cuts.** With an end above its own wheel more pictures cut the wheel than on main, and with a carried wheel also deeper.
+- **Jumps.** At least three in four of those left happen when the law takes the rope on to a wheel or off it, as on main.
 
 The owner's case, a Weight led across 1 m below its wheel: .32 m for 2 cm on main; now .020 to .022 m.
 
@@ -65,14 +96,16 @@ The owner's case, a Weight led across 1 m below its wheel: .32 m for 2 cm on mai
 
 | Ropes | Read, main | Read, this slice | Tick, main | Tick, this slice |
 |---|---|---|---|---|
-| 50 over one wheel, 1 m loose | 218 to 247 | 147 to 158 | 482 to 617 | 438 to 514 |
-| 10 over three wheels, 1 m loose | 124 to 158 | 70 to 76 | 250 to 318 | 224 to 232 |
-| 50 over one wheel, tight | 28 to 40 | 32 to 36 | 291 to 397 | 338 to 367 |
-| 10 over three wheels, tight | 12 to 15 | 14 to 15 | 143 to 172 | 157 to 161 |
+| 50 over one wheel, 1 m loose | 217 to 243 | 158 to 186 | 475 to 560 | 424 to 472 |
+| 10 over three wheels, 1 m loose | 121 to 131 | 70 to 74 | 242 to 296 | 190 to 211 |
+| 50 over one wheel, tight | 29 to 33 | 28 to 29 | 283 to 332 | 289 to 339 |
+| 10 over three wheels, tight | 12 | 12 | 132 to 166 | 133 to 153 |
 
-Loose ropes cost less than on main. Tight ropes cost at most a few µs more for all 50 together; the ticks of tight ropes overlap. With the run time's usual stepwise compilation the first seconds vary more: 50 loose ropes then read in 461 to 470 µs against 358 to 398 on main, and the smaller machines in less time than on main. A tick allocates no more than on main (169 kB against 182 kB with 50 loose ropes).
+Loose ropes cost less than on main, tight ropes the same. With the run time's usual stepwise compilation the first seconds vary more: 50 loose ropes then read in 461 to 679 µs against 358 to 398 on main, and the smaller loose machines in less time than on main. A tick allocates no more than on main (169 kB against 182 kB with 50 loose ropes).
 
-**In Chrome** (local build of the merge with main `3aeda275`, angled view, 31 December 2026): a Weight dragged by its arrow from right to left below its Pulley in ten steps of .1 m, on a rope 1 m too long; Weights that fall and swing on loose ropes over one Pulley and over two; a loose rope over three Pulleys with a low one between; and a machine built by hand whose rope goes loose in the swing. In every picture the loose pieces hang down, and none turned over. No faults and no console problems. The page has no control for the length of a rope yet, so the four longer ropes came from prepared saves, opened with Load. The parts list has no chain, so none was seen.
+**In Chrome** (local build of the merge with main `3aeda275`, angled view, 31 December 2026): a Weight dragged by its arrow from right to left below its Pulley in ten steps of .1 m, on a rope 1 m too long; Weights that fall and swing on loose ropes over one Pulley and over two; a loose rope over three Pulleys with a low one between; and a machine built by hand whose rope goes loose in the swing. In every picture the loose pieces hang down, and none turned over. No faults and no console problems. The page has no control for the length of a rope yet, so the four longer ropes came from prepared saves, opened with Load. The parts list has no chain, so none was seen. Belts and power cables look as on the live page. In the machine built by hand the rope also changes the side of its wheel as it swings; it does so on the live page too.
+
+After the repair (page built from the repaired code, 1 January 2027), from prepared saves, at rest and in a Run: a Pulley carried in a loose rope between two upright legs; a rope over one and under the other of two touching Pulleys; a rope over a Pulley and past a second one almost straight below it. Each rope lies once on each wheel, and its loose pieces hang down. No faults and no console problems. Nothing moved in these three.
 
 ## Assumptions
 

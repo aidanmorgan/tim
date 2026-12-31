@@ -53,7 +53,7 @@ public static partial class RopeGeometry
         {
             var piece = lays[met.Span];
             var centre = guides[met.Wheel].Centre;
-            lays[met.Span] = new(piece.Start, met.Place, 0f, centre, Unit(Vector3.Cross(met.Place - centre, piece.End - piece.Start)), 0f);
+            lays[met.Span] = new(piece.Start, met.Place, 0f, centre, Unit(Vector3.Cross(met.Place - centre, met.Along)), 0f);
             for (var passed = met.Span + 1; passed <= met.Wheel; passed++) lays[passed] = RopeLay.Straight(met.Place, met.Place);
             lays[met.Wheel + 1] = piece with { Start = met.Place };
             LetOut(lays, length);
@@ -87,13 +87,19 @@ public static partial class RopeGeometry
             var exit = new RimEnd(wheel, axis, resting[after].Start, 1f, lies ? IntoRim(tight[after].Start, tight[after].End, wheel) : 0f);
             if (lies) tightBefore = after;
             var least = lies ? 0f : back;
-            var entering = entry.Meeting(lays[before].Start, bends[before], least, entry.AngleTo(lays[before].End));
-            var leaving = exit.Meeting(lays[after].End, bends[after], least, exit.AngleTo(lays[after].Start));
+            var (entered, exited) = (entry.AngleTo(lays[before].End), exit.AngleTo(lays[after].Start));
+            var entering = entry.Meeting(lays[before].Start, bends[before], least, entered, lays[before].Length);
+            var leaving = exit.Meeting(lays[after].End, bends[after], least, exited, lays[after].Length);
             if (entering + leaving < 0f) (entering, leaving) = ((entering - leaving) / 2f, (leaving - entering) / 2f);
             var left = exit.At(leaving);
-            lays[before] = lays[before] with { End = entry.At(entering), Sweep = resting[before].Sweep + entering + leaving };
+            // What goes on to the rim comes off the piece, so that the rope stays as long as it is.
+            lays[before] = lays[before] with
+            {
+                End = entry.At(entering), Sweep = resting[before].Sweep + entering + leaving,
+                Length = lays[before].Length - wheel.Radius * (entering - entered)
+            };
             for (var passed = before + 1; passed < after; passed++) lays[passed] = RopeLay.Straight(left, left);
-            lays[after] = lays[after] with { Start = left };
+            lays[after] = lays[after] with { Start = left, Length = lays[after].Length - wheel.Radius * (leaving - exited) };
             before = after;
         }
     }
@@ -124,13 +130,45 @@ public static partial class RopeGeometry
             return Sense * MathF.Atan2(Vector3.Dot(Axis, Vector3.Cross(from, to)), Vector3.Dot(from, to));
         }
 
+        /// <summary>The angle up to which a hanging piece can press on the rim: where the rim no longer faces up, or stands straight below the
+        /// far end of the piece. Farther on the piece would have to come back over the wheel.</summary>
+        private float LastPressed(Vector3 far)
+        {
+            var ahead = Sense * Vector3.Cross(Axis, Vector3.UnitY); // Level, the way in which the top of the rim goes on; as long as Axis is level.
+            var level = MathF.Max(ahead.Length(), 1e-6f);
+            var outwards = Place - Wheel.Centre;
+            var below = Vector3.Dot(far - Wheel.Centre, ahead) / (Wheel.Radius * level);
+            return MathF.Asin(Math.Clamp(below, -1f, 1f)) - MathF.Atan2(Vector3.Dot(outwards, ahead), Vector3.Dot(outwards, Vector3.UnitY));
+        }
+
+        /// <summary>The angle, up to <paramref name="most"/>, as far as a piece of the given length that ends at <paramref name="angle"/> reaches
+        /// when it goes on round the rim: there it runs straight. Going on takes at least as much rope as it brings the far end nearer, so
+        /// there is one such place.</summary>
+        private float LastReached(Vector3 far, float angle, float length, float most)
+        {
+            const int steps = 12;
+            if (most <= angle || Needed(far, angle, most) <= length) return most;
+            var (low, high) = (angle, most);
+            for (var step = 0; step < steps; step++)
+            {
+                var middle = (low + high) / 2f;
+                if (Needed(far, angle, middle) <= length) low = middle;
+                else high = middle;
+            }
+            return low;
+        }
+
+        /// <summary>The rope that a piece needs at least when its end goes on from one angle to another: the rim between them and the straight
+        /// way from there.</summary>
+        private float Needed(Vector3 far, float from, float to) => Wheel.Radius * (to - from) + Vector3.Distance(At(to), far);
+
         /// <summary>The angle at which a piece with the given bend, from its other end <paramref name="far"/>, meets the rim along it: false
         /// position between an angle at which it still dips into the wheel and one at which it stands off. If the far end is inside the wheel no
-        /// piece can do so, and it goes straight out from there.</summary>
-        public float Meeting(Vector3 far, float bend, float least, float angle)
+        /// piece can do so, and it goes straight out from there. The piece ends at <paramref name="angle"/> now and has the given length.</summary>
+        public float Meeting(Vector3 far, float bend, float least, float angle, float length)
         {
-            if (Vector3.DistanceSquared(far, Wheel.Centre) <= Wheel.Radius * Wheel.Radius) return MathF.Max(0f, AngleTo(far));
-            var (low, high) = (least, MathF.PI);
+            if (Vector3.DistanceSquared(far, Wheel.Centre) <= Wheel.Radius * Wheel.Radius) return LastReached(far, angle, length, MathF.Max(0f, AngleTo(far)));
+            var (low, high) = (least, LastReached(far, angle, length, MathF.Max(least, LastPressed(far))));
             var (dips, stands) = (0f, 0f);
             var last = 0;
             angle = Math.Clamp(angle, low, high);
@@ -153,7 +191,7 @@ public static partial class RopeGeometry
             var from = At(angle);
             var chord = far - from;
             var curve = HangingCurve.OfBend(chord, bend);
-            var way = Vector3.Normalize(new(chord.X / curve.Width, curve.Slope(0f), chord.Z / curve.Width));
+            var way = new Vector3(chord.X, curve.Slope(0f) * curve.Width, chord.Z);
             var outwards = (from - Wheel.Centre) / Wheel.Radius;
             return MathF.Atan2(-Vector3.Dot(way, outwards), Sense * Vector3.Dot(way, Vector3.Cross(Axis, outwards))) - Into;
         }
@@ -234,8 +272,9 @@ public static partial class RopeGeometry
     }
 
     /// <summary>Where a piece that is let out first comes to rest on a wheel: the span where it begins, the wheel, and the place on its rim.
+    /// <paramref name="Along"/> is the way of the rope there, along the rim: on a steep rim it can be far from the way to the piece's end.
     /// <paramref name="Bend"/> is how much the piece must bend to reach it.</summary>
-    private readonly record struct Rest(int Span, int Wheel, Vector3 Place, float Bend);
+    private readonly record struct Rest(int Span, int Wheel, Vector3 Place, Vector3 Along, float Bend);
 
     private static Rest? FirstMet(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, ReadOnlySpan<RopeLay> lays)
     {
@@ -246,16 +285,16 @@ public static partial class RopeGeometry
             if (lays[wheel].Length > 0f) span = wheel;
             if (states[wheel].RopeLiesOn) span = wheel + 1;
             else if (lays[wheel + 1].Length > 0f) continue; // It rests on this one already.
-            else if (Meets(guides[wheel], lays[span]) is var (place, bend) && !(first?.Bend <= bend)) first = new(span, wheel, place, bend);
+            else if (Meets(guides[wheel], lays[span]) is var (place, along, bend) && !(first?.Bend <= bend)) first = new(span, wheel, place, along, bend);
         }
         return first;
     }
 
     /// <summary>Where a piece that hangs down into a wheel from above rests on it, or null if it stays clear of it or runs past below it. The
     /// place is sought in the piece's own upright plane: there the wheel is as wide as its cut with that plane.</summary>
-    private static (Vector3 Place, float Bend)? Meets(RouteGuide wheel, RopeLay piece)
+    private static (Vector3 Place, Vector3 Along, float Bend)? Meets(RouteGuide wheel, RopeLay piece)
     {
-        const int steps = 6;
+        const int steps = 12; // Halving half a turn so often leaves less than a thousandth of a radian.
         var chord = piece.End - piece.Start;
         var flat = new Vector3(chord.X, 0f, chord.Z);
         if (!(flat.LengthSquared() > Resting * Resting)) return null;
@@ -265,22 +304,25 @@ public static partial class RopeGeometry
         var across = Vector3.Dot(centre, ahead);
         var aside = centre - ahead * across - Vector3.UnitY * centre.Y;
         var cut = wheel.Radius * wheel.Radius - aside.LengthSquared();
-        var slope = chord.Y / curve.Width;
-        if (!(cut > 0f) || centre.Y > across * slope) return null;
+        if (!(cut > 0f) || centre.Y > across * chord.Y / curve.Width) return null;
         var radius = MathF.Sqrt(cut);
-        // The rope rests where the rim is as steep as the curve above it.
+        // The rope rests where the rim is as steep as the curve above it. On the way over the rim the curve only gets steeper upwards and the
+        // rim downwards, so there is one such place.
+        var (low, high) = (-MathF.PI / 2f, MathF.PI / 2f);
         var (along, normal) = (0f, Vector2.UnitY);
         for (var step = 0; step < steps; step++)
         {
-            normal = Vector2.Normalize(new(-slope, 1f));
+            var turn = (low + high) / 2f;
+            normal = new(MathF.Sin(turn), MathF.Cos(turn));
             along = (across + radius * normal.X) / curve.Width;
-            if (!(along > 0f && along < 1f)) return null;
-            slope = curve.Slope(along);
+            if (curve.Slope(along) * normal.Y + normal.X > 0f) high = turn;
+            else low = turn;
         }
+        if (!(along > 0f && along < 1f)) return null;
         var height = centre.Y + radius * normal.Y;
         if (!((height - curve.Height(along)) * normal.Y > Resting)) return null;
         var place = piece.Start + aside + ahead * (along * curve.Width) + Vector3.UnitY * height;
-        return (place, (along * chord.Y - height) / (curve.Width * chord.Length() * along * (1f - along)));
+        return (place, ahead * normal.Y - Vector3.UnitY * normal.X, (along * chord.Y - height) / (curve.Width * chord.Length() * along * (1f - along)));
     }
 
     /// <summary>The turn from the entry to the exit of an arc. It is the arc's sweep, but for an end nearer than the radius: there the sweep
