@@ -58,6 +58,61 @@ deferred: []
 
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
 
+## Terminal receipt — 31 December 2026
+
+This replaces "publication and the live playtest are pending" under State.
+
+- **Published:** commit `91c5f33067260cb054fb7c1f5d4be3ad2c604c87`, Pages run 52862512077 success, build mark 639342716814340648 on the live page.
+- **Live playtest: PASS**, 31 December 2026, in Chrome through Playwright with a player's controls only. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Generator | PASS | Turned by a belt it opens a gate; without the belt the gate stays shut. Its Most power setting was not read back after Load |
+| Boxing glove | PASS | Punches the ball, harder at 8 m/s; without power, no punch |
+| Flipper | PASS | Throws the ball lying on it and returns; without power it stays still; after Load it throws again at 8 rad/s |
+| Mouse motor | PASS | A knock wakes it and its belt carries a ball off; with a high trigger speed or no stamina it stays still |
+| Trap door | PASS | A Basketball crosses and a Bowling ball drops through; with Counterweight 12 the Bowling ball crosses |
+| Reload shuttle | PASS | Feeds three Cannonballs one at a time, falling in or settled, at the defaults and at 160 N with 2 m/s |
+| All six in one machine; six with older parts | PASS | Both work as built and again after Save, reload and Load |
+| One lesson; the machine of the last playtest | PASS | First principles is solved; the old machine loads and runs twice |
+
+**Not tested:** the listed limits except the Flipper's sockets.
+
+### For PLAY-NEXT
+
+What hindered the player, worst first. The first two are old gaps of the page, not of this batch.
+
+1. **No part's description is shown.** The list shows a name and an icon; a placed part's panel shows its name, settings and connections. Suggested: show the declared description when the pointer rests on a row and in the panel of a chosen part. The Flipper's, for example: "Power at both sockets throws the bat up and holds it there. When either loses its power, a spring brings the bat back. A faster strike needs a stronger Battery."
+2. **A connection does not say which socket it took.** A click near a socket takes that socket without asking. Both wires of a Flipper went into one socket that way, and nothing said why it never struck.
+
+   | Where | A player sees | Suggested |
+   | --- | --- | --- |
+   | Status line | "Connected: Battery to Flipper." | "Connected: Battery to Flipper, Strike." |
+   | Status line, connection taken off | "Disconnected: Battery from Flipper." | "Disconnected: Battery from Flipper, Strike." |
+   | The Flipper's panel | "Remove power from Battery", twice | "Remove power from Battery (Strike)" and "Remove power from Battery (Power in)" |
+
+   By their declarations these parts can be mistaken in the same way, because they have several sockets of one kind:
+
+   | Part | Sockets of one kind |
+   | --- | --- |
+   | Both gate, Not both gate, Neither gate, Either gate, Exactly one gate | Power taken: First, Second, Power in |
+   | Linear pusher | Power taken: Power in, Push out, Pull back. Power given: Power when in, Power when out |
+   | Reload shuttle | Power taken: Power in, Send, Launcher back. Power given: Pocket home, Pocket out |
+   | Latch | Signal taken: Set, Reset |
+   | Impact lever | Rope: First rope, Second rope |
+
+3. **Labels cover each other on the Reload shuttle.** "Reload shuttle: Send" hides the lower half of "Reload shuttle: Power in" while the player chooses a socket. The words are right; the labels need places that do not overlap.
+4. **An empty bench suggests odd pairs.** Each pair can be joined, but the power, signal and belt pairs do nothing useful alone. Suggested: name a source and something it visibly works.
+
+   | Tool | A player sees | Suggested |
+   | --- | --- | --- |
+   | Power | "Nothing here can be joined by a power wire yet. Put down Pinball bumper and Reload shuttle first." | "… Put down Battery and Electric motor first." |
+   | Signal | "Nothing here can be joined by a signal wire yet. Put down Domino and Wound spring first." | "… Put down Impact switch and Boxing glove first." |
+   | Belt | "Nothing here can be joined by a belt yet. Put down Conveyor belt and Reverse gear first." | "… Put down Electric motor and Conveyor belt first." |
+
+5. **White parts stand out poorly on the cream bench:** the rails of the Trap door and the Reload shuttle. No words are involved; they need a darker edge or shadow.
+6. **A ball beside a Flipper takes the click meant for the Flipper.** A player sees "This part has nothing to connect." Suggested: name the part that was clicked, "Basketball has nothing to connect."
+
 ## The elements, and what a player should do and see
 
 These steps are for the live playtest. They follow the machines in each element's native tests, whose files give exact positions; the tests do not cover every step in this order. On a local web build the first machine of each part has been built and run with the mouse; the variations after it have not. A Run lasts 30 seconds. Every part's icon must show in the palette.
