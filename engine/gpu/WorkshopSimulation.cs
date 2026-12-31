@@ -6,6 +6,12 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>
+/// Exclusive discrete owner in the simulation worker. An awaited GPU candidate cannot mutate a
+/// newer operation. At most one active GPU request plus one superseding Reset can be retained.
+/// Callers publish the value-only Committed read after an Applied result; no observer callback is
+/// part of the authority transaction.
+/// </summary>
 public sealed class WorkshopSimulation : IWorkshopSimulation
 {
     private readonly Dictionary<RopeRouteId, RopeCutCommit> _pendingCuts = new();

@@ -1,0 +1,23 @@
+id: no-half-precision-word-ts
+language: typescript
+severity: error
+message: The half-precision guard refuses this word, in comments and strings too. Use Float32Array, getFloat32 or Math.fround; in a sentence write "half" in lower case or "0.5".
+note: The TypeScript form of no-half-precision-word, with the same pattern. A change to one belongs in both.
+ignores:
+  - "_bmad-output/**"
+rule:
+  any:
+    - kind: identifier
+    - kind: property_identifier
+    - kind: shorthand_property_identifier
+    - kind: shorthand_property_identifier_pattern
+    - kind: type_identifier
+    - kind: comment
+    - kind: string
+    - kind: string_fragment
+      inside: { kind: template_string }
+    - kind: member_expression
+      regex: ^Math\.f16round$
+  regex: \b(Half|HalfBits|[Ff]loat16|float16_t|min16float|vec[234]h|[gs]etF16|binary16|f16)\b|(Read|Write)(F16|Half)|HalfToU?Int16Bits|U?Int16BitsToHalf|(de|en)codeFloat16|[gs]etFloat16|Float16Array|DragBits|ToHalf|Math\.f16round
+  not:
+    regex: Half the Battle|Half-life of the party

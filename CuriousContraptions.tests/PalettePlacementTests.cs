@@ -849,9 +849,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     /// <summary>The middle of the bench top.</summary>
     private static readonly Vector3 BenchMiddle = new(0f, -.46f, 0f);
 
-    /// <summary>Clicks the bench and returns every exception that escaped the async void handler. An escaping exception is posted
-    /// to the captured synchronization context: natively Godot's logs it, but in the browser there is none and the thread pool
-    /// terminates the .NET runtime (Story 9R.0c F1), so the click runs under a context that records instead.</summary>
+    /// <summary>Clicks the bench and returns every exception of a callback that the click posted. A failure in the click itself is
+    /// thrown here, and one that a handler caught is in the error log of the scene.</summary>
     private static List<Exception> ClickBench(Workshop scene)
     {
         return Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
@@ -1240,20 +1239,19 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
-    /// <summary>Opens the settings now. The action types the number, presses Enter and ends when the machine has answered.</summary>
+    /// <summary>Opens the settings now. The action types the number and presses Enter; it does not wait for the machine.</summary>
     private static Action EditParameter(Workshop scene, string key, string value)
     {
         OpenSettings(scene);
         var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), input => input.Name == key);
         return Submit;
 
-        async void Submit()
+        void Submit()
         {
             field.GrabFocus();
             Assert.Same(field, scene.GetViewport().GuiGetFocusOwner());
             field.Text = value;
             field.EmitSignal(LineEdit.SignalName.TextSubmitted, value);
-            await scene.Ask(_ => Task.FromResult(true));
         }
     }
 
@@ -1437,15 +1435,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var observer = new EditorCompletion(previous);
         var invocation = new EscapeRecorder();
         SynchronizationContext.SetSynchronizationContext(observer);
-        try { invocation.Post(_ => { try { invoke(); } finally { HearTheEnd(); } }, null); }
+        try { invocation.Post(_ => { try { invoke(); } finally { observer.Follow(scene.Ask(_ => Task.FromResult(true))); } }, null); }
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previous);
             observer.Finish();
         }
         return new(observer.Completed, invocation.Escaped.SingleOrDefault() is { } error ? ExceptionDispatchInfo.Capture(error) : null);
-
-        async void HearTheEnd() => await scene.Ask(_ => Task.FromResult(true));
     }
 
     /// <summary>A stall guard for an operation that is on its way; it measures nothing. The clock runs on while a busy computer gives the test no
@@ -1490,6 +1486,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         // Count the invocation, its async operations and forwarded callbacks through their actual execution.
         private int _pending = 1;
         public Task Completed => _completed.Task;
+
+        /// <summary>Counts work that the invocation started until it ends, and keeps its failure. Its end is heard in a turn of its own, after
+        /// the scene has finished the turn that ended it.</summary>
+        public void Follow(Task work)
+        {
+            OperationStarted();
+            work.ContinueWith(ended =>
+            {
+                Post(_ => ended.GetAwaiter().GetResult(), null);
+                OperationCompleted();
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
 
         public override void OperationStarted() => Interlocked.Increment(ref _pending);
 
@@ -4011,7 +4019,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             CheckDistinctAxes(coil.Basis, committedAxes);
 
             await HoldNativeEditorAcknowledgement(transport,
-                () => ObserveEditorCompletion(scene, async () => await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(part.AuthoredId, new(wound)))), () =>
+                () => ObserveEditorCompletion(scene, () => scene.Ask(_ => scene.ApplyDeclaredParametersAsync(part.AuthoredId, new(wound)))), () =>
                 {
                     Assert.Equal(requests + 1, transport.SentCommands);
                     Assert.Equal(prior, scene.World.Construction);

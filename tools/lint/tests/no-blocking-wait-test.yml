@@ -1,0 +1,12 @@
+id: no-blocking-wait
+valid:
+  - 'class C { void M() { await task; } }'
+  - 'class C { void M() { Task.Delay(5); } }'
+  - 'class C { void M() { gate.WaitAsync(); } }'
+  - 'class C { void M() { process.WaitForExit(5); } }'
+invalid:
+  - 'class C { void M() { Thread.Sleep(5); } }'
+  - 'class C { void M() { System.Threading.Thread.Sleep(5); } }'
+  - 'class C { void M() { task.Wait(); } }'
+  - 'class C { void M() { Task.WaitAll(tasks); } }'
+  - 'class C { void M() { Task.WaitAny(tasks); } }'

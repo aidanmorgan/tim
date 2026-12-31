@@ -31,8 +31,9 @@ internal static class Program
     private static int results;
     private static int finishes = 1;
     private static int resultsNotSent;
+    private static bool leaves;
 
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         if (args.Contains("-list"))
         {
@@ -44,9 +45,10 @@ internal static class Program
         foreach (var test in Listed.Where(test => asked.Contains(test.Name) || asked.Contains($"{test.TypeName}.*")))
         {
             if (!healthyPlace) Run(test.Name, "test-failed", 1);
-            else if (test.Method == Faulty && test.Class is not (StandInClass.First or StandInClass.Second)) RunFaulty(test);
+            else if (test.Method == Faulty && test.Class is not (StandInClass.First or StandInClass.Second)) await RunFaulty(test).ConfigureAwait(false);
             else if (test.Method > Faulty) Run(test.Name, "test-passed", TheoryRows);
             else Run(test.Name, "test-passed", 1);
+            if (leaves) return 0;
         }
         for (var finish = 1; finish <= finishes; finish++) Write("test-assembly-finished", ("TestsTotal", results + resultsNotSent));
         return exitCode;
@@ -61,7 +63,7 @@ internal static class Program
         return true;
     }
 
-    private static void RunFaulty(StandInCase test)
+    private static async Task RunFaulty(StandInCase test)
     {
         var name = test.Name;
         switch (test.Class)
@@ -107,12 +109,12 @@ internal static class Program
                 resultsNotSent = 1;
                 Run(name, "test-passed", 1);
                 break;
-            default: Interrupt(test); break;
+            default: await Interrupt(test).ConfigureAwait(false); break;
         }
     }
 
     /// <summary>The behaviours that show between the start of a test and its result.</summary>
-    private static void Interrupt(StandInCase test)
+    private static async Task Interrupt(StandInCase test)
     {
         Starting(test.Name, 1);
         switch (test.Class)
@@ -120,8 +122,10 @@ internal static class Program
             case StandInClass.Killed:
                 using (var self = Process.GetCurrentProcess()) self.Kill();
                 break;
-            case StandInClass.LeavesHalfway: Environment.Exit(0); break;
-            case StandInClass.Hangs: Thread.Sleep(Timeout.Infinite); break;
+            case StandInClass.LeavesHalfway:
+                leaves = true;
+                return;
+            case StandInClass.Hangs: await Task.Delay(Timeout.Infinite).ConfigureAwait(false); break;
             case StandInClass.Loops: Burn(Timeout.InfiniteTimeSpan); break;
             case StandInClass.Slow: Burn(SlowTest); break;
             case StandInClass.BrokenLine: Console.WriteLine("{\"$type\":\"test-pas"); break;

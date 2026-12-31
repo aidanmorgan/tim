@@ -82,6 +82,52 @@ public sealed class WorkshopStartupRefusalTests(NativeSceneFixture godot)
         Assert.Empty(godot.Errors.Drain());
     }
 
+    // Defect: a start that fails after its first wait has no caller left to hear it, so the loading screen stays without a reason.
+    // Correct: the player is told the reason once, it is recorded, and the start is over without a failure of its own.
+    [Fact]
+    public async Task AStartThatFailsAfterAWaitTellsThePlayerWhy()
+    {
+        const string reason = "the worker never came";
+        var worker = new TaskCompletionSource<IWorkshopClient>();
+        var shown = new List<string>();
+        var scene = new Workshop { Name = "Workshop" };
+        scene.StartObservation = _ => Task.CompletedTask;
+        scene.ClientFactory = () => worker.Task;
+        scene.ShowStartupFailure = message => { shown.Add(message); return Task.CompletedTask; };
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            Assert.False(scene.Startup.IsCompleted);
+            worker.SetException(new InvalidOperationException(reason));
+            await scene.Startup;
+            Assert.Contains(reason, Assert.Single(shown), StringComparison.Ordinal);
+            Assert.Contains(scene.Diagnostics.Snapshot(), record => record is WorkshopFaultDiagnostic { Site: FaultSite.Startup } fault &&
+                fault.Detail.Contains(reason, StringComparison.Ordinal));
+            godot.Errors.Expect(reason);
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+        Assert.Empty(godot.Errors.Drain());
+    }
+
+    // Defect: the failure of a start that cannot even show its reason is lost, because nobody hears the task.
+    // Correct: it is in the log, and the start is over.
+    [Fact]
+    public async Task AStartThatCannotShowItsFailureIsLoggedAndOver()
+    {
+        const string screen = "the failure screen is gone";
+        var scene = new Workshop { Name = "Workshop" };
+        scene.ShowStartupFailure = _ => throw new InvalidOperationException(screen);
+        scene.CoreProvider = () => throw new InvalidOperationException(RefusingCore.Reason);
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            Assert.Contains(godot.Errors.Drain(), error => error.ToString().Contains(screen, StringComparison.Ordinal));
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+        Assert.Empty(godot.Errors.Drain());
+    }
+
     // Core services whose every operation fails; a start asks for its diagnostics first.
     public class RefusingCore : System.Reflection.DispatchProxy
     {

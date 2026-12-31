@@ -2,7 +2,7 @@
 // playtest-judgement.test.ts proves it on given text.
 
 /** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
-export const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[i1]/g, 'l').replace(/0/g, 'o');
+export const plain = (text: string) => text.toLowerCase().replaceAll(/[^a-z0-9]/g, '').replaceAll(/[i1]/g, 'l').replaceAll('0', 'o');
 
 /** Whether a long label was read with one wrong letter, such as "Contigure". */
 export const nearly = (read: string, wanted: string) =>
@@ -69,7 +69,7 @@ export class CheckList {
     async check(player: Watched, name: string, action: () => Promise<string>): Promise<void> {
         let detail = '', passed = true;
         try { detail = await action(); } catch (error) { passed = false; detail = error instanceof Error ? error.message : String(error); }
-        const picture = `${String(this.checks.length + 1).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}`;
+        const picture = `${String(this.checks.length + 1).padStart(2, '0')}-${name.replaceAll(/[^a-z0-9]+/gi, '-')}`;
         await player.shot(picture);
         const seen = this.unreported(player);
         this.record({ name, passed: passed && seen.length === 0, detail: [detail, ...seen].join('; '), picture: `${picture}.png` });

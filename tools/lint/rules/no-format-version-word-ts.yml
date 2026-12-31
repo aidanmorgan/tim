@@ -1,0 +1,21 @@
+id: no-format-version-word-ts
+language: typescript
+severity: error
+message: Production scripts name no format version, in comments and strings too. Delete the version and refuse foreign input by its structure; call a counter of state changes a revision or a generation.
+note: The TypeScript form of no-format-version-word. The one exception is a sentence to the player about a "version of the game".
+files:
+  - "CuriousContraptions.{web,Simulation,Animation.Worker}/wwwroot/*.ts"
+rule:
+  any:
+    - kind: identifier
+    - kind: property_identifier
+    - kind: private_property_identifier
+    - kind: shorthand_property_identifier
+    - kind: shorthand_property_identifier_pattern
+    - kind: type_identifier
+    - kind: comment
+    - kind: string
+    - kind: string_fragment
+      inside: { kind: template_string }
+  regex: Version|VERSION|(^|[^A-Za-z0-9])version
+  not: { regex: version of the game }

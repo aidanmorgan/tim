@@ -1,0 +1,12 @@
+id: no-local-clock
+valid:
+  - 'class C { void M() { var a = DateTime.UtcNow; } }'
+  - 'class C { void M() { var a = run.Now; } }'
+  - 'class C { void M() { var a = clock.GetUtcNow(); } }'
+invalid:
+  - 'class C { void M() { var a = DateTime.Now; } }'
+  - 'class C { void M() { var a = System.DateTimeOffset.Now; } }'
+  - 'class C { void M() { var a = DateTime.Today; } }'
+  - 'class C { void M() { var a = TimeProvider.System.GetLocalNow(); } }'
+  - 'class C { object M(TimeProvider p) => p?.GetLocalNow(); }'
+  - 'class C { object M(DateTime t) => t.ToLocalTime(); }'

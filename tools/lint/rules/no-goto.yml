@@ -1,0 +1,10 @@
+id: no-goto
+language: csharp
+severity: error
+message: 'No goto. Move the loop to its own method and return from it.'
+note: 'A jump hides which statements run. goto case and goto default only continue in a named case of the same switch, so they are allowed.'
+ignores:
+  - CuriousContraptions.FlatBuffers/**
+rule:
+  kind: goto_statement
+  not: { regex: '^goto\s+(case|default)\b' }

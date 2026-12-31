@@ -50,6 +50,7 @@ Under [Architecture & Isolation](architecture-and-isolation.md), zero external p
    - Island rows pack contiguously inside shared-memory SoA tables so the bounded worker pool (`1..N` threads, thread count `1` uses the identical path) solves islands concurrently without cross-thread locks or atomics, committing results in canonical island order (`ENGINE-WASM-THREADS`). No island is ever re-stepped: budgets become row bounds (§5.5), so no trial or replay exists; the one choice between two results of a pass is the [Kick pass](#kick-solves)'s.
 3. **Cache-Locality & Zero Steady-State Allocation (`ENGINE-TICK-ALLOCATION`):**
    - World tables compile once at `Run` and persist directly across ticks (zero per-tick AoS copy/unpack or managed contact allocations). Mutable scratch spans (`Scratch<T>`) start at category defaults and grow geometrically at `75%` watermarks prior to epoch commit.
+   - An enum stored in these tables or sent between workers may be `byte`-sized, to keep rows and messages small; the analyzer rule that asks for 32 bits (CA1028) stays off.
 
 ### Single-Mechanism Rule (No Dual Paths)
 - **Linear & rotary actuation:** Exclusively `Prismatic`, `Revolute`, `Fixed`, and `Spherical` joint rows and bounded drive rows (§5.5, [Constraints & Drives](constraints-drives-and-transmissions.md))—never direct velocity overwrites or teleportation.
