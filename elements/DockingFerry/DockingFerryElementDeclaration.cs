@@ -19,9 +19,8 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, ISupplyElem
     private const float Push = 25f;
 
     public ElementMetadata Metadata => new(Id: "docking_ferry", ElementCategory.Power, "Docking ferry",
-        "Its deck carries balls along two rails to the far dock. It needs power at Power in; then power at Forward sends the deck out and power at Return brings it back. " +
-        "With both or neither, it stays where it is. Balls roll in slowly over the high dock, so set it a little lower than what feeds it, and roll out when the deck stops at the low one, 1.5 to 6 m away. It travels at 2.5 to 4 m/s. The deck takes one ball up to 70 cm across, or two small ones." +
-        " A ball that arrives while the deck is away falls between the rails and can stop it on its way back.",
+        "It needs power at Power in; then Forward sends the deck to the far dock and Return brings it back. Set the high dock a little lower than what feeds it. " +
+        "The deck takes one ball up to 70 cm across, or two small ones. Keep balls off the rails.",
         new(.87f, .44f, .345f, 1f), 313, "res://elements/DockingFerry/icon.svg", ScenePath: "res://elements/DockingFerry/docking_ferry.tscn",
         [new("travel", "Distance", ParameterUnit.Metre, ParameterKind.Real, 1.5f, 6f, 1.6f, []),
          new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2.5f, 4f, 3f, [])]);

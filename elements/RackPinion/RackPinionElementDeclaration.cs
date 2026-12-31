@@ -15,8 +15,8 @@ public sealed class RackPinionElementDeclaration : ISliderElement, IHingeElement
     private const float Stroke = .6f, PitchRadius = .2f, GearX = .3f, GearY = .8f;
 
     public ElementMetadata Metadata => new(Id: "rack_pinion", ElementCategory.Motion, "Rack drive",
-        "A weight on its pad pushes the toothed bar down, up to 60 cm, and the bar turns the gear by about half a turn. Take a belt from the gear to drive another part. " +
-        "It takes a Basketball or something heavier; a Tennis ball or a Pool ball is too light. The pad holds balls up to 1 m across. The bar stays down until you reset.",
+        "A weight on the pad pushes the toothed bar down and turns the gear by half a turn. A belt from the gear drives another part. " +
+        "It takes a Basketball or something heavier, up to 1 m across, and stays down until you reset.",
         new(.84f, .61f, .28f, 1f), 123, "res://elements/RackPinion/icon.svg", ScenePath: "res://elements/RackPinion/rack_pinion.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

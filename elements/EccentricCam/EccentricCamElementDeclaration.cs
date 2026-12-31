@@ -16,7 +16,7 @@ public sealed class EccentricCamElementDeclaration : ISliderElement, IHingeEleme
     private const float Axle = .5f, Foot = .725f, Guide = .2f;
 
     public ElementMetadata Metadata => new(Id: "eccentric_cam", ElementCategory.Motion, "Single-lobe cam",
-        "Turn its shaft with a belt: once each turn the round disc lifts the table 15 cm and lets it down again. It can lift a ball, or push up what stands above it. At more than two turns a second the table begins to jump. It works upright or on its side; upside down the table hangs clear of the disc.",
+        "Turn its shaft with a belt: once each turn the disc lifts the table 15 cm, with a ball on it or against what stands above. At more than two turns a second the table begins to jump. It does not work upside down.",
         new(.84f, .61f, .28f, 1f), 126, "res://elements/EccentricCam/icon.svg", ScenePath: "res://elements/EccentricCam/eccentric_cam.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

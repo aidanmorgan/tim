@@ -15,9 +15,8 @@ public sealed class DockingLiftElementDeclaration : ISliderElement, ISupplyEleme
     private static readonly CoordinateReference Rise = new(CoordinateKind.Prismatic, 0);
 
     public ElementMetadata Metadata => new(Id: "docking_lift", ElementCategory.Motion, "Docking lift",
-        "Its tray lifts balls. It needs power at Power in; then power at Up raises the tray and power at Down lowers it. With both or neither, it stays where it is. " +
-        "Balls get on at the open side while the tray is down, and roll out over the plate at the top. The tray takes one ball up to 70 cm across, or two small ones." +
-        " A ball that arrives while the tray is up rolls under it and stops it on the way down. It lifts 0.5 to 6 m at 0.25 to 2 m/s. With the least force, 20, it raises only the empty tray; 100 is enough for a Bowling ball, and 200 is the most.",
+        "It needs power at Power in; then Up raises the tray and Down lowers it. Balls roll on while it is down and off over the plate at the top. " +
+        "It takes one ball up to 70 cm across, or two small ones. Keep balls out from under the tray.",
         new(.4f, .72f, .79f, 1f), 138, "res://elements/DockingLift/icon.svg", ScenePath: "res://elements/DockingLift/docking_lift.tscn",
         [new("travel", "Height", ParameterUnit.Metre, ParameterKind.Real, .5f, 6f, 2f, []),
          new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 2f, 1f, []),

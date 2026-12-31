@@ -16,7 +16,7 @@ public sealed class TwinCamElementDeclaration : ISliderElement, IHingeElement, I
     private const float Axle = .5f, Foot = .68f, Guide = .2f;
 
     public ElementMetadata Metadata => new(Id: "twin_cam", ElementCategory.Motion, "Double-lobe cam",
-        "Turn its shaft with a belt: its two lobes lift the table 12 cm twice each turn. It can lift a ball, or push up what stands above it. At more than one turn a second the table begins to jump. It works upright or on its side; upside down the table hangs clear of the lobes.",
+        "Turn its shaft with a belt: its two lobes lift the table 12 cm twice each turn, with a ball on it or against what stands above. At more than one turn a second the table begins to jump. It does not work upside down.",
         new(.84f, .61f, .28f, 1f), 127, "res://elements/TwinCam/icon.svg", ScenePath: "res://elements/TwinCam/twin_cam.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

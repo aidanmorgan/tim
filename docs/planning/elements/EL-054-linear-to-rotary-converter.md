@@ -28,7 +28,7 @@
 ### Behaviour and numbers
 
 - A Basketball (1 kg) or anything heavier takes the bar down its whole stroke; that turns the gear by 3 radians, about half a turn.
-- A Tennis ball and a Pool ball are too light. The pad holds balls up to 1 m across. The part's text tells this, the stroke and the turn.
+- A Tennis ball and a Pool ball are too light. The pad holds balls up to 1 m across. The part's text names the Basketball as the lightest load, the greatest size and the turn.
 - The bar stays down until Reset. What holds the gear holds the bar.
 
 **Decisions.** The gear's size is no setting: one size fits the drawn teeth, and a gear with other teeth is another part.
