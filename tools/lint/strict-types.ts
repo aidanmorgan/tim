@@ -9,11 +9,15 @@ import ts from 'typescript';
 /** The file that holds the strict options. Every project extends it. */
 const STRICT_OPTIONS = 'tools/strict-options.json';
 
-/** Every project, with what checks it. */
-const PROJECTS: ReadonlyMap<string, string> = new Map([
-    ['tsconfig.runtime.json', 'the build (tools/runtime/RuntimeTypeScript.targets)'],
-    ['tools/lint/tsconfig.json', 'npm run lint:check'],
-    ['tools/e2e/tsconfig.json', 'TypeCheckTests, which tools/E2eRunner/BrowserDeferral.cs defers to the browser phase'],
+/** A project, with what checks it and the folder of the files it answers for: '' is every file that it holds, also by an import. */
+interface Project { readonly checkedBy: string; readonly folder: string }
+
+/** Every project. No required run compiles tools/e2e, so a file elsewhere that only tools/e2e imports is not checked. */
+const PROJECTS: ReadonlyMap<string, Project> = new Map([
+    ['tsconfig.runtime.json', { checkedBy: 'the build (tools/runtime/RuntimeTypeScript.targets)', folder: '' }],
+    ['tools/lint/tsconfig.json', { checkedBy: 'npm run lint:check', folder: '' }],
+    ['tools/e2e/tsconfig.json',
+        { checkedBy: 'TypeCheckTests, which tools/E2eRunner/BrowserDeferral.cs defers to the browser phase', folder: 'tools/e2e/' }],
 ]);
 
 /** The files that are wrong on purpose, with the reason. No project holds them. */
@@ -35,16 +39,17 @@ const PARTS_OF_STRICT = ['alwaysStrict', 'noImplicitAny', 'noImplicitThis', 'str
 const MUST_NOT_BE_ON = ['allowJs', 'noCheck', 'skipLibCheck'];
 
 /**
- * Every file under the folder that Git would not ignore. The commit hook runs this in a copy of the tree that is not a repository, so an
- * empty repository beside the folder answers in both places. Git's variables from the hook would point it at the real one.
+ * Every file under the folder that its .gitignore files do not name; a person's own ignore file does not count. The commit hook runs this
+ * in a copy of the tree that is not a repository, so an empty repository beside the folder answers in both places. Git's variables from
+ * the hook would point it at the real one.
  */
-function sourceFiles(root: string) {
+function sourceFiles(root: string, environment: NodeJS.ProcessEnv) {
     const repository = mkdtempSync(join(tmpdir(), 'strict-types-git-'));
     try {
-        const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+        const env = Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith('GIT_')));
         const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 2 ** 28 });
         git('init', '--quiet', repository);
-        return git(`--git-dir=${join(repository, '.git')}`, '--work-tree=.', 'ls-files', '-z', '--others', '--exclude-standard')
+        return git(`--git-dir=${join(repository, '.git')}`, '--work-tree=.', 'ls-files', '-z', '--others', '--exclude-per-directory=.gitignore')
             .split('\0').filter(file => file !== '' && !NOT_PROJECT_SOURCE.test(file));
     } finally { rmSync(repository, { recursive: true }); }
 }
@@ -81,17 +86,17 @@ function exceptionFindings(root: string, checked: ReadonlySet<string>) {
     });
 }
 
-function findings(root: string) {
-    const sources = sourceFiles(root);
-    const projects = [...PROJECTS.keys()].map(path => ({ path, ...readProject(root, path) }));
-    const checked = new Set(projects.flatMap(project => project.files));
+function findings(root: string, environment: NodeJS.ProcessEnv) {
+    const sources = sourceFiles(root, environment);
+    const projects = [...PROJECTS].map(([path, { folder }]) => ({ path, folder, ...readProject(root, path) }));
+    const checked = new Set(projects.flatMap(project => project.files.filter(file => file.startsWith(project.folder))));
     return [
         ...projects.flatMap(project => [...project.problems.map(problem => `${project.path}: ${problem}`), ...optionFindings(project.path, project.options)]),
         ...sources.filter(file => /^[tj]sconfig.*\.json$/.test(basename(file)) && !PROJECTS.has(file))
             .map(file => `${file}: nothing checks this project. Have it checked, then add it to the projects in tools/lint/strict-types.ts.`),
-        ...sources.filter(file => /\.[cm]?tsx?$/.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
+        ...sources.filter(file => /\.[cm]?ts$/.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
             .map(file => `${file}: no project holds this file, so its types are not checked. Add it to a tsconfig.`),
-        ...sources.filter(file => /\.[cm]?jsx?$/.test(file)).map(file => `${file}: write TypeScript, not JavaScript.`),
+        ...sources.filter(file => /\.([cm]?jsx?|tsx)$/.test(file)).map(file => `${file}: write TypeScript in a .ts file. The other checks do not read this one.`),
         ...exceptionFindings(root, checked),
     ];
 }
@@ -104,7 +109,7 @@ function plantedProject(project: string, options: object) {
         compilerOptions: { noLib: true, types: [], ...options }, include: ['*.ts'] });
 }
 
-/** Plants a sound folder with the real strict options, makes the change and returns the findings. */
+/** Plants a sound folder with the real strict options, makes the change and returns the findings. The folder is also the person's home. */
 function findingsAfter(change: Fault['change']) {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'strict-types-')));
     const write = (file: string, text: string) => {
@@ -122,7 +127,7 @@ function findingsAfter(change: Fault['change']) {
         write('.gitignore', 'built.js\n');
         write('built.js', '');
         change(write, file => { rmSync(join(folder, file)); });
-        return findings(folder);
+        return findings(folder, { ...process.env, HOME: folder });
     } finally { rmSync(folder, { recursive: true }); }
 }
 
@@ -140,18 +145,25 @@ function checkItself() {
         { change: write => { write(e2e, plantedProject(e2e, { noCheck: true })); }, expected: [`${e2e}: 'noCheck'`] },
         { change: write => { write('tools/other/tsconfig.json', '{ "files": [] }'); }, expected: ['tools/other/tsconfig.json: nothing checks'] },
         { change: write => { write('tools/stray.js', ''); }, expected: ['tools/stray.js: write TypeScript'] },
+        { change: write => { write('tools/lint/view.tsx', 'export const view = 1;\n'); write('tools/lint/sound.ts', "import './view';\n"); },
+            expected: ['tools/lint/view.tsx: write TypeScript'] },
+        { change: write => { write('.gitconfig', '[core]\n\texcludesFile = ~/personal-ignore\n'); write('personal-ignore', 'stray.js\n'); write('tools/stray.js', ''); },
+            expected: ['tools/stray.js: write TypeScript'] },
+        { change: write => { write('tools/other/shared.ts', 'export const shared = 1;\n'); write('tools/e2e/sound.ts', "import '../other/shared';\n"); },
+            expected: ['tools/other/shared.ts: no project'] },
         { change: (_, remove) => { remove(exception); }, expected: [`${exception}: this file is gone`] },
     ];
-    for (const { change, expected } of faults) {
+    const wrong = faults.flatMap(({ change, expected }) => {
         const reported = findingsAfter(change);
-        if (reported.length !== expected.length || !expected.every(start => reported.some(finding => finding.startsWith(start))))
-            throw new Error(`The findings must be [${expected.join('; ')}], not: [${reported.join('; ')}]`);
-    }
+        const right = reported.length === expected.length && expected.every(start => reported.some(finding => finding.startsWith(start)));
+        return right ? [] : [`The findings must be [${expected.join('; ')}], not: [${reported.join('; ')}]`];
+    });
+    if (wrong.length > 0) throw new Error(wrong.join('\n'));
 }
 
 function main() {
     checkItself();
-    const reported = findings(process.cwd());
+    const reported = findings(process.cwd(), process.env);
     for (const finding of reported) console.error(finding);
     console.log(`Strict types: ${PROJECTS.size} projects, ${reported.length} findings.`);
     process.exitCode = reported.length === 0 ? 0 : 1;

@@ -11,7 +11,7 @@ review_tier: 'one informed review'
 
 Owner, 31 December 2026: "Can we also add checks to make sure that we are always using strict types".
 
-**Behaviour.** `npm run lint:check` runs `tools/lint/strict-types.ts`, so the commit hook, a full round and a publication run it. It fails and names the file when a TypeScript file belongs to no project, a project lacks or overrides a strict option, a `tsconfig` is not in the list of checked projects, or a JavaScript file exists. TypeScript's own parsed configuration and program give the options and files. Left out: `.agents/`, `.claude/skills/`, `_bmad/`, `_bmad-output/`, and what Git ignores.
+**Behaviour.** `npm run lint:check` runs `tools/lint/strict-types.ts`, so the commit hook, a full round and a publication run it. It fails and names the file when a TypeScript file belongs to no project, a project lacks or overrides a strict option, a `tsconfig` is not in the list of checked projects, or a `.js`, `.jsx` or `.tsx` file exists. TypeScript's own parsed configuration and program give the options and files. Left out: `.agents/`, `.claude/skills/`, `_bmad/`, `_bmad-output/`, and what the repository's `.gitignore` files name.
 
 **One owner of the options.** `tools/strict-options.json` holds the eight options that all three projects shared; the three extend it. The guard names the options itself, so a line deleted there is a finding.
 
@@ -38,7 +38,10 @@ The guard tests itself on each run, with real files in a temporary folder that u
 | An option overridden, a part of `strict` overridden, checking switched off | cases 4 to 6 |
 | A project that nothing checks | case 7 |
 | A stray `.js` | case 8 |
-| An entry for a file that is gone | case 9 |
+| A `.tsx` file, also when a project holds it | case 9 |
+| A stray `.js` that only the person's own ignore file names | case 10 |
+| A file outside `tools/e2e/` that only a `tools/e2e` file imports | case 11 |
+| An entry for a file that is gone | case 12 |
 | A changed options file rebuilds the runtime | input of `BuildRuntimeTypeScript`, pinned in `CSharpStaticGateTests` |
 
 # Fixtures of E2eRunner.Tests
@@ -54,7 +57,17 @@ The guard tests itself on each run, with real files in a temporary folder that u
 - `allowJs` and `checkJs` in `tools/e2e/tsconfig.json`: no JavaScript file is left there.
 - The assertion on `strict` in `TypeCheckBoundaryTests`: the guard covers it.
 
+# Review
+
+One informed review of `acdffd8b`, 1 January 2027: Fail, narrowly. The design, the options and the deletions were confirmed. Repairs, each with a case that failed first where it concerns the guard:
+
+1. `.tsx` is refused like `.jsx`: the suppression search and the complexity limits do not read it (case 9).
+2. A person's own ignore file no longer hides a file (case 10). The case plants a `.gitconfig` in a temporary home folder. A setting local to the planted folder would test nothing, because the guard asks a separate, empty repository.
+3. A file outside `tools/e2e/` no longer counts as checked through that project, which no required run compiles (case 11).
+4. The loop protocol names the `tools/e2e` exception.
+
 # Run log
 
 - Before the commit: `tsc` on the three projects, no errors; the emitted runtime files are the same as before; the resolved options of the runtime and lint projects are the same, apart from `allowImportingTsExtensions` in lint.
 - The guard passed in the checkout and in a copy of the staged files that is not a repository, with the hook's Git variables set.
+- `acdffd8b`: the hook passed. `tools/TestRound`, seven classes: 275 passed, 13 failed, 0 skipped. All 13 are in `CSharpStaticGateTests` and `WireSchemaGuards` and say that `CSHARP_STATIC_GATE_BINLOGS` is not set: the run was started without the five compiler logs. The run after the repairs has them.
