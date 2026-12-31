@@ -1577,7 +1577,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** (1) With the pointer near the left side, the message beside it is partly covered by the parts list. (2) The rings that turn a part overlap where a big part stands behind a small one, so a drag can take a ring of the wrong axis. (3) With Power, Signal, Rope or Belt in hand, a press within 24 units of a mark takes that mark. On a part with several sockets, a press on its middle can therefore join one of them without asking which.
 - **evidence:** (2) a 1.4 m Ramp in front of the Spiral tube tilted sideways instead of downhill, and its ball never entered the tube. (3) a press on the Pool cue's middle joined Strike without asking; since its sockets were moved apart, only a press on the very middle still takes a mark, Draw back's.
 - **ways round it today:** turn a part in the open and move it in with the arrows; press the socket itself.
-- **likely home:** the playability lane.
+- **destination:** the playability lane.
 - **owner:** unassigned.
 - **status:** open.
 
@@ -1683,3 +1683,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** none yet; a Weight seldom stands above its own Pulley with a loose rope.
 - **owner:** the rope lane.
 - **status:** open, deferred.
+
+<a id="break-it-not-tried"></a>
+
+### Break-it agents: not tried yet
+
+A lasting entry, not a fault. The [agents that try to break the live game](../../docs/delivery-workflow.md#break-it) read it first and replace the list at the end. Last replaced: 1 January 2027, by the coordinator after the first two agents.
+
+- a running power loop;
+- an endless stream of balls;
+- a fast clock on the cue and the latch;
+- ropes cut during a Run;
+- extreme settings after Save and Load;
+- solving a lesson;
+- blocked storage.

@@ -1,8 +1,8 @@
-// The tools of the one code check. check.ts compiles and runs this file.
+// The tools of the one code check, and the list of similar code for a review. start.ts compiles and runs this file.
 // The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow: the current folder is then a
 // copy of what that repository is about to commit. The one line of JSON says what was found, and names a tool's complete output only
 // where that tool found something. No option leaves a tool out.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -22,6 +22,8 @@ enum Tool {
     StrictTypes = 'strict-types',
     Maintainability = 'maintainability',
     DependencyCruiser = 'dependency-cruiser',
+    UnusedCode = 'knip',
+    SimilarCode = 'jscpd',
     SolutionRestore = 'csharp-restore',
     SolutionBuild = 'csharp-solution',
     PlaytestBuild = 'csharp-playtest',
@@ -78,6 +80,15 @@ const matches = (source: string, pattern: RegExp, rule: string, message = ''): F
 const compilerErrors = (run: Run) =>
     matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gm, 'build');
 
+/** The search prints the place and the text it refuses: a tag that hides an export, or a comment that switches a rule off. */
+const suppressionFindings = (run: Run): Finding[] =>
+    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gm)].map(({ groups = {} }) => ({
+        rule: 'no-suppressions',
+        at: groups['place'] ?? '',
+        message: groups['tag'] ? `${groups['tag']} hides an unused export from the unused-code check. Remove the tag, and the export if nothing uses it.`
+            : 'A comment must not switch a lint rule off. Fix the code.',
+    }));
+
 /** Our own scripts end with a line that counts the findings. Without it, or with another number, the script broke off. */
 function countedFindings(run: Run, rule: string) {
     const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
@@ -112,6 +123,26 @@ function cruiserFindings(run: Run) {
     }));
 }
 
+/** What to do about each kind of issue that knip gives; its name says which kind it is. */
+const KNIP_ADVICE: ReadonlyMap<string, string> = new Map([
+    ['files', 'Nothing uses this file. Remove it, or name what starts it in tools/lint/knip.jsonc.'],
+    ['dependencies', 'Nothing uses this package. Remove it from package.json.'],
+    ['devDependencies', 'Nothing uses this package. Remove it from package.json.'],
+    ['unlisted', 'package.json does not list this package.'],
+    ['binaries', 'No package in package.json has this program.'],
+    ['unresolved', 'This import leads to no file.'],
+]);
+
+/** One row of the report holds a file and, for each kind of issue, a list. */
+const knipFindings = (run: Run) => list(field(JSON.parse(run.stdout), 'issues')).flatMap(row => {
+    const file = text(field(row, 'file'));
+    return Object.entries(Object(row)).filter(([kind]) => kind !== 'file').flatMap(([kind, found]) => list(found).map(issue => ({
+        rule: kind,
+        at: typeof issue === 'object' && issue !== null && 'line' in issue ? `${file}:${count(issue.line)}` : file,
+        message: `${text(field(issue, 'name'))}: ${KNIP_ADVICE.get(kind) ?? 'Nothing outside this file uses it. Remove it, or only its export.'}`,
+    })));
+});
+
 /** The files that are not staged, and the staged tests that are skipped. The tool scans copies: "Anvil snapshot 0.ts: Part.cs". */
 function stagedTestFindings(run: Run) {
     const names = new Map([...run.stdout.matchAll(/^Anvil snapshot (\d+\.ts): (.+)$/gm)].map(([, copy, name]) => [copy, name]));
@@ -123,10 +154,9 @@ function stagedTestFindings(run: Run) {
     ];
 }
 
-/** Everything in the tree that needs no build. A tool joins with one entry. */
-const QUICK: readonly Check[] = [
-    { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'],
-        findings: run => matches(run.stdout, /^(?<place>[^:\n]+):(?<line>\d+):/gm, 'no-suppressions', 'A comment must not switch a lint rule off. Fix the code.') },
+/** Everything in the tree that needs no build, except knip. A tool joins with one entry. */
+const TOOLS: readonly Check[] = [
+    { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'], findings: suppressionFindings },
     { tool: Tool.RuleTests, command: ['ast-grep', 'test', '--skip-snapshot-tests'],
         findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gm, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },
@@ -138,6 +168,10 @@ const QUICK: readonly Check[] = [
     { tool: Tool.Maintainability, command: ['node', 'tools/lint/maintainability.ts'], findings: run => countedFindings(run, 'maintainability-index') },
     { tool: Tool.DependencyCruiser, command: ['depcruise', '--config', 'tools/lint/dependency-cruiser.json', '-T', 'json', '.'], json: true, findings: cruiserFindings },
 ];
+
+/** It learns the programs of the other tools, whose packages no TypeScript file imports. */
+const QUICK: readonly Check[] = [...TOOLS, { tool: Tool.UnusedCode, json: true, findings: knipFindings,
+    command: ['node', 'tools/lint/unused-code.ts', ...new Set([...TOOLS.map(({ command: [program = ''] }) => program), 'jscpd'])] }];
 
 /**
  * The C# static gate (Story 9R.0), in order: each step needs the ones before it. Everything is built from scratch, so no stale output
@@ -261,15 +295,74 @@ async function runCSharp(repository: string, reports: string, interrupted: Abort
     } finally { rmSync(logs, { recursive: true }); }
 }
 
+const firstFindings = ({ findings, raw }: Result) =>
+    ({ findings: findings.slice(0, MOST_FINDINGS), ...(findings.length > MOST_FINDINGS && { more: findings.length - MOST_FINDINGS }), raw });
+
 function report(results: readonly Result[], notRun: string | undefined) {
     const faults = results.flatMap(({ tool, fault, raw }) => (fault === undefined ? [] : [{ tool, reason: fault, raw }]));
-    const issues = results.filter(({ findings }) => findings.length > 0).map(({ tool, findings, raw }) => ({
-        tool, findings: findings.slice(0, MOST_FINDINGS), ...(findings.length > MOST_FINDINGS && { more: findings.length - MOST_FINDINGS }), raw,
-    }));
+    const issues = results.filter(({ findings }) => findings.length > 0).map(result => ({ tool: result.tool, ...firstFindings(result) }));
     const ok = results.every(isClean);
     console.log(JSON.stringify({ ok, ...(faults.length > 0 && { faults }), ...(issues.length > 0 && { issues }), ...(notRun !== undefined && { notRun }) }));
     if (faults.length > 0) return ExitCode.NotRunProperly;
     return ok ? ExitCode.Clean : ExitCode.Findings;
+}
+
+/** Runs the tools of node_modules in the current folder, all at once. */
+async function runTools(checks: readonly Check[], reports: string, interrupted: AbortSignal) {
+    // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
+    // compiler server has a short limit for its path.
+    const temporary = mkdtempSync(join(reports, 'temporary-'));
+    const environment = { ...process.env, TMPDIR: temporary, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
+    const results = await Promise.all(checks.map(tool => runCheck(tool, { folder: process.cwd(), reports, environment, interrupted })));
+    rmSync(temporary, { recursive: true });
+    return results;
+}
+
+/** The lines that this worktree adds since it left origin/main, committed or not, as [first, last] for each file. */
+function addedLines() {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: 'pipe' });
+    const base = git('merge-base', 'HEAD', 'origin/main').trim();
+    const added = new Map<string, [first: number, last: number][]>();
+    let lines: [number, number][] = [];
+    // A line of a file starts with + or -, so only a heading matches.
+    const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gm;
+    for (const { groups = {} } of git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings)) {
+        if (groups['name'] !== undefined) added.set(groups['name'], lines = []);
+        else lines.push([Number(groups['first']), Number(groups['first']) + Number(groups['count'] ?? 1) - 1]);
+    }
+    for (const name of git('ls-files', '-z', '--others', '--exclude-standard').split('\0')) added.set(name, [[1, Infinity]]);
+    return added;
+}
+
+/** The matches where at least half of the lines of one side are added, the longest first. */
+function similarFindings(reportFile: string, added: ReturnType<typeof addedLines>): Finding[] {
+    const sides = list(field(JSON.parse(takeText(reportFile)), 'duplicates')).map(match => ['firstFile', 'secondFile'].map(name => {
+        const side = field(match, name);
+        const file = text(field(side, 'name')), start = count(field(side, 'start')), end = count(field(side, 'end'));
+        const covered = (added.get(file) ?? []).map(([first, last]) => Math.max(0, Math.min(last, end) - Math.max(first, start) + 1));
+        return { place: `${file}:${start}-${end}`, length: end - start + 1, share: covered.reduce((sum, lines) => sum + lines, 0) / (end - start + 1) };
+    }).sort((one, other) => other.share - one.share));
+    return sides.filter(([one]) => one.share >= 0.5).sort(([one], [other]) => other.length - one.length)
+        .map(([one, other]) => ({ rule: 'similar', at: one.place, message: `Similar to ${other.place}.` }));
+}
+
+/** Lists the similar code that the change adds. A match is a question for the review, so it never fails; only a fault does. */
+export async function similar(interrupted: AbortSignal) {
+    parseArgs({ options: {} });
+    const added = addedLines();
+    const reports = realpathSync(mkdtempSync(join(tmpdir(), 'similar-')));
+    const [found] = await runTools([{ tool: Tool.SimilarCode, findings: () => similarFindings(join(reports, 'jscpd-report.json'), added),
+        command: ['jscpd', '--config', 'tools/lint/jscpd.json', '--fail-on-empty', '--output', reports, '.'] }], reports, interrupted);
+    if (interrupted.aborted) rmSync(reports, { recursive: true });
+    interrupted.throwIfAborted();
+    if (found.fault !== undefined) {
+        process.exitCode = report([found], undefined);
+        return;
+    }
+    writeFileSync(found.raw, JSON.stringify(found.findings));
+    const listed = 'matches where at least half of the lines of one side are new since origin/main';
+    console.log(JSON.stringify({ ok: true, listed, ...(found.findings.length > 0 && firstFindings(found)) }));
+    if (found.findings.length === 0) rmSync(reports, { recursive: true });
 }
 
 /** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
@@ -277,12 +370,7 @@ export async function check(interrupted: AbortSignal) {
     const { commit: repository } = parseArgs({ options: { commit: { type: 'string' } } }).values;
     // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
     const reports = realpathSync(mkdtempSync(join(tmpdir(), 'check-')));
-    // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
-    // compiler server has a short limit for its path.
-    const temporary = mkdtempSync(join(reports, 'temporary-'));
-    const tools = { ...process.env, TMPDIR: temporary, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
-    const quick = await Promise.all(QUICK.map(tool => runCheck(tool, { folder: process.cwd(), reports, environment: tools, interrupted })));
-    rmSync(temporary, { recursive: true });
+    const quick = await runTools(QUICK, reports, interrupted);
     // The C# build installs node_modules again, so it must not start while a quick tool runs.
     const waits = repository === undefined ? 'only a commit runs them' : 'the tools before them did not pass';
     const csharp = repository !== undefined && quick.every(isClean) ? await runCSharp(repository, reports, interrupted) : { results: [], notRun: `C# builds and gate tests: ${waits}` };

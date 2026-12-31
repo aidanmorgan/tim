@@ -1,0 +1,36 @@
+// What starts the TypeScript, for the unused-code check (unused-code.ts). An unused export in an entry file is not reported, so an entry
+// needs a starter outside the TypeScript, named here. Remove unused code; do not add it as an entry.
+{
+    "entry": [
+        // The browser starts these: worker threads, and the scripts of the page.
+        "CuriousContraptions.*/wwwroot/worker.ts",
+        "CuriousContraptions.web/wwwroot/workshop-{start,bootstrap,isolation-worker}.ts",
+        // C# loads these with JSHost.ImportAsync, and calls their exports by name with JSImport.
+        "CuriousContraptions.web/wwwroot/workshop-{client,isolation,observation}.ts",
+        // Tests, which Node starts, and the scripts that C# tests start with Node.
+        "**/*.test.ts",
+        "tools/runtime/{event-roundtrip,wire-conformance,wire-source-guard,event-worker-harness}.ts",
+        // npm scripts, hooks and tools/lint/check-tools.ts start these.
+        "tools/lint/{check,hook-bypass,maintainability,similar,strict-types,unused-code}.ts",
+        // A person starts it (tools/e2e/README.md).
+        "tools/e2e/playtest.ts",
+        // Types without an import.
+        "**/*.d.ts"
+    ],
+    "project": ["**/*.{ts,mts,cts}"],
+    // The members of an enum are a closed set, also when no code names one of them. "duplicates" is one value under two names, not unused code.
+    "exclude": ["enumMembers", "duplicates"],
+    // The browser suites and the playtest scripts use it. It is installed only where they run.
+    "ignoreDependencies": ["playwright"],
+    "ignoreUnresolved": [
+        // The .NET build writes it.
+        "./_framework/dotnet.js",
+        // import-error.test.ts imports it so that a suite fails to load.
+        "./does-not-exist.ts"
+    ],
+    // Imports name the built .js. Its source is the .ts of the web host, which the build also copies beside the other workers.
+    "paths": {
+        "../tick-ring.js": ["CuriousContraptions.web/wwwroot/tick-ring.ts"],
+        "../event-ring-cursor.js": ["CuriousContraptions.web/wwwroot/event-ring-cursor.ts"]
+    }
+}

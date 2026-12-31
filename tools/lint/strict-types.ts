@@ -1,10 +1,10 @@
 // Fails when strict type checking is switched off or misses a file: a TypeScript file in no checked project, a project without a
 // strict option, a project that nothing checks, or a JavaScript file. TypeScript itself says which options and files a project has.
-import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import ts from 'typescript';
+import { sourceFiles } from './source-files.ts';
 
 /** The file that holds the strict options. Every project extends it. */
 const STRICT_OPTIONS = 'tools/strict-options.json';
@@ -25,9 +25,6 @@ const WRONG_ON_PURPOSE: ReadonlyMap<string, string> = new Map([
     ['tools/E2eRunner.Tests/Fixtures/import-error.test.ts', 'imports a module that does not exist, so that a suite fails to load'],
 ]);
 
-/** Files of other projects, and saved evidence. */
-const NOT_PROJECT_SOURCE = /^(\.agents|\.claude\/skills|_bmad|_bmad-output)\//;
-
 /** Written here and not read from the options file: a line deleted there must be a finding. */
 const MUST_BE_ON = ['strict', 'noImplicitOverride', 'noFallthroughCasesInSwitch', 'noImplicitReturns', 'noUnusedLocals', 'noUncheckedSideEffectImports'];
 /** Without a value, TypeScript reports these two in an editor only. */
@@ -37,22 +34,6 @@ const PARTS_OF_STRICT = ['alwaysStrict', 'noImplicitAny', 'noImplicitThis', 'str
     'strictNullChecks', 'strictPropertyInitialization', 'useUnknownInCatchVariables'];
 /** Each of these leaves code unchecked. */
 const MUST_NOT_BE_ON = ['allowJs', 'noCheck', 'skipLibCheck'];
-
-/**
- * Every file under the folder that its .gitignore files do not name; a person's own ignore file does not count. The commit hook runs this
- * in a copy of the tree that is not a repository, so an empty repository beside the folder answers in both places. Git's variables from
- * the hook would point it at the real one.
- */
-function sourceFiles(root: string, environment: NodeJS.ProcessEnv) {
-    const repository = mkdtempSync(join(tmpdir(), 'strict-types-git-'));
-    try {
-        const env = Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith('GIT_')));
-        const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 2 ** 28 });
-        git('init', '--quiet', repository);
-        return git(`--git-dir=${join(repository, '.git')}`, '--work-tree=.', 'ls-files', '-z', '--others', '--exclude-per-directory=.gitignore')
-            .split('\0').filter(file => file !== '' && !NOT_PROJECT_SOURCE.test(file));
-    } finally { rmSync(repository, { recursive: true }); }
-}
 
 /** The options and files of one project, as TypeScript resolves them through 'extends', 'include' and imports. */
 function readProject(root: string, project: string) {

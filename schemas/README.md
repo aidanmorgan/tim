@@ -83,5 +83,5 @@ TypeScript frame check and `WireRootIdentifier` conversion) and `tools/runtime/w
 The TypeScript runtime `flatbuffers` is pinned at the
 compiler's version (`25.2.10`) in the root `package.json` `devDependencies` and `package-lock.json`.
 
-`tools/e2e/workshop-wire.ts` keeps only the authored-state dump and the mock encoders, importing `openFrame` and `rootIdentifier`
+`tools/e2e/workshop-wire.ts` keeps only the authored-state dump and the mock response encoder, importing `openFrame` and `rootIdentifier`
 from `../runtime/wire-frame.ts` and generated types from `./.wire/curious-contraptions/wire.ts`.
