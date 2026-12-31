@@ -41,10 +41,11 @@ internal sealed record RoundOptions(IReadOnlyList<string> Projects, int Processe
           --logs DIR      where each process's output goes (a new temporary folder when not given)
           --times FILE    recorded times: read to spread the work, saved after a pass
           --class NAME    run only this class and the classes nested in it, by short or full name; repeat for more
-          --again REASON  run every test asked for, also those that already passed on the same code
+          --again REASON  run every test asked for; from now on no earlier pass of them on the same code counts
           --full-round COMMIT
                           only for the full-round script, which has built everything from this commit: a full round
-          --passed        with --full-round: run nothing, and end with 0 when this commit already passed a full round
+          --passed        with --full-round: run nothing, and end with 0 when this commit already passed a full round, with 3
+                          when it did not; with --again it did not, from now on
         """;
 
     public RunKind Kind => FullRound is null ? RunKind.Scoped : RunKind.FullRound;

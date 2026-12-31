@@ -19,7 +19,9 @@ Owner, 31 December 2026: "Is there something we can do to make the testing go fa
 - **An exact repeat of a full round costs seconds.** The script asks the tool before it builds. A yes skips builds, lint and listing too, as the old script did for the same commit.
 - **A repeat after only slice records changed** still costs `npm ci`, lint and the five builds; only the tests are spared.
 - **A failed run blames** each class with a case that has no complete pass. When a process fails and none of its tests explains it, or it reports an error or a test nobody asked for, every class of that process is blamed. A class too many only runs once more.
-- **A failed build or lint is not a test result.** It records nothing and voids nothing, also after `--again`.
+- **A failed build or lint is not a test result.** It records nothing by itself. A repeat with `--again` has already voided the earlier passes by then.
+- **A repeat is one more entry in the record.** It is written before any build and voids as a failure does, so there is one rule for both. The full-round script makes it with the question it asks anyway; it builds only on the answer no, and ends as FAILED when the tool gives no answer.
+- **Decision 24av** (owner, 31 December 2026, "Yes, reuse them") lets a full round count passes of earlier full rounds. It is written into `AGENTS.md` with this slice.
 
 **Not here.** Reuse by dependency between projects; sparing builds or lint after a record-only change; a guard that finds a new test which reads slice records.
 
@@ -29,7 +31,7 @@ Claim: no build, test or harness result depends on an `.md` file directly in `_b
 
 | Reader of the whole tree | Why these files cannot change its result |
 |---|---|
-| `CSharpStaticGateTests` | Every use of its file list selects C# sources, project, props and targets files, `.rsp`, `.editorconfig`, `.globalconfig`, `.ruleset`, exact configuration names, the vendored folder, or paths with a `bin`, `obj` or `.godot` part |
+| `CSharpStaticGateTests` | Every use of its file list selects C# sources, project, props and targets files, `.rsp`, `.editorconfig`, `.globalconfig`, `.ruleset`, exact configuration names, the vendored folder, or paths with a `bin`, `obj` or `.godot` part. The exception is `EveryPathInALintRuleMatchesAFile`, which matches the paths in the lint rules with every file: the only such path that covers slice records is `_bmad-output/**`, and it matches `sprint-status.yaml` too, a file whose change makes every class run |
 | `SelectionTests` (every tracked path has one rule) | `_bmad-output/**` matches one rule, whatever the name |
 | `WireSchemaGuards`, `HalfPrecisionGuardTests` | They leave out `_bmad-output/` |
 | `GameFloatGuardTests`, `ElementIsolationTests`, `ContactRowIndexTests`, `SensorVolumeTests`, `SpatialQueryTests`, `EventRingProducerTests`, `BrowserDeferralTests`, `EnumMirrorTests` | They list named source folders, or only `.cs` or `.ts` files |
@@ -59,11 +61,14 @@ All in `tools/E2eRunner.Tests`; `RecordOfPassesTests` where no class is named.
 | Only classes without a pass run; the source stays the run that ran them | `OnlyTheClassesWithoutAPassRunAndTheSourceStaysTheRunThatRanThem` |
 | Unreachable commit | `APassOfACommitThatGitNoLongerHasIsNamedAndNotUsed` |
 | Other versions or settings | `APassMadeWithAnotherSetupIsNamedAndNotUsed` (4), `TheSettingsAreTheVariablesThatTheBuildOrATestReads` |
-| Untracked file or moved HEAD records nothing; untracked file prevents reuse | `ARunOnCodeThatIsNotOneCommitRecordsNothing` (3), `AnUntrackedFileKeepsAnEarlierPassFromBeingUsed`, `ABuildThatChangesTheWorktreeRecordsNothing` (2) |
+| Untracked file or moved HEAD: no pass is recorded, and a failure only from a clean start; untracked file prevents reuse | `WhenTheCodeChangesAPassIsNotRecordedAndAFailureOnlyFromACleanStart` (6), `AnUntrackedFileKeepsAnEarlierPassFromBeingUsed`, `ABuildThatChangesTheWorktreeRecordsNothing` (2) |
 | Failure after a pass; `--again` | `AFailureVoidsTheEarlierPassUntilTheClassPassesAgain` |
+| A repeat that fails to build or breaks off voids the earlier passes, also on an equivalent commit | `ARepeatThatFailsBeforeItsTestsVoidsTheEarlierPassesOfItsClasses`, `ARepeatedFullRoundThatBreaksOffVoidsTheEarlierPassesOnTheSameCode`, `TestRoundTests.ARepeatedFullRoundTellsTheToolBeforeItBuilds` |
+| A failure that another run records meanwhile, or an entry damaged meanwhile | `AFailureThatAnotherRunRecordsMeanwhileFailsTheRunThatReusesThePass`, `AnEntryThatIsDamagedMeanwhileFailsTheRunThatReusesAPassAndIsNamed` |
+| Scoped passes stay in their worktree; failures and full rounds count in all | `AScopedPassCountsInItsOwnWorktreeAndAFailureOrAFullRoundInAll` |
 | Which classes a failed run blames | `AFailedRunVoidsThePassesOfTheClassesThatMayBeToBlame` (5) |
-| Scoped pass not used by a full round; both used by a scoped run | `AFullRoundUsesOnlyPassesOfFullRoundsAndAScopedRunUsesBoth` |
-| Exact repeat of a full round | `ACommitHasAlreadyPassedUntilTheSetupTheCommitOrAResultChanges`, `AFullRoundOfAnotherCommitThanItsBuildIsRefused`, `TestRoundTests.AFullRoundBuildsOnlyWhenTheCommitHasNotPassedOrIsAskedForAgain` |
+| Scoped pass not used by a full round; a scoped run uses full rounds and scoped runs of its own worktree | `AFullRoundUsesOnlyPassesOfFullRoundsAndAScopedRunUsesBoth` |
+| Exact repeat of a full round | `ACommitHasAlreadyPassedUntilTheSetupTheCommitOrAResultChanges`, `AFullRoundOfAnotherCommitThanItsBuildIsRefused`, `TheAnswerThatACommitHasNotPassedIsNotAFault`, `TestRoundTests.AFullRoundBuildsOnlyWhenTheToolSaysThatTheCommitHasNotPassed` (3) |
 | Two runs that overlap keep both entries | `TwoRunsThatOverlapInDifferentWorktreesBothStayInTheRecord` |
 | Damaged entry | `ADamagedEntryIsNamedAndNothingBeforeItIsUsed` |
 | Changed number of cases | `AClassWithAnotherNumberOfCasesRunsAgain` |
@@ -77,3 +82,7 @@ All in `tools/E2eRunner.Tests`; `RecordOfPassesTests` where no class is named.
 - **After that change** (20 classes: every class of `E2eRunner.Tests` that uses those types, the static gate and `ElementIsolationTests`; the two compiler logs that hold `E2eRunner` made anew): Passed 613, Failed 0, Skipped 0, Not run 0; 2:05. `npm run lint:check` passed. No test wrote into the real record.
 - **Commit** 8b1b34c4, through the hook.
 - **Demonstration, first run**, on 8b1b34c4 with `RecordOfPassesTests` and `TestRoundTests`: Passed 104, Failed 0, Skipped 0 (36 cases in 2 classes); recorded as run `20261231T153159.1322760Z-4497b6fa`; 29 s. This entry is the only change of the next commit, on which the same command runs again; the slice's final report has that output.
+- **First review**, of 8c035d2e: Fail, with four confirmed findings: a repeat that broke off left the earlier pass in force; a failure was lost when the code changed during the run; a scoped pass reached other worktrees; a failure that another run recorded meanwhile was ignored. All four are repaired.
+- **The changed tests against the old code**: Failed 9, Passed 106, Skipped 0, each failure for the reason its test names. **After the repair**: Passed 115, Failed 0, Skipped 0. One build in between was refused by CA1820 (`Class == ""`), and `Class.Length == 0` replaced it.
+- **The two entries of the demonstration above** have the form of the first version, which the tool no longer reads. They were moved out of the real record, which is empty.
+- **Last checks of the repair** (the two compiler logs that hold `TestRound` made anew; 2 processes): 14 classes of the runner, the static gates and the source scans, Passed 605, Failed 0, Skipped 0, Not run 0; 3:00. One of them, `AnEntryThatIsDamagedMeanwhileFailsTheRunThatReusesAPassAndIsNamed`, was added after the fix it holds (the line about the damaged file was not printed at the end of a run), so it was never seen to fail. All of `Coverage.Tests`, which reads the changed `docs/planning`: Passed 140, Failed 0, Skipped 0. The maintainability gate passes with 0 violations, and `npm run lint:check` passes.

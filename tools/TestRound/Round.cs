@@ -41,8 +41,10 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
         await PrintTotalsAsync(selection.Asked, reuse, reports).ConfigureAwait(false);
         faults = [.. runs.SelectMany(run => run.Faults), .. Completeness.Check(reuse.ToRun, reports)];
         if (faults.Count == 0 && options.Times is not null) RecordedTimes.Save(options.Times, NewTimes(reuse.ToRun, reports));
-        passes?.Save(reuse, faults.Count == 0 ? new HashSet<ClassKey>() : FailedClasses.Of(reuse.ToRun, runs), ResultsByClass(reuse.ToRun, reports));
-        return await FinishAsync(faults, clock).ConfigureAwait(false);
+        var voided = passes?.VoidedSince(reuse) ?? [];
+        if (faults.Count > 0) passes?.SaveFailures(reuse, FailedClasses.Of(reuse.ToRun, runs));
+        else if (voided.Count == 0) passes?.SavePasses(reuse);
+        return await FinishAsync([.. faults, .. voided], clock).ConfigureAwait(false);
     }
 
     private async Task<(IReadOnlyList<TestCase> Cases, IReadOnlyList<RoundFault> Faults)> DiscoverAsync()
@@ -94,12 +96,6 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
         var seconds = reports.SelectMany(report => report.Results).ToLookup(row => row.Case, row => row.Seconds);
         return asked.GroupBy(test => test.FullMethod, StringComparer.Ordinal)
             .Select(method => KeyValuePair.Create(method.Key, Math.Round(method.Sum(test => seconds[test.Key].Sum()), 4)));
-    }
-
-    private static Dictionary<ClassKey, int> ResultsByClass(IReadOnlyList<TestCase> ran, IReadOnlyList<ProcessReport> reports)
-    {
-        var rows = reports.SelectMany(report => report.Results).CountBy(row => row.Case).ToDictionary();
-        return ran.GroupBy(ClassKey.Of).ToDictionary(group => group.Key, group => group.Sum(test => rows.GetValueOrDefault(test.Key)));
     }
 
     private async Task PrintTotalsAsync(IReadOnlyList<TestCase> asked, Reuse reuse, IReadOnlyList<ProcessReport> reports)

@@ -11,15 +11,21 @@ public sealed partial class RecordOfPassesTests : IDisposable
 {
     private const string Project = "Sample";
     private const string SliceRecord = "_bmad-output/implementation-artifacts/spec-one.md";
+
+    /// <summary>What makes First fail while it runs; see tools/TestRound.StandIn.</summary>
+    private const string Failing = "touch \"$TMPDIR/stand-in\"";
     private static readonly string[] First = ["First"];
     private static readonly string[] Both = ["First", "Second"];
     private static readonly Deferral Nothing = new(Project, []);
     private static readonly RunSetup Usual = new("10.0.1", "v26.0.0", new Dictionary<OutsideSetting, string> { [OutsideSetting.CompilerLogs] = "/logs/one" });
 
+    /// <summary>A pass made with it is not usable with the usual setup, but a failure counts whatever the setup.</summary>
+    private static readonly RunSetup OtherNode = Usual with { Node = "v26.0.1" };
+
     private static readonly Dictionary<string, RunSetup> OtherSetups = new(StringComparer.Ordinal)
     {
         [".NET SDK (10.0.1)"] = Usual with { DotNet = "10.0.2" },
-        ["Node (v26.0.0)"] = Usual with { Node = "v26.0.1" },
+        ["Node (v26.0.0)"] = OtherNode,
         ["CSHARP_STATIC_GATE_BINLOGS"] = Usual with { Settings = new Dictionary<OutsideSetting, string> { [OutsideSetting.CompilerLogs] = "/logs/two" } },
         ["DefineConstants"] = Usual with { Settings = new Dictionary<OutsideSetting, string>(Usual.Settings) { [OutsideSetting.DefineConstants] = "FAST" } },
     };
@@ -140,20 +146,31 @@ public sealed partial class RecordOfPassesTests : IDisposable
         Assert.Equal([(OutsideSetting.DefineConstants, "FAST"), (OutsideSetting.CompilerLogs, "/logs/one")], found.Select(pair => (pair.Key, pair.Value)).Order());
     }
 
-    /// <summary>The changes come before the round, or while its tests run.</summary>
+    /// <summary>The changes come before the run, or while its tests run. A failure belongs to the commit from which the run started, whatever
+    /// changed after that, so it voids the pass that is already there.</summary>
     [Theory]
-    [InlineData("touch untracked", false)]
-    [InlineData("touch untracked", true)]
-    [InlineData("git commit -q --allow-empty -m moved", true)]
-    public async Task ARunOnCodeThatIsNotOneCommitRecordsNothing(string change, bool during)
+    [InlineData("touch untracked", false, false, false)]
+    [InlineData("touch untracked", false, true, false)]
+    [InlineData("touch untracked", true, false, false)]
+    [InlineData("git commit -q --allow-empty -m moved", true, false, false)]
+    [InlineData("touch untracked", true, true, true)]
+    [InlineData("echo changed > docs/guide.md && git commit -q -a -m moved", true, true, true)]
+    public async Task WhenTheCodeChangesAPassIsNotRecordedAndAFailureOnlyFromACleanStart(string change, bool during, bool fails, bool recorded)
     {
+        var source = Head();
+        await RunAsync(First, setup: OtherNode);
         var command = $"(cd '{repository}' && {change})";
-        if (during) await File.WriteAllTextAsync(During, command, TestContext.Current.CancellationToken);
-        else Processes.Run("/bin/sh", ["-c", command]);
+        if (!during) Processes.Run("/bin/sh", ["-c", command]);
+        await DuringAsync((during ? command + "\n" : "") + (fails ? Failing : ""));
         var changed = await RunAsync(First);
-        Assert.True(changed.Passed, changed.Said);
-        Assert.Contains("nothing is recorded: the worktree was not clean at one commit", changed.Said, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Runs), "a run on changing code was recorded");
+        Assert.Equal(fails, !changed.Passed);
+        Assert.Equal(recorded, changed.Run.Length > 0);
+        Assert.NotEqual(recorded, changed.Said.Contains("nothing is recorded: the worktree was not clean", StringComparison.Ordinal));
+
+        await DuringAsync("");
+        Processes.Git(repository, "reset", "-q", "--hard", source);
+        Processes.Git(repository, "clean", "-q", "-f");
+        Assert.Equal(recorded ? First : [], (await RunAsync(First, setup: OtherNode)).Ran);
     }
 
     [Fact]
@@ -174,11 +191,46 @@ public sealed partial class RecordOfPassesTests : IDisposable
     {
         WriteProject(step);
         Commit();
-        using var output = new StringWriter();
-        var options = RoundOptions.Parse(["--logs", Path.Combine(folder.FullName, "logs"), "--class", "First", Path.Combine(repository, Project)]);
-        var result = await BuiltRound.RunAsync(options, _ => Usual, Nothing, TestRoundTests.Generous, output);
-        Assert.True(result.Passed, output.ToString());
+        var (passed, said) = await BuildAndRunAsync();
+        Assert.True(passed, said);
         Assert.Equal(recorded, Directory.Exists(Runs));
+    }
+
+    /// <summary>From the moment a class is asked for again only a new pass of it counts, also when no test starts because the build fails.
+    /// A class that was not asked for keeps its pass.</summary>
+    [Fact]
+    public async Task ARepeatThatFailsBeforeItsTestsVoidsTheEarlierPassesOfItsClasses()
+    {
+        var broken = Path.Combine(folder.FullName, "broken");
+        WriteProject($"""<Error Condition="Exists('{broken}')" Text="the sample does not build" />""");
+        Commit();
+        var pass = await RunAsync(Both);
+        await File.WriteAllTextAsync(broken, "", TestContext.Current.CancellationToken);
+        var (passed, said) = await BuildAndRunAsync("--again", "a new machine");
+        Assert.False(passed);
+        Assert.Contains("BuildFailed", said, StringComparison.Ordinal);
+
+        var next = await RunAsync(Both);
+        Assert.Equal(First, next.Ran);
+        Assert.Contains($"First passed in run {pass.Run} but was asked for again after that", next.Said, StringComparison.Ordinal);
+        Assert.Empty((await RunAsync(Both)).Ran);
+    }
+
+    /// <summary>The full-round script asks its question with --again before it builds. Whatever ends the round after that, no earlier pass
+    /// counts, on this commit or on one with the same code, until a full round passes.</summary>
+    [Fact]
+    public async Task ARepeatedFullRoundThatBreaksOffVoidsTheEarlierPassesOnTheSameCode()
+    {
+        await RunFullRoundAsync();
+        var passed = Head();
+        Write(SliceRecord, "changed");
+        Commit();
+        Assert.False(AlreadyPassed(Usual, "--again", "a new machine"));
+
+        Processes.Git(repository, "reset", "-q", "--hard", passed);
+        Assert.False(AlreadyPassed(Usual));
+        Assert.Equal(Both, (await RunFullRoundAsync()).Ran);
+        Assert.True(AlreadyPassed(Usual));
     }
 
     /// <summary>A class that passes and fails on the same code is flaky: its earlier pass is void until it passes again.</summary>
@@ -186,14 +238,14 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task AFailureVoidsTheEarlierPassUntilTheClassPassesAgain()
     {
         var pass = await RunAsync(First);
-        await File.WriteAllTextAsync(During, "touch \"$TMPDIR/stand-in\"", TestContext.Current.CancellationToken);
+        await DuringAsync(Failing);
         var failure = await RunAsync(First, "--again", "to see it fail");
         Assert.False(failure.Passed);
         Assert.Equal(First, failure.Ran);
         Assert.Contains("no pass is reused, because: to see it fail", failure.Said, StringComparison.Ordinal);
         Assert.Contains($"First failed now but passed on the same code: run {pass.Run} ", failure.Said, StringComparison.Ordinal);
 
-        await File.WriteAllTextAsync(During, "", TestContext.Current.CancellationToken);
+        await DuringAsync("");
         var repeat = await RunAsync(First);
         Assert.True(repeat.Passed, repeat.Said);
         Assert.Equal(First, repeat.Ran);
@@ -201,8 +253,40 @@ public sealed partial class RecordOfPassesTests : IDisposable
         Assert.Empty((await RunAsync(First)).Ran);
     }
 
-    /// <summary>First runs in the same process as a class with a fault. A failed test accounts for the fault, and then First keeps its pass.
-    /// A fault that belongs to no test may be the work of either class.</summary>
+    /// <summary>Second runs while the pass of First is reused. A failure of First that another run records meanwhile fails this run too.</summary>
+    [Fact]
+    public async Task AFailureThatAnotherRunRecordsMeanwhileFailsTheRunThatReusesThePass()
+    {
+        await RunAsync(First, setup: OtherNode);
+        await DuringAsync(Failing);
+        var failure = await RunAsync(First);
+        var aside = Path.Combine(folder.FullName, "failure.json");
+        File.Move(Path.Combine(Runs, $"{failure.Run}.json"), aside);
+        await DuringAsync($"cp '{aside}' '{Runs}'");
+
+        var next = await RunAsync(Both, setup: OtherNode);
+        Assert.Equal("Second", Assert.Single(next.Ran));
+        Assert.False(next.Passed, next.Said);
+        Assert.Contains("PassVoided: StandIn.First", next.Said, StringComparison.Ordinal);
+        Assert.Empty(next.Run);
+    }
+
+    /// <summary>An entry that becomes unreadable during the run may be a failure, so the run fails and says which file it is.</summary>
+    [Fact]
+    public async Task AnEntryThatIsDamagedMeanwhileFailsTheRunThatReusesAPassAndIsNamed()
+    {
+        await RunAsync(First, setup: OtherNode);
+        var damaged = Path.Combine(Runs, "damaged.json");
+        await DuringAsync($"echo '{{' > '{damaged}'");
+
+        var next = await RunAsync(Both, setup: OtherNode);
+        Assert.Equal("Second", Assert.Single(next.Ran));
+        Assert.Contains("PassVoided: StandIn.First", next.Said, StringComparison.Ordinal);
+        Assert.Contains($"{damaged} is damaged", next.Said, StringComparison.Ordinal);
+    }
+
+    /// <summary>First runs in the same process as a class with a fault. A failed test accounts for the fault, and then First keeps its pass,
+    /// which was made with another setup so that First runs here. A fault that belongs to no test may be the work of either class.</summary>
     [Theory]
     [InlineData("Failed", true)]
     [InlineData("Killed", true)]
@@ -211,10 +295,11 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [InlineData("Unlisted", false)]
     public async Task AFailedRunVoidsThePassesOfTheClassesThatMayBeToBlame(string faulty, bool kept)
     {
-        await RunAsync(First);
-        var failure = await RunAsync(["First", faulty], "--processes", "1", "--again", "to see the fault");
+        await RunAsync(First, setup: OtherNode);
+        var failure = await RunAsync(["First", faulty], "--processes", "1");
         Assert.False(failure.Passed, failure.Said);
-        Assert.Equal(kept ? [] : First, (await RunAsync(First)).Ran);
+        Assert.Contains("First", failure.Ran);
+        Assert.Equal(kept ? [] : First, (await RunAsync(First, setup: OtherNode)).Ran);
     }
 
     /// <summary>A test may pass alone and fail beside others, so a full round takes nothing from a scoped run.</summary>
@@ -238,7 +323,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
     {
         await RunFullRoundAsync();
         Assert.True(AlreadyPassed(Usual));
-        Assert.False(AlreadyPassed(Usual with { Node = "v26.0.1" }));
+        Assert.False(AlreadyPassed(OtherNode));
         var passed = Head();
         Write(SliceRecord, "changed");
         Commit();
@@ -246,9 +331,19 @@ public sealed partial class RecordOfPassesTests : IDisposable
         Processes.Git(repository, "reset", "-q", "--hard", passed);
         Assert.True(AlreadyPassed(Usual));
 
-        await File.WriteAllTextAsync(During, "touch \"$TMPDIR/stand-in\"", TestContext.Current.CancellationToken);
-        await RunAsync(First, "--again", "to see it fail");
+        await DuringAsync(Failing);
+        await RunAsync(First, setup: OtherNode);
         Assert.False(AlreadyPassed(Usual));
+    }
+
+    /// <summary>The full-round script builds on the answer no only. A tool that cannot say must not look like one that says no.</summary>
+    [Fact]
+    public async Task TheAnswerThatACommitHasNotPassedIsNotAFault()
+    {
+        string[] question = ["--full-round", Head(), "--passed", Path.Combine(repository, Project)];
+        Assert.Equal(3, await TestRound.Program.Main(question));
+        Directory.Move(Path.Combine(repository, ".git"), Path.Combine(repository, "gone"));
+        Assert.Equal(1, await TestRound.Program.Main(question));
     }
 
     [Fact]
@@ -262,14 +357,34 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [Fact]
     public async Task TwoRunsThatOverlapInDifferentWorktreesBothStayInTheRecord()
     {
-        var other = Path.Combine(folder.FullName, "other");
-        Processes.Git(repository, "worktree", "add", "-q", "--detach", other);
+        var other = AddWorktree();
         var started = Path.Combine(folder.FullName, "started");
-        await File.WriteAllTextAsync(During, $"echo >> '{started}'; until [ \"$(grep -c '' '{started}')\" -ge 2 ]; do sleep 0.05; done", TestContext.Current.CancellationToken);
+        await DuringAsync($"echo >> '{started}'; until [ \"$(grep -c '' '{started}')\" -ge 2 ]; do sleep 0.05; done");
         var both = await Task.WhenAll(RunAsync(First), RunAsync(["Second"], at: other));
         Assert.All(both, run => Assert.True(run.Passed, run.Said));
 
-        Assert.Empty((await RunAsync(Both)).Ran);
+        Assert.Empty((await RunAsync(First)).Ran);
+        Assert.Empty((await RunAsync(["Second"], at: other)).Ran);
+    }
+
+    /// <summary>A scoped run builds incrementally, so its pass may be of a file that its own worktree no longer has. Another worktree does not
+    /// take it. A failure counts in all of them, and so does the pass of a full round, which compiles everything anew.</summary>
+    [Fact]
+    public async Task AScopedPassCountsInItsOwnWorktreeAndAFailureOrAFullRoundInAll()
+    {
+        var other = AddWorktree();
+        await RunAsync(First);
+        var elsewhere = await RunAsync(First, at: other, setup: Usual);
+        Assert.Equal(First, elsewhere.Ran);
+        Assert.Matches($@"of a scoped run in another worktree \(.*{Regex.Escape(repository)}\)", elsewhere.Said);
+
+        await DuringAsync(Failing);
+        await RunAsync(First, at: other, setup: OtherNode);
+        await DuringAsync("");
+        Assert.Equal(First, (await RunAsync(First)).Ran);
+
+        await RunFullRoundAsync();
+        Assert.Empty((await RunAsync(Both, at: other)).Ran);
     }
 
     /// <summary>A damaged entry may be a failure that voids what came before it. A pass after it is usable.</summary>
@@ -346,10 +461,28 @@ public sealed partial class RecordOfPassesTests : IDisposable
         return new(result.Passed, output.ToString(), RunName().Match(output.ToString()).Groups[1].Value, logs, ClassesIn(logs));
     }
 
-    private bool AlreadyPassed(RunSetup setup)
+    private bool AlreadyPassed(RunSetup setup, params string[] arguments)
     {
-        var options = RoundOptions.Parse(["--full-round", Head(), "--passed", Path.Combine(repository, Project)]);
+        var options = RoundOptions.Parse(["--full-round", Head(), "--passed", .. arguments, Path.Combine(repository, Project)]);
         return PassRecord.Open(options, _ => setup, TextWriter.Null)!.AlreadyPassed();
+    }
+
+    /// <summary>A scoped run of First with the build before it.</summary>
+    private async Task<(bool Passed, string Said)> BuildAndRunAsync(params string[] arguments)
+    {
+        using var output = new StringWriter();
+        var options = RoundOptions.Parse(["--logs", Path.Combine(folder.FullName, "logs"), "--class", "First", .. arguments, Path.Combine(repository, Project)]);
+        var result = await BuiltRound.RunAsync(options, _ => Usual, Nothing, TestRoundTests.Generous, output);
+        return (result.Passed, output.ToString());
+    }
+
+    private Task DuringAsync(string script) => File.WriteAllTextAsync(During, script, TestContext.Current.CancellationToken);
+
+    private string AddWorktree()
+    {
+        var other = Path.Combine(folder.FullName, "other");
+        Processes.Git(repository, "worktree", "add", "-q", "--detach", other);
+        return other;
     }
 
     /// <summary>The classes that the test program reported, from the log of each of its processes in this round.</summary>

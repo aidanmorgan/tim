@@ -46,10 +46,18 @@ set -- \
     tools/E2eRunner.Tests \
     tools/WorkerAotGuard.Tests
 
-# Asked before the builds, so a repeat on a commit that passed costs seconds. No answer is a no.
-if [ -z "$reason" ] && dotnet run --project tools/TestRound -c Debug -- --full-round "$commit" --passed "$@"; then
+[ -z "$reason" ] || set -- --again "$reason" "$@"
+
+# Asked before the builds, so a second call on a commit that passed costs seconds. With --again the tool notes the repeat here and says no:
+# whatever ends this round, no earlier pass counts after it. Only its no (3) starts the builds; without an answer an earlier pass may still count.
+answer=0
+dotnet run --project tools/TestRound -c Debug -- --passed --full-round "$commit" "$@" || answer=$?
+if [ "$answer" -eq 0 ]; then
     echo "PASSED: $commit, by the earlier run above; not repeated"
     exit 0
+elif [ "$answer" -ne 3 ]; then
+    echo "FAILED: the test tool did not say whether $commit already passed; it ended with $answer"
+    exit 1
 fi
 
 if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w $$ & fi
@@ -78,7 +86,6 @@ if ! build > "$logs/build.log" 2>&1; then
     exit 1
 fi
 
-[ -z "$reason" ] || set -- --again "$reason" "$@"
 status=0
 dotnet run --project tools/TestRound -c Debug -- --processes 4 --logs "$logs/tests" --times "$records/test-times.json" \
     --full-round "$commit" "$@" > "$logs/test.log" 2>&1 || status=$?

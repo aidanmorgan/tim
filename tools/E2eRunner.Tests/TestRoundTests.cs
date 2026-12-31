@@ -14,6 +14,8 @@ namespace CuriousContraptions.E2eRunner.Tests;
 /// First and Second also fail when a process has no dotnet to start or shares its temporary folder.</summary>
 public sealed partial class TestRoundTests : IDisposable
 {
+    /// <summary>The exit code with which the tool says that a commit has not passed.</summary>
+    private const int NotPassed = 3;
     private const string StandIn = "TestRound.StandIn";
     private const string LeavesAMark = "#!/bin/sh\ntouch \"$0.started\"\n";
     private static readonly string StandInProject = Path.Combine(TestRepository.Root, "tools", StandIn);
@@ -328,43 +330,45 @@ public sealed partial class TestRoundTests : IDisposable
     [InlineData(6)]
     public async Task AFullRoundWithAFailingGitCommandDoesNotPass(int failing)
     {
-        var (exitCode, said) = await RunScriptAsync(failing, alreadyPassed: false);
+        var (exitCode, said) = await RunScriptAsync(failing, NotPassed);
         Assert.Equal((failing == 0, failing == 0), (exitCode == 0, said.Contains("PASSED: candidate", StringComparison.Ordinal)));
         Assert.Equal(failing != 0, said.Contains("FAILED: git ", StringComparison.Ordinal));
     }
 
-    /// <summary>The script asks the tool before it builds. A commit that already passed costs no build, unless the round is asked for
-    /// again; the tool then gets the reason.</summary>
+    /// <summary>The script asks the tool before it builds, and builds only when the answer is no. A commit that already passed costs no
+    /// build, and a tool that cannot say ends the round.</summary>
+    [Theory]
+    [InlineData(0, true, false)]
+    [InlineData(NotPassed, true, true)]
+    [InlineData(1, false, false)]
+    public async Task AFullRoundBuildsOnlyWhenTheToolSaysThatTheCommitHasNotPassed(int answer, bool passes, bool builds)
+    {
+        Assert.Equal(passes, (await RunScriptAsync(0, answer)).ExitCode == 0);
+        var steps = await File.ReadAllLinesAsync(Path.Combine(folder.FullName, "steps"), TestContext.Current.CancellationToken);
+        Assert.StartsWith("asked ", steps[0], StringComparison.Ordinal);
+        Assert.Equal(builds, steps.Contains("built"));
+        Assert.All(steps, step => Assert.DoesNotContain("--again", step, StringComparison.Ordinal));
+    }
+
+    /// <summary>With --again the tool gets the reason twice: before the first build, so that no earlier pass counts from then on, and with
+    /// the tests.</summary>
     [Fact]
-    public async Task AFullRoundBuildsOnlyWhenTheCommitHasNotPassedOrIsAskedForAgain()
+    public async Task ARepeatedFullRoundTellsTheToolBeforeItBuilds()
     {
-        Assert.Equal(0, (await RunScriptAsync(0, alreadyPassed: true)).ExitCode);
-        Assert.Equal(["asked"], await TakeStepsAsync());
-
-        await RunScriptAsync(0, alreadyPassed: false);
-        var steps = await TakeStepsAsync();
-        Assert.Equal(("asked", "built"), (steps[0], steps[1]));
-        Assert.Contains(" --full-round candidate ", steps[^1], StringComparison.Ordinal);
-        Assert.DoesNotContain("--again", steps[^1], StringComparison.Ordinal);
-
-        await RunScriptAsync(0, alreadyPassed: true, "--again", "a new machine");
-        steps = await TakeStepsAsync();
-        Assert.Equal("built", steps[0]);
-        Assert.Contains(" --full-round candidate --again a new machine ", steps[^1], StringComparison.Ordinal);
+        await RunScriptAsync(0, NotPassed, "--again", "a new machine");
+        var steps = await File.ReadAllLinesAsync(Path.Combine(folder.FullName, "steps"), TestContext.Current.CancellationToken);
+        Assert.StartsWith("asked ", steps[0], StringComparison.Ordinal);
+        Assert.StartsWith("ran ", steps[^1], StringComparison.Ordinal);
+        Assert.Contains("built", steps);
+        Assert.All([steps[0], steps[^1]], step => Assert.Contains(" --full-round candidate --again a new machine ", step, StringComparison.Ordinal));
     }
 
-    private async Task<string[]> TakeStepsAsync()
-    {
-        var path = Path.Combine(folder.FullName, "steps");
-        var steps = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
-        File.Delete(path);
-        return steps;
-    }
-
-    private async Task<(int ExitCode, string Said)> RunScriptAsync(int failing, bool alreadyPassed, params string[] arguments)
+    /// <param name="failing">The number of the git call that fails, or 0.</param>
+    /// <param name="answer">The exit code of the tool when it is asked whether the commit already passed.</param>
+    private async Task<(int ExitCode, string Said)> RunScriptAsync(int failing, int answer, params string[] arguments)
     {
         var commands = folder.CreateSubdirectory("commands").FullName;
-        foreach (var command in RoundCommands.Where(command => !File.Exists(Path.Combine(commands, command))))
+        foreach (var command in RoundCommands)
             File.CreateSymbolicLink(Path.Combine(commands, command), Path.Combine(TestRepository.Root, "tools", "E2eRunner.Tests", "Fixtures", "full-round-command.sh"));
         var start = new ProcessStartInfo("/bin/sh", [Path.Combine(TestRepository.Root, ".claude", "skills", "full-round", "full-round.sh"), .. arguments])
         {
@@ -373,7 +377,7 @@ public sealed partial class TestRoundTests : IDisposable
         foreach (var (name, value) in new[] { ("PATH", $"{commands}:/usr/bin:/bin"), ("HOME", folder.FullName), ("TMPDIR", folder.FullName), ("STAND_IN", folder.FullName) })
             start.Environment[name] = value;
         start.Environment["FAILING_GIT_CALL"] = $"{failing}";
-        start.Environment["ALREADY_PASSED"] = alreadyPassed ? "0" : "1";
+        start.Environment["ALREADY_PASSED"] = $"{answer}";
         using var script = Process.Start(start)!;
         var said = await Task.WhenAll(script.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken), script.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken));
         await script.WaitForExitAsync(TestContext.Current.CancellationToken);

@@ -7,30 +7,52 @@ namespace CuriousContraptions.TestRound;
 /// <summary>What a run was asked for: named classes, or every test after builds of its own.</summary>
 internal enum RunKind { Scoped = 1, FullRound }
 
-/// <summary>How a class ended in a run. A reused class did not run: its pass is that of another run.</summary>
-internal enum ClassOutcome { Passed = 1, Failed, Reused }
+/// <summary>What a run says of a class. Passed and failed: it ran. Reused: it did not run, its pass is that of another run. AskedAgain: it is
+/// about to run again, so no earlier pass counts any more, whatever becomes of this run.</summary>
+internal enum ClassOutcome { Passed = 1, Failed, Reused, AskedAgain }
 
 /// <summary>A test class. A name is unique only inside its program.</summary>
 internal readonly record struct ClassKey(string Program, string Class)
 {
+    /// <summary>The class itself, or the outermost class around a nested one.</summary>
+    public ClassKey Outer => this with { Class = Class.Split('+')[0] };
+
     public static ClassKey Of(TestCase test) => new(test.Key.Program, test.Class);
+
+    /// <summary>Whether --class with this name asks for the class. A nested class belongs to its outer class.</summary>
+    public bool IsNamed(string name) => Outer.Class == name || Outer.Class.EndsWith($".{name}", StringComparison.Ordinal);
 }
 
+/// <param name="Class">Its full name. For AskedAgain the name as it was asked for, or <see cref="Every"/>: the tests are not listed yet.</param>
 /// <param name="Cases">The number of its listed cases that were asked for.</param>
-/// <param name="Results">The number of results that arrived.</param>
-/// <param name="TakenFrom">The run whose pass a reused class has.</param>
-internal sealed record RecordedClass(string Program, string Class, ClassOutcome Outcome, int Cases, int Results, string? TakenFrom)
+internal sealed record RecordedClass(string Program, string Class, ClassOutcome Outcome, int Cases)
 {
+    public const string Every = "";
+
     [JsonIgnore]
     public ClassKey Key => new(Program, Class);
+
+    /// <summary>Whether it ends the use of every earlier pass of that class.</summary>
+    public bool Voids(ClassKey key) => Outcome switch
+    {
+        ClassOutcome.Failed => key == Key,
+        ClassOutcome.AskedAgain => key.Program == Program && (Class.Length == 0 || key.IsNamed(Class)),
+        _ => false,
+    };
 }
 
-/// <summary>One run. A run that passed as a whole holds its classes, and any other run only those that failed.</summary>
+/// <summary>One run. A run that passed as a whole holds its classes, and any other run only those that failed. A repeat adds one more before
+/// it builds, with the classes that are asked for again.</summary>
 /// <param name="Time">For a pass the start of the run, for a failure its end: a failure counts against every pass that was not started after it.</param>
-internal sealed record RecordedRun(DateTimeOffset Time, RunKind Kind, string Commit, RunSetup Setup, string Logs, IReadOnlyList<RecordedClass> Classes);
+/// <param name="Worktree">The top folder of the worktree it ran in.</param>
+internal sealed record RecordedRun(DateTimeOffset Time, RunKind Kind, string Commit, string Worktree, RunSetup Setup, string Logs, IReadOnlyList<RecordedClass> Classes);
 
 /// <summary>A run as it lies in the record, under its name. A file that cannot be read has no content.</summary>
-internal sealed record StoredRun(string Name, DateTimeOffset Time, RecordedRun? Content, IReadOnlyDictionary<ClassKey, RecordedClass> Classes);
+internal sealed record StoredRun(string Name, DateTimeOffset Time, RecordedRun? Content, IReadOnlyDictionary<ClassKey, RecordedClass> Classes)
+{
+    /// <summary>The entry that ends the use of every earlier pass of that class, if there is one.</summary>
+    public RecordedClass? Voiding(ClassKey key) => Classes.Values.FirstOrDefault(entry => entry.Voids(key));
+}
 
 /// <summary>The record of runs that all worktrees share: one file for each run, so two runs that end together do not touch each other's.</summary>
 internal static class RecordedRuns
@@ -51,7 +73,7 @@ internal static class RecordedRuns
     /// <summary>All runs, newest first. A damaged file may hide a failure, so it keeps its place in time; the caller must not look past it.</summary>
     public static IReadOnlyList<StoredRun> Read(string folder, TextWriter output) => !Directory.Exists(folder) ? []
         : [.. Directory.GetFiles(folder, $"*{Extension}").Select(path => ReadRun(path, output)).OfType<StoredRun>().OrderByDescending(run => run.Time)
-            .ThenByDescending(run => run.Classes.Values.Any(entry => entry.Outcome == ClassOutcome.Failed))];
+            .ThenByDescending(run => run.Classes.Values.Any(entry => entry.Outcome is ClassOutcome.Failed or ClassOutcome.AskedAgain))];
 
     /// <summary>Adds a run and returns its name. The file appears whole or not at all.</summary>
     public static string Save(string folder, RecordedRun run)
