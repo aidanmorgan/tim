@@ -1604,6 +1604,23 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - It needs a new declared field that joins a rope's port to its wheel's colliders, and a change of the wire format.
 - **a later attempt must:** give the same side for every step size without a new place where millimetres decide; keep W2 and the live scenes, drawnUp and steep among them; pull no harder than the contract's section 3 allows; and not make the side depend on a wheel that the rope has left.
 - **scratch files** (not in git, in the worktree `lane-rope-creep`, folder `.tools/rope/`): `side-tree/engine/gpu/RopeGeometry.Route.cs` (the trial; `ROPE_SIDE=0` gives main's rule), `side-tree/.tools/rope/side/Scenes.cs` with `side-run.sh` (scenes and test classes), `side-out/` (`scenes-faces.txt`, `scenes-faces-2.txt`, `little-faces.txt`, `tight.txt`, `steep.txt`), `blind-step/` with `out-faces.txt` (step size and tug), `side-tests-faces-only.log`.
+- **live scenes, a rope tied level across its Pulley (1 January 2027, build marks 639343377227693321 and 639343404283419979):** the rope goes through the wheel in the first quarter second of the Run and the Weight drops to the bench. A player who ties a Hook, a Pulley and a Weight at one height meets it at once. In every scene the Hook is 2.4 m to one side of the Pulley, the Pulley at 3.4 m, a 4 kg Weight 1.5 m to the other side, the rope tight and its mark over the wheel. Heights are those of the parts' middles, below the Pulley's.
+
+  | Hook lower by | Weight lower by | Does the rope hold? |
+  |---|---|---|
+  | 0 | 0 | no: over the wheel at .055 s, across its face at about .09 s, under it at .13 to .2 s, off it from about .24 s |
+  | 0 | .25 m | no: under the wheel at .016 s, off it at about .16 s |
+  | 0 | .5 m | no: under the wheel at .016 s, off it at about .12 s |
+  | 0 | .6, .7, .8, .9 and 1 m | yes |
+  | .25 m | .25 m | no |
+  | .5 m | .5 m | yes |
+  | 1 m | 1 m | yes |
+  | 0, on the other side of the Pulley | 0 | no |
+  | 0, tied from the Weight to the Hook | 0 | no |
+  | 0, Pulley turned a quarter, all along the depth | 0 | no |
+  | the same | 1 m | yes |
+
+  Each scene was played once, for 5 to 6 s. The outcome does not follow from whether the straight line between the ends runs through the wheel: calculated with the Weight's eye .35 m above its middle and the Hook's eye at its middle (assumed, not measured), the rope still fails when that line passes .09 m below the wheel's centre and holds at .15 m.
 - **likely home:** none yet; the rule that was tried is not adopted. The part of the fault that shows at the start of a Run goes to [the first lay](#rope-first-lay).
 - **owner:** the rope lane.
 - **status:** open, deferred.
