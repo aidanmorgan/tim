@@ -29,6 +29,7 @@ public sealed partial class AgentRuleFilesTests
     [InlineData("---\npaths:\n  - 7\n---", RuleFault.PatternIsNoQuotedText)]
     [InlineData("---\npaths:\n  - \"\"\n---", RuleFault.PatternIsNoQuotedText)]
     [InlineData("---\npaths:\n  - \"**/no-such-folder/*.cs\"\n---", RuleFault.PatternMatchesNothing)]
+    [InlineData("---\npaths:\n  - \"**/planning-artifacts/*.md\"\n---", RuleFault.PatternMatchesNothing)] // a folder that only the old records have
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[gone](../../docs/no-such-file.md)", RuleFault.LinkLeadsNowhere)]
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[from the root](docs/testing-guidance.md)", RuleFault.LinkLeadsNowhere)]
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[gone](../../docs/testing-guidance.md#no-such-heading)", RuleFault.AnchorIsMissing)]
@@ -74,11 +75,12 @@ public sealed partial class AgentRuleFilesTests
         return frontMatter[1..].SelectMany(line => PatternFault(line, files));
     }
 
+    /// <summary>The records in _bmad-output hold old copies of folders. They do not count, or a renamed folder would still seem to be there.</summary>
     private static IEnumerable<Fault> PatternFault(string line, IReadOnlyList<string> files)
     {
         var item = PatternLine().Match(line);
         if (!item.Success) yield return new(RuleFault.PatternIsNoQuotedText, line);
-        else if (!files.Any(Matcher(item.Groups["pattern"].Value).IsMatch)) yield return new(RuleFault.PatternMatchesNothing, line);
+        else if (!files.Where(file => !file.StartsWith("_bmad-output/", StringComparison.Ordinal)).Any(Matcher(item.Groups["pattern"].Value).IsMatch)) yield return new(RuleFault.PatternMatchesNothing, line);
     }
 
     private static IEnumerable<Fault> LinkFaults(string body, IReadOnlyList<string> files) =>

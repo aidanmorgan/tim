@@ -38,7 +38,7 @@ paths:
 - Delete a test only when its behaviour is gone or another test covers it, and record which.
 
 **Not now**
-- The browser suites in `tools/e2e/` wait for the phase after the last part. Do not extend them.
+- Do not extend the browser suites in `tools/e2e/`. Its `playtest*` files are used: maintain them.
 - Build and run no mutants.
 - Do not test what documents say.
 

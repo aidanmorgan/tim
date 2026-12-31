@@ -16,6 +16,8 @@ Stable IDs and current acceptance remain binding. [TODO](../../TODO.md) is the s
 
 **Current delivery status:** [TODO](../../TODO.md) is the sole current brief. Source requirements describe intended behavior and acceptance, not a second implementation chronology.
 
+**Desktop and laptop only for now** (owner, 25 December 2026): what a requirement below asks for phones, mobile browsers or touch waits until the owner takes the phone up again ([player experience](../design/player-experience.md)).
+
 
 <a id="worker-loop-target"></a>
 
@@ -6267,7 +6269,7 @@ Preserve all historical outcomes and failure records. Establish current content/
 
 **Design acceptance for every item below:** [common gates](#design-acceptance) + [REVIEW](#accept-review); additional profiles apply to cross-cutting requirements.
 
-**When:** Design touch access in every earlier change; complete the full device/content qualification after component coverage.
+**When:** Complete the full device/content qualification after component coverage; phones and touch only once the owner takes them up again.
 
 **Gameplay outcome:** Players can build, wire, run, save and finish puzzles on real iOS and Android browsers without a keyboard, accidental camera gestures or unreadable controls.
 
@@ -6284,7 +6286,7 @@ Loading, memory, frame pacing and audio suspension are measured on devices. Pres
   - Check loading size, memory use, frame rate, and WebGL compatibility on real iOS Safari and Android Chrome devices.
   - Playtest all puzzle mechanics on touch devices; desktop browser emulation alone is insufficient.
 
-**Successful outcome:** A player completes the whole build–wire–Run–Reset–save loop on real iOS Safari and Android Chrome without keyboard-only actions. Implement touch-safe controls alongside priority 2; the full device/per-part campaign qualification completes here.
+**Successful outcome:** A player completes the whole build–wire–Run–Reset–save loop on real iOS Safari and Android Chrome without keyboard-only actions. The full device/per-part campaign qualification completes here.
 
 <a id="todo-459"></a>
 
@@ -6389,9 +6391,9 @@ Run the relevant subset with each item; keep the repository-wide typed-value aud
 
 <a id="sequence-task-792"></a>
 
-- [ ] Keep all new interactions touch-compatible, with no required hover/keyboard modifier. Preserve [Visual & UX Design](../design/visual-and-ux-design.md), existing minimal UI and fluid activation animation; use C# wherever possible.
+- [ ] Require no hover or keyboard modifier for any interaction; touch waits with the phone. Preserve [Visual & UX Design](../design/visual-and-ux-design.md), existing minimal UI and fluid activation animation; use C# wherever possible.
 
-**Successful outcome:** All new menus and gestures can be operated by touch with visible affordances; hover, right-click and keyboard modifiers remain optional.
+**Successful outcome:** All new menus and gestures have visible affordances; hover, right-click and keyboard modifiers remain optional.
 
 <a id="todo-092"></a>
 

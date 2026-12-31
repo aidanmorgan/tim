@@ -4,7 +4,7 @@ type: 'chore'
 created: '2027-01-01'
 status: 'in-review'
 baseline_commit: '8d4b16c2'
-review_tier: 'to be set by the coordinator (documents, agent configuration and one test class)'
+review_tier: 'one informed review'
 ---
 
 # Contract
@@ -41,7 +41,7 @@ Owner, 31 December 2026: "can we write .claude/rules entries to steer the code t
 | 34 lesson deadlines | **Not done.** It is part of the owner's fidelity policy of 28 October |
 | 145 palette | Done |
 
-`AGENTS.md`: 33,537 bytes before, 33,314 after, with three new owner rules and the pointer to the rules files. The five files: 16,450 bytes; the drafts were 16,453.
+`AGENTS.md`: 33,537 bytes before, 33,314 after, with three new owner rules and the pointer to the rules files. The five files: 16,452 bytes; the drafts were 16,453.
 
 # Contradictions of the plan
 
@@ -67,4 +67,18 @@ Records keep their old words: `_bmad-output/planning-artifacts`, `docs/work-orde
 - The cadence code (`WorkshopCadenceSettings.Rejection`) admits 144 and demands no order between ticks, animation and drawing.
 - No full round: no game code changed.
 - The hook does not run the new class, so the delivery workflow now asks for it when a rules file changes.
+- The numbers above are those of `7496922b`, before the repairs below. The passes after them are in the record of `tools/TestRound`.
 - **Not proven:** that Claude Code loads each file for its paths, and for reviewer agents. The test uses its own reading of the patterns.
+
+# Review
+
+One informed review of `7496922b`: Fail, small repairs only. The rules files, the cuts in `AGENTS.md` and 24aw to 24az were confirmed.
+
+| Finding | Repair |
+|---|---|
+| 1. The delivery workflow asked for a test after a moved heading, against "documents run no tests" | That half is deleted; a change to a rules file still runs `AgentRuleFilesTests` |
+| 2. The delivery workflow still asked for mobile checks of each part | Deleted. The new search found the same in the requirements: a scope sentence stands at their top, and three places that asked for touch in every change are corrected. The rows for phones stay and wait |
+| 3. Old copies in `_bmad-output/` could hide a renamed folder | Patterns are not matched against that folder; one more case shows it |
+| 4. "Do not extend" the browser suites also hit the playing tool | `playtest*` in `tools/e2e` is excepted |
+| 5. Is `PLAY-NEXT` built? | No: main has no "Next lesson" button, no reason for an unsolved Run and no tick in the list. The sentence was right and stays |
+| 6. `ui/NumberPad.cs` draws words at 12 px, the rule says 13 | Not here: it changes the game and gets its own slice |
