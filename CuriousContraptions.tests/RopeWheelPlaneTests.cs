@@ -54,7 +54,7 @@ public sealed class RopeWheelPlaneTests
             var workspace = new RopeRouteWorkspace();
             var path = Path(workspace);
             var lays = new RopeLay[Wheels.Length + 1];
-            RopeGeometry.LaySpans(A, B, Wheels, path, workspace.States.Span, path.TotalLength, RopeState.Taut, lays);
+            RopeGeometry.LaySpans(A, B, Wheels, path, workspace, path.TotalLength, RopeState.Taut, lays);
             return lays.Sum(lay => Vector3.Distance(lay.Start, lay.End) + Vector3.Distance(lay.End, lay.Centre) * lay.Sweep);
         }
 
