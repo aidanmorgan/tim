@@ -12,7 +12,6 @@ public enum WorkshopUiFeedback : uint { None = 0, Control = 1, Goal = 2 }
 /// <summary>Declared opacity curve for one UI target. Fixed animation target identities keep the worker element-free.</summary>
 public readonly record struct UiCurveDeclaration(WorkshopUiTarget Target, WorkshopUiFeedback Feedback, AnimationCurve Curve, float Duration, float Neutral)
 {
-    public bool IsDeclared => Target != WorkshopUiTarget.None;
     public AnimationTargetId AnimationTarget => Target switch
     {
         WorkshopUiTarget.Hint => AnimationTargets.Hint,

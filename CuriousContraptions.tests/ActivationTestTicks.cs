@@ -25,7 +25,7 @@ internal static class ActivationTestTicks
     /// <summary>The supply of every supply node that the network's clocks and edge nodes watch, all powered or all dead.</summary>
     internal static SupplyOutputRead Supply(IActivationProgram network, bool powered) =>
         new([.. network.Nodes.ToArray().Select(node => node.Supply).Where(id => id.Value != 0).Distinct()
-            .Select(id => new SupplyOutput(id, powered, powered))]);
+            .Select(id => new SupplyOutput(id, powered))]);
 
     /// <summary>The scheduled stage of a tick whose predecessor broke nothing.</summary>
     internal static IActivationSchedule AdvanceScheduled(this IActivationProgram network, ActivationCheckpoint committed,

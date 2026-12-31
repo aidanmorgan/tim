@@ -75,8 +75,6 @@ public partial class MachineWorld
     private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn) => drawn.Following is { } following
         ? RopeSpanRead.Between(drawn.Presentation.Ropes, following.Ropes, drawn.Part) : drawn.Presentation.Ropes.ToArray();
 
-    public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
-
     internal async Task InitializeWorkshop(Func<Task<IWorkshopClient>> createClient)
     {
         if (WorkshopPhase != WorkshopPhase.Uninitialized) throw new InvalidOperationException("Workshop already initialized.");
@@ -460,7 +458,6 @@ public partial class MachineWorld
         {
             if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
             _parts.Remove(part);
-            _bodies.Remove(part);
             RemoveChild(part);
             part.Free();
         }
@@ -474,7 +471,6 @@ public partial class MachineWorld
             AddChild(part);
             preparation.TransferAttached(part);
             _parts.Add(part);
-            _bodies.Add(part);
         }
         _installedParts = new([.. _parts], preparation.Physics.Bodies);
     }

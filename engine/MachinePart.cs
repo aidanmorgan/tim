@@ -67,7 +67,6 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
     public PartDefinition Definition { get; private set; } = null!;
     public PartId PartId => Definition?.PartId ?? default;
-    public string Uid => Name;
     public GpuBodyId AuthoredId { get; internal set; }
     public bool Locked { get; internal set; }
     internal Node3D Visual { get; private set; } = null!;

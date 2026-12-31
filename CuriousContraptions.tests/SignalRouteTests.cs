@@ -383,7 +383,7 @@ public sealed class SignalRouteTests
     private static void CheckClockPulses(ActivationNodeDeclaration oscillator)
     {
         var network = Network(oscillator);
-        var power = new SupplyOutputRead([new(oscillator.Supply, true, true)]);
+        var power = new SupplyOutputRead([new(oscillator.Supply, true)]);
         var clear = Clear(network);
         var first = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, clear, [], new(1), [], supply: power);
         var second = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, first, [], new(2), [], supply: power);
@@ -1776,7 +1776,7 @@ public sealed class SignalRouteTests
         var clock = NodeFor(scene, provider);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick, bool powered) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [],
-                supply: new([new(clock.Supply, powered, powered)]));
+                supply: new([new(clock.Supply, powered)]));
 
         var started = Advance(Clear(network), new(1), true);
         var firstTick = new SimulationTick(clock.IntervalTicks);
@@ -1807,7 +1807,7 @@ public sealed class SignalRouteTests
         network.ValidateRead(restarted, restartTick, network.Substeps, scene.Physics);
         var laterTick = new SimulationTick(restartTick.Value + 1);
         var running = Advance(restarted, laterTick, true);
-        AssertRearmsAtDue(scene, running, new([new(clock.Supply, true, true)]));
+        AssertRearmsAtDue(scene, running, new([new(clock.Supply, true)]));
 
         (uint Count, OscillatorPhase Phase, ulong Due) ClockState(ActivationCheckpoint state)
         {
@@ -1840,7 +1840,7 @@ public sealed class SignalRouteTests
         var lampNode = NodeFor(scene, lamp);
         var latchNode = NodeFor(scene, latch);
         var count = NodeFor(scene, counter);
-        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
+        var supply = new SupplyOutputRead([new(clock.Supply, true)]);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [],
                 supply: supply);
@@ -1896,7 +1896,7 @@ public sealed class SignalRouteTests
         var right = NodeFor(scene, second);
         var sink = NodeFor(scene, lamp);
         var supply = new SupplyOutputRead(new[] { left.Supply, right.Supply }.Distinct()
-            .Select(node => new SupplyOutput(node, true, true)).ToArray());
+            .Select(node => new SupplyOutput(node, true)).ToArray());
         var started = DeliverWithPower(scene, Clear(network), new(1), supply);
         var joint = new SimulationTick(left.IntervalTicks);
         var emitted = DeliverWithPower(scene, started, joint, supply);
@@ -2013,7 +2013,7 @@ public sealed class SignalRouteTests
         var oscillator = NodeFor(scene, clock);
         var switchNode = NodeFor(scene, contact);
         var receiver = NodeFor(scene, counter);
-        var powered = new SupplyOutputRead([new(oscillator.Supply, true, true)]);
+        var powered = new SupplyOutputRead([new(oscillator.Supply, true)]);
         var started = DeliverWithPower(scene, Clear(network), new(1), powered);
         var firstTick = new SimulationTick(oscillator.IntervalTicks);
         var first = DeliverWithPower(scene, started, firstTick, powered);
@@ -2021,7 +2021,7 @@ public sealed class SignalRouteTests
         var repeated = DeliverWithPower(scene, first, repeatTick, powered);
         var boundary = new SimulationTick(repeatTick.Value + 1);
         var hit = ContactHit(scene, switchNode, ball, ActivationTime.Boundary(boundary, network.Substeps).Ordinal);
-        var unpowered = new SupplyOutputRead([new(oscillator.Supply, false, false)]);
+        var unpowered = new SupplyOutputRead([new(oscillator.Supply, false)]);
         var stopped = DeliverWithPower(scene, repeated, boundary, unpowered, hit);
         var oneReceipt = DeliverWithPower(scene, first, boundary, unpowered, hit);
         var memory = network.Memory(stopped.Memory, oscillator.Id);
@@ -2058,7 +2058,7 @@ public sealed class SignalRouteTests
         Assert.True(orientation.Id.Value < clock.Id.Value);
         var source = Assert.Single(scene.Physics.OrientationSensors.ToArray());
         var collider = Collider(scene, body);
-        var supplies = new SupplyOutputRead([new(clock.Supply, true, true)]);
+        var supplies = new SupplyOutputRead([new(clock.Supply, true)]);
         var armed = new OrientationSensorRead(source.Id, body, collider, OrientationSensorPhase.Armed, 0, 0);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick, OrientationSensorRead row) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [row],
@@ -2108,7 +2108,7 @@ public sealed class SignalRouteTests
         var tail = NodeFor(scene, last);
         var sink = NodeFor(scene, hold);
         var bypass = NodeFor(scene, button);
-        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
+        var supply = new SupplyOutputRead([new(clock.Supply, true)]);
         var started = DeliverWithPower(scene, Clear(network), new(1), supply);
         var first = DeliverWithPower(scene, started, new(clock.IntervalTicks), supply);
         var incoming = DeliverWithPower(scene, first, new(TimerFor(first, prefix).DueTick), supply);
@@ -2148,8 +2148,8 @@ public sealed class SignalRouteTests
         var clock = NodeFor(scene, provider);
         var count = NodeFor(scene, counter);
         var sink = NodeFor(scene, request);
-        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
-        var off = new SupplyOutputRead([new(clock.Supply, false, false)]);
+        var supply = new SupplyOutputRead([new(clock.Supply, true)]);
+        var off = new SupplyOutputRead([new(clock.Supply, false)]);
         var warming = DeliverWithPower(scene, Clear(network), new(1), supply);
         var firstTick = new SimulationTick(clock.IntervalTicks);
         var first = DeliverWithPower(scene, warming, firstTick, supply);
@@ -2397,7 +2397,7 @@ public sealed class SignalRouteTests
         var sink = NodeFor(scene, request);
         ActivationCheckpoint Advance(ActivationCheckpoint state, SimulationTick tick, bool powered) =>
             ActivationTestTicks.Advance(network, scene.Physics, state, [], tick, [],
-                supply: new([new(clock.Supply, powered, powered)]));
+                supply: new([new(clock.Supply, powered)]));
 
         var started = Advance(Clear(network), new(1), true);
         var first = Advance(started, new(clock.IntervalTicks), true);
