@@ -1,0 +1,311 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Coral"]
+albedo_color = Color(0.851, 0.42, 0.345, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Lamp"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Foot"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.9, 0.08, 0.7)
+
+[sub_resource type="BoxMesh" id="Mesh_Housing"]
+material = SubResource("Mat_Cream")
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="CylinderMesh" id="Mesh_Collar"]
+material = SubResource("Mat_Navy")
+top_radius = 0.14
+bottom_radius = 0.14
+height = 0.04
+radial_segments = 32
+
+[sub_resource type="SphereMesh" id="Mesh_Socket"]
+material = SubResource("Mat_Navy")
+radius = 0.07
+height = 0.14
+
+[sub_resource type="CylinderMesh" id="Mesh_Indicator"]
+material = SubResource("Mat_Lamp")
+top_radius = 0.07
+bottom_radius = 0.07
+height = 0.0004
+radial_segments = 32
+
+[sub_resource type="QuadMesh" id="Mesh_Track"]
+material = SubResource("Mat_Navy")
+size = Vector2(0.5, 0.08)
+
+[sub_resource type="QuadMesh" id="Mesh_Bar"]
+material = SubResource("Mat_Gold")
+size = Vector2(0.5, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Arm"]
+material = SubResource("Mat_Gold")
+size = Vector3(0.12, 0.56, 0.12)
+
+[sub_resource type="SphereMesh" id="Mesh_Knuckles"]
+material = SubResource("Mat_Coral")
+radius = 0.28
+height = 0.56
+
+[sub_resource type="SphereMesh" id="Mesh_Fingers"]
+material = SubResource("Mat_Coral")
+radius = 0.2
+height = 0.4
+
+[sub_resource type="SphereMesh" id="Mesh_Hand"]
+material = SubResource("Mat_Coral")
+radius = 0.235
+height = 0.47
+
+[sub_resource type="SphereMesh" id="Mesh_ThumbEnd"]
+material = SubResource("Mat_Coral")
+radius = 0.085
+height = 0.17
+
+[sub_resource type="CylinderMesh" id="Mesh_Thumb"]
+material = SubResource("Mat_Coral")
+top_radius = 0.085
+bottom_radius = 0.085
+height = 0.2
+radial_segments = 32
+
+[sub_resource type="CylinderMesh" id="Mesh_Cuff"]
+material = SubResource("Mat_Cream")
+top_radius = 0.18
+bottom_radius = 0.18
+height = 0.26
+radial_segments = 32
+
+[sub_resource type="CylinderMesh" id="Mesh_Band"]
+material = SubResource("Mat_Navy")
+top_radius = 0.2
+bottom_radius = 0.2
+height = 0.05
+radial_segments = 32
+
+[sub_resource type="BoxMesh" id="Mesh_Lace"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.025, 0.17, 0.04)
+
+[sub_resource type="BoxShape3D" id="Shape_Foot"]
+size = Vector3(0.9, 0.08, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_Housing"]
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="CylinderShape3D" id="Shape_Collar"]
+radius = 0.14
+height = 0.04
+
+[sub_resource type="SphereShape3D" id="Shape_Socket"]
+radius = 0.07
+
+[sub_resource type="BoxShape3D" id="Shape_Arm"]
+size = Vector3(0.12, 0.56, 0.12)
+
+[sub_resource type="SphereShape3D" id="Shape_Knuckles"]
+radius = 0.28
+
+[sub_resource type="SphereShape3D" id="Shape_Fingers"]
+radius = 0.2
+
+[sub_resource type="SphereShape3D" id="Shape_Hand"]
+radius = 0.235
+
+[sub_resource type="SphereShape3D" id="Shape_ThumbEnd"]
+radius = 0.085
+
+[sub_resource type="CylinderShape3D" id="Shape_Thumb"]
+radius = 0.085
+height = 0.2
+
+[sub_resource type="CylinderShape3D" id="Shape_Cuff"]
+radius = 0.18
+height = 0.26
+
+[sub_resource type="CylinderShape3D" id="Shape_Band"]
+radius = 0.2
+height = 0.05
+
+[sub_resource type="BoxShape3D" id="Shape_Lace"]
+size = Vector3(0.025, 0.17, 0.04)
+
+[node name="boxing_glove" type="Node3D"]
+
+[node name="col_foot" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.34, 0)
+shape = SubResource("Shape_Foot")
+
+[node name="col_housing" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Housing")
+
+[node name="col_collar" type="CollisionShape3D" parent="."]
+position = Vector3(0.42, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+shape = SubResource("Shape_Collar")
+
+[node name="col_socket_power" type="CollisionShape3D" parent="."]
+position = Vector3(-0.4, -0.2, 0.3)
+shape = SubResource("Shape_Socket")
+
+[node name="col_socket_activation" type="CollisionShape3D" parent="."]
+position = Vector3(-0.4, 0.2, 0.3)
+shape = SubResource("Shape_Socket")
+
+[node name="Loc_Port_PowerIn" type="Node3D" parent="."]
+position = Vector3(-0.4, -0.2, 0.3)
+
+[node name="Loc_Port_ActivationIn" type="Node3D" parent="."]
+position = Vector3(-0.4, 0.2, 0.3)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Foot" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.34, 0)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Housing" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("Mesh_Housing")
+
+[node name="Collar" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.42, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+mesh = SubResource("Mesh_Collar")
+
+[node name="Socket_PowerIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.4, -0.2, 0.3)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Socket_ActivationIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.4, 0.2, 0.3)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Indicator" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.05, 0.12, 0.3002)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Indicator")
+
+[node name="Track" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.05, -0.08, 0.3001)
+mesh = SubResource("Mesh_Track")
+
+[node name="Remaining" type="Node3D" parent="Visual"]
+position = Vector3(-0.2, -0.08, 0.3004)
+visible = false
+
+[node name="Bar" type="MeshInstance3D" parent="Visual/Remaining"]
+position = Vector3(0.25, 0, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Arm" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.68, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+mesh = SubResource("Mesh_Arm")
+
+[node name="Glove" type="Node3D" parent="Visual"]
+position = Vector3(0.96, 0, 0)
+
+[node name="col_knuckles" type="CollisionShape3D" parent="Visual/Glove"]
+shape = SubResource("Shape_Knuckles")
+
+[node name="col_arm" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.28, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+shape = SubResource("Shape_Arm")
+
+[node name="col_fingers" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(0.04, -0.11, 0)
+shape = SubResource("Shape_Fingers")
+
+[node name="col_hand" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.14, 0.02, 0)
+shape = SubResource("Shape_Hand")
+
+[node name="col_thumb" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.02, 0.05, 0.27)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+shape = SubResource("Shape_Thumb")
+
+[node name="col_thumb_tip" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(0.08, 0.05, 0.27)
+shape = SubResource("Shape_ThumbEnd")
+
+[node name="col_thumb_root" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.12, 0.05, 0.27)
+shape = SubResource("Shape_ThumbEnd")
+
+[node name="col_cuff" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.32, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+shape = SubResource("Shape_Cuff")
+
+[node name="col_band" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.475, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+shape = SubResource("Shape_Band")
+
+[node name="col_lace0" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.38, 0, 0.17)
+quaternion = Quaternion(0, 0, 0.258819, 0.9659258)
+shape = SubResource("Shape_Lace")
+
+[node name="col_lace1" type="CollisionShape3D" parent="Visual/Glove"]
+position = Vector3(-0.38, 0, 0.17)
+quaternion = Quaternion(0, 0, -0.258819, 0.9659258)
+shape = SubResource("Shape_Lace")
+
+[node name="Knuckles" type="MeshInstance3D" parent="Visual/Glove"]
+mesh = SubResource("Mesh_Knuckles")
+
+[node name="Fingers" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(0.04, -0.11, 0)
+mesh = SubResource("Mesh_Fingers")
+
+[node name="Hand" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.14, 0.02, 0)
+mesh = SubResource("Mesh_Hand")
+
+[node name="Thumb" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.02, 0.05, 0.27)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+mesh = SubResource("Mesh_Thumb")
+
+[node name="ThumbTip" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(0.08, 0.05, 0.27)
+mesh = SubResource("Mesh_ThumbEnd")
+
+[node name="ThumbRoot" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.12, 0.05, 0.27)
+mesh = SubResource("Mesh_ThumbEnd")
+
+[node name="Cuff" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.32, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+mesh = SubResource("Mesh_Cuff")
+
+[node name="Band" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.475, 0, 0)
+quaternion = Quaternion(0, 0, -0.70710677, 0.70710677)
+mesh = SubResource("Mesh_Band")
+
+[node name="Lace0" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.38, 0, 0.17)
+quaternion = Quaternion(0, 0, 0.258819, 0.9659258)
+mesh = SubResource("Mesh_Lace")
+
+[node name="Lace1" type="MeshInstance3D" parent="Visual/Glove"]
+position = Vector3(-0.38, 0, 0.17)
+quaternion = Quaternion(0, 0, -0.258819, 0.9659258)
+mesh = SubResource("Mesh_Lace")

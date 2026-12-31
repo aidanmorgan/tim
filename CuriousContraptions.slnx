@@ -59,6 +59,12 @@
     <Project Path="elements/Clutch/Clutch.csproj" />
     <Project Path="elements/ReverseTransmission/ReverseTransmission.csproj" />
     <Project Path="elements/PassiveImpactScoop/PassiveImpactScoop.csproj" />
+    <Project Path="elements/Dynamo/Dynamo.csproj" />
+    <Project Path="elements/BoxingGlove/BoxingGlove.csproj" />
+    <Project Path="elements/Flipper/Flipper.csproj" />
+    <Project Path="elements/MouseMotor/MouseMotor.csproj" />
+    <Project Path="elements/TrapDoor/TrapDoor.csproj" />
+    <Project Path="elements/ReloadShuttle/ReloadShuttle.csproj" />
     <Project Path="elements/SoccerBall/SoccerBall.csproj" />
     <Project Path="elements/PoolBall/PoolBall.csproj" />
     <Project Path="elements/PoolPocket/PoolPocket.csproj" />
