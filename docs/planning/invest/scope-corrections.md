@@ -104,6 +104,31 @@ The Pool ball (EL-098) is adopted as a small, hard, lively ball under ordinary g
 
 The Pool pocket (EL-099) is a real opening over a walled cup. It reports a capture only for a ball that has dropped through the opening and settled in the cup. It does not attract, guide or hold a ball, and a ball beside the opening is not pocketed.
 
+<a id="s344"></a>
+### S344 · Single-lobe cam: the outline decides
+
+The Single-lobe cam (EL-156) lifts a table by contact with a round disc on an axle beside its middle. The table's height follows from the lobe's outline and angle alone. No timer, path or trigger moves it.
+
+<a id="s345"></a>
+### S345 · Double-lobe cam: two lifts a turn
+
+The Double-lobe cam (EL-157) has two lobes and lifts its table twice in each turn of its shaft. It is a part of its own beside the Single-lobe cam, because a player can count the lifts.
+
+<a id="s346"></a>
+### S346 · Rise-hold-fall cam: a hold that is a share of the turn
+
+The Rise-hold-fall cam (EL-158) keeps its table up on a lobe with a round end. The hold is a share of the turn, so a faster shaft makes it shorter. No timer holds the table.
+
+<a id="s340"></a>
+### S340 · Linear-to-rotary converter: a weight turns a shaft
+
+The Linear-to-rotary converter (EL-054, shown as "Rack drive") ties a sliding toothed bar and a gear both ways. A load that sinks on the bar turns the gear, and a load on the gear holds the bar back. It has no motor and no store.
+
+<a id="s372"></a>
+### S372 · Docking ferry: the deck is the only support
+
+The Docking ferry (EL-062) carries cargo on a supplied deck between two docks, by contact alone. Between the rails there is no floor, so cargo that comes while the deck is away falls, whatever an output or a gate says.
+
 <a id="law-granular-i"></a>
 ### LAW-GRANULAR-I · Aggregate supporting capability
 

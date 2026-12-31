@@ -752,7 +752,7 @@ development_status:
   named-el-198: backlog # element-198
   named-el-211: backlog # element-211
   named-el-053: backlog # element-053
-  named-el-054: backlog # element-054
+  named-el-054: review # element-054; package rack_pinion built in element batch 4 (spec-element-batch-4.md); browser pending
   named-el-055: backlog # element-055
   named-el-056: backlog # element-056
   named-el-057: backlog # element-057
@@ -760,7 +760,7 @@ development_status:
   named-el-059: review # element-059; element batch 1 (spec-element-batch-1.md), 09bddb45; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-060: backlog # element-060
   named-el-061: backlog # element-061
-  named-el-062: backlog # element-062
+  named-el-062: review # element-062; package docking_ferry built in element batch 4 (spec-element-batch-4.md); browser pending
   named-el-063: backlog # element-063
   named-el-064: backlog # element-064
   named-el-065: backlog # element-065
@@ -779,9 +779,9 @@ development_status:
   named-el-109: backlog # element-109
   named-el-110: backlog # element-110
   named-el-111: backlog # element-111
-  named-el-156: backlog # element-156
-  named-el-157: backlog # element-157
-  named-el-158: backlog # element-158
+  named-el-156: review # element-156; package eccentric_cam built in element batch 4 (spec-element-batch-4.md); browser pending
+  named-el-157: review # element-157; package twin_cam built in element batch 4 (spec-element-batch-4.md); browser pending
+  named-el-158: review # element-158; package pausing_cam built in element batch 4 (spec-element-batch-4.md); browser pending
   named-el-162: backlog # element-162
   named-el-163: backlog # element-163
   named-el-164: backlog # element-164
@@ -806,7 +806,7 @@ development_status:
   named-el-217: review # element-217; package reload_shuttle built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-218: backlog # element-218
   named-el-219: backlog # element-219
-  named-el-220: backlog # element-220
+  named-el-220: review # element-220; package docking_lift built in element batch 4 (spec-element-batch-4.md); browser pending
   named-el-221: backlog # element-221
   named-el-222: review # element-222; package flipper built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-223: done # element-223; published 8dffd37c (20 December 2026, SnapshotApproval Pass, full round 9,056/0/0; receipt in spec-el-223-passive-impact-scoop.md); CI, Pages and deploy unverified; browser qualification pending post-catalogue

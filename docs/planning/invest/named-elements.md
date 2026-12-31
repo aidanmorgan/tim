@@ -511,7 +511,7 @@ Owner **S339**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S340**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** An unmoving input supplies no rotation energy. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-054` under canonical **S340**. [EL-054 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-054-linear-to-rotary-converter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-054` under canonical **S340**. [EL-054 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-054-linear-to-rotary-converter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `RackPinionTests` establish the drive alone, under loads and with a belt to other parts. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-054).
 
@@ -583,7 +583,7 @@ Owner **S371**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S372**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Undocked loading interlock does not bypass actual support. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-062` under canonical **S372**. [EL-062 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-062-docking-ferry.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-062` under canonical **S372**. [EL-062 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-062-docking-ferry.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `DockingFerryTests` establish the ferry alone, under loads and loaded by a Docking lift. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-062).
 
@@ -1431,7 +1431,7 @@ Owner **S517**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S344**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Partial rotation yields only its actual profile displacement. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-156` under canonical **S344**. [EL-156 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-156-single-lobe-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-156` under canonical **S344**. [EL-156 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-156-single-lobe-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CamTests` establish the cam alone, under loads and in a machine. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-156).
 
@@ -1440,7 +1440,7 @@ Owner **S344**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S345**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** One revolution cannot be recorded as a single-lobe cycle. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-157` under canonical **S345**. [EL-157 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-157-double-lobe-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-157` under canonical **S345**. [EL-157 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-157-double-lobe-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CamTests` establish the cam alone, under loads and in a machine. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-157).
 
@@ -1449,7 +1449,7 @@ Owner **S345**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S346**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Changing shaft speed changes dwell time; no hidden timer. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-158` under canonical **S346**. [EL-158 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-158-rise-hold-fall-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-158` under canonical **S346**. [EL-158 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-158-rise-hold-fall-cam.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CamTests` establish the cam alone, its hold at two speeds, under loads and in a machine. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-158).
 
@@ -2009,7 +2009,7 @@ Owner: slice `named-el-219` (no earlier S owner). **Source outcome, summarised (
 <a id="element-220"></a>
 ### element-220 · EL-220 · Docking lift. Type: Mechanical. Scope/evidence source: [existing record](../requirements.md#todo-429). A guided supplied tray with upper and lower dock outputs, loading interlocks and an explicit holding brake.
 
-Owner: slice `named-el-220` (no earlier S owner). **Source outcome, summarised (the linked row governs):** cargo stays physically supported through travel; power loss and blocked travel are handled by the brake, not by teleport. **Needs:** supplied prismatic drive and its endpoint contacts (present); the lift's holding brake is the slider's `SelfLock` (`PrismaticInactiveResponse.SelfLock`, the Linear pusher's; present). No sensor rides on the tray (a contact-load sensor on a dynamic frame is declarable since ENGINE-CONTACT-OBSERVATIONS but is not needed), so the dock interlock is a Ball detector at the dock ([EL-220 spec](../elements/EL-220-docking-lift.md), decision 2). **Campaign:** first use 41–50. **Backlog:** implementation and native proof must be established.
+Owner: slice `named-el-220` (no earlier S owner). **Source outcome, summarised (the linked row governs):** cargo stays physically supported through travel; power loss and blocked travel are handled by the brake, not by teleport. **Needs:** supplied prismatic drive and its endpoint contacts (present); the lift's holding brake is the slider's `SelfLock` (`PrismaticInactiveResponse.SelfLock`, the Linear pusher's; present). No sensor rides on the tray (a contact-load sensor on a dynamic frame is declarable since ENGINE-CONTACT-OBSERVATIONS but is not needed), so the dock interlock is wiring from the two outputs ([EL-220 spec](../elements/EL-220-docking-lift.md)). **Campaign:** first use 41–50. **Implementation:** the declaration and its native proof in `DockingLiftTests` establish the lift alone, under loads and in a machine of two. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
 
 <a id="element-221"></a>
 ### element-221 · EL-221 · Parallel gripper. Type: Mechanical. Scope/evidence source: [existing record](../requirements.md#todo-430). Supplied opposing jaws with a bounded aperture, a close command and an object-held output.
