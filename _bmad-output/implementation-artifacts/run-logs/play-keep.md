@@ -176,4 +176,14 @@ Repairs the findings on `d84e45d7`. The code is the commit that adds this entry;
 
 **Tests taken away, because a press no longer waits for a Save:** `APressBehindASaveOfAMachineThatIsSavedAlreadyIsDone` and the failed-save case of `AConnectionBehindARefusalIsNotMade`. The Save cases in `WaitingPressTests` and `BuildingGoesOnWhileASaveIsUnderWay` cover what happens instead. Two tests that used a slow save to make a press wait now use a slow machine.
 
-**Known limits:** a write that is given up after 10 s and still arrives leaves a double entry, up to 8 of the 20 places in one play, and can push the oldest kept machines out. A Delete in one tab of the machine on another tab's bench removes it until that tab's next change.
+**Known limits:** a write that is given up after 10 s and still arrives leaves a double entry. There is no bound on how many: 24 such writes pushed out all ten older kept machines in the reviewer's play. Saves of the player were never touched. A Delete in one tab of the machine on another tab's bench removes it until that tab's next change.
+
+## Entry 8 — the words of Save answers (1 January 2027, implementation owner)
+
+Repairs the one blocking finding on `ce9baf39`: with a slow browser the last words could be about another Save or another machine. No machine was lost. The last checks, Chrome and the random play are in the hand-back.
+
+- **One rule:** the page remembers the machine of each Save that it has not told of, tells the answers in the order of the presses, and chooses the words when it says them, by what is on the bench then. The words stand in 13.3 of the player experience.
+- **Load** waits ten seconds for all open Saves together, not ten for each.
+- **Tests, seen to fail first (of the pairs many, not all):** `TheAnswerToTheNewestSaveStandsLast` (every pair of answers, the older one told before or after the newer press), `TheAnswerToASaveIsAboutTheMachineOfThePress` (changed, changed back, another level), `LoadWaitsOnceForAllTheSavesUnderWay`.
+- **Random play, scratch only:** it now also checks each sentence about a Save against what is stored and what is on the bench.
+- **Also:** the limits stand in deferred work; `readSavedSlot` of the browser suites' driver is `readNewestSave`; the spec says how refused machines are written again.

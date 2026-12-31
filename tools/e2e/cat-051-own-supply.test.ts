@@ -227,7 +227,7 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     test('1. Authored Disabled battery: the gate blocks until in-run Enable supply, then opens and releases the ball; Reset restores Disabled', { timeout: 150000 }, async () => {
         await buildGateBench(false);
         const s0 = await driver.captureSnapshot({ bodies: 2 });
-        const slot = await driver.readSavedSlot();
+        const slot = await driver.readNewestSave();
         assert.deepEqual(savedBatteryEnables(slot), [ElectricalEnable.Disabled], 'The battery is authored Disabled');
         assert.deepEqual(savedSupplies(slot), ['3→1'], 'The battery is wired Supply → gate PowerIn');
         assert.equal(committedEnable(s0, 3n), ElectricalEnable.Disabled, 'The pre-Run committed read is the authored Disabled');
@@ -252,7 +252,7 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     test('2. Authored Enabled battery: the gate opens, then in-run Disable supply returns it closed; Reset matches', { timeout: 150000 }, async () => {
         await buildGateBench(true);
         const s0 = await driver.captureSnapshot({ bodies: 2 });
-        assert.deepEqual(savedBatteryEnables(await driver.readSavedSlot()), [ElectricalEnable.Enabled]);
+        assert.deepEqual(savedBatteryEnables(await driver.readNewestSave()), [ElectricalEnable.Enabled]);
         await driver.run();
         const opened = await sample(driver, 2000, [BLADE_1], 'before Disable');
         assertOpensBy(opened, BLADE_1, 'before Disable');
@@ -284,7 +284,7 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     test('4. Two circuits: disabling B1 closes G1 while G2 stays open (negative control for a global battery flag)', { timeout: 150000 }, async () => {
         await buildTwoCircuits();
         const s0 = await driver.captureSnapshot({ bodies: 2 });
-        assert.deepEqual(savedSupplies(await driver.readSavedSlot()), ['3→1', '4→2'], 'Each battery is wired to its own gate');
+        assert.deepEqual(savedSupplies(await driver.readNewestSave()), ['3→1', '4→2'], 'Each battery is wired to its own gate');
         await driver.run();
         const both = await sample(driver, 2000, [BLADE_1, BLADE_2], 'both enabled');
         assertOpensBy(both, BLADE_1, 'both enabled'); assertOpensBy(both, BLADE_2, 'both enabled');
@@ -302,7 +302,7 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     test('5. Unpowered control: a gate with no supply blocks the ball while an unwired battery is enabled in run', { timeout: 150000 }, async () => {
         await buildGateBench(false, false);
         const s0 = await driver.captureSnapshot({ bodies: 2 });
-        assert.deepEqual(savedSupplies(await driver.readSavedSlot()), [], 'Nothing is wired');
+        assert.deepEqual(savedSupplies(await driver.readNewestSave()), [], 'Nothing is wired');
         await driver.run();
         assertClosed(await sample(driver, 1000, [BLADE_1], 'unpowered'), BLADE_1, 'unpowered');
         await toggleSupply(driver, BATTERY_1, 'enable-unwired');
@@ -318,12 +318,12 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     test('6. Save/Load preserves both wires of the two-circuit bench and the loaded bench replays both circuits', { timeout: 150000 }, async () => {
         await buildTwoCircuits();
         const s0 = await driver.captureSnapshot({ bodies: 2 });
-        const initial = await driver.readSavedSlot();
+        const initial = await driver.readNewestSave();
         await driver.reload();
         await driver.load();
         const loaded = await driver.captureSnapshot({ bodies: 2 });
         assertLoadRestores(s0, loaded);
-        const loadedSlot = await driver.readSavedSlot();
+        const loadedSlot = await driver.readNewestSave();
         assert.deepEqual(authoredState(loadedSlot), authoredState(initial), 'Authored state roundtrips exactly');
         assert.deepEqual(savedSupplies(loadedSlot), ['3→1', '4→2'], 'Both wires survive Save/Load');
         await driver.run();

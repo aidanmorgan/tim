@@ -37,7 +37,10 @@ internal sealed class MachinePlace(StoredPlace at)
     public bool IsRefused { get; set; }
     public WorkshopSavedConstruction Machine { get; set; }
 
-    public bool Holds(WorkshopConstruction machine) => Machine.Construction with { Revision = machine.Revision } == machine;
+    public bool Holds(WorkshopConstruction machine) => AreSame(Machine.Construction, machine);
+
+    /// <summary>Whether two machines are the same, however many changes led to each.</summary>
+    public static bool AreSame(WorkshopConstruction one, WorkshopConstruction other) => one with { Revision = other.Revision } == other;
 }
 
 /// <summary>Where the machine on the bench is kept.</summary>
@@ -240,11 +243,11 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
         }
     }
 
-    /// <summary>The player's saves, also one that is under way, and what is kept of this level beside the machine on the bench; null when the
-    /// browser does not give them.</summary>
+    /// <summary>The player's saves and what is kept of this level beside the machine on the bench; null when the browser does not give them. Saves
+    /// that are under way are waited for, all together no longer than for one answer.</summary>
     public async Task<SavedMachines?> ListAsync(PuzzleId level)
     {
-        await _saving;
+        await Task.WhenAny(_saving, Task.Delay(AnswersWithin, clock));
         var both = Task.WhenAll(store.Load(StoredPlace.OwnSave), store.Load(StoredPlace.MachineOf(level)));
         if (await FailureOf(both) is not null) return null;
         var found = await both;

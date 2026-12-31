@@ -980,12 +980,167 @@ public sealed partial class PalettePlacementTests
             Assert.Equal((2, newer), (PartCount(scene), Status(scene)));
             clock.Pass(8);
             Frame(scene);
-            Assert.Equal(stores ? SavedWords : "This browser did not save your machine.", Status(scene));
+            Assert.Equal(stores ? "Saved, without what you changed since." : LastSaveFailed, Status(scene));
             store.SaveReady = null;
             var rows = SaveRows(scene);
             if (stores) Assert.Equal(1, PartsIn(Assert.Single(rows)));
             else Assert.Empty(rows);
             if (!stores) godot.Errors.Expect(Unkept);
+        }, clock: clock);
+    });
+
+    private const string LastSaveFailed = "Your last Save did not work: this browser did not store that machine.",
+        EarlierSaveFailed = "An earlier Save did not work: this browser did not store that machine.",
+        EarlierSaveSilent = "The browser did not answer an earlier Save. Look in Load whether it worked.";
+
+    public enum StoreDoes { Stores, Refuses, NeverAnswers }
+
+    public static TheoryData<StoreDoes, StoreDoes, bool, bool> PairsOfAnswers()
+    {
+        var pairs = new TheoryData<StoreDoes, StoreDoes, bool, bool>();
+        foreach (var first in Enum.GetValues<StoreDoes>())
+            foreach (var second in Enum.GetValues<StoreDoes>())
+                for (var way = 0; way < 4; way++) pairs.Add(first, second, way % 2 == 1, way >= 2);
+        return pairs;
+    }
+
+    /// <summary>Two Saves of different machines while the browser is slow. The answer to the newer one stands last, whichever answer each gets and
+    /// also when the older answer still waits to be told at the second press. An older Save that worked is not told; one that did not is told as an
+    /// earlier one, and not at all once the same machine was saved again. failure: the page ends on "Saved." with a machine on the bench that the
+    /// browser refused, or on "did not save" with one that is stored.</summary>
+    [Theory]
+    [MemberData(nameof(PairsOfAnswers))]
+    public void TheAnswerToTheNewestSaveStandsLast(StoreDoes first, StoreDoes second, bool isFirstAnswered, bool isTheSame) => InTurn(() =>
+    {
+        var (store, clock) = (new MemoryStore(), new HandClock());
+        Visit(store, scene =>
+        {
+            TaskCompletionSource[] answers = [new(), new()];
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            store.SaveReady = answers[0].Task;
+            Action(scene, "Save");
+            PlaceAt(scene, new("lamp"), new(0, 4, 0));
+            // The words of an Undo stand until the player has had time to read them.
+            if (!isTheSame) PlaceAt(scene, new("lamp"), new(3, 4, 0));
+            Assert.Empty(Undo(scene));
+            var told = new List<string>();
+            if (isFirstAnswered) Answer(0, first);
+            Action(scene, "Save");
+            if (!isFirstAnswered) Answer(0, first);
+            Answer(1, second);
+            for (var time = 0; time < 4; time++)
+            {
+                clock.Pass(8);
+                Look();
+            }
+
+            var isSavedAlready = isTheSame && first == StoreDoes.Stores;
+            Assert.Equal(isSavedAlready ? "This machine is saved already." : second switch
+            {
+                StoreDoes.Stores => SavedWords,
+                StoreDoes.Refuses => "This browser did not save your machine.",
+                _ => "The browser does not answer. Look in Load whether your machine was saved."
+            }, told[^1]);
+            string[] earlier = (first, isTheSame) switch
+            {
+                (StoreDoes.Refuses, false) => [EarlierSaveFailed],
+                // Ten seconds are long enough to tell it before the second press.
+                (StoreDoes.NeverAnswers, false) when !isFirstAnswered => [EarlierSaveSilent],
+                _ => []
+            };
+            Assert.Equal(earlier, told.Where(words => words.Contains("earlier Save", StringComparison.Ordinal)));
+            store.SaveReady = null;
+            int[] stored = [.. second == StoreDoes.Stores && !isSavedAlready ? [isTheSame ? 1 : 2] : Array.Empty<int>(), .. first == StoreDoes.Stores ? [1] : Array.Empty<int>()];
+            Assert.Equal(stored, SaveRows(scene).Select(PartsIn));
+            if (first != StoreDoes.Stores || (second != StoreDoes.Stores && !isSavedAlready)) godot.Errors.Expect(Unkept);
+
+            // The browser is asked for the second save once the first one is answered.
+            void Answer(int save, StoreDoes does)
+            {
+                if (save == 0) store.SaveReady = answers[1].Task;
+                Frame(scene);
+                if (does == StoreDoes.Stores) answers[save].SetResult();
+                else if (does == StoreDoes.Refuses) answers[save].SetException(new IOException("The storage is full."));
+                else clock.Pass(10);
+                Look();
+            }
+
+            void Look()
+            {
+                Frame(scene);
+                if (told.LastOrDefault() != Status(scene)) told.Add(Status(scene));
+            }
+        }, clock: clock);
+    });
+
+    /// <summary>What Save says when the bench no longer has the machine of the press: the player has changed it, or has gone to another level, whose
+    /// machine was not saved. One that was changed and changed back is that machine again. failure: "This machine is saved already." over a lamp
+    /// that is in no save, or "did not save your machine" in a level where he saved nothing.</summary>
+    [Theory]
+    [InlineData(StoreDoes.Stores, false, "Saved, without what you changed since.", "Your last Save in the Free workshop worked. Load shows all your saves.", SavedWords)]
+    [InlineData(StoreDoes.Stores, true, "Saved, without what you changed since.", "Your last Save in the Free workshop worked. Load shows all your saves.",
+        "This machine is saved already.")]
+    [InlineData(StoreDoes.Refuses, false, LastSaveFailed, "Your last Save in the Free workshop did not work: this browser did not store that machine.",
+        "This browser did not save your machine.")]
+    [InlineData(StoreDoes.NeverAnswers, false, "The browser does not answer. Look in Load whether your last Save worked.",
+        "The browser does not answer. Look in Load whether your last Save in the Free workshop worked.",
+        "The browser does not answer. Look in Load whether your machine was saved.")]
+    public void TheAnswerToASaveIsAboutTheMachineOfThePress(StoreDoes does, bool isSavedAlready, string changed, string elsewhere, string back) => InTurn(() =>
+    {
+        foreach (var (then, words) in new (Action<Workshop> Then, string Words)[]
+        {
+            (Change, changed),
+            (scene => { Change(scene); Assert.Empty(Undo(scene)); }, back),
+            (scene => Open(scene, PuzzleCatalogue.Playable[0]), elsewhere),
+            (scene => { Change(scene); Open(scene, PuzzleCatalogue.Playable[0]); }, elsewhere)
+        })
+        {
+            var (store, clock, answer) = (new MemoryStore(), new HandClock(), new TaskCompletionSource());
+            Visit(store, scene =>
+            {
+                PlaceAt(scene, new("ball"), new(-3, 4, 0));
+                if (isSavedAlready) Action(scene, "Save");
+                store.LoadReady = answer.Task;
+                Action(scene, "Save");
+                then(scene);
+                Frame(scene);
+                if (does == StoreDoes.Stores) answer.SetResult();
+                else if (does == StoreDoes.Refuses) answer.SetException(new IOException("The storage is broken."));
+                else clock.Pass(10);
+                clock.Pass(8);
+                Frame(scene);
+                Assert.Equal(words, Status(scene));
+                if (does != StoreDoes.Stores) godot.Errors.Expect(Unkept);
+            }, clock: clock);
+        }
+
+        void Change(Workshop scene) => PlaceAt(scene, new("lamp"), new(3, 4, 0));
+    });
+
+    /// <summary>Load waits ten seconds for all the saves that are under way together, and then shows what is stored. failure: after three Saves that the
+    /// browser does not answer the player looks at an empty list for half a minute.</summary>
+    [Fact]
+    public void LoadWaitsOnceForAllTheSavesUnderWay() => InTurn(() =>
+    {
+        var (store, clock) = (new MemoryStore(), new HandClock());
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            Action(scene, "Save");
+            store.SaveReady = new TaskCompletionSource().Task;
+            for (var x = 0; x <= 6; x += 3)
+            {
+                PlaceAt(scene, new("lamp"), new(x, 4, 0));
+                Action(scene, "Save");
+            }
+            Action(scene, "Load");
+            clock.Pass(9);
+            Assert.Equal((0, "One moment."), (RowsShown(scene).Length, ListWords(scene)));
+            clock.Pass(1);
+            Assert.Equal(1, PartsIn(Assert.Single(RowsShown(scene, kept: false))));
+            clock.Pass(10);
+            clock.Pass(10);
+            godot.Errors.Expect(Unkept);
         }, clock: clock);
     });
 

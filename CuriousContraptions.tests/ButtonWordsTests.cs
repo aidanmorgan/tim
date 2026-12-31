@@ -252,6 +252,8 @@ public sealed partial class PalettePlacementTests
                 "Connected: Rope anchor to Pulley. The other end is still loose at Pulley.",
                 "The Run is over after 12 s. Press Back to building to change the machine.",
                 "The browser does not answer. Look in Load whether your machine was saved.",
+                "The browser does not answer. Look in Load whether your last Save in \"" +
+                    PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Title).MaxBy(title => title.Length) + "\" worked.",
                 "This browser did not save your machine.", "The browser did not delete this.", "Loaded, but not everything can be shown. Reload the page."
             ]);
         foreach (var refusal in refusals.Distinct())

@@ -222,7 +222,7 @@ public partial class Workshop
         if (World.Construction.Revision != previous.Revision) _nextId = new(Math.Max(_nextId.Value, next.NextBodyId.Value));
         if (!sent.Applied) return false;
         PresentWithUndo();
-        if (previous with { Revision = World.Construction.Revision } != World.Construction)
+        if (!MachinePlace.AreSame(previous, World.Construction))
         {
             _exchanges[previous.Revision] = new(by, before);
             PushUndo(previous);
@@ -251,22 +251,60 @@ public partial class Workshop
     /// <summary>What was said last, and since when it stands there.</summary>
     private (int Said, long Since) _stands = (-1, 0);
 
-    /// <summary>What the browser answered to a Save or a Delete after something newer was said.</summary>
-    private readonly Queue<(string Words, bool IsDone)> _lateAnswers = [];
+    /// <summary>What the browser answered to Saves and Deletes, in the order of its answers. The words are chosen when they are said, because the
+    /// bench may have changed by then; null when there is nothing left to say.</summary>
+    private readonly Queue<(Func<string?> Words, bool IsDone)> _lateAnswers = [];
+    /// <summary>The machines that the player has saved and not been told of, in the order of the presses, which is that of the answers too.</summary>
+    private readonly Queue<WorkshopConstruction> _untoldSaves = [];
 
     /// <summary>Gives the browser's answer to something that the page did not wait for: at once, or as news if the player has been told something
     /// else since.</summary>
-    private void AnswerLate(int said, string words, bool isDone)
+    private void AnswerLate(int said, Func<string?> words, bool isDone)
     {
         if (_workshopUiRemoved) return;
-        if (_status.Said == said) Say(words, isDone);
-        else _lateAnswers.Enqueue((words, isDone));
+        _lateAnswers.Enqueue((words, isDone));
+        if (_status.Said == said) TellLateAnswer();
     }
 
-    private void Say(string words, bool isDone)
+    /// <summary>Says the next late answer that has something to say. False when none has.</summary>
+    private bool TellLateAnswer()
     {
-        if (isDone) _status.Text = words;
-        else SayNotDone(words);
+        while (_lateAnswers.TryDequeue(out var answer))
+        {
+            if (answer.Words() is not { } words) continue;
+            if (answer.IsDone) _status.Text = words;
+            else SayNotDone(words);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>What became of the oldest Save that the player has not been told of. Only the newest one is about the machine on the bench, if that is
+    /// still the same. An older one that worked, or whose machine was saved again, says nothing.</summary>
+    private string? WordsOfNextSave(SaveAnswer answer)
+    {
+        var (machine, isStored) = (_untoldSaves.Dequeue(), answer is SaveAnswer.Stored or SaveAnswer.SavedAlready);
+        if (_untoldSaves.Count > 0)
+        {
+            return isStored || _untoldSaves.Any(newer => MachinePlace.AreSame(newer, machine)) ? null
+                : answer == SaveAnswer.NoAnswer ? "The browser did not answer an earlier Save. Look in Load whether it worked."
+                : "An earlier Save did not work: this browser did not store that machine.";
+        }
+        if (MachinePlace.AreSame(machine, World.Construction))
+        {
+            return answer switch
+            {
+                SaveAnswer.Stored => Saved,
+                SaveAnswer.SavedAlready => "This machine is saved already.",
+                SaveAnswer.NoAnswer => "The browser does not answer. Look in Load whether your machine was saved.",
+                _ => "This browser did not save your machine."
+            };
+        }
+        var (level, isHere) = (machine.Puzzle.Id, machine.Puzzle.Id == World.Construction.Puzzle.Id);
+        var save = isHere ? "your last Save" : $"your last Save in {WorkshopRejectionWords.NameOf(level)}";
+        return isStored ? isHere ? "Saved, without what you changed since." : $"Y{save[1..]} worked. Load shows all your saves."
+            : answer == SaveAnswer.NoAnswer ? $"The browser does not answer. Look in Load whether {save} worked."
+            : $"Y{save[1..]} did not work: this browser did not store that machine.";
     }
 
     /// <summary>Tells the late answers of the browser, and once of each machine that it does not keep, also in a level that the player has left.
@@ -278,12 +316,9 @@ public partial class Workshop
         var lost = _keeper.NotKept(World.Construction.Puzzle.Id, untold: true);
         if (!_line.IsEmpty || (lost is null && _lateAnswers.Count == 0)) return;
         if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
-        if (_lateAnswers.TryDequeue(out var answer)) Say(answer.Words, answer.IsDone);
-        else if (lost is { } level)
-        {
-            _status.Text = WordsOfLoss(level);
-            _keeper.Told(level);
-        }
+        if (TellLateAnswer() || lost is not { } level) return;
+        _status.Text = WordsOfLoss(level);
+        _keeper.Told(level);
     }
 
     private string WordsOfLoss(PuzzleId level) =>

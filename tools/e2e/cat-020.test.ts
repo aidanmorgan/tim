@@ -223,7 +223,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
 
     test('1. Placement and wiring validation', { timeout: 150000 }, async () => {
         await buildCounterBench([]);
-        assertCounterWiring(await driver.readSavedSlot(), 0, 1, 2, 3, 4, 5);
+        assertCounterWiring(await driver.readNewestSave(), 0, 1, 2, 3, 4, 5);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
@@ -272,14 +272,14 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
     test('5. State persistence & reset: Save / reload / Load preserves counter, gate, detector, lamp, and wiring; simulation replay triggers traversal', { timeout: 150000 }, async () => {
         // captureSnapshot saves the wired bench with its three detector balls.
         const s0 = await buildCounterBench(ARMED_LIFTS.slice(0, 3));
-        assertCounterWiring(await driver.readSavedSlot(), 0, 1, 2, 3, 4, 5);
+        assertCounterWiring(await driver.readNewestSave(), 0, 1, 2, 3, 4, 5);
 
         // Reload browser page from scratch, then Load construction from IndexedDB
         await driver.reload();
         await driver.load();
         const loaded = await driver.captureSnapshot({ bodies: s0.bodies });
         assertLoadRestores(s0, loaded);
-        assertCounterWiring(await driver.readSavedSlot(), 0, 1, 2, 3, 4, 5);
+        assertCounterWiring(await driver.readNewestSave(), 0, 1, 2, 3, 4, 5);
         assert.equal(counterRow(loaded).count, 0, 'The loaded read publishes the cleared Counter memory row');
 
         await runReachesTarget(loaded, 'replay after reload');

@@ -802,7 +802,7 @@ export class WorkshopDriver {
         const acknowledgement = await this.command('save', CommandKind.Save, () => this.press(UI_ANCHORS.menu.save.x, UI_ANCHORS.menu.save.y));
         // The page does not wait for the browser to store the machine, and one that is saved already gets no new entry to wait for.
         await this.frames(READY_SETTLE_FRAMES);
-        const slot = await this.readSavedSlot();
+        const slot = await this.readNewestSave();
         await this.closeMenu();
         return { acknowledgement, slot };
     }
@@ -842,7 +842,7 @@ export class WorkshopDriver {
     }
 
     /** Reads the player's newest save without issuing a Workshop command or creating or upgrading its database. */
-    async readSavedSlot(): Promise<Uint8Array> {
+    async readNewestSave(): Promise<Uint8Array> {
         const savedBytes = await this.page.evaluate(({ database, store, place }: { database: string; store: string; place: string }) =>
             new Promise<number[] | null>((resolve, reject) => {
                 const request = indexedDB.open(database);

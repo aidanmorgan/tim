@@ -165,7 +165,7 @@ public partial class Workshop
         if (_workshopUiRemoved) return;
         if (answer != DeleteAnswer.Deleted)
         {
-            AnswerLate(said, answer == DeleteAnswer.NoAnswer
+            AnswerLate(said, () => answer == DeleteAnswer.NoAnswer
                 ? "The browser does not answer. Look in Load whether it was deleted."
                 : "The browser did not delete this.", isDone: false);
         }

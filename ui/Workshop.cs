@@ -950,26 +950,27 @@ public partial class Workshop : Node3D
         else
         {
             var machine = new WorkshopSavedConstruction(World.Construction, _nextId);
-            _ = UnwaitedAsync(() => StoreAsync(machine));
+            var before = _storing;
+            _storing = UnwaitedAsync(() => StoreAsync(machine, before));
             return NoteSaveAsync();
         }
         return Task.FromResult(true);
     });
 
+    /// <summary>The last Save until its answer is given.</summary>
+    private Task _storing = Task.CompletedTask;
+
     /// <summary>Gives the browser the machine as it was at the press. Building goes on until it answers.</summary>
-    private async Task StoreAsync(WorkshopSavedConstruction machine)
+    /// <param name="before">The Save before this one, whose answer comes first.</param>
+    private async Task StoreAsync(WorkshopSavedConstruction machine, Task before)
     {
         var storing = _keeper.SaveAsync(machine);
         if (!storing.IsCompleted) _status.Text = "Saving your machine. One moment.";
         var said = _status.Said;
+        _untoldSaves.Enqueue(machine.Construction);
         var answer = await storing;
-        AnswerLate(said, answer switch
-        {
-            SaveAnswer.Stored => Saved,
-            SaveAnswer.SavedAlready => "This machine is saved already.",
-            SaveAnswer.NoAnswer => "The browser does not answer. Look in Load whether your machine was saved.",
-            _ => "This browser did not save your machine."
-        }, isDone: answer == SaveAnswer.Stored);
+        await before;
+        AnswerLate(said, () => WordsOfNextSave(answer), isDone: answer == SaveAnswer.Stored);
     }
 
     /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>

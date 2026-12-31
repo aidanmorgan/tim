@@ -24,7 +24,9 @@ internal static class WorkshopRejectionWords
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
     public static string NotKeptIn(PuzzleId level) =>
-        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
+        $"This browser does not keep your machine in {NameOf(level)}. A reload loses it.";
+    /// <summary>A level as it is called within a sentence.</summary>
+    public static string NameOf(PuzzleId level) => level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop";
     public const string NotFetched = "Your machine here could not be fetched. It may still be in Load.";
     public const string KeptFromElsewhere = "Your last machine here cannot be opened in this version of the game.";
     public static string SavesFromElsewhere(int count) => $"{count} {(count == 1 ? "save" : "saves")} cannot be opened in this version of the game.";
