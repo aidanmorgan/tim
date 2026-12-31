@@ -54,7 +54,8 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
     public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers =>
         [new(new(1), new(0), ContactOwnerForm.Colliders, [new(2)], MechanicalValue.Fixed(.02f), MechanicalValue.FromParameter("trigger_threshold"),
             IntegrityRepeat.EveryStrike)];
-    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];
+    public IReadOnlyList<EventDescriptor> Events =>
+        [new(SimulationEventKind.IntegrityBroken, Integrity: new(1)), new(SimulationEventKind.ElectricalPowered)];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalIntegrityDescriptor(Knock, new(1)),
          new SignalTimerDescriptor(Run, new("run_seconds"), TimerCompletionPolicy.Rearm, TimerBoundary.BeforeNetworks, TimerElapsedSignal.None)];
