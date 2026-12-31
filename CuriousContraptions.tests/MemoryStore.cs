@@ -65,10 +65,11 @@ internal sealed class MemoryStore : IWorkshopSaveStore
     public async Task<int> Save(StoredPlace place, byte[] bytes, int? replaces)
     {
         var own = place == StoredPlace.OwnSave;
+        var number = ++_last; // A browser carries out writes in the order in which they were asked for, however late.
         await ((own ? SaveReady : KeptWritesReady) ?? Task.CompletedTask);
         if (!own) Admit(place);
         _entries.RemoveAll(at => at.Entry.Number == replaces);
-        var number = Add(place, bytes);
+        _entries.Add((place, new(number, Now, Convert.ToBase64String(bytes))));
         foreach (var old in Newest(place).Skip(place.Room).ToArray()) _entries.RemoveAll(at => at.Entry == old);
         return number;
     }

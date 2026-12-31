@@ -951,7 +951,7 @@ public partial class Workshop : Node3D
         else return StoreAsync();
         return Task.FromResult(true);
     });
-    /// <summary>True when the construction is stored.</summary>
+    /// <summary>True when the browser has the machine as a save, now or already before.</summary>
     private async Task<bool> StoreAsync()
     {
         var stored = false;
@@ -959,9 +959,9 @@ public partial class Workshop : Node3D
         try
         {
             var answer = await _keeper.SaveAsync(new(World.Construction, _nextId));
-            stored = answer == SaveAnswer.Stored;
+            stored = answer is SaveAnswer.Stored or SaveAnswer.SavedAlready;
             if (_workshopUiRemoved) return stored;
-            if (!stored)
+            if (answer != SaveAnswer.Stored)
             {
                 SayNotDone(answer switch
                 {
@@ -969,7 +969,7 @@ public partial class Workshop : Node3D
                     SaveAnswer.NoAnswer => "The browser does not answer. Look in Load whether your machine was saved.",
                     _ => "This browser did not save your machine."
                 });
-                return false;
+                return stored;
             }
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;

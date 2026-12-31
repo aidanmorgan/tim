@@ -524,7 +524,7 @@ public sealed partial class PalettePlacementTests
                 Install(scene, scene.World.Construction with { Instances = new() });
                 PlaceAt(scene, new("wall"), new(-2, 3, 0));
                 Action(scene, "Save");
-                Assert.Equal("Saved in this browser.", Status(scene));
+                Assert.Equal(SavedWords, Status(scene));
                 Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
                 Action(scene, "Remove");
                 break;
@@ -561,7 +561,7 @@ public sealed partial class PalettePlacementTests
             case PictureChange.SizeDragged: DragResizeX(scene, parts.Wall, .25f); break;
             case PictureChange.GhostMoved: Hover(new(700, 500)); break;
             case PictureChange.Undone: Assert.Empty(Undo(scene)); break;
-            case PictureChange.Loaded: Action(scene, "Load"); break;
+            case PictureChange.Loaded: LoadFirst(scene); break;
             case PictureChange.Run: Phase(scene, WorkshopSimulationPhase.Running); break;
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Building); break;
             case PictureChange.MenuOpened: Assert.IsAssignableFrom<Button>(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))).EmitSignal(BaseButton.SignalName.Pressed); break;

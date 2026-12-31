@@ -153,9 +153,10 @@ const WALL_GIZMO_RADIUS_M = 1.97;
 const FRAME_TIMEOUT_MS = 10000;
 const ACK_TIMEOUT_MS = 15000;
 const PUBLICATION_TIMEOUT_MS = 10000;
-const CONSTRUCTION_DATABASE = 'curious-contraptions-workshop';
-const CONSTRUCTION_STORE = 'construction';
-const CONSTRUCTION_SLOT = 1;
+const CONSTRUCTION_DATABASE = 'curious-contraptions-machines';
+const CONSTRUCTION_STORE = 'machines';
+/** Where the player's own saves stand (Key in BrowserWorkshopSaveStore.cs). */
+const OWN_SAVES = 'saved';
 
 async function bounded<T>(work: Promise<T>, timeoutMs: number, message: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -839,9 +840,9 @@ export class WorkshopDriver {
         return s1;
     }
 
-    /** Reads the stored construction without issuing a Workshop command or creating or upgrading its database. */
+    /** Reads the player's newest save without issuing a Workshop command or creating or upgrading its database. */
     async readSavedSlot(): Promise<Uint8Array> {
-        const savedBytes = await this.page.evaluate(({ database, store, slot }: { database: string; store: string; slot: number }) =>
+        const savedBytes = await this.page.evaluate(({ database, store, place }: { database: string; store: string; place: string }) =>
             new Promise<number[] | null>((resolve, reject) => {
                 const request = indexedDB.open(database);
                 request.onupgradeneeded = () => request.transaction?.abort();
@@ -850,10 +851,10 @@ export class WorkshopDriver {
                     const connection = request.result;
                     try {
                         const transaction = connection.transaction(store, 'readonly');
-                        const read = transaction.objectStore(store).get(slot);
+                        const read = transaction.objectStore(store).index('place').getAll(place);
                         transaction.oncomplete = () => {
                             connection.close();
-                            const bytes = read.result;
+                            const bytes = read.result.at(-1)?.bytes;
                             if (!(bytes instanceof Uint8Array)) { resolve(null); return; }
                             resolve(Array.from(bytes));
                         };
@@ -866,25 +867,27 @@ export class WorkshopDriver {
                         reject(error);
                     }
                 };
-            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, slot: CONSTRUCTION_SLOT });
+            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES });
         if (!savedBytes)
-            throw new Error('The IndexedDB construction slot is empty or does not contain a byte array');
+            throw new Error('The player has no save, or it does not contain a byte array');
         const bytes = new Uint8Array(savedBytes);
         try { decodeSavedConstruction(bytes); }
-        catch (error) { throw new Error('The IndexedDB construction slot does not contain a current SavedConstruction', { cause: error }); }
+        catch (error) { throw new Error('The newest save does not contain a current SavedConstruction', { cause: error }); }
         return bytes;
     }
 
+    /** Loads the newest save: the list, which closes the menu, opens with its first row chosen. */
     async load(): Promise<void> {
         await this.openMenu();
-        await this.construct('load', () => this.press(UI_ANCHORS.menu.load.x, UI_ANCHORS.menu.load.y));
-        await this.closeMenu();
+        await this.press(UI_ANCHORS.menu.load.x, UI_ANCHORS.menu.load.y);
+        await this.frames(READY_SETTLE_FRAMES);
+        await this.construct('load', () => this.page.keyboard.press('Enter'));
     }
 
-    /** Story 9A.2: overwrites the construction slot with stored bytes (a damaged or foreign save) through IndexedDB, as storage
+    /** Story 9A.2: stores these bytes (a damaged or foreign save) as the newest save through IndexedDB, as storage
      *  corruption or a save from another build would leave it. Never creates or upgrades the database. */
     async writeSavedSlot(bytes: Uint8Array): Promise<void> {
-        await this.page.evaluate(({ database, store, slot, data }: { database: string; store: string; slot: number; data: number[] }) =>
+        await this.page.evaluate(({ database, store, place, data }: { database: string; store: string; place: string; data: number[] }) =>
             new Promise<void>((resolve, reject) => {
                 const request = indexedDB.open(database);
                 request.onupgradeneeded = () => request.transaction?.abort();
@@ -892,14 +895,14 @@ export class WorkshopDriver {
                 request.onsuccess = () => {
                     const connection = request.result;
                     const transaction = connection.transaction(store, 'readwrite');
-                    transaction.objectStore(store).put(new Uint8Array(data), slot);
+                    transaction.objectStore(store).add({ place, time: Date.now(), bytes: new Uint8Array(data) });
                     transaction.oncomplete = () => { connection.close(); resolve(); };
                     transaction.onabort = () => { connection.close(); reject(new Error(`Construction slot write aborted: ${transaction.error?.message ?? 'no detail'}`)); };
                 };
-            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, slot: CONSTRUCTION_SLOT, data: Array.from(bytes) });
+            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES, data: Array.from(bytes) });
     }
 
-    /** Story 9A.2: Load through the Workshop menu when the stored slot fails structural pre-validation. The Workshop issues no
+    /** Story 9A.2: opens the list of saves when the newest save fails structural pre-validation. The Workshop issues no
      *  command (no CCGPU acknowledgement arrives) and reports the typed refusal on its UI rejection channel; returns that line. */
     async loadRefused(): Promise<string> {
         const rejections: string[] = [], acknowledgements: string[] = [];
@@ -915,7 +918,7 @@ export class WorkshopDriver {
             const started = Date.now();
             while (rejections.length === 0 && Date.now() - started < ACK_TIMEOUT_MS) await this.frames(UI_SETTLE_FRAMES);
             await this.frames(READY_SETTLE_FRAMES);
-            await this.closeMenu();
+            await this.page.keyboard.press('Escape');
         } finally { this.page.off('console', listener); }
         if (rejections.length !== 1) throw new Error(`loadRefused: expected one UI rejection, got ${rejections.length}`);
         if (acknowledgements.length !== 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);

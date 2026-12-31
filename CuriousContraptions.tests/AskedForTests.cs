@@ -91,7 +91,7 @@ public sealed partial class PalettePlacementTests
             Ended(edit);
             Frame(scene);
             Assert.Empty(scene.World.Construction.Connections);
-            Assert.StartsWith(awaited == Awaited.RefusedEdit ? Refused : "Not saved. An earlier save stays as it was.", Status(scene), StringComparison.Ordinal);
+            Assert.StartsWith(awaited == Awaited.RefusedEdit ? Refused : "This browser did not save your machine.", Status(scene), StringComparison.Ordinal);
             Connect();
             Assert.Single(scene.World.Construction.Connections);
             if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");

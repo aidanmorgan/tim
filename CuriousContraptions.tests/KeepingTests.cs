@@ -10,7 +10,7 @@ public sealed partial class PalettePlacementTests
     private const string AsLeft = "Your last machine here is back.", NotKept = "This browser does not keep your machine. A reload loses it.",
         FromElsewhere = "Your last machine here cannot be opened in this version of the game.",
         NotFetched = "Your machine here could not be fetched. It may still be in Load.",
-        Fetching = "Fetching your machine from this browser. One moment.";
+        Fetching = "Fetching your machine from this browser. One moment.", SavedWords = "Saved. Load shows all your saves.";
     /// <summary>What the page writes to the browser's log for us when it tells the player <see cref="NotKept"/>.</summary>
     private const string Unkept = "Workshop fault at UiHandler: System.";
 
@@ -164,7 +164,6 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void EverySaveStaysInTheList() => InTurn(() =>
     {
-        const string SavedWords = "Saved. Load shows all your saves.";
         var (store, lesson) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0]);
         Visit(store, scene =>
         {
@@ -760,7 +759,7 @@ public sealed partial class PalettePlacementTests
             Mouse(at, MouseButton.Left, true, twice: true);
             Mouse(at, MouseButton.Left, false);
             Frame(scene);
-            Assert.Equal((2, "Delete for good"), (RowsShown(scene).Length, delete.Text));
+            Assert.Equal((2, "Delete for good"), (RowsShown(scene, kept: false).Length, delete.Text));
             Press(scene, Middle(Named(scene, "SavesTitle")));
             Assert.Equal("Delete", delete.Text);
             Press(scene, at);

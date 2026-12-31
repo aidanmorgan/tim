@@ -142,7 +142,7 @@ public sealed partial class PalettePlacementTests
             (client.Commands.Count, scene.World.WorkshopPhase, scene.World.Construction, Status(scene)));
     });
 
-    /// <summary>A battery with a connection, selected, with its settings open, and a change of it on its way.</summary>
+    /// <summary>A battery with a connection, selected, with its settings and the list of saves open, and a change of it on its way.</summary>
     private void WithSlowChange(GoesOn how, PlacementAnswer answer, Action<Workshop, PlacementClient, Action> play) => GoingOn(how, goOn =>
     {
         var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied, new MemoryStore());
@@ -153,6 +153,8 @@ public sealed partial class PalettePlacementTests
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
             Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Action(scene, "Save");
+            goOn();
+            Action(scene, "Load");
             goOn();
             OpenSettings(scene);
             goOn();
@@ -197,7 +199,7 @@ public sealed partial class PalettePlacementTests
             case Asked.Atmosphere: SelectVacuum(scene); break;
             case Asked.Undo: PressKey(scene, Key.Z, control: true); break;
             case Asked.Save: Action(scene, "Save"); break;
-            case Asked.Load: Action(scene, "Load"); break;
+            case Asked.Load: LoadRow(scene, RowsShown(scene, kept: false)[0]); break;
             case Asked.Lesson:
                 var picker = LevelPicker(scene);
                 Pick(picker, Enumerable.Range(0, picker.ItemCount)
@@ -268,21 +270,20 @@ public sealed partial class PalettePlacementTests
         if (!taken) Assert.Equal((RefusedAndDropped, limit), (Status(scene), RowOf(scene, "power_limit").Value));
     });
 
-    /// <summary>A saved Fan that reaches less far than a Fan can be set to is refused in words that a player can act on, and the bench stays.
-    /// failure: the page shows the codec's own words, or takes a number that it does not let the player set.</summary>
+    /// <summary>A saved Fan that reaches less far than a Fan can be set to is only counted. failure: the list offers it, and the page takes a
+    /// number that it does not let the player set.</summary>
     [Fact]
-    public void ASaveWithANumberOutsideItsRangeSaysWhichOne() => InTurn(() =>
+    public void ASaveWithANumberOutsideItsRangeIsOnlyCounted() => InTurn(() =>
     {
         var store = new MemoryStore();
-        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied, store);
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, store);
         try
         {
             var fan = FanIntegrationTests.Fan();
             store.Bytes = SaveFixture.Forged(new(new(2), WorkshopCadenceSettings.Default(),
                 new(fan with { Parameters = new(new Dictionary<ParameterId, float>(fan.Parameters.ToDictionary()) { [new("reach")] = .05f }) })), 5000);
-            Action(scene, "Load");
-            Assert.Equal("This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m. Your machine stays as it is.", Status(scene));
-            Assert.Equal((0, 0), (client.EditCount, scene.World.Construction.Instances.Count));
+            Assert.Empty(SaveRows(scene));
+            Assert.Equal("1 save cannot be opened in this version of the game.", ListWords(scene));
         }
         finally { Release(scene); }
     });
@@ -292,8 +293,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ANumberSetDuringALoadStaysOutOfTheLoadedMachine() => InTurn(() =>
     {
-        var store = new MemoryStore();
-        var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied, store);
+        var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
             Assert.Empty(ClickBench(scene));
@@ -301,17 +301,16 @@ public sealed partial class PalettePlacementTests
             var saved = Battery(scene, "capacity");
             OpenSettings(scene);
             SetNumber(scene, "capacity", "900");
-            var loading = new TaskCompletionSource();
-            store.LoadReady = loading.Task;
-            AskFor(scene, Asked.Load, false);
+            client.HoldNextCompletion = true;
+            LoadFirst(scene);
             SetNumber(scene, "capacity", "901");
             NextKey(scene);
             var held = StepOf(scene, "power_limit", 1);
             held.EmitSignal(BaseButton.SignalName.ButtonDown);
             held._Process(1);
             var sent = client.EditCount;
-            loading.SetResult();
-            Assert.Equal((saved, sent + 1), (Battery(scene, "capacity"), client.EditCount));
+            client.Complete();
+            Assert.Equal((saved, sent), (Battery(scene, "capacity"), client.EditCount));
             Assert.Equal("Loaded. Undo brings your machine back.", Status(scene));
         }
         finally { Release(scene); }
@@ -322,20 +321,18 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void AButtonOfTheOldMachineIsForgottenByALoad() => InTurn(() =>
     {
-        var store = new MemoryStore();
-        var (scene, _) = BenchScene(new("battery"), PlacementAnswer.Applied, store);
+        var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
             Assert.Empty(ClickBench(scene));
             Action(scene, "Save");
             var button = Descendants<Button>(Choices(scene)).Single(button => button.Text == "Settings");
-            var loading = new TaskCompletionSource();
-            store.LoadReady = loading.Task;
-            AskFor(scene, Asked.Load, false);
+            client.HoldNextCompletion = true;
+            LoadFirst(scene);
             NextKey(scene);
             button.EmitSignal(Button.SignalName.Pressed);
-            loading.SetResult();
-            Assert.Equal("Loaded.", Status(scene));
+            client.Complete();
+            Assert.StartsWith("Loaded.", Status(scene), StringComparison.Ordinal);
         }
         finally { Release(scene); }
     });

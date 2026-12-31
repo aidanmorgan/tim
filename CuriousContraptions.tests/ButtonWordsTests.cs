@@ -139,26 +139,24 @@ public sealed partial class PalettePlacementTests
             Point(scene, Middle(ActionButton(scene, "Save")));
             Assert.StartsWith("Save: ", Shown(scene).Text, StringComparison.Ordinal);
             Press(scene, Middle(ActionButton(scene, "Save")));
-            Assert.Equal("Saved in this browser.", Shown(scene).Text);
+            Assert.Equal(SavedWords, Shown(scene).Text);
         }
         finally { Release(scene); }
     });
 
     /// <summary>The same press answers with the same words, and they stay the second time as well. A look at the button without a press
     /// brings the earlier line back. failure: the answer to the second Save flashes by, and the player does not know whether it was done.</summary>
-    [Theory]
-    [InlineData("Save", "Saved in this browser.")]
-    [InlineData("Load", "Loaded.")]
-    public void AnAnswerThatIsGivenAgainStays(string action, string answer) => InTurn(() =>
+    [Fact]
+    public void AnAnswerThatIsGivenAgainStays() => InTurn(() =>
     {
+        const string action = "Save", answer = SavedWords;
         var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
-            PlaceAt(scene, new("ball"), new(-3, 3, 0));
-            Frame(scene);
-            Action(scene, "Save");
             for (var time = 1; time <= 2; time++)
             {
+                PlaceAt(scene, new("ball"), new(-6 + 3 * time, 3, 0));
+                Frame(scene);
                 if (!ActionButton(scene, action).IsVisibleInTree()) Action(scene, "Menu");
                 Point(scene, EmptyBench(scene));
                 var earlier = Shown(scene).Text;
@@ -239,7 +237,8 @@ public sealed partial class PalettePlacementTests
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
             return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.Of(result, RefusedRequest.Load) + " Your machine stays as it is.", WorkshopRejectionWords.OfReset(result, lost), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
         })
-            .Concat(PuzzleCatalogue.Playable.Select(lesson => $"{WorkshopRejectionWords.KeptFromElsewhere} {PuzzleCatalogue.Presentation(lesson).Task}"))
+            .Concat(PuzzleCatalogue.Playable.SelectMany(lesson => new[] { WorkshopRejectionWords.KeptFromElsewhere, WorkshopRejectionWords.NotFetched, WorkshopRejectionWords.NotKept,
+                "Your last machine here is now too large for this device. It is still in Load." }.Select(news => $"{news} {PuzzleCatalogue.Presentation(lesson).Task}")))
             .Concat(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage))
             .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)))
             .Concat(PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Task))
@@ -252,7 +251,8 @@ public sealed partial class PalettePlacementTests
                 "The rope ends loose at Pulley. Click Pulley to go on.",
                 "Connected: Rope anchor to Pulley. The other end is still loose at Pulley.",
                 "The Run is over after 12 s. Press Back to building to change the machine.",
-                "It is not clear whether the save was loaded. Reload the page."
+                "The browser does not answer. Look in Load whether your machine was saved.",
+                "This browser did not save your machine.", "The browser did not delete this.", "Loaded, but not everything can be shown. Reload the page."
             ]);
         foreach (var refusal in refusals.Distinct())
         {

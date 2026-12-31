@@ -58,7 +58,9 @@ public sealed partial class PalettePlacementTests
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
             Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Action(scene, "Save");
-            Assert.Equal("Saved in this browser.", Status(scene));
+            Assert.Equal(SavedWords, Status(scene));
+            // The same machine is not saved twice.
+            if (awaited is Awaited.Save or Awaited.FailedSave || press == BenchPress.Save) store.Bytes = [];
             if (press == BenchPress.Place) Choose(scene, new("ball"));
             if (press == BenchPress.MoveToLayer) TypeDepth(scene, "1");
             if (awaited is Awaited.TypedNumber or Awaited.UnreadableNumber) OpenSettings(scene);
@@ -110,7 +112,7 @@ public sealed partial class PalettePlacementTests
                 Assert.False(Done(), "the press was done after a refusal");
                 Assert.Equal(commands + (awaited == Awaited.RefusedEdit ? 1 : 0), client.Commands.Count);
                 Assert.Equal((WorkshopSimulationPhase.Building, start), (scene.World.WorkshopPhase, Battery()));
-                if (awaited == Awaited.FailedSave) Assert.StartsWith("Not saved. An earlier save stays as it was.", Status(scene), StringComparison.Ordinal);
+                if (awaited == Awaited.FailedSave) Assert.StartsWith("This browser did not save your machine.", Status(scene), StringComparison.Ordinal);
                 else Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
                 // The next press is a new one.
                 NextKey(scene);
@@ -174,9 +176,9 @@ public sealed partial class PalettePlacementTests
                 BenchPress.Configure => Descendants<LineEdit>(Choices(scene)).Any(),
                 BenchPress.Lesson => scene.World.Construction.Puzzle.Id == new PuzzleId("first_principles"),
                 BenchPress.Atmosphere => scene.World.Construction.Atmosphere == AtmospherePreset.Vacuum,
-                BenchPress.Save => client.Commands.Count(command => command.Kind == WorkshopCommandKind.Save) == (awaited == Awaited.Save ? 3 : 2) &&
-                    Status(scene) == "Saved in this browser.",
-                BenchPress.Load => Status(scene).StartsWith("Loaded.", StringComparison.Ordinal),
+                BenchPress.Save => client.Commands.Count(command => command.Kind == WorkshopCommandKind.Save) == 2 &&
+                    Status(scene) == (awaited == Awaited.Save ? "This machine is saved already." : SavedWords),
+                BenchPress.Load => Named(scene, "SavesPanel").Visible,
                 _ => throw new ArgumentOutOfRangeException(nameof(press))
             };
         }
@@ -185,6 +187,28 @@ public sealed partial class PalettePlacementTests
         Button Of(string start) => Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith(start, StringComparison.Ordinal));
         Vector2 OnBench(Vector3 at) => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(at);
     }
+
+    /// <summary>A machine that is saved already lies safe, so a press that waits for that answer is done. failure: the player's Run is lost.</summary>
+    [Fact]
+    public void APressBehindASaveOfAMachineThatIsSavedAlreadyIsDone() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, store);
+        try
+        {
+            PlaceAt(scene, new("ball"), new(0, 3, 0));
+            Action(scene, "Save");
+            var answer = new TaskCompletionSource();
+            store.LoadReady = answer.Task;
+            Action(scene, "Save");
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            answer.SetResult();
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    });
 
     /// <summary>A second press on Run while a change is still on its way takes the Run back: the button already says "Back to building".
     /// failure: the machine starts although the player has gone back.</summary>
