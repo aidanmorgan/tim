@@ -749,7 +749,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>One level with its browser, driven through the keeper's own members.</summary>
     private sealed class KeptLevel
     {
-        private static readonly PuzzleId Level = PuzzleCatalogue.Playable[0];
+        private static PuzzleId Level => PuzzleCatalogue.Playable[0];
         private readonly MemoryStore _store = MemoryStore.NewBrowser();
         private readonly MachineKeeper _keeper;
         private byte _changes;

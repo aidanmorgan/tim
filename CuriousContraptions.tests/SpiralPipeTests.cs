@@ -12,7 +12,7 @@ public sealed class SpiralPipeTests(ITestOutputHelper output)
     private const ulong Tube = 1, Feeder = 2, Ball = 3, Above = 5, Below = 6;
     private const float Drop = 3.2f, Bore = .65f, Side = 1.025f; // from mouth to mouth, the tube's inner radius, and the mouths' distance from the middle
     private static readonly Vector3 Top = new(-.09f, 7.6f, Side), Bottom = new(.09f, 4.4f, Side), Sill = new(-.12f, 6.97f, Side);
-    private static readonly WorkshopGenericInstance Placed = Part("spiral_pipe", Tube, new(0, 6, 0));
+    private static WorkshopGenericInstance Placed => Part("spiral_pipe", Tube, new(0, 6, 0));
 
     /// <summary>Lets a ball into the top from a slope and returns how long it stays in the tube (s). It must come out through the lower mouth.</summary>
     private async Task<float> Transit(string ball, float radius, float back, params (string, float)[] set)

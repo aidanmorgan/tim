@@ -259,7 +259,7 @@ public sealed class BundlePortsTests
         Assert.Equal(TestBundle.Ports, DeclaredPorts.Current);
     }
 
-    private static readonly WorkshopInstances Instances = new(
+    private static WorkshopInstances Instances => new(
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(1), 0, 0, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"), new(2), 0, 0, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("battery"), new(3), 0, 0, 0, 0, 0, 0, 1),

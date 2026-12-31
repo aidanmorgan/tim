@@ -9,7 +9,7 @@ namespace CuriousContraptions.Tests;
 public sealed class PositionEdgeTests
 {
     private const float Edge = 64f, Near = .01f, Throw = 5f;
-    private static readonly LawMaterial Plain = LawMaterial.Domino;
+    private static LawMaterial Plain => LawMaterial.Domino;
 
     // The ordinary case: a Balloon with nothing above it reaches the edge half-way through a free Run. Defect: its position leaves the
     // world's range, the read refuses the tick and the whole machine stops.
