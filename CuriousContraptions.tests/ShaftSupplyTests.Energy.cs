@@ -134,20 +134,22 @@ public sealed partial class ShaftSupplyTests
 
     // SS17. A drive that needs 54 W of a 60 W source holds its 6 rad/s at every simulation rate, as it does on a 60 W mains, the control
     // (failure: a source that ends each tick one substep's draw short of full, on which the drive ran at 4.0, 2.5 and 1.3 rad/s at 60, 120
-    // and 240 Hz). 2 % is not visibly off speed.
+    // and 240 Hz). The shaft that pays may be heavy or light (failure: a brake held at its full torque that reads as just below it, so the
+    // substep's work is not paid: 4.97 rad/s on a 300 kg·m² shaft at 240 Hz; the drive has a tenth of its torque to spare, so each lost
+    // payment shows tenfold). 2 % is not visibly off speed.
     [Theory]
     [MemberData(nameof(Rates))]
     public void ADriveNearTheRatingRunsAsItDoesOnTheMains(SimulationCadence cadence)
     {
-        foreach (var mains in new[] { true, false })
+        foreach (var (inertia, mains) in new[] { (1000f, true), (1000f, false), (300f, false), (100f, false), (30f, false), (10f, false) })
         {
-            var rig = new Rig(1000f, 20f);
+            var rig = new Rig(inertia, 20f);
             var (frame, driven, joint) = Hinged(rig.Scene, new(0f, 5f, 0f), .5f, 9f);
             rig.Scene.RevoluteDrive(joint, 6f, 40f, 8f);
             rig.Scene.Consumer(frame, mains ? rig.Scene.UnlimitedSource(frame, Rating) : rig.Source, SupplyConsumer.Revolute(joint));
             var world = rig.Scene.Admit(cadence);
             var end = world.Step(3 * world.TicksPerSecond, supplied: true);
-            output.WriteLine($"{cadence} {(mains ? "mains" : "shaft")}: {end[driven].Angular.Z:F3} rad/s");
+            output.WriteLine($"{cadence} {(mains ? "mains" : $"shaft of {inertia} kg·m²")}: {end[driven].Angular.Z:F3} rad/s");
             Assert.InRange(end[driven].Angular.Z, 6f * .98f, 6f * 1.02f);
         }
     }

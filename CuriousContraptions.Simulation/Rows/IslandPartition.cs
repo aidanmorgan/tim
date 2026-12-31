@@ -354,12 +354,18 @@ internal sealed class IslandPartition
         }
     }
 
-    /// <summary>Gives <paramref name="island"/>'s view the targets of <paramref name="pass"/> and leaves the rest as its last pass had
-    /// it: for a pass that starts from the same velocities, impulses and activity, as Relax does after Push.</summary>
-    public void Retarget(RowTable table, int island, SolverPass pass)
+    /// <summary>Gives <paramref name="island"/>'s view the targets of <paramref name="pass"/> and the start activity and sides of
+    /// <paramref name="state"/>, and leaves the rest as its last pass had it: for a pass that starts from the same velocities and
+    /// impulses, as Relax does after Push.</summary>
+    public void Retarget(RowTable table, int island, SolverPass pass, RowPassState state)
     {
         var view = ViewOf(island); var rows = IslandRows(island);
-        for (var k = 0; k < rows.Length; k++) view.Target[k] = table.Target(rows[k], pass);
+        for (var k = 0; k < rows.Length; k++)
+        {
+            view.Target[k] = table.Target(rows[k], pass);
+            view.WarmActive[k] = state.Active[rows[k]];
+            view.WarmSide[k] = state.Side[rows[k]];
+        }
     }
 
     /// <summary>Writes every value of table row <paramref name="r"/> into view row <paramref name="v"/>, so none stays from the view's

@@ -26,7 +26,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 9 | ENGINE-TICK-ALLOCATION | `engine-tick-allocation` | 5, 8, 8a | 0 (performance) | Backlog |
 | 10 | ENGINE-SOA-SIMD | `engine-soa-simd` | 9, 8b, 1a | 0 (performance) | Backlog |
 | 10a | ENGINE-STATE-DELTAS | `engine-state-deltas` | 1a | 0 directly; the delta channel of 11, 12, 28 (burn half) and 34 | Backlog |
-| 10b | ENGINE-LARGE-ISLAND | `engine-large-island` | 1a, 5, 10 | 0 (performance) | Backlog (owner decision 24af; the last of the performance stories, owner decision 24an) |
+| 10b | ENGINE-LARGE-ISLAND | `engine-large-island` | 1a, 5, 10 | 0 (performance) | In progress, brought forward: [first slice](../../../../_bmad-output/implementation-artifacts/spec-engine-large-island.md) (owner decisions 24af, 24an) |
 | 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1a, 2, 5, 7, 8, 10a, 17, 21, 22 | 35 | Backlog |
 | 12 | ENGINE-LIQUID | `engine-liquid` | 2, 5, 7, 8, 10a, 11, 14, 17, 19, 21 | 61 | Backlog |
 | 13 | ENGINE-THERMAL | `engine-thermal` | 2, 3, 5, 7, 11, 12, 17, 19, 21 | 55 | Backlog |
