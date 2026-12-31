@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installed in .git/hooks, which every worktree shares (tools/anvil/README.md). It only calls the hook of the worktree it runs in.
+set -eu
+hook="$(git rev-parse --show-toplevel)/.githooks/pre-merge-commit"
+[ -f "$hook" ] && exec sh "$hook" "$@"
+echo "pre-merge-commit: the code checks did NOT run, because this worktree has no .githooks/pre-merge-commit. Merge origin/main." >&2

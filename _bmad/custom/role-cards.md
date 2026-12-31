@@ -28,6 +28,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 - No element identity, kind or name in engine code. A new element is declarations, art, bindings and tests.
 - Closed sets stay enums end to end; f32 game values.
 - Make no Anvil validation calls: a hook checks each write. Fix what it reports before the next step.
+- `npm run -s lint:check` is the [one code check](bmad-loop-protocol.md#one-code-check). Open a raw file that it names only for the finding you are fixing.
 - Send independent reads and searches together in one response. For a search across more than three files, use the `haiku-discovery` agent and keep only its conclusion.
 - Keep each new or changed member within cyclomatic complexity 20, cognitive complexity 25 and maintainability index 25 as you write it. A member on the [shrinking list](project-engineering-contract.md#e9--maintainability-gate) may not get worse; when it improves, lower or remove its entry in the same commit. Run the [maintainability gate](bmad-loop-protocol.md#maintainability-gate) as soon as the candidate compiles, not only at handoff.
 
@@ -64,7 +65,7 @@ Read: this card, your layer's instruction, the diff you were given, the [reviewe
 
 - This is a physics puzzle game. Judge outcomes, causal order, stability and lifecycle; do not demand exact ticks, incidental contact sequences or tighter precision. Unjustified precision in a test is itself a finding.
 - Apply items 1 and 2 of the [reviewer checklist](../../docs/testing-guidance.md#reviewer-checklist), the proxy and refactor questions, to each new or changed test (owner decision 24ag); a failure is a test-design finding (patch).
-- Follow your layer's instruction on what you may run. No mutants, no browser gate, no finding quota. Report evidence limits and unreadable inputs.
+- Follow your layer's instruction on what you may run. No mutants, no finding quota, and no demand for the browser test suites, which wait for the browser phase; the live playtest after publication still applies. Report evidence limits and unreadable inputs.
 - For each finding give the file and line, the concrete defect, and its gameplay or interface consequence, in your layer's own output format. Where you can tell, add whether the fix is a test change or a product change; the coordinator classifies and routes. Intent Alignment stays descriptive and adds no classification.
 - Your diff leaves out engine identifier files and binary or imported assets; its header lists the excluded paths that changed. Name one by path if a finding depends on it.
 - On a re-review, your input is the repair diff. Report defects in the repair and in what it directly affects.

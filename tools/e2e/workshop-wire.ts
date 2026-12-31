@@ -1,15 +1,15 @@
-// Hand-written helpers over the FlatBuffers wire accessors: the authored-state dump and the mock encoders.
+// Hand-written helpers over the FlatBuffers wire accessors: the authored-state dump and the mock response encoder.
 // The accessors themselves are build output: CuriousContraptions.Abstractions generates them from schemas/workshop_wire.fbs into the
 // ignored tools/e2e/.wire/ (see schemas/README.md). Import a generated name from './.wire/curious-contraptions/wire.ts', never
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
 import { readFileSync } from 'node:fs';
 import {
-    ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, CommandIdentityRecordT, ContactWorkStoreRecordT, ElectricalEnable,
+    ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable,
     ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, PortRole,
-    Quat4fT, RunControlCommandRecordT, RunControlValueKind, Vec3fT, Vec3iT,
-    SavedConstruction, WireRootIdentifier, WorkshopCommand, WorkshopResponse,
-    type ConstructionRecord, type EnergyStoreReadRecord, type InstanceRecord, type WorkshopCommandT, type WorkshopResponseT,
+    Quat4fT, Vec3fT, Vec3iT,
+    SavedConstruction, WireRootIdentifier, WorkshopResponse,
+    type ConstructionRecord, type EnergyStoreReadRecord, type InstanceRecord, type WorkshopResponseT,
 } from './.wire/curious-contraptions/wire.ts';
 import { PortRoleNames, PortRoleValues } from './.enums/schema-tables.ts';
 import { openFrame, rootIdentifier } from '../runtime/wire-frame.ts';
@@ -58,10 +58,6 @@ export function contactHits(responses: readonly WorkshopResponse[], slot = 0): {
         previous = response;
     }
     return hits;
-}
-
-export function decodeWorkshopCommand(data: Buffer | Uint8Array): WorkshopCommand {
-    return WorkshopCommand.getRootAsWorkshopCommand(openFrame(data, WireRootIdentifier.WorkshopCommand));
 }
 
 export function decodeSavedConstruction(data: Uint8Array): SavedConstruction {
@@ -181,39 +177,6 @@ function addResponseFields(builder: flatbuffers.Builder, params: MockResponsePar
 function structVector(builder: flatbuffers.Builder, rows: flatbuffers.IGeneratedObject[] | undefined,
     start: (builder: flatbuffers.Builder, length: number) => void): flatbuffers.Offset {
     return rows?.length ? builder.createStructOffsetList(rows, start) : 0;
-}
-
-export interface MockCommandParams extends Partial<Pick<WorkshopCommandT, 'sequence' | 'kind' | 'epoch' |
-    'revision' | 'revisionKind' | 'cadence' | 'projection'>> {
-    session?: Uint8Array | number[];
-    runControl?: Partial<Omit<RunControlCommandRecordT, 'pack'>>;
-    target?: Partial<Omit<CommandIdentityRecordT, 'pack'>>;
-}
-
-export function encodeWorkshopCommand(params: MockCommandParams): Buffer {
-    const builder = new flatbuffers.Builder(1024);
-    const session = params.session ? WorkshopCommand.createSessionVector(builder, params.session) : 0;
-    WorkshopCommand.startWorkshopCommand(builder);
-    if (params.sequence !== undefined) WorkshopCommand.addSequence(builder, params.sequence);
-    if (params.kind !== undefined) WorkshopCommand.addKind(builder, params.kind);
-    if (params.epoch !== undefined) WorkshopCommand.addEpoch(builder, params.epoch);
-    if (params.revision !== undefined) WorkshopCommand.addRevision(builder, params.revision);
-    if (params.revisionKind !== undefined) WorkshopCommand.addRevisionKind(builder, params.revisionKind);
-    WorkshopCommand.addSession(builder, session);
-    if (params.cadence !== undefined) WorkshopCommand.addCadence(builder, params.cadence);
-    if (params.projection !== undefined) WorkshopCommand.addProjection(builder, params.projection);
-    if (params.runControl) {
-        const control = withMockFields(Object.assign(new RunControlCommandRecordT(), {
-            kind: RunControlValueKind.Enable, enable: ElectricalEnable.Disabled,
-        }), params.runControl);
-        WorkshopCommand.addRunControl(builder, control.pack(builder));
-    }
-    if (params.target) {
-        const target = withMockFields(new CommandIdentityRecordT(), params.target);
-        WorkshopCommand.addTarget(builder, target.pack(builder));
-    }
-    builder.finishSizePrefixed(WorkshopCommand.endWorkshopCommand(builder), rootIdentifier(WireRootIdentifier.WorkshopCommand));
-    return Buffer.from(builder.asUint8Array());
 }
 
 // A saved connection's from_socket and to_socket are the endpoint part's declared-port index: the port's position in that element's

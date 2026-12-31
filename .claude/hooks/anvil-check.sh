@@ -1,7 +1,7 @@
 #!/bin/sh
 # PostToolUse hook for Edit and Write: checks the written file with Anvil, and a C# or TypeScript file also with the project's
 # ast-grep and oxlint rules (sgconfig.yml, .oxlintrc.json). It returns only findings. The commit hook runs the same rules on the
-# whole tree through Anvil's lint check.
+# whole tree through the one code check (tools/lint/check.ts).
 # Files outside a git checkout, and files git ignores, are not publication inputs and are not checked.
 set -u
 hooks=$(cd "$(dirname "$0")" && pwd -P)
