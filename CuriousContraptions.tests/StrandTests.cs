@@ -80,10 +80,11 @@ public sealed partial class PalettePlacementTests
     /// <summary>An empty place of the bench near its lower left corner.</summary>
     private static Vector2 EmptyBench(Workshop scene) => new(On(Named(scene, "PartsPanel")).End.X + 40, scene.GetViewport().GetVisibleRect().Size.Y - 150);
 
-    private void MoveTo(Workshop scene, Vector2 at)
+    /// <summary>The pointer comes to this place. With the right button held the view turns by <paramref name="turn"/>.</summary>
+    private void MoveTo(Workshop scene, Vector2 at, Vector2 turn = default)
     {
         var place = godot.Tree.Root.GetFinalTransform() * at;
-        using var move = new InputEventMouseMotion { Position = place, GlobalPosition = place };
+        using var move = new InputEventMouseMotion { Position = place, GlobalPosition = place, Relative = turn };
         Send(move);
         Frame(scene);
     }

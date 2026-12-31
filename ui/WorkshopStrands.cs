@@ -32,7 +32,7 @@ public partial class Workshop
     /// panel has no mark.</summary>
     private readonly record struct AimedPoint(int? Mark, int? Point);
     /// <summary>What decides which mark or part lies under the pointer.</summary>
-    private readonly record struct PointerFor(Vector2 At, MarksFor? Marks, BenchPage Page);
+    private readonly record struct PointerFor(Vector2 At, MarksFor? Marks, BenchPage Page, bool Turns);
     /// <summary>What moves with the pointer was drawn for this. While it stays the same nothing is drawn again, because Godot takes every
     /// write for a change of the picture.</summary>
     private readonly record struct HandSeen(StrandInHand? Strand, WordsAtHand? Words);
@@ -53,6 +53,8 @@ public partial class Workshop
     /// <summary>In which direction from their marks the names stand that are on the page.</summary>
     private Dictionary<ConnectionEnd, int> _nameDirections = [];
     private (PointerFor For, TakenPlace Place) _underPointer;
+    /// <summary>The view of the frame before. In another view the picture still moves.</summary>
+    private BenchView _viewBefore;
     private (WorkshopInstances? Parts, int Count) _machine;
     private MarksFor? _marksFor;
     private MarksSeen _marksSeen;
@@ -78,7 +80,10 @@ public partial class Workshop
         if (_reason is { } reason && _pointer.DistanceTo(reason.Pointer) > ReasonStays) _reason = null;
         PlaceMarks(taken);
         JudgePoints(taken);
-        var aimed = taken is not null && GetViewport().GuiGetHoveredControl() is null ? AimedNow() : null;
+        var view = BenchView.Of(_camera);
+        var turns = _orbiting || view != _viewBefore;
+        _viewBefore = view;
+        var aimed = taken is not null && GetViewport().GuiGetHoveredControl() is null ? AimedNow(turns) : null;
         var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, aimed);
         if (seen != _marksSeen)
         {
@@ -90,11 +95,12 @@ public partial class Workshop
         PaintHand(aimed);
     }
 
-    /// <summary>What a click takes now, by the rule of the click itself: the mark under the pointer, or the point that a part takes there.</summary>
-    private AimedPoint? AimedNow()
+    /// <summary>What a click takes now, by the rule of the click itself: the mark under the pointer, or the point that a part takes there. While
+    /// the view turns only the marks count: each picture of it would need the outlines of all parts again.</summary>
+    private AimedPoint? AimedNow(bool turns)
     {
-        var pointer = new PointerFor(_pointer, _marksFor, _benchPage);
-        if (_underPointer.For != pointer) _underPointer = (pointer, TakenAt(AimAt(_pointer), _markPlaces));
+        var pointer = new PointerFor(_pointer, _marksFor, _benchPage, turns);
+        if (_underPointer.For != pointer) _underPointer = (pointer, turns ? MarkAt(_pointer, _markPlaces) ?? default : TakenAt(AimAt(_pointer), _markPlaces));
         var place = _underPointer.Place;
         if (place.Target == BenchTarget.Point) return new(place.Index, _marks[place.Index].Sockets is [var only] ? only : null);
         if (place.Part is not { } part || PointTakenOn(part) is not { } point) return null;
@@ -128,7 +134,7 @@ public partial class Workshop
         var wanted = new MarksFor(domain, _machine.Count, Checks, _tools.Named, _buildView ? (float)_depth.Value : null,
             _buildView ? _tools.Held?.Part : null, BenchView.Of(_camera));
         var page = BenchPageNow();
-        var samePage = page.Size == _benchPage.Size && page.Panels.SequenceEqual(_benchPage.Panels);
+        var samePage = page.IsSameAs(_benchPage);
         if (samePage && _marksFor == wanted) return;
         if (!samePage) _benchPage = page;
         _marksFor = wanted;
@@ -217,13 +223,14 @@ public partial class Workshop
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
     private void PaintHand(AimedPoint? aimed)
     {
-        SocketMark? near = aimed?.Mark is { } index ? _marks[index] : null;
+        // On the body of a part the mark that a click takes can be far away. The strand stays with the pointer then.
+        SocketMark? mark = aimed?.Mark is { } index ? _marks[index] : null;
         StrandInHand? strand = _marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from
-            ? new(shown.Domain, from, near is { } fitting && _pointer.DistanceTo(fitting.At) <= BenchPoints.Reach && LookOf(fitting, true) == MarkLook.Aimed
+            ? new(shown.Domain, from, mark is { } fitting && _pointer.DistanceTo(fitting.At) <= BenchPoints.Reach && LookOf(fitting, true) == MarkLook.Aimed
                 ? fitting.At : _pointer) : null;
         var words = _reason is { } reason ? reason.Words
             : aimed?.Point is { } only && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
-        var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, near?.At, Layout.Page, _reason is not null) : null);
+        var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, mark?.At, Layout.Page, _reason is not null) : null);
         if (seen == _handSeen) return;
         _handSeen = seen;
         var hand = new HandPicture();

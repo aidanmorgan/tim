@@ -265,6 +265,29 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         static float Distance(Rect2 place, Vector2 at) => at.DistanceTo(at.Clamp(place.Position, place.End));
     }
 
+    /// <summary>On the body of a part a click can take a mark farther away. The words stay at the pointer and leave that mark in sight.
+    /// failure: they float beside a mark that the player does not point at, or cover the mark that stands out.</summary>
+    [Theory]
+    [InlineData(0, -41), InlineData(40, -40), InlineData(-60, 0), InlineData(60, 0), InlineData(0, 41), InlineData(0, -400)]
+    public void TheWordsStayAtThePointerAndOffAMarkFartherAway(float across, float down)
+    {
+        Vector2 page = new(1440, 900), words = new(200, 26), by = new(across, down);
+        for (var x = 0f; x <= page.X; x += 60)
+            for (var y = 0f; y <= page.Y; y += 60)
+            {
+                Vector2 pointer = new(x, y), mark = pointer + by;
+                var place = BenchPoints.AtFinger(page, pointer, mark, words);
+                Assert.True(new Rect2(Vector2.Zero, page).Grow(.01f).Encloses(place), $"pointer {pointer}, words {place}: off the page");
+                // In a corner only two places at the pointer are on the page, and a mark less than 28 + 26 + 17 away can lie on both. Only
+                // there the words may stand past it.
+                var corner = Mathf.Min(pointer.Y, page.Y - pointer.Y) < 28 + words.Y && Mathf.Min(pointer.X, page.X - pointer.X) < 28 + words.X;
+                var farthest = corner && by.Length() < 28 + 26 + 17 ? by.Length() + 28.1f : 28.1f;
+                Assert.InRange(pointer.DistanceTo(pointer.Clamp(place.Position, place.End)), 27.9f, farthest);
+                // The drawn mark reaches 17 from its middle.
+                Assert.True(mark.DistanceTo(mark.Clamp(place.Position, place.End)) >= 16.9f, $"pointer {pointer}, mark {mark}, words {place}: on the mark");
+            }
+    }
+
     /// <summary>Away from the top edge the words stand above the finger, where the hand does not cover them.</summary>
     [Fact]
     public void TheWordsStandAboveTheFingerAndAtTheTopBesideIt()

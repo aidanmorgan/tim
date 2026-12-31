@@ -367,14 +367,8 @@ public sealed partial class PalettePlacementTests
             var (at, stood) = (EmptyBench(scene), camera.Rotation);
             Mouse(at, MouseButton.Right, true);
             Frame(scene);
-            var place = godot.Tree.Root.GetFinalTransform() * at;
             var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var step = 1; step <= 20; step++)
-            {
-                using var move = new InputEventMouseMotion { Position = place, GlobalPosition = place, Relative = new(3, 0) };
-                Send(move);
-                Frame(scene);
-            }
+            for (var step = 1; step <= 20; step++) MoveTo(scene, at, new(3, 0));
             var taken = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.NotEqual(stood, camera.Rotation);
             Mouse(at, MouseButton.Right, false);
