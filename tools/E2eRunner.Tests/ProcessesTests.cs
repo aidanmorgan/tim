@@ -248,16 +248,8 @@ public sealed class ProcessesTests
     }
 
     /// <summary>The process no longer runs. On Linux a killed orphan can stay a zombie until an init without reaping (a container's)
-    /// collects it, so /proc's state Z counts as gone; elsewhere `kill -0` must fail.</summary>
-    internal static bool Gone(int pid)
-    {
-        for (var attempt = 0; attempt < 50; attempt++)
-        {
-            if (!Running(pid)) return true;
-            Thread.Sleep(100);
-        }
-        return false;
-    }
+    /// collects it, so /proc's state Z counts as gone; elsewhere `kill -0` must fail. A killed process gets 5 seconds to go.</summary>
+    internal static bool Gone(int pid) => SpinWait.SpinUntil(() => !Running(pid), TimeSpan.FromSeconds(5));
 
     private static bool Running(int pid)
     {

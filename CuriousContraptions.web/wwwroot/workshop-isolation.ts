@@ -167,14 +167,30 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
 function scriptFailure(error: unknown): never {
     throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
 }
+/** What the loading screen says first: why the page has loaded itself again, or whether it still has to. */
+function openingStage(attempt: StartAttempt) {
+    if (attempt.newBuildRestart || attempt.workerChange) return LoadingStage.NewBuild;
+    if (attempt.isolationReload || attempt.workerReload) return LoadingStage.Reloaded;
+    return globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload;
+}
+/** Waits for the present worker's answer. True when a changed worker has taken over instead, and this window loads itself again. */
+async function replacedBeforeAnswer(present: ServiceWorker, attempt: StartAttempt, registration: ServiceWorkerRegistration) {
+    const answered = Promise.race([ask(present), reached(present, 'redundant')]).then(() => true);
+    // While the present worker stays silent, the changed one is asked again every second: no event tells the page that the player has closed
+    // the last other tab.
+    for (let second = 1; !await bounded(Promise.race([answered, new Promise<boolean>(resolve => setTimeout(() => resolve(false), 1000))])); second++) {
+        if (await bounded(admitChangedWorker(attempt, registration.waiting))) return true;
+        if (second >= SILENT_SECONDS && registration.waiting) reportStage(LoadingStage.OtherTabs);
+    }
+    return false;
+}
 export async function prepareIsolation(displayFailure: (error: unknown) => void, displayStage: ShowStage) {
     showFailure = displayFailure; showStage = displayStage;
     try {
         const attempt = workshopStart.attempt;
         if (!globalThis.isSecureContext || !navigator.serviceWorker)
             throw new Error('Unsupported: secure service-worker isolation is required.');
-        reportStage(attempt.newBuildRestart || attempt.workerChange ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
-            : globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload);
+        reportStage(openingStage(attempt));
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
         const registration = await bounded(navigator.serviceWorker.register(script.href,
             { scope: scope.href, updateViaCache: 'none' }).catch(scriptFailure));
@@ -193,13 +209,7 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
             controller = await bounded(waitForController());
             if (controller.scriptURL !== script.href)
                 throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
-            const answered = Promise.race([ask(controller), reached(controller, 'redundant')]).then(() => true);
-            // While the present worker stays silent, the changed one is asked again every second: no event tells the page that the player has closed
-            // the last other tab.
-            for (let second = 1; !await bounded(Promise.race([answered, new Promise<boolean>(resolve => setTimeout(() => resolve(false), 1000))])); second++) {
-                if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
-                if (second >= SILENT_SECONDS && registration.waiting) reportStage(LoadingStage.OtherTabs);
-            }
+            if (await replacedBeforeAnswer(controller, attempt, registration)) return false;
             requireStarting();
             if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
         } while (await bounded(replaced(controller)));
