@@ -17,7 +17,7 @@ public sealed class TubeMouthSnapTests
     private const float StandardBore = .65f;
     private const float FunnelInletBore = 1.3f;
     private static readonly PartId[] TubeParts =
-        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector"), new PartId("spiral_pipe")];
+        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector"), new PartId("spiral_pipe"), new PartId("airlift")];
 
     private static IReadOnlyDictionary<PartId, PartDefinition> Definitions()
     {
@@ -175,7 +175,7 @@ public sealed class TubeMouthSnapTests
         Assert.Null(Find(definitions, [first, joined], new PartId("pipe"), 3, position, Quaternion.Identity));
     }
 
-    public static TheoryData<string> EveryTubePart => new() { "pipe", "pipe_bend_45", "pipe_bend_90", "funnel", "powered_gate", "ball_detector" };
+    public static TheoryData<string> EveryTubePart => new() { "pipe", "pipe_bend_45", "pipe_bend_90", "funnel", "powered_gate", "ball_detector", "airlift" };
 
     /// <summary>AC1: every declared mouth owner joins. A pipe offered 0.1 m off and turned 5° from each tube part's free end mouth
     /// snaps onto it exactly.</summary>

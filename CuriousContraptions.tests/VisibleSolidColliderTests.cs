@@ -287,6 +287,11 @@ public sealed class VisibleSolidColliderTests
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-108 Airlift: the blower's blades and the grille are printed on its housing.
+        [new PartId("airlift")] = new(["Visual/Base", "Visual/Socket",
+            .. new[] { "End", "Front", "Back", "CornerFront", "CornerBack" }.Select(name => $"Visual/Foot/{name}")],
+            ["Visual/Shaft", "Visual/Foot/Stub", "Visual/Foot/Collar", "Visual/Head/Stub", "Visual/Head/Collar"], ["Visual/Head/Bend*"],
+            ["Visual/Well", "Visual/Blades/*", "Visual/Grille/*"], []),
         // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
         [new PartId("passive_wheel")] = new(["Visual/Tyre"], null, [], ["Visual/Rim", "Visual/Disc", "Visual/Spokes", "Visual/Spoke", "Visual/Mark", "Visual/Hub"], []),
         // EL-097 Pool cue: the stick slides on its own body; its rings and the lamp are printed.

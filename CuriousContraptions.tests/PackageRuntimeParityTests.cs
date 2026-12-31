@@ -670,6 +670,11 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             [
                 ("counterweight", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 6f, Generic(new("trap_door"), "counterweight"), [])
             ],
+            "airlift" =>
+            [
+                ("height", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 4f, Generic(new("airlift"), "height"), []),
+                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 14f, Generic(new("airlift"), "force"), [])
+            ],
             "ball_diverter" => [("position", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, -.5f, Generic(new("ball_diverter"), "position"), [])],
             "screw_slide" =>
                 [("lead", ParameterUnit.MetrePerRadian, ParameterKind.Real, Lane.Single, .05f, Generic(new("screw_slide"), "lead"), [])],

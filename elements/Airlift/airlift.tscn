@@ -1,0 +1,351 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Blue"]
+albedo_color = Color(0.4, 0.72, 0.79, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Clear"]
+transparency = 1
+cull_mode = 0
+albedo_color = Color(0.4, 0.72, 0.79, 0.16)
+
+[sub_resource type="BoxMesh" id="Mesh_Base"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.6, 0.6, 1.6)
+
+[sub_resource type="CylinderMesh" id="Mesh_Well"]
+material = SubResource("Mat_Navy")
+top_radius = 0.25
+bottom_radius = 0.25
+height = 0.0004
+radial_segments = 48
+rings = 1
+
+[sub_resource type="QuadMesh" id="Mesh_Blade"]
+material = SubResource("Mat_Blue")
+size = Vector2(0.44, 0.11)
+
+[sub_resource type="QuadMesh" id="Mesh_Bar"]
+material = SubResource("Mat_Navy")
+size = Vector2(1.1, 0.07)
+
+[sub_resource type="BoxMesh" id="Mesh_End"]
+material = SubResource("Mat_Clear")
+size = Vector3(0.05, 1.3, 1.4)
+
+[sub_resource type="BoxMesh" id="Mesh_Side"]
+material = SubResource("Mat_Clear")
+size = Vector3(1.3, 1.3, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_Corner"]
+material = SubResource("Mat_Clear")
+size = Vector3(0.05, 1.3, 0.54)
+
+[sub_resource type="CylinderMesh" id="Mesh_Stub"]
+material = SubResource("Mat_Clear")
+top_radius = 0.7
+bottom_radius = 0.7
+height = 0.09
+radial_segments = 64
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="CylinderMesh" id="Mesh_Shaft"]
+material = SubResource("Mat_Clear")
+top_radius = 0.7
+bottom_radius = 0.7
+height = 1.1
+radial_segments = 64
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="TorusMesh" id="Mesh_Collar"]
+material = SubResource("Mat_Cream")
+inner_radius = 0.65
+outer_radius = 0.78
+rings = 64
+ring_segments = 16
+
+[sub_resource type="CylinderMesh" id="Mesh_Bend"]
+material = SubResource("Mat_Clear")
+top_radius = 0.7
+bottom_radius = 0.7
+height = 0.14
+radial_segments = 64
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="TorusMesh" id="Mesh_Arc"]
+inner_radius = 0.3
+outer_radius = 1.7
+
+[sub_resource type="SphereMesh" id="Mesh_Socket"]
+material = SubResource("Mat_Gold")
+radius = 0.07
+height = 0.14
+
+[sub_resource type="BoxShape3D" id="Shape_Base"]
+size = Vector3(1.6, 0.6, 1.6)
+
+[sub_resource type="BoxShape3D" id="Shape_End"]
+size = Vector3(0.05, 1.3, 1.4)
+
+[sub_resource type="BoxShape3D" id="Shape_Side"]
+size = Vector3(1.3, 1.3, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_Corner"]
+size = Vector3(0.05, 1.3, 0.54)
+
+[sub_resource type="SphereShape3D" id="Shape_Socket"]
+radius = 0.07
+
+[node name="airlift" type="Node3D"]
+
+[node name="Loc_Socket_start" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.79, 1.25, 0)
+metadata/bore_radius = 0.65
+
+[node name="Loc_Socket_end" type="Node3D" parent="."]
+position = Vector3(1.219756, 3.979698, 0)
+quaternion = Quaternion(0, 0, -0.0654031, 0.9978589)
+metadata/bore_radius = 0.65
+
+[node name="Loc_Port_PowerIn" type="Node3D" parent="."]
+position = Vector3(-0.55, 0.3, 0.8)
+
+[node name="col_base" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.3, 0)
+shape = SubResource("Shape_Base")
+
+[node name="col_foot_end" type="CollisionShape3D" parent="."]
+position = Vector3(0.675, 1.25, 0)
+shape = SubResource("Shape_End")
+
+[node name="col_foot_front" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.25, 0.675)
+shape = SubResource("Shape_Side")
+
+[node name="col_foot_back" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.25, -0.675)
+shape = SubResource("Shape_Side")
+
+[node name="col_foot_corner_front" type="CollisionShape3D" parent="."]
+position = Vector3(0.4772971, 1.25, 0.4772971)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+shape = SubResource("Shape_Corner")
+
+[node name="col_foot_corner_back" type="CollisionShape3D" parent="."]
+position = Vector3(0.4772971, 1.25, -0.4772971)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+shape = SubResource("Shape_Corner")
+
+[node name="col_foot_stub" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.745, 1.25, 0)
+visible = false
+mesh = SubResource("Mesh_Stub")
+metadata/wall_thickness = 0.05
+
+[node name="col_foot_collar" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.7, 1.25, 0)
+visible = false
+mesh = SubResource("Mesh_Collar")
+
+[node name="col_shaft" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.45, 0)
+visible = false
+mesh = SubResource("Mesh_Shaft")
+metadata/wall_thickness = 0.05
+
+[node name="col_head_bend" type="MeshInstance3D" parent="."]
+position = Vector3(1, 3, 0)
+quaternion = Quaternion(-0.531631, -0.466228, 0.466228, 0.531631)
+visible = false
+mesh = SubResource("Mesh_Arc")
+metadata/sweep_degrees = 97.5
+metadata/wall_thickness = 0.05
+
+[node name="col_head_stub" type="MeshInstance3D" parent="."]
+position = Vector3(1.175141, 3.985571, 0)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+visible = false
+mesh = SubResource("Mesh_Stub")
+metadata/wall_thickness = 0.05
+
+[node name="col_head_collar" type="MeshInstance3D" parent="."]
+position = Vector3(1.130526, 3.991445, 0)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+visible = false
+mesh = SubResource("Mesh_Collar")
+
+[node name="col_socket" type="CollisionShape3D" parent="."]
+position = Vector3(-0.55, 0.3, 0.8)
+shape = SubResource("Shape_Socket")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Base" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.3, 0)
+mesh = SubResource("Mesh_Base")
+
+[node name="Well" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.3, 0.8002)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Well")
+
+[node name="Blades" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.3, 0.80045)
+
+[node name="Blade0" type="MeshInstance3D" parent="Visual/Blades"]
+mesh = SubResource("Mesh_Blade")
+
+[node name="Blade1" type="MeshInstance3D" parent="Visual/Blades"]
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Blade")
+
+[node name="Grille" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.6002, 0)
+quaternion = Quaternion(-0.7071068, 0, 0, 0.7071068)
+
+[node name="Bar0" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, -0.45, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar1" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, -0.27, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar2" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, -0.09, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar3" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, 0.09, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar4" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, 0.27, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar5" type="MeshInstance3D" parent="Visual/Grille"]
+position = Vector3(0, 0.45, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Foot" type="Node3D" parent="Visual"]
+position = Vector3(0, 1.25, 0)
+
+[node name="End" type="MeshInstance3D" parent="Visual/Foot"]
+position = Vector3(0.675, 0, 0)
+mesh = SubResource("Mesh_End")
+
+[node name="Front" type="MeshInstance3D" parent="Visual/Foot"]
+position = Vector3(0, 0, 0.675)
+mesh = SubResource("Mesh_Side")
+
+[node name="Back" type="MeshInstance3D" parent="Visual/Foot"]
+position = Vector3(0, 0, -0.675)
+mesh = SubResource("Mesh_Side")
+
+[node name="CornerFront" type="MeshInstance3D" parent="Visual/Foot"]
+position = Vector3(0.4772971, 0, 0.4772971)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="CornerBack" type="MeshInstance3D" parent="Visual/Foot"]
+position = Vector3(0.4772971, 0, -0.4772971)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="Stub" type="MeshInstance3D" parent="Visual/Foot"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.745, 0, 0)
+mesh = SubResource("Mesh_Stub")
+
+[node name="Collar" type="MeshInstance3D" parent="Visual/Foot"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.7, 0, 0)
+mesh = SubResource("Mesh_Collar")
+
+[node name="Shaft" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 2.45, 0)
+mesh = SubResource("Mesh_Shaft")
+
+[node name="Head" type="Node3D" parent="Visual"]
+position = Vector3(0, 4, 0)
+
+[node name="Bend0" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.997859, 0.065403, 0, -0.065403, 0.997859, 0, 0, 0, 1, 0.004278, -0.934737, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend1" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.980785, 0.19509, 0, -0.19509, 0.980785, 0, 0, 0, 1, 0.021315, -0.805327, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend2" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.94693, 0.321439, 0, -0.321439, 0.94693, 0, 0, 0, 1, 0.055097, -0.679249, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend3" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.896873, 0.442289, 0, -0.442289, 0.896873, 0, 0, 0, 1, 0.105048, -0.558658, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend4" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.83147, 0.55557, 0, -0.55557, 0.83147, 0, 0, 0, 1, 0.170311, -0.445619, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend5" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.75184, 0.659346, 0, -0.659346, 0.75184, 0, 0, 0, 1, 0.24977, -0.342066, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend6" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.659346, 0.75184, 0, -0.75184, 0.659346, 0, 0, 0, 1, 0.342066, -0.24977, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend7" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.55557, 0.83147, 0, -0.83147, 0.55557, 0, 0, 0, 1, 0.445619, -0.170311, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend8" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.442289, 0.896873, 0, -0.896873, 0.442289, 0, 0, 0, 1, 0.558658, -0.105048, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend9" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.321439, 0.94693, 0, -0.94693, 0.321439, 0, 0, 0, 1, 0.679249, -0.055097, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend10" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.19509, 0.980785, 0, -0.980785, 0.19509, 0, 0, 0, 1, 0.805327, -0.021315, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend11" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(0.065403, 0.997859, 0, -0.997859, 0.065403, 0, 0, 0, 1, 0.934737, -0.004278, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Bend12" type="MeshInstance3D" parent="Visual/Head"]
+transform = Transform3D(-0.065403, 0.997859, 0, -0.997859, -0.065403, 0, 0, 0, 1, 1.065263, -0.004278, 0)
+mesh = SubResource("Mesh_Bend")
+
+[node name="Stub" type="MeshInstance3D" parent="Visual/Head"]
+position = Vector3(1.175141, -0.014429, 0)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+mesh = SubResource("Mesh_Stub")
+
+[node name="Collar" type="MeshInstance3D" parent="Visual/Head"]
+position = Vector3(1.130526, -0.008555, 0)
+quaternion = Quaternion(0, 0, 0.6593458, 0.7518398)
+mesh = SubResource("Mesh_Collar")
+
+[node name="Socket" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.55, 0.3, 0.8)
+mesh = SubResource("Mesh_Socket")
