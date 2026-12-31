@@ -231,3 +231,29 @@ The large differences in length are between wheels that are twisted against each
 - **A player can build it.** 20,000 random rows for each count of wheels, on the grid, wheels at least .9 m apart, the ones between the ends up to .4 m low: with a Hook and a Weight .9, 1.1, 1.5, 1.8 and 1.8% for two, three, four, five and eight wheels are laid under a wheel and run more than .1 m deep through another. With all points in one plane none is.
 
 **In Chrome, on a local production build of 5ad1cc3a** (31 December 2026; this is not the live playtest): the scenes rowFour, rowFive, orderFour and large, built with a player's controls. In all four the loose rope lies on the wheels it was drawn through before, and is tight again afterwards. Every Run lasted its 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console. In orderFour a loose piece still hangs across the face of a wheel that is not between its ends in the rope's order (contract, section Drawing).
+
+## E17. The loose rope over low wheels, after the first review pass (ceccb4ee, 31 December 2026)
+
+**The fault.** Where a piece rests on a low wheel, the way down to that wheel has a slope. The arcs on the neighbouring wheels left it out, so they got shorter at once at the first contact and the rope then cut into them. Now only the slope of the tight rope is left out.
+
+**Which rows the game lays over a low wheel.** The review's row, one middle wheel .7 m low, is not one of them. From .4 m on, the wheel's radius, the rope is laid *under* a single low wheel at the start of a Run, because over it the rope would not touch. Two low wheels beside each other are laid over at .6 m too. The tests use those.
+
+**Tests.** `RopeDrawingTests` has 19 cases. On the reviewed code two fail: two wheels .6 m low with 1 m of slack (.350 m from a centre, not .37 m or more), and the two ropes just clear of and just on them (the picture moves by 3.9 cm, on the repair by 2.2 cm). The row for the order of the wheels passes on both, because that order was right and only had no test.
+
+**Random ropes.** 400 machines of each kind, in one plane, the wheels between the ends of a low row up to 1 m low; .05 to 2.05 m of slack in steps of 2 mm (10.4 million ropes), and the end led across below or beside the last wheel in steps of 5 mm (6.2 million). Every step that moves the picture by more than 2 cm is halved ten times; what then still moves by more than 1 cm is a jump. Rows on the .1 m grid:
+
+| | Wheels | Reviewed code | Repair |
+| :--- | :--- | :--- | :--- |
+| Machines of 400 with a jump between two slacks, low row / largest jump | 3 | 4 / .029 m | 1 / .020 m |
+| | 5 | 56 / .065 m | 21 / .047 m |
+| | 8 | 74 / .126 m | 30 / .065 m |
+| Largest cut, low row, up to .5 / 1 / 2.05 m of slack | 3 | .045 / .063 / .097 m | .022 / .044 / .080 m |
+| | 5 | .073 / .125 / .200 m | .022 / .069 / .148 m |
+| | 8 | .086 / .156 / .251 m | .023 / .069 / .167 m |
+| The same, even row | 3 | .028 / .050 / .070 m | .028 / .050 / .070 m |
+
+In even and climbing rows there is no jump between two slacks. Off the grid the repair cuts up to .040, .084 and .141 m with three wheels, some low.
+
+**Between two places of the end** the picture jumps in nearly every machine, on both. That is the older fault of the sag that stands square to the piece ([deferred work](../deferred-work.md#rope-sag-sideways)). The sag straight down was tried: the jumps go from 393 to 52 machines of 400 with one wheel in a row, and from 400 to 0 in climbing rows, but the largest cut with one wheel goes from .116 to .235 m on the grid and from .084 to .289 m off it. It needs more than the direction of the sag, so it is not in this repair.
+
+**In Chrome, on a local production build of the repair** (31 December 2026; this is not the live playtest): the scenes rowFour and rowLow, four Pulleys of which the two in the middle stand .6 m low. In rowLow the loose rope lies on both low wheels and is straight above them when it is tight again. Beside it the loose piece down to the heavy Weight bulges sideways. Both Runs lasted their 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console.

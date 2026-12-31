@@ -59,28 +59,38 @@ public sealed class RopeDrawingTests
     }
 
     /// <summary>A loose rope over a row of wheels lies on top of each and hangs between them, also on a wheel that stands 5 cm too low for
-    /// the tight rope, and in a row that climbs. failure: it is drawn as one arc from the first wheel to the last, up to .5 m deep, through or under those between, or
-    /// it bends in one point of a rim and cuts 5 to 6 cm into it.</summary>
+    /// the tight rope, in a row that climbs, and on one far below its neighbours. failure: it is drawn as one arc from the first wheel to the
+    /// last, up to .5 m deep, through or under those between, or it bends in one point of a rim and cuts 5 to 11 cm into it.
+    ///
+    /// The last row: with .085 m to spare the rope first meets the middle wheel and then hangs in two pieces of 4 m, up to .28 m deep. So it
+    /// rests on the wheel that is .2 m low, and stays clear of the one that is .35 m low. failure: the wheels are taken as they stand in the
+    /// row. A piece of 8 m hangs .38 m deep at the second wheel, and the rope is drawn down to it.</summary>
     [Theory]
-    [InlineData(3, 0f, 0f)]
-    [InlineData(3, .05f, 0f)]
-    [InlineData(4, 0f, 0f)]
-    [InlineData(5, 0f, 0f)]
-    [InlineData(5, .02f, .3f)]
-    public async Task ALooseRopeRestsOnEveryWheelItWasLaidOver(int wheels, float lowered, float rise)
+    [InlineData(1.5f, .4f, new[] { 0f, 0, 0 }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(1.5f, .4f, new[] { 0f, -.05f, 0 }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(1.5f, .4f, new[] { 0f, 0, 0, 0 }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(1.5f, .4f, new[] { 0f, 0, 0, 0, 0 }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(1.5f, .4f, new[] { 0f, .28f, .58f, .88f, 1.2f }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(1.5f, 1f, new[] { 0f, -.6f, -.6f, 0 }, new[] { RopeTouch.On, RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    [InlineData(2f, .085f, new[] { 0f, -.35f, 0, -.2f, 0 }, new[] { RopeTouch.On, RopeTouch.Off, RopeTouch.On, RopeTouch.On, RopeTouch.On })]
+    public async Task ALooseRopeRestsOnTheWheelsThatItReaches(float apart, float loose, float[] heights, RopeTouch[] touches)
     {
-        var centres = Row(wheels, lowered).Select((centre, i) => centre + new Vector3(0, i * rise, 0)).ToArray();
-        await using var world = await WorkshopIntegrationHarness.Running(Loosened(.4f, [Left, .. Pulleys(centres), Right(wheels)]));
+        var centres = heights.Select((height, i) => new Vector3(i * apart, height, 0)).ToArray();
+        await using var world = await WorkshopIntegrationHarness.Running(Loosened(loose,
+            [Left, .. Pulleys(centres), WheelRopes.Anchor(9, new(centres[^1].X + 2, -1, 0))]));
         var ropes = (await world.Advance(1))[0].Presentation.Ropes.ToArray();
         var path = Path(ropes);
 
         Assert.InRange(Length(path), ropes.Sum(rope => rope.MaximumLength) - Drawn, ropes.Sum(rope => rope.MaximumLength) + Drawn);
-        foreach (var centre in centres)
+        foreach (var (centre, touch) in centres.Zip(touches))
         {
             Assert.True(HeightAt(path, centre.X) > centre.Y, "The rope runs below the wheel.");
-            Assert.InRange(path.Min(point => Vector3.Distance(point, WheelRopes.Wheel + centre)), Radius - Drawn, Radius + AtTheRim);
+            var nearest = Nearest(path, centre);
+            if (touch == RopeTouch.On) Assert.InRange(nearest, Radius - Drawn, Radius + AtTheRim);
+            else Assert.True(nearest > Radius + Strand, $"The rope is drawn {nearest} m from the centre of a wheel that it does not reach.");
         }
-        foreach (var (one, next) in centres.Zip(centres.Skip(1)))
+        var rests = centres.Where((_, i) => touches[i] == RopeTouch.On).ToArray();
+        foreach (var (one, next) in rests.Zip(rests.Skip(1)))
             Assert.True(HeightAt(path, (one.X + next.X) / 2) < (one.Y + next.Y) / 2 + Radius - Strand, "The rope does not hang between two wheels.");
     }
 
@@ -121,6 +131,28 @@ public sealed class RopeDrawingTests
         Assert.InRange(heights[0][1], Radius - low - AtTheRim, Radius - low + AtTheRim);
         Assert.InRange(heights[^1][1], Radius - AtTheRim, Radius + AtTheRim);
         Assert.All(heights.Zip(heights.Skip(1)), pair => Assert.All(pair.First.Zip(pair.Second), at => Assert.InRange(at.Second - at.First, -step, step)));
+    }
+
+    /// <summary>A rope hangs just clear of two wheels .6 m below their neighbours, and one that is 1 cm longer just rests on them. A piece 4.5 m
+    /// long that hangs .68 m deep sinks by 1.3 cm for that. failure: with the first touch the arcs on the outer wheels get shorter at once, and
+    /// the rope between the wheels jumps by 4 cm; or the slack is shared by the length of the pieces, and the rope is still far above the
+    /// wheels.</summary>
+    [Fact]
+    public async Task ARopeThatJustRestsOnAWheelIsDrawnAsOneThatJustHangsClear()
+    {
+        const float touching = .315f, step = .01f;
+        var centres = Row(4, .6f);
+        async Task<Vector3[]> Drawn(float loose)
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(Loosened(loose, [Left, .. Pulleys(centres), Right(4)]));
+            return Path((await world.Advance(1))[0].Presentation.Ropes.ToArray());
+        }
+        var (clear, rests) = (await Drawn(touching - step / 2), await Drawn(touching + step / 2));
+        float[] places = [Apart / 2, Apart, 3 * Apart / 2, 2 * Apart, 5 * Apart / 2];
+
+        Assert.All(centres[1..3], centre => Assert.InRange(Nearest(clear, centre), Radius + AtTheRim, Radius + .02f));
+        Assert.All(centres[1..3], centre => Assert.InRange(Nearest(rests, centre), Radius - AtTheRim, Radius + AtTheRim));
+        Assert.All(places, x => Assert.InRange(HeightAt(rests, x) - HeightAt(clear, x), -RopeDrawingTests.Drawn, RopeDrawingTests.Drawn));
     }
 
     /// <summary>One wheel stands half a metre behind another, so that the rope runs across from rim to rim. With 2 mm to spare it is drawn as the
@@ -191,6 +223,9 @@ public sealed class RopeDrawingTests
         var (from, to) = path.Zip(path.Skip(1)).First(piece => piece.First.X <= at && piece.Second.X >= at && piece.Second.X > piece.First.X);
         return float.Lerp(from.Y, to.Y, (at - from.X) / (to.X - from.X)) - WheelRopes.Wheel.Y;
     }
+
+    /// <summary>How near to a wheel's centre the rope is drawn.</summary>
+    private static float Nearest(Vector3[] path, Vector3 centre) => path.Min(point => Vector3.Distance(point, WheelRopes.Wheel + centre));
 
     /// <summary>A span that hangs from above onto the right side of a wheel at the origin and lies on it over an angle.</summary>
     private static RopeSpanRead Leg(ulong span, ulong route, float sweep, float length)

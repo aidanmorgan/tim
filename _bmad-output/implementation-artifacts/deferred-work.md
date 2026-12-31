@@ -1503,3 +1503,16 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** a slice of its own after this drawing repair (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
+
+<a id="rope-sag-sideways"></a>
+
+### A loose rope bulges sideways where it hangs almost straight down (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the blind review of `ceccb4ee`, point 2. The fault is older than that slice.
+- **summary:** the page draws the sag of a piece square to it. A loose piece between a rim and a Weight close below it stands out to one side, and turns over to the other at once when the Weight passes below the rim.
+- **evidence:** with .6 m of slack the bulge on one side changes by .32 m while the Weight moves 2 cm. In the random movements of [run log, E17](run-logs/spec-rope-wheel-plane.md) the picture jumps in 92% to 100% of the machines with one or two wheels.
+- **cause:** `RopeGeometry.Sag` takes the direction down, square to the piece. For a vertical piece there is none.
+- **tried:** the sag straight down, with the place where a piece first meets a wheel worked out for it. The jumps below a wheel go, but where an end stands above its wheel the arcs no longer fit: the deepest cuts double, to .21 to .29 m, and jumps of up to 1.9 m remain. So the length of the arcs (`Steeper`) must change with it, and a choice is needed of the side on which a loop beside a wheel falls.
+- **likely home:** a slice of its own.
+- **owner:** the rope lane.
+- **status:** open.

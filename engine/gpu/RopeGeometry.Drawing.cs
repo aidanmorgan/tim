@@ -41,6 +41,7 @@ public static partial class RopeGeometry
     /// clear by a later one.</summary>
     private static void Hang(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, float length, Span<RopeLay> lays)
     {
+        ReadOnlySpan<RopeLay> tight = lays.ToArray();
         LetOut(lays, length);
         for (var rests = 0; rests < guides.Length && FirstMet(guides, states, lays) is { } met; rests++)
         {
@@ -51,22 +52,29 @@ public static partial class RopeGeometry
             lays[met.Wheel + 1] = piece with { Start = met.Place };
             LetOut(lays, length);
         }
-        LetOut(lays, length - Wrap(guides, states, lays));
+        LetOut(lays, length - Wrap(guides, states, tight, lays));
     }
 
-    /// <summary>A hanging piece runs steeper than a straight one and would cut into the rim where it ends on a wheel. There the arc goes on
-    /// until the piece leaves the rim along it. Gives the length that the arcs gain; the pieces still have to be let out again.</summary>
-    private static float Wrap(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, Span<RopeLay> lays)
+    /// <summary>A hanging piece runs steeper than the tight one and would cut into the rim where it ends on a wheel. There the arc goes on
+    /// until the piece leaves the rim along it. What the <paramref name="tight"/> rope runs into the rim already does not count: between wheels
+    /// at different depths it does so a little. It runs into no wheel on which the rope only rests. Gives the length that the arcs gain; the
+    /// pieces still have to be let out again.</summary>
+    private static float Wrap(ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<RouteGuideState> states, ReadOnlySpan<RopeLay> tight, Span<RopeLay> lays)
     {
         ReadOnlySpan<RopeLay> hung = lays.ToArray();
-        var (gained, before) = (0f, 0);
+        var (gained, before, tightBefore) = (0f, 0, 0);
         for (var after = 1; after < hung.Length; after++)
         {
             var wheel = guides[after - 1];
-            if (!states[after - 1].RopeLiesOn && !(hung[after].Length > 0f)) continue;
+            var lies = states[after - 1].RopeLiesOn;
+            if (!lies && !(hung[after].Length > 0f)) continue;
             var (into, outOf) = (hung[before], hung[after]);
-            var entering = Steeper(into.End, into.Start, into.Length, wheel);
-            var leaving = Steeper(outOf.Start, outOf.End, outOf.Length, wheel);
+            var (tightInto, tightOutOf) = lies
+                ? (IntoRim(tight[tightBefore].End, tight[tightBefore].Start, wheel), IntoRim(tight[after].Start, tight[after].End, wheel))
+                : (0f, 0f);
+            if (lies) tightBefore = after;
+            var entering = Steeper(into.End, into.Start, into.Length, wheel, tightInto);
+            var leaving = Steeper(outOf.Start, outOf.End, outOf.Length, wheel, tightOutOf);
             var exit = wheel.Centre + Turned(outOf.Start - wheel.Centre, into.Axis, leaving);
             lays[before] = lays[before] with { End = wheel.Centre + Turned(into.End - wheel.Centre, into.Axis, -entering), Sweep = into.Sweep + entering + leaving };
             for (var passed = before + 1; passed < after; passed++) lays[passed] = RopeLay.Straight(exit, exit);
@@ -77,16 +85,23 @@ public static partial class RopeGeometry
         return gained;
     }
 
-    /// <summary>The angle by which a hanging piece runs into a wheel at the end that lies on its rim, less what it loses as that end moves
-    /// round the rim and the piece gets shorter. 0 if it runs clear of the wheel. Only its sag counts: between wheels at different depths the
-    /// straight way itself runs a little into the rim, on a tight rope as well.</summary>
-    private static float Steeper(Vector3 rim, Vector3 far, float length, RouteGuide wheel)
+    /// <summary>The slope at which a straight piece runs into a wheel at the end that lies on its rim, or 0 if it runs clear of it.</summary>
+    private static float IntoRim(Vector3 rim, Vector3 far, RouteGuide wheel)
+    {
+        var way = Vector3.Distance(rim, far);
+        return way > 0f ? MathF.Max(0f, -Vector3.Dot(far - rim, rim - wheel.Centre)) / (way * wheel.Radius) : 0f;
+    }
+
+    /// <summary>The angle by which a hanging piece runs into a wheel at the end that lies on its rim, beyond the slope that the
+    /// <paramref name="tight"/> rope has there, less what it loses as that end moves round the rim and the piece gets shorter. 0 if it runs
+    /// clear of the wheel.</summary>
+    private static float Steeper(Vector3 rim, Vector3 far, float length, RouteGuide wheel, float tight)
     {
         var way = Vector3.Distance(rim, far);
         if (!(way > 0f)) return 0f;
         var sag = Sag(rim, far, length);
         var outwards = rim - wheel.Centre;
-        var slope = -(MathF.Max(0f, Vector3.Dot(far - rim, outwards)) + 4f * Vector3.Dot(sag, outwards)) / (way * wheel.Radius);
+        var slope = -Vector3.Dot(far - rim + 4f * sag, outwards) / (way * wheel.Radius) - tight;
         return MathF.Atan(MathF.Max(0f, slope) / (1f + 8f * sag.Length() * wheel.Radius / (way * way)));
     }
 
