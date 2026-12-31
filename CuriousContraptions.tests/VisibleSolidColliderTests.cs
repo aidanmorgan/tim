@@ -293,6 +293,8 @@ public sealed class VisibleSolidColliderTests
         [new PartId("moving_cage")] = new(["Visual/Floor", "Visual/Roof", "Visual/Weight", .. Enumerable.Range(0, 4).Select(i => $"Visual/Post{i}"),
             .. Enumerable.Range(0, 9).Select(i => $"Visual/Bar{i}"), "Visual/Guide0", "Visual/Guide1", "Visual/Gate/Rail0", "Visual/Gate/Rail1",
             .. Enumerable.Range(0, 3).Select(i => $"Visual/Gate/Bar{i}")], ["Visual/Eye"], [], [], []),
+        // EL-065 Hook: a swivel, a shank and a bowl of six straight lengths.
+        [new PartId("load_hook")] = new(["Visual/Swivel", "Visual/Neck", "Visual/Shank", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bowl{i}"), "Visual/Tip"], null, [], [], []),
         // EL-079 Electric mixer: the paddle and its spindle turn on their own body.
         [new PartId("mixer")] = new(["Visual/Floor", .. Enumerable.Range(0, 4).Select(i => $"Visual/Side{i}"), "Visual/Sill0", "Visual/Sill1", "Visual/Column", "Visual/Head",
             "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],
