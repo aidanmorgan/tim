@@ -69,6 +69,7 @@
     <Project Path="elements/PoolBall/PoolBall.csproj" />
     <Project Path="elements/PoolPocket/PoolPocket.csproj" />
     <Project Path="elements/Cannonball/Cannonball.csproj" />
+    <Project Path="elements/EccentricCam/EccentricCam.csproj" />
     <Project Path="elements/Cradle/Cradle.csproj" />
     <Project Path="elements/WeightTray/WeightTray.csproj" />
     <Project Path="elements/SizeGrate/SizeGrate.csproj" />

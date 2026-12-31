@@ -87,6 +87,14 @@ public sealed class VisibleSolidColliderTests
     private sealed record Solid(string Path, ColliderShapeKind Kind, NumVector3 Centre, NumQuaternion Rotation, NumVector3 Extents, float MeshError,
         float? Inner, float Allowance);
 
+    /// <summary>The stand, the sliding table, the belt wheel and the axle that the cams share in shape; each package draws and declares its own.</summary>
+    private static readonly string[] CamHousing =
+    [
+        "Visual/Base", "Visual/PostLeft", "Visual/PostRight", "Visual/Crossbar", "Visual/CheekLeft", "Visual/CheekRight", "Visual/Bearing",
+        "Visual/Cam/BeltWheel", "Visual/Cam/Axle", "Visual/Follower/Foot", "Visual/Follower/Stem", "Visual/Follower/Table",
+        "Visual/Follower/RimFront", "Visual/Follower/RimBack", "Visual/Follower/RimLeft", "Visual/Follower/RimRight"
+    ];
+
     private static readonly Dictionary<PartId, ArtSpec> Specs = new()
     {
         [new PartId("lamp")] = new(["Visual/Visual_Base", "Visual/Visual_Stem", "Visual/Bulb"], null, [], [], []),
@@ -134,6 +142,12 @@ public sealed class VisibleSolidColliderTests
             ["Visual/Base", "Visual/Housing", "Visual/InputWheel/Disc", "Visual/OutputWheel/Disc"],
             null, [], ["Visual/InputWheel/Index", "Visual/InputWheel/Mark", "Visual/OutputWheel/Index", "Visual/OutputWheel/Mark"],
             ["Visual/InputWheel", "Visual/OutputWheel"]),
+
+        // EL-156, EL-157, EL-158: lobe, belt wheel and axle turn on the hinge, and the table slides on the lobe. The lobe's mark and the wheel's
+        // spoke are printed flush.
+        [new PartId("eccentric_cam")] = new(
+            [.. CamHousing, "Visual/KnobLeft", "Visual/KnobRight", "Visual/Cam/Disc"],
+            null, [], ["Visual/Cam/LobeMark", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
 
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.
