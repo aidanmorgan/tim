@@ -1492,6 +1492,44 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="artwork-bounds-too-large"></a>
+
+### A part's drawn size is measured too large when its meshes stand askew (element batch 3, 31 December 2026)
+
+- **source:** the first run of the whole test project on element batch 3: `PalettePlacementTests.EveryPartCanBeStoodOnTheBench` and `EveryPartStandsWhereThePlayerPoints` failed for the Spiral tube.
+- **summary:** `PlacementShadows.ArtworkBounds` (`ui/PlacementShadows.cs`) turns each mesh's own box into the world and takes the box around that turned box. For a round mesh that stands askew the result reaches past what is drawn, by up to 41% of the mesh's radius at 45°. A player can see it as a dashed outline larger than the part, and as turning rings further out than needed. `Workshop.HasFallen` also reads it, so a part can count as fallen a little late.
+- **evidence:** the Spiral tube's lowest collar touches the bench, yet its box reached 0.13 m below it. The lowest chord of its coil has a radius of 0.7 m and leans 21°. Measured by the test, and the same by calculation from the scene.
+- **what was done here:** the seven lowest chords were rolled about their own axis by four of their 64 sides, which changes neither the picture nor the solid. Other parts were not examined.
+- **next idea:** measure the drawn corners of each mesh once and keep them, and take the world box of those.
+- **likely home:** the next slice that changes the shared presentation or the part handles.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="build-page-observations-batch-3"></a>
+
+### Three things the build page makes harder than needed (element batch 3, 31 December 2026)
+
+- **source:** the page check of element batch 3 in Chrome, with mouse and keyboard, in the 3D view.
+- **summary:** (1) With the pointer near the left side, the message beside it is partly covered by the parts list. (2) The rings that turn a part overlap where a big part stands behind a small one, so a drag can take a ring of the wrong axis. (3) With Power, Signal, Rope or Belt in hand, a press within 24 units of a mark takes that mark. On a part with several sockets, a press on its middle can therefore join one of them without asking which.
+- **evidence:** (2) a 1.4 m Ramp in front of the Spiral tube tilted sideways instead of downhill, and its ball never entered the tube. (3) a press on the Pool cue's middle joined Strike without asking; since its sockets were moved apart, only a press on the very middle still takes a mark, Draw back's.
+- **ways round it today:** turn a part in the open and move it in with the arrows; press the socket itself.
+- **likely home:** the playability lane.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="drive-blocked-through-a-joined-body"></a>
+
+### A drive does not notice that a load holds it when the load touches a joined body (element batch 3, 31 December 2026)
+
+- **source:** the review of element batch 3, finding F7, on the Powered and the Alternating diverter.
+- **summary:** a supplied slider counts as blocked only while something presses on its own body. In both diverters the driven bar turns the blade through a gear, and a ball presses on the blade. The bar then stands still under full push, but its state stays "moving", so the lamp stays blue and does not turn gold. Any part whose drive works through a joint or a gear does the same.
+- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar.
+- **way round it today:** both parts' descriptions say that the lamp stays blue while the motor pushes against a ball.
+- **next idea:** call a drive blocked when it is commanded, pushes at its limit and does not move, whatever holds it. One rule for every supplied slider, in place of the contact on its own body.
+- **likely home:** an engine slice of its own, or the next one that changes supplied drives.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="rope-side-beside-opposite"></a>
 
 ### A rope changes sides through a wheel when an eye passes beside the opposite one (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)

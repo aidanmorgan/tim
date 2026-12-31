@@ -1,0 +1,266 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ochre"]
+albedo_color = Color(0.851, 0.62, 0.196, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Rod"]
+albedo_color = Color(0.72, 0.76, 0.78, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Foot"]
+material = SubResource("Mat_Navy")
+size = Vector3(1.6, 0.15, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_Bed"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.6, 0.17, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_Rail"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.6, 0.13, 0.17)
+
+[sub_resource type="BoxMesh" id="Mesh_Gearbox"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.22, 0.3, 0.395)
+
+[sub_resource type="CylinderMesh" id="Mesh_Rod"]
+material = SubResource("Mat_Rod")
+top_radius = 0.0625
+bottom_radius = 0.0625
+height = 1.56
+radial_segments = 48
+rings = 1
+
+[sub_resource type="BoxMesh" id="Mesh_Thread"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.012, 0.1254, 0.1)
+
+[sub_resource type="BoxMesh" id="Mesh_Block"]
+material = SubResource("Mat_Ochre")
+size = Vector3(0.5, 0.3, 0.5)
+
+[sub_resource type="QuadMesh" id="Mesh_Arrow"]
+material = SubResource("Mat_Cream")
+size = Vector2(0.3, 0.05)
+
+[sub_resource type="CylinderMesh" id="Mesh_Wheel"]
+material = SubResource("Mat_Ochre")
+top_radius = 0.28
+bottom_radius = 0.28
+height = 0.13
+radial_segments = 48
+rings = 1
+
+[sub_resource type="BoxMesh" id="Mesh_Spoke"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.48, 0.05, 0.1304)
+
+[sub_resource type="CylinderMesh" id="Mesh_Hub"]
+material = SubResource("Mat_Gold")
+top_radius = 0.06
+bottom_radius = 0.06
+height = 0.1308
+radial_segments = 32
+rings = 1
+
+[sub_resource type="BoxShape3D" id="Shape_Foot"]
+size = Vector3(1.6, 0.15, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_Bed"]
+size = Vector3(1.6, 0.17, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_Rail"]
+size = Vector3(1.6, 0.13, 0.17)
+
+[sub_resource type="BoxShape3D" id="Shape_Gearbox"]
+size = Vector3(0.22, 0.3, 0.395)
+
+[sub_resource type="CylinderShape3D" id="Shape_Rod"]
+radius = 0.0625
+height = 1.56
+
+[sub_resource type="BoxShape3D" id="Shape_Block"]
+size = Vector3(0.5, 0.3, 0.5)
+
+[sub_resource type="CylinderShape3D" id="Shape_Wheel"]
+radius = 0.28
+height = 0.13
+
+[node name="screw_slide" type="Node3D"]
+
+[node name="Loc_Port_DriveIn" type="Node3D" parent="."]
+position = Vector3(-0.8, 0, 0.4)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Foot" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.225, 0)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Bed" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.065, 0)
+mesh = SubResource("Mesh_Bed")
+
+[node name="RailFront" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.085, 0.165)
+mesh = SubResource("Mesh_Rail")
+
+[node name="RailBack" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.085, -0.165)
+mesh = SubResource("Mesh_Rail")
+
+[node name="Gearbox" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.89, 0.01, 0.0475)
+mesh = SubResource("Mesh_Gearbox")
+
+[node name="Rod" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.085, 0)
+quaternion = Quaternion(0, 0, -0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Rod")
+
+[node name="ScrewAxis" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.085, 0)
+quaternion = Quaternion(0, 0.7071068, 0, 0.7071068)
+
+[node name="Thread" type="Node3D" parent="Visual/ScrewAxis"]
+
+[node name="T0" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.7)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T1" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.6)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T2" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.5)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T3" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.4)
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T4" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.3)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T5" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.2)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T6" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, -0.1)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T7" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T8" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.1)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T9" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.2)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T10" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.3)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T11" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.4)
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T12" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.5)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T13" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.6)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
+mesh = SubResource("Mesh_Thread")
+
+[node name="T14" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
+position = Vector3(0, 0, 0.7)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Thread")
+
+[node name="col_foot" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.225, 0)
+shape = SubResource("Shape_Foot")
+
+[node name="col_bed" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.065, 0)
+shape = SubResource("Shape_Bed")
+
+[node name="col_rail_front" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.085, 0.165)
+shape = SubResource("Shape_Rail")
+
+[node name="col_rail_back" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.085, -0.165)
+shape = SubResource("Shape_Rail")
+
+[node name="col_gearbox" type="CollisionShape3D" parent="."]
+position = Vector3(-0.89, 0.01, 0.0475)
+shape = SubResource("Shape_Gearbox")
+
+[node name="col_rod" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.085, 0)
+quaternion = Quaternion(0, 0, -0.7071068, 0.7071068)
+shape = SubResource("Shape_Rod")
+
+[node name="Block" type="Node3D" parent="Visual"]
+position = Vector3(-0.5, 0.3, 0)
+
+[node name="Carriage" type="MeshInstance3D" parent="Visual/Block"]
+mesh = SubResource("Mesh_Block")
+
+[node name="Arrow" type="MeshInstance3D" parent="Visual/Block"]
+position = Vector3(0, 0, 0.2502)
+mesh = SubResource("Mesh_Arrow")
+
+[node name="col_block" type="CollisionShape3D" parent="Visual/Block"]
+shape = SubResource("Shape_Block")
+
+[node name="Wheel" type="Node3D" parent="Visual"]
+position = Vector3(-0.8, 0, 0.32)
+
+[node name="Rim" type="MeshInstance3D" parent="Visual/Wheel"]
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Wheel")
+
+[node name="SpokeA" type="MeshInstance3D" parent="Visual/Wheel"]
+mesh = SubResource("Mesh_Spoke")
+
+[node name="SpokeB" type="MeshInstance3D" parent="Visual/Wheel"]
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_Spoke")
+
+[node name="Hub" type="MeshInstance3D" parent="Visual/Wheel"]
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Hub")
+
+[node name="col_wheel" type="CollisionShape3D" parent="Visual/Wheel"]
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Wheel")

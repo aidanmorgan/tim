@@ -1,6 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Electrical;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using Godot;
 using Vector3 = System.Numerics.Vector3;
@@ -28,6 +29,17 @@ internal sealed class Machine : IAsyncDisposable
     }
 
     public static Quaternion Turn(Vector3 axis, float degrees) => Quaternion.CreateFromAxisAngle(axis, degrees * MathF.PI / 180f);
+
+    /// <summary>A Ramp that falls towards +X and whose rolling surface ends at <paramref name="end"/>.</summary>
+    public static WorkshopGenericInstance Slope(ulong id, Vector3 end, float degrees, float length)
+    {
+        var turn = Turn(Vector3.UnitZ, -degrees);
+        return Part("ramp", id, end + Vector3.Transform(new(-length / 2, -.09f, 0), turn), turn, ("length", length));
+    }
+
+    /// <summary>The centre of a ball of a given radius that rests on such a slope, <paramref name="back"/> metres before its end.</summary>
+    public static Vector3 OnSlope(Vector3 end, float degrees, float back, float radius) =>
+        end + Vector3.Transform(new(-back, radius + .001f, 0), Turn(Vector3.UnitZ, -degrees));
 
     public static WorkshopConnection Feed(ulong from, ulong to, string output = "Supply", string input = "PowerIn") =>
         new(new(from), new PortId(output), new(to), new PortId(input), WorkshopConnectionDomain.Electrical);
@@ -125,6 +137,10 @@ internal sealed class Machine : IAsyncDisposable
     /// <summary>The committed row of a part's one joint:its coordinate, speed and whether its drive is supplied.</summary>
     public ActuatorDriveRead Joint(ulong part) => Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part));
 
+    /// <summary>What a part's one powered slider is doing.</summary>
+    public PrismaticDrivePhase Phase(ulong part) =>
+        Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part) && row.Motor.HasValue).Motor!.Value.Phase;
+
     /// <summary>Whether a part's lamp shows its lit gold and not its dark slate. Red tells them apart: .97 lit, .33 dark.</summary>
     public bool Lit(ulong part, string lamp)
     {
@@ -134,12 +150,12 @@ internal sealed class Machine : IAsyncDisposable
     }
 
     /// <summary>The compiled numbers of the one slider of a part with its default settings: its limits, its spring, the frame it stands on (the
-    /// moving body has the same turn at its own origin), and that its two bodies pass through each other.</summary>
-    public static void AssertSlider(string part, float lower, float upper, float stiffness, float damping, Vector3 frame, Quaternion turn)
+    /// moving body has the same turn at its own origin unless another is given), and that its two bodies pass through each other.</summary>
+    public static void AssertSlider(string part, float lower, float upper, float stiffness, float damping, Vector3 frame, Quaternion turn, Quaternion? sliderTurn = null)
     {
         var joint = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Scene([Part(part, 1, new(0, 3, 0))]), new(1, 2)).Prismatics.ToArray());
         Assert.Equal((lower, upper, stiffness, damping), (joint.Lower, joint.Upper, joint.Stiffness, joint.Damping));
-        Assert.Equal((frame, turn, Vector3.Zero, turn), (joint.FrameA.Position, joint.FrameA.Rotation, joint.FrameB.Position, joint.FrameB.Rotation));
+        Assert.Equal((frame, turn, Vector3.Zero, sliderTurn ?? turn), (joint.FrameA.Position, joint.FrameA.Rotation, joint.FrameB.Position, joint.FrameB.Rotation));
         Assert.Equal(ConnectedCollision.Disabled, joint.Collision);
     }
 

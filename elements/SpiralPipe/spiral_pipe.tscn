@@ -1,0 +1,770 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Shell"]
+transparency = 1
+cull_mode = 0
+albedo_color = Color(0.4, 0.72, 0.79, 0.16)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Collar"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_Seg"]
+material = SubResource("Mat_Shell")
+top_radius = 0.7
+bottom_radius = 0.7
+height = 0.178
+radial_segments = 64
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="CylinderMesh" id="Mesh_Stub"]
+material = SubResource("Mat_Shell")
+top_radius = 0.7
+bottom_radius = 0.7
+height = 0.09
+radial_segments = 64
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="TorusMesh" id="Mesh_Arc"]
+inner_radius = 0.4
+outer_radius = 1.8
+
+[sub_resource type="TorusMesh" id="Mesh_Collar"]
+material = SubResource("Mat_Collar")
+inner_radius = 0.65
+outer_radius = 0.78
+rings = 64
+ring_segments = 16
+
+[node name="spiral_pipe" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Turn1" type="Node3D" parent="Visual"]
+position = Vector3(0, 1.2, 0)
+quaternion = Quaternion(0.6948994, 0.1308237, 0.6948994, 0.1308237)
+
+[node name="Turn2" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.4, 0)
+quaternion = Quaternion(0.6948994, 0.1308237, -0.6948994, -0.1308237)
+
+[node name="Turn3" type="Node3D" parent="Visual"]
+position = Vector3(0, -0.4, 0)
+quaternion = Quaternion(0.6948994, 0.1308237, 0.6948994, 0.1308237)
+
+[node name="Turn4" type="Node3D" parent="Visual"]
+position = Vector3(0, -1.2, 0)
+quaternion = Quaternion(0.6948994, 0.1308237, -0.6948994, -0.1308237)
+
+[node name="Seg_0" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.7068938, -0.0173533, 0.0173533, 0.7068938)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_1" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.7051908, -0.052018, 0.052018, 0.7051908)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_2" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.701789, -0.0865574, 0.0865574, 0.701789)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_3" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.6966965, -0.1208883, 0.1208883, 0.6966965)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_4" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.6899256, -0.154928, 0.154928, 0.6899256)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_5" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.6814926, -0.1885944, 0.1885944, 0.6814926)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_6" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.6714178, -0.2218065, 0.2218065, 0.6714178)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_7" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.6597255, -0.2544842, 0.2544842, 0.6597255)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_8" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.6464439, -0.2865489, 0.2865489, 0.6464439)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_9" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.631605, -0.3179232, 0.3179232, 0.631605)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_10" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.6152444, -0.3485317, 0.3485317, 0.6152444)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_11" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.5974017, -0.3783004, 0.3783004, 0.5974017)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_12" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.5781198, -0.4071579, 0.4071579, 0.5781198)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_13" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.5574451, -0.4350344, 0.4350344, 0.5574451)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_14" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.5354275, -0.4618629, 0.4618629, 0.5354275)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_15" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.51212, -0.4875788, 0.4875788, 0.51212)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_16" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.4875788, -0.51212, 0.51212, 0.4875788)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_17" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.4618629, -0.5354275, 0.5354275, 0.4618629)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_18" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.4350344, -0.5574451, 0.5574451, 0.4350344)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_19" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.4071579, -0.5781198, 0.5781198, 0.4071579)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_20" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.3783004, -0.5974017, 0.5974017, 0.3783004)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_21" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.3485317, -0.6152444, 0.6152444, 0.3485317)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_22" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.3179232, -0.631605, 0.631605, 0.3179232)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_23" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.2865489, -0.6464439, 0.6464439, 0.2865489)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_24" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.2544842, -0.6597255, 0.6597255, 0.2544842)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_25" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.2218065, -0.6714178, 0.6714178, 0.2218065)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_26" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.1885944, -0.6814926, 0.6814926, 0.1885944)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_27" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.154928, -0.6899256, 0.6899256, 0.154928)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_28" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.1208883, -0.6966965, 0.6966965, 0.1208883)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_29" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.0865574, -0.701789, 0.701789, 0.0865574)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_30" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.052018, -0.7051908, 0.7051908, 0.052018)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_31" type="MeshInstance3D" parent="Visual/Turn1"]
+position = Vector3(-1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.0173533, -0.7068938, 0.7068938, 0.0173533)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_0" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.7068938, -0.0173533, 0.0173533, 0.7068938)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_1" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.7051908, -0.052018, 0.052018, 0.7051908)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_2" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.701789, -0.0865574, 0.0865574, 0.701789)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_3" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.6966965, -0.1208883, 0.1208883, 0.6966965)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_4" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.6899256, -0.154928, 0.154928, 0.6899256)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_5" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.6814926, -0.1885944, 0.1885944, 0.6814926)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_6" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.6714178, -0.2218065, 0.2218065, 0.6714178)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_7" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.6597255, -0.2544842, 0.2544842, 0.6597255)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_8" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.6464439, -0.2865489, 0.2865489, 0.6464439)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_9" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.631605, -0.3179232, 0.3179232, 0.631605)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_10" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.6152444, -0.3485317, 0.3485317, 0.6152444)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_11" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.5974017, -0.3783004, 0.3783004, 0.5974017)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_12" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.5781198, -0.4071579, 0.4071579, 0.5781198)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_13" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.5574451, -0.4350344, 0.4350344, 0.5574451)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_14" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.5354275, -0.4618629, 0.4618629, 0.5354275)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_15" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.51212, -0.4875788, 0.4875788, 0.51212)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_16" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.4875788, -0.51212, 0.51212, 0.4875788)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_17" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.4618629, -0.5354275, 0.5354275, 0.4618629)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_18" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.4350344, -0.5574451, 0.5574451, 0.4350344)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_19" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.4071579, -0.5781198, 0.5781198, 0.4071579)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_20" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.3783004, -0.5974017, 0.5974017, 0.3783004)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_21" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.3485317, -0.6152444, 0.6152444, 0.3485317)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_22" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.3179232, -0.631605, 0.631605, 0.3179232)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_23" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.2865489, -0.6464439, 0.6464439, 0.2865489)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_24" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.2544842, -0.6597255, 0.6597255, 0.2544842)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_25" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.2218065, -0.6714178, 0.6714178, 0.2218065)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_26" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.1885944, -0.6814926, 0.6814926, 0.1885944)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_27" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.154928, -0.6899256, 0.6899256, 0.154928)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_28" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.1208883, -0.6966965, 0.6966965, 0.1208883)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_29" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.0865574, -0.701789, 0.701789, 0.0865574)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_30" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.052018, -0.7051908, 0.7051908, 0.052018)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_31" type="MeshInstance3D" parent="Visual/Turn2"]
+position = Vector3(-1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.0173533, -0.7068938, 0.7068938, 0.0173533)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_0" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.7068938, -0.0173533, 0.0173533, 0.7068938)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_1" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.7051908, -0.052018, 0.052018, 0.7051908)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_2" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.701789, -0.0865574, 0.0865574, 0.701789)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_3" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.6966965, -0.1208883, 0.1208883, 0.6966965)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_4" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.6899256, -0.154928, 0.154928, 0.6899256)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_5" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.6814926, -0.1885944, 0.1885944, 0.6814926)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_6" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.6714178, -0.2218065, 0.2218065, 0.6714178)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_7" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.6597255, -0.2544842, 0.2544842, 0.6597255)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_8" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.6464439, -0.2865489, 0.2865489, 0.6464439)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_9" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.631605, -0.3179232, 0.3179232, 0.631605)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_10" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.6152444, -0.3485317, 0.3485317, 0.6152444)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_11" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.5974017, -0.3783004, 0.3783004, 0.5974017)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_12" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.5781198, -0.4071579, 0.4071579, 0.5781198)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_13" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.5574451, -0.4350344, 0.4350344, 0.5574451)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_14" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.5354275, -0.4618629, 0.4618629, 0.5354275)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_15" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.51212, -0.4875788, 0.4875788, 0.51212)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_16" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.4875788, -0.51212, 0.51212, 0.4875788)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_17" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.4618629, -0.5354275, 0.5354275, 0.4618629)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_18" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.4350344, -0.5574451, 0.5574451, 0.4350344)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_19" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.4071579, -0.5781198, 0.5781198, 0.4071579)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_20" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.3783004, -0.5974017, 0.5974017, 0.3783004)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_21" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.3485317, -0.6152444, 0.6152444, 0.3485317)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_22" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.3179232, -0.631605, 0.631605, 0.3179232)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_23" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.2865489, -0.6464439, 0.6464439, 0.2865489)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_24" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.2544842, -0.6597255, 0.6597255, 0.2544842)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_25" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.2218065, -0.6714178, 0.6714178, 0.2218065)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_26" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.1885944, -0.6814926, 0.6814926, 0.1885944)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_27" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.154928, -0.6899256, 0.6899256, 0.154928)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_28" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.1208883, -0.6966965, 0.6966965, 0.1208883)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_29" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.0865574, -0.701789, 0.701789, 0.0865574)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_30" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.052018, -0.7051908, 0.7051908, 0.052018)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_31" type="MeshInstance3D" parent="Visual/Turn3"]
+position = Vector3(-1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.0173533, -0.7068938, 0.7068938, 0.0173533)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_0" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.7068938, -0.0173533, 0.0173533, 0.7068938)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_1" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.7051908, -0.052018, 0.052018, 0.7051908)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_2" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.701789, -0.0865574, 0.0865574, 0.701789)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_3" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.6966965, -0.1208883, 0.1208883, 0.6966965)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_4" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.6899256, -0.154928, 0.154928, 0.6899256)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_5" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.6814926, -0.1885944, 0.1885944, 0.6814926)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_6" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.6714178, -0.2218065, 0.2218065, 0.6714178)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_7" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.6597255, -0.2544842, 0.2544842, 0.6597255)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_8" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.6464439, -0.2865489, 0.2865489, 0.6464439)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_9" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.631605, -0.3179232, 0.3179232, 0.631605)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_10" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.6152444, -0.3485317, 0.3485317, 0.6152444)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_11" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.5974017, -0.3783004, 0.3783004, 0.5974017)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_12" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.5781198, -0.4071579, 0.4071579, 0.5781198)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_13" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.5574451, -0.4350344, 0.4350344, 0.5574451)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_14" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.5354275, -0.4618629, 0.4618629, 0.5354275)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_15" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.51212, -0.4875788, 0.4875788, 0.51212)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_16" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.0539744, 0, 1.098675)
+quaternion = Quaternion(0.4875788, -0.51212, 0.51212, 0.4875788)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_17" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.1614035, 0, 1.0880942)
+quaternion = Quaternion(0.4618629, -0.5354275, 0.5354275, 0.4618629)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_18" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.2672782, 0, 1.0670344)
+quaternion = Quaternion(0.4350344, -0.5574451, 0.5574451, 0.4350344)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_19" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.3705788, 0, 1.0356985)
+quaternion = Quaternion(0.4071579, -0.5781198, 0.5781198, 0.4071579)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_20" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.4703106, 0, 0.9943882)
+quaternion = Quaternion(0.3783004, -0.5974017, 0.5974017, 0.3783004)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_21" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.565513, 0, 0.9435015)
+quaternion = Quaternion(0.3485317, -0.6152444, 0.6152444, 0.3485317)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_22" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.6552692, 0, 0.8835283)
+quaternion = Quaternion(0.3179232, -0.631605, 0.631605, 0.3179232)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_23" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.7387149, 0, 0.8150462)
+quaternion = Quaternion(0.2865489, -0.6464439, 0.6464439, 0.2865489)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_24" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.8150462, 0, 0.7387149)
+quaternion = Quaternion(0.2544842, -0.6597255, 0.6597255, 0.2544842)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_25" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.8835283, 0, 0.6552692)
+quaternion = Quaternion(0.3485317, -0.701789, 0.6152444, 0.0865574)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_26" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.9435015, 0, 0.565513)
+quaternion = Quaternion(0.3179232, -0.7051909, 0.631605, 0.052018)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_27" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-0.9943882, 0, 0.4703106)
+quaternion = Quaternion(0.2865489, -0.7068938, 0.6464439, 0.0173533)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_28" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-1.0356985, 0, 0.3705788)
+quaternion = Quaternion(0.2544842, -0.7068938, 0.6597255, -0.0173533)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_29" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-1.0670344, 0, 0.2672782)
+quaternion = Quaternion(0.2218065, -0.7051908, 0.6714178, -0.052018)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_30" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-1.0880942, 0, 0.1614035)
+quaternion = Quaternion(0.1885944, -0.701789, 0.6814925, -0.0865574)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Seg_31" type="MeshInstance3D" parent="Visual/Turn4"]
+position = Vector3(-1.098675, 0, 0.0539744)
+quaternion = Quaternion(0.154928, -0.6966965, 0.6899256, -0.1208883)
+mesh = SubResource("Mesh_Seg")
+
+[node name="Stub_Start" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.045, 1.6, 1.0246951)
+mesh = SubResource("Mesh_Stub")
+
+[node name="Stub_End" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.045, -1.6, 1.0246951)
+mesh = SubResource("Mesh_Stub")
+
+[node name="Collar_Start" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1.6, 1.0246951)
+mesh = SubResource("Mesh_Collar")
+
+[node name="Collar_End" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, -1.6, 1.0246951)
+mesh = SubResource("Mesh_Collar")
+
+[node name="Loc_Socket_start" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.09, 1.6, 1.0246951)
+metadata/bore_radius = 0.65
+
+[node name="Loc_Socket_end" type="Node3D" parent="."]
+position = Vector3(0.09, -1.6, 1.0246951)
+metadata/bore_radius = 0.65
+
+[node name="col_arc_1" type="MeshInstance3D" parent="Visual/Turn1"]
+visible = false
+mesh = SubResource("Mesh_Arc")
+metadata/sweep_degrees = 180.0
+metadata/wall_thickness = 0.05
+
+[node name="col_arc_2" type="MeshInstance3D" parent="Visual/Turn2"]
+visible = false
+mesh = SubResource("Mesh_Arc")
+metadata/sweep_degrees = 180.0
+metadata/wall_thickness = 0.05
+
+[node name="col_arc_3" type="MeshInstance3D" parent="Visual/Turn3"]
+visible = false
+mesh = SubResource("Mesh_Arc")
+metadata/sweep_degrees = 180.0
+metadata/wall_thickness = 0.05
+
+[node name="col_arc_4" type="MeshInstance3D" parent="Visual/Turn4"]
+visible = false
+mesh = SubResource("Mesh_Arc")
+metadata/sweep_degrees = 180.0
+metadata/wall_thickness = 0.05
+
+[node name="col_stub_start" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.045, 1.6, 1.0246951)
+visible = false
+mesh = SubResource("Mesh_Stub")
+metadata/wall_thickness = 0.05
+
+[node name="col_stub_end" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.045, -1.6, 1.0246951)
+visible = false
+mesh = SubResource("Mesh_Stub")
+metadata/wall_thickness = 0.05
+
+[node name="col_collar_start" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1.6, 1.0246951)
+visible = false
+mesh = SubResource("Mesh_Collar")
+
+[node name="col_collar_end" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, -1.6, 1.0246951)
+visible = false
+mesh = SubResource("Mesh_Collar")

@@ -104,6 +104,41 @@ The Pool ball (EL-098) is adopted as a small, hard, lively ball under ordinary g
 
 The Pool pocket (EL-099) is a real opening over a walled cup. It reports a capture only for a ball that has dropped through the opening and settled in the cup. It does not attract, guide or hold a ball, and a ball beside the opening is not pocketed.
 
+<a id="s667"></a>
+### S667 · Pool cue: one straight stroke of a stick
+
+The Pool cue (EL-097) is a stick on a powered slide. It strikes along the way it is aimed, with the energy its supply gives, and misses a ball that is not in line. It does not aim, guide the ball or change the ball's speed by itself.
+
+<a id="s330"></a>
+### S330 · Wheel: a loose wheel that rolls
+
+The Wheel (EL-116) is one free body that rolls and is pushed by contact. It has no axle and no drive; the Axle and the Driven wheel are parts of their own.
+
+<a id="s339"></a>
+### S339 · Screw slide: turning becomes sliding
+
+The Screw slide (EL-053) carries a block along by a screw that a belt turns. Block and wheel are joined through the screw, so a blocked block holds the wheel and the motor back. It has no supply of its own, and it does not lock when the drive goes.
+
+<a id="s373"></a>
+### S373 · Ball diverter: a wedge set before Run
+
+The Ball diverter (EL-162) leads balls to one of two lanes by a solid wedge, whose place the player sets before Run. Nothing moves in a Run, and the wedge does not choose by kind of ball.
+
+<a id="s374"></a>
+### S374 · Powered diverter: the supply moves the blade
+
+The Powered diverter (EL-163) swings its blade to the lane whose command has supply, with finite force and power. Without supply, or with both commands, the blade holds its place. A ball in the way can stop the blade; no ball is moved to a lane in any other way.
+
+<a id="s375"></a>
+### S375 · Alternating diverter: each ball asks for the other lane
+
+The Alternating diverter (EL-164) swings its blade after a ball has crossed the counting line of its lane. The next ball takes the other lane when the blade has had time to swing. A ball that follows closely can share the lane.
+
+<a id="s380"></a>
+### S380 · Spiral tube: the way down makes the ball late
+
+The Spiral tube (EL-107) is two turns of closed tube. A ball comes out later because its way is longer; there is no timer and no hold, and the time depends on the ball and its speed.
+
 <a id="law-granular-i"></a>
 ### LAW-GRANULAR-I · Aggregate supporting capability
 

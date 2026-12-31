@@ -50,18 +50,18 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 108 | [EL-069](../EL-069-moving-bucket.md) | Moving bucket (display name "Hanging bucket") | `moving_bucket` | 17a |
 | 109 | [EL-070](../EL-070-moving-cage.md) | Moving cage | `moving_cage` | 17a |
 | 110 | [EL-066](../EL-066-scissors.md) | Scissors | `scissors` | 17b |
-| 111 | [EL-116](../EL-116-passive-wheel.md) | Passive wheel | `wheel` | 18 |
+| 111 | [EL-116](../EL-116-passive-wheel.md) | Passive wheel | `passive_wheel` | 18 |
 | 112 | [EL-102](../EL-102-large-bore-ball-pipe.md) | Large-bore ball pipe | `pipe_large` | 24a |
-| 113 | [EL-162](../EL-162-fixed-ball-diverter.md) | Fixed ball diverter | `diverter_fixed` | 26a |
+| 113 | [EL-162](../EL-162-fixed-ball-diverter.md) | Fixed ball diverter | `ball_diverter` | 26a |
 | 114 | [EL-241](../EL-241-ball-hopper.md) | Ball hopper with one-ball escapement | `ball_hopper` | 26a |
 | 115 | [EL-163](../EL-163-powered-ball-diverter.md) | Powered ball diverter | `diverter_powered` | 27 |
 | 116 | [EL-164](../EL-164-alternating-ball-diverter.md) | Alternating ball diverter | `diverter_alternating` | 27 |
 | 117 | [EL-184](../EL-184-mechanical-ball-gate.md) | Mechanical ball gate | `mechanical_gate` | 28a |
-| 118 | [EL-107](../EL-107-spiral-delay-tube.md) | Spiral gravity-delay tube | `spiral_tube` | 28b |
+| 118 | [EL-107](../EL-107-spiral-delay-tube.md) | Spiral gravity-delay tube | `spiral_pipe` | 28b |
 | 119 | [EL-109](../EL-109-speed-trapdoor.md) | Speed-sensitive trapdoor | `speed_trapdoor` | 28b |
 | 120 | [EL-238](../EL-238-selective-trap-door.md) | Selective trap door | `trap_door` | 28c |
 | 121 | [EL-232](../EL-232-gears.md) | Gears | `gear` | 33 |
-| 122 | [EL-053](../EL-053-rotary-to-linear-converter.md) | Rotary-to-linear converter | `rotary_to_linear_converter` | 35 |
+| 122 | [EL-053](../EL-053-rotary-to-linear-converter.md) | Rotary-to-linear converter | `screw_slide` | 35 |
 | 123 | [EL-054](../EL-054-linear-to-rotary-converter.md) | Linear-to-rotary converter | `linear_to_rotary_converter` | 35 |
 | 124 | [EL-218](../EL-218-crank-slider.md) | Crank-slider | `crank_slider` | 36 |
 | 125 | [EL-219](../EL-219-rack-and-pinion-slide.md) | Rack-and-pinion slide | `rack_slide` | 36 |
