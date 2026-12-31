@@ -61,4 +61,4 @@ None.
 **Named identity:** [EL-069](../invest/named-elements.md#element-069).
 **Acceptance:** [element-069](../requirements.md#element-069), [sequence-task-622](../requirements.md#sequence-task-622).
 **Decision:** [S369](../invest/scope-corrections.md#s369).
-**Mode records:** none.
+**Mode records:** Configuration=Fixed.
