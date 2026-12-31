@@ -186,6 +186,21 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                 const bootstrap = new Uint8Array(bootstrapBytes);
                 worker.postMessage({ bootstrap, captureMode }, [bootstrap.buffer]);
             }
+            function admitSimulation(reportedMode: unknown) {
+                if (!bootstrapStarted || client.ready) throw new Error('Invalid worker bootstrap.');
+                if (reportedMode !== captureMode) throw new Error('Worker capture mode differs from the browser build.');
+                // The two workers get the ends of one channel; the Simulation has its end before any command reaches it.
+                const channel = new MessageChannel(), bootstrap = session.slice();
+                worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
+                animation.postMessage({ bootstrap, masterPort: channel.port2 }, [bootstrap.buffer, channel.port2]);
+                client.ready = true;
+                client.bootstrapReject = null;
+                resolve();
+            }
+            function attachTickRing(ring: SharedArrayBuffer) {
+                if (!bootstrapStarted) throw new Error('A tick ring arrived before the session began.');
+                client.ticks.ring.attach(ring);
+            }
             animation.onerror = event => failAnimation(client, workerError(event, 'The animation worker could not be loaded.'));
             animation.onmessage = incoming => {
                 if (client.failure || !clients.has(client.id)) return;
@@ -230,18 +245,9 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                         simulationAwaiting = true;
                         beginBootstrap();
                     } else if (message.ready === true) {
-                        if (!bootstrapStarted || client.ready) throw new Error('Invalid worker bootstrap.');
-                        if (message.captureMode !== captureMode) throw new Error('Worker capture mode differs from the browser build.');
-                        // The two workers get the ends of one channel; the Simulation has its end before any command reaches it.
-                        const channel = new MessageChannel(), bootstrap = session.slice();
-                        worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
-                        animation.postMessage({ bootstrap, masterPort: channel.port2 }, [bootstrap.buffer, channel.port2]);
-                        client.ready = true;
-                        client.bootstrapReject = null;
-                        resolve();
+                        admitSimulation(message.captureMode);
                     } else if (message.tickRing instanceof SharedArrayBuffer) {
-                        if (!bootstrapStarted) throw new Error('A tick ring arrived before the session began.');
-                        client.ticks.ring.attach(message.tickRing);
+                        attachTickRing(message.tickRing);
                     } else if (message.observation instanceof Uint8Array) {
                         receiveObservation(client, message.observation);
                     } else if (message.eventRing instanceof SharedArrayBuffer) {

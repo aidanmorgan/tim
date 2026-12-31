@@ -1,11 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
+  "jsPlugins": ["eslint-plugin-sonarjs"],
   "categories": { "correctness": "off" },
   "rules": {
     "typescript/no-explicit-any": "error",
     "no-empty": "error"
   },
-  "overrides": [{ "files": ["tools/**"], "rules": { "no-unused-vars": "error" } }],
+  "overrides": [
+    { "files": ["tools/**"], "rules": { "no-unused-vars": "error" } },
+    { "files": ["**/*.ts"], "rules": { "complexity": ["error", 20], "sonarjs/cognitive-complexity": ["error", 25] } },
+    { "files": ["**/*.test.ts"], "rules": { "complexity": "off", "sonarjs/cognitive-complexity": "off" } }
+  ],
   "ignorePatterns": ["_bmad/**", "_bmad-output/**"]
 }
