@@ -16,8 +16,9 @@ public sealed class TubeMouthSnapTests
 {
     private const float StandardBore = .65f;
     private const float FunnelInletBore = 1.3f;
+    private const float LargeBore = 1f;
     private static readonly PartId[] TubeParts =
-        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector"), new PartId("spiral_pipe"), new PartId("airlift")];
+        [new PartId("pipe"), new PartId("pipe_bend_45"), new PartId("pipe_bend_90"), new PartId("funnel"), new PartId("powered_gate"), new PartId("ball_detector"), new PartId("spiral_pipe"), new PartId("airlift"), new PartId("pipe_large")];
 
     private static IReadOnlyDictionary<PartId, PartDefinition> Definitions()
     {
@@ -101,8 +102,9 @@ public sealed class TubeMouthSnapTests
             // Local +X of each mouth locator points away from the part: out of the tube, never into its bore.
             Assert.True(startOutward.Dot(start.Position - end.Position) > 0, $"{part} start mouth faces {startOutward}, into the part");
             Assert.True(endOutward.Dot(end.Position - start.Position) > 0, $"{part} end mouth faces {endOutward}, into the part");
-            Assert.Equal(part == new PartId("funnel") ? FunnelInletBore : StandardBore, start.BoreRadius);
-            Assert.Equal(StandardBore, end.BoreRadius);
+            var bore = part == new PartId("pipe_large") ? LargeBore : StandardBore;
+            Assert.Equal(part == new PartId("funnel") ? FunnelInletBore : bore, start.BoreRadius);
+            Assert.Equal(bore, end.BoreRadius);
         }
     }
 
@@ -197,6 +199,28 @@ public sealed class TubeMouthSnapTests
         Assert.NotNull(snap);
         Assert.Equal((new GpuBodyId(1), TubeMouths.End, TubeMouths.Start), (snap.Value.TargetBody, snap.Value.TargetSocket, snap.Value.MoverSocket));
         AssertJoined(definitions, placed, snap.Value, new PartId("pipe"), 2);
+    }
+
+    /// <summary>EL-102: a large pipe offered 0.1 m off a free end mouth joins a large pipe, and no narrower part and no funnel (failure: a
+    /// joint with a step in it, where balls catch).</summary>
+    [Theory]
+    [InlineData("pipe_large", true)]
+    [InlineData("pipe", false)]
+    [InlineData("pipe_bend_90", false)]
+    [InlineData("funnel", false)]
+    public void ALargePipeJoinsOnlyALargePipe(string target, bool joins)
+    {
+        var definitions = Definitions();
+        var large = new PartId("pipe_large");
+        IReadOnlyList<IWorkshopInstance> placed = [Tube(definitions, new PartId(target), 1, new(0, 5, 0), Quaternion.Identity)];
+        foreach (var end in new[] { TubeMouths.Start, TubeMouths.End })
+        {
+            var (at, outward) = World(definitions, placed[0], end);
+            var rotation = new Quaternion(Vector3.Right, outward == Vector3.Left ? Vector3.Left.Rotated(Vector3.Back, .01f).Normalized() : outward).Normalized();
+            var snap = Find(definitions, placed, large, 2, PlaceMouth(definitions, large, TubeMouths.Start, at + outward * .1f, rotation), rotation);
+            Assert.Equal(joins, snap is not null);
+            if (snap is { } joined) AssertJoined(definitions, placed, joined, large, 2);
+        }
     }
 
     [Fact]

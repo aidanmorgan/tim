@@ -287,6 +287,8 @@ public sealed class VisibleSolidColliderTests
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-102 Large clear pipe: the Clear pipe with larger radii.
+        [new PartId("pipe_large")] = new([], ["Visual/Shell", "Visual/CollarStart", "Visual/CollarEnd"], [], [], []),
         // EL-108 Airlift: the blower's blades and the grille are printed on its housing.
         [new PartId("airlift")] = new(["Visual/Base", "Visual/Socket",
             .. new[] { "End", "Front", "Back", "CornerFront", "CornerBack" }.Select(name => $"Visual/Foot/{name}")],
