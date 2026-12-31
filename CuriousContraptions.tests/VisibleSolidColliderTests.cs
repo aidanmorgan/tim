@@ -293,6 +293,11 @@ public sealed class VisibleSolidColliderTests
         [new PartId("pool_cue")] = new(["Visual/Base", "Visual/CheekFront", "Visual/CheekBack", "Visual/Lid", "Visual/ForkFront", "Visual/ForkBack",
             "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn", "Visual/Socket_ReturnIn", "Visual/Stick/Butt", "Visual/Stick/Shaft"], null, [],
             ["Visual/Lamp", "Visual/Stick/Ring", "Visual/Stick/Ferrule", "Visual/Stick/Chalk"], ["Visual/Stick"]),
+        // EL-053 Screw slide: the block slides and the wheel turns, each on its own body; the thread is printed on the round rod and turned by
+        // its binding; the arrow and the spokes are printed.
+        [new PartId("screw_slide")] = new(["Visual/Foot", "Visual/Bed", "Visual/RailFront", "Visual/RailBack", "Visual/Rod",
+            "Visual/Block/Carriage", "Visual/Wheel/Rim"], null, [],
+            ["Visual/ScrewAxis/Thread/*", "Visual/Block/Arrow", "Visual/Wheel/SpokeA", "Visual/Wheel/SpokeB", "Visual/Wheel/Hub"], ["Visual/Block", "Visual/Wheel"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
