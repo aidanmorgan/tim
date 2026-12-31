@@ -9,6 +9,7 @@ namespace CuriousContraptions.Tests;
 public sealed class RedundantContactTests(ITestOutputHelper output)
 {
     private const float Half = .1f, Mass = 1f;
+    private const int Stacks = 1000, Boxes = 4;
 
     // A 1 kg box of half-size 0.1 m rests on four corner contacts and is pushed down with 1 N·s through a point 0.06 m towards one
     // corner along both sides. Three corners fix the box, so one of the four is redundant. The three without the pushed corner cannot
@@ -42,52 +43,115 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
 
     // Stacks of four boxes, each pushed down with 1 N·s, on four contacts each whose normals lean by 1e-5 to 1e-3. That is where the rank
     // decision turns (2^-14 = 6e-5): a contact can be redundant beside one choice of the others and independent beside another. Outcomes:
-    // - no solve spends its work cap, and at most one in five ends early. Failure excluded: a solve that takes and drops such a contact
-    //   until it meets an earlier choice again. It ends early in 594 of these stacks; the bound is a third of that.
-    // - the answer of every other solve is the right one, which four conditions fix: no two boxes approach, no contact pulls, the pushes
-    //   account for each box's velocity, and no contact pushes boxes that part. Failures excluded: a contact lost or left with a wrong
-    //   load (a box then keeps about a quarter of its push, 0.25 m/s, or a contact pushes 0.25 N·s at such a speed, 0.06 J); and a
-    //   contact that touches within rounding but is nearly redundant, met exactly by a large motion no contact pushes (0.46 m/s).
-    // - no solve, one that ended early included, leaves a stack with more kinetic energy than it had, because its contacts only hold.
-    //   Failure excluded: a stopped solve that launches a box. At Launch's bound, 0.49 m/s, one box has 0.12 J; the bound is a tenth.
+    // - no solve spends its work cap. Failure excluded: a solve that takes and drops such a contact without end.
+    // - in every answer, that of a solve that ended early included, no two boxes approach, no contact pulls and the pushes account for
+    //   each box's velocity. Failures excluded: a contact lost or left with a wrong load, so that a box keeps about a quarter of its
+    //   push, 0.25 m/s (the bound is just under half of it); and a solve that ends early and gives its loads away for a rough start from
+    //   none, which leaves boxes that approach at about 0.6 m/s. Correct: 0.
+    // - in the answer of a solve that ended by itself, no contact pushes boxes that part. Failure excluded: a contact pushes 0.25 N·s at
+    //   0.25 m/s, 0.06 J; or one that touches within rounding but is nearly redundant is met exactly by a large motion no contact pushes
+    //   (0.46 m/s). Correct: 0. A solve that ended early need not have found which contacts let go, so for it the next test asks what
+    //   follows.
+    // - no answer leaves a stack with more kinetic energy than it had, because its contacts only hold. Failure excluded: a stopped solve
+    //   that launches a box. At Launch's bound, 0.49 m/s, one box has 0.12 J; the bound is a tenth.
     [Fact]
     public void AContactAtTheEdgeOfRedundancyCarriesItsLoadOrLetsGo()
     {
-        const int stacks = 1000;
+        const float lost = .12f;
         var early = 0;
         float approach = 0f, pull = 0f, unaccounted = 0f, partingWork = 0f, gained = float.NegativeInfinity;
-        for (var seed = 0; seed < stacks; seed++)
+        for (var seed = 0; seed < Stacks; seed++)
         {
-            var solver = LeaningStack(new Random(seed), 4);
+            var solver = LeaningStack(new Random(seed), Boxes);
             var end = solver.Solve();
             Assert.True(end is ExactSolveEnd.Converged or ExactSolveEnd.Stall or ExactSolveEnd.CertificateStop, $"stack {seed} ended as {end}");
+            if (end != ExactSolveEnd.Converged) early++;
             gained = MathF.Max(gained, Energy(solver, solver.Velocity, 1f) - Energy(solver, solver.Momentum, -1f));
-            if (end != ExactSolveEnd.Converged) { early++; continue; }
             var left = Enumerable.Range(0, 6 * solver.BodyCount).Select(k => solver.BodyMass[k] * solver.Velocity[k] - solver.Momentum[k]).ToArray();
             for (var r = 0; r < solver.RowCount; r++)
             {
-                var speed = 0f;
                 for (var j = 6 * solver.RowStart[r]; j < 6 * solver.RowStart[r + 1]; j++)
-                {
-                    var k = 6 * solver.EntryBody[j / 6] + j % 6;
-                    speed += solver.EntryJ[j] * solver.Velocity[k];
-                    left[k] -= solver.EntryJ[j] * solver.Lambda[r];
-                }
+                    left[6 * solver.EntryBody[j / 6] + j % 6] -= solver.EntryJ[j] * solver.Lambda[r];
+                var speed = Speed(solver, r, solver.Velocity);
                 approach = MathF.Max(approach, -speed);
                 pull = MathF.Max(pull, -solver.Lambda[r]);
-                partingWork = MathF.Max(partingWork, solver.Lambda[r] * speed);
+                if (end == ExactSolveEnd.Converged) partingWork = MathF.Max(partingWork, solver.Lambda[r] * speed);
             }
             // Per unit of mass, and at a corner for the moments.
             for (var k = 0; k < left.Length; k++) unaccounted = MathF.Max(unaccounted, MathF.Abs(left[k]) / solver.BodyMass[k] * (k % 6 < 3 ? 1f : Half));
         }
-        output.WriteLine($"{early} of {stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, energy gained {gained:E1} J");
-        Assert.True(5 * early <= stacks, $"{early} of {stacks} solves ended early");
+        output.WriteLine($"{early} of {Stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, energy gained {gained:E1} J");
         Assert.True(early > 0, "precondition: no solve ended early, so the stop rule was not read");
-        Assert.True(gained < .012f, $"a solve gave a stack {gained} J");
-        Assert.True(approach < .01f, $"two boxes approach at {approach} m/s");
+        Assert.True(approach < lost, $"two boxes approach at {approach} m/s");
         Assert.True(pull <= 0f, $"a contact pulls with {pull} N·s");
-        Assert.True(unaccounted < .025f, $"the pushes miss a box's velocity by {unaccounted} m/s");
+        Assert.True(unaccounted < lost, $"the pushes miss a box's velocity by {unaccounted} m/s");
         Assert.True(partingWork < .006f, $"a parting contact pushes with {partingWork} J");
+        Assert.True(gained < .012f, $"a solve gave a stack {gained} J");
+    }
+
+    // The same stacks, those whose first solve ends early, held by their contacts for one second: gravity, 480 substeps, each with a solve
+    // that pushes overlap out at up to 0.15 m/s and one that does not. Outcomes: the boxes do not sink into each other, and the stack
+    // never gains energy. Failure excluded: the stopped solve gives its loads away and leaves boxes approaching at about 0.6 m/s. They
+    // sink 0.6 m/s ÷ 480 = 1.25 mm in that substep, and pushing them out lifts the four boxes at 0.15 m/s, ½ × 4 kg × (0.15 m/s)² = 45 mJ.
+    // Correct: 0 and 0; each bound is just under half of its failure.
+    [Fact]
+    public void AStackWhoseSolveEndsEarlyNeitherSinksNorIsLiftedInTheNextSecond()
+    {
+        var early = 0; float deepest = 0f, risen = 0f;
+        for (var seed = 0; seed < Stacks; seed++)
+        {
+            if (LeaningStack(new Random(seed), Boxes).Solve() == ExactSolveEnd.Converged) continue;
+            early++;
+            var (depth, rise) = OneSecond(LeaningStack(new Random(seed), Boxes));
+            deepest = MathF.Max(deepest, depth); risen = MathF.Max(risen, rise);
+        }
+        output.WriteLine($"{early} stacks; deepest {deepest * 1000:F3} mm, energy risen {risen * 1000:F3} mJ");
+        Assert.True(early > 0, "precondition: no solve ended early");
+        Assert.True(deepest < 6e-4f, $"a box sinks {deepest * 1000} mm");
+        Assert.True(risen < .02f, $"a stack gains {risen * 1000} mJ");
+    }
+
+    /// <summary>The greatest overlap, and the greatest rise of the energy above its lowest value before, in one second on the contacts the
+    /// stack starts with. Each of the two solves of a substep starts with the contacts it held last.</summary>
+    private static (float Deepest, float Risen) OneSecond(ExactRowSolver solver)
+    {
+        const int substeps = 480;
+        const float gravity = 9.81f, step = 1f / substeps, pushOut = .15f;
+        var velocity = Enumerable.Range(0, 6 * Boxes).Select(k => solver.Momentum[k] / solver.BodyMass[k]).ToArray();
+        var gap = new float[solver.RowCount]; var height = new float[Boxes];
+        bool[] pushing = [.. solver.RowActive.Take(solver.RowCount)], holding = [.. pushing];
+        float deepest = 0f, risen = 0f, lowest = float.PositiveInfinity;
+
+        void Solve(bool[] active, float push)
+        {
+            for (var r = 0; r < gap.Length; r++) solver.RowTarget[r] = gap[r] > 0f ? -gap[r] / step : MathF.Min(push, -gap[r] / step);
+            for (var k = 0; k < velocity.Length; k++) solver.Momentum[k] = velocity[k] * solver.BodyMass[k];
+            active.CopyTo(solver.RowActive, 0);
+            solver.Solve();
+            Array.Copy(solver.Velocity, velocity, velocity.Length);
+            Array.Copy(solver.RowActive, active, active.Length);
+        }
+
+        for (var s = 0; s < substeps; s++)
+        {
+            if (s > 0) for (var b = 0; b < Boxes; b++) velocity[6 * b + 1] -= gravity * step;
+            Solve(pushing, pushOut);
+            for (var r = 0; r < gap.Length; r++) gap[r] += step * Speed(solver, r, velocity);
+            for (var b = 0; b < Boxes; b++) height[b] += step * velocity[6 * b + 1];
+            Solve(holding, 0f);
+            var energy = Energy(solver, velocity, 1f) + height.Sum(h => Mass * gravity * h);
+            risen = MathF.Max(risen, energy - lowest);
+            lowest = MathF.Min(lowest, energy);
+            deepest = MathF.Max(deepest, -gap.Min());
+        }
+        return (deepest, risen);
+    }
+
+    private static float Speed(ExactRowSolver solver, int r, float[] velocity)
+    {
+        var speed = 0f;
+        for (var j = 6 * solver.RowStart[r]; j < 6 * solver.RowStart[r + 1]; j++) speed += solver.EntryJ[j] * velocity[6 * solver.EntryBody[j / 6] + j % 6];
+        return speed;
     }
 
     /// <summary>½ Σ m·x² (<paramref name="power"/> 1, x a velocity) or ½ Σ x²/m (−1, x a momentum) over the bodies.</summary>

@@ -16,9 +16,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// One ascent of the dual objective finds the working set: loads always within their bounds move towards each face's, a row whose load
 /// reaches its bound leaves, and violated rows join at a face all loads have reached; the final face adds the touching unilateral
 /// rows. A work cap, a repeated face or a returned state that breaks the energy certificate ends the
-/// solve by the stop rule, which discards the iterate and finishes the same rows by a fixed number of projected sweeps. Body dofs are
-/// linear x, y, z in
-/// world axes and angular about the body's principal axes; a dof with no inertia (an infinite declared moment) has mass 1 and no
+/// solve by the stop rule, which finishes the same rows from the loads reached by a fixed number of projected sweeps. Body dofs are
+/// linear x, y, z in world axes and angular about the body's principal axes; a dof with no inertia (an infinite declared moment) has mass 1 and no
 /// Jacobian, so its velocity is the momentum given. Element-free: rows are generic (body, Jacobian) entry lists.</summary>
 internal sealed partial class ExactRowSolver
 {
@@ -887,7 +886,7 @@ internal sealed partial class ExactRowSolver
 
     // ------------------------------------------------------------------ the active set
     private bool[] _set = [];
-    private float[] _v = [], _lam = [], _lamTol = [], _stopMobility = [];
+    private float[] _v = [], _lam = [], _lamTol = [];
     /// <summary>The faces the solve's loads have reached.</summary>
     private readonly HashSet<ulong> _history = [];
     private int _cap;
@@ -1182,43 +1181,54 @@ internal sealed partial class ExactRowSolver
         return true;
     }
 
-    /// <summary>The stop rule (Solver Annex, Terms): the stopped solve's iterate, its working set included, is discarded, and the same
-    /// rows with the same targets and bounds are finished by <see cref="StopSweeps"/> projected sweeps in row order from λ = 0 and
-    /// v = v* (no exact row carries a warm impulse), each row update <see cref="IslandKernel.ProjectRow"/>. Every update is the exact
-    /// minimiser of the solve's dual objective along its row, so the kinetic energy less the rows' target work never rises above
-    /// v*'s; velocity and multipliers stay paired, momentum is kept, and each row's activity and bound side are read from its
-    /// impulse.</summary>
+    /// <summary>The stop rule (Solver Annex, Terms): the stopped solve's working set and face are discarded, and the same rows with the
+    /// same targets and bounds are finished by <see cref="StopSweeps"/> projected sweeps in row order from the loads the ascent has
+    /// reached. Every row update is the exact minimiser of the solve's dual objective along its row, so the kinetic energy less the
+    /// rows' target work never rises; velocity and multipliers stay paired, momentum is kept, and each row's activity and bound side
+    /// are read from its impulse.</summary>
     private void StopRule()
     {
-        var nb = BodyCount * Dof;
-        Grow(ref _stopMobility, RowCount);
-        for (var i = 0; i < nb; i++) _v[i] = Momentum[i] / BodyMass[i];
-        for (var r = 0; r < RowCount; r++)
+        TakeLoads();
+        // Loads that miss the energy bound (box rows that start at bounds which drive the bodies, or a wrongly solved face) are no
+        // start: without load the bodies have the start's own energy.
+        if (!Certified())
         {
-            _lam[r] = 0f;
-            _stopMobility[r] = Mobility(r);
+            Array.Clear(_load, 0, RowCount);
+            TakeLoads();
         }
         for (var sweep = 0; sweep < StopSweeps; sweep++)
-            for (var r = 0; r < RowCount; r++)
+            for (var r = 0; r < RowCount; r++) MeetAlone(r);
+        ReadSet();
+    }
+
+    /// <summary>The ascent's loads, with the velocity they give, become the solve's.</summary>
+    private void TakeLoads()
+    {
+        VelocityOfLoads();
+        Array.Copy(_loadVelocity, _v, BodyCount * Dof);
+        Array.Copy(_load, _lam, RowCount);
+    }
+
+    /// <summary>One row's update in the projected sweep, <see cref="IslandKernel.ProjectRow"/>.</summary>
+    private void MeetAlone(int r)
+    {
+        var mobility = Mobility(r);
+        if (!(mobility > 0f)) return;
+        var next = IslandKernel.ProjectRow(_lam[r], RowVelocity(r, _v) - RowTarget[r], mobility, Lowest(r), Highest(r));
+        var delta = next - _lam[r];
+        if (delta == 0f) return;
+        _lam[r] = next;
+        for (var e = RowStart[r]; e < RowStart[r + 1]; e++)
+            for (var k = 0; k < Dof; k++)
             {
-                if (!(_stopMobility[r] > 0f)) continue;
-                var (lo, hi) = RowKind[r] switch
-                {
-                    ExactRowKind.Box => (RowLo[r], RowHi[r]),
-                    ExactRowKind.Unilateral => (0f, float.PositiveInfinity),
-                    _ => (float.NegativeInfinity, float.PositiveInfinity),
-                };
-                var next = IslandKernel.ProjectRow(_lam[r], RowVelocity(r, _v) - RowTarget[r], _stopMobility[r], lo, hi);
-                var delta = next - _lam[r];
-                if (delta == 0f) continue;
-                _lam[r] = next;
-                for (var e = RowStart[r]; e < RowStart[r + 1]; e++)
-                    for (var k = 0; k < Dof; k++)
-                    {
-                        var i = EntryBody[e] * Dof + k;
-                        _v[i] += EntryJ[e * Dof + k] * delta / BodyMass[i];
-                    }
+                var i = EntryBody[e] * Dof + k;
+                _v[i] += EntryJ[e * Dof + k] * delta / BodyMass[i];
             }
+    }
+
+    /// <summary>The working set and the bound sides that the multipliers show.</summary>
+    private void ReadSet()
+    {
         var set = _set.AsSpan(0, RowCount);
         for (var r = 0; r < RowCount; r++)
         {
