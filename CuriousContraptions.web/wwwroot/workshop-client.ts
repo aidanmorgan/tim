@@ -377,7 +377,8 @@ export function dispose(id: number) {
 }
 
 
-// One construction slot. Completion is the transaction boundary, not request success.
+// The player's own save has one slot. What the page keeps by itself stands beside it under names of its own.
+// Completion is the transaction boundary, not request success.
 const constructionDatabase = 'curious-contraptions-workshop';
 const constructionStore = 'construction';
 const constructionSlot = 1;
@@ -391,29 +392,30 @@ function openConstructionStorage() {
         request.onsuccess = () => { if (refused) request.result.close(); else resolve(request.result); };
     });
 }
-export async function saveConstruction(bytes: Uint8Array) {
+/** Stores the bytes as what the page keeps under a name, or without a name as the player's own save. */
+export async function saveConstruction(bytes: Uint8Array, kept: string | null) {
     const value = new Uint8Array(bytes);
     const database = await openConstructionStorage();
     try {
         await new Promise<void>((resolve, reject) => {
             const transaction = database.transaction(constructionStore, 'readwrite');
-            transaction.objectStore(constructionStore).put(value, constructionSlot);
+            transaction.objectStore(constructionStore).put(value, kept ?? constructionSlot);
             transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(transaction.error ?? new Error('Construction was not stored.'));
         });
     } finally { database.close(); }
 }
-export async function loadConstruction(expectedBytes: number) {
+export async function loadConstruction(kept: string | null) {
     const database = await openConstructionStorage();
     try {
         return await new Promise<string>((resolve, reject) => {
             const transaction = database.transaction(constructionStore, 'readonly');
-            const request = transaction.objectStore(constructionStore).get(constructionSlot);
+            const request = transaction.objectStore(constructionStore).get(kept ?? constructionSlot);
             transaction.onabort = () => reject(transaction.error ?? new Error('Construction could not be loaded.'));
             transaction.oncomplete = () => {
                 const bytes: unknown = request.result;
                 if (bytes === undefined) { resolve(''); return; }
-                if (!(bytes instanceof Uint8Array) || (expectedBytes > 0 && bytes.length !== expectedBytes)) {
+                if (!(bytes instanceof Uint8Array)) {
                     reject(new Error('Unsupported construction save.')); return;
                 }
                 resolve(btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')));

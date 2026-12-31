@@ -88,7 +88,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             var labels = Nodes<Label>(choices).Select(label => label.Text).ToArray();
             Assert.Contains("Speed (0 to 20 rad/s)", labels);
-            Assert.Contains("Torque (0.1 to 100 N·m)", labels);
+            Assert.Contains("Turning force (0.1 to 100 N·m)", labels);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -365,8 +365,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var plate = PlacedParts.Plate(new(1), 0, height, 0, .5f);
-            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2)));
-            Action(scene, "Load");
+            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
+            Open(scene, default); // A level that opens with its kept machine has nothing to undo.
             Choose(scene, new PartId("ball"));
             var before = scene.World.Construction;
             var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
@@ -722,8 +722,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 world.Construction.Settings, new(1), new(.5f));
             // A non-maximal next body ID passes the editor's own ID gate but overflows compiled identity space.
             var next = new GpuBodyId(ulong.MaxValue - 1);
-            store.Bytes = WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next));
-            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Load")));
+            store.Replace(lesson.Puzzle.Id, WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
+            Open(scene, lesson.Puzzle.Id); // A level that opens with its kept machine has nothing to undo.
             var loaded = world.Construction;
             Assert.Equal(lesson.Puzzle, loaded.Puzzle);
             Assert.Equal(AtmospherePreset.Standard, loaded.Atmosphere);
@@ -832,7 +832,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene.ClientFactory = createClient;
         scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue; // How far a search gets in one frame never depends on the machine that runs the test.
         scene.SearchClock = new SearchClock(); // Nor does the time that a part waits for its place.
-        if (store is not null) scene.SaveStore = store;
+        scene.SaveStore = store ?? new MemoryStore();
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
@@ -1424,25 +1424,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             button.GetMeta("action_label").AsString() == label);
     private static void Action(Workshop scene, string label) =>
         ActionButton(scene, label).EmitSignal(Button.SignalName.Pressed);
-    private sealed class MemoryStore : IWorkshopSaveStore
-    {
-        public byte[] Bytes { get; set; } = [];
-        public Task? SaveReady { get; set; }
-        public Task? LoadReady { get; set; }
-
-        public async Task Save(byte[] bytes)
-        {
-            await (SaveReady ?? Task.CompletedTask);
-            Bytes = bytes;
-        }
-
-        public async Task<string> Load(int expectedBytes)
-        {
-            await (LoadReady ?? Task.CompletedTask);
-            return Convert.ToBase64String(Bytes);
-        }
-    }
-
     private sealed record EditorOperation(Task Completion, ExceptionDispatchInfo? InvocationFailure = null)
     {
         public TaskStatus? RetirementStatus { get; set; }
@@ -1603,7 +1584,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Assert.Equal("This machine cannot take any more parts.", Status(scene));
+            Assert.Equal(LevelRefused, Status(scene));
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);
             Action(scene, "Save");
@@ -2000,7 +1981,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void UndoWithEmptyLoadedHistoryCancelsActiveSlide()
+    public void UndoWithEmptyHistoryCancelsActiveSlide()
     {
         var id = new PartId("spring");
         var store = new MemoryStore();
@@ -2010,10 +1991,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var entry = InstallOffsetBoard(scene);
             using var scope = DeclaredPhysics.Scoped([entry]);
             var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
-            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
-                new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2)));
-            Action(scene, "Load");
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            // A level that opens with its kept machine has nothing to undo.
+            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+                new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2))));
+            Open(scene, default);
+            Assert.Equal(AsLeft, VisibleStatus(scene));
             var (part, child, span) = PresentOffsetBoard(scene, client, entry);
             var art = (part.Transform, child.Transform, span.Transform);
             var immutable = scene.World.Construction;
@@ -2074,9 +2056,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var (scene, client) = BenchScene(new PartId("wall"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
+            PlaceAt(scene, new("wall"), new(-3, 3, 0));
             Action(scene, "Save");
             Assert.Equal("Saved in this browser.", VisibleStatus(scene));
             var prior = scene.World.Construction;
+            Choose(scene, new("wall"));
             (client.Answer, client.RejectedFor) = (PlacementAnswer.Rejected, reason);
 
             Assert.Empty(ClickBench(scene));
@@ -3046,7 +3030,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 EndTyping(scene);
             }
             OpenSettings(scene);
-            foreach (var label in new[] { "Stiffness (120 to 1200 N/m)", "Damping (0 to 8 N·s/m)", "Pressed at start (0 to 0.2 m)" })
+            foreach (var label in new[] { "Stiffness (120 to 1200 N/m)", "Bounce lost (0 to 8 N·s/m)", "Pressed at start (0 to 0.2 m)" })
                 Assert.Contains(Nodes<Label>(choices), row => row.Text == label);
             ShowsTheMachine(scene);
             var undo = scene.World.Construction;
@@ -3176,7 +3160,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
             var message = reason switch
             {
-                WorkshopRejection.InvalidConstruction => "This machine cannot be built like that, so nothing changed. Try another place or setting.",
+                WorkshopRejection.InvalidConstruction => LevelRefused,
                 WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
                 _ => "Something went wrong, and it was logged. Press Back to building."
             };
@@ -3904,7 +3888,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(1f, part.Dimensions.X);
                     CheckBoardSpan(plate, coil, .14f);
                 });
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            Assert.Equal("Loaded. Undo brings your machine back.", VisibleStatus(scene));
             Assert.True(transport.Committed.Revision.Value > authority.Value);
             Assert.Same(part, Assert.Single(scene.World.Parts));
             Assert.Equal(saved.Instances, scene.World.Construction.Instances);
@@ -3915,9 +3899,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             CheckNewWidth();
             PresentBrowserTerminal(scene, transport);
             CheckBoardSpan(plate, coil, .0775f);
-            await scene.UndoAsync();
-            Assert.Equal(requests + 1, transport.SentCommands);
-            Assert.Equal(saved.Instances, scene.World.Construction.Instances);
+            await scene.UndoAsync(); // The resize that the Load ended is no step of its own.
+            Assert.Equal(requests + 2, transport.SentCommands);
+            Assert.Equal(prior.Instances, scene.World.Construction.Instances);
             Assert.Empty(godot.Errors.Drain());
 
             void CheckNewWidth()
@@ -4666,7 +4650,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 switch (command)
                 {
                     case PendingEditorCommand.RefusedPuzzle:
-                        Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
+                        Assert.Equal(LevelRefused, VisibleStatus(scene));
                         break;
                     case PendingEditorCommand.Save:
                         Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(requests)).Kind);
@@ -5058,7 +5042,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         void Press(string text) => ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
     }
 
-    private const string Refused = "This machine cannot be built like that, so nothing changed. Try another place or setting.";
+    private const string Refused = "This machine cannot be built like that, so nothing changed. Try another place or setting.",
+        LevelRefused = "This level cannot be opened. Your machine stays as it is.";
 
     // Failure excluded: the page shows the state it goes back to over the reason, so a Run or Reset seems to do nothing.
     [Fact]
@@ -6357,6 +6342,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         public PlacementAnswer Answer { get; set; } = answer;
         public Exception? NextFailure { get; set; }
+        /// <summary>Refuses the next command alone, for this reason.</summary>
+        public WorkshopRejection? RefusesNextFor { get; set; }
         /// <summary>The reason that a <see cref="PlacementAnswer.Rejected"/> answer names.</summary>
         public WorkshopRejection RejectedFor { get; set; } = WorkshopRejection.InvalidConstruction;
         public bool HoldNextCompletion { get; set; }
@@ -6442,6 +6429,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted),
                 _ => new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
             };
+            if (RefusesNextFor is { } reason) (RefusesNextFor, result) = (null, new(WorkshopCommandOutcome.Rejected, reason));
             if (result.Outcome == WorkshopCommandOutcome.Rejected) Phase = predecessor; // A refused command changes nothing.
             if (Answer == PlacementAnswer.Exhausted) Revision = new(ulong.MaxValue);
             if (WorkshopCommandResultRules.AuthorityCommandPhase(kind) == predecessor && Revision.Value >= ulong.MaxValue - 1)

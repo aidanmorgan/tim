@@ -65,7 +65,7 @@ public partial class Workshop
         var again = _tools.Taken == domain;
         CancelTool();
         if (again) return;
-        _openingTask = null;
+        _openingWords = null;
         _tools.Take(domain);
         SayWhatCanBeDone();
     });

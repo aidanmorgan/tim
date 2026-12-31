@@ -4,8 +4,8 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>
 /// The Animation worker's one deferred channel control (Story 9.4b). A control that arrives while an installation is
-/// prepared is held unapplied and so unacknowledged: the browser sends no other, so the capacity is one. The Commit or
-/// Abort that ends the preparation applies it. Every hold is a counted, typed AnimationControlDeferred diagnostic.
+/// prepared, or before the installation that it names, is held unapplied and so unacknowledged: the browser sends no other, so the
+/// capacity is one. The Commit or Abort that ends a preparation gives it back. Every hold is a counted, typed AnimationControlDeferred diagnostic.
 /// </summary>
 public sealed class AnimationControlDeferral : IAnimationControlDeferral
 {

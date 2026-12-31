@@ -3,8 +3,9 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>What the player asked for when it was refused: a change of the machine, or the machine that is saved.</summary>
-public enum RefusedRequest { Edit, Load }
+/// <summary>What the player asked for when it was refused: a change of the machine, the machine that is saved, another level, the difficulty, or
+/// the level as it was at first. Kept is what the page asks for itself: the machine that the browser has kept of a level.</summary>
+public enum RefusedRequest { Edit, Load, Lesson, Difficulty, StartAgain, Kept }
 
 /// <summary>
 /// How a Workshop UI handler reports an exception it caught. A declared refusal is an ordinary outcome: it is logged
