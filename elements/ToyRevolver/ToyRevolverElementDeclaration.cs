@@ -55,7 +55,7 @@ public sealed class ToyRevolverElementDeclaration : IEnergyStoreElement, IChambe
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalPhysicalRequestDescriptor(Release, LocalPhysicalRequestTarget.ForActuator(new(1)), PhysicalRequestOperation.Release)];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts => [new(ActivationIn, new(Release, SignalTerminal.Input))];
-    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.FiniteWorkReleased, FiniteWork: new(1))];
+    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.FiniteWorkReleased, FiniteWork: new(1)), new(SimulationEventKind.ElectricalPowered)];
 
     /// <summary>One dot on the grip is lit for each shot that is left besides the one that is ready; the lamp is blue with a ball in the
     /// barrel and gold when it is ready to shoot; the trigger moves with each shot.</summary>

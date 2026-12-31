@@ -29,6 +29,7 @@ Read from native Runs of the shipped parts. These are measurements, not acceptan
 - **Ball blaster.** The drawn barrel states the wall that the ball touches.
 - **Colours.** The bucket is coral, the Brake's plate blue and the Hook navy. Matte surfaces have a roughness of 0.48.
 - **From the review of batch 4.** Loaded stops, the heaviest ball, tests that first show the movement, and rows that read the drawn lamp were added to the parts they concern. Two descriptions changed: Airlift (a Cannonball is too heavy) and Hook (a sudden stop).
+- **From the first run of the whole test project.** Four ids changed to `brake`, `hanging_bucket`, `cage` and `hook`, because the old ones held words that the solver uses for physics. The Cage's ring sits 2 cm lower, in the roof instead of only touching it. The Ball blaster declares the power event of its own supply, and the test that lists the parts with an event cue names it.
 
 ## E5 Page check
 

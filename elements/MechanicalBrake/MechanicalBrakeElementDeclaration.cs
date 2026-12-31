@@ -21,7 +21,7 @@ public sealed class MechanicalBrakeElementDeclaration : IHingeElement, ISupplyEl
     private static readonly LocalSupplyNodeId Consumer = new("consumer");
     private static readonly CoordinateReference Shaft = new(CoordinateKind.Revolute, 0);
 
-    public ElementMetadata Metadata => new(Id: "mechanical_brake", ElementCategory.Power, "Brake",
+    public ElementMetadata Metadata => new(Id: "brake", ElementCategory.Power, "Brake",
         "Holds turning parts still while it has power, and lets them turn when it has none. Put it between two belts. A load stronger than the brake makes it slip.",
         new(.4f, .72f, .79f, 1f), 305, "res://elements/MechanicalBrake/icon.svg", ScenePath: "res://elements/MechanicalBrake/mechanical_brake.tscn",
         [new(Torque, "Holding force", ParameterUnit.NewtonMetre, ParameterKind.Real, 1f, 200f, 30f, [])]);

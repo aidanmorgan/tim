@@ -10,7 +10,7 @@
 | Requirement anchor | [element-069](../requirements.md#element-069) (`sequence-task-622`); scope index [todo-192](../requirements.md#todo-192) |
 | Owner | [S369](../invest/scope-corrections.md#s369); slice `named-el-069` |
 | Disposition | Single element. The [Receiver](CAT-004-basket.md) stands still and counts balls; the bucket hangs from a rope, moves with what it holds and senses nothing |
-| Package | id `moving_bucket`, directory `elements/MovingBucket/` |
+| Package | id `hanging_bucket`, directory `elements/MovingBucket/` |
 
 ## 2. Declaration
 
@@ -57,7 +57,7 @@ None.
 
 ## Package source binding
 
-**Package:** moving_bucket.
+**Package:** hanging_bucket.
 **Named identity:** [EL-069](../invest/named-elements.md#element-069).
 **Acceptance:** [element-069](../requirements.md#element-069), [sequence-task-622](../requirements.md#sequence-task-622).
 **Decision:** [S369](../invest/scope-corrections.md#s369).

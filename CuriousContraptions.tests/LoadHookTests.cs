@@ -22,15 +22,15 @@ public sealed class LoadHookTests(ITestOutputHelper output)
         return part switch
         {
             "weight" => (WeightTests.Placed(Load, at.X, at.Y, at.Z, mass), (.5771f + .14f - .0175f) * size),
-            "moving_bucket" => (Part(part, Load, at), 1.554f),
-            _ => (Part(part, Load, at), 1.28f)
+            "hanging_bucket" => (Part(part, Load, at), 1.554f),
+            _ => (Part(part, Load, at), 1.26f)
         };
     }
 
     private static WorkshopConstruction Lifting(string part, float mass, float counterweight, float aside = 0)
     {
         var (load, bar) = Standing(part, mass, aside);
-        var hook = Part("load_hook", Hook, new(WheelRopes.Wheel.X - WheelRopes.Radius, Bench + bar + Reach, WheelRopes.Wheel.Z), Turn(Vector3.UnitY, 90));
+        var hook = Part("hook", Hook, new(WheelRopes.Wheel.X - WheelRopes.Radius, Bench + bar + Reach, WheelRopes.Wheel.Z), Turn(Vector3.UnitY, 90));
         var roped = WheelRopes.Roped(hook, WheelRopes.Pulley(Left, Vector3.Zero), WheelRopes.Pulley(Right, new(2, 0, 0)),
             WheelRopes.Weight(Counter, new(2 + WheelRopes.Radius, -1.5f, 0), counterweight));
         return roped with { Instances = new([.. roped.Instances, load]) };
@@ -41,8 +41,8 @@ public sealed class LoadHookTests(ITestOutputHelper output)
     [InlineData("weight", .25f)]
     [InlineData("weight", 1f)]
     [InlineData("weight", 4f)]
-    [InlineData("moving_bucket", 0f)]
-    [InlineData("moving_cage", 0f)]
+    [InlineData("hanging_bucket", 0f)]
+    [InlineData("cage", 0f)]
     public async Task WhatItReachesUnderRisesWithIt(string part, float mass)
     {
         await using var machine = await Start(Reloaded(Lifting(part, mass, 8)));
@@ -63,8 +63,8 @@ public sealed class LoadHookTests(ITestOutputHelper output)
     [Theory]
     [InlineData("weight", 1f, 1.5f)]
     [InlineData("weight", 1f, 2f)]
-    [InlineData("moving_bucket", 0f, 2.5f)]
-    [InlineData("moving_cage", 0f, 4f)]
+    [InlineData("hanging_bucket", 0f, 2.5f)]
+    [InlineData("cage", 0f, 4f)]
     public async Task ALiftThatStopsShortKeepsItsLoad(string part, float mass, float counterweight)
     {
         await using var machine = await Start(Lifting(part, mass, counterweight));
@@ -105,5 +105,5 @@ public sealed class LoadHookTests(ITestOutputHelper output)
     // H9. Its socket takes a rope and nothing else.
     [Fact]
     public void ItsSocketTakesOnlyARope() =>
-        RefusesConnection([Part("load_hook", Hook, new(0, 2, 0)), Part("battery", Load, new(3, 2, 0))], Feed(Load, Hook, input: "Tie"));
+        RefusesConnection([Part("hook", Hook, new(0, 2, 0)), Part("battery", Load, new(3, 2, 0))], Feed(Load, Hook, input: "Tie"));
 }

@@ -16,7 +16,7 @@ public sealed class MovingCageElementDeclaration : IMechanicalElement, ISceneGeo
     private static readonly Vector3 Moments = new(.9241f, .8001f, .8541f);
     private static readonly PortId Tie = new("Tie");
 
-    public ElementMetadata Metadata => new(Id: "moving_cage", ElementCategory.Motion, "Cage",
+    public ElementMetadata Metadata => new(Id: "cage", ElementCategory.Motion, "Cage",
         "Hangs on a rope and keeps a ball in. Put the ball inside while you build. Raise the gate to let it roll out when the cage tips. Balls thinner than the gaps slip through the bars.",
         new(.8f, .85f, .875f, 1f), 109, "res://elements/MovingCage/icon.svg", ScenePath: "res://elements/MovingCage/moving_cage.tscn",
         [new(Gate, "Gate opening", ParameterUnit.Metre, ParameterKind.Real, 0f, .9f, 0f, [])]);
@@ -36,7 +36,7 @@ public sealed class MovingCageElementDeclaration : IMechanicalElement, ISceneGeo
     ];
 
     public IReadOnlyList<PortDescriptor> Ports =>
-        [new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null, new(0, 1.17f, 0), Vector3.UnitY, RopeAttachmentRole.Load)];
+        [new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null, new(0, 1.15f, 0), Vector3.UnitY, RopeAttachmentRole.Load)];
 
     public ElementPresentation Presentation => new(.9f, PresentationAxes.None, [], [], [], [new("Visual/Gate", PresentationProperty.LocalY, Gate, 1f, 0f)]);
 }

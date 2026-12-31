@@ -15,7 +15,7 @@ public sealed class MovingBucketElementDeclaration : IMechanicalElement, ISceneG
     private static readonly PortId Tie = new("Tie");
     private static readonly PortId TipTie = new("TipTie");
 
-    public ElementMetadata Metadata => new(Id: "moving_bucket", ElementCategory.Motion, "Hanging bucket",
+    public ElementMetadata Metadata => new(Id: "hanging_bucket", ElementCategory.Motion, "Hanging bucket",
         "Hangs on a rope. Balls that drop in make it heavier. Tie a second rope to its foot to tip the balls out.",
         new(.29f, .67f, .58f, 1f), 108, "res://elements/MovingBucket/icon.svg", ScenePath: "res://elements/MovingBucket/moving_bucket.tscn", []);
     public ElementFootprint Footprint => new(1, 1, 0, 0);

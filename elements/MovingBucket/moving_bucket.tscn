@@ -64,7 +64,7 @@ size = Vector3(0.06, 0.443, 0.06)
 [sub_resource type="BoxShape3D" id="Shape_Lug"]
 size = Vector3(0.08, 0.06, 0.08)
 
-[node name="moving_bucket" type="Node3D"]
+[node name="hanging_bucket" type="Node3D"]
 
 [node name="Loc_Port_Tie" type="Node3D" parent="."]
 position = Vector3(0, 1.585, 0)

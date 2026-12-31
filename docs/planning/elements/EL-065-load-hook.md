@@ -10,7 +10,7 @@
 | Requirement anchor | [element-065](../requirements.md#element-065) (`sequence-task-618`); scope index [todo-193](../requirements.md#todo-193) |
 | Owner | [S333](../invest/scope-corrections.md#s333); slice `named-el-065` |
 | Disposition | Single element. A rope tied to a load never lets go; the hook holds by contact alone, so a load that is set down comes free and one that it misses stays |
-| Package | id `load_hook`, directory `elements/LoadHook/` |
+| Package | id `hook`, directory `elements/LoadHook/` |
 
 ## 2. Declaration
 
@@ -53,7 +53,7 @@ None.
 
 ## Package source binding
 
-**Package:** load_hook.
+**Package:** hook.
 **Named identity:** [EL-065](../invest/named-elements.md#element-065).
 **Acceptance:** [element-065](../requirements.md#element-065), [sequence-task-618](../requirements.md#sequence-task-618).
 **Decision:** [S333](../invest/scope-corrections.md#s333).

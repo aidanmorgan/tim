@@ -50,11 +50,11 @@ deferred: []
 | --- | --- | --- |
 | [EL-108 Airlift](../../docs/planning/elements/EL-108-powered-airlift.md) | `airlift` | `AirliftTests` |
 | [EL-102 Large clear pipe](../../docs/planning/elements/EL-102-large-bore-ball-pipe.md) | `pipe_large` | `PipeLargeTests` |
-| [EL-055 Brake](../../docs/planning/elements/EL-055-mechanical-brake.md) | `mechanical_brake` | `MechanicalBrakeTests` |
+| [EL-055 Brake](../../docs/planning/elements/EL-055-mechanical-brake.md) | `brake` | `MechanicalBrakeTests` |
 | [EL-079 Electric mixer](../../docs/planning/elements/EL-079-electric-mixer.md) | `mixer` | `MixerTests` |
-| [EL-069 Hanging bucket](../../docs/planning/elements/EL-069-moving-bucket.md) | `moving_bucket` | `MovingBucketTests` |
-| [EL-070 Cage](../../docs/planning/elements/EL-070-moving-cage.md) | `moving_cage` | `MovingCageTests` |
-| [EL-065 Hook](../../docs/planning/elements/EL-065-load-hook.md) | `load_hook` | `LoadHookTests` |
+| [EL-069 Hanging bucket](../../docs/planning/elements/EL-069-moving-bucket.md) | `hanging_bucket` | `MovingBucketTests` |
+| [EL-070 Cage](../../docs/planning/elements/EL-070-moving-cage.md) | `cage` | `MovingCageTests` |
+| [EL-065 Hook](../../docs/planning/elements/EL-065-load-hook.md) | `hook` | `LoadHookTests` |
 | [EL-095 Ball blaster](../../docs/planning/elements/EL-095-toy-revolver.md) | `toy_revolver` | `ToyRevolverTests` |
 
 The Ball diverter's repair is the first commit. Each part is one commit, in this order; the shared records follow in one more.
@@ -152,7 +152,7 @@ See [run log E5](run-logs/spec-element-batch-5.md#e5-page-check) for the machine
 - `elements/BallDiverter`: the wedge's nose and the sentence about it.
 - `CuriousContraptions.slnx`: eight project lines.
 - `CuriousContraptions.tests`: one test class per element and a row in `BallDiverterTests`. `VisibleSolidColliderTests`, `PackageRuntimeParityTests`, `CompoundInertiaTests` and `TubeMouthSnapTests` gain rows; `CompoundInertiaTests` learns to measure a hollow cone.
-- Each element's spec, ledger row, decision block and sprint-status line. The palette orders and ids were allocated already.
+- Each element's spec, ledger row, decision block and sprint-status line. The palette orders were allocated already. Four ids changed from the allocation (`brake`, `hanging_bucket`, `cage`, `hook`): the old ones held the words mechanical, moving and load, which the solver uses for physics, so its name scan could no longer tell a part from a law.
 
 ### Capability probe
 

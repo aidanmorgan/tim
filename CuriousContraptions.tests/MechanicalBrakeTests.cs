@@ -19,7 +19,7 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
 
     private static IWorkshopInstance[] Line(float capacity = 30, float force = 20) =>
     [
-        Part("motor", Motor, new(-3, 2, 0), null, ("torque", force)), Part("mechanical_brake", Brake, new(0, 2, 0), null, ("torque_capacity", capacity)),
+        Part("motor", Motor, new(-3, 2, 0), null, ("torque", force)), Part("brake", Brake, new(0, 2, 0), null, ("torque_capacity", capacity)),
         Part("conveyor", Belt, BeltAt), Part("ball", Cargo, BeltAt + new Vector3(-1, .55f, 0)),
         Part("battery", MotorPower, new(-3, 5, 0), null, ("power_limit", 480f), ("capacity", 14400f)), Part("battery", BrakePower, new(0, 5, 0))
     ];
@@ -73,7 +73,7 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
     {
         await using var machine = await Start(
         [
-            Part("motor", Motor, new(-3, 2, 0), null, ("torque", 100f), ("speed", 20f)), Part("mechanical_brake", Brake, new(0, 2, 0), null, ("torque_capacity", 200f)),
+            Part("motor", Motor, new(-3, 2, 0), null, ("torque", 100f), ("speed", 20f)), Part("brake", Brake, new(0, 2, 0), null, ("torque_capacity", 200f)),
             Part("conveyor", Belt, BeltAt), Part("cannonball", Cargo, BeltAt + new Vector3(-1, .55f, 0)),
             Part("battery", MotorPower, new(-3, 5, 0)), Part("battery", BrakePower, new(0, 5, 0))
         ], [.. Belts, Applied]);
@@ -160,8 +160,8 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
     [Fact]
     public void WrongSettingsAndWiresAreRefused()
     {
-        RefusesValue("mechanical_brake", "torque_capacity", .9f);
-        RefusesValue("mechanical_brake", "torque_capacity", 201f);
+        RefusesValue("brake", "torque_capacity", .9f);
+        RefusesValue("brake", "torque_capacity", 201f);
         var parts = Line();
         RefusesConnection(parts, Feed(BrakePower, Brake, input: "DriveIn"));
         RefusesConnection(parts, new(new(Motor), new PortId("Drive"), new(Brake), new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical));
@@ -171,7 +171,7 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
     public void TheMarksArePrintedOnTheDrum()
     {
         var drum = new Vector3(0, 0, .12f + .08f);
-        AssertPrinted(godot, "mechanical_brake", ("Visual/Drum/Mark", new(0, 0, .12f + .32f), Vector3.UnitZ),
+        AssertPrinted(godot, "brake", ("Visual/Drum/Mark", new(0, 0, .12f + .32f), Vector3.UnitZ),
             ("Visual/Drum/DrumMark0", drum, Vector3.UnitZ), ("Visual/Drum/DrumMark1", drum, Vector3.UnitZ));
     }
 }

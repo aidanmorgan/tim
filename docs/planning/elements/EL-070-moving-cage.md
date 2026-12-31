@@ -10,7 +10,7 @@
 | Requirement anchor | [element-070](../requirements.md#element-070) (`sequence-task-623`); scope index [todo-192](../requirements.md#todo-192) |
 | Owner | [S370](../invest/scope-corrections.md#s370); slice `named-el-070` |
 | Disposition | Single element. The [Hanging bucket](EL-069-moving-bucket.md) takes a ball in from above and loses it when it tips; the cage keeps its ball however it swings, sorts by size and lets the ball go only at the gate |
-| Package | id `moving_cage`, directory `elements/MovingCage/` |
+| Package | id `cage`, directory `elements/MovingCage/` |
 
 ## 2. Declaration
 
@@ -61,7 +61,7 @@ None.
 
 ## Package source binding
 
-**Package:** moving_cage.
+**Package:** cage.
 **Named identity:** [EL-070](../invest/named-elements.md#element-070).
 **Acceptance:** [element-070](../requirements.md#element-070), [sequence-task-623](../requirements.md#sequence-task-623).
 **Decision:** [S370](../invest/scope-corrections.md#s370).

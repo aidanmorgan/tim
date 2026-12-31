@@ -10,9 +10,9 @@ public sealed class MovingCageTests(ITestOutputHelper output)
 {
     private const ulong Cage = 1, Left = 2, Right = 3, Load = 4, Ball = 5, Hold = 6, Ground = 7;
     /// <summary>The top of the cage's floor, and where its ring takes the rope.</summary>
-    private const float Floor = .06f, Ring = 1.17f;
+    private const float Floor = .06f, Ring = 1.15f;
 
-    private static WorkshopGenericInstance Placed(Vector3 at, Quaternion? turn = null, float opening = 0) => Part("moving_cage", Cage, at, turn, ("door_opening", opening));
+    private static WorkshopGenericInstance Placed(Vector3 at, Quaternion? turn = null, float opening = 0) => Part("cage", Cage, at, turn, ("door_opening", opening));
 
     /// <summary>Whether the ball's middle lies between the cage's floor, roof, sides and gate.</summary>
     private static bool Inside(Machine machine)
@@ -143,8 +143,8 @@ public sealed class MovingCageTests(ITestOutputHelper output)
     [Fact]
     public void WrongSettingsAndConnectionsAreRefused()
     {
-        RefusesValue("moving_cage", "door_opening", -.01f);
-        RefusesValue("moving_cage", "door_opening", .91f);
+        RefusesValue("cage", "door_opening", -.01f);
+        RefusesValue("cage", "door_opening", .91f);
         RefusesConnection([Placed(new(0, 2, 0)), Part("battery", Load, new(3, 2, 0))], Feed(Load, Cage, input: "Tie"));
     }
 }

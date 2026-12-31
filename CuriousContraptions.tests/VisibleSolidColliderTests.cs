@@ -288,13 +288,13 @@ public sealed class VisibleSolidColliderTests
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
         // EL-069 Hanging bucket: a tapered shell and a rolled rim, both hollow, and a wire handle.
-        [new PartId("moving_bucket")] = new(["Visual/Floor", "Visual/Lug", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bail{i}")], ["Visual/Shell", "Visual/Rim"], [], [], []),
+        [new PartId("hanging_bucket")] = new(["Visual/Floor", "Visual/Lug", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bail{i}")], ["Visual/Shell", "Visual/Rim"], [], [], []),
         // EL-070 Cage: the gate slides in its guides on a binding, and its colliders with it.
-        [new PartId("moving_cage")] = new(["Visual/Floor", "Visual/Roof", "Visual/Weight", .. Enumerable.Range(0, 4).Select(i => $"Visual/Post{i}"),
+        [new PartId("cage")] = new(["Visual/Floor", "Visual/Roof", "Visual/Weight", .. Enumerable.Range(0, 4).Select(i => $"Visual/Post{i}"),
             .. Enumerable.Range(0, 9).Select(i => $"Visual/Bar{i}"), "Visual/Guide0", "Visual/Guide1", "Visual/Gate/Rail0", "Visual/Gate/Rail1",
             .. Enumerable.Range(0, 3).Select(i => $"Visual/Gate/Bar{i}")], ["Visual/Eye"], [], [], []),
         // EL-065 Hook: a swivel, a shank and a bowl of six straight lengths.
-        [new PartId("load_hook")] = new(["Visual/Swivel", "Visual/Neck", "Visual/Shank", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bowl{i}"), "Visual/Tip"], null, [], [], []),
+        [new PartId("hook")] = new(["Visual/Swivel", "Visual/Neck", "Visual/Shank", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bowl{i}"), "Visual/Tip"], null, [], [], []),
         // EL-095 Ball blaster: the trigger slides in the grip on a binding; the six dots are printed on the grip.
         [new PartId("toy_revolver")] = new(["Visual/Breech", .. Enumerable.Range(0, 6).Select(i => $"Visual/Drum{i}"), "Visual/Grip", "Visual/Foot", "Visual/Lamp", "Visual/Socket"],
             ["Visual/Barrel", "Visual/Muzzle"], [], ["Visual/Trigger", "Visual/Dot*"], []),
@@ -303,7 +303,7 @@ public sealed class VisibleSolidColliderTests
             "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],
             ["Visual/Paddle/StripeA", "Visual/Paddle/StripeB"], ["Visual/Paddle"]),
         // EL-055 Brake: the drum and its double pulley turn on their own body; the pads slide out of their solid blocks on a binding.
-        [new PartId("mechanical_brake")] = new(["Visual/Base", "Visual/Plate", "Visual/BlockLeft", "Visual/BlockRight", "Visual/Lamp", "Visual/Socket",
+        [new PartId("brake")] = new(["Visual/Base", "Visual/Plate", "Visual/BlockLeft", "Visual/BlockRight", "Visual/Lamp", "Visual/Socket",
             "Visual/Drum/Brake", "Visual/Drum/PulleyIn", "Visual/Drum/FlangeMiddle", "Visual/Drum/PulleyOut", "Visual/Drum/FlangeFront"], null, [],
             ["Visual/PadLeft", "Visual/PadRight", "Visual/Drum/Mark", "Visual/Drum/DrumMark0", "Visual/Drum/DrumMark1"], ["Visual/Drum"]),
         // EL-102 Large clear pipe: the Clear pipe with larger radii.

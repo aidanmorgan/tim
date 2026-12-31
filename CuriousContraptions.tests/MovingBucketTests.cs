@@ -17,7 +17,7 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
     private const float Beside = .42f;
 
     private static Vector3 Base(float down) => WheelRopes.Wheel + new Vector3(-WheelRopes.Radius, -down, 0) - Handle;
-    private static WorkshopGenericInstance Hanging(float down) => Part("moving_bucket", Bucket, Base(down));
+    private static WorkshopGenericInstance Hanging(float down) => Part("hanging_bucket", Bucket, Base(down));
 
     /// <summary>The bucket's handle hangs so far below the wheels' middle, and the Weight on the other side.</summary>
     private static WorkshopConstruction Balance(float weight, float bucketDown, float weightDown, params IWorkshopInstance[] others)
@@ -116,7 +116,7 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
     [InlineData("tennis", .8f, false)]
     public async Task OnlyABallThatFitsGoesIn(string ball, float radius, bool fits)
     {
-        await using var machine = await Start([Part("moving_bucket", Bucket, new(0, Bench, 0)),
+        await using var machine = await Start([Part("hanging_bucket", Bucket, new(0, Bench, 0)),
             Part(ball, Ball, new(0, Bench + 1.7f + radius, fits ? Beside : 0), null, ball == "tennis" ? [("radius", radius)] : [])]);
         await machine.Advance(5 * Hz);
         output.WriteLine($"{ball} {radius}: ball {machine.At(Ball)}, bucket {machine.At(Bucket)}");
@@ -140,7 +140,7 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
     [InlineData(90f)]
     public async Task ItComesToRestOnTheBench(float tilt)
     {
-        await using var machine = await Start([Part("moving_bucket", Bucket, new(0, Bench + (tilt > 0 ? .9f : 0), 0), Turn(Vector3.UnitX, tilt))]);
+        await using var machine = await Start([Part("hanging_bucket", Bucket, new(0, Bench + (tilt > 0 ? .9f : 0), 0), Turn(Vector3.UnitX, tilt))]);
         await machine.Advance(20 * Hz);
         var at = machine.At(Bucket);
         await machine.Advance(3 * Hz);
@@ -152,5 +152,5 @@ public sealed class MovingBucketTests(ITestOutputHelper output)
     [InlineData("Tie")]
     [InlineData("TipTie")]
     public void ItsSocketsTakeOnlyARope(string socket) =>
-        RefusesConnection([Part("moving_bucket", Bucket, new(0, 2, 0)), Part("battery", Load, new(3, 2, 0))], Feed(Load, Bucket, input: socket));
+        RefusesConnection([Part("hanging_bucket", Bucket, new(0, 2, 0)), Part("battery", Load, new(3, 2, 0))], Feed(Load, Bucket, input: socket));
 }

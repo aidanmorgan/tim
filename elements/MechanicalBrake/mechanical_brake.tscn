@@ -111,7 +111,7 @@ height = 0.09
 radius = 0.27
 height = 0.03
 
-[node name="mechanical_brake" type="Node3D"]
+[node name="brake" type="Node3D"]
 
 [node name="col_base" type="CollisionShape3D" parent="."]
 position = Vector3(0, -0.61, 0.1)

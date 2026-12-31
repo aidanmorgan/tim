@@ -10,7 +10,7 @@
 | Requirement anchor | [element-055](../requirements.md#element-055) (`sequence-task-608`); scope index [todo-375](../requirements.md#todo-375) |
 | Owner | [S341](../invest/scope-corrections.md#s341); slice `named-el-055` |
 | Disposition | Single element. The [Clutch](CAT-018-clutch.md) joins two shafts and lets a load go when it opens; the brake holds the load where it is |
-| Package | id `mechanical_brake`, directory `elements/MechanicalBrake/` |
+| Package | id `brake`, directory `elements/MechanicalBrake/` |
 
 ## 2. Declaration
 
@@ -62,7 +62,7 @@ None.
 
 ## Package source binding
 
-**Package:** mechanical_brake.
+**Package:** brake.
 **Named identity:** [EL-055](../invest/named-elements.md#element-055).
 **Acceptance:** [element-055](../requirements.md#element-055), [sequence-task-608](../requirements.md#sequence-task-608).
 **Decision:** [S341](../invest/scope-corrections.md#s341).
