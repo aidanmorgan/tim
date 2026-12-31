@@ -40,6 +40,7 @@ Shape: the Motor's rotor and drive, enabled by a strike pad through a Hold-timer
 | --- | --- | --- | --- |
 | `Drive` | Mechanical | Output, Drive; rim radius 0.12 m on the belt wheel | (0, 0, 0.49) |
 
+- **Events.** `IntegrityBroken`, one for each knock on the strike pad; `ElectricalPowered`, one each time the stamina source starts or stops being available.
 - **Presentation.** Wheel body binding (the rungs and the belt wheel's stripe visibly turn); a lamp from `CommittedActuatorDrive`, gold while the wheel is driven, so a mouse without stamina lights nothing; four stamina marks from `CommittedCharge`, as the Battery's.
 - **Palette.** Power, "Mouse motor"; order 307 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
