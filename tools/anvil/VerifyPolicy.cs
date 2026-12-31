@@ -1567,15 +1567,17 @@ static partial class MaintainabilityGate
     const string TopLevel = "top-level statements";
 
     // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
-    // the types that hold it. A type is found by its indentation, which the formatting rules fix.
-    static string MemberAt(string[] lines, int line, int column)
+    // the types that hold it. A type is found by its indentation, which the formatting rules fix; a closing brace shows
+    // that a type at its own indentation has ended.
+    internal static string MemberAt(string[] lines, int line, int column)
     {
         var text = lines[line - 1];
         var name = Identifier().Match(text[(column - 1)..]);
         var member = name.Success ? name.Value : text[(column - 1)..].Trim();
         var indent = text.Length - text.TrimStart().Length;
         foreach (var candidate in lines[..(line - 1)].Reverse())
-            if (TypeDeclaration().Match(candidate) is { Success: true } type && type.Groups["indent"].Length < indent)
+            if (candidate.TrimStart() is ['}', ..] closing) indent = Math.Min(indent, candidate.Length - closing.Length);
+            else if (TypeDeclaration().Match(candidate) is { Success: true } type && type.Groups["indent"].Length < indent)
             {
                 member = type.Groups["name"].Value + "." + member;
                 indent = type.Groups["indent"].Length;
@@ -1871,7 +1873,38 @@ static class ComplexityListSelfCheck
             "a member that rose over a ceiling keeps its entry");
         Require(ComplexityList.Parse(Entry("COG", "30")) is [{ Metric: Metric.CognitiveComplexity, Score: 30 }], "an entry is read");
         foreach (var malformed in Malformed) RequireRefused(malformed);
-        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + 7} cases");
+        foreach (var (name, expected) in Names) RequireNamed(name, expected);
+        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + Names.Length + 7} cases");
+    }
+
+    // Each member's name appears once in the source below, so it gives the position that the analyzer would report.
+    static readonly (string Name, string Expected)[] Names =
+        [("Inside", "Outer.Edge.Inside"), ("Beside", "Outer.Beside"), ("Local", "Outer.Local"), ("After", "Outer.After"), ("Other", "Second.Other")];
+
+    static readonly string[] NamedSource = """
+        sealed class Outer<T> where T : struct
+        {
+            readonly record struct Edge(int A)
+            {
+                public int Inside() => A;
+            }
+            int Beside()
+            {
+                static int Local() => 1;
+            }
+            int After => 2;
+        }
+        static class Second
+        {
+            static int Other;
+        }
+        """.Split('\n');
+
+    static void RequireNamed(string name, string expected)
+    {
+        var line = Array.FindIndex(NamedSource, text => text.Contains(name, StringComparison.Ordinal));
+        var found = MaintainabilityGate.MemberAt(NamedSource, line + 1, NamedSource[line].IndexOf(name, StringComparison.Ordinal) + 1);
+        Require(found == expected, $"{name} is {expected}, not {found}");
     }
 
     static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
