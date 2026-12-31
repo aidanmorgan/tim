@@ -4581,9 +4581,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(PendingEditorCommand.Save)]
     public void LevelAndLayerControlsAnswerDuringAWaitAndAreOffDuringARun(PendingEditorCommand command)
     {
-        var storageReady = new TaskCompletionSource();
         var store = new MemoryStore();
-        if (command == PendingEditorCommand.Save) store.SaveReady = storageReady.Task;
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
         try
         {
@@ -4606,8 +4604,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (command == PendingEditorCommand.Reset) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             var requests = client.Commands.Count;
             client.Answer = command == PendingEditorCommand.RefusedPuzzle ? PlacementAnswer.Rejected : PlacementAnswer.Applied;
-            var waitsOnStorage = command == PendingEditorCommand.Save;
-            client.HoldNextCompletion = !waitsOnStorage;
+            client.HoldNextCompletion = true;
             switch (command)
             {
                 case PendingEditorCommand.Run: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
@@ -4618,13 +4615,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
                     break;
             }
-            Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
+            Assert.Equal(requests + 1, client.Commands.Count);
             // A lesson and a save hold nothing back: what the player chooses next waits for the answer.
             var waits = command is not (PendingEditorCommand.Run or PendingEditorCommand.Reset);
             Assert.Equal((!waits, !waits, waits, !waits), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.Equal(previous, scene.World.Construction);
-            if (waitsOnStorage) storageReady.SetResult();
-            else client.Complete();
+            client.Complete();
             if (command == PendingEditorCommand.Run)
             {
                 Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);

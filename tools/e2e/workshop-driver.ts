@@ -796,11 +796,12 @@ export class WorkshopDriver {
         await this.frames(UI_SETTLE_FRAMES);
     }
 
-    // Returns the Save acknowledgement the command consumed (its committed read is the Build-phase state) and the slot it stored.
+    // Returns the Save acknowledgement the command consumed (its committed read is the Build-phase state) and the newest save, which has that machine.
     async save(): Promise<{ acknowledgement: Uint8Array; slot: Uint8Array }> {
         await this.openMenu();
-        // Save stores the IndexedDB slot first and only then sends its Save command, so the acknowledgement follows the stored slot.
         const acknowledgement = await this.command('save', CommandKind.Save, () => this.press(UI_ANCHORS.menu.save.x, UI_ANCHORS.menu.save.y));
+        // The page does not wait for the browser to store the machine, and one that is saved already gets no new entry to wait for.
+        await this.frames(READY_SETTLE_FRAMES);
         const slot = await this.readSavedSlot();
         await this.closeMenu();
         return { acknowledgement, slot };

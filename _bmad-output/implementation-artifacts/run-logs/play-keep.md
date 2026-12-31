@@ -151,3 +151,29 @@ The contract is [The machine is kept](../../../docs/design/player-experience.md#
 **Two faults that only Chrome showed, both repaired with a test:** the words of the row that has the keyboard were nearly white on the pale list, and "No saves yet." was missing when only kept machines were listed.
 
 **Left:** the scroll area cuts the left edge of the focus ring. Cosmetic.
+
+## Entry 7 — repair of both reviews (1 January 2027, implementation owner)
+
+Repairs the findings on `d84e45d7`. The code is the commit that adds this entry; its last checks and Chrome are in the hand-back.
+
+| Finding | Repair | Test |
+| :--- | :--- | :--- |
+| 1: 13.1 had the old sentence | "Your last machine here is back." | none |
+| 2: Space left the question of a Delete open | Every key but the ones that press it ends the question | `DeleteAsksASecondTime` |
+| 3: two deletes at once left a deleted row | Each answer takes its own entry out of the list as it is then | `TwoDeletesAtOnceEachTakeTheirOwnRow` |
+| 4: the machine on the bench could be deleted | It is not in the list | `TheMachineOnTheBenchCannotBeDeleted` |
+| 5: a refused machine held up the newer ones of its level | A write is tried again by its place, not by its level | `AMachineThatIsTooLargeHoldsUpNoNewerOne`, `AMachineThatCannotBeEncodedHoldsUpNoNewerOne` |
+| 6: an unanswered Delete said that it had failed | It says that the browser does not answer | `DeleteAsksASecondTime` |
+| 7: an answer to an older request counted | An answer counts for the request that is open; a late list takes the keyboard from nothing newer | `AListThatIsAskedForAgainWaitsForItsOwnAnswer`, `ALateListTakesTheKeyboardFromNothingNewer` |
+| 8: building waited for a Save | Save takes its copy and leaves the line of presses | `BuildingGoesOnWhileASaveIsUnderWay` |
+| 9: storage harness | A blocked database, one that does not open, the old one deleted | `workshop-save-storage.test.ts` |
+
+**Seen to fail first:** 1 to 3 only. For 4 to 9 the reviewer's probe is the evidence of the fault.
+
+**Found by random play, a rest of finding 4:** a second tab that loads the machine on the bench gives its entry a new number, and the list then showed it. A kept row with the same machine as the bench is now left out too.
+
+**Random play in the native tests' page, scratch only, on this code:** 12,000 steps without trouble (348 pairs of deletes at once, 545 kept machines deleted) and 12,000 with 1,329 troubles (343 size limits, 112 saves that waited, 169 pairs): 0 faults. One fault before that, seed 23, was the play's own: it did not know that a level without its newest entry opens with the one before.
+
+**Tests taken away, because a press no longer waits for a Save:** `APressBehindASaveOfAMachineThatIsSavedAlreadyIsDone` and the failed-save case of `AConnectionBehindARefusalIsNotMade`. The Save cases in `WaitingPressTests` and `BuildingGoesOnWhileASaveIsUnderWay` cover what happens instead. Two tests that used a slow save to make a press wait now use a slow machine.
+
+**Known limits:** a write that is given up after 10 s and still arrives leaves a double entry, up to 8 of the 20 places in one play, and can push the oldest kept machines out. A Delete in one tab of the machine on another tab's bench removes it until that tab's next change.

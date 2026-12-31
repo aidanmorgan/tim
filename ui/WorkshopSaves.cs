@@ -18,9 +18,15 @@ public partial class Workshop
     private VBoxContainer _savesRows = null!;
     private Label _savesWords = null!;
     private WorkshopButton _deleteUnreadable = null!;
+    /// <summary>What the open list shows, and the fetch whose answer it waits for or has: closed, and so with another level, it has neither.</summary>
     private SavedMachines? _saves;
+    private Task<SavedMachines?>? _fetching;
     /// <summary>The button that asks "Delete for good".</summary>
     private WorkshopButton? _asksToDelete;
+    /// <summary>Whether the last thing that the player pressed with the mouse was the list or the button that opened it.</summary>
+    private bool _listLeads;
+    /// <summary>Whether the list may give the keyboard to a row: the player has not begun something else.</summary>
+    private bool TakesKeyboard => _listLeads && (GetViewport().GuiGetFocusOwner() is not { } owner || _savesPanel.IsAncestorOf(owner));
 
     private void MakeSavesPanel()
     {
@@ -42,7 +48,7 @@ public partial class Workshop
         _savesWords = Paragraph("", 14, Muted, Vector2.Zero);
         (_savesWords.Name, _savesWords.SizeFlagsHorizontal) = ("SavesWords", Control.SizeFlags.ExpandFill);
         last.AddChild(_savesWords);
-        _deleteUnreadable = DeleteButton(() => _saves!.Unreadable, () => _saves! with { Unreadable = [] });
+        _deleteUnreadable = DeleteButton(() => _saves!.Unreadable);
         last.AddChild(_deleteUnreadable);
         _savesPanel.Visible = false;
     }
@@ -50,21 +56,23 @@ public partial class Workshop
     private void CloseSaves()
     {
         _savesPanel.Visible = false;
+        (_fetching, _saves) = (null, null);
         EndQuestion();
     }
 
     /// <summary>Building goes on while the browser fetches the list.</summary>
     private async Task ShowSavesAsync()
     {
-        var level = World.Construction.Puzzle.Id;
         _optionsPanel.Visible = _objectivePanel.Visible = false;
-        _savesPanel.Visible = true;
+        _savesPanel.Visible = _listLeads = true;
         FillList(null, "One moment.");
-        var found = await _keeper.ListAsync(level);
-        if (_workshopUiRemoved || !_savesPanel.Visible || World.Construction.Puzzle.Id != level) return;
+        var fetching = _fetching = _keeper.ListAsync(World.Construction.Puzzle.Id);
+        var found = await fetching;
+        if (_workshopUiRemoved || _fetching != fetching) return;
+        var takesKeyboard = TakesKeyboard;
         if (found is null) FillList(null, "Your saves could not be fetched. Close this and press Load again.");
         else FillList(found);
-        FocusSave(0);
+        if (takesKeyboard) FocusSave(0);
     }
 
     private void FillList(SavedMachines? saves, string? words = null)
@@ -101,7 +109,7 @@ public partial class Workshop
             (HorizontalAlignment.Left, TextServer.OverrunBehavior.TrimEllipsis, Control.SizeFlags.ExpandFill);
         var line = new HBoxContainer();
         line.AddChild(open);
-        line.AddChild(DeleteButton(() => row.Place.Entry is { } number ? [number] : [], () => _saves! with { Rows = _saves.Rows.Remove(row) }));
+        line.AddChild(DeleteButton(() => [row.Entry]));
         return line;
     }
 
@@ -114,7 +122,7 @@ public partial class Workshop
     }
 
     /// <summary>A button that deletes with its second press. It is as wide as its question, so that the question stands under the pointer.</summary>
-    private WorkshopButton DeleteButton(Func<ImmutableArray<int>> entries, Func<SavedMachines> rest)
+    private WorkshopButton DeleteButton(Func<ImmutableArray<int>> entries)
     {
         var button = ListButton(Delete, null);
         button.CustomMinimumSize = new(136, 40);
@@ -122,7 +130,7 @@ public partial class Workshop
         button.GuiInput += input => { if (input is InputEventMouseButton { DoubleClick: true }) button.AcceptEvent(); };
         button.Pressed += () =>
         {
-            if (_asksToDelete == button) _ = UnwaitedAsync(() => DeleteAsync(entries(), rest));
+            if (_asksToDelete == button) _ = UnwaitedAsync(() => DeleteAsync(entries()));
             else (_asksToDelete, button.Text) = (button, DeleteForGood);
         };
         return button;
@@ -134,32 +142,41 @@ public partial class Workshop
         _asksToDelete = null;
     }
 
-    /// <summary>Anything that the player does but press the same button again ends its question.</summary>
-    private void HearQuestion(InputEvent input)
+    /// <summary>Hears whether the player goes on in the list. Anything that he does but press the same button again ends its question.</summary>
+    private void SavesHear(InputEvent input)
     {
+        if (input is InputEventMouseButton { Pressed: true } at) _listLeads = _savesPanel.Visible && SwipeList.Contains(_savesPanel, at.Position);
         if (_asksToDelete is not { } button) return;
         var ends = input switch
         {
             InputEventMouseButton { Pressed: true } press => press.ButtonIndex != MouseButton.Left || !SwipeList.Contains(button, press.Position),
-            InputEventKey { Pressed: true, Keycode: not (Key.Enter or Key.KpEnter or Key.Space) } => true,
+            InputEventKey { Pressed: true, Keycode: not (Key.Enter or Key.KpEnter) } => true,
             _ => false
         };
         if (ends) EndQuestion();
     }
 
-    private async Task DeleteAsync(ImmutableArray<int> entries, Func<SavedMachines> rest)
+    /// <summary>Takes out of the list what the browser has deleted. Other rows may have gone from it by then.</summary>
+    private async Task DeleteAsync(ImmutableArray<int> entries)
     {
         EndQuestion();
-        var before = _saves;
-        var deleted = await _keeper.DeleteAsync(entries);
+        var said = _status.Said;
+        var answer = await _keeper.DeleteAsync(entries);
         if (_workshopUiRemoved) return;
-        if (!deleted) SayNotDone("The browser did not delete this.");
-        else if (_saves == before && before is not null)
+        if (answer != DeleteAnswer.Deleted)
         {
-            var left = rest();
-            FillList(left);
-            FocusSave(Enumerable.Range(0, before.Rows.Length).FirstOrDefault(at => at >= left.Rows.Length || left.Rows[at] != before.Rows[at]));
+            AnswerLate(said, answer == DeleteAnswer.NoAnswer
+                ? "The browser does not answer. Look in Load whether it was deleted."
+                : "The browser did not delete this.", isDone: false);
         }
+        else if (_saves is { } shown)
+        {
+            var takesKeyboard = TakesKeyboard;
+            FillList(new(shown.Rows.RemoveAll(IsGone), shown.Unreadable.RemoveAll(entries.Contains)));
+            if (takesKeyboard) FocusSave(Math.Max(0, shown.Rows.ToList().FindIndex(IsGone)));
+        }
+
+        bool IsGone(SavedRow row) => entries.Contains(row.Entry);
     }
 
     /// <summary>Gives the keyboard to a row, or to the last one when there are fewer.</summary>

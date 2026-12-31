@@ -53,6 +53,8 @@ public partial class Workshop
         var sent = await SubmitInTurn(machine, request);
         // The machine may be on the bench even if the page could not show all of it.
         if (!sent.Applied && World.Construction.Revision == revision) _keeper.Bench = before;
+        // The list has the machines that are not on the bench.
+        else if (bench.Place != before.Place) CloseSaves();
         return sent;
     }
 
@@ -249,15 +251,39 @@ public partial class Workshop
     /// <summary>What was said last, and since when it stands there.</summary>
     private (int Said, long Since) _stands = (-1, 0);
 
-    /// <summary>Tells once of each machine that the browser does not keep, also in a level that the player has left. What only
-    /// says what can be done next comes back by itself and gives way at once; any other words stay until he has had time to read them.</summary>
+    /// <summary>What the browser answered to a Save or a Delete after something newer was said.</summary>
+    private readonly Queue<(string Words, bool IsDone)> _lateAnswers = [];
+
+    /// <summary>Gives the browser's answer to something that the page did not wait for: at once, or as news if the player has been told something
+    /// else since.</summary>
+    private void AnswerLate(int said, string words, bool isDone)
+    {
+        if (_workshopUiRemoved) return;
+        if (_status.Said == said) Say(words, isDone);
+        else _lateAnswers.Enqueue((words, isDone));
+    }
+
+    private void Say(string words, bool isDone)
+    {
+        if (isDone) _status.Text = words;
+        else SayNotDone(words);
+    }
+
+    /// <summary>Tells the late answers of the browser, and once of each machine that it does not keep, also in a level that the player has left.
+    /// What only says what can be done next comes back by itself and gives way at once; any other words stay until he has had time to read
+    /// them.</summary>
     private void TellKeeping()
     {
         if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
-        if (!_line.IsEmpty || _keeper.NotKept(World.Construction.Puzzle.Id, untold: true) is not { } level) return;
+        var lost = _keeper.NotKept(World.Construction.Puzzle.Id, untold: true);
+        if (!_line.IsEmpty || (lost is null && _lateAnswers.Count == 0)) return;
         if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
-        _status.Text = WordsOfLoss(level);
-        _keeper.Told(level);
+        if (_lateAnswers.TryDequeue(out var answer)) Say(answer.Words, answer.IsDone);
+        else if (lost is { } level)
+        {
+            _status.Text = WordsOfLoss(level);
+            _keeper.Told(level);
+        }
     }
 
     private string WordsOfLoss(PuzzleId level) =>

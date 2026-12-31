@@ -391,7 +391,7 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene =>
         {
             AssertSameMachine(changed, scene.World.Construction);
-            LoadRow(scene, KeptRows(scene)[1]);
+            LoadRow(scene, KeptRows(scene)[0]);
             AssertSameMachine(stored, scene.World.Construction);
         });
     });
@@ -498,7 +498,7 @@ public sealed partial class PalettePlacementTests
             Open(one, default);
             Open(one, lesson);
             AssertSameMachine(ofTheOne, one.World.Construction);
-            LoadRow(one, KeptRows(one)[1]);
+            LoadRow(one, KeptRows(one)[0]);
             AssertSameMachine(ofTheOther, one.World.Construction);
         });
     });
@@ -529,7 +529,7 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene =>
         {
             AssertSameMachine(changed, scene.World.Construction);
-            LoadRow(scene, KeptRows(scene)[1]);
+            LoadRow(scene, KeptRows(scene)[0]);
             AssertSameMachine(refused, scene.World.Construction);
         });
     });
@@ -606,7 +606,7 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene =>
         {
             AssertSameMachine(onTheEmptyBench, scene.World.Construction);
-            LoadRow(scene, KeptRows(scene)[1]);
+            LoadRow(scene, KeptRows(scene)[0]);
             AssertSameMachine(machine, scene.World.Construction);
         });
     });
@@ -639,7 +639,7 @@ public sealed partial class PalettePlacementTests
             LoadFirst(scene);
             AssertSameMachine(saved, scene.World.Construction);
             Assert.Equal("Loaded. Undo brings your machine back.", Status(scene));
-            LoadRow(scene, KeptRows(scene)[1]);
+            LoadRow(scene, KeptRows(scene)[0]);
             AssertSameMachine(free, scene.World.Construction);
             Assert.Empty(Undo(scene));
             Assert.Empty(Undo(scene));
@@ -668,35 +668,80 @@ public sealed partial class PalettePlacementTests
             older = scene.World.Construction;
             Action(scene, "Start again");
             PlaceAt(scene, new("lamp"), new(0, 4, 0));
-            var kept = KeptRows(scene);
-            Assert.Equal(2, kept.Length);
-            Assert.True(On(NoSaves(scene)).End.Y <= On(kept[0]).Position.Y, "The sentence stands below machines that nobody saved.");
-            LoadRow(scene, kept[1]);
-            Assert.Equal(2, KeptRows(scene).Length);
+            var kept = Assert.Single(KeptRows(scene));
+            Assert.True(On(NoSaves(scene)).End.Y <= On(kept).Position.Y, "The sentence stands below machines that nobody saved.");
+            LoadRow(scene, kept);
+            Assert.Single(KeptRows(scene));
         });
         Visit(store, scene =>
         {
             AssertSameMachine(older, scene.World.Construction);
-            Assert.Equal(2, KeptRows(scene).Length);
+            Assert.Single(KeptRows(scene));
         });
     });
 
-    /// <summary>The browser keeps the twenty newest machines of a level and every save. failure: the storage fills up without end, or a machine that
-    /// the player has put away himself is gone.</summary>
+    /// <summary>The machine on the bench is not in the list, whether it was built here, brought by a reload or by an Undo while the list was open, or
+    /// loaded in another tab too, so no "Delete" can take it. failure: the player deletes a row, builds on, and a reload shows an empty bench. Control: the row that the list
+    /// does have is deleted.</summary>
+    [Fact]
+    public void TheMachineOnTheBenchCannotBeDeleted() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        WorkshopConstruction built = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            Assert.Empty(KeptRows(scene));
+            PlaceAt(scene, new("ball"), new(3, 4, 0));
+            Action(scene, "Start again");
+            PlaceAt(scene, new("lamp"), new(0, 4, 0));
+            Assert.Equal(2, PartsIn(Assert.Single(KeptRows(scene))));
+            // The list is open while two Undos bring the machine of its row back.
+            Assert.Empty(Undo(scene));
+            Assert.Empty(Undo(scene));
+            built = scene.World.Construction;
+            Assert.Equal((2, false), (PartCount(scene), Named(scene, "SavesPanel").Visible));
+        });
+        Visit(store, scene =>
+        {
+            AssertSameMachine(built, scene.World.Construction);
+            Assert.DoesNotContain(KeptRows(scene), row => PartsIn(row) == 2);
+            // Another tab loads this machine too, which gives it another place in the browser.
+            Visit(store, other =>
+            {
+                Action(other, "Start again");
+                LoadRow(other, Assert.Single(KeptRows(other), row => PartsIn(row) == 2));
+            });
+            var rows = KeptRows(scene).Length;
+            Assert.DoesNotContain(RowsShown(scene), row => PartsIn(row) == 2);
+            for (; rows > 0; rows--)
+            {
+                var delete = Middle(Deletes(scene)[0]);
+                Press(scene, delete);
+                Press(scene, delete);
+                Assert.Equal(rows - 1, RowsShown(scene).Length);
+            }
+        });
+        Visit(store, scene => AssertSameMachine(built, scene.World.Construction));
+    });
+
+    /// <summary>The browser keeps the twenty newest machines of a level, one of them the machine on the bench, and every save. failure: the storage
+    /// fills up without end, or a machine that the player has put away himself is gone.</summary>
     [Fact]
     public void OnlyOldKeptMachinesAreDropped() => InTurn(() => Visit(new MemoryStore(), scene =>
     {
         PlaceAt(scene, new("lamp"), new(0, 4, 0));
         Action(scene, "Save");
+        WorkshopConstruction last = default;
         for (var time = 0; time < 11; time++)
         {
             Action(scene, "Start again");
             PlaceAt(scene, new("ball"), new(0, 4, 0));
+            last = scene.World.Construction;
             Action(scene, "Start again");
             PlaceAt(scene, new("ramp"), new(0, 4, 0));
         }
-        var last = scene.World.Construction;
-        Assert.Equal((1, 20), (SaveRows(scene).Length, KeptRows(scene).Length));
+        Assert.Equal((1, 19), (SaveRows(scene).Length, KeptRows(scene).Length));
         LoadRow(scene, KeptRows(scene)[0]);
         AssertSameMachine(last, scene.World.Construction);
     }));
@@ -739,7 +784,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void DeleteAsksASecondTime() => InTurn(() =>
     {
-        var store = new MemoryStore();
+        var (store, clock) = (new MemoryStore(), new HandClock());
         Visit(store, scene =>
         {
             Assert.Empty(SaveRows(scene));
@@ -767,15 +812,26 @@ public sealed partial class PalettePlacementTests
             Press(scene, at);
             Strike(scene, Key.Down, Key.Down);
             Assert.Equal("Delete", delete.Text);
+            // Space starts a Run, and leads back from it.
+            Press(scene, at);
+            Strike(scene, Key.Space, Key.Space);
+            Assert.Equal("Delete", delete.Text);
+            Strike(scene, Key.Space, Key.Space);
             Press(scene, at);
             Press(scene, at);
             Assert.Equal(1, PartsIn(Assert.Single(SaveRows(scene))));
 
-            store.RefusesToDelete = true;
+            store.DeleteReady = Task.FromException(new IOException("This store deletes nothing."));
             PressTwice();
             Assert.Equal("The browser did not delete this.", Status(scene));
-            store.RefusesToDelete = false;
+            var answer = new TaskCompletionSource();
+            store.DeleteReady = answer.Task;
+            PressTwice();
+            clock.Pass(10);
+            Assert.Equal("The browser does not answer. Look in Load whether it was deleted.", Status(scene));
+            store.DeleteReady = null;
             Assert.Single(SaveRows(scene));
+            Assert.NotNull(ListWords(scene));
             PressTwice();
             Assert.Null(ListWords(scene));
             Assert.Single(SaveRows(scene));
@@ -790,8 +846,208 @@ public sealed partial class PalettePlacementTests
                 Press(scene, Middle(last));
                 Press(scene, Middle(last));
             }
+        }, clock: clock);
+    });
+
+    /// <summary>Of two saves deleted while the browser is slow, each row goes with its own answer, whichever comes first, and the row of one that
+    /// the browser refuses stays. failure: a save that is gone still stands in the list, or one that is still stored does not.</summary>
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void TwoDeletesAtOnceEachTakeTheirOwnRow(bool theLaterAnswersFirst, int? refused) => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        Visit(store, scene =>
+        {
+            for (var parts = 1; parts <= 3; parts++)
+            {
+                PlaceAt(scene, new("ball"), new(-6 + 3 * parts, 4, 0));
+                Action(scene, "Save");
+            }
+            List<int> left = [.. SaveRows(scene).Select(PartsIn)];
+            Assert.Equal("3 2 1", string.Join(' ', left));
+            (int Parts, TaskCompletionSource Answer)[] asked = [(3, new()), (2, new())];
+            for (var row = 0; row < asked.Length; row++)
+            {
+                store.DeleteReady = asked[row].Answer.Task;
+                var delete = Middle(Deletes(scene)[row]);
+                Press(scene, delete);
+                Press(scene, delete);
+            }
+            Assert.Equal(left, RowsShown(scene, kept: false).Select(PartsIn));
+            foreach (var (parts, answer) in theLaterAnswersFirst ? asked.Reverse() : asked)
+            {
+                if (parts == refused) answer.SetException(new IOException("This store does not delete it."));
+                else
+                {
+                    answer.SetResult();
+                    left.Remove(parts);
+                }
+                Assert.Equal(left, RowsShown(scene, kept: false).Select(PartsIn));
+                if (parts == refused) Assert.Equal("The browser did not delete this.", Status(scene));
+            }
+            Assert.Equal(left, SaveRows(scene).Select(PartsIn));
+            if (refused is not null) godot.Errors.Expect(Unkept);
         });
     });
+
+    /// <summary>A list that was closed and asked for again shows the answer to the newer request only. failure: the older answer fills the list, the
+    /// player deletes a save, and the newer answer, fetched before that, shows it again; or the older request, which the browser never answers,
+    /// empties the good list after ten seconds.</summary>
+    [Fact]
+    public void AListThatIsAskedForAgainWaitsForItsOwnAnswer() => InTurn(() =>
+    {
+        var (store, clock) = (new MemoryStore(), new HandClock());
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            Action(scene, "Save");
+            var (older, newer) = (new TaskCompletionSource(), new TaskCompletionSource());
+            store.LoadReady = older.Task;
+            Action(scene, "Load");
+            Strike(scene, Key.Escape, Key.Escape);
+            store.LoadReady = newer.Task;
+            Action(scene, "Load");
+            older.SetResult();
+            Assert.Equal((0, "One moment."), (RowsShown(scene).Length, ListWords(scene)));
+            newer.SetResult();
+            Assert.Single(RowsShown(scene, kept: false));
+
+            Strike(scene, Key.Escape, Key.Escape);
+            store.LoadReady = new TaskCompletionSource().Task;
+            Action(scene, "Load");
+            Strike(scene, Key.Escape, Key.Escape);
+            store.LoadReady = null;
+            Assert.Single(SaveRows(scene));
+            clock.Pass(10);
+            Assert.Single(RowsShown(scene, kept: false));
+            godot.Errors.Expect(Unkept);
+        }, clock: clock);
+    });
+
+    /// <summary>A list that comes late gives the keyboard to its first row, but not once the player has begun something else. failure: he presses a
+    /// part and then Enter or an arrow key, and a save is loaded over his machine.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALateListTakesTheKeyboardFromNothingNewer(bool hasPressedAPart) => InTurn(() =>
+    {
+        var (store, answer) = (new MemoryStore(), new TaskCompletionSource());
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            Action(scene, "Save");
+            Frame(scene);
+            store.LoadReady = answer.Task;
+            Action(scene, "Load");
+            Frame(scene);
+            if (hasPressedAPart) Press(scene, BodyAt(scene, scene.World.Construction.Instances[0].Id.Value));
+            answer.SetResult();
+            Frame(scene);
+            var row = Assert.Single(RowsShown(scene, kept: false));
+            Assert.Equal(!hasPressedAPart, row.HasFocus());
+        });
+    });
+
+    /// <summary>While the browser takes its time over a save, the player builds on, and each press is done at once. The save is the machine of the
+    /// press, and its answer takes no place from words that he has not had time to read. A failed save drops nothing. failure: a part that he
+    /// places after Save comes seconds later or not at all, or the save has parts that were not there at the press.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildingGoesOnWhileASaveIsUnderWay(bool stores) => InTurn(() =>
+    {
+        var (store, clock, answer) = (new MemoryStore(), new HandClock(), new TaskCompletionSource());
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            store.SaveReady = answer.Task;
+            Action(scene, "Save");
+            Assert.Equal("Saving your machine. One moment.", Status(scene));
+            PlaceAt(scene, new("lamp"), new(0, 4, 0));
+            PlaceAt(scene, new("lamp"), new(3, 4, 0));
+            Assert.Equal(3, PartCount(scene));
+            Assert.Empty(Undo(scene));
+            var newer = Status(scene);
+            Assert.StartsWith("Undone: ", newer, StringComparison.Ordinal);
+            if (stores) answer.SetResult();
+            else answer.SetException(new IOException("The storage is full."));
+            Frame(scene);
+            Assert.Equal((2, newer), (PartCount(scene), Status(scene)));
+            clock.Pass(8);
+            Frame(scene);
+            Assert.Equal(stores ? SavedWords : "This browser did not save your machine.", Status(scene));
+            store.SaveReady = null;
+            var rows = SaveRows(scene);
+            if (stores) Assert.Equal(1, PartsIn(Assert.Single(rows)));
+            else Assert.Empty(rows);
+            if (!stores) godot.Errors.Expect(Unkept);
+        }, clock: clock);
+    });
+
+    /// <summary>A machine that the browser refuses, because it is too large, holds up no newer one of its level, and is written once the browser
+    /// takes it, though the newer one still comes back. The store that refuses above a size is a condition of the test. failure: the player starts
+    /// again, builds for an hour, and none of it is kept because of the machine before.</summary>
+    [Fact]
+    public void AMachineThatIsTooLargeHoldsUpNoNewerOne() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        WorkshopConstruction large = default, newer = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            store.Largest = Convert.FromBase64String(Ended(store.Load(StoredPlace.MachineOf(default), 1))[0].Bytes).Length;
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            PlaceAt(scene, new("ball"), new(3, 4, 0));
+            large = scene.World.Construction;
+            Action(scene, "Start again");
+            PlaceAt(scene, new("ball"), new(0, 2, 0));
+            newer = scene.World.Construction;
+            godot.Errors.Expect(Unkept);
+            Visit(store, reloaded => AssertSameMachine(newer, reloaded.World.Construction));
+            store.Largest = int.MaxValue;
+            PlaceAt(scene, new("lamp"), new(3, 2, 0));
+            newer = scene.World.Construction;
+        });
+        Visit(store, scene =>
+        {
+            AssertSameMachine(newer, scene.World.Construction);
+            LoadRow(scene, KeptRows(scene)[0]);
+            AssertSameMachine(large, scene.World.Construction);
+        });
+    });
+
+    /// <summary>The same with a machine that cannot be encoded. The keeper stands alone here, because the page's own codec encodes every machine that
+    /// the bench accepts. failure: one machine ends all keeping until the next reload.</summary>
+    [Fact]
+    public void AMachineThatCannotBeEncodedHoldsUpNoNewerOne() => InTurn(() => Visit(new MemoryStore(), scene =>
+    {
+        var store = new MemoryStore();
+        PlaceAt(scene, new("ball"), new(0, 4, 0));
+        var one = new WorkshopSavedConstruction(scene.World.Construction, new(9));
+        PlaceAt(scene, new("lamp"), new(3, 4, 0));
+        var two = new WorkshopSavedConstruction(scene.World.Construction, new(9));
+        var keeper = new MachineKeeper(store, machine => machine == one ? throw new InvalidOperationException("This cannot be encoded.") : [2],
+            _ => null, new HandClock(), scene.Diagnostics);
+        keeper.Keep(one);
+        Ended(keeper.WriteAsync());
+        keeper.Bench = default;
+        keeper.Keep(two);
+        Ended(keeper.WriteAsync());
+        Assert.Equal([2], Convert.FromBase64String(Assert.Single(Ended(store.Load(StoredPlace.MachineOf(default), 9))).Bytes));
+        Assert.Null(keeper.NotKept(default, untold: true));
+        godot.Errors.Expect(Unkept);
+    }));
+
+    private static T Ended<T>(Task<T> work)
+    {
+        Ended((Task)work);
+        return work.Result;
+    }
 
     /// <summary>Every row can be read and pressed in the smallest window, and the keyboard goes through the list. failure: "Delete" stands outside the
     /// panel, a player without a mouse cannot load, or the row where the keyboard is has pale words on the pale panel.</summary>

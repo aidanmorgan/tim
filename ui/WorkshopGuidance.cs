@@ -772,7 +772,7 @@ public partial class Workshop
         NumbersHear(@event);
         if (@event is InputEventMouse pointer) _pointer = pointer.Position;
         HearWhereAsked(@event);
-        HearQuestion(@event);
+        SavesHear(@event);
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         // A press while the player holds a part, its lift button or one of its handles means that the browser lost the release.

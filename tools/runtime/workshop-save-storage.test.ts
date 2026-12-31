@@ -14,14 +14,18 @@ class StorageRequest extends EventTarget {
 }
 interface Entry { place: string; time: number; bytes: Uint8Array; }
 interface Transaction { readonly request: StorageRequest; oncomplete?: () => void; onabort?: () => void; error?: Error; requestSuccess(): void; commit(): void; abort(): void; }
+/** What a browser does with the page's request to open its database. */
+interface Opening { result: unknown; error: Error | null; onupgradeneeded?: () => void; onblocked?: () => void; onerror?: () => void; onsuccess?: () => void; }
 const own = 'saved';
-async function harness(initial?: Uint8Array) {
+async function harness(initial?: Uint8Array, open = (request: Opening) => { request.onsuccess?.(); }) {
+    const stores: string[] = [], deletedDatabases: string[] = [];
     let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time: 0, bytes: initial }]]);
     let current!: Transaction, closed = 0, last = durable.size;
     let opened!: () => void;
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
     const database = {
         close() { closed++; },
+        createObjectStore(name: string) { stores.push(name); return { createIndex() { return undefined; } }; },
         transaction(_store: string, mode: string) {
             const draft = new Map(durable), waiting: StorageRequest[] = [];
             const ask = (work: () => unknown) => { const request = new StorageRequest(work); waiting.push(request); return request; };
@@ -59,7 +63,10 @@ async function harness(initial?: Uint8Array) {
     };
     const context = vm.createContext({
         Uint8Array, Map, Set, Array, Promise, Error, btoa: (value: string) => Buffer.from(value, 'binary').toString('base64'),
-        indexedDB: { open() { const request = { result: database, onsuccess: undefined as (() => void) | undefined }; queueMicrotask(() => request.onsuccess?.()); return request; } }
+        indexedDB: {
+            open() { const request: Opening = { result: database, error: null }; queueMicrotask(() => { open(request); }); return request; },
+            deleteDatabase(name: string) { deletedDatabases.push(name); }
+        }
     });
     const module = new vm.SourceTextModule(readFileSync('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8'), { context });
     await module.link(name => {
@@ -68,7 +75,7 @@ async function harness(initial?: Uint8Array) {
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
-    return { api: module.namespace as unknown as Api, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },
+    return { api: module.namespace as unknown as Api, stores, deletedDatabases, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },
         async opened() { await transactionOpened; transactionOpened = new Promise<void>(resolve => { opened = resolve; }); } };
 }
 // The production save codec belongs to C#. This opaque-storage fixture gives its consumer
@@ -120,6 +127,25 @@ test('committed Save owns caller input and Load returns independent values', asy
     assert.deepEqual(decodeFixture(result), saved);
     result.fill(5);
     assert.deepEqual(decodeFixture(h.durable), saved); assert.equal(h.closed, 2);
+});
+test('a database that another tab blocks refuses the save, and is closed if it opens after all', async () => {
+    let blocked!: Opening;
+    const h = await harness(undefined, request => { blocked = request; request.onblocked?.(); });
+    // failure: the page is never told, and its save waits for the other tab.
+    await assert.rejects(h.api.saveConstruction(own, fixture({ revision: 1, massKg: 1, bodyId: 1n }), null, 20), /blocked/);
+    assert.equal(h.closed, 0);
+    // failure: the database stays open unused, and blocks other tabs in turn.
+    blocked.onsuccess?.();
+    assert.equal(h.closed, 1);
+});
+test('a database that does not open refuses with the reason of the browser', async () => {
+    const h = await harness(undefined, request => { request.error = new Error('controlled refusal'); request.onerror?.(); });
+    await assert.rejects(h.api.loadConstructions(own, 1), /controlled refusal/);
+});
+test('the first opening makes room for the machines and deletes the database of the single save', async () => {
+    const h = await harness(undefined, request => { request.onupgradeneeded?.(); request.onsuccess?.(); });
+    const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit(); await loaded;
+    assert.deepEqual([h.stores, h.deletedDatabases], [['machines'], ['curious-contraptions-workshop']]);
 });
 test('each place has its own entries, the newest first, and keeps no more than its room', async () => {
     const h = await harness();

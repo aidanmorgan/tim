@@ -345,22 +345,20 @@ public sealed partial class PalettePlacementTests
     [InlineData(RunPreviewGesture.Gizmo)]
     public void ADragThatEndsDuringASaveSaysWhyItIsNotDone(RunPreviewGesture gesture) => InTurn(() =>
     {
-        var store = new MemoryStore();
-        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
             var part = Assert.Single(scene.World.Parts);
             var (before, sent) = ((part.Transform, part.Dimensions), client.EditCount);
-            var saving = new TaskCompletionSource();
-            store.SaveReady = saving.Task;
+            client.HoldNextCompletion = true; // The machine has not taken note of the save.
             Drag(scene, part, gesture);
             Assert.NotEqual(before, (part.Transform, part.Dimensions));
             Action(scene, "Save");
             Assert.Empty(EndGesture(scene, false));
             Assert.Equal((before, sent), ((part.Transform, part.Dimensions), client.EditCount));
             Assert.Equal(WorkshopRejectionWords.StillWorking, Status(scene));
-            saving.SetResult();
+            client.Complete();
             Drag(scene, part, gesture);
             Assert.Empty(EndGesture(scene, false));
             Assert.Equal(sent + 1, client.EditCount);

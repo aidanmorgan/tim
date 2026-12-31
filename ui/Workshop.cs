@@ -941,51 +941,50 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(_ =>
+    private void Save() => Ask(press =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         else if (World.Construction.Instances.Count == 0) SayNotDone("The bench is empty, so nothing was saved.");
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
-        else return StoreAsync();
+        else
+        {
+            var machine = new WorkshopSavedConstruction(World.Construction, _nextId);
+            _ = UnwaitedAsync(() => StoreAsync(machine));
+            return NoteSaveAsync();
+        }
         return Task.FromResult(true);
     });
-    /// <summary>True when the browser has the machine as a save, now or already before.</summary>
-    private async Task<bool> StoreAsync()
+
+    /// <summary>Gives the browser the machine as it was at the press. Building goes on until it answers.</summary>
+    private async Task StoreAsync(WorkshopSavedConstruction machine)
     {
-        var stored = false;
+        var storing = _keeper.SaveAsync(machine);
+        if (!storing.IsCompleted) _status.Text = "Saving your machine. One moment.";
+        var said = _status.Said;
+        var answer = await storing;
+        AnswerLate(said, answer switch
+        {
+            SaveAnswer.Stored => Saved,
+            SaveAnswer.SavedAlready => "This machine is saved already.",
+            SaveAnswer.NoAnswer => "The browser does not answer. Look in Load whether your machine was saved.",
+            _ => "This browser did not save your machine."
+        }, isDone: answer == SaveAnswer.Stored);
+    }
+
+    /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>
+    private async Task<bool> NoteSaveAsync()
+    {
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var answer = await _keeper.SaveAsync(new(World.Construction, _nextId));
-            stored = answer is SaveAnswer.Stored or SaveAnswer.SavedAlready;
-            if (_workshopUiRemoved) return stored;
-            if (answer != SaveAnswer.Stored)
-            {
-                SayNotDone(answer switch
-                {
-                    SaveAnswer.SavedAlready => "This machine is saved already.",
-                    SaveAnswer.NoAnswer => "The browser does not answer. Look in Load whether your machine was saved.",
-                    _ => "This browser did not save your machine."
-                });
-                return stored;
-            }
             var result = await World.AcknowledgeConstructionSave();
-            if (_workshopUiRemoved) return true;
-            // The browser has the save, which can be loaded again whatever the machine answers.
             if (!result.Applicable || result.Result.Outcome != WorkshopCommandOutcome.Applied)
-                EngineLog.Error($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
-            _status.Text = Saved;
+                EngineLog.Error($"The machine did not take note of a save: {result.Result.Outcome}, {result.Result.Reason}.");
         }
-        catch (Exception error)
-        {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (_workshopUiRemoved) return stored;
-            if (stored) _status.Text = Saved;
-            else SayNotDone("Not saved. " + failure);
-        }
+        catch (Exception error) { WorkshopUiFailure.Report(error, Diagnostics); }
         finally { FinishFileEdit(); }
-        return stored;
+        return true;
     }
 
     private void FinishFileEdit()

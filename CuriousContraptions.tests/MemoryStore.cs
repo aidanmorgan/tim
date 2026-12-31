@@ -39,7 +39,10 @@ internal sealed class MemoryStore : IWorkshopSaveStore
     public Task? KeptWritesReady { get; set; }
     public Task? KeptReadsReady { get; set; }
     public bool RefusesToKeep { get; set; }
-    public bool RefusesToDelete { get; set; }
+    /// <summary>The size in bytes above which it refuses a machine that the page keeps.</summary>
+    public int Largest { get; set; } = int.MaxValue;
+    /// <summary>When the next delete is answered. One that fails deletes nothing.</summary>
+    public Task? DeleteReady { get; set; }
     /// <summary>The one level whose machine cannot be read or written.</summary>
     public PuzzleId? Damaged { get; set; }
 
@@ -68,6 +71,7 @@ internal sealed class MemoryStore : IWorkshopSaveStore
         var number = ++_last; // A browser carries out writes in the order in which they were asked for, however late.
         await ((own ? SaveReady : KeptWritesReady) ?? Task.CompletedTask);
         if (!own) Admit(place);
+        if (!own && bytes.Length > Largest) throw new IOException("This store has no room for this machine.");
         _entries.RemoveAll(at => at.Entry.Number == replaces);
         _entries.Add((place, new(number, Now, Convert.ToBase64String(bytes))));
         foreach (var old in Newest(place).Skip(place.Room).ToArray()) _entries.RemoveAll(at => at.Entry == old);
@@ -82,10 +86,9 @@ internal sealed class MemoryStore : IWorkshopSaveStore
         return [.. Newest(place).Take(most)];
     }
 
-    public Task Delete(ImmutableArray<int> entries)
+    public async Task Delete(ImmutableArray<int> entries)
     {
-        if (RefusesToDelete) return Task.FromException(new IOException("This store deletes nothing."));
+        await (DeleteReady ?? Task.CompletedTask);
         _entries.RemoveAll(at => entries.Contains(at.Entry.Number));
-        return Task.CompletedTask;
     }
 }
