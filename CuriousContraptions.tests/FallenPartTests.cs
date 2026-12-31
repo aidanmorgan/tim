@@ -36,18 +36,40 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         }
     });
 
-    // Defect: a part that falls later is never named, or the first name comes back over it. The Bowling ball starts 9 m higher and so falls
-    // past the bench about a second after the Basketball.
+    // Defects: a part that falls later is never named, or the first name comes back over it; or the second Basketball gives the words of the
+    // first, so that the player does not notice it. They start 9 and 17 m higher and so fall past the bench one after the other.
     [Fact]
     public Task OfSeveralPartsTheLastToFallIsNamedLast() => Play(PlayRun.Scene(PlayRun.Part("bowling", 101, new(9.5f, 10, 2)),
-        PlayRun.Part("ball", 102, new(9.5f, 1, -2))), async page =>
+        PlayRun.Part("ball", 102, new(9.5f, 1, -2)), PlayRun.Part("ball", 103, new(9.5f, 18, 0))), async page =>
     {
+        const string again = "Another Basketball fell off the bench, 2 so far.";
         await page.Run();
         await page.Until(() => page.Status == Fell);
         await page.Until(() => page.Status == "The Bowling ball fell off the bench.");
-        await page.Until(() => page.Height(101) < -20);
-        Assert.Equal("The Bowling ball fell off the bench.", page.Status);
+        await page.Until(() => page.Status == again);
+        await page.Until(() => page.Height(103) < -20);
+        Assert.Equal(again, page.Status);
     });
+
+    // Defect: of parts that fall in one frame only the last is named. A rope makes the Weight wait for the Balloon that it pulls down; two
+    // Basketballs fall side by side.
+    [Theory]
+    [InlineData("weight", "balloon", "The Weight and the Balloon fell off the bench.")]
+    [InlineData("ball", "ball", "2 parts fell off the bench.")]
+    public Task PartsThatFallTogetherAreToldTogether(string low, string high, string words)
+    {
+        var roped = low != high;
+        var machine = PlayRun.Scene(PlayRun.Part(low, 101, new(9.5f, 1, roped ? 0 : -2)), PlayRun.Part(high, 102, new(9.5f, roped ? 3 : 1, roped ? 0 : 2)));
+        if (roped) machine = machine with { Connections = new([new(new(101), new PortId("Tie"), new(102), new PortId("Tie"), WorkshopConnectionDomain.Rope, 2f)]) };
+        return Play(machine, async page =>
+        {
+            await page.Run();
+            await page.Until(() => page.Status.Contains("fell off", StringComparison.Ordinal));
+            Assert.Equal(words, page.Status);
+            await page.Until(() => page.Height(102) < -20);
+            Assert.Equal(words, page.Status);
+        });
+    }
 
     // Defect: the words of the button under a resting mouse cover the fall, of the first part or of the one that falls after it. Control:
     // before the first fall the line holds the button's words.
@@ -144,7 +166,7 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
     private async Task Play(WorkshopConstruction machine, Func<Page, Task> play)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);
         godot.Tree.Root.AddChild(scene);

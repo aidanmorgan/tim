@@ -50,6 +50,8 @@ public sealed partial class WireEnumMirrorTests
         // In process: the Fan's supply mode names the option index of its own declared "supply" choice parameter.
         ("CuriousContraptions.Elements.Fan.FanElementDeclaration.Select(CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode)",
             "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode", 1),
+        // In process: the options of that parameter are the names of the modes, in the order of the same index.
+        ("CuriousContraptions.Elements.Fan.FanElementDeclaration.Metadata.get", "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode", 1),
         // In process: the hollow contact's feature key packs its feature kind above the detail bits.
         ("CuriousContraptions.Gpu.HollowContactQuery.Feature(CuriousContraptions.Gpu.HollowContactQuery.HollowFeature, int)",
             "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature", 1),
@@ -59,9 +61,6 @@ public sealed partial class WireEnumMirrorTests
         // In process: the profile quad's nearest edge index names its surface.
         ("CuriousContraptions.Gpu.HollowSolid.Quad(System.Numerics.Vector2, out System.Numerics.Vector2, out System.Numerics.Vector2, out CuriousContraptions.Gpu.HollowSurface)",
             "CuriousContraptions.Gpu.HollowSurface", 1),
-        // In process: the winding's value is the tangent's sign, -1 or +1.
-        ("CuriousContraptions.Gpu.RopeGeometry.TangentAngles(System.Numerics.Vector2, System.Numerics.Vector2, CuriousContraptions.Gpu.RopeWinding, float)",
-            "CuriousContraptions.Gpu.RopeWinding", 1),
         // In process: the animation kind indexes its rule table, checked against the rule's own kind.
         ("CuriousContraptions.Presentation.AnimationBatch.Rule(CuriousContraptions.Presentation.AnimationBatch.AnimationKind)",
             "CuriousContraptions.Presentation.AnimationBatch.AnimationKind", 1),

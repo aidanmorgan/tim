@@ -1063,7 +1063,7 @@ public sealed class WorkshopPhysicsLawTests
         "ElectricalBindingSourceOffset", "ElectricalBindingStorageOffset",
         // Core route identity/integrity and route guides apply to any declared tensile route (route guides are a generic tensile
         // capability). An anchor is a geometric attachment point, not the RopeAnchor package.
-        "RopeRouteId", "RopeGuides", "RopeIntegrity", "RopeGeometry", "RopeRouteWorkspace", "anchor",
+        "RopeRouteId", "RopeGuides", "RopeIntegrity", "RopeGeometry", "RopeRouteWorkspace", "EvaluatedRopeRoute", "anchor",
         // Exact vocabulary of the declared joint-ratio law and its ABI, not ReverseTransmission or a product recipe.
         // Keep the catalogue word "transmission" scanned in every other identifier.
         "SimMechanicalTransmission", "transmission",

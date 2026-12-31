@@ -169,10 +169,12 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 <a id="kept"></a>
 ### 13. The machine is kept
 
-1. What the player has built is never lost by a reload or by choosing another level. The browser keeps one machine for each level and one for the Free workshop by itself, after every accepted change. The game opens where the player was, with the machine as he left it, ready to build.
-2. "Start again" in the Menu puts the level back as it was at first, as one step of Undo.
-3. Save and Load are for a machine that the player puts away on purpose. Keeping never touches it.
-4. If the browser cannot keep the machine, or a kept one cannot be opened, the page says so once and the game goes on.
+1. What the player has built is never lost by a reload or by choosing another level. The browser keeps one machine for each level and one for the Free workshop by itself, after every accepted change, Undo, Load and "Start again". The game opens where the player was, with the machine as he built it, ready to build: "Your machine is as you left it." A Run is not continued, and Undo starts empty. A level without a changed machine opens with its task, and a browser that has kept nothing opens the first lesson.
+2. "Start again" in the Menu puts the level back as it was at first, at the difficulty that is set; in the Free workshop it empties the bench. It is one step of Undo, and off when nothing has been changed and during a Run.
+3. Save and Load are for a machine that the player puts away on purpose. Keeping never touches it. An empty bench is not saved, so that a press by habit cannot replace a machine by nothing: "The bench is empty, so nothing was saved. Load opens what you saved before." Without an earlier save the second sentence is left out. Load is one step of Undo, as "Start again" is: "Loaded. Undo brings your machine back." If the save belongs to another level, that level opens with it, and the Undo brings back what the browser had of that level.
+4. Building never waits for the browser. If a machine cannot be written, or the browser has refused everything from the start, the page says once: "This browser does not keep your machine. A reload loses it." If the player has left that level by then, the sentence names it: "This browser does not keep your machine in "First principles". A reload loses it." It does not take the place of words that he has not had time to read. The game goes on. A machine that could not be written is tried again at the next change, and after a write that worked, a new failure is told again. A machine that the browser did not give is not written, as below. A level that opens waits for its machine as long as ten seconds, and from the second one on the page says "Fetching your machine from this browser. One moment." If the browser then has not given it, or refuses it, the level opens as at first and nothing is written for it, so that the stored machine is still there after a reload. The player reads it each time that he opens that level: "Your machine here could not be fetched. Changes here are not kept. A reload tries again."
+5. A kept machine that this version of the game cannot open is not converted. The level opens as at first with "Your last machine here comes from another version of the game and cannot be opened.", and the next change replaces it. A kept machine that the device has no room for now is not replaced, because there may be room later: "Your last machine here is now too large for this device. Your machine is still in this browser. Changes here are not kept." It is tried again each time that the level is opened, and once it stands on the bench, also by the Undo of a Load, changes are kept again.
+6. With two tabs open, the last change counts, for each level by itself, and a level that is chosen opens with it, whichever tab made it.
 
 <a id="generic"></a>
 ## Nothing names a part
@@ -225,7 +227,7 @@ Eight of them are small slices for what a new player stumbles over ([one contrac
 | Slice | What it brings | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens; only points that can begin a strand look like it, and a rope stays in hand at a pulley (1.2, 2.3, 2.6, 3.1) | Two of a lesson's texts and the doubles of three; developers' sentences; a tool that only one part could use with itself |
-| `PLAY-KEEP` | 13 | A bench that is empty after a reload or another level |
+| `PLAY-KEEP` | [The machine is kept](#13-the-machine-is-kept) | A bench that is empty after a reload or another level |
 | `PLAY-NEXT` | A Run that did not solve the lesson says why, from the declared goal; a solved lesson leads to the next; the list shows what is solved | A Run that ends with the same sentence whether or not it solved the lesson |
 | `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
 | `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |

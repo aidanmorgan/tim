@@ -46,6 +46,9 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PrismaticRowKind",
         "CuriousContraptions.Gpu.RevoluteDriveKind",
         "CuriousContraptions.Gpu.RevoluteRowKind",
+        "CuriousContraptions.Gpu.RopeTouch",
+        "CuriousContraptions.Gpu.RopeTurn",
+        "CuriousContraptions.Gpu.RopeWay",
     ];
 
     private static readonly string[] TestOnlyCodec =
@@ -74,7 +77,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Elements.Fan.FanElementDeclaration.SupplyMode",
         "CuriousContraptions.Gpu.HollowContactQuery.HollowFeature",
         "CuriousContraptions.Gpu.HollowSurface",
-        "CuriousContraptions.Gpu.RopeWinding",
         "CuriousContraptions.Presentation.AnimationBatch.AnimationKind",
         "CuriousContraptions.Presentation.AnimationRepeat",
         "CuriousContraptions.ResizeAxes",
@@ -150,6 +152,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PassageSensorPhase",
         "CuriousContraptions.Gpu.PuzzleAvailability",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
+        "CuriousContraptions.Gpu.StoredKind",
         "CuriousContraptions.Gpu.SupplyTopologyRefusal",
         "CuriousContraptions.Gpu.TickAttempt",
         "CuriousContraptions.Gpu.TickContent",
@@ -168,6 +171,9 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.WorkshopUiTarget",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ResponseReadPhase",
         "CuriousContraptions.BenchTarget",
+        "CuriousContraptions.Keeping",
+        "CuriousContraptions.KeepingEvent",
+        "CuriousContraptions.KeptState",
         "CuriousContraptions.MarkLook",
         "CuriousContraptions.PartHandles",
         "CuriousContraptions.PartPanelForm",

@@ -4,7 +4,14 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
   summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.
   evidence: With the Weight standing still and its eye near the axis, the measured way changed between 4.38 and 5.50 m, 1.1 m (native probe). It concerns eyes within the wheel's radius of 0.4 m of the axis. By the formula, a side that is kept still leaves a jump of up to 1.26 m when the eye crosses the axis, so keeping the side is no repair.
-  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice.
+  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice. The contract is [spec-rope-wheel-plane.md](spec-rope-wheel-plane.md).
+  status: open.
+
+<a id="engine-strand-loss"></a>
+- source_spec: `_bmad-output/implementation-artifacts/spec-rope-wheel-plane.md`
+  summary: **ENGINE-STRAND-LOSS.** A Weight that swings on a rope hardly loses any swing and never comes to rest, so it keeps its machine awake for the whole Run. Nothing in the engine takes energy from a strand that bends where it is held, and the Weight declares no drag.
+  evidence: A native probe on `cc025215`, a Weight on a straight rope of 1.8 m, 300 s, the longest Run. Swing to one side in the first and the last 10 s. Started at 0.5 rad with 4 kg, 0.863 m and 0.674 m, 22 % less; at 0.5 rad with 0.25 kg, 0.863 m and 0.711 m, 18 % less; at 0.05 rad with 4 kg, 0.090 m and 0.089 m, 1 % less. None of the three slept in 300 s. Control: a Weight of 4 kg hung at rest did not move and slept from about 0.5 s on. With the law of ENGINE-ROPE-WHEEL-PLANE a rope is free to swing out of the wheel's own plane, so more Weights show it: a Weight of 4 kg tied 0.06 m out of the plane goes on swaying over 0.021 m for 120 s, where it hung still before. One hung 0.18 m further out sways over 0.37 to 0.44 m, before 0.36 falling to 0.30 m. No swing gained energy.
+  destination: a slice of its own, not part of ENGINE-ROPE-WHEEL-PLANE. Direction (coordinator, 30 December 2026): a general loss where a strand is held, so that free falls keep their speed; no extra drag on bodies.
   status: open.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-named-el-239.md`
@@ -201,7 +208,7 @@
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
   summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.4 m, tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -966,7 +973,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **Already guarded:** `PackageRuntimeParityTests.cs:669` pins the labels, and `FanIntegrationTests.cs:504` and `FanAdmissionTests.cs:208` drive each index to its behaviour.
   - **Hardening:** derive the choice labels from the enum, so one declaration owns both the order and the names.
 - **destination:** the Fan element's next change, or a declarative-choice slice that derives labels from closed sets. No Fan code changed in B2a.
-- **status:** open.
+- **status:** done, 31 December 2026 (PLAY-KEEP, small words): the Fan's options are read from its enum, and are called "Its own power", "Power" and "Belt".
 
 ### Latent enum-conversion forms the B2a guard does not decide (ENGINE-CAPABILITY-INSTANCES B2a owner deferral, 22 December 2026)
 
@@ -1041,7 +1048,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** found by reading. It has not been seen in Chrome. The native test client delivers both in step, so no native test can show it.
 - **rationale:** ordering across the channels is a protocol change, outside the hotfix.
 - **destination:** the next Animation worker lifecycle slice, with the entry above.
-- **status:** open.
+- **status:** RESOLVED by `PLAY-KEEP` (31 December 2026; [contract](spec-play-clear.md#play-keep), "Settled while building"). It was seen in Chrome when the page began to open a kept machine: 12 of 33 reloads hung. The worker now holds a request for a later installation until that one comes. Tests: `WorkerHostStartupTests.AControlThatComesBeforeItsInstallationIsAnsweredAfterIt` and `AControlWhoseInstallationIsTakenBackIsRefusedAndTheNextIsTaken`.
 
 ### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
 
@@ -1324,7 +1331,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **a third place since the board edge repair (`9fb885f3`):** `RefreshPhysicsObservation` (`ui/Workshop.cs`) tells a fallen part only when the line does not hold `_refusedWords`. It is meant so: a refusal is read first.
 - **decision:** deferred by the coordinator on 30 December 2026 until the board edge repair and PLAY-WORDS have met.
 - **owner and destination:** `PLAY-KEEP`, the next slice that changes the status line.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026). All three places compare `StatusLine.Said`; no kept sentence is left.
 
 ### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
 
@@ -1333,7 +1340,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
 - **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
 - **owner and destination:** `PLAY-KEEP`.
-- **status:** open.
+- **status:** done by PLAY-KEEP (31 December 2026): `RefusedRequest.Lesson` and `RefusedRequest.Difficulty` have their own words.
 
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
 
@@ -1450,6 +1457,37 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a test of `PalettePlacementTests` can fail on two errors that Godot prints together: `Parameter "material" is null` (`material_set_shader`, in the dummy renderer that the tests use) and `Condition "p_elem->_root != this" is true` (`self_list.h`). No check of the test itself fails.
 - **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
 - **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
+- **tried by PLAY-KEEP (31 December 2026), without showing the two errors:** a second thread that forces one collection after another, first while a bench test places and undoes every part of the catalogue (3 rounds of 60 s, 3,510 parts, 21,895 collections), then while the test makes, copies and drops bare materials (2 rounds). In round 2 of the materials (120,000 made, 11,759 collections) there were 1,272 errors, all "Handle is not initialized" from Godot's C# bridge; so were the 22 errors of the parts. That is a fault of collecting at full speed beside the binding, not this one, and it hides whatever comes after it. The trial is not kept.
+- **what the code shows:** a part's own copies of materials are released on the main thread when the part goes (`PartOpacity.Release`). The materials that the art, the shadows and the turning ring make are left to the collector.
+- **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
+- **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
+- **status:** open.
+
+### "Your machine is kept." can come up to ten seconds too early (PLAY-KEEP, 31 December 2026)
+
+- **source:** the third review pass of `PLAY-KEEP`.
+- **summary:** if the connection to the machine is lost while a write is under way, the page says "Reload the page. Your machine is kept." before the browser has answered. If that write then fails, the page corrects its words, but a player who reloaded at once has lost the last change.
+- **evidence:** seen in the reviewer's native play and read from the code: `Workshop.LostByReload` counts a machine whose write has not ended as kept, and a write counts as failed after 10 seconds. It needs two faults within that time.
+- **likely home:** the next slice that changes what the page says when the connection is lost.
+- **status:** open.
+
+### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
+
+- **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.
+- **summary:** the Conveyor belt's "Belt per turn" and the Wound spring's "Winding per turn" do not say what they do for the machine. "Belt speed" and "Winding speed" would.
+- **why not now:** another lane holds the rope, pulley and belt packages.
+- **likely home:** that lane's next slice.
+- **status:** open.
+
+<a id="rope-straight-row-jump"></a>
+
+### A rope's length can jump past a straight row of wheels (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the informed review of `5c696364`, and the implementer's walks in the closing repair.
+- **summary:** when a rope leaves the wheels of a straight row and takes them up again, its length can change at once, in one plane. The player sees the load fall until the rope is tight, or sees it drawn in slowly. It needs both ends moving freely past the row, or wheels threaded in another order than they stand.
+- **evidence:** wheels in order, both ends moving: 288 jumps in 21.6 million steps, up to .785 m with three wheels .9 to 1.2 m apart between the centres, at most .19 m from 1.6 m on; with one end fixed none. Wheels in another order: with one end fixed too, up to .83 m, and up to .27 m from 1.6 m on ([run log, E15](run-logs/spec-rope-wheel-plane.md)). These are calculated movements. It has not been seen in a Run.
+- **cause:** for wheels in order, by reading, not shown: the rope has left both wheels, touches the second, and takes the first up again with an old turning sense, because two wheels off the rope never compare theirs. For wheels in another order it has not been examined.
+- **likely home:** the next change to the rope's route, once a machine that a player can build shows it.
 - **owner:** unassigned.
 - **status:** open.

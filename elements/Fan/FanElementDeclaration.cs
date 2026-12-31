@@ -14,13 +14,21 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
     private static readonly PortId ActivationIn = new("ActivationIn");
     private static readonly PortId PowerIn = new("PowerIn");
     private enum SupplyMode { SelfContained, Electrical, Shaft }
+    /// <summary>What the player reads: the words of the tools that bring the power.</summary>
+    private static string Label(SupplyMode mode) => mode switch
+    {
+        SupplyMode.SelfContained => "Its own power",
+        SupplyMode.Electrical => "Power",
+        SupplyMode.Shaft => "Belt",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Not a way to run a fan.")
+    };
     private static ChoicePredicate Select(SupplyMode mode) => new(new("supply"), (int)mode);
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
 
     public ElementMetadata Metadata => new(Id: "fan", ElementCategory.Power, "Fan",
-        "A fan blows along its arrow. Choose its own power, Electrical input or Shaft input. Solid obstacles block the wind.",
+        "A fan blows along its arrow. It runs on its own power, on a power cord or on a belt. Solid obstacles block the wind.",
         new(.4f, 184f / 255f, 201f / 255f, 1), 66, "res://elements/Fan/icon.svg", ScenePath: "res://elements/Fan/fan.tscn",
-        [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Its own power", "Electrical", "Shaft"]),
+        [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, [.. Enum.GetValues<SupplyMode>().Select(Label)]),
          new("powered", "Switch", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Off", "On"]),
          new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 0, 40, 9, []),
          new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .1f, 12, 5, []),

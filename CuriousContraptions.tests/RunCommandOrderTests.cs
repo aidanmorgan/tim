@@ -550,7 +550,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     private async Task Play(Func<Bench, Task> play, bool workerIsLost = false)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);
         godot.Tree.Root.AddChild(scene);

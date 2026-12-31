@@ -73,7 +73,7 @@ public sealed class DynamoElementDeclaration : IHingeElement, ISupplyElement, IS
         new("Visual/Rotor", new(0f, 0.3f, 0f, 0.1f))
     ];
 
-    public IReadOnlyList<EventDescriptor> Events => [];
+    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.ElectricalPowered)];
 
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
 
