@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor", "eccentric_cam", "twin_cam", "pausing_cam"];
+    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor", "eccentric_cam", "twin_cam", "pausing_cam", "docking_lift"];
     public static TheoryData<string> Names => [.. Parts];
 
     // The tolerances are 2 mm on the centre and 3% of the largest moment. The defect they exclude is a mass frame left behind when a shape

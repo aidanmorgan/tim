@@ -155,6 +155,13 @@ public sealed class VisibleSolidColliderTests
             [.. CamHousing, "Visual/BarLeft", "Visual/BarRight", "Visual/Cam/Hub", .. Enumerable.Range(0, 13).Select(i => $"Visual/Cam/Lobe_{i}")],
             null, [], ["Visual/Cam/LobeMark", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
 
+        // EL-220: the tray, its sides and its sleeves slide on the posts; plate, posts and crossbar grow with the height setting.
+        [new PartId("docking_lift")] = new(
+            ["Visual/Base", "Visual/Plate", "Visual/PostFront", "Visual/PostBack", "Visual/Crossbar", "Visual/Indicator", "Visual/Socket_PowerIn", "Visual/Socket_UpIn",
+             "Visual/Socket_DownIn", "Visual/Socket_LowerDockOut", "Visual/Socket_UpperDockOut", "Visual/Tray/Floor", "Visual/Tray/SideFront", "Visual/Tray/SideBack",
+             "Visual/Tray/SleeveFront", "Visual/Tray/SleeveBack"],
+            null, [], [], ["Visual/Tray"]),
+
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.
         [new PartId("ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Stripe"], []),
