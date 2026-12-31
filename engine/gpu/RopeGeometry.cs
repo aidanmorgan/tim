@@ -12,44 +12,50 @@ public static partial class RopeGeometry
     {
         if (!Finite(from) || !Finite(to) || !float.IsFinite(maximum) || maximum < 0f || !ClosedSet.IsDefined(state))
             throw new ArgumentException("Invalid rope artwork input.");
+        var hanging = state == RopeState.Slack ? Sag(from, to, maximum) : Vector3.Zero;
         var points = new Vector3[Segments + 1];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var t = (float)i / Segments;
+            points[i] = Vector3.Lerp(from, to, t) + hanging * Depth(t);
+        }
+        return points;
+    }
+
+    /// <summary>How far the middle of a piece hangs from the straight way between its ends, and to which side: down, square to that way.
+    /// Zero for a piece that is no longer than the way.</summary>
+    private static Vector3 Sag(Vector3 from, Vector3 to, float length)
+    {
         var chord = to - from;
         var distance = chord.Length();
-        if (state != RopeState.Slack || maximum <= distance)
-        {
-            Fill(0f, Vector3.Zero);
-            return points;
-        }
+        if (length <= distance) return Vector3.Zero;
         var direction = -Vector3.UnitY;
         if (distance > 0f)
         {
             var axis = chord / distance;
             direction -= axis * Vector3.Dot(direction, axis);
-            if (direction.LengthSquared() < .0001f) direction = Vector3.UnitX;
-            else direction = Vector3.Normalize(direction);
+            direction = direction.LengthSquared() < .0001f ? Vector3.UnitX : Vector3.Normalize(direction);
         }
-        var low = 0f; var high = maximum;
+        var low = 0f; var high = length;
         // Bisection is bounded cosmetic tessellation, not a physics tolerance or population limit.
         for (var iteration = 0; iteration < 24; iteration++)
         {
             var middle = (low + high) * .5f;
-            Fill(middle, direction);
-            var length = 0f;
-            for (var i = 1; i < points.Length; i++) length += Vector3.Distance(points[i - 1], points[i]);
-            if (length < maximum) low = middle; else high = middle;
+            if (DrawnLength(chord, direction * middle) < length) low = middle; else high = middle;
         }
-        Fill((low + high) * .5f, direction);
-        return points;
-
-        void Fill(float sag, Vector3 down)
-        {
-            for (var i = 0; i < points.Length; i++)
-            {
-                var t = (float)i / Segments;
-                points[i] = Vector3.Lerp(from, to, t) + down * (sag * 4f * t * (1f - t));
-            }
-        }
+        return direction * ((low + high) * .5f);
     }
+
+    private static float DrawnLength(Vector3 chord, Vector3 sag)
+    {
+        var length = 0f;
+        for (var i = 1; i <= Segments; i++)
+            length += (chord / Segments + sag * (Depth((float)i / Segments) - Depth((i - 1f) / Segments))).Length();
+        return length;
+    }
+
+    /// <summary>The share of its sag by which a piece hangs at a place along it, from 0 at its start to 1 at its end.</summary>
+    private static float Depth(float along) => 4f * along * (1f - along);
 
     private static bool Finite(Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 }
