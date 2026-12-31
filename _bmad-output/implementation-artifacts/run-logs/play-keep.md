@@ -95,3 +95,23 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 **Checks:** 2,053 tests in the page's, affected, scan and static-gate classes; 0 failed, 0 skipped. Policy with maintainability and lint pass.
 
 **Chrome:** 29 checks, all seen. Two were missing at first, both through the play itself: it let the browser drop the held request at once, so the sentence came before the lesson was left; and it was slower than the late answer. Both sections were corrected and played again on the same build.
+
+## Entry 6 — repair after the live playtest (31 December 2026, implementation owner)
+
+Repairs the four faults of the live playtest (Entry 5, on the branch `playtest-lane`). Code: `b9cafedc` and `eb159ff4`, which holds main `41eac175`.
+
+| Fault | Native test (`KeepingTests`) or page test | Chrome, Release build of `eb159ff4` |
+| :--- | :--- | :--- |
+| 1: Save replaced the only earlier save | `SaveAsksBeforeItReplacesAnotherMachine`, `TheQuestionOfSaveEndsWithTheNextDeed`, `SaveAsksBeforeItReplacesOneOfAnotherVersion`, `AnUntouchedLevelIsNotSaved` | A Save in a lesson asks, asks again after an edit, answers a double click, and then replaces |
+| 2: the last of two tabs won | `ATabNeverReplacesWhatAnotherTabHasMadeSince`, `AMachineChangedInAnotherTabIsNamedOnceItsLevelIsLeft` | Two tabs, both changed, both reloaded, and a Save in one |
+| 2, in the moment between look and write | `AWriteOnItsWayDoesNotReplaceWhatAnotherTabStoresMeanwhile`, `ASaveOnItsWayAsksAboutWhatAnotherTabSavesMeanwhile`; `workshop-save-storage.test.ts` | The moment itself: none |
+| 3: blocked site data | `workshop-isolation.test.ts` | Site data turned off in Chrome's settings: the page says what to allow. Turned on again and Reload: the game starts |
+| 4: Undo of a Load from a lesson | `OneUndoTakesALoadBack` | Back in the lesson with its machine, an older step can be undone, the workshop has its own machine back |
+
+**The save that players already have** is the one save. It is read as before and never replaced unasked. Nothing is converted.
+
+**Checks on `eb159ff4`:** 2,308 tests in the page's, affected, scan and static-gate classes and in three tool test projects, and the 282 page tests in Node; 0 failed, 0 skipped. Policy and lint pass, both with the complexity limits.
+
+**Chrome:** 31 checks, all seen.
+
+**The reviewer's random play:** 4,500 steps each with refusing, damaged and silent storage: no loss without a word. 4,500 steps with whole storage: no wrong machine, 91 Loads undone. That play first reported differences, because it expected the old Undo of a Load; it now follows the new rule.
