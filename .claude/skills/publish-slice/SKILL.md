@@ -9,7 +9,7 @@ One lane publishes at a time. Work in the slice's own worktree.
 
 1. **Token.** Get the publish token from the coordinator. Without it, stop.
 2. **Merge main.** `git fetch origin`, then merge `origin/main` if the lane does not already hold it. Never rebase or force-push. Keep both sides in shared documents.
-3. **Test the merge.** Run `npm ci --ignore-scripts && npm run lint:check`: Git runs no pre-commit hook for a clean merge. Then run what the Proportionate testing table in `AGENTS.md` requires for the merged change. Use the `full-round` skill only where the table asks for a full round.
+3. **Test the merge.** The merge hook ran the quick code checks on a merge without conflicts, and the push hook runs them again on the pushed commit; a fast-forward runs no hook. If either says that the checks did not run, stop. Then run what the Proportionate testing table in `AGENTS.md` requires for the merged change. Use the `full-round` skill only where the table asks for a full round.
 4. **Approve.** An independent reviewer gives SnapshotApproval on the exact merged commit.
 5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2 and merge again.
 6. **Prove it landed.** `git fetch origin` and check that `git merge-base --is-ancestor <commit> origin/main` succeeds. For a rule, also read it back with `git show origin/main:<file>`.

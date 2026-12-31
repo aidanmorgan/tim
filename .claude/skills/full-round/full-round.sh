@@ -82,7 +82,8 @@ build() {
 }
 if ! build > "$logs/build.log" 2>&1; then
     echo "FAILED: lint or build"
-    grep -E 'error|Error' "$logs/build.log" | head -20
+    # The code check says its findings in one line of JSON.
+    grep -E '"ok":false|error|Error' "$logs/build.log" | head -20
     exit 1
 fi
 

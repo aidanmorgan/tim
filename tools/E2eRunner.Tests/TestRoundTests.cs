@@ -363,6 +363,18 @@ public sealed partial class TestRoundTests : IDisposable
         Assert.All([steps[0], steps[^1]], step => Assert.Contains(" --full-round candidate --again a new machine ", step, StringComparison.Ordinal));
     }
 
+    /// <summary>A round that the code check stops says what the check found, and builds nothing.</summary>
+    [Fact]
+    public async Task AFullRoundShowsWhatTheCodeCheckFound()
+    {
+        const string finding = """{"ok":false,"issues":[{"tool":"suppressions","findings":[{"rule":"no-suppressions","at":"ui/Part.cs:12","message":"Fix the code."}]}]}""";
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "finding"), finding + "\n", TestContext.Current.CancellationToken);
+        var (exitCode, said) = await RunScriptAsync(0, NotPassed);
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(finding, said, StringComparison.Ordinal);
+        Assert.DoesNotContain("built", await File.ReadAllLinesAsync(Path.Combine(folder.FullName, "steps"), TestContext.Current.CancellationToken));
+    }
+
     /// <param name="failing">The number of the git call that fails, or 0.</param>
     /// <param name="answer">The exit code of the tool when it is asked whether the commit already passed.</param>
     private async Task<(int ExitCode, string Said)> RunScriptAsync(int failing, int answer, params string[] arguments)

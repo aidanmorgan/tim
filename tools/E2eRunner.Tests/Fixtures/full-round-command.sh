@@ -21,4 +21,5 @@ case "$(basename "$0")" in
         esac
         ;;
     node) echo v26.12.1 ;;
+    npm) if [ "$*" = "run lint:check" ] && [ -f "$STAND_IN/finding" ]; then cat "$STAND_IN/finding"; exit 1; fi ;;
 esac
