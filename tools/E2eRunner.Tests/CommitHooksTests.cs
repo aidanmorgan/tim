@@ -217,7 +217,7 @@ public sealed class CommitHooksTests : IDisposable
     private async Task CreateRepositoryAsync()
     {
         CheckScene.PlantTools(repository);
-        foreach (var file in new[] { ".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/pre-push", "tools/lint/check.ts", "tools/lint/check-tools.ts" })
+        foreach (var file in new[] { ".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/pre-push", "tools/lint/check.ts", "tools/lint/start.ts", "tools/lint/check-tools.ts" })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repository, file))!);
             File.Copy(Path.Combine(TestRepository.Root, file), Path.Combine(repository, file));

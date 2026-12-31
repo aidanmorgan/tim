@@ -8,7 +8,7 @@ import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ri
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 
 export interface AnimationImports { reply(bytes: Uint8Array): void; batch(bytes: Uint8Array): void; }
-export interface Posted { failure?: boolean; animationOutput?: Uint8Array; animationBatch?: Uint8Array; }
+interface Posted { failure?: boolean; animationOutput?: Uint8Array; animationBatch?: Uint8Array; }
 interface WorkerEvent { data: unknown; ports: readonly Pick<MessagePort, 'close'>[]; }
 interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: WorkerEvent): void; }
 const source = await readFile('CuriousContraptions.Animation.Worker/wwwroot/worker.js', 'utf8');

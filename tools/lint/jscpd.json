@@ -1,0 +1,13 @@
+{
+  "format": ["csharp", "typescript"],
+  "mode": "weak",
+  "minTokens": 70,
+  "ignoreIdentifiers": true,
+  "similarity": 0.85,
+  "minNodes": 60,
+  "reporters": ["json"],
+  "ignore": [
+    "**/*.Tests/**", "**/*.tests/**", "**/*.test.ts", "tools/Coverage/**", "CuriousContraptions.FlatBuffers/**",
+    "_bmad*/**", ".agents/**", ".claude/**"
+  ]
+}
