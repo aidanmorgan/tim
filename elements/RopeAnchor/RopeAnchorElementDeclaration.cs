@@ -8,7 +8,7 @@ public sealed class RopeAnchorElementDeclaration : IMechanicalElement, ISceneGeo
 {
     private static readonly PortId Tie = new("Tie");
     public ElementMetadata Metadata => new(Id: "rope_anchor", Category: ElementCategory.Motion, DisplayName: "Rope anchor",
-        Description: "A fixed tie-off for a rope. Connect a load to suspend it or make a pendulum.",
+        Description: "Holds one end of a rope in place. Hang a part from it, or let one swing.",
         Color: new(.84f, .61f, .28f, 1f), PaletteOrder: 32, IconPath: "res://elements/RopeAnchor/icon.svg",
         ScenePath: "res://elements/RopeAnchor/rope_anchor.tscn", Parameters: []);
     public ElementPresentation Presentation => new(.55f, PresentationAxes.None, [], [], [], []);

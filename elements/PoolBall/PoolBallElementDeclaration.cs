@@ -17,7 +17,7 @@ public sealed class PoolBallElementDeclaration : ITargetClassElement, ISceneGeom
         Id: "pool_ball",
         Category: ElementCategory.Motion,
         DisplayName: "Pool ball",
-        Description: "A small, hard, lively ball. Passes on nearly all its speed and rolls a long way.",
+        Description: "A small, hard, lively ball. It passes on nearly all its speed and rolls a long way.",
         Color: new(0.1608f, 0.2235f, 0.3294f, 1f),
         PaletteOrder: 103,
         IconPath: "res://elements/PoolBall/icon.svg",

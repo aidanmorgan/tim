@@ -17,7 +17,7 @@ public sealed class SoccerBallElementDeclaration : ITargetClassElement, ISceneGe
         Id: "soccer",
         Category: ElementCategory.Motion,
         DisplayName: "Soccer ball",
-        Description: "A light, lively ball. Bounces higher and presses less than heavy balls.",
+        Description: "A light, lively ball. It bounces high and pushes little.",
         Color: new(1f, 0.9725f, 0.9137f, 1f),
         PaletteOrder: 102,
         IconPath: "res://elements/SoccerBall/icon.svg",

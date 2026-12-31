@@ -26,7 +26,7 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
 
     public ElementMetadata Metadata => new(Id: "fan", ElementCategory.Power, "Fan",
-        "A fan blows along its arrow. It runs on its own power, on a power cord or on a belt. Solid obstacles block the wind.",
+        "Blows along its arrow and pushes light things. It runs by itself, or set it to run on power or a belt. Anything solid in the way stops the wind.",
         new(.4f, 184f / 255f, 201f / 255f, 1), 66, "res://elements/Fan/icon.svg", ScenePath: "res://elements/Fan/fan.tscn",
         [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, [.. Enum.GetValues<SupplyMode>().Select(Label)]),
          new("powered", "Switch", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Off", "On"]),

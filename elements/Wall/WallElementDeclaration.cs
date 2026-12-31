@@ -18,7 +18,7 @@ public sealed class WallElementDeclaration : IMechanicalElement, ISceneGeometryE
         Id: "wall",
         Category: ElementCategory.Structure,
         DisplayName: "Wall",
-        Description: "A solid panel. Move, rotate or stretch its three local dimensions to guide and contain balls.",
+        Description: "A solid panel to guide balls or hold them in. You can turn it and set its width, height and thickness.",
         Color: new(0.76f, 0.56f, 0.32f, 1f),
         PaletteOrder: 5,
         IconPath: "res://elements/Wall/icon.svg",

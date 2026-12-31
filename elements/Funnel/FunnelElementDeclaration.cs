@@ -19,7 +19,7 @@ public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometr
         Id: "funnel",
         Category: ElementCategory.Motion,
         DisplayName: "Funnel",
-        Description: "A wide hollow funnel. Gathers falling balls from a wide 2.6-unit mouth into the standard 1.3-unit tube bore by gravity and contact alone.",
+        Description: "Gathers falling balls in its wide mouth and lets them out through a narrow one below that fits a pipe.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 19,
         IconPath: "res://elements/Funnel/icon.svg",

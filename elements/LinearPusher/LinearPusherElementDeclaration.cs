@@ -11,7 +11,7 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
     private static readonly PortId PowerIn = new("PowerIn");
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
     public ElementMetadata Metadata => new(Id: "linear_pusher", ElementCategory.Power, "Linear pusher",
-        "Separate extend and retract commands move the head. Both commands, no command, or lost power lock its current position.",
+        "It needs power at Power in. Then power at Push out moves the head out, and power at Pull back brings it in. With both or neither, the head stays where it is.",
         new(.4f, .72f, .79f, 1f), 40, "res://elements/LinearPusher/icon.svg", ScenePath: "res://elements/LinearPusher/linear_pusher.tscn",
         [new("stroke", "Reach", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, []),
          new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, []),

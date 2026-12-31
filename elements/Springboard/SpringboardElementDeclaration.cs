@@ -17,7 +17,7 @@ public sealed class SpringboardElementDeclaration : ISliderElement, ISceneGeomet
         Id: "spring",
         Category: ElementCategory.Motion,
         DisplayName: "Springboard",
-        Description: "A moving plate compresses its spring under contact and returns stored elastic energy.",
+        Description: "Whatever lands on its plate presses the spring down and is thrown back.",
         Color: new(0.96f, 0.7f, 0.33f, 1f),
         PaletteOrder: 12,
         IconPath: "res://elements/Springboard/icon.svg",

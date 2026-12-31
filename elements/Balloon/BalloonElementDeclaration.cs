@@ -16,7 +16,7 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
     private const float DryRadius = .0625f;
     private const float VolumeFactor = 4f * MathF.PI / 3f;
     public ElementMetadata Metadata => new(Id: "balloon", Category: ElementCategory.Motion, DisplayName: "Balloon",
-        Description: "A sealed buoyant envelope. Radius is measured in Standard atmosphere. Tie at its centre; strong impacts release its gas.",
+        Description: "Floats up. Tie a rope to it to lift or hold something. A hard knock bursts it.",
         Color: new(237f / 255f, 99f / 255f, 120f / 255f, 1), PaletteOrder: 65,
         IconPath: "res://elements/Balloon/icon.svg", ScenePath: "res://elements/Balloon/balloon.tscn",
         Parameters: [

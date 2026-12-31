@@ -28,7 +28,7 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
         Id: "weight_tray",
         Category: ElementCategory.Control,
         DisplayName: "Weight tray",
-        Description: "Weighs what rests in its pan and holds it there. Closes a circuit while the load is heavy enough.",
+        Description: "Holds what lands in its pan. While the load is heavy enough, it gives a signal and lets power through.",
         Color: new(0.91f, 0.72f, 0.39f, 1f),
         PaletteOrder: 402,
         IconPath: "res://elements/WeightTray/icon.svg",

@@ -25,7 +25,7 @@ public sealed class StateLatchElementDeclaration : ISignalElement, ISupplyElemen
         Id: "latch",
         Category: ElementCategory.Control,
         DisplayName: "Latch",
-        Description: "Set closes the electrical contact; Reset opens it. Reset wins simultaneous triggers. Remembers its state without power, but needs a connected supply to power another device.",
+        Description: "A signal at Set switches it on, and one at Reset switches it off. It stays as it is until then. While on, it lets power through and gives a signal.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 24,
         IconPath: "res://elements/StateLatch/icon.svg",

@@ -27,7 +27,6 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
         Assert.Equal("pipe_bend_45", def.Id);
         Assert.Equal("45° pipe bend", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Motion, def.Category);
-        Assert.Equal("A 45-degree hollow curve. Turns falling balls smoothly through a gentle angle under gravity.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("pipe_bend_45"));

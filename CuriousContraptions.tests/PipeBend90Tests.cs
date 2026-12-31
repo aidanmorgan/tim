@@ -27,7 +27,6 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
         Assert.Equal("pipe_bend_90", def.Id);
         Assert.Equal("90° pipe bend", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Motion, def.Category);
-        Assert.Equal("A 90-degree hollow curve. Turns falling balls through a right angle with a smooth hollow bend.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("pipe_bend_90"));

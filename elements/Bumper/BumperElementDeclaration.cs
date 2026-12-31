@@ -30,7 +30,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
         Id: "bumper",
         Category: ElementCategory.Motion,
         DisplayName: "Pinball bumper",
-        Description: "A round spring-loaded bumper kicks a ball away from its point of impact.",
+        Description: "Kicks away a ball that touches it. It needs power to kick.",
         Color: new(0.87f, 0.44f, 0.35f, 1f),
         PaletteOrder: 7,
         IconPath: "res://elements/Bumper/icon.svg",

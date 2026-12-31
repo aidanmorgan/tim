@@ -31,7 +31,7 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
         Id: "battery",
         Category: ElementCategory.Power,
         DisplayName: "Battery",
-        Description: "Supplies electricity through a wire; activation signals cannot replace a battery.",
+        Description: "Gives power through a power wire. A machine that uses a lot can empty it.",
         Color: new(0.87f, 0.44f, 0.35f, 1f),
         PaletteOrder: 11,
         IconPath: "res://elements/Battery/icon.svg",

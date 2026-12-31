@@ -4,7 +4,16 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions;
 
 /// <summary>What a button is called and what a press on it does, in a few words that begin small and have no full stop.</summary>
-public readonly record struct ButtonWords(string Name, string Does);
+/// <param name="About">Whole sentences about what the button stands for, as the declared words of a part.</param>
+public readonly record struct ButtonWords(string Name, string Does, string About = "")
+{
+    /// <summary>What the page says at the button: what a press does, or why it does nothing, and then what the button stands for.</summary>
+    public string Say(string? whyOff)
+    {
+        var first = whyOff ?? Does;
+        return $"{Name}: {(first.Length > 0 ? first + ". " : "")}{About}".TrimEnd();
+    }
+}
 
 /// <summary>While the mouse rests on a button, or the keyboard has it, the hint line says what the button does; a switched-off one says why.
 /// Nothing floats over the page (visual-and-ux-design.md, "Text and states").</summary>
@@ -22,7 +31,7 @@ public partial class Workshop
         var button = ButtonAtHand();
         if (button != _spokenOf) (_spokenOf, _saidBefore) = (button, _status.Said);
         var words = button?.Words is { } known && _status.Said == _saidBefore && !StatusIsNeeded
-            ? $"{known.Name}: {(button.Disabled ? WhyOff(button) : known.Does)}." : null;
+            ? known.Say(button.Disabled ? WhyOff(button) : null) : null;
         if (words is not null) _buttonWords.Text = words;
         (_buttonWords.Visible, _status.Visible) = (words is not null, words is null);
     }
@@ -43,6 +52,7 @@ public partial class Workshop
         if (!Builds) return "press Back to building first";
         if (button == _undoButton) return "there is nothing to take back";
         if (button == _startAgain) return "nothing has been changed yet";
+        if (_paletteRows.Exists(row => row.Button == button)) return "all of these are on the bench";
         return button is StepButton ? "this part is fixed" : "this cannot be used now";
     }
 

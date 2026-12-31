@@ -15,7 +15,7 @@ public sealed class BallElementDeclaration : ITargetClassElement, ISceneGeometry
         Id: "ball",
         Category: ElementCategory.Motion,
         DisplayName: "Basketball",
-        Description: "A lively, medium-weight ball. Rolls, falls, and transfers momentum.",
+        Description: "A lively ball of medium weight. It rolls, falls, bounces and pushes what it hits.",
         Color: new(0.96f, 0.49f, 0.22f, 1f),
         PaletteOrder: 1,
         IconPath: "res://elements/Ball/icon.svg",
