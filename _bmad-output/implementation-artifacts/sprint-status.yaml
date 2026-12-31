@@ -633,7 +633,7 @@ development_status:
   engine-instanced-rendering: backlog # order 8c (coordinator decision 40): instanced draw batches on WebGL 2 and WebGPU fed by the pose ring
   engine-tick-allocation: backlog
   engine-soa-simd: backlog
-  engine-large-island: backlog # order 10b (owner decision 24af): large-island cost and the wrong-face root cause; the last of the performance stories (owner decision 24an)
+  engine-large-island: in-progress # order 10b (owner decision 24af), brought forward: large-island cost and the wrong-face root cause; first slice (one ascent for every island; walls stand) in spec-engine-large-island.md
   # Orders 11-13 (owner decision 18): ENGINE-GAS-NETWORK, ENGINE-LIQUID, ENGINE-THERMAL; order: current programme.
   engine-gas-network-store-record: backlog # first ENGINE-GAS-NETWORK slice: one store record (m, V, U) with a typed volume source; no contract yet (spec-engine-gas-network-axial-chamber.md P2, O-5); owner root coordinator
   engine-state-deltas: backlog # order: current programme (cluster 2)

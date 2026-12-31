@@ -1,26 +1,25 @@
 namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>L6's exact solve (Physics Core §8, Solver Annex, method steps 1 and 3): the exact rows of one view solved by a sparse
-/// direct body-elimination kernel inside a primal active set. The face solve minimises ‖M^½(v − v*)‖ subject to the working set's
+/// direct body-elimination kernel inside an active set. The face solve minimises ‖M^½(v − v*)‖ subject to the working set's
 /// rows held at their targets; it is a multifrontal elimination of the stacked rows [J_W (hard); √M·I (mass)] over one body
 /// order fixed for the whole call (greedy minimum degree on the row graph, fill edges added as each body goes, ties to the lower
 /// body index), every transformation confined to one front (a body's six dofs and its uneliminated neighbours):
-/// 1. hard rows: row operations on the body's columns, the row pivot chosen by relative remainder, hard rows (bilateral and
-///    unilateral) before box rows, rank decided at <see cref="RankTolerance"/> of each row's norm with no regularisation; rows the
+/// 1. hard rows: row operations on the body's columns, the row pivot chosen by relative remainder, bilateral rows before
+///    unilateral rows before box rows, rank decided at <see cref="RankTolerance"/> of each row's norm with no regularisation; rows the
 ///    decision finds dependent pass to the parent front or are dependent members of the face;
 /// 2. mass rows (the body's own √M rows and its children's contribution rows): Givens triangularisation by mass class, the
 ///    later column groups forming the contribution block (the composite inertia in factor form) handed to the parent front;
 /// 3. solve: forward right-hand-side replay in elimination order and back-substitution in reverse; multipliers from the leaf-first
 ///    balance of each body's pivot dofs, mapped back to the rows through the recorded row operations; a face minimiser's solve is
 ///    followed by one refinement step on the same factor.
-/// Phase 1 grows the working set with violated rows (resolving an inconsistent dependent member first); phase 2 releases the
-/// least-index member whose multiplier lies outside its bound (Bland) along one direction solve until a row blocks; the final face
-/// adds the touching unilateral rows. A work cap, a repeated face or a returned state that breaks the energy certificate ends the
-/// solve by the stop rule, which discards the iterate and finishes the same rows by a fixed number of projected sweeps. Body dofs are
-/// linear x, y, z in
-/// world axes and angular about the body's principal axes; a dof with no inertia (an infinite declared moment) has mass 1 and no
+/// One ascent of the dual objective finds the working set: loads always within their bounds move towards each face's, a row whose load
+/// reaches its bound leaves, and violated rows join at a face all loads have reached; the final face adds the touching unilateral
+/// rows. A work cap, a repeated face or a returned state that breaks the energy certificate ends the
+/// solve by the stop rule, which finishes the same rows from the loads reached by a fixed number of projected sweeps. Body dofs are
+/// linear x, y, z in world axes and angular about the body's principal axes; a dof with no inertia (an infinite declared moment) has mass 1 and no
 /// Jacobian, so its velocity is the momentum given. Element-free: rows are generic (body, Jacobian) entry lists.</summary>
-internal sealed class ExactRowSolver
+internal sealed partial class ExactRowSolver
 {
     /// <summary>The rank tolerance, 2⁻¹⁴ of a row's norm; Physics Core §8, Solver Annex, Rank, states and derives it.</summary>
     public const float RankTolerance = 6.1035156e-5f;
@@ -53,7 +52,8 @@ internal sealed class ExactRowSolver
     /// RowLo ≤ λ ≤ RowHi (RowLo ≤ 0 ≤ RowHi), fixed for the whole solve.</summary>
     public ExactRowKind[] RowKind = [];
     public float[] RowLo = [], RowHi = [];
-    /// <summary>Warm state on entry and final state on exit: a unilateral row's activity.</summary>
+    /// <summary>Warm state on entry and on exit: whether a unilateral row starts in the working set, and whether the returned face's
+    /// factor kept it. A redundant touching row is met too, but not active.</summary>
     public bool[] RowActive = [];
     /// <summary>Warm state on entry and final state on exit of a box row: its bound side. A side whose bound is not finite enters
     /// free.</summary>
@@ -65,8 +65,6 @@ internal sealed class ExactRowSolver
     public float[] Velocity = [], Lambda = [];
     /// <summary>The rows of a dependent equality set whose targets conflicted and were replaced by their least-squares fit.</summary>
     public bool[] RowFitted = [];
-    /// <summary>Factorisations used by the last solve (work cap 4·(rows + box rows) + 32).</summary>
-    public int Factorisations;
 
     public void Begin(int bodies, int rows)
     {
@@ -228,7 +226,7 @@ internal sealed class ExactRowSolver
     private float[] _sc = [], _w = [], _rowRef = [], _js = [];
     private bool[] _dep = [];
     private int[] _rows = [];
-    private int _m, _n, _kept;
+    private int _m, _n;
     private float[] _jsPrev = [], _massPrev = [];
     private int[] _rowsPrev = [], _rowStartPrev = [], _entryBodyPrev = [];
     private int _mPrev = -1, _nbPrev = -1, _rowCountPrev = -1, _entryCountPrev = -1;
@@ -241,7 +239,6 @@ internal sealed class ExactRowSolver
     /// Jacobians, the masses and the order are all unchanged.</summary>
     private bool Build(ReadOnlySpan<bool> set)
     {
-        Factorisations++;
         var nb = BodyCount; var n = _n = nb * Dof;
         ScaleDofs(nb);
         var ne = EntryCount;
@@ -252,14 +249,12 @@ internal sealed class ExactRowSolver
         ScaleRows();
         if (SameFactor(m, nb, ne, n))
         {
-            Factorisations--;
             for (var k = 0; k < nb; k++) { _fronts[k].Generation = _generation; _fronts[k].Rebuilt = false; }
             return true;
         }
         _mPrev = -1;
         GatherRows(nb, m);
         Array.Clear(_dep, 0, RowCount);
-        _kept = 0;
         for (var k = 0; k < nb; k++)
         {
             var f = _fronts[k];
@@ -362,7 +357,6 @@ internal sealed class ExactRowSolver
     private void ReuseFront(Front f, int k)
     {
         f.Rebuilt = false;
-        _kept += f.K;
         var parent = f.G > 1 ? _pos[f.Bodies[1]] : -1;
         if (parent >= 0) { _childNext[k] = _childHead[parent]; _childHead[parent] = k; }
     }
@@ -460,8 +454,9 @@ internal sealed class ExactRowSolver
         }
     }
 
-    /// <summary>Row operations on the front body's six columns: relative row pivoting, hard rows before box rows (so a box row
-    /// dependent on hard rows is the dependent one), and the geometric rank decision.</summary>
+    /// <summary>Row operations on the front body's six columns: relative row pivoting, equality rows before unilateral rows before box
+    /// rows, and the geometric rank decision. A front eliminates no row by a row of a later kind, so an equality row depends on equality
+    /// rows only, and a contact or a drive that a joint rules out is the dependent row, never the joint.</summary>
     private void HardEliminate(Front f)
     {
         int nc = f.Nc, nh = f.Nh;
@@ -479,7 +474,6 @@ internal sealed class ExactRowSolver
             f.HState[best] = HardRow.Pivot; f.HPivCol[best] = col; f.PivSlot[f.K++] = best;
             EliminateColumn(f, best, col);
         }
-        _kept += f.K;
         for (var j = 0; j < nh; j++)
         {
             if (f.HState[j] != HardRow.Unassigned) continue;
@@ -495,12 +489,12 @@ internal sealed class ExactRowSolver
     {
         int nc = f.Nc, nh = f.Nh;
         int best = -1; var bestScore = 0f;
-        for (var tier = 0; tier < 2 && !(bestScore > RankTolerance); tier++)
+        for (var kind = ExactRowKind.Equality; kind <= ExactRowKind.Box && !(bestScore > RankTolerance); kind++)
         {
             best = -1; bestScore = 0f;
             for (var j = 0; j < nh; j++)
             {
-                if (f.HState[j] != HardRow.Unassigned || IsBox(f.HOwner[j]) != (tier == 1)) continue;
+                if (f.HState[j] != HardRow.Unassigned || RowKind[f.HOwner[j]] != kind) continue;
                 var r2 = 0f;
                 for (var c = 0; c < Dof; c++) if (!isP[c]) r2 += f.H[j * nc + c] * f.H[j * nc + c];
                 var s = f.HRef[j] > 0f ? MathF.Sqrt(r2) / f.HRef[j] : 0f;
@@ -633,10 +627,9 @@ internal sealed class ExactRowSolver
     }
 
     // ------------------------------------------------------------------ solves on the built face
-    /// <summary>Full: momentum and targets; Direction: momentum J_p and targets 0 (row p's free motion on the face); Unit: target 1
-    /// on row p and 0 elsewhere with no momentum (the least-kinetic-energy face motion moving row p at unit speed); Correction: a Full
+    /// <summary>Full: momentum and targets; Direction: momentum J_p and targets 0 (row p's free motion on the face); Correction: a Full
     /// solve's residuals as momentum and targets (its refinement step).</summary>
-    private enum Rhs { Full, Direction, Unit, Correction }
+    private enum Rhs { Full, Direction, Correction }
 
     private float[] _xv = [], _xl = [], _vs = [], _vsc = [], _acc = [], _g = [], _accMag = [], _xlMag = [], _rho = [], _rhoMag = [];
     private float[] _corrMomentum = [], _corrTarget = [], _xv0 = [], _xl0 = [], _xlMag0 = [], _rho0 = [], _rhoMag0 = [], _g0 = [];
@@ -696,13 +689,13 @@ internal sealed class ExactRowSolver
                 _g[i] = g;
                 _vs[i] = _sc[i] * g / BodyMass[i];
             }
-        for (var k = 0; k < nb; k++) ForwardFront(_fronts[k], mode, dirRow);
+        for (var k = 0; k < nb; k++) ForwardFront(_fronts[k], mode);
         BackSubstitute(nb);
         for (var i = 0; i < n; i++) _xv[i] = _vsc[i] / _sc[i];
         Multipliers(nb, n);
     }
 
-    private void ForwardFront(Front f, Rhs mode, int dirRow)
+    private void ForwardFront(Front f, Rhs mode)
     {
         for (var j = 0; j < f.Nh; j++)
         {
@@ -710,7 +703,7 @@ internal sealed class ExactRowSolver
             if (src < 0)
             {
                 var r = -1 - src;
-                f.Ht[j] = mode switch { Rhs.Full => RowTarget[r], Rhs.Unit => r == dirRow ? 1f : 0f, Rhs.Correction => _corrTarget[r], _ => 0f };
+                f.Ht[j] = mode switch { Rhs.Full => RowTarget[r], Rhs.Correction => _corrTarget[r], _ => 0f };
                 f.HtMag[j] = MathF.Abs(f.Ht[j]);
             }
             else { var ch = _fronts[src >> 16]; var s = ch.HContrib[src & 0xFFFF]; f.Ht[j] = ch.Ht[s]; f.HtMag[j] = ch.HtMag[s]; }
@@ -888,11 +881,12 @@ internal sealed class ExactRowSolver
     private float LamTol(int r) => MathF.Max(_lamTol[r], 16f * Epsilon * _xlMag[r]);
 
     // ------------------------------------------------------------------ the active set
-    private bool[] _set = [], _inert = [], _setCertified = [], _noSet = [];
-    private float[] _v = [], _lam = [], _lamTol = [], _vCertified = [], _lamFace = [], _stopMobility = [];
-    private readonly HashSet<ulong> _history = [], _history2 = [];
+    private bool[] _set = [];
+    private float[] _v = [], _lam = [], _lamTol = [];
+    /// <summary>The faces the solve's loads have reached.</summary>
+    private readonly HashSet<ulong> _history = [];
     private int _cap;
-    private bool _capped, _stalled, _carried, _vIsFaceSolve;
+    private bool _capped, _stalled;
 
     private ulong Hash(ReadOnlySpan<bool> set)
     {
@@ -918,38 +912,11 @@ internal sealed class ExactRowSolver
         }
     }
 
-    /// <summary>A dependent member whose model slack is inconsistent: box members first (either sign), then unilateral members with a
-    /// negative model slack. Returns the least such row, or −1.</summary>
-    private int InconsistentDependent()
-    {
-        for (var i = 0; i < _m; i++)
-        {
-            var r = _rows[i];
-            if (_dep[r] && IsBox(r) && MathF.Abs(_rho[r]) > ViolationTolerance * (1f + MathF.Abs(RowTarget[r])) + 8f * Epsilon * _rhoMag[r]) return r;
-        }
-        for (var i = 0; i < _m; i++)
-        {
-            var r = _rows[i];
-            if (_dep[r] && IsUnilateral(r) && _rho[r] <-(ViolationTolerance * (1f + MathF.Abs(RowTarget[r])) + 8f * Epsilon * _rhoMag[r])) return r;
-        }
-        return -1;
-    }
+    /// <summary>Whether r is a dependent member whose target is inconsistent with the kept rows': the slack they imply for it, its model
+    /// slack, is negative (of either sign for a box row). Equality rows follow the redundant-row rule instead.</summary>
+    private bool Unmet(int r) => _dep[r] && OneSided(r) && (IsBox(r) ? MathF.Abs(_rho[r]) : -_rho[r]) > ModelSlackTol(r);
 
-    private bool AnyViolated(ReadOnlySpan<bool> set, ReadOnlySpan<float> v)
-    {
-        for (var r = 0; r < RowCount; r++)
-            if (!set[r] && OneSided(r) && Slack(r, v) < -SlackTol(r, v)) return true;
-        return false;
-    }
-
-    private bool SetIsBuilt(ReadOnlySpan<bool> set)
-    {
-        var n = 0;
-        for (var r = 0; r < RowCount; r++) if (set[r]) n++;
-        if (n != _m) return false;
-        for (var i = 0; i < _m; i++) if (!set[_rows[i]]) return false;
-        return true;
-    }
+    private float ModelSlackTol(int r) => ViolationTolerance * (1f + MathF.Abs(RowTarget[r])) + 8f * Epsilon * _rhoMag[r];
 
     private bool Finite()
     {
@@ -962,45 +929,35 @@ internal sealed class ExactRowSolver
     /// minimiser's (or, after the stop rule, the sweep's multipliers with the velocity they give).</summary>
     public ExactSolveEnd Solve()
     {
-        Factorisations = 0; _capped = false; _stalled = false;
+        _capped = false; _stalled = false;
         if (!PrepareSolve()) return ExactSolveEnd.NonFinite;
         var set = _set.AsSpan(0, RowCount);
-        if (!Build(set)) return ExactSolveEnd.NonFinite;
-        SolveWith(Rhs.Full);
-        if (!Finite()) return ExactSolveEnd.NonFinite;
+        if (!SolveFace(set)) return ExactSolveEnd.NonFinite;
         if (FitRedundantTargets())
         {
-            // The fit's direction solves overwrote the face's velocity, multipliers and model slacks: phase 1 starts from the face's own
-            // solve, with the fitted targets when the fit changed them.
+            // The fit's direction solves overwrote the face's velocity, multipliers and model slacks: the ascent starts from the face's
+            // own solve, with the fitted targets when the fit changed them.
             SolveWith(Rhs.Full);
             if (!Finite()) return ExactSolveEnd.NonFinite;
         }
-        _history.Clear(); _history2.Clear();
-        _history.Add(Hash(set));
-        while (true)
-        {
-            var phase1 = PhaseOne(set);
-            if (phase1 == Step.Failed) return ExactSolveEnd.NonFinite;
-            if (phase1 == Step.Stopped) break;
-            var phase2 = PhaseTwo(set);
-            if (phase2 == Step.Failed) return ExactSolveEnd.NonFinite;
-            if (phase2 == Step.Stopped) break;
-            var final = FinalFace(set);
-            if (final == Step.Failed) return ExactSolveEnd.NonFinite;
-            if (!AnyViolated(_noSet.AsSpan(0, RowCount), _v)) break;
-            // Rounding at a tolerance-degenerate exchange left a row violated: phase 1 is re-entered from the returned face; the
-            // histories are kept, so a repeated face ends the solve as a stall.
-            if (!SetIsBuilt(set) && !Build(set)) return ExactSolveEnd.NonFinite;
-            SolveWith(Rhs.Full);
-            if (!Finite()) return ExactSolveEnd.NonFinite;
-        }
+        var step = Ascend(set);
+        if (step == Step.Done) step = FinalFace(set);
+        if (step == Step.Failed) return ExactSolveEnd.NonFinite;
         // The energy certificate (Solver Annex, stop rule): a returned face minimiser that breaks the energy bound was solved
         // wrongly, and ends by the stop rule like a stall or a cap stop.
-        var uncertified = !_capped && !_stalled && !Certified();
-        if (_capped || _stalled || uncertified) StopRule();
+        var end = _capped ? ExactSolveEnd.WorkCapStop : _stalled ? ExactSolveEnd.Stall
+            : Certified() ? ExactSolveEnd.Converged : ExactSolveEnd.CertificateStop;
+        if (end != ExactSolveEnd.Converged) StopRule();
         WriteOutput(set);
-        return _capped ? ExactSolveEnd.WorkCapStop : _stalled ? ExactSolveEnd.Stall
-            : uncertified ? ExactSolveEnd.CertificateStop : ExactSolveEnd.Converged;
+        return end;
+    }
+
+    /// <summary>Factorises the set and solves its face; false when the answer is not finite.</summary>
+    private bool SolveFace(ReadOnlySpan<bool> set)
+    {
+        if (!Build(set)) return false;
+        SolveWith(Rhs.Full);
+        return Finite();
     }
 
     /// <summary>The energy certificate (Solver Annex, stop rule): the returned state, the final face's velocity with the multipliers
@@ -1035,7 +992,8 @@ internal sealed class ExactRowSolver
             _ => _lam[r],
         };
 
-    private enum Step { Done, Stopped, Failed }
+    /// <summary>Moved: the working set or its loads changed, so its face is due to be solved again.</summary>
+    private enum Step { Done, Stopped, Failed, Moved }
 
     // ------------------------------------------------------------------ redundant rows
     private int[] _fitDependent = [];
@@ -1044,16 +1002,16 @@ internal sealed class ExactRowSolver
     /// <summary>The redundant-row rule (Solver Annex): when the equality targets of a dependent equality set conflict, the set's rows
     /// take the least-squares fit of all its targets, t̂ minimising Σ (t_r − t̂_r)² / K_rr subject to every dependency holding
     /// (A t̂ = 0, one row of A per dependent row d: J_d − Σ c_i J_i = 0), so t̂ = t − K Aᵀ (A K Aᵀ)⁻¹ A t, then scaled as a whole into
-    /// its rows' caps (the push cap in Push), which keeps the dependencies. The dependent rows still carry λ = 0. A dependency on a
-    /// unilateral or box row is not an equality set and is left as the rank rule leaves it. A row with K_rr = 0 moves nothing and is
-    /// left out of the fit, keeping its target; the remaining rows are fitted by the same rule, and a set left with no row is dropped.
+    /// its rows' caps (the push cap in Push), which keeps the dependencies. The dependent rows still carry λ = 0. An equality row depends
+    /// on equality rows only (<see cref="HardEliminate"/>). A row with K_rr = 0 moves nothing and is left out of the fit, keeping its
+    /// target; the remaining rows are fitted by the same rule, and a set left with no row is dropped.
     /// Returns whether it ran a direction solve, whether or not the targets changed: the face's own solve must then be redone.</summary>
     private bool FitRedundantTargets()
     {
         var dependents = ConflictingDependents();
         if (dependents < 0) return false;
-        var sets = EqualitySets(dependents);
-        sets = WithoutImmobileRows(sets);
+        TakeEqualitySets(dependents);
+        var sets = WithoutImmobileRows(dependents);
         if (sets == 0) return true;
         ApplyFit(sets);
         return true;
@@ -1071,18 +1029,16 @@ internal sealed class ExactRowSolver
             var r = _rows[i];
             if (!_dep[r] || OneSided(r)) continue;
             _fitDependent[dependents++] = r;
-            conflict |= MathF.Abs(_rho[r]) > ViolationTolerance * (1f + MathF.Abs(RowTarget[r])) + 8f * Epsilon * _rhoMag[r];
+            conflict |= MathF.Abs(_rho[r]) > ModelSlackTol(r);
         }
         return conflict ? dependents : -1;
     }
 
-    /// <summary>One row of A per dependent row whose dependency runs through equality rows only (J_p − Σ c_i J_i = 0), into
-    /// <see cref="_fitA"/>; returns how many.</summary>
-    private int EqualitySets(int dependents)
+    /// <summary>One row of A per dependent row (J_p − Σ c_i J_i = 0 over the kept equality rows), into <see cref="_fitA"/>.</summary>
+    private void TakeEqualitySets(int dependents)
     {
         Grow(ref _fitA, dependents * RowCount);
         Array.Clear(_fitA, 0, dependents * RowCount);
-        var sets = 0;
         for (var d = 0; d < dependents; d++)
         {
             var p = _fitDependent[d];
@@ -1090,27 +1046,14 @@ internal sealed class ExactRowSolver
             SolveWith(Rhs.Direction, p);
             var largest = 0f;
             for (var i = 0; i < _m; i++) if (!_dep[_rows[i]]) largest = MathF.Max(largest, MathF.Abs(_xl[_rows[i]]));
-            if (!ThroughEqualitiesOnly(largest)) continue;
-            var at = sets++ * RowCount;
+            var at = d * RowCount;
             _fitA[at + p] = 1f;
             for (var i = 0; i < _m; i++)
             {
                 var r = _rows[i];
-                if (!_dep[r] && MathF.Abs(_xl[r]) > 1e-6f * largest) _fitA[at + r] = _xl[r];
+                if (!_dep[r] && !OneSided(r) && MathF.Abs(_xl[r]) > 1e-6f * largest) _fitA[at + r] = _xl[r];
             }
         }
-        return sets;
-    }
-
-    /// <summary>Whether every kept row the last direction solve weights (beyond 10⁻⁶ of its largest coefficient) is an equality row.</summary>
-    private bool ThroughEqualitiesOnly(float largest)
-    {
-        for (var i = 0; i < _m; i++)
-        {
-            var r = _rows[i];
-            if (!_dep[r] && MathF.Abs(_xl[r]) > 1e-6f * largest && OneSided(r)) return false;
-        }
-        return true;
     }
 
     /// <summary>Marks the rows the fit moves (<see cref="_fitK"/>[r] = K_rr &gt; 0, and <see cref="RowFitted"/>): a row with K_rr = 0
@@ -1208,8 +1151,7 @@ internal sealed class ExactRowSolver
         var changed = _nbPrev != BodyCount;
         for (var k = 0; k < BodyCount; k++) { changed |= _orderKey[k] != _order[k]; _orderKey[k] = _order[k]; }
         _orderChanged |= changed;
-        Grow(ref _set, RowCount); Grow(ref _inert, RowCount); Grow(ref _noSet, RowCount); Grow(ref _bstate, RowCount);
-        Array.Clear(_noSet, 0, RowCount);
+        Grow(ref _set, RowCount); Grow(ref _warm, RowCount); Grow(ref _bstate, RowCount);
         Grow(ref _v, nb); Grow(ref _lam, RowCount); Grow(ref _lamTol, RowCount);
         _boxCount = 0;
         for (var r = 0; r < RowCount; r++)
@@ -1235,250 +1177,54 @@ internal sealed class ExactRowSolver
         return true;
     }
 
-    /// <summary>Phase 1: a feasible working set. Violated one-sided rows join (a box row past its breakpoint rejoins free); an
-    /// inconsistent dependent member is resolved first (a box member saturates on the side of its model slack; a unilateral member
-    /// releases the least-index kept row that carries it, by the partial-step ratio rule).</summary>
-    private Step PhaseOne(Span<bool> set)
-    {
-        while (true)
-        {
-            var p = InconsistentDependent();
-            if (p < 0)
-            {
-                if (JoinViolated(set) == 0) return Step.Done;
-            }
-            else if (IsBox(p))
-            {
-                set[p] = false; _bstate[p] = _rho[p] > 0f ? BoxSide.Lower : BoxSide.Upper;
-                BoxMomentum(set);
-            }
-            else if (!ReleaseForDependent(set, p)) { _stalled = true; return Step.Stopped; }
-            if (!_history.Add(Hash(set))) { _stalled = true; return Step.Stopped; }
-            if (Factorisations > _cap) { _capped = true; return Step.Stopped; }
-            if (!Build(set)) return Step.Failed;
-            SolveWith(Rhs.Full);
-            if (!Finite()) return Step.Failed;
-        }
-    }
-
-    private int JoinViolated(Span<bool> set)
-    {
-        PruneDependent(set);
-        var added = 0;
-        var boxJoined = false;
-        for (var r = 0; r < RowCount; r++)
-        {
-            if (set[r] || !OneSided(r)) continue;
-            if (Slack(r, _xv) >= -SlackTol(r, _xv)) continue;
-            set[r] = true; added++;
-            if (IsBox(r)) { _bstate[r] = BoxSide.Free; boxJoined = true; }
-        }
-        if (boxJoined) BoxMomentum(set);
-        return added;
-    }
-
-    /// <summary>Goldfarb–Idnani's partial-step ratio rule: making p hold its target moves the face multipliers along λ_i − θ c_i
-    /// (J_p = Σ c_i J_i); the first member to unload (least λ_i / c_i over c_i &gt; 0, a box row reaching a bound) leaves.</summary>
-    private bool ReleaseForDependent(Span<bool> set, int p)
-    {
-        Grow(ref _lamFace, RowCount);
-        Array.Copy(_xl, _lamFace, RowCount);
-        SolveWith(Rhs.Direction, p);
-        var cmax = 0f;
-        for (var i = 0; i < _m; i++) if (!_dep[_rows[i]]) cmax = MathF.Max(cmax, MathF.Abs(_xl[_rows[i]]));
-        var release = -1; var ratioBest = float.PositiveInfinity; var releaseSide = BoxSide.Free;
-        for (var r = 0; r < RowCount; r++)
-        {
-            if (!set[r] || !OneSided(r) || _dep[r]) continue;
-            var c = -_xl[r];
-            float ratio; BoxSide side;
-            if (IsBox(r))
-            {
-                if (c > 1e-6f * cmax) { ratio = (_lamFace[r] - RowLo[r]) / c; side = BoxSide.Lower; }
-                else if (c < -1e-6f * cmax) { ratio = (_lamFace[r] - RowHi[r]) / c; side = BoxSide.Upper; }
-                else continue;
-            }
-            else
-            {
-                if (!(c > 1e-6f * cmax)) continue;
-                ratio = _lamFace[r] / c; side = BoxSide.Free;
-            }
-            if (ratio < ratioBest) { release = r; ratioBest = ratio; releaseSide = side; }
-        }
-        // The direction solve overwrote x: restore the current face minimiser (the factor still holds the set).
-        SolveWith(Rhs.Full);
-        if (release < 0) return false;
-        set[release] = false;
-        if (IsBox(release)) { _bstate[release] = releaseSide; BoxMomentum(set); }
-        return true;
-    }
-
-    /// <summary>Phase 2: primal descent. At each feasible face minimiser the least-index member whose multiplier lies outside its
-    /// bound is released (Bland) along one unit-target solve until a row blocks.</summary>
-    private Step PhaseTwo(Span<bool> set)
-    {
-        var nb = BodyCount * Dof;
-        Array.Copy(_xv, _v, nb);
-        _vIsFaceSolve = true;
-        TakeMultipliers();
-        while (true)
-        {
-            if (!_history2.Add(Hash(set))) { _stalled = true; return Step.Stopped; }
-            var (q, sign, bound) = ReleaseCandidate(set);
-            if (q < 0) return Step.Done;
-            var release = Release(set, q, sign, _xl[q] - bound);
-            if (release != Step.Done) return release;
-            PruneDependent(set);
-            SolveWith(Rhs.Full);
-            if (!Finite()) return Step.Failed;
-            _vIsFaceSolve = !_carried || IsBox(q);
-            if (_vIsFaceSolve) Array.Copy(_xv, _v, nb);
-            TakeMultipliers();
-        }
-    }
-
-    private (int Row, float Sign, float Bound) ReleaseCandidate(ReadOnlySpan<bool> set)
-    {
-        for (var r = 0; r < RowCount; r++)
-        {
-            if (!set[r]) continue;
-            if (IsUnilateral(r)) { if (_xl[r] < -LamTol(r)) return (r, 1f, 0f); }
-            else if (IsBox(r))
-            {
-                if (_xl[r] > RowHi[r] + LamTol(r)) return (r, -1f, RowHi[r]);
-                if (_xl[r] < RowLo[r] - LamTol(r)) return (r, 1f, RowLo[r]);
-            }
-        }
-        return (-1, 0f, 0f);
-    }
-
-    /// <summary>The parametric release of q: q's target moves by sign·τ until its multiplier reaches its bound (q leaves) or a
-    /// one-sided row blocks; a blocker independent of the face joins it, one in its span replaces q.</summary>
-    private Step Release(Span<bool> set, int q, float sign, float pull)
-    {
-        var nb = BodyCount * Dof;
-        Array.Clear(_inert, 0, RowCount);
-        var rank = _kept;
-        var exchanged = false;
-        _carried = false;
-        while (true)
-        {
-            SolveWith(Rhs.Unit, q);
-            var rate = _xl[q];
-            if (!(rate > 0f)) { _carried = true; break; }
-            var (block, tb) = Blocker(set, -sign * pull / rate, sign);
-            for (var i = 0; i < nb; i++) _v[i] += sign * tb * _xv[i];
-            if (block < 0) break;
-            pull += sign * tb * rate;
-            var blockState = _bstate[block];
-            set[block] = true;
-            if (IsBox(block)) { _bstate[block] = BoxSide.Free; BoxMomentum(set); }
-            if (Factorisations > _cap) { _capped = true; return Step.Stopped; }
-            if (!Build(set)) return Step.Failed;
-            if (_kept > rank) { rank = _kept; PruneDependent(set); continue; }
-            Leave(set, q, sign);
-            if (Factorisations > _cap) { _capped = true; return Step.Stopped; }
-            if (!Build(set)) return Step.Failed;
-            if (_kept == rank) { exchanged = true; break; }
-            set[block] = false; set[q] = true; _inert[block] = true;
-            if (IsBox(block)) _bstate[block] = blockState;
-            if (IsBox(q)) _bstate[q] = BoxSide.Free;
-            if (IsBox(block) || IsBox(q)) BoxMomentum(set);
-            if (!Build(set)) return Step.Failed;
-        }
-        if (exchanged) return Step.Done;
-        Leave(set, q, sign);
-        if (Factorisations > _cap) { _capped = true; return Step.Stopped; }
-        return Build(set) ? Step.Done : Step.Failed;
-    }
-
-    private (int Block, float Tau) Blocker(ReadOnlySpan<bool> set, float tauMax, float sign)
-    {
-        var tb = tauMax; var block = -1;
-        for (var r = 0; r < RowCount; r++)
-        {
-            if (set[r] || !OneSided(r) || _inert[r]) continue;
-            var jz = sign * (IsBox(r) && _bstate[r] == BoxSide.Upper ? -1f : 1f) * RowVelocity(r, _xv);
-            if (!(jz < -(8f * Epsilon + RoundingTolerance) * RowVelocityScale(r, _xv))) continue;
-            var sl = Slack(r, _v);
-            var t = sl <= 0f ? 0f : sl / -jz;
-            if (t < tb) { tb = t; block = r; }
-        }
-        return (block, tb);
-    }
-
-    private void Leave(Span<bool> set, int q, float sign)
-    {
-        set[q] = false;
-        if (IsBox(q)) { _bstate[q] = sign < 0f ? BoxSide.Upper : BoxSide.Lower; BoxMomentum(set); }
-    }
-
-    /// <summary>The final face: every touching unilateral row joins and the rank decision picks the basis; re-solved until none
-    /// joins. A dependent member with an inconsistent target returns the certified face minimiser whole instead.</summary>
-    private Step FinalFace(Span<bool> set)
-    {
-        var nb = BodyCount * Dof;
-        Grow(ref _setCertified, RowCount); Grow(ref _vCertified, nb);
-        set.CopyTo(_setCertified);
-        Array.Copy(_v, _vCertified, nb);
-        while (true)
-        {
-            var touching = 0;
-            for (var r = 0; r < RowCount; r++)
-                if (!set[r] && IsUnilateral(r) && RowVelocity(r, _v) - RowTarget[r] <= SlackTol(r, _v)) { set[r] = true; touching++; }
-            if (touching == 0) return Step.Done;
-            if (_vIsFaceSolve && SetIsBuilt(set)) return Step.Done;
-            if (!Build(set)) return Step.Failed;
-            SolveWith(Rhs.Full);
-            if (!Finite()) return Step.Failed;
-            if (InconsistentDependent() >= 0)
-            {
-                _setCertified.AsSpan(0, RowCount).CopyTo(set);
-                Array.Copy(_vCertified, _v, nb);
-                return Step.Done;
-            }
-            Array.Copy(_xv, _v, nb);
-            _vIsFaceSolve = true;
-        }
-    }
-
-    /// <summary>The stop rule (Solver Annex, Terms): the stopped solve's iterate, its working set included, is discarded, and the same
-    /// rows with the same targets and bounds are finished by <see cref="StopSweeps"/> projected sweeps in row order from λ = 0 and
-    /// v = v* (no exact row carries a warm impulse), each row update <see cref="IslandKernel.ProjectRow"/>. Every update is the exact
-    /// minimiser of the solve's dual objective along its row, so the kinetic energy less the rows' target work never rises above
-    /// v*'s; velocity and multipliers stay paired, momentum is kept, and each row's activity and bound side are read from its
-    /// impulse.</summary>
+    /// <summary>The stop rule (Solver Annex, Terms): the stopped solve's working set and face are discarded, and the same rows with the
+    /// same targets and bounds are finished by <see cref="StopSweeps"/> projected sweeps in row order from the loads the ascent has
+    /// reached. Every row update is the exact minimiser of the solve's dual objective along its row, so the kinetic energy less the
+    /// rows' target work never rises; velocity and multipliers stay paired, momentum is kept, and each row's activity and bound side
+    /// are read from its impulse.</summary>
     private void StopRule()
     {
-        var nb = BodyCount * Dof;
-        Grow(ref _stopMobility, RowCount);
-        for (var i = 0; i < nb; i++) _v[i] = Momentum[i] / BodyMass[i];
-        for (var r = 0; r < RowCount; r++)
+        TakeLoads();
+        // Loads that miss the energy bound (box rows that start at bounds which drive the bodies, or a wrongly solved face) are no
+        // start: without load the bodies have the start's own energy.
+        if (!Certified())
         {
-            _lam[r] = 0f;
-            _stopMobility[r] = Mobility(r);
+            Array.Clear(_load, 0, RowCount);
+            TakeLoads();
         }
         for (var sweep = 0; sweep < StopSweeps; sweep++)
-            for (var r = 0; r < RowCount; r++)
+            for (var r = 0; r < RowCount; r++) MeetAlone(r);
+        ReadSet();
+    }
+
+    /// <summary>The ascent's loads, with the velocity they give, become the solve's.</summary>
+    private void TakeLoads()
+    {
+        VelocityOfLoads();
+        Array.Copy(_loadVelocity, _v, BodyCount * Dof);
+        Array.Copy(_load, _lam, RowCount);
+    }
+
+    /// <summary>One row's update in the projected sweep, <see cref="IslandKernel.ProjectRow"/>.</summary>
+    private void MeetAlone(int r)
+    {
+        var mobility = Mobility(r);
+        if (!(mobility > 0f)) return;
+        var next = IslandKernel.ProjectRow(_lam[r], RowVelocity(r, _v) - RowTarget[r], mobility, Lowest(r), Highest(r));
+        var delta = next - _lam[r];
+        if (delta == 0f) return;
+        _lam[r] = next;
+        for (var e = RowStart[r]; e < RowStart[r + 1]; e++)
+            for (var k = 0; k < Dof; k++)
             {
-                if (!(_stopMobility[r] > 0f)) continue;
-                var (lo, hi) = RowKind[r] switch
-                {
-                    ExactRowKind.Box => (RowLo[r], RowHi[r]),
-                    ExactRowKind.Unilateral => (0f, float.PositiveInfinity),
-                    _ => (float.NegativeInfinity, float.PositiveInfinity),
-                };
-                var next = IslandKernel.ProjectRow(_lam[r], RowVelocity(r, _v) - RowTarget[r], _stopMobility[r], lo, hi);
-                var delta = next - _lam[r];
-                if (delta == 0f) continue;
-                _lam[r] = next;
-                for (var e = RowStart[r]; e < RowStart[r + 1]; e++)
-                    for (var k = 0; k < Dof; k++)
-                    {
-                        var i = EntryBody[e] * Dof + k;
-                        _v[i] += EntryJ[e * Dof + k] * delta / BodyMass[i];
-                    }
+                var i = EntryBody[e] * Dof + k;
+                _v[i] += EntryJ[e * Dof + k] * delta / BodyMass[i];
             }
+    }
+
+    /// <summary>The working set and the bound sides that the multipliers show.</summary>
+    private void ReadSet()
+    {
         var set = _set.AsSpan(0, RowCount);
         for (var r = 0; r < RowCount; r++)
         {
@@ -1489,6 +1235,7 @@ internal sealed class ExactRowSolver
             }
             else set[r] = !IsUnilateral(r) || _lam[r] > 0f;
         }
+        set.CopyTo(_warm);
     }
 
     private void WriteOutput(ReadOnlySpan<bool> set)
@@ -1497,7 +1244,7 @@ internal sealed class ExactRowSolver
         for (var r = 0; r < RowCount; r++)
         {
             if (IsBox(r)) RowState[r] = set[r] ? BoxSide.Free : _bstate[r];
-            RowActive[r] = set[r];
+            RowActive[r] = IsUnilateral(r) ? _warm[r] : set[r];
             Lambda[r] = CommittedLambda(r);
         }
     }
