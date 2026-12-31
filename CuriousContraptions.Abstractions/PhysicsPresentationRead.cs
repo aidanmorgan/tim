@@ -19,8 +19,10 @@ public readonly record struct RopeLay(Vector3 Start, Vector3 End, float Length, 
     internal bool IsValid => float.IsFinite(Start.LengthSquared() + End.LengthSquared() + Centre.LengthSquared()) && Length is >= 0f and < float.PositiveInfinity &&
         Sweep is >= 0f and < float.PositiveInfinity && MathF.Abs(Axis.LengthSquared() - 1f) < 1e-3f;
 
-    /// <summary>Whether the rope lies on the same wheels, turning the same way, so that there is a path between the two.</summary>
-    internal bool Follows(RopeLay earlier) => (Sweep > 0f) == (earlier.Sweep > 0f) && Vector3.Dot(Axis, earlier.Axis) > 0f;
+    /// <summary>Whether the rope lies on the same wheels, turning the same way, and rests on the same ones, so that there is a path between the
+    /// two. The span after a wheel that a loose rope rests on has a piece of its own; after one that it runs past, it has none.</summary>
+    internal bool Follows(RopeLay earlier) => (Sweep > 0f) == (earlier.Sweep > 0f) && (Length > 0f) == (earlier.Length > 0f) &&
+        Vector3.Dot(Axis, earlier.Axis) > 0f;
 
     internal RopeLay Towards(RopeLay later, float part) => new(Vector3.Lerp(Start, later.Start, part), Vector3.Lerp(End, later.End, part),
         float.Lerp(Length, later.Length, part), Vector3.Lerp(Centre, later.Centre, part), Vector3.Normalize(Vector3.Lerp(Axis, later.Axis, part)),

@@ -192,3 +192,27 @@ With one wheel and both ends in the middle of the rounding it is .26 on f9042c2c
 The largest jump is the same on both versions in each of the 60 layouts. As the wheels stand it is .785 m (three wheels, .9 to 1.2 m between the centres) and at most .193 m from 1.6 m on. In any order it is .834 m, and .272 m from 1.6 m on. On f9042c2c the informed reviewer counted 409 jumps in the second row of the table, up to 14 m. So the repair ends the fault and leaves these jumps as they were; they are [deferred work](../deferred-work.md#rope-straight-row-jump).
 
 **Other walks.** One to eight wheels in rows and zigzags, and the 36 million steps among twisted wheels, give the same figures as 5c696364. The cost is the same within the spread of the measurement.
+
+## E16. A loose rope over a row of wheels (the drawing, after 41eac175, 31 December 2026)
+
+**The fault.** The live playtest saw a loose rope over three Pulleys hang below the middle one and pass through it when it was drawn tight. The length and the pull were right. The tight rope leaves the middle wheel of a straight row, and the page hung all the slack in one arc past it.
+
+**The repair** is in the drawing only: see the contract's section Drawing. The route, the kept state and the engine's rows are unchanged. Three things were found on the way:
+
+- The path was torn beside a wheel that the rope had left, by up to .57 m. The spans in between stood where the arc begins, and now stand where it ends.
+- Bent in one point of the rim, the rope cut 5.8 cm into it with .4 m of slack. It now has a short arc there.
+- The first version drew a rope with 2 mm to spare .80 m longer than the tight one, over two Pulleys of which one stands close behind the other. The random ropes below showed it. The drawing now counts only the sag.
+
+**Tests.** On 41eac175's drawing 8 of the 14 cases in `RopeDrawingTests` fail; with the repair all 16 pass.
+
+**Random ropes.** 12 million loose ropes over one to eight wheels: in a row, with low wheels, climbing, at different depths, and anywhere.
+
+| | 41eac175 | Repair |
+| :--- | :--- | :--- |
+| Places where the path is torn | 9.0 million | 0 |
+| Drawn length against the rope's own, largest difference | .397 m | .397 m |
+| Cut into a rim, 99.9% of the ropes over a row, by number of wheels | .079 to .228 m | .035 to .077 m |
+| The same with eight wheels of which some stand low | .083 m | .149 m |
+| Largest cut of all | .390 m | .390 m |
+
+The large differences in length are between wheels that are twisted against each other, where the law and the path differ (section 5). The cause of the rare deeper cuts among eight wheels has not been examined.

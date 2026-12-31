@@ -84,7 +84,7 @@ Said so that it also holds for a rope that leaves the wheel (4): the eye is put 
 
 ### 4. A rope that leaves the wheel
 
-If the arc on the short way falls to nothing, the rope is straight and does not touch the wheel. Its length is the distance between its neighbours. With one wheel, or several whose planes agree, length and pull are continuous at that moment, because both legs lie on one line there. Without this rule the pull is wrong by up to 18°.
+If the arc on the short way falls to nothing, the rope is straight and does not touch the wheel. Its length is the distance between its neighbours. With one wheel, or several whose planes agree, length and pull are continuous at that moment, because both legs lie on one line there. Without this rule the pull is wrong by up to 18°. The wheels are open: a rope laid over one can lift off it, as when a Balloon draws it up.
 
 While it is off the wheel, the wheel's state goes on following the rope that runs past it. So a wheel that is touched again takes its side and its turning from where the rope then is, not from where it left. Its turning, with or against its neighbours, changes only while the rope is clear of the wheel with the one turning and with the other. If the wheel lies in the way with either, it keeps the turning that it has. So the rope takes a wheel up when it first touches it, and never with a finished arc. After each move the rope drops the wheel that it touches least, or takes up the one that is most in its way, until neither is left.
 
@@ -134,9 +134,17 @@ The pull at both eyes has size 1.0000 in all five, and is the derivative by cons
 
 ## Drawing
 
-The route function also gives the points of the path: tangent points and arcs in space. The page draws these for every whole rope, tight or loose. What a loose rope is longer than its path hangs in the straight pieces, each by its share. Nothing is measured on the page.
+The route function also gives the points of the path: tangent points and arcs in space. The page draws these for every whole rope, tight or loose. What a loose rope is longer than its path hangs in the straight pieces. Nothing is measured on the page.
 
-The path travels with each tick's read of the rope: for every span its piece, and the arc on the wheel after it. Between two ticks the page draws between the two paths. If the rope leaves or meets a wheel, or is cut, between them, it draws the earlier one.
+### A loose rope over wheels that a tight one would leave
+
+The law follows the tight rope, so in a straight row it leaves the wheels in the middle (4). For length and pull that is right. The drawing adds what a loose rope does there, and the law, the kept state and the engine's row know nothing of it:
+
+- **It rests.** A hanging piece that would sag through a wheel it runs past rests on that wheel, where it touches it first on its way down, and is two pieces from there. The wheels are taken in the order in which a rope that is let out meets them, so no later one lifts the rope off an earlier one. A rope that runs under a wheel sags away from it, and one that hangs less deep than a low wheel does not reach it.
+- **The slack** is shared among the pieces by the cube of their lengths. That is how one pull through the whole rope bends it alike everywhere. So a piece keeps its shape when it begins to rest on a wheel and is divided there. Shared by the lengths alone, the pieces on both sides would jump.
+- **A short arc on the rim, not one point.** A hanging piece runs steeper than a straight one. If it bent in one point it would cut into the rim: by 5.8 cm with .4 m of slack over three wheels, more than the strand's radius of 5 cm, and by more with more slack. So on every wheel that a loose rope lies or rests on, the arc goes on until the piece leaves the rim along it. Only the sag counts for this. Between wheels at different depths the straight way itself runs a little into the rim, and if that counted too, a rope with 2 mm to spare over two wheels close behind each other would be drawn .8 m longer than a tight one. A tight rope is drawn as before.
+
+The path travels with each tick's read of the rope: for every span its piece, and the arc on the wheel after it. Between two ticks the page draws between the two paths. If the rope leaves or meets a wheel, rests on one or lifts off it, or is cut, between them, it draws the earlier one.
 
 ## What changes in play
 
@@ -184,6 +192,7 @@ Native, real engine. "Still" is 2 cm, one unit of the page, as in SPEC-rope-cree
 - **W11** The drawn path touches each rim along its arc and is as long as the law says, within 3 cm. Over several wheels it may be longer or shorter by the twist of their planes, up to R²/D for each piece between two wheels (section 5), and among wheels in one plane it differs by no more than the rounding of section 2, R/20 for each wheel. The strand lies on the drawn rim, neither in it nor above it.
 - **W12** A spinning drawn wheel turns by travel over radius, as today.
 - **W13** With ordinary parts, a Weight, a pulley, an anchor and what pushes or swings the Weight, the layouts are found in which the rope slides from over the wheel to under it by being led round the front. The record names them and the push or swing that each needs. Control: a Weight that swings in the wheel's plane keeps its rope over the wheel.
+- **W14** A loose rope over a row of three, four or five wheels lies on each of them and hangs between them, also on one that stands a little too low for the tight rope and in a row that climbs. It cuts less than 3 cm into a rim. Drawn tight, it lifts off without a jump. A rope that is hardly loose is drawn as long as a tight one, also over wheels at different depths. Controls: a rope under the row, and a wheel lower than the rope hangs, stay free (`RopeDrawingTests`).
 
 What the calculation shows for W5 and W6: three swings of 30 s with a Weight as a point gained at most 0.0037 J/kg, 0.4 mm of height, and did not widen beyond 2 cm. They did not fade either, because the calculation has no loss. The Weight declares no drag, so the game has no intended loss for a free swing either. Whether a Weight on a rope loses swing in the game at all has not been established; so W5 compares with a straight rope instead of naming a time.
 
