@@ -34,11 +34,13 @@ C# implements gameplay orchestration, authoring, UI, tooling and the worker host
 From the repository root:
 
 ```sh
-dotnet build CuriousContraptions.csproj
-dotnet test CuriousContraptions.tests
+dotnet build CuriousContraptions.slnx
+dotnet run --project tools/TestRound -- --class PartRegistryTests CuriousContraptions.tests
 dotnet publish CuriousContraptions.web
 dotnet run --project tools/Preview
 ```
+
+The second line [builds a test project and runs the test classes you name](docs/delivery-workflow.md#test-round), here one. Run every test with the [`full-round` skill](.claude/skills/full-round/SKILL.md), which also makes the compiler logs that some of the tests read.
 
 Open http://127.0.0.1:8060. The preview serves CuriousContraptions.web/AppBundle on loopback; republish after changing code/content and bind browser evidence to that bundle. Commands describe the normal workflow, not a claim that every check currently passes. Consult [TODO](TODO.md) for active native-test failures and current Production-export evidence; do not treat a stale bundle as a successful new build.
 

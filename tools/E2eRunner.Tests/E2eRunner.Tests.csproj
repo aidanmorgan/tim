@@ -8,7 +8,7 @@
     <RootNamespace>CuriousContraptions.E2eRunner.Tests</RootNamespace>
   </PropertyGroup>
   <!-- The test framework packages pinned to exactly the versions CuriousContraptions.tests pins, so one
-       `dotnet test CuriousContraptions.slnx` run discovers this project and loads one xunit (Story 9R.0a). -->
+       test round (tools/TestRound) reads the same listing and report from every test program (Story 9R.0a). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
@@ -16,6 +16,9 @@
     <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
     <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
     <ProjectReference Include="../E2eRunner/E2eRunner.csproj" />
+    <ProjectReference Include="../TestRound/TestRound.csproj" />
+    <!-- Only started as a program, never referenced as code. -->
+    <ProjectReference Include="../TestRound.StandIn/TestRound.StandIn.csproj" ReferenceOutputAssembly="false" />
     <!-- Build the shared runtime TS outputs and generated TypeScript wire modules (tools/e2e/.wire/). -->
     <ProjectReference Include="../../CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
