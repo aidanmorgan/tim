@@ -18,25 +18,13 @@ public partial class Workshop
         try
         {
             if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
-            var id = _puzzleChoices[index];
-            var count = id.IsAuthored ? (ulong)PuzzleCatalogue.Definition(id).Placements.Length : 0;
-            if (_nextId.Value > ulong.MaxValue - count)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, WorkshopRejectionWords.MachineFull);
-            var nextId = new GpuBodyId(_nextId.Value + count);
-            var candidate = id.IsAuthored
-                ? PuzzleCatalogue.Create(_core.Supply, _bundle, id, World.Construction.Revision, World.Construction.Settings,
-                    _nextId, new(PrecisionInput(_precision.Value) / 100f))
-                : new WorkshopConstruction(World.Construction.Revision, World.Construction.Settings with { RunLength = RunLength.Default },
-                    WorkshopInstances.Empty);
-            if (!await SubmitConstruction(candidate)) return false;
-            _nextId = nextId;
-            PresentOtherMachine();
-            return true;
+            var level = _puzzleChoices[index];
+            return await OpenLevelAsync(level, await Fetched(_keeper.ReadAsync(level)));
         }
         catch (Exception error)
         {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved && CanEdit) Refuse(failure);
+            var failure = WorkshopUiFailure.Report(error, Diagnostics, RefusedRequest.Lesson);
+            if (!_workshopUiRemoved && CanEdit) SayNotDone($"{failure} {MachineStays}");
             return false;
         }
     }
@@ -53,9 +41,8 @@ public partial class Workshop
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
         _optionsPanel.Visible = _objectivePanel.Visible = false;
         OfferTools();
-        if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
-        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
-        _openingTask = presentation?.Task;
+        ShowPrecision();
+        _openingWords = presentation?.Task;
         SetBuildUi(); RefreshPalette(); RefreshLayers();
         SetLayer(0f); SetBuildView(false);
     }
@@ -94,7 +81,13 @@ public partial class Workshop
         else _precisionText.Text = Word(DifficultyOf(value));
     }
 
-    private void ShowPrecision() => _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
+    /// <summary>Shows the difficulty of the machine on the bench. In the free workshop, and in the player's hand, the slider stands as he has
+    /// it.</summary>
+    private void ShowPrecision()
+    {
+        if (World.Construction.Puzzle.Id.IsAuthored && !_sliding) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
+        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
+    }
 
     private enum LessonDifficulty { Forgiving, Balanced, Precise }
 
@@ -126,8 +119,10 @@ public partial class Workshop
         try
         {
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
-            if (!await SubmitConstruction(candidate)) return false;
-            (_precisionText.Text, _status.Text) = (Word(DifficultyOf(value)), Meaning(DifficultyOf(value)));
+            if (!await SubmitConstruction(candidate, RefusedRequest.Difficulty)) return false;
+            // An Undo that was answered before this change has put the slider back.
+            ShowPrecision();
+            _status.Text = Meaning(DifficultyOf(value));
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); return false; }

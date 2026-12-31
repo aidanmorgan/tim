@@ -37,6 +37,7 @@ public partial class Workshop
         _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
         _run.Disabled = !CanResetAuthority || (!Builds && !(IsMachineShown && TakesReset));
         _undoButton.Disabled = !TakesUndo;
+        _startAgain.Disabled = !BuildsUnasked || (_line.IsEmpty && StandsAsAtFirst);
         RefreshPlayback();
         RefreshWayOut();
     }
@@ -94,27 +95,35 @@ public partial class Workshop
     /// pool, where it terminates the .NET runtime (Story 9R.0c F1), so it is logged with its handler and shown, never rethrown.</summary>
     private void HandlerFailed(string handler, Exception error)
     {
-        GD.PushError($"Workshop handler '{handler}' failed: {error}");
+        EngineLog.Error($"Workshop handler '{handler}' failed: {error}");
         if (_workshopUiRemoved) return;
         try { SayNotDone(WorkshopRejectionWords.Defect); }
-        catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
+        catch (Exception statusError) { EngineLog.Error($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
     /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>
     private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
         _state.Text = state;
-        if (_waiting is { } said && (said.Transport == transport || said.Words != _status.Text)) return;
-        _waiting = (transport, words);
+        if (_waiting is { } wait && (wait.Transport == transport || wait.Said != _status.Said)) return;
         _status.Text = words;
+        _waiting = (transport, _status.Said);
     }
 
-    /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
-    private Task<bool> SubmitConstruction(WorkshopConstruction construction, RefusedRequest request = RefusedRequest.Edit) => _line.UnderWay is null
-        ? throw new InvalidOperationException("A change was submitted without its turn.")
-        : CanEdit ? SubmitConstructionAsync(construction, request) : Task.FromResult(false);
+    /// <summary>What became of a machine that was submitted.</summary>
+    /// <param name="NotThisMachine">Why this machine cannot stand on the bench; null when it does, or when only the asking failed.</param>
+    /// <param name="MayStandLater">The reason lies in the device or in a fault, and not in the machine.</param>
+    private readonly record struct Submission(bool Applied, string? NotThisMachine = null, bool MayStandLater = false);
 
-    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction, RefusedRequest request)
+    /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
+    private async Task<bool> SubmitConstruction(WorkshopConstruction construction, RefusedRequest request = RefusedRequest.Edit) =>
+        (await SubmitInTurn(construction, request)).Applied;
+
+    private Task<Submission> SubmitInTurn(WorkshopConstruction construction, RefusedRequest request) => _line.UnderWay is null
+        ? throw new InvalidOperationException("A change was submitted without its turn.")
+        : CanEdit ? SubmitConstructionAsync(construction, request) : Task.FromResult(default(Submission));
+
+    private async Task<Submission> SubmitConstructionAsync(WorkshopConstruction construction, RefusedRequest request)
     {
         try
         {
@@ -123,22 +132,24 @@ public partial class Workshop
             _state.Text = OneMoment;
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
-            if (_workshopUiRemoved) return false;
-            if (!result.Applicable) return false;
+            if (_workshopUiRemoved || !result.Applicable) return default;
             if (result.Result.Outcome != WorkshopCommandOutcome.Applied)
             {
                 if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
-                    ReconcileCommittedUi();
-                else
                 {
-                    _state.Text = "BUILD MODE";
-                    TellNotBuilt(WorkshopRejectionWords.Of(result.Result, request), request, WorkshopRejectionWords.RefusesTheMachine(result.Result));
+                    ReconcileCommittedUi();
+                    return default;
                 }
-                return false;
+                _state.Text = "BUILD MODE";
+                var words = WorkshopRejectionWords.Of(result.Result, request);
+                var machineRefused = WorkshopRejectionWords.RefusesTheMachine(result.Result);
+                TellNotBuilt(words, request, machineRefused);
+                return new(false, machineRefused ? words : null, result.Result.Reason == WorkshopRejection.Capacity);
             }
+            KeepMachine(request);
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
-            return true;
+            return new(true);
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
         // delete, undo): a declared refusal is a rejection, anything else a logged fault with a fault status
@@ -146,7 +157,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics, request);
-            if (_workshopUiRemoved) return false;
+            if (_workshopUiRemoved) return default;
             if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
             else
             {
@@ -154,13 +165,14 @@ public partial class Workshop
                 var overlap = request == RefusedRequest.Edit ? WorkshopBenchPlacement.OverlapMessage(World, construction, error) : null;
                 TellNotBuilt(overlap ?? failure, request, error is WorkshopEditRejectedException);
             }
-            return false;
+            return new(false, error is WorkshopTransportException ? null : failure, error is not WorkshopEditRejectedException);
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+        finally { if (!_workshopUiRemoved) { HearWhatStands(); _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the
-    /// player made it. A Load has no place on the bench, and where the saved machine itself is refused, the player reads that his own stays.</summary>
+    /// player made it. Every other request has no place on the bench, and where the machine itself is refused, the player reads that his own
+    /// stays.</summary>
     private void TellNotBuilt(string words, RefusedRequest request, bool machineRefused)
     {
         if (request == RefusedRequest.Edit) Refuse(words);

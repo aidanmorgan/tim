@@ -176,7 +176,7 @@ public sealed partial class PalettePlacementTests
                 BenchPress.Atmosphere => scene.World.Construction.Atmosphere == AtmospherePreset.Vacuum,
                 BenchPress.Save => client.Commands.Count(command => command.Kind == WorkshopCommandKind.Save) == (awaited == Awaited.Save ? 3 : 2) &&
                     Status(scene) == "Saved in this browser.",
-                BenchPress.Load => Status(scene) == "Loaded.",
+                BenchPress.Load => Status(scene).StartsWith("Loaded.", StringComparison.Ordinal),
                 _ => throw new ArgumentOutOfRangeException(nameof(press))
             };
         }

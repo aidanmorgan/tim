@@ -43,7 +43,7 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
             new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Minimum: 0f, Maximum: 20f, Default: 6f, Options: [],
                 RunEdit: ParameterRunEdit.RunControl),
             // The floor is twice the bearing friction, so the weakest Motor still starts (CAT-042 §6).
-            new("torque", "Torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: .1f, Maximum: 100f, Default: 20f, Options: [])
+            new("torque", "Turning force", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: .1f, Maximum: 100f, Default: 20f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 2, MovingBodies: 1, PrismaticConstraints: 0, RevoluteConstraints: 1);

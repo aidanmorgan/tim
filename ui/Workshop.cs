@@ -43,7 +43,7 @@ public partial class Workshop : Node3D
     private PartId? _tool;
     private bool _dragging, _dragMoved, _orbiting, _inRun;
     private WorkshopSimulationPhase _displayedWorkshopPhase;
-    private (WorkshopTransportState Transport, string Words)? _waiting;
+    private (WorkshopTransportState Transport, int Said)? _waiting;
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
@@ -120,7 +120,7 @@ public partial class Workshop : Node3D
     protected void RefuseStartup(EngineProviderException error)
     {
         ProcessMode = ProcessModeEnum.Disabled;
-        GD.PushError(error.ToString());
+        EngineLog.Error(error.ToString());
         AddChild(new Label { Text = error.Message });
     }
 
@@ -138,7 +138,7 @@ public partial class Workshop : Node3D
             // Without a machine there is nothing to process or draw.
             if (World is null) ProcessMode = ProcessModeEnum.Disabled;
             // Once diagnostics exist, StartWorkshop has recorded the failure as a fault.
-            if (Diagnostics is null) GD.PushError(error.ToString());
+            if (Diagnostics is null) EngineLog.Error(error.ToString());
             await ShowStartupFailure(error.Message);
         }
     }
@@ -147,8 +147,8 @@ public partial class Workshop : Node3D
     /// console. The journal alone is seen by nobody outside the page.</summary>
     private static void LogDefect(WorkshopDiagnostic record)
     {
-        if (record is WorkshopFaultDiagnostic { Kind: WorkshopFaultKind.Fault } fault) GD.PushError($"Workshop fault at {fault.Site}: {fault.Detail}");
-        else if (record is WorkshopTickFailureDiagnostic tick) GD.PushError($"Workshop tick failed: {tick.Fault}, answered {tick.Result}");
+        if (record is WorkshopFaultDiagnostic { Kind: WorkshopFaultKind.Fault } fault) EngineLog.Error($"Workshop fault at {fault.Site}: {fault.Detail}");
+        else if (record is WorkshopTickFailureDiagnostic tick) EngineLog.Error($"Workshop tick failed: {tick.Fault}, answered {tick.Result}");
     }
 
     private async Task StartWorkshop()
@@ -156,7 +156,7 @@ public partial class Workshop : Node3D
         var core = CoreProvider();
         var bundle = RuntimeProviders.Bundle();
         var diagnostics = core.CreateDiagnostics(LogDefect);
-        _core = core; _bundle = bundle; Diagnostics = diagnostics;
+        _core = core; _bundle = bundle; Diagnostics = diagnostics; _keeper = Keeper();
         var unavailable = "INTERFACE UNAVAILABLE";
         try
         {
@@ -190,6 +190,8 @@ public partial class Workshop : Node3D
             _gpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
+            await AskToBuild(OpenLastAsync);
+            if (_workshopUiRemoved) return;
             // Only a built interface is a started game: until here a failure still replaces the loading screen.
             await CompleteStartup();
         }
@@ -431,9 +433,9 @@ public partial class Workshop : Node3D
         var files = new HBoxContainer();
         files.AddChild(WordButton("Save", Save));
         files.AddChild(WordButton("Load", LoadSave));
-        _reset = WordButton("↶ Reset", ResetRun);
-        files.AddChild(_reset);
+        files.AddChild(_reset = WordButton("↶ Reset", ResetRun));
         _optionsContents.AddChild(files);
+        _optionsContents.AddChild(_startAgain = WordButton("Start again", StartAgain));
         AddPlaybackControls(_optionsContents);
         AddAtmosphereControl(_optionsContents);
         _optionsContents.AddChild(Text("Difficulty", 14));
@@ -460,7 +462,7 @@ public partial class Workshop : Node3D
         _placementRise = default;
         _previewScreen = null;
         _tool = id;
-        _openingTask = null;
+        _openingWords = null;
         Select(null);
         CreatePreview(id);
         SayWhatCanBeDone();
@@ -474,7 +476,7 @@ public partial class Workshop : Node3D
         RefreshConnectionChoices();
         // With no part selected the name is that of the part in hand, over the button that puts it away.
         if (part == null) { _detail.Text = _tool is { } inHand ? World.Registry.Definitions[inHand].Title : ""; return; }
-        _openingTask = null;
+        _openingWords = null;
         part.SetSelected(true);
         if (!_inRun) SetLayer(part.Position.Z);
         _detail.Text = part.Definition.Title + (part.Locked ? " · fixed" : "");
@@ -665,11 +667,11 @@ public partial class Workshop : Node3D
         {
             // Logged with its context, never rethrown: an exception escaping an async void handler terminates the browser
             // .NET runtime. The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
-            GD.PushError($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
+            EngineLog.Error($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
             _tool = null;
             _dragging = false;
             try { ClearPreview(); RefreshPalette(); RefreshLayers(); }
-            catch (Exception recovery) { GD.PushError($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
+            catch (Exception recovery) { EngineLog.Error($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
             _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
         }
         return true;
@@ -756,17 +758,17 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
         Select(null);
-        var undone = World.Construction;
-        var accepted = await SubmitConstruction(_undo[^1]);
+        var (undone, step) = (World.Construction, _undo[^1]);
+        var accepted = await SubmitConstruction(step);
         if (_workshopUiRemoved) return false;
         if (accepted)
         {
             _undo.RemoveAt(_undo.Count - 1);
             FollowDepth(undone, undo: true);
         }
-        RefreshPalette(); RefreshLayers();
+        RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
+        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -828,7 +830,7 @@ public partial class Workshop : Node3D
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return false;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result); return false; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { words = WorkshopRejectionWords.OfReset(result.Result, LostByReload); return false; }
             _runWishes.Close();
             if (!result.Applicable) return true;
             ResetUiAnimations(); _inRun = false; SetBuildUi();
@@ -898,7 +900,7 @@ public partial class Workshop : Node3D
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
-            _status.Text = "The machine no longer answers. Reload the page. Changes since your last save are lost.";
+            _status.Text = WorkshopRejectionWords.Disconnected(LostByReload);
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)
@@ -921,7 +923,7 @@ public partial class Workshop : Node3D
         var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
         if (!_gpuPending && (settled || _waiting is not null))
         {
-            var answer = settled || _status.Text == _waiting?.Words ? null : _status.Text;
+            var answer = settled || _status.Said == _waiting?.Said ? null : _status.Text;
             _waiting = null;
             ShowCommittedUi(answer);
         }
@@ -930,14 +932,16 @@ public partial class Workshop : Node3D
         KeepRefusalReadable();
         if (!_runWishes.IsEmpty) return;
         _refusal = null;
-        // The answer to a press writes its own words, and a refusal is read first: what fell is told after both.
-        if (_status.Text != _refusedWords) TellFallenParts();
+        // The answer to a press writes its own words, and a refusal is read first: the news of the page come after both.
+        TellNews();
     }
 
     private void Save() => Ask(_ =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
+        // There is one save, and nobody means to replace a machine by nothing.
+        else if (World.Construction.Instances.Count == 0) RefuseEmptySave();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
         else return StoreAsync();
         return Task.FromResult(true);
@@ -950,14 +954,14 @@ public partial class Workshop : Node3D
         try
         {
             var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
-            await SaveStore.Save(bytes);
+            await SaveStore.Save(StoredPlace.OwnSave, bytes);
             stored = true;
             if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.
             if (!result.Applicable || result.Result.Outcome != WorkshopCommandOutcome.Applied)
-                GD.PushWarning($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
+                EngineLog.Error($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
             _status.Text = Saved;
         }
         catch (Exception error)
@@ -986,8 +990,6 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         return FetchAsync();
     });
-    private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.",
-        MachineStays = "Your machine stays as it is.";
     /// <summary>True when the stored construction is on the bench.</summary>
     private async Task<bool> FetchAsync()
     {
@@ -995,7 +997,7 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var encoded = await SaveStore.Load(0);
+            var encoded = await SaveStore.Load(StoredPlace.OwnSave);
             if (_workshopUiRemoved) return false;
             if (encoded.Length == 0) { SayNotDone("Nothing is saved in this browser yet."); return false; }
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
@@ -1003,6 +1005,7 @@ public partial class Workshop : Node3D
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
             if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
+            if (await MachineOfAsync(saved.Construction.Puzzle.Id) is not { } replaced) return false;
             // SubmitConstruction owns the existing GPU admission and installation barrier.
             var priorRevision = World.Construction.Revision;
             _gpuPending = false;
@@ -1020,8 +1023,7 @@ public partial class Workshop : Node3D
                 if (applied) _status.Text = LoadedInPart;
                 return false;
             }
-            PresentOtherMachine();
-            _status.Text = "Loaded.";
+            PresentLoaded(replaced);
             return true;
         }
         catch (Exception error)

@@ -49,13 +49,13 @@ public sealed class ReceiverElementDeclaration : IResidenceSensorElement, IPlana
         ScenePath: "res://elements/Receiver/basket.tscn",
         Parameters:
         [
-            new("capture_margin", "Catch margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: CaptureAdmission.MarginFloor, Maximum: 1f, Default: 0.02f,
+            new("capture_margin", "Catch reach", ParameterUnit.Metre, ParameterKind.Real, Minimum: CaptureAdmission.MarginFloor, Maximum: 1f, Default: 0.02f,
                 Options: []),
             new("capture_speed_limit", "Fastest catch", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
                 Default: 1.5f, Options: []),
             new("capture_dwell", "Time to catch", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.35f, Options: []),
             new("capture_participation", "Catching", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"]),
-            new("force_support_margin", "Pull margin", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0f, Options: []),
+            new("force_support_margin", "Pull reach", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 0f, Options: []),
             new("force_maximum_acceleration", "Strongest pull", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Minimum: 0f, Maximum: 12f, Default: 0f, Options: [])
         ]);
 

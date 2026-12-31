@@ -137,5 +137,9 @@ public partial class Workshop
 
     /// <summary>Says why something is not done. The words stand on the status line until something newer is said or a change is
     /// accepted.</summary>
-    private void SayNotDone(string why) => _status.Text = _refusedWords = why;
+    private void SayNotDone(string why)
+    {
+        _status.Text = why;
+        _refusedSaid = _status.Said;
+    }
 }
