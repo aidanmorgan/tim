@@ -190,9 +190,8 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Machine
 [CuriousContraptions.Simulation/Program.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)
 
-# Godot async-void UI handlers (Story 9R.0c). Each async void X is exactly one catch-all that passes the exception to
-# HandlerFailed, the logged and shown boundary: in the browser an exception escaping an async void handler terminates
-# the .NET runtime. ServeAsync is the same boundary for everything that waits in the line of building, and ServeWishesAsync for
+# The page's outermost tasks (Story 9R.0c). Each is exactly one catch-all that passes the exception to HandlerFailed, the
+# logged and shown boundary, so a press or a start whose task nobody awaits still reports its failure. ServeAsync is the same boundary for everything that waits in the line of building, and ServeWishesAsync for
 # every command of the machine. Each body classifies its own failures; a command of the machine is classified by the SendYAsync
 # method that sends it (ui/WorkshopRunCommands.cs chooses which). A typed refusal goes to stdout and the status line, and
 # anything else is a fault logged once to stderr (WorkshopUiFailure.Report or WorkshopDiagnostics.Fault).
@@ -215,8 +214,8 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Worksho
 [ui/WorkshopPuzzle.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
 
-# Test synchronization context that records every exception escaping an async void handler under test, so a test can
-# assert none escaped (an escape terminates the browser runtime). Recording all of them is its only purpose.
+# Test synchronization context that records every exception that a press or an input lets escape, so a test can assert
+# that none did (an escape ends the .NET runtime in the browser). Recording all of them is its only purpose.
 [CuriousContraptions.tests/PalettePlacementTests.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Tests.PalettePlacementTests.EscapeRecorder.Post(System.Threading.SendOrPostCallback,System.Object)
 
