@@ -1,5 +1,5 @@
 ---
-title: 'Element batch 4: Single-lobe, Double-lobe and Rise-hold-fall cam, Docking lift, Docking ferry and Rack drive'
+title: 'Element batch 4: Single-lobe, Double-lobe and Rise-hold-fall cam, Docking lift and Rack drive'
 type: 'feature'
 created: '2026-12-31'
 status: 'in-review'
@@ -13,7 +13,6 @@ context:
   - '{project-root}/docs/planning/elements/EL-157-double-lobe-cam.md'
   - '{project-root}/docs/planning/elements/EL-158-rise-hold-fall-cam.md'
   - '{project-root}/docs/planning/elements/EL-220-docking-lift.md'
-  - '{project-root}/docs/planning/elements/EL-062-docking-ferry.md'
   - '{project-root}/docs/planning/elements/EL-054-linear-to-rotary-converter.md'
 warnings: []
 deferred: []
@@ -23,7 +22,7 @@ deferred: []
 
 ## Intent
 
-**Problem:** Six catalogue parts have every engine feature they need but no package.
+**Problem:** Five catalogue parts have every engine feature they need but no package.
 
 **Approach:** Deliver each as declaration data, art and bindings on the unchanged engine, with its own spec, tests and commit. The batch shares one run of the tests Proportionate testing requires, one review and one publication.
 
@@ -33,7 +32,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are C1–C11 with C2h (the three cams, one shared test class), L1–L10 (Docking lift), F1–F12 (Docking ferry) and R1–R8 (Rack drive). Each row names its test.
+**Acceptance:** section 5 of each element's spec. The rows are C1–C11 with C2h (the three cams, one shared test class), L1–L10 (Docking lift) and R1–R8 (Rack drive). Each row names its test.
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -42,7 +41,7 @@ deferred: []
 ## State
 
 - The table's commits are on the branch in its order; a part without a commit there is not built. Independent review, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
-- The testing owed is the element-batch row of **Proportionate testing**. No shared engine code changed, so no full round is owed. Totals are in [run log E3](run-logs/spec-element-batch-4.md#e3-verification).
+- The testing owed is the element-batch row of **Proportionate testing**. No shared engine code changed, so no full round is owed. The totals without the ferry are in [run log E6](run-logs/spec-element-batch-4.md#e6-the-ferry-leaves).
 
 | Element | Package id | Tests |
 | --- | --- | --- |
@@ -50,10 +49,11 @@ deferred: []
 | [EL-157 Double-lobe cam](../../docs/planning/elements/EL-157-double-lobe-cam.md) | `twin_cam` | `CamTests` |
 | [EL-158 Rise-hold-fall cam](../../docs/planning/elements/EL-158-rise-hold-fall-cam.md) | `pausing_cam` | `CamTests` |
 | [EL-220 Docking lift](../../docs/planning/elements/EL-220-docking-lift.md) | `docking_lift` | `DockingLiftTests` |
-| [EL-062 Docking ferry](../../docs/planning/elements/EL-062-docking-ferry.md) | `docking_ferry` | `DockingFerryTests` |
 | [EL-054 Rack drive](../../docs/planning/elements/EL-054-linear-to-rotary-converter.md) | `rack_pinion` | `RackPinionTests` |
 
 Each part is one commit, in this order; the shared records follow in one more.
+
+**Taken out:** the Docking ferry (EL-062) was built in this batch and removed before publication, because no power rating served both its gate and a Docking lift on the same Battery. Branch `ferry-later` keeps it; [its spec](../../docs/planning/elements/EL-062-docking-ferry.md) says what it waits for, and [run log E6](run-logs/spec-element-batch-4.md#e6-the-ferry-leaves) has the measurements.
 
 **Decision:** the planned ids `cam_single`, `cam_double` and `cam_dwell` became `eccentric_cam`, `twin_cam` and `pausing_cam`, because solver code already uses the words "single", "double" and "dwell", which the package isolation guard refuses. `linear_to_rotary_converter` became `rack_pinion`, the mechanism's own name.
 
@@ -61,6 +61,7 @@ Each part is one commit, in this order; the shared records follow in one more.
 
 | Candidate | Reason |
 | --- | --- |
+| EL-062 Docking ferry | Built and taken out: see above |
 | EL-238 Trap door, EL-222 Flipper | Delivered already (`trap_door`, `flipper`) |
 | EL-111 Centrifugal governor | Missing in general: solids thinner than 6 cm across, and links between two moving bodies on a carrier that turns. From reading, not tried on the engine |
 | EL-079 Electric mixer | Left for a later batch; not tried |
@@ -105,16 +106,6 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 
 **Limit:** one ball up to 70 cm across, or two small ones.
 
-### Docking ferry
-
-1. Place it with a Ball on its deck and two Batteries, one on Power in and one on Forward. Run. The deck crosses with its gate upright; at the far dock the gate folds down and the Ball rolls out over it.
-2. Set the distance to 6 m and switch the second Battery off on the way, then on again. The deck stops with the Ball behind its gate, and later delivers it.
-3. Send the deck home with a Battery on Return. The rails lift the gate again.
-4. Let a Ball come over the near dock while the deck is out. It falls between the rails.
-5. Set a Docking lift before the near dock so that its plate meets the dock, with the dock a few centimetres lower than the plate. The lift loads the ferry. A dock that stands higher than the plate stops the ball there.
-
-**Limit:** as for the lift. A ball between the rails can stop the deck on its way back.
-
 ### Rack drive
 
 1. Place it with a Bowling ball just above its pad, and a Conveyor. Connect Turning out to the Conveyor's Turning in with Belt. Run. The bar sinks 60 cm, the gear makes about half a turn and the Conveyor moves its load to the right.
@@ -125,14 +116,14 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 | Doubt | Result on the production engine |
 | --- | --- |
 | A table that follows a turning lobe by contact alone, inside one part | Works up to about 15 rad/s for one lobe, 11 for two and 8 for the hold; a ball on the table hops from 12, 9.4 and 6.5 rad/s, which the parts' texts tell |
-| A load let out at the end of a stroke without a release | Works by a sloping floor and a plate (lift), and by a hinged gate that the rails hold up as far as the far dock (ferry) |
+| A load let out at the end of a stroke without a release | Works by a sloping floor and a plate |
 | A transmission from a sliding to a turning coordinate | Works in both directions, in series with a belt |
 
 ## Code Map
 
-- `elements/EccentricCam`, `TwinCam`, `PausingCam`, `DockingLift`, `DockingFerry` and `RackPinion`: project, declaration, scene, icon and its import file.
-- `CuriousContraptions.slnx`: six project lines.
-- `CuriousContraptions.tests`: `CamTests`, `DockingLiftTests`, `DockingFerryTests` and `RackPinionTests`. `VisibleSolidColliderTests`, `PackageRuntimeParityTests` and `CompoundInertiaTests` gain rows; the last now checks every moving body of a part.
+- `elements/EccentricCam`, `TwinCam`, `PausingCam`, `DockingLift` and `RackPinion`: project, declaration, scene, icon and its import file.
+- `CuriousContraptions.slnx`: five project lines.
+- `CuriousContraptions.tests`: `CamTests`, `DockingLiftTests` and `RackPinionTests`. `VisibleSolidColliderTests`, `PackageRuntimeParityTests` and `CompoundInertiaTests` gain rows; the last now checks every moving body of a part.
 - Each element's spec, ledger row, decision block and sprint-status line. `palette-allocation.md` and the two readiness tables name the four new ids.
 
 ### Capability probe
@@ -144,7 +135,6 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 | Slider with a supplied drive to either end and a self-lock | `PrismaticDriveDescriptor` (`MechanicalContractValues.cs`) | `LinearPusherTests`, `DirectionalPrismaticTests` |
 | Free hinge turned by a belt | `RevoluteHingeDescriptor` | `ConveyorTests` |
 | Contact between two moving bodies of one part | the general contact rule | `CamTests` is the first with a turning lobe under a slider |
-| Free hinge that stands on a slider's body (`RevoluteHingeDescriptor.Support`) | the support index | `DockingFerryTests` is the first |
 | Slider and hinge joined by a ratio | `MechanicalTransmissionDescriptor` | `WoundSpringContractTests`, `WoundSpringControlTests`, `MechanicalKindRouteTests` |
 | Endpoint contacts that feed outputs | `SupplyContactDescriptor`, `SignalThresholdDescriptor` | `LinearPusherTests` |
 | Colliders whose size and place follow a parameter | `IParameterizedGeometryElement` | the Pipe's `length` in `PackageRuntimeParityTests` |
@@ -155,7 +145,7 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 
 | Question | Answer |
 | --- | --- |
-| What behaviour is delivered? | The six parts above, each to section 5 of its spec. |
+| What behaviour is delivered? | The five parts above, each to section 5 of its spec. |
 | What is reusable? | Existing primitives only: sliders with and without supplied drives, hinges, a transmission, supply contacts, thresholds, parameter-bound colliders. No new primitive. |
 | What is declared? | Each package's bodies, joints, masses, materials, ports, supply and signal graphs, and presentation bindings. |
 | How does it execute? | Declaration, compile, wire, worker, device, commit, by the same path as every other part. |

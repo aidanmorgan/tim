@@ -583,7 +583,7 @@ Owner **S371**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S372**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Undocked loading interlock does not bypass actual support. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-062` under canonical **S372**. [EL-062 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-062-docking-ferry.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `DockingFerryTests` establish the ferry alone, under loads and loaded by a Docking lift. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-4.md). Actual Chrome qualification is pending post-catalogue.
+**Delivery slice:** `named-el-062` under canonical **S372**. [EL-062 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-062-docking-ferry.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** not delivered; built in element batch 4 and taken out before publication, kept on branch `ferry-later`. It waits for the drive's power law; the reason stands at the top of its spec.
 
 [Full specification and all variants](../requirements.md#element-062).
 

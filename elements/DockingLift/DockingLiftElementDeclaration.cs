@@ -17,7 +17,8 @@ public sealed class DockingLiftElementDeclaration : ISliderElement, ISupplyEleme
     /// <summary>The greatest speed is what one Battery's 120 W allow with the heaviest load: 100 N at 1.2 m/s, against the 88 N of tray and two Bowling balls.</summary>
     public ElementMetadata Metadata => new(Id: "docking_lift", ElementCategory.Motion, "Docking lift",
         "It needs power at Power in; then Up raises the tray and Down lowers it. Balls roll on while it is down and off over the plate at the top. " +
-        "It takes one ball up to 70 cm across, or two small ones. Keep balls out from under the tray.",
+        "It takes one ball up to 70 cm across, or two small ones. Keep balls out from under the tray. " +
+        "Give a heavy load a Battery of its own.",
         new(.4f, .72f, .79f, 1f), 138, "res://elements/DockingLift/icon.svg", ScenePath: "res://elements/DockingLift/docking_lift.tscn",
         [new("travel", "Height", ParameterUnit.Metre, ParameterKind.Real, .5f, 6f, 2f, []),
          new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 1.2f, 1f, []),

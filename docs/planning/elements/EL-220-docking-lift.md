@@ -9,7 +9,7 @@
 | ID / name / type | EL-220 · Docking lift · Mechanical |
 | Requirement anchor | [todo-429](../requirements.md#todo-429) (`sequence-task-372`) |
 | Owner | Slice `named-el-220`, no earlier S owner |
-| Disposition | Its own part. The [Linear pusher](CAT-039-linear_pusher.md) pushes with a head; the lift carries on a tray and lets go at the top. [EL-062 Docking ferry](EL-062-docking-ferry.md) is the level sibling |
+| Disposition | Its own part. The [Linear pusher](CAT-039-linear_pusher.md) pushes with a head; the lift carries on a tray and lets go at the top. [EL-062 Docking ferry](EL-062-docking-ferry.md) is planned as the level sibling |
 | Package | id `docking_lift`, directory `elements/DockingLift/` |
 
 ## 2. Declaration
@@ -41,6 +41,7 @@
 - Nothing holds a ball to the tray; it is carried by contact. A ball on the open edge falls.
 - A ball under the raised tray stops it on its way down. The part's text tells this.
 - A default Battery gives 120 W. At 1.2 m/s, the greatest speed, that pushes with 100 N: enough for the tray with a Cannonball (69 N) and with two Bowling balls (88 N), the heaviest loads that the text allows. A greater speed would leave them below, whatever the Force.
+- Parts on one Battery share its power, also while they stand, so heavy loads want a Battery of their own. The part's text tells this.
 
 **Decisions.** The acceleration is fixed at 4 m/s², below gravity, so that a ball never leaves a tray that starts down; it is no setting, because a player could not see its effect. The interlock of the requirement is wiring: the two outputs feed gates at the two ends.
 

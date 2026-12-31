@@ -760,7 +760,7 @@ development_status:
   named-el-059: review # element-059; element batch 1 (spec-element-batch-1.md), 09bddb45; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   named-el-060: backlog # element-060
   named-el-061: backlog # element-061
-  named-el-062: review # element-062; package docking_ferry built in element batch 4 (spec-element-batch-4.md); browser pending
+  named-el-062: backlog # element-062; not delivered: taken out of element batch 4, kept on branch ferry-later, waits for the drive's power law
   named-el-063: backlog # element-063
   named-el-064: backlog # element-064
   named-el-065: backlog # element-065

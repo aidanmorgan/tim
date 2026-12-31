@@ -84,3 +84,23 @@ The whole project was not run again. After it this branch changed only the six t
 | Page, Release build of this tree, headless Chrome | the ferry out, home and saved; a Bowling ball kept on the gate by another one and a Wall: the deck came home from under it, its gate up. No fault, no console error (`play6.log`, `play7.log`) |
 
 **Known and kept.** Where the ball is lifted off the dock it may roll back between the rails, and lies there until Reset. The part's text says to keep balls off the rails.
+
+## E6 The ferry leaves
+
+1 January 2027. The third review read `c6a796f7`. Finding B1: with 400 N × speed the ferry asked for so much power that a Docking lift on the same Battery no longer raised a Bowling ball (2 of 2 scenes failed, at 1.5 and 3 m/s). No fixed rating served both:
+
+| Rating of the ferry | Lift with a heavy ball, shared Battery | Gate under a ball, ferry alone | Gate under a ball, lift on the same Battery |
+| --- | --- | --- | --- |
+| 50 W | Bowling ball raised | 1 of 45 stuck | 6 of 45 stuck |
+| 70 W | all raised | 45 of 45 home | 1 of 45 stuck |
+| 80 W | all raised | 90 of 90 home | 6 of 90 stuck, all Cannonball |
+| 88 W | Cannonball not raised | 90 of 90 home | 5 of 90 stuck, all Cannonball |
+
+So the ferry left the batch. Branch `ferry-later` (`17a58a95`) keeps it at 80 W with its tests (189 passed, 0 failed, 0 skipped); the cause is in deferred work, `held-drive-on-a-shared-battery`. `PackageRuntimeParityTests` again takes every hinge to stand on the base, because only the ferry had another one. E1 to E5 describe the batch with the ferry.
+
+| Check without the ferry | Result |
+| --- | --- |
+| Gate builds with new compiler logs, the one code check with its unused-code part, maintainability, whitespace | clean |
+| The parts' classes, the registration check and every other class that walks the catalogue | 3,510 passed, 4 failed, 0 skipped (`removed.log`): the lift's text with a new sentence of two parts was too long for the page |
+| The sentence made shorter; `PalettePlacementTests` (all four of those cases), `PlayerWordsTests`, `DockingLiftTests`, `PackageRuntimeParityTests` and `CSharpStaticGateTests` | 1,439 passed, 0 failed, 0 skipped (`words.log`). The other classes read no part's text of this length and were not repeated |
+| Page, Release build, headless Chrome | the parts list has the five parts and no ferry; the lift raised a Tennis ball and let it out over the plate while a Bowling ball on the Rack drive turned the Hold cam; the same after Save, a new start of the page and Load. No fault, no console error (`play8.log`) |

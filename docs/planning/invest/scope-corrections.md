@@ -124,11 +124,6 @@ The Rise-hold-fall cam (EL-158) keeps its table up on a lobe with a round end. T
 
 The Linear-to-rotary converter (EL-054, shown as "Rack drive") ties a sliding toothed bar and a gear both ways. A load that sinks on the bar turns the gear, and a load on the gear holds the bar back. It has no motor and no store.
 
-<a id="s372"></a>
-### S372 · Docking ferry: the deck is the only support
-
-The Docking ferry (EL-062) carries cargo on a supplied deck between two docks, by contact alone. Between the rails there is no floor, so cargo that comes while the deck is away falls, whatever an output or a gate says.
-
 <a id="s667"></a>
 ### S667 · Pool cue: one straight stroke of a stick
 

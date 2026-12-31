@@ -169,13 +169,6 @@ public sealed class VisibleSolidColliderTests
              "Visual/Tray/SleeveFront", "Visual/Tray/SleeveBack"],
             null, [], [], ["Visual/Tray"]),
 
-        // EL-062: the deck slides between the rails, which grow with the distance setting, and carries the gate.
-        [new PartId("docking_ferry")] = new(
-            ["Visual/NearDock", "Visual/RailFront", "Visual/RailBack", "Visual/FarDock", "Visual/FarFoot", "Visual/Indicator", "Visual/Socket_PowerIn", "Visual/Socket_ForwardIn",
-             "Visual/Socket_ReturnIn", "Visual/Socket_NearDockOut", "Visual/Socket_FarDockOut", "Visual/Deck/Floor", "Visual/Deck/SideFront", "Visual/Deck/SideBack",
-             "Visual/Deck/Lip", "Visual/Gate/Blade", "Visual/Gate/ArmFront", "Visual/Gate/ArmBack"],
-            null, [], [], ["Visual/Deck", "Visual/Gate"]),
-
         // EL-054: every tooth of bar and gear is solid; the gold spoke is printed on the belt wheel.
         [new PartId("rack_pinion")] = new(
             ["Visual/Base", "Visual/Post", "Visual/Arm", "Visual/Cheek", "Visual/Rack/Bar", "Visual/Rack/Pad", "Visual/Rack/RimFront", "Visual/Rack/RimBack",
