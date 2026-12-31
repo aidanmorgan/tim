@@ -668,8 +668,10 @@ public sealed partial class PalettePlacementTests
             older = scene.World.Construction;
             Action(scene, "Start again");
             PlaceAt(scene, new("lamp"), new(0, 4, 0));
-            Assert.Equal(2, KeptRows(scene).Length);
-            LoadRow(scene, KeptRows(scene)[1]);
+            var kept = KeptRows(scene);
+            Assert.Equal(2, kept.Length);
+            Assert.True(On(NoSaves(scene)).End.Y <= On(kept[0]).Position.Y, "The sentence stands below machines that nobody saved.");
+            LoadRow(scene, kept[1]);
             Assert.Equal(2, KeptRows(scene).Length);
         });
         Visit(store, scene =>
@@ -741,7 +743,7 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene =>
         {
             Assert.Empty(SaveRows(scene));
-            Assert.Equal("No saves yet. Save puts the machine on the bench away.", ListWords(scene));
+            Assert.True(NoSaves(scene).IsVisibleInTree());
             for (var x = -3; x <= 3; x += 6)
             {
                 PlaceAt(scene, new("ball"), new(x, 4, 0));
@@ -792,7 +794,7 @@ public sealed partial class PalettePlacementTests
     });
 
     /// <summary>Every row can be read and pressed in the smallest window, and the keyboard goes through the list. failure: "Delete" stands outside the
-    /// panel, or a player without a mouse cannot load.</summary>
+    /// panel, a player without a mouse cannot load, or the row where the keyboard is has pale words on the pale panel.</summary>
     [Fact]
     public void TheListFitsTheSmallestWindow() => InTurn(() => Visit(new MemoryStore(), scene =>
     {
@@ -808,6 +810,7 @@ public sealed partial class PalettePlacementTests
         {
             var place = On(button);
             Assert.True(place.Position.X >= panel.Position.X && place.End.X <= panel.End.X, $"{button.Text} at {place} leaves the list at {panel}");
+            Readable($"{button.Text} with the keyboard", GroundUnder(button, PageColour(scene)), button.GetThemeColor("font_focus_color"));
         }
         Strike(scene, Key.Down, Key.Down);
         Strike(scene, Key.Enter, Key.Enter);
@@ -821,6 +824,8 @@ public sealed partial class PalettePlacementTests
     private static Button[] Deletes(Workshop scene) =>
         [.. Descendants<Button>(Named(scene, "SavesPanel")).Where(button => button.IsVisibleInTree() && button.Text.StartsWith("Delete", StringComparison.Ordinal))];
     private static string? ListWords(Workshop scene) => Named(scene, "SavesWords") is Label { Visible: true } words ? words.Text : null;
+    private static Label NoSaves(Workshop scene) =>
+        Assert.Single(Descendants<Label>(Named(scene, "SavesPanel")), label => label.Text == "No saves yet. Save puts the machine on the bench away.");
     private static int PartsIn(Button row) => int.Parse(row.Text.Split(' ')[^2], System.Globalization.CultureInfo.InvariantCulture);
     private Button[] OpenedList(Workshop scene, bool kept)
     {

@@ -269,9 +269,8 @@ public partial class Workshop : Node3D
     {
         (button.Text, button.CustomMinimumSize, button.MouseDefaultCursorShape) = (text, new(40, 40), Control.CursorShape.PointingHand);
         button.AddThemeFontSizeOverride("font_size", 15);
-        button.AddThemeColorOverride("font_color", Navy);
-        button.AddThemeColorOverride("font_hover_color", Navy);
-        button.AddThemeColorOverride("font_pressed_color", Navy);
+        foreach (var words in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
+            button.AddThemeColorOverride(words, Navy);
         button.AddThemeStyleboxOverride("normal", Style(accent ? new("#f7cb52") : new("#ffffff00")));
         button.AddThemeStyleboxOverride("hover", Style(accent ? new("#ffe38a") : new("#fff4d8")));
         button.AddThemeStyleboxOverride("pressed", Style(accent ? new("#dbae38") : new("#cbbd9b")));

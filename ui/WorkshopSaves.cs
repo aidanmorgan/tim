@@ -76,20 +76,21 @@ public partial class Workshop
             _savesRows.RemoveChild(old);
             old.QueueFree();
         }
-        var kind = StoredKind.OwnSave;
+        var (kind, unreadable) = (StoredKind.OwnSave, saves?.Unreadable.Length ?? 0);
+        if (saves is not null && unreadable == 0 && !saves.Rows.Any(row => row.Place.At.Kind == kind))
+            _savesRows.AddChild(Paragraph("No saves yet. Save puts the machine on the bench away.", 14, Muted, Vector2.Zero));
         foreach (var row in saves?.Rows ?? [])
         {
             if (row.Place.At.Kind != kind) _savesRows.AddChild(Text("Kept by the game", 14, Navy));
             kind = row.Place.At.Kind;
             _savesRows.AddChild(RowOf(row));
         }
-        var unreadable = saves?.Unreadable.Length ?? 0;
         _deleteUnreadable.Visible = unreadable > 0;
         words ??= unreadable switch
         {
             1 => "1 save cannot be opened in this version of the game.",
             > 1 => $"{unreadable} saves cannot be opened in this version of the game.",
-            _ => saves!.Rows.IsEmpty ? "No saves yet. Save puts the machine on the bench away." : ""
+            _ => ""
         };
         (_savesWords.Text, _savesWords.Visible) = (words, words.Length > 0);
     }
