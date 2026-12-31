@@ -63,7 +63,7 @@ A tick of 8 G instructions is a halt that a player sees.
 
 - **So the halts are shorter, not gone.**
 - **Worse than main in one place.** The even pile's worst tick is 5 % heavier; both trees have it at tick 34, and no solve stops there.
-- **A burst in start 3, seconds 16 to 18.** About 300 of its 393 stopped solves come there. These 2.25 s take 606 G instructions, against 169 on main. Main's halt in this scene comes at second 22, with 45 G. No ball moves faster than 2.4 mm/s during the burst.
+- **A burst in start 3, seconds 16 to 18.** About 300 of its 393 stopped solves come there. These 2.25 s take 606 G instructions, about four times main's 169 at that moment. That is less than main's own dearest stretch in the same scene: 1,121 G in 2.25 s, up to second 3, where this slice takes 214. Main's longest halt here comes at second 22, with 45 G in one tick. No ball moves faster than 2.4 mm/s during the burst.
 - **Before the last repair of the rule** the same start had a smaller burst, 262 G in 2 s with 8.2 G at worst, and cost 1,547 G in all. The four starts together cost 6,036 G then and 6,361 G now, against 9,440 G on main.
 - **A smaller limit on a solve's work was considered and not taken.** Every stopped solve of the heaps ended because a choice came back, none at the limit. Half of them need at most 11 turns, the longest 236. A limit low enough to matter would also cut solves that finish today. Small stacks cut short on purpose are left approaching at 0.08 to 0.26 m/s in the middle case.
 
@@ -149,6 +149,21 @@ Every run: 0 failed, 0 skipped. The groups overlap, so their totals do not add u
 | Maintainability gate, policy, `npm run lint:check` | `3c6d6a87` | passed |
 
 After `666cbde5` the branch changed one test class, the complexity list and documents. It then merged main `1f0ca479` and main `021f595e`. Neither merge changes a solver file. The last repair of the rule does, so the walls, machines, piles and heaps were measured again with it, and the affected classes run again on the merge that follows it.
+
+## Reviews
+
+Two independent reviewers read each candidate, one informed and one blind.
+
+| Pass | On | Informed | Blind |
+| --- | --- | --- | --- |
+| First | `af64e3f1`, the exchange of redundant contacts | no fault in behaviour, three small findings, repaired | the exchange passes; one serious fault that main has too: a plain wall sinks into the floor |
+| Second | `e939eb1a`, the ascent | no fault in behaviour, four small findings | pass, two low findings on tests, and a note: some solves call themselves finished with a contact still pressed in |
+| Check of the repairs | `d976e7aa` | pass | still at work |
+
+- **The wall** led to the ascent, which replaced the exchange.
+- **The four small findings:** a count that nobody read, the 30 s and a missing even wall in A4, an old comment in A7, a missing space. Repaired in `d641c1c2`.
+- **The two on tests** gave A9 and the derived bound of A2. **The note** was a fault of the rule, repaired with A10. All in `d528c1f0`.
+- **After the check of the repairs** only documents changed: the figures of the heaps in deferred work, the comparison of the burst, the step of length 0 in Physics Core, and this section.
 
 ## Run log
 

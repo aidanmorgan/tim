@@ -1428,7 +1428,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **in the browser:** not seen. None of the slice's Chrome scenes has a large pile; the machine of 142 standing parts runs its 30 s in 30.0 s.
 - **reproduce:** [the saved probe](evidence-strong-parts/Pile.cs.txt), with its scene, its command and the ticks around the rise. The scene has no random part.
 - **cause:** not examined.
-- **home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md). Its [first slice](spec-engine-large-island.md) (31 December 2026) takes the first 3 s of a pile that is set off a little from 1,753 to 321 G instructions. That is still far too slow to play with. Its next slices go on.
+- **home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md). Its [first slice](spec-engine-large-island.md) (31 December 2026) takes the first 3 s of a pile that is set off a little from 1,752 to 316 G instructions. That is still far too slow to play with. Its next slices go on.
 - **status:** open.
 
 ### The solver kernel's namespace lint rule goes quiet if the kernel moves (lint through Anvil, 30 December 2026)
@@ -1483,8 +1483,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the implementer's runs of ENGINE-LARGE-ISLAND; its [contract](spec-engine-large-island.md) has the figures.
 - **summary:** in a heap, some exact solves come back to a contact choice they had before and end by the stop rule. The bodies then sink into each other a little for a step. Each such solve also takes many factorisations.
-- **evidence:** 120 balls, 30 s, about 56,000 solves a start: 28, 0, 295 and 32 stop, against 64, 47, 106 and 35 with the solver before the slice. The bodies are left approaching at 0.0004 m/s in the middle case and 0.065 m/s in the worst, 0.14 mm in a substep. The pile of 256, 3 s: 0 and 1, against 0 and 54.
-- **the third start:** about 250 of its 295 come in seconds 13 to 15, in one group of about 370 rows. The worst tick there takes 8.2 G instructions, where the old solver has 0.9 at that moment, and 45 in second 22. No ball moves faster than 1.6 mm/s meanwhile. The cause was not examined.
+- **evidence:** 120 balls, 30 s, about 56,000 solves a start: 34, 0, 393 and 27 stop, against 64, 47, 107 and 35 with the solver before the slice. The bodies are left approaching at 0.0002 m/s in the middle case and 0.11 m/s in the worst, 0.23 mm in a substep. The pile of 256, 3 s: 0 and 1, against 0 and 54.
+- **the third start:** about 300 of its 393 come in seconds 16 to 18, in one group of 367 rows. The worst tick there takes 15.4 G instructions, where the old solver has at most 1.3 in those seconds, and 45 in second 22. No ball moves faster than 2.4 mm/s meanwhile. Why this group stops so often was not examined.
 - **what it could need:** the reason why a choice repeats in `f32`, found on one of these solves. A smaller limit on the work would also cut solves that finish today; the contract says what that costs.
 - **owner:** ENGINE-LARGE-ISLAND, in its next slices.
 - **status:** open.
