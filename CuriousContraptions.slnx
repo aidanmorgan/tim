@@ -113,6 +113,12 @@
   <Project Path="tools/E2eRunner.Tests/E2eRunner.Tests.csproj">
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>
+  <Project Path="tools/TestRound/TestRound.csproj">
+    <BuildType Solution="Editor|*" Project="Debug" />
+  </Project>
+  <Project Path="tools/TestRound.StandIn/TestRound.StandIn.csproj">
+    <BuildType Solution="Editor|*" Project="Debug" />
+  </Project>
   <Project Path="tools/WorkerAotGuard/WorkerAotGuard.csproj">
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>

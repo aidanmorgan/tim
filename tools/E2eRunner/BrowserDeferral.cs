@@ -1,19 +1,22 @@
 namespace CuriousContraptions.E2eRunner;
 
 /// <summary>The gate that re-enables a deferred browser test.</summary>
-internal enum ReEnableGate { PostCatalogueBrowserPhase = 1 }
+public enum ReEnableGate { PostCatalogueBrowserPhase = 1 }
 
 /// <summary>What runs a deferred test once it is re-enabled.</summary>
-internal enum DeferredRunner { E2eRunnerTests = 1, NodeTest, ChromeSuites }
+public enum DeferredRunner { E2eRunnerTests = 1, NodeTest, ChromeSuites }
 
 /// <summary>One deferred test: an E2eRunner.Tests method (`Class.Method`), a node test file or a suite glob (repository paths).</summary>
-internal sealed record DeferredTest(DeferredRunner Runner, string Test, string Reason, ReEnableGate Gate, string Owner);
+public sealed record DeferredTest(DeferredRunner Runner, string Test, string Reason, ReEnableGate Gate, string Owner);
 
-/// <summary>The one list of browser/E2E tests disabled until the post-catalogue browser phase (AGENTS.md browser exception). Local verification builds
-/// its E2eRunner.Tests filter from this list (`deferred-filter`), and BrowserDeferralTests checks the list, the filter and that every
-/// other test file runs.</summary>
-internal static class BrowserDeferral
+/// <summary>The one list of browser/E2E tests disabled until the post-catalogue browser phase (AGENTS.md browser exception). A test
+/// round (tools/TestRound) leaves out exactly its E2eRunner.Tests methods, and BrowserDeferralTests checks the list, what a round
+/// leaves out and that every other test file runs.</summary>
+public static class BrowserDeferral
 {
+    /// <summary>The built test program that holds the deferred methods.</summary>
+    public const string RunnerTestsProgram = "E2eRunner.Tests";
+
     private const string Owner = "Aidan Morgan (project owner)";
     private const string TypeScript = "Runs tsc 6.0.3 with @types/node 26.0.1 over the Chrome suites, which import Playwright types and "
         + "the flatbuffers runtime pinned in the root package.json: the browser-suite TypeScript toolchain, which no "
@@ -55,7 +58,7 @@ internal static class BrowserDeferral
             "Chrome/Playwright UI suites, run by tools/E2eRunner against the production preview.", ReEnableGate.PostCatalogueBrowserPhase, Owner),
     ];
 
-    /// <summary>The E2eRunner.Tests filter that excludes exactly the deferred E2eRunner.Tests methods.</summary>
-    public static string LocalFilter() => string.Join('&', Tests.Where(test => test.Runner == DeferredRunner.E2eRunnerTests)
-        .Select(test => $"FullyQualifiedName!=CuriousContraptions.E2eRunner.Tests.{test.Test}"));
+    /// <summary>The full names of the deferred E2eRunner.Tests methods.</summary>
+    public static IReadOnlyList<string> RunnerTestMethods { get; } =
+        [.. Tests.Where(test => test.Runner == DeferredRunner.E2eRunnerTests).Select(test => $"CuriousContraptions.E2eRunner.Tests.{test.Test}")];
 }
