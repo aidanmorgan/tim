@@ -158,12 +158,19 @@ Two independent reviewers read each candidate, one informed and one blind.
 | --- | --- | --- | --- |
 | First | `af64e3f1`, the exchange of redundant contacts | no fault in behaviour, three small findings, repaired | the exchange passes; one serious fault that main has too: a plain wall sinks into the floor |
 | Second | `e939eb1a`, the ascent | no fault in behaviour, four small findings | pass, two low findings on tests, and a note: some solves call themselves finished with a contact still pressed in |
-| Check of the repairs | `d976e7aa` | pass | still at work |
+| Third, on the repairs | `d976e7aa` | pass | pass: no gameplay fault, no crash, no missing proof; three notes below |
 
 - **The wall** led to the ascent, which replaced the exchange.
 - **The four small findings:** a count that nobody read, the 30 s and a missing even wall in A4, an old comment in A7, a missing space. Repaired in `d641c1c2`.
 - **The two on tests** gave A9 and the derived bound of A2. **The note** was a fault of the rule, repaired with A10. All in `d528c1f0`.
-- **After the check of the repairs** only documents changed: the figures of the heaps in deferred work, the comparison of the burst, the step of length 0 in Physics Core, and this section.
+- **The blind reviewer's check of the two new tests:** A9 and A10 fail on the rule before the repair and pass on the new one.
+- **After the third pass** the slice changed only documents: the figures of the heaps in deferred work, the comparison of the burst, the step of length 0 in Physics Core, and this section. Main was merged twice; neither merge changes the game.
+
+The blind reviewer's notes on the third pass, none of which asks for a repair here:
+
+1. **Two of its bridges are a little worse than before the repair.** In one a hinge opens by 0.41 mm, with 136 stopped solves; main opens it by 0.87 mm. The other, its seed 2, takes 65,507 factorisations against 23,046 before the repair and 63,611 on main.
+2. **The burst of the 120 balls is a halt that a player sees,** by the measure of [this contract](#the-worst-single-tick): 15.4 G instructions in its worst tick, where main's worst in that start is 45 G. It belongs to the [next slice](#what-comes-next). Heaps of 26 to 56 balls show no sign of it.
+3. **About 2 % more cost** than before the repair, over 104 Runs.
 
 ## Run log
 
