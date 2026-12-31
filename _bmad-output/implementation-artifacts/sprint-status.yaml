@@ -620,8 +620,8 @@ development_status:
   engine-one-tick: done # published d3211df5 (26 December 2026) after SnapshotApproval, run 51854277292 built and deployed it, live playtest passed; one master tick and a ring of whole ticks that the page plays at its own pace, no clock exchange; contract spec-engine-one-tick.md
   page-memory-growth: done # published 4d9950c7 (26 December 2026) after SnapshotApproval, live as part of 975ba16a (run 51875648694; its own run 51875643751 was cancelled as overtaken), live with 142 parts 1.7 +- 0.7 MB a minute after Reset, 4.6 before; Godot's unused physics is off, because each of its steps leaked memory in the browser; contract spec-page-memory-growth.md
   parts-list: done # published 3fee2812 (26 December 2026) after SnapshotApproval, together with placement and the Pinball bumper's shape (receipt in spec-lesson-goal-hotfix.md), run 51867034374 built and deployed it, live playtest Pass; the parts list keeps its rows, so a large machine on a slow computer no longer stands still for over a second after Run; contract spec-parts-list.md
-  play-move-pulley: review # branch move-pulley, unpushed; a part that holds a strand can be moved, turned, set and removed, its rope follows in the same Undo, and each fault names itself in the browser's console; contract spec-play-move-pulley.md
-  run-start: review # branch run-start, unpushed; the answer to Run names its scene instead of carrying it, so a large machine moves at once on a slow computer; contract spec-run-start.md
+  play-move-pulley: done # published 90c442eb (30 December 2026) with the rope creep repair (receipt in spec-rope-creep.md), run 52715725748 built and deployed it, live playtest Pass; a part that holds a strand can be moved, turned, set and removed, its rope follows in the same Undo, and each fault names itself in the browser's console; contract spec-play-move-pulley.md
+  run-start: done # published 8b58acd9 (30 December 2026), run 52688403627 built and deployed it, live playtest Pass; the answer to Run names its scene instead of carrying it, so a large machine moves at once on a slow computer; contract spec-run-start.md
   engine-resting-islands: done # published a2398289 (26 December 2026) after SnapshotApproval, run 51887329186 built and deployed it, live playtest running; parts at rest cost no contact work, and neighbouring colliders are found once instead of four times a tick; contract spec-engine-resting-islands.md
   engine-rows-in-place: done # published 40e3c7bc (30 December 2026) after SnapshotApproval, run 52667949967 built and deployed it, live playtest running; the solver's rows last for the whole Run and change only by those that come or go, instead of being built again 480 times a second; contract spec-engine-rows-in-place.md
   draw-on-change: done # published 89b3c0b7 (26 December 2026) after SnapshotApproval, deployment and live playtest pending, with look-up-once and the repair for tabs during an update; the page draws a picture only when something in it has changed; contracts spec-draw-on-change.md and spec-look-up-once.md
@@ -803,12 +803,12 @@ development_status:
   named-el-215: backlog # element-215
   named-el-216: review # element-216; element batch 1 (spec-element-batch-1.md), a6c440a1; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   # Campaign-taught parts ledgered 21 Nov 2026 (owner decision); named-elements.md EL-217 to EL-241.
-  named-el-217: review # element-217; package reload_shuttle built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-217: done # element-217; package reload_shuttle, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
   named-el-218: backlog # element-218
   named-el-219: backlog # element-219
   named-el-220: backlog # element-220
   named-el-221: backlog # element-221
-  named-el-222: review # element-222; package flipper built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-222: done # element-222; package flipper, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
   named-el-223: done # element-223; published 8dffd37c (20 December 2026, SnapshotApproval Pass, full round 9,056/0/0; receipt in spec-el-223-passive-impact-scoop.md); CI, Pages and deploy unverified; browser qualification pending post-catalogue
   named-el-224: backlog # element-224
   named-el-225: backlog # element-225
@@ -819,12 +819,12 @@ development_status:
   named-el-230: backlog # element-230
   named-el-231: backlog # element-231
   named-el-232: backlog # element-232
-  named-el-233: review # element-233; package dynamo built in element batch 2 (spec-element-batch-2.md); browser pending
-  named-el-234: review # element-234; package mouse_motor built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-233: done # element-233; package dynamo, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
+  named-el-234: done # element-234; package mouse_motor, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
   named-el-235: backlog # element-235
   named-el-236: backlog # element-236
-  named-el-237: review # element-237; package boxing_glove built in element batch 2 (spec-element-batch-2.md); browser pending
-  named-el-238: review # element-238; package trap_door built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-237: done # element-237; package boxing_glove, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
+  named-el-238: done # element-238; package trap_door, element batch 2 (spec-element-batch-2.md), published 91c5f330, live playtest Pass 31 December 2026; browser qualification pending post-catalogue
   named-el-239: done # element-239; native full7294/0/0, independent pass2 and final scope/E9 passed; exact-SHA approver checks candidate/hooks
   repair-baseball-el-239: done # SA-1 affected review and final scope passed. Full local 7587/0/0 applies. Approver checks the exact SHA and normal hooks.
   named-el-240: backlog # element-240

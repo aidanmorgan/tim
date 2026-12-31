@@ -112,3 +112,8 @@ At four times slowed about 120 to 130 ms less in one piece, so the one long gap 
 The two series of the build before have the same middle for the longest gap, with both machines. Their first movements differ by at most 16 ms when slowed, against a gain of about 100 ms. The slowdown is Chrome's, and it holds for the page; a really slow computer was not measured.
 
 **Not part of it.** The installation of a new machine by Load or an edit: its scene still travels and is compared once.
+
+## Publication receipt, 30 December 2026
+
+- **Published:** commit `8b58acd9ea1fbd05403b9f39f2ccff1d594e8d85`, Pages run 52688403627 success, build mark 639342070156012116. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 30 December 2026, with a player's controls only: machines of 34, 131 and 142 parts for whole Runs, Pause, Step and Resume, a Run after an edit and after an Undo, two quick presses of Run, Balloon, Fan and two lessons. No new fault, and no page or console error. Ropes over a Pulley were left out; their two older faults are in the [tool bar's receipt](spec-play-tools.md#publication-receipt-30-december-2026). The first 0.3 s of a Run were not seen.

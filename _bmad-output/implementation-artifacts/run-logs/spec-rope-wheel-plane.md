@@ -268,7 +268,8 @@ In even and climbing rows there is no jump between two slacks. Off the grid the 
 
 ## E19. Terminal receipt of the loose-rope repair (31 December 2026, playtest lane)
 
-- **Published:** commit `09f38c81aefd000cc8fb0cb90aac1ea8131fbb54`, Pages run 52941607007 (success, reported by the coordinator). The page showed build mark 639343082524005033 in every scene.
+- **Approved:** SnapshotApproval by the informed reviewer on `09f38c81`, after the closing check (reported by the coordinator).
+- **Published:** commit `09f38c81aefd000cc8fb0cb90aac1ea8131fbb54`, Pages run 52941607007 success. The page showed build mark 639343082524005033 in every scene.
 - **Live playtest: pass, with known limits.** Played in the angled view with a player's controls only: looseOverWheel, deepThree, rowFour, rowFive, orderFour, balloonTied, edgeBalloon and large (two Runs). Every Run lasted its 30 s, Back to building restored the start with 0.00% of the picture different, and there were no page or console errors.
 - **The first fault of E18 is gone:** in deepThree, rowFour, rowFive and large the loose rope lies on its middle wheels.
 - **The second fault of E18 is still there,** as a known limit ([deferred work](../deferred-work.md#rope-side-beside-opposite)): the rope goes from under to over the wheel in looseOverWheel, and in edgeBalloon from over to under and later back.

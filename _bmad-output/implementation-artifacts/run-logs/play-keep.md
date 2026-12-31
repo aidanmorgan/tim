@@ -100,6 +100,7 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 
 - **Published:** commit `265b42017b942a7b8a33c024ba6ea88d11d33f21`, Pages run 52885645068 success, build mark 639342816535460276 on every page load of the playtest.
 - **Live playtest:** keeping works. No machine that the page keeps was lost to a reload, a closed tab or browser, a change of level or a lost connection. One scene fails: with site data off the game does not start, in code that PLAY-KEEP did not change. Played in Chrome through Playwright with a player's controls only, in the angled view. No crash, no empty bench, and no page or console error except the page requests that failed while offline.
+- **State:** reopened for repair because of that scene. SnapshotApproval: not recorded.
 
 "Same" means that 0.00 % of the bench differs in the picture.
 

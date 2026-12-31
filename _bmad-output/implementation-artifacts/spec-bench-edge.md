@@ -162,3 +162,8 @@ It touches the contact search (`HollowContactQuery`, `WorkshopCollisionKernels`)
 - For the owner: nothing.
 - Rest on a box in place of the plane: as calm. In the machines of 33 and 142 parts as many bodies sleep after 12 s as on the plane, 14 and 60; in the one of 131 parts 68 in place of 69, with two parts off the bench. In the one of 142 parts the last bodies fall asleep after 1.85 s, against 1.8 s on the plane; before the repair of the cylinder's end it was 2.3 s.
 - Not looked at in a browser: whether a body at the edge of the world, 64 m down, can be seen. Calculated, it is far outside the opening view, but inside the picture at the farthest zoom of an upright phone when the player looks down steeply.
+
+## Publication receipt, 31 December 2026
+
+- **Published:** commit `9fb885f3d3e31383985aa9f1305bfbb1ad822f34`, Pages run 52784743683 success, build mark 639342439158068954. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 31 December 2026, with a player's controls only: a ball over each of the four edges, parts near and half over the edge, lying cylinders, Toy cannon and Pinball bumper, four lessons, the Balloon and two large saved machines. No page or console error.

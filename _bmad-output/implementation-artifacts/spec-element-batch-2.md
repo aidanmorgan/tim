@@ -2,7 +2,7 @@
 title: 'Element batch 2: Generator, Boxing glove, Flipper, Mouse motor, Trap door and Reload shuttle'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'ae0070e8'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -45,7 +45,7 @@ deferred: []
 - Merged with main at `634e90b7`. The last code commit is `db6c94a5`; its checks and their totals are in [run log E9](run-logs/spec-element-batch-2.md#e9-closing-repair-of-the-reload-shuttle).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
-- Published on main at `91c5f330`; the live playtest is pending. Three catalogue-wide test classes failed there; their repair is in [run log E10](run-logs/spec-element-batch-2.md#e10-three-catalogue-wide-tests-after-publication). Browser qualification is pending post-catalogue.
+- Published on main at `91c5f330`; the live playtest passed on 31 December 2026 (receipt below). Three catalogue-wide test classes failed there; their repair is in [run log E10](run-logs/spec-element-batch-2.md#e10-three-catalogue-wide-tests-after-publication), published as `b44e0774` and played live too (E11). Browser qualification is pending post-catalogue.
 
 | Element | Package id | Commit | Shape, strength or sockets reworked | Review repair | Tests |
 | --- | --- | --- | --- | --- | --- |
@@ -59,8 +59,6 @@ deferred: []
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
 
 ## Terminal receipt — 31 December 2026
-
-This replaces "publication and the live playtest are pending" under State.
 
 - **Published:** commit `91c5f33067260cb054fb7c1f5d4be3ad2c604c87`, Pages run 52862512077 success, build mark 639342716814340648 on the live page.
 - **Live playtest: PASS**, 31 December 2026, in Chrome through Playwright with a player's controls only. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
@@ -154,6 +152,14 @@ What hindered the player, worst first. The first two are old gaps of the page, n
 
     Build the rebound does not say either that the wall has to be turned a quarter. Suggested: name Kick in the hints, or start these levels with a stronger bumper.
 17. **Resizing leaves long numbers.** In Meet in the middle, the red square shortens the pipe; the Length field then shows 2.304699. Suggested: two decimals.
+
+**From the rope playtest**, 31 December 2026, on `09f38c81` (build mark 639343082524005033).
+
+18. **Nothing says how to change a laid rope.**
+    - Steps: join a Rope anchor and a Weight with Rope, keep the tool in hand, then click the rope or pull its middle.
+    - A player sees "Every rope that fits here is laid." and nothing happens (`after3-edit.png`). The one way is "Remove rope to Rope anchor" in the Weight's panel, then a new rope.
+    - Suggested: "To change a rope, choose a part it is tied to."
+    - Missing behind it: editing on the rope itself, which the design describes ([How long a strand is](../../docs/design/player-experience.md#length)) and which is not built. The hint goes when that is delivered.
 
 ## The elements, and what a player should do and see
 

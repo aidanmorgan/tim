@@ -507,3 +507,8 @@ This contract was written by reading `8bfca4e6`, while the tool bar was still be
 - `PLAY-CONTRAST`: which technique for the edge works in the web build, and what the measurement says of all 54 parts.
 
 No question is open for the owner.
+
+## Publication receipt of PLAY-WORDS, 31 December 2026
+
+- **Published:** commit `634e90b723b40738286190630cd2972f9dc0b6fa`, Pages run 52796188053 success, build mark 639342472420382234. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 31 December 2026, with a player's controls only: the messages, buttons and tools, lessons 1 to 3 from their words, the four kinds of connection made and refused, a fallen ball named under a resting pointer, and whole Runs with Save and Load. No page or console error. The words that still hindered are under [PLAY-NEXT](#play-next).

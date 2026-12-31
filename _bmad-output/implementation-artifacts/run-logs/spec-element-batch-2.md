@@ -268,3 +268,8 @@ The whole `CuriousContraptions.tests` project ran once with the first two repair
 | Balls through the shuttle | PASS | Three settled Cannonballs are fed one at a time; two Basketballs too, also after Save, reload and Load at 240 N and 2 m/s |
 | Generator | PASS | Opens the gate, not without its belt, and again after Load |
 | Mouse motor | PASS | A knock drives the belt; with a high trigger speed or no stamina it stays still; it works again after Load |
+
+## E12 Terminal receipt of the batch (31 December 2026, playtest lane)
+
+- **Published before the repair in E10:** commit `91c5f33067260cb054fb7c1f5d4be3ad2c604c87`, Pages run 52862512077 success, build mark 639342716814340648. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 31 December 2026. What was played is in [the contract's receipt](../spec-element-batch-2.md#terminal-receipt--31-december-2026).
