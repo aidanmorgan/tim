@@ -29,3 +29,41 @@ Read from native Runs of the shipped parts. These are measurements, not acceptan
 - **Ball blaster.** The drawn barrel states the wall that the ball touches.
 - **Colours.** The bucket is coral, the Brake's plate blue and the Hook navy. Matte surfaces have a roughness of 0.48.
 - **From the review of batch 4.** Loaded stops, the heaviest ball, tests that first show the movement, and rows that read the drawn lamp were added to the parts they concern. Two descriptions changed: Airlift (a Cannonball is too heavy) and Hook (a sudden stop).
+
+## E5 Page check
+
+Played on a local Release web build in Chrome, in the angled 3D view, with the parts list, the arrows, the settings and the connection tools. The Airlift, Large clear pipe, Brake, Electric mixer, Hanging bucket, Cage and Ball diverter were played on the build of `fb18abf7`; the Ball blaster, the Hook and the machine of eight on the build of `717adacc`. `717adacc` adds only the merge of `7230a43d` (tools and rules). No Run showed a fault or a console message, and Back to building restored the same picture each time.
+
+### Each part
+
+Each of the eight was placed, set and run, and then saved, loaded into a new page and run for the full 30 s.
+
+- **Airlift.** Without power the ball stays at the foot. With power it rises through the clear tube and leaves at the top. At Force 9 it stays down. With the Battery switched off during the Run it falls back, and it rises again when the Battery is on.
+- **Large clear pipe.** A ball 1.4 m across rolls through two joined pipes, over the joint.
+- **Brake.** The Conveyor stands still while the Brake has power and runs once its Battery is off. At Holding force 10 the Brake slips and the Conveyor runs.
+- **Electric mixer.** It throws the balls out at its default speed and only stirs them at Speed 1.
+- **Hanging bucket.** The ball drops in beside the handle and takes the bucket down; empty, it goes up. A second rope from the foot turns it over, the ball falls out and the empty bucket goes back up.
+- **Cage.** It goes down with the ball and up without it. Gate opening 0.9 shows the raised gate.
+- **Hook.** With its bowl through the ring of a 4 kg Weight and 7 kg on the other end, it lifts the Weight and holds it to the end of the Run.
+- **Ball blaster.** Aimed up under a Repeating clock, it shoots a Tennis ball, catches it again and shoots it again.
+- **Ball diverter (repair).** At Wedge position 0 a Pool ball on the exact middle goes by, and a Basketball stops, as described.
+
+### The machine of eight
+
+Positions are x, y, z in metres; the bench top is at −0.46. Where two numbers stand, they are x and z on the bench.
+
+- **Belt half:** Electric motor (−5.2, 2.2, −2.4), Brake (−3, 2.2, −2.4), Conveyor belt (−0.75, 2.5, −2.28) with a Bowling ball at x −1.5; Batteries at (−0.4, 3.6) for the motor and (2.6, 3.6) for the Brake; belts from motor to Brake to Conveyor.
+- **Lifting half:** Hanging bucket (1.9, 0.9, −2.28), Pulleys at (2.3, 4.6, −2.4) and (4.5, 4.6, −2.4), Cage on the bench at (4.9, −2.28) with a Tennis ball in it, Hook (4.9, 1.145, −2.28) in the ring of the Cage.
+- **Ball half:** Repeating clock (−6, 3.6), Ball blaster (−5.4, 0.57, 1.4) with a Tennis ball, Airlift (−3, 1.4) with Exit height 3, Large clear pipe (0.3, 2.29, 1.4) at −8 degrees, Electric mixer (3.4, 1.4) turned 180 degrees; Batteries at (−3.4, 3.6) and (1, 3.6).
+
+The clock fires the blaster. The ball flies into the Airlift, rises, rolls down through the pipe and drops into the mixer's bowl at about 4.5 s. The mixer has it out over the open side by 4.9 s, and it rolls off the front of the bench (seen in close pictures of the ball half played alone). Meanwhile the Brake holds the belt. When its Battery is switched off, the Conveyor carries the Bowling ball into the bucket, the bucket goes down, and the Hook lifts the Cage with its ball. With the Battery left on, the belt stands still for the whole 30 s. That second case was run after Save and Load.
+
+### Where the page script slipped
+
+None of these was a fault of the game; each shows where a player has to look.
+
+- A click on the middle of the blaster or of the mixer takes the ball inside. The grip and the mixer's head take the part.
+- The Rope tool shows two marks where the Hook sits in a ring: the Hook's own mark floats above, with a line to it, and the ring keeps its mark. A click on the ring ties the rope to the ring.
+- A click on the middle of the Brake takes "Turning in". "Turning out" is the right pulley.
+- The Hanging bucket has two rope points, so a click on its middle asks which one.
+- Shift snaps a move to 0.1 m. In the ring of a 1 kg Weight the Hook did not fit at any of the snapped heights tried; a larger ring takes it, and a drag without Shift can stop at any height.

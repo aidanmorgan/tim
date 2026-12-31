@@ -105,7 +105,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 ### EL-069 Hanging bucket
 
 1. Hang a Hanging bucket over a Pulley with a rope from its handle, a Weight of 3 kg on the other end. Place a Bowling ball above it, beside the handle. Run. The empty bucket rises until the ball drops in; then it goes down with the ball.
-2. Tie a second rope from the foot of the bucket to a Rope anchor above. On the way down the rope goes tight, the bucket turns over and the ball falls out.
+2. Change the Weight to 0.25 kg and tie a second rope from the foot of the bucket to a Rope anchor above. On the way down the rope goes tight, the bucket turns over and the ball falls out.
 
 **Limit:** a ball dropped on the handle bounces off it. Balls up to 0.7 m across go in beside the handle.
 
