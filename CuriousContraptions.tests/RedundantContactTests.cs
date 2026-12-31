@@ -46,20 +46,22 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     // - no solve spends its work cap. Failure excluded: a solve that takes and drops such a contact without end.
     // - in every answer, that of a solve that ended early included, no two boxes approach, no contact pulls and the pushes account for
     //   each box's velocity. Failures excluded: a contact lost or left with a wrong load, so that a box keeps about a quarter of its
-    //   push, 0.25 m/s (the bound is just under half of it); and a solve that ends early and gives its loads away for a rough start from
-    //   none, which leaves boxes that approach at about 0.6 m/s. Correct: 0.
+    //   push, 0.25 m/s (the bounds are a tenth of it for the pushes and a twenty-fifth for the approach); and a solve that ends early and
+    //   gives its loads away for a rough start from none, which leaves boxes that approach at about 0.6 m/s. Correct: 0. The approach
+    //   comes near its bound in one stack only, 159, whose solve ends early; a change in the order of rows or in rounding can move it.
     // - in the answer of a solve that ended by itself, no contact pushes boxes that part. Failure excluded: a contact pushes 0.25 N·s at
     //   0.25 m/s, 0.06 J; or one that touches within rounding but is nearly redundant is met exactly by a large motion no contact pushes
-    //   (0.46 m/s). Correct: 0. A solve that ended early need not have found which contacts let go, so for it the next test asks what
-    //   follows.
+    //   (0.46 m/s). Correct: 0.
+    // - the same for a solve that ended early, with a wider bound: it need not have found which contacts let go, so a push can remain on
+    //   one that parts, and the next test asks what follows from it. Failure excluded: the rough start from none, which leaves 0.265 J on
+    //   the worst contact of these stacks; the bound is just under half of it.
     // - no answer leaves a stack with more kinetic energy than it had, because its contacts only hold. Failure excluded: a stopped solve
     //   that launches a box. At Launch's bound, 0.49 m/s, one box has 0.12 J; the bound is a tenth.
     [Fact]
     public void AContactAtTheEdgeOfRedundancyCarriesItsLoadOrLetsGo()
     {
-        const float lost = .12f;
         var early = 0;
-        float approach = 0f, pull = 0f, unaccounted = 0f, partingWork = 0f, gained = float.NegativeInfinity;
+        float approach = 0f, pull = 0f, unaccounted = 0f, partingWork = 0f, earlyPartingWork = 0f, gained = float.NegativeInfinity;
         for (var seed = 0; seed < Stacks; seed++)
         {
             var solver = LeaningStack(new Random(seed), Boxes);
@@ -75,17 +77,19 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
                 var speed = Speed(solver, r, solver.Velocity);
                 approach = MathF.Max(approach, -speed);
                 pull = MathF.Max(pull, -solver.Lambda[r]);
-                if (end == ExactSolveEnd.Converged) partingWork = MathF.Max(partingWork, solver.Lambda[r] * speed);
+                var work = solver.Lambda[r] * speed;
+                if (end == ExactSolveEnd.Converged) partingWork = MathF.Max(partingWork, work); else earlyPartingWork = MathF.Max(earlyPartingWork, work);
             }
             // Per unit of mass, and at a corner for the moments.
             for (var k = 0; k < left.Length; k++) unaccounted = MathF.Max(unaccounted, MathF.Abs(left[k]) / solver.BodyMass[k] * (k % 6 < 3 ? 1f : Half));
         }
-        output.WriteLine($"{early} of {Stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, energy gained {gained:E1} J");
+        output.WriteLine($"{early} of {Stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, {earlyPartingWork:E1} J where a solve ended early, energy gained {gained:E1} J");
         Assert.True(early > 0, "precondition: no solve ended early, so the stop rule was not read");
-        Assert.True(approach < lost, $"two boxes approach at {approach} m/s");
+        Assert.True(approach < .01f,$"two boxes approach at {approach} m/s");
         Assert.True(pull <= 0f, $"a contact pulls with {pull} N·s");
-        Assert.True(unaccounted < lost, $"the pushes miss a box's velocity by {unaccounted} m/s");
+        Assert.True(unaccounted < .025f,$"the pushes miss a box's velocity by {unaccounted} m/s");
         Assert.True(partingWork < .006f, $"a parting contact pushes with {partingWork} J");
+        Assert.True(earlyPartingWork < .13f, $"a parting contact pushes with {earlyPartingWork} J after a solve that ended early");
         Assert.True(gained < .012f, $"a solve gave a stack {gained} J");
     }
 

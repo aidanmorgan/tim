@@ -20,7 +20,6 @@
   {"file":"CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs","member":"ContactRowAssembly.FormPatches","metric":"COG","score":26},
   {"file":"CuriousContraptions.Simulation/Rows/ExactRowSolver.cs","member":"ExactRowSolver.BackSubstitute","metric":"COG","score":34},
   {"file":"CuriousContraptions.Simulation/Rows/ExactRowSolver.cs","member":"ExactRowSolver.PrepareSolve","metric":"COG","score":26},
-  {"file":"CuriousContraptions.Simulation/Rows/ExactRowSolver.cs","member":"ExactRowSolver.StopRule","metric":"COG","score":33},
   {"file":"CuriousContraptions.Simulation/Rows/ExactRowSolver.cs","member":"ExactRowSolver.TriangulariseGroup","metric":"CC","score":23},
   {"file":"CuriousContraptions.Simulation/Rows/ExactRowSolver.cs","member":"ExactRowSolver.TriangulariseGroup","metric":"COG","score":56},
   {"file":"CuriousContraptions.Simulation/Rows/IslandKernel.cs","member":"IslandKernel.LoadExact","metric":"CC","score":22},
