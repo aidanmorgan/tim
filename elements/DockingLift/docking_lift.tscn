@@ -41,7 +41,7 @@ size = Vector3(1.2, 0.2, 0.06)
 
 [sub_resource type="BoxMesh" id="Mesh_Sleeve"]
 material = SubResource("Mat_Gold")
-size = Vector3(0.16, 0.2, 0.16)
+size = Vector3(0.1, 0.2, 0.16)
 
 [sub_resource type="SphereMesh" id="Mesh_Lamp"]
 material = SubResource("Mat_Lamp")
@@ -72,7 +72,7 @@ size = Vector3(1.2, 0.08, 0.9)
 size = Vector3(1.2, 0.2, 0.06)
 
 [sub_resource type="BoxShape3D" id="Shape_Sleeve"]
-size = Vector3(0.16, 0.2, 0.16)
+size = Vector3(0.1, 0.2, 0.16)
 
 [sub_resource type="SphereShape3D" id="Shape_Lamp"]
 radius = 0.065

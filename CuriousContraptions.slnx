@@ -73,6 +73,7 @@
     <Project Path="elements/TwinCam/TwinCam.csproj" />
     <Project Path="elements/PausingCam/PausingCam.csproj" />
     <Project Path="elements/DockingLift/DockingLift.csproj" />
+    <Project Path="elements/DockingFerry/DockingFerry.csproj" />
     <Project Path="elements/Cradle/Cradle.csproj" />
     <Project Path="elements/WeightTray/WeightTray.csproj" />
     <Project Path="elements/SizeGrate/SizeGrate.csproj" />

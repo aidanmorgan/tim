@@ -162,6 +162,13 @@ public sealed class VisibleSolidColliderTests
              "Visual/Tray/SleeveFront", "Visual/Tray/SleeveBack"],
             null, [], [], ["Visual/Tray"]),
 
+        // EL-062: the deck slides between the rails, which grow with the distance setting.
+        [new PartId("docking_ferry")] = new(
+            ["Visual/NearDock", "Visual/RailFront", "Visual/RailBack", "Visual/FarDock", "Visual/Indicator", "Visual/Socket_PowerIn", "Visual/Socket_ForwardIn",
+             "Visual/Socket_ReturnIn", "Visual/Socket_NearDockOut", "Visual/Socket_FarDockOut", "Visual/Deck/Floor", "Visual/Deck/SideFront", "Visual/Deck/SideBack",
+             "Visual/Deck/Lip"],
+            null, [], [], ["Visual/Deck"]),
+
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.
         [new PartId("ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Stripe"], []),

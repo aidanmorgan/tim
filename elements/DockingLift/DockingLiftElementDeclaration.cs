@@ -41,13 +41,14 @@ public sealed class DockingLiftElementDeclaration : ISliderElement, ISupplyEleme
         new(4, GeometryComponent.OffsetY, "travel", 1f, 1.05f)
     ];
 
-    /// <summary>The tray weighs 1 kg, spread evenly over its floor, its two sides and the two sleeves on the posts.</summary>
+    /// <summary>The tray weighs 1 kg, spread evenly over its floor, its two sides and the two sleeves on the posts. The sleeves end level
+    /// with the plate, so that a tray passes what stands right behind it.</summary>
     public IReadOnlyList<PrismaticSliderDescriptor> Sliders =>
     [
         new(new(new(0, .2f, 0), Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity),
             MechanicalValue.Fixed(0f), MechanicalValue.FromParameter("travel"), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), false,
-            new(MassFrameDeclaration.Constant(1f, new(.05724f, .01372f, 0), new(.12737f, .27097f, .14787f),
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -4.073f * MathF.PI / 180f), 0f, new(0, -9.81f, 0))),
+            new(MassFrameDeclaration.Constant(1f, new(.03754f, .01416f, 0), new(.12128f, .25659f, .13944f),
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -4.341f * MathF.PI / 180f), 0f, new(0, -9.81f, 0))),
             new(MechanicalValue.FromParameter("travel"), MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(4f), MechanicalValue.FromParameter("force"),
                 MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton), MechanicalOperand.FromParameter("speed", ParameterUnit.MetrePerSecond)),
                 PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, new("raise"), new("lower")))
