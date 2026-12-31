@@ -130,7 +130,7 @@ public static partial class PhysicsGpuAbi
 
             var lays = new RopeLay[ordered.Length];
             if (!isCutOrIncomplete)
-                RopeGeometry.LaySpans(terminalA, terminalB, routeGuides, evaluated, geometry.States.Span, totalMax, routeState, lays);
+                RopeGeometry.LaySpans(terminalA, terminalB, routeGuides, evaluated, geometry, totalMax, routeState, lays);
             for (var i = 0; i < ordered.Length; i++)
             {
                 var r = ordered[i].raw;

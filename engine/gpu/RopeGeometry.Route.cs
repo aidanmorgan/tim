@@ -48,6 +48,10 @@ public sealed class RopeRouteWorkspace
     internal RouteSpan[] Spans = [];
     internal Vector3[] SumSlopes = [];
     internal float[] SumLegs = [], SumSweeps = [];
+    // The drawing of a loose rope, one place for each leg: where the tight rope has it, where the rope has it once it rests on the wheels
+    // that it reaches, and how strongly it is bent.
+    internal RopeLay[] TightLays = [], RestingLays = [];
+    internal float[] Bends = [];
     private RouteGuide[] _guides = [];
 
     public Span<RouteGuide> PrepareGuides(int count)
@@ -71,6 +75,12 @@ public sealed class RopeRouteWorkspace
         Arcs = new RouteGuideArc[capacity];
         Laid = new RouteGuideState[capacity]; Kept = new RouteGuideState[capacity]; Main = new RouteGuideState[capacity];
         Array.Resize(ref _guides, capacity);
+    }
+
+    internal void EnsureLays(int legs)
+    {
+        if (Bends.Length >= legs) return;
+        TightLays = new RopeLay[legs]; RestingLays = new RopeLay[legs]; Bends = new float[legs];
     }
 
     internal void EnsurePass(int points)
