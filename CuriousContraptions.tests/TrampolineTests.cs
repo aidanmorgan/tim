@@ -2050,7 +2050,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
 
     /// <summary>A standing Domino's toppling angle: it falls once its centre of mass passes its base's narrow edge, at
     /// atan(half thickness / half height) = atan(0.125 / 0.55) ≈ 12.8°.</summary>
-    private static readonly double DominoToppling = Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
+    private static double DominoToppling => Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
 
     // An upright Domino placed standing at the bed's centre on the default bed, its lowest base edge on the rest plane (a placed
     // fixture, so its offsets are its first substep's micrometre fall), either exactly upright or leaning a quarter of its toppling angle

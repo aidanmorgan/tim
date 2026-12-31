@@ -47,21 +47,6 @@ public sealed class WorkshopWireBuildTests
 
     private static readonly string Root = twodog.Engine.ResolveProjectDir();
 
-    [Fact]
-    public void ACleanCopyGeneratesEverySchemaTypeAndCompiles()
-    {
-        using var copy = WireBuildCopy.Create();
-        Assert.Equal(copy.TrackedSources, copy.CSharpFiles());
-
-        copy.Build();
-
-        var schemaTypes = copy.SchemaTypes();
-        Assert.Contains("SavedConstruction", schemaTypes);
-        Assert.Contains("WorkshopCommand", schemaTypes);
-        Assert.Empty(schemaTypes.Except(DeclaredWireTypes(copy.PathOf(Assembly))));
-        Assert.Equal(schemaTypes.Order(StringComparer.Ordinal), copy.GeneratedTypeNames().Order(StringComparer.Ordinal));
-    }
-
     // S13: the field is added to the one schema's save root and incrementally updates both C# and TypeScript.
     [Fact]
     public void AnAddedSchemaFieldIsAnAccessorInBothLanguagesAfterAnIncrementalBuild()
@@ -103,24 +88,26 @@ public sealed class WorkshopWireBuildTests
         return path;
     }
 
-    [Theory]
-    [InlineData(OneSchema)]
-    [InlineData("tools/runtime/FlatcCompiler.targets")]
-    [InlineData("tools/runtime/RuntimeTypeScript.targets")]
-    public void AnUnchangedSchemaAndCompilerSelectionDoNotRegenerate(string changedInput)
+    [Fact]
+    public void AnUnchangedSchemaAndCompilerSelectionDoNotRegenerate()
     {
         using var copy = WireBuildCopy.Create();
         copy.Build();
-        var first = copy.GeneratedSources();
+        var current = copy.GeneratedSources();
 
         copy.Build();
-        Assert.Equal(first, copy.GeneratedSources());
+        Assert.Equal(current, copy.GeneratedSources());
 
-        File.SetLastWriteTimeUtc(copy.PathOf(changedInput), DateTime.UtcNow);
-        copy.Build();
-        var third = copy.GeneratedSources();
-        Assert.Equal(first.Keys.Order(StringComparer.Ordinal), third.Keys.Order(StringComparer.Ordinal));
-        Assert.All(first, source => Assert.True(third[source.Key] > source.Value, $"{source.Key} was not regenerated"));
+        // Each input is changed alone, after a build that left everything current.
+        foreach (var changedInput in new[] { OneSchema, "tools/runtime/FlatcCompiler.targets", "tools/runtime/RuntimeTypeScript.targets" })
+        {
+            File.SetLastWriteTimeUtc(copy.PathOf(changedInput), DateTime.UtcNow);
+            copy.Build();
+            var rebuilt = copy.GeneratedSources();
+            Assert.Equal(current.Keys.Order(StringComparer.Ordinal), rebuilt.Keys.Order(StringComparer.Ordinal));
+            Assert.All(current, source => Assert.True(rebuilt[source.Key] > source.Value, $"{source.Key} was not regenerated after {changedInput} changed"));
+            current = rebuilt;
+        }
     }
 
     // T3: a current set is reused across configurations. A touched schema, explicit Clean, and interrupted publication
@@ -471,6 +458,9 @@ public sealed class WorkshopWireBuildTests
         ];
         var redirectedBuild = copy.TryProjectTarget("BuildRuntimeTypeScript", paths.Select(name => $"-p:{name}={decoy}").ToArray());
         Assert.True(redirectedBuild.ExitCode == 0, redirectedBuild.Report);
+        // The generation command passes the one schema file by its quoted full path, so this checkout path, which has spaces, gives a
+        // complete module set. Control: most other cases build in a path without one.
+        Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
         Assert.True(File.Exists(copy.PathOf(TypeScriptEntry)));
         Assert.True(File.Exists(copy.PathOf(TypeScriptStamp)));
         Assert.True(File.Exists(copy.PathOf("CuriousContraptions.web/wwwroot/tick-ring.js")));
@@ -560,14 +550,13 @@ public sealed class WorkshopWireBuildTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void StandaloneGeneratorsPreserveSdkArtifactLayoutsWithoutNode(bool literalPipe, bool mixed)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StandaloneGeneratorsPreserveSdkArtifactLayoutsWithoutNode(bool mixed)
     {
-        using var csharp = WireBuildCopy.Create(literalPipe ? "wire|csharp checkout " : "wire-csharp-checkout-");
-        using var typescript = WireBuildCopy.CreateAbstractions(literalPipe ? "wire|typescript checkout " : "wire-ts-checkout-");
-        var artifacts = Directory.CreateTempSubdirectory(literalPipe ? "wire|external artifacts " : "wire-artifacts-");
+        using var csharp = WireBuildCopy.Create("wire|csharp checkout ");
+        using var typescript = WireBuildCopy.CreateAbstractions("wire|typescript checkout ");
+        var artifacts = Directory.CreateTempSubdirectory("wire|external artifacts ");
         try
         {
             var redirect = "-p:ArtifactsPath=" + artifacts.FullName;
@@ -837,19 +826,6 @@ public sealed class WorkshopWireBuildTests
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
     }
 
-    // Both generation commands pass the one schema file by its quoted full path, so a checkout path with a space (and of any
-    // length) builds like any other. Control: every other case builds in a path without one.
-    [Fact]
-    public void ACheckoutPathWithASpaceBuildsACompleteModuleSet()
-    {
-        using var copy = WireBuildCopy.CreateAbstractions("s5b wire build ");
-        Assert.Contains(" ", copy.PathOf("schemas"), StringComparison.Ordinal);
-
-        copy.BuildTypeScript();
-
-        Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
-    }
-
     private static string RefusalLine(ChildResult result, string phrase)
     {
         Assert.True(result.ExitCode != 0, $"the build was not refused:\n{result.Report}");
@@ -908,6 +884,7 @@ public sealed class WorkshopWireBuildTests
 
     private static void AssertSdkAccessorRebuild(WireBuildCopy copy, string[] options)
     {
+        Assert.Equal(copy.TrackedSources, copy.CSharpFiles());
         var paths = copy.Properties(["IntermediateOutputPath", "OutputPath"], options);
         var intermediate = copy.PathOf(Path.Combine(ProjectDirectory, paths["IntermediateOutputPath"].Replace('\\', '/')));
         var generated = Path.Combine(intermediate, "WireAccessors");
@@ -915,6 +892,11 @@ public sealed class WorkshopWireBuildTests
 
         copy.Build(options);
         var first = copy.GeneratedSources(generated);
+        var schemaTypes = copy.SchemaTypes();
+        Assert.Contains("SavedConstruction", schemaTypes);
+        Assert.Contains("WorkshopCommand", schemaTypes);
+        Assert.Empty(schemaTypes.Except(DeclaredWireTypes(assembly)));
+        Assert.Equal(schemaTypes.Order(StringComparer.Ordinal), first.Keys.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
         var writes = File.ReadAllLines(Path.Combine(intermediate, "CuriousContraptions.FlatBuffers.csproj.FileListAbsolute.txt"));
         Assert.Contains(writes, path => path.EndsWith("/WireAccessors/.generated", StringComparison.Ordinal));
         Assert.All(first.Keys, leaf => Assert.Contains(writes, path => path.EndsWith("/WireAccessors/" + leaf, StringComparison.Ordinal)));
@@ -926,7 +908,7 @@ public sealed class WorkshopWireBuildTests
         var rebuilt = copy.GeneratedSources(generated);
         Assert.Equal(first.Keys.Order(StringComparer.Ordinal), rebuilt.Keys.Order(StringComparer.Ordinal));
         Assert.All(first, source => Assert.True(rebuilt[source.Key] > source.Value, $"{source.Key} was not regenerated"));
-        Assert.Empty(copy.SchemaTypes().Except(DeclaredWireTypes(assembly)));
+        Assert.Empty(schemaTypes.Except(DeclaredWireTypes(assembly)));
         var clean = copy.TryProjectTarget("Clean", options);
         Assert.True(clean.ExitCode == 0, clean.Report);
         Assert.False(File.Exists(Path.Combine(generated, ".generated")));
