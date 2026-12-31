@@ -1571,8 +1571,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the review of element batch 3, finding F7, on the Powered and the Alternating diverter.
 - **summary:** a supplied slider counts as blocked only while something presses on its own body. In both diverters the driven bar turns the blade through a gear, and a ball presses on the blade. The bar then stands still under full push, but its state stays "moving", so the lamp stays blue and does not turn gold. Any part whose drive works through a joint or a gear does the same.
-- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar.
-- **way round it today:** both parts' descriptions say that the lamp stays blue while the motor pushes against a ball.
+- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar. The Docking ferry of element batch 4 is a third case: a ball on its lowered gate presses on the gate and not on the deck that the motor pulls, so a deck held that way would keep a cyan lamp. The ferry has the force to lift such a ball.
+- **way round it today:** both diverters' descriptions say that the lamp stays blue while the motor pushes against a ball.
 - **next idea:** call a drive blocked when it is commanded, pushes at its limit and does not move, whatever holds it. One rule for every supplied slider, in place of the contact on its own body.
 - **likely home:** an engine slice of its own, or the next one that changes supplied drives.
 - **owner:** unassigned.

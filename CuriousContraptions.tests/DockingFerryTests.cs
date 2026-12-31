@@ -140,6 +140,66 @@ public sealed class DockingFerryTests(ITestOutputHelper output)
         Assert.True(await machine.Until(15 * Hz, () => machine.At(Load).X > travel + .1f), $"the ball was not delivered, it is at {machine.At(Load)}, the deck at {Way(machine)}");
     }
 
+    // F5. Turned back late, at 70 % of its way, the deck glides on to the far dock, unloads there and comes home empty, as the part's text tells.
+    [Fact]
+    public async Task TurnedBackLateItUnloadsFirstAndComesHomeEmpty()
+    {
+        await using var machine = await Started([.. Placed(), Aboard("bowling", .28f)], go: true);
+        Assert.True(await machine.Until(10 * Hz, () => Way(machine) > .7f * Travel), "the deck did not leave");
+        await Return(machine);
+        Assert.True(await machine.Until(10 * Hz, () => machine.At(Load).X > Travel + .1f), $"the ball is at {machine.At(Load)}");
+        Assert.True(await machine.Until(10 * Hz, () => Way(machine) < .01f), $"the deck is at {Way(machine)}");
+        Assert.True(machine.At(Load).X > Travel, $"the ball came back to {machine.At(Load)}");
+    }
+
+    private static async Task Return(Machine machine)
+    {
+        await machine.Enable(OutPower, false);
+        await machine.Enable(BackPower, true);
+    }
+
+    // F12. A ball that a Wall keeps on the far dock lies on the lowered gate. Told to return, the deck comes home from under it, or with it, and its gate
+    // stands up again (failure: rails that push too weakly or too near the hinge leave the deck standing 8 mm from the far dock for ever). The Wall's
+    // middle stands "beyond" metres past the middle of the deck at the far dock; with two balls, one waits before it when the second comes.
+    public static TheoryData<string, float, float, float, bool> Waiting
+    {
+        get
+        {
+            var rows = new TheoryData<string, float, float, float, bool>();
+            foreach (var (ball, radius) in new[] { ("bowling", .28f), ("cannonball", .32f), ("ball", .34f) })
+            {
+                foreach (var beyond in new[] { 1.5f, 1.7f, 1.9f })
+                    foreach (var speed in new[] { .5f, 1.5f, 3f }) rows.Add(ball, radius, beyond, speed, true);
+                // Such a ball lies on the bench behind the far dock and keeps the second one on the gate. The far dock ends .84 m past the deck's middle: the Wall's near face stands .1 to .6 m past that end.
+                foreach (var gap in new[] { .1f, .2f, .3f, .4f, .5f, .6f }) rows.Add(ball, radius, .84f + gap + .1f, 1.5f, false);
+            }
+            return rows;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Waiting))]
+    public async Task ABallThatWaitsOnTheFarDockDoesNotHoldTheDeck(string ball, float radius, float beyond, float speed, bool another)
+    {
+        const ulong Wall = 30, First = 31;
+        var wall = DeckX + Travel + beyond;
+        List<WorkshopGenericInstance> parts = [.. Placed(("speed", speed)), Aboard(ball, radius), Part("wall", Wall, new(wall, Bench + 1f, 0), Turn(Vector3.UnitY, 90), ("width", 1.4f), ("height", 1.8f), ("thickness", .2f))];
+        if (another) parts.Add(Part(ball, First, new(wall - .1f - radius - .02f, Bench + FerryY + .14f + radius + .02f, 0)));
+        await using var machine = await Started([.. parts], go: true);
+        await machine.Advance(7 * Hz);
+        output.WriteLine($"before: deck {Way(machine):F3} m, gate {GateTop(machine):F2} m high, ball {machine.At(Load)}");
+        Assert.InRange(GateTop(machine), -.02f, .02f); // the case in question: the gate lies on the dock
+        await Return(machine);
+        var home = await machine.Until(10 * Hz, () => Way(machine) < .01f);
+        await machine.Advance(Hz);
+        output.WriteLine($"after: deck {Way(machine):F3} m, gate {GateTop(machine):F2} m high, ball {machine.At(Load)}");
+        Assert.True(home, $"the deck stands at {Way(machine)}");
+        Assert.InRange(GateTop(machine), .24f, .28f);
+    }
+
+    /// <summary>How high the gate's upper edge, .26 m from its hinge, stands above the hinge: .26 m upright, 0 folded down.</summary>
+    private static float GateTop(Machine machine) => Vector3.Transform(new(0, .26f, 0), machine.Facing(Ferry, 2)).Y;
+
     // F4. A Wall across the rails stops the deck before it, and the lamp turns ochre. A Wall beside them does not; then the lamp is never ochre.
     [Theory]
     [InlineData(0f, true)]

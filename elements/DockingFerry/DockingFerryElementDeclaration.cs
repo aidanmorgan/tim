@@ -16,8 +16,9 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, IHingeEleme
     private static readonly CoordinateReference Way = new(CoordinateKind.Prismatic, 0);
     private static readonly Quaternion Along = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
-    /// <summary>What the motor pushes with (N): twice what the deck needs with a Cannonball on it.</summary>
-    private const float Push = 30f;
+    /// <summary>What the motor pushes with (N): twice the 200 N with which the rails, 10 cm below the gate's hinge, lift a Cannonball that lies on the
+    /// tip of the lowered gate, 26 cm from the hinge.</summary>
+    private const float Push = 400f;
 
     /// <summary>How fast the deck gathers speed and brakes (m/s²): less than the 1.35 m/s² with which the floor's slope of 8 degrees holds a ball at
     /// the gate, so that a ball does not roll about on the way.</summary>
@@ -25,6 +26,7 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, IHingeEleme
 
     public ElementMetadata Metadata => new(Id: "docking_ferry", ElementCategory.Power, "Docking ferry",
         "It needs power at Power in; then Forward sends the deck out and Return brings it back. Its gate folds down at the far dock. " +
+        "Turned back halfway or later, it may still unload there first. " +
         "Set the high dock a little lower than what feeds it. It takes one ball up to 70 cm across, or two small ones. Keep balls off the rails.",
         new(.87f, .44f, .345f, 1f), 313, "res://elements/DockingFerry/icon.svg", ScenePath: "res://elements/DockingFerry/docking_ferry.tscn",
         [new("travel", "Distance", ParameterUnit.Metre, ParameterKind.Real, 1.5f, 6f, 1.6f, []),
@@ -39,12 +41,12 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, IHingeEleme
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
         [new(".", new(0f, .3f, 0f, .1f)), new("Visual/Deck", new(0f, .4f, 0f, .1f)), new("Visual/Gate", new(0f, .1f, 0f, .1f))];
 
-    /// <summary>The rails (colliders 1 and 2) end 48 mm before the hinge of the gate at the far dock, so that its arms can swing down past them. The far
+    /// <summary>The rails (colliders 1 and 2) end 108 mm before the hinge of the gate at the far dock, so that its arms can swing down past them. The far
     /// dock (3), whose top is 5 mm under the lowered gate, and its foot plate (4) follow the distance.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
     [
-        new(1, GeometryComponent.HalfExtentX, "travel", .5f, .515f), new(1, GeometryComponent.OffsetX, "travel", .5f, -.835f),
-        new(2, GeometryComponent.HalfExtentX, "travel", .5f, .515f), new(2, GeometryComponent.OffsetX, "travel", .5f, -.835f),
+        new(1, GeometryComponent.HalfExtentX, "travel", .5f, .485f), new(1, GeometryComponent.OffsetX, "travel", .5f, -.865f),
+        new(2, GeometryComponent.HalfExtentX, "travel", .5f, .485f), new(2, GeometryComponent.OffsetX, "travel", .5f, -.865f),
         new(3, GeometryComponent.OffsetX, "travel", 1f, -.11f), new(4, GeometryComponent.OffsetX, "travel", 1f, -.21f)
     ];
 
@@ -62,14 +64,14 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, IHingeEleme
 
     /// <summary>The gate and its two arms: 0.35 kg on the deck's front edge. It stands upright at zero and folds down by a quarter turn. Its weight lies
     /// ahead of its hinge, so it falls as soon as the rails end. What stands in its way tips it back by 5 degrees until it leans on the deck's two
-    /// sides; so the deck feels it and the lamp turns ochre.</summary>
+    /// sides; so the deck feels it and the lamp turns ochre. A load on the lowered gate presses on the gate alone; the lamp does not show that.</summary>
     public IReadOnlyList<RevoluteHingeDescriptor> Hinges =>
     [
         new(new(1), new(new(.528f, -.035f, 0), Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity), -MathF.PI / 2f, .1f, RevoluteTravel.Limited,
             Stiffness: MechanicalValue.Fixed(0f), Damping: MechanicalValue.Fixed(0f), FrictionTorque: MechanicalValue.Fixed(0f),
             InitialAngle: MechanicalValue.Fixed(0f), BodiesCollide: true,
-            new(MassFrameDeclaration.Constant(.35f, new(.02322f, .11356f, 0), new(.05204f, .0497f, .00285f),
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 9.586f * MathF.PI / 180f), 0f, new(0, -9.81f, 0))),
+            new(MassFrameDeclaration.Constant(.35f, new(.03265f, .08765f, 0), new(.06183f, .05836f, .00421f),
+                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 14.69f * MathF.PI / 180f), 0f, new(0, -9.81f, 0))),
             Drive: null)
     ];
 
@@ -100,12 +102,12 @@ public sealed class DockingFerryElementDeclaration : ISliderElement, IHingeEleme
         [new(PowerIn, new(new("power"), SupplyTerminal.PowerIn)), new(ForwardIn, new(new("forward"), SupplyTerminal.PowerIn)), new(ReturnIn, new(new("back"), SupplyTerminal.PowerIn)),
          new(NearDockOut, new(new("near"), SupplyTerminal.Output)), new(FarDockOut, new(new("far"), SupplyTerminal.Output))]);
 
-    /// <summary>The lamp is slate while the deck stands, cyan while it moves and ochre when something stops it.</summary>
+    /// <summary>The lamp is slate while the deck stands, cyan while it is sent and ochre when something that presses on the deck itself stops it.</summary>
     public ElementPresentation Presentation => new(1.2f, PresentationAxes.None,
         [Lamp(PresentationProperty.AlbedoRed, .333f, .4f, 232f / 255f), Lamp(PresentationProperty.AlbedoGreen, .396f, .72f, 183f / 255f), Lamp(PresentationProperty.AlbedoBlue, .451f, .79f, 100f / 255f)],
         [new("Visual/Deck", new(1), Vector3.Zero), new("Visual/Gate", new(2), Vector3.Zero)], [],
-        [new("Visual/RailFront", PresentationProperty.ScaleX, "travel", 1f, 1.03f), new("Visual/RailFront", PresentationProperty.LocalX, "travel", .5f, -.835f),
-         new("Visual/RailBack", PresentationProperty.ScaleX, "travel", 1f, 1.03f), new("Visual/RailBack", PresentationProperty.LocalX, "travel", .5f, -.835f),
+        [new("Visual/RailFront", PresentationProperty.ScaleX, "travel", 1f, .97f), new("Visual/RailFront", PresentationProperty.LocalX, "travel", .5f, -.865f),
+         new("Visual/RailBack", PresentationProperty.ScaleX, "travel", 1f, .97f), new("Visual/RailBack", PresentationProperty.LocalX, "travel", .5f, -.865f),
          new("Visual/FarDock", PresentationProperty.LocalX, "travel", 1f, -.11f), new("Visual/FarFoot", PresentationProperty.LocalX, "travel", 1f, -.21f)]);
     private static PresentationBinding Lamp(PresentationProperty property, float held, float moving, float blocked) =>
         new("Visual/Indicator", property, PresentationDriver.CommittedPrismaticPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f,

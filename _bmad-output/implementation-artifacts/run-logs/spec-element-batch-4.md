@@ -74,3 +74,13 @@ The whole project was not run again. After it this branch changed only the six t
 **Checks on `d84dc389`.** Gate builds, the one code check, maintainability and whitespace clean. The parts' classes with the whole registration check: 2,910 passed, 1 failed, 0 skipped (`repaired.log`; `CuriousContraptions.tests` 2,418 and 1, `BundleElements.Tests` 276, `Coverage.Tests` 92, `WorkerAotGuard.Tests` 28, `E2eRunner.Tests` 96). The one failure, `PalettePlacementTests.ALegThatHangsLooseStaysSoWhenItsRopeChanges`, is an error that Godot's C# bridge printed during the test ("Handle is not initialized", `SwapGCHandleForType`), and no check of the test itself. The same error is known since Story 11.4a and in deferred work, and that test holds none of these parts. The class then ran again, whole: 1,059 passed, 0 failed, 0 skipped (`palette.log`).
 
 **Page**, on a build of the tree of `0fe73f3f` with the ferry's earlier icon, headless Chrome, no fault and no console error: the ferry out, home and saved; switched off on a way of 6 m, where it kept its Basketball for five seconds, then on again, and it delivered it; the lift up, held, down, and at 1.2 m/s after a load; all six in one machine, and again after Save, a new start of the page and Load; the six texts, whole. The new icon was not looked at in the page.
+
+**Second repair, the ferry only (1 January 2027).** A ball that waited on the far dock held the lowered gate, and the deck stood 8 mm from it for ever. The rails pushed only 4 cm below the hinge, where a Cannonball on the gate's tip needs about 470 N, and the motor had 30 N. The rails now push 10 cm below it (200 N) and the motor has 400 N.
+
+| Check | Result |
+| --- | --- |
+| `DockingFerryTests` with a Wall 1.2 to 2.1 m past the deck's middle in steps of 0.1 m, three large balls, three speeds, two balls (90 scenes), and one ball with the Wall 0.1 to 0.6 m behind the dock (18 scenes) | the deck came home with its gate up in every one; class 144 passed, 0 failed, 0 skipped (`ferry4.log`). The committed row F12 keeps 45 of them |
+| Eleven classes that the ferry or the cams' comment can affect, before the merge of main `2808879a` | 755 passed, 0 failed, 0 skipped (`ferry5.log`) |
+| Page, Release build of this tree, headless Chrome | the ferry out, home and saved; a Bowling ball kept on the gate by another one and a Wall: the deck came home from under it, its gate up. No fault, no console error (`play6.log`, `play7.log`) |
+
+**Known and kept.** Where the ball is lifted off the dock it may roll back between the rails, and lies there until Reset. The part's text says to keep balls off the rails.
