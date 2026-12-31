@@ -952,11 +952,8 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            if (await AsksFirstAsync(waited)) return true;
-            var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
-            await SaveStore.Save(StoredPlace.OwnSave, bytes);
-            (stored, _ownSave) = (true, Convert.ToBase64String(bytes));
-            if (_workshopUiRemoved) return true;
+            stored = await StoreOwnAsync(waited);
+            if (!stored || _workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.

@@ -1472,17 +1472,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the next slice that changes what the page says when the connection is lost.
 - **status:** open.
 
-<a id="kept-write-gap"></a>
-
-### Two tabs that write within the same milliseconds (PLAY-KEEP, 31 December 2026)
-
-- **source:** the repair of `PLAY-KEEP` after its live playtest.
-- **summary:** a tab looks what the browser has, and then writes. If another tab writes between the two, its machine is replaced without a word. The same holds for Save and its question.
-- **evidence:** read from the code: `MachineKeeper.StoreAsync` and `Workshop.StoreAsync` ask the store twice, each time in a transaction of its own. A player needs two tabs that store within milliseconds of each other, for instance after both have waited for a slow browser.
-- **cure:** one `readwrite` transaction in `saveConstruction` (`workshop-client.ts`) that gets the present value, compares it with the texts that the page expects, and puts the new one only if it is one of them; the answer says whether it did.
-- **likely home:** one small follow-up after the TypeScript complexity slice, which owns that file now, together with the words for blocked site data in `workshop-isolation.ts`.
-- **status:** open.
-
 ### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
 
 - **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.

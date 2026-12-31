@@ -160,13 +160,10 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     {
         // The first failure is enough for the log until a write has worked.
         var isNews = At(place).State is Keeping.Unwritten or Keeping.WithheldUnwritten;
-        if (place.Kind == StoredKind.KeptMachine)
-        {
-            var stored = store.Load(place);
-            if (await FailureOf(stored, isNews) is not null) return KeepingEvent.WriteFailed;
-            if (At(place).IsOfOtherTab(await stored)) return KeepingEvent.OtherFound;
-        }
-        var failure = await FailureOf(store.Save(place, bytes), isNews);
+        // Only a machine can be lost to another tab. The name of the level that was open last is simply the last one.
+        var stored = store.Save(place, bytes, place.Kind == StoredKind.KeptMachine ? At(place).Seen : null);
+        var failure = await FailureOf(stored, isNews);
+        if (failure is null && !await stored) return KeepingEvent.OtherFound;
         var written = Convert.ToBase64String(bytes);
         if (failure is null) _places[place] = At(place) with { Seen = [written] };
         else if (failure is TimeoutException) _places[place] = At(place) with { Seen = [.. At(place).Seen ?? [], written] };

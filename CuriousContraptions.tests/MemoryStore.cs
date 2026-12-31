@@ -35,17 +35,22 @@ internal sealed class MemoryStore : IWorkshopSaveStore
     /// <summary>Puts other bytes in the place of the machine that is kept of a level.</summary>
     public void Replace(PuzzleId level, byte[] bytes) => _kept[StoredPlace.MachineOf(level)] = bytes;
 
-    public async Task Save(StoredPlace place, byte[] bytes)
+    public async Task<bool> Save(StoredPlace place, byte[] bytes, string[]? known)
     {
         if (place == StoredPlace.OwnSave)
         {
             await (SaveReady ?? Task.CompletedTask);
+            if (!MayReplace(Bytes)) return false;
             Bytes = bytes;
-            return;
+            return true;
         }
         await (KeptWritesReady ?? Task.CompletedTask);
         Admit(place);
+        if (!MayReplace(_kept.GetValueOrDefault(place) ?? [])) return false;
         _kept[place] = bytes;
+        return true;
+
+        bool MayReplace(byte[] present) => present.Length == 0 || known is null || known.Contains(Convert.ToBase64String(present));
     }
 
     public async Task<string> Load(StoredPlace place)

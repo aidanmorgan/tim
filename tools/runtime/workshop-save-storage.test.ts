@@ -31,7 +31,8 @@ async function harness(initial?: Uint8Array) {
                 }; },
                 get request() { assert.ok(request); return request; },
                 requestSuccess() { this.request.succeed(); },
-                commit() { if (mode === 'readwrite' && pending) durable.set(...pending); this.oncomplete?.(); },
+                // Every request of a transaction has its answer before the transaction completes.
+                commit() { this.request.succeed(); if (mode === 'readwrite' && pending) durable.set(...pending); this.oncomplete?.(); },
                 abort() { this.error = new Error('controlled transaction abort'); this.onabort?.(); }
             };
             current = transaction; opened(); return transaction;
@@ -72,7 +73,7 @@ test('request success cannot complete Save; transaction abort preserves prior va
     const previous = { revision: 7, massKg: 2.5, bodyId: 4294967297n };
     const h = await harness(fixture(previous));
     let settled = false, requestSucceeded = false;
-    const pending = h.api.saveConstruction(fixture({ revision: 8, massKg: 4, bodyId: 81n }), null);
+    const pending = h.api.saveConstruction(fixture({ revision: 8, massKg: 4, bodyId: 81n }), null, null);
     pending.then(() => { settled = true; }, () => { settled = true; });
     await h.opened();
     const putRequest = h.current.request;
@@ -90,7 +91,7 @@ test('request success cannot complete Save; transaction abort preserves prior va
 test('committed Save owns caller input and Load returns independent values', async () => {
     const saved = { revision: 42, massKg: 0.25, bodyId: 18446744073709551615n };
     const h = await harness(), input = fixture(saved);
-    const pending = h.api.saveConstruction(input, null); input.fill(4);
+    const pending = h.api.saveConstruction(input, null, null); input.fill(4);
     await h.opened(); h.current.commit(); await pending;
     assert.deepEqual(decodeFixture(h.durable), saved);
     const loaded = h.api.loadConstruction(null); await h.opened(); h.current.commit();
@@ -99,13 +100,27 @@ test('committed Save owns caller input and Load returns independent values', asy
     result.fill(5);
     assert.deepEqual(decodeFixture(h.durable), saved); assert.equal(h.closed, 2);
 });
+// failure: two tabs store at the same moment, and the machine of one of them is gone unseen.
+test('a write that finds what the page does not know leaves it, and says so', async () => {
+    const mine = { revision: 7, massKg: 2.5, bodyId: 4n }, other = { revision: 8, massKg: 4, bodyId: 81n }, next = { revision: 9, massKg: 1, bodyId: 5n };
+    const text = (value: StoredFixture) => Buffer.from(fixture(value)).toString('base64');
+    const write = async (stored: StoredFixture | undefined, known: string[] | null) => {
+        const h = await harness(stored && fixture(stored)), answer = h.api.saveConstruction(fixture(next), null, known);
+        await h.opened(); h.current.commit();
+        return { written: await answer, holds: decodeFixture(h.durable) };
+    };
+    assert.deepEqual(await write(other, [text(mine)]), { written: false, holds: other });
+    assert.deepEqual(await write(mine, ['', text(mine)]), { written: true, holds: next });
+    assert.deepEqual(await write(undefined, [text(mine)]), { written: true, holds: next });
+    assert.deepEqual(await write(other, null), { written: true, holds: next });
+});
 test('what the page keeps stands beside the own save, and what was never stored is empty', async () => {
     const own = { revision: 3, massKg: 8, bodyId: 17n }, machines = { 'kept/one': { revision: 4, massKg: 1, bodyId: 5n }, 'kept/two': { revision: 9, massKg: 2, bodyId: 6n } };
     const h = await harness(fixture(own));
     const read = async (kept: string | null) => { const answer = h.api.loadConstruction(kept); await h.opened(); h.current.commit(); return answer; };
     assert.equal(await read('kept/one'), '');
     for (const [name, machine] of Object.entries(machines)) {
-        const written = h.api.saveConstruction(fixture(machine), name);
+        const written = h.api.saveConstruction(fixture(machine), name, null);
         await h.opened(); h.current.commit(); await written;
     }
     // failure: the page writes one machine over another, and a lesson opens with the parts of another lesson.

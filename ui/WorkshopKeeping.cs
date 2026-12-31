@@ -292,18 +292,33 @@ public partial class Workshop
     /// <summary>There is one save. Before another machine than its own newer state replaces it, the player is asked, and a second press on Save
     /// is his answer.</summary>
     /// <param name="waited">The press was made while another was still being answered.</param>
-    /// <returns>Whether nothing is to be stored now.</returns>
-    private async Task<bool> AsksFirstAsync(bool waited)
+    /// <returns>The stored text that the machine may replace, or null when nothing is to be stored now.</returns>
+    private async Task<string?> AsksFirstAsync(bool waited)
     {
         var stored = await SaveStore.Load(StoredPlace.OwnSave);
-        if (_workshopUiRemoved) return true;
-        if (stored.Length == 0 || stored == _ownSave || QuestionOf(stored) is not { } question) return false;
+        if (_workshopUiRemoved) return null;
+        if (stored.Length == 0 || stored == _ownSave || QuestionOf(stored) is not { } question) return stored;
         var machine = World.Construction.Revision;
         var asked = _asked is { } last && last == (stored, machine, _status.Said, last.Since) ? last.Since : (long?)null;
-        if (asked is { } since && !waited && KeepingClock.GetElapsedTime(since) >= ReadsQuestion) return false;
+        if (asked is { } since && !waited && KeepingClock.GetElapsedTime(since) >= ReadsQuestion) return stored;
         SayNotDone(asked is null ? question : $"Nothing is saved yet. {question}");
         _asked = (stored, machine, _status.Said, asked ?? KeepingClock.GetTimestamp());
-        return true;
+        return null;
+    }
+
+    /// <summary>Stores the machine as the player's save. A save that another tab stores after the look is not replaced: the player is asked about
+    /// that one too.</summary>
+    /// <returns>Whether the browser has stored it.</returns>
+    private async Task<bool> StoreOwnAsync(bool waited)
+    {
+        var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
+        while (await AsksFirstAsync(waited) is { } replaced)
+        {
+            if (!await SaveStore.Save(StoredPlace.OwnSave, bytes, [replaced])) continue;
+            _ownSave = Convert.ToBase64String(bytes);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>What to ask before this save is replaced; null when the player loses nothing by it.</summary>

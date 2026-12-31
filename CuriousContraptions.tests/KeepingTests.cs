@@ -580,9 +580,9 @@ public sealed partial class PalettePlacementTests
         {
             PlaceAt(first, new("ramp"), new(-3, 4, 0));
             var write = new TaskCompletionSource();
-            store.KeptReadsReady = write.Task;
+            store.KeptWritesReady = write.Task;
             PlaceAt(second, new("ramp"), new(3, 4, 0));
-            store.KeptReadsReady = null;
+            store.KeptWritesReady = null;
             Open(second, default);
             write.SetResult();
             Frame(second);
@@ -591,6 +591,52 @@ public sealed partial class PalettePlacementTests
             Assert.Equal($"Another tab has changed your machine in \"{PuzzleCatalogue.Presentation(lesson).Title}\". Changes in this tab are not kept: a reload opens the other machine.",
                 Status(second));
         }, clock: clock));
+    });
+
+    /// <summary>The other tab's machine arrives while this tab's write is on its way. The browser keeps the one that came first, and this tab says so.
+    /// failure: both look, both write, and the first machine is gone unseen.</summary>
+    [Fact]
+    public void AWriteOnItsWayDoesNotReplaceWhatAnotherTabStoresMeanwhile() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        WorkshopConstruction inFirst = default;
+        Visit(store, first => Visit(store, second =>
+        {
+            var write = new TaskCompletionSource();
+            store.KeptWritesReady = write.Task;
+            PlaceAt(second, new("lamp"), new(3, 4, 0));
+            store.KeptWritesReady = null;
+            PlaceAt(first, new("ball"), new(-3, 4, 0));
+            inFirst = first.World.Construction;
+            write.SetResult();
+            Frame(second);
+            Assert.Equal(OtherTabHere, Status(second));
+        }));
+        Visit(store, scene => AssertSameMachine(inFirst, scene.World.Construction));
+    });
+
+    /// <summary>The same for Save, although there was nothing to ask about when it was pressed. failure: the machine that the player has just saved in
+    /// the other tab is gone.</summary>
+    [Fact]
+    public void ASaveOnItsWayAsksAboutWhatAnotherTabSavesMeanwhile() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        Visit(store, first => Visit(store, second =>
+        {
+            var save = new TaskCompletionSource();
+            store.SaveReady = save.Task;
+            PlaceAt(second, new("lamp"), new(3, 4, 0));
+            Action(second, "Save");
+            store.SaveReady = null;
+            PlaceAt(first, new("ball"), new(-3, 4, 0));
+            Action(first, "Save");
+            var saved = first.World.Construction;
+            save.SetResult();
+            Frame(second);
+            Assert.Equal(AnotherIsSaved, Status(second));
+            Action(second, "Load");
+            AssertSameMachine(saved, second.World.Construction);
+        }));
     });
 
     private const string AnotherIsSaved = "Your saved machine is another one, in the Free workshop. Press Save again to replace it with this one. Load opens it.";

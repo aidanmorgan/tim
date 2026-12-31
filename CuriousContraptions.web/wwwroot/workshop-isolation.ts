@@ -163,8 +163,14 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
     reload({ ...attempt, [kind]: true });
     return false;
 }
+/** A browser that blocks site data refuses the page its storage too, and throws at the first look at it. */
+function blocksSiteData() {
+    try { void sessionStorage.getItem(''); return false; } catch { return true; }
+}
 /** The browser refuses a worker whose script did not arrive with a TypeError, and one that it does not allow with another error. */
 function scriptFailure(error: unknown): never {
+    if (blocksSiteData())
+        throw new Error('The game needs site data, and this browser blocks it. Allow site data for this page, then reload.', { cause: error });
     throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
 }
 /** What the loading screen says first: why the page has loaded itself again, or whether it still has to. */

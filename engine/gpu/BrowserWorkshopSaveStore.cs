@@ -23,7 +23,9 @@ internal readonly record struct StoredPlace
 /// an answer that can no longer come is a <see cref="TimeoutException"/>.</summary>
 internal interface IWorkshopSaveStore
 {
-    Task Save(StoredPlace place, byte[] bytes);
+    /// <param name="known">Only one of these stored texts may be replaced; null when any may. Nothing comes between the look and the write.</param>
+    /// <returns>Whether the bytes are stored. False when the place holds another text.</returns>
+    Task<bool> Save(StoredPlace place, byte[] bytes, string[]? known);
     /// <summary>The stored bytes as base64, empty when there are none.</summary>
     Task<string> Load(StoredPlace place);
 }
@@ -31,16 +33,16 @@ internal interface IWorkshopSaveStore
 internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
 {
     [JSImport("saveConstruction", "workshopClient")]
-    private static partial Task SaveBytes(byte[] bytes, string? kept);
+    private static partial Task<bool> SaveBytes(byte[] bytes, string? kept, string[]? known);
     [JSImport("loadConstruction", "workshopClient")]
     private static partial Task<string> LoadBytes(string? kept);
 
-    public async Task Save(StoredPlace place, byte[] bytes)
+    public async Task<bool> Save(StoredPlace place, byte[] bytes, string[]? known)
     {
         try
         {
             await ImportPage();
-            await SaveBytes(bytes, Key(place));
+            return await SaveBytes(bytes, Key(place), known);
         }
         catch (JSException error) { throw new IOException("The browser did not store this.", error); }
         catch (TaskCanceledException error) { throw NoAnswer(error); }
