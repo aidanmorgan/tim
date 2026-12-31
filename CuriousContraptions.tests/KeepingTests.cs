@@ -1034,6 +1034,89 @@ public sealed partial class PalettePlacementTests
         });
     });
 
+    /// <summary>The device has no room for the machine of a level, which is also the player's save, neither at the start nor for a Load. Then another
+    /// tab changes it, and a second Load has room. failure: what the player builds on takes the place of the other tab's machine without a
+    /// word.</summary>
+    [Fact]
+    public void ALoadedMachineThatHadNoRoomDoesNotReplaceWhatAnotherTabMadeOfIt() => InTurn(() =>
+    {
+        var (store, lesson, client, clock) = (MemoryStore.NewBrowser(), PuzzleCatalogue.Playable[0], new PlacementClient(PlacementAnswer.Applied), new HandClock());
+        WorkshopConstruction saved = default, inOther = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            Action(scene, "Save");
+            saved = scene.World.Construction;
+        });
+        client.RefusesNextFor = WorkshopRejection.Capacity;
+        Visit(store, scene =>
+        {
+            Assert.Contains(StillThere, Status(scene), StringComparison.Ordinal);
+            client.RefusesNextFor = WorkshopRejection.Capacity;
+            Action(scene, "Load");
+            Assert.Null(client.RefusesNextFor);
+            Visit(store, other =>
+            {
+                PlaceAt(other, new("ramp"), new(3, 4, 0));
+                inOther = other.World.Construction;
+            });
+            Action(scene, "Load");
+            AssertSameMachine(saved, scene.World.Construction);
+            PlaceAt(scene, new("ramp"), new(-3, 4, 0));
+            clock.Pass(9);
+            Frame(scene);
+            Assert.Contains(OtherTabHere, Status(scene), StringComparison.Ordinal);
+        }, client, clock);
+        Visit(store, scene => AssertSameMachine(inOther, scene.World.Construction));
+    });
+
+    /// <summary>The browser does not give the machine of a level when it opens. Later a Load reads it, which the device refuses, and Undo of an earlier
+    /// Load brings the level back as it was opened. failure: what the player builds there replaces a machine that he has never seen, or he is
+    /// not told that it is not kept.</summary>
+    [Fact]
+    public void ARefusedLoadDoesNotMakeAMachineThatWasNeverFetchedKnown() => InTurn(() =>
+    {
+        var (store, lesson, client, clock) = (new MemoryStore(), PuzzleCatalogue.Playable[0], new PlacementClient(PlacementAnswer.Applied), new HandClock());
+        WorkshopConstruction neverSeen = default;
+        Visit(store, scene =>
+        {
+            Open(scene, lesson);
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            neverSeen = scene.World.Construction;
+            Open(scene, default);
+        });
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-2, 3, 0));
+            Action(scene, "Save");
+            store.Damaged = lesson;
+            Open(scene, lesson);
+            godot.Errors.Expect(Unkept);
+            PlaceAt(scene, new("ramp"), new(3, 4, 0));
+            Action(scene, "Load");
+            store.Damaged = null;
+            Visit(store, other =>
+            {
+                Open(other, lesson);
+                Action(other, "Save");
+                clock.Pass(2);
+                Action(other, "Save");
+                Assert.Equal("Saved in this browser.", Status(other));
+            }, clock: clock);
+            client.RefusesNextFor = WorkshopRejection.Capacity;
+            Action(scene, "Load");
+            Assert.Null(client.RefusesNextFor);
+            Assert.Empty(Undo(scene));
+            Assert.Equal($"Undone: Load. {NotFetched}", Status(scene));
+            PlaceAt(scene, new("ramp"), new(-3, 4, 0));
+        }, client, clock);
+        Visit(store, scene =>
+        {
+            Open(scene, lesson);
+            AssertSameMachine(neverSeen, scene.World.Construction);
+        });
+    });
+
     /// <summary>A kept machine that the simulation refuses gives way to the level as it is at first, which can be played, and the player reads why.
     /// The next change replaces one that can never stand there, and not one that the device has no room for now: that comes back when there is room.
     /// failure: the level does not open at all, or the bench is empty without a word, or a lack of memory that passes costs a large machine for

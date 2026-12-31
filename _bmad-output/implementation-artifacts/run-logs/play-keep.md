@@ -144,6 +144,8 @@ Three faults that the blind reviewer found on `45a6977e`, which holds main `09f3
 | A: news took the place of the question, and the next Save still counted as its answer | `NewsOfThePageEndsTheQuestionOfSave` | News ends the question; it is told once, so the asking ends too |
 | B: "An earlier save stays as it was" while a write without an answer could still replace it | `WhileAWriteHasNoAnswerNobodyIsToldThatTheEarlierSaveStays` | Every failure says "not clear" until all writes are answered |
 | C: after a refused Load, an Undo replaced another tab's machine unseen | `ARefusedLoadDoesNotMakeAMachineOfAnotherTabKnown` | What a Load read and did not show stays unknown |
+| C1, in the repair of C: a level without room, whose machine is also the save, lost another tab's machine after a refused and then a successful Load | `ALoadedMachineThatHadNoRoomDoesNotReplaceWhatAnotherTabMadeOfIt` | A withheld level keeps what was read |
+| C2, beside C1 and found by the implementation owner: a refused Load made a level that was never fetched count as fetched, and its first change replaced the unseen machine | `ARefusedLoadDoesNotMakeAMachineThatWasNeverFetchedKnown` | Such a level stays "not fetched" |
 
 The informed reviewer found one more, in words only: the rule and the contract promised that Save asks nothing for the whole visit. They now name the steps after which the page asks: opening a level, "Start again", and the Undo of a Load or a "Start again".
 
@@ -152,3 +154,5 @@ The informed reviewer found one more, in words only: the rule and the contract p
 **Chrome:** 33 checks on two tabs, Save, Load and Undo with the final words, and 2 on blocked site data on `1fe2ed09`; all seen. An earlier run missed two of the 33 because its script took the second tab's picture in the wrong level.
 
 **Random play of the player's own save:** 6,000 steps each with whole, slow, silent and unreadable storage: no save was replaced without a question, and no Save stayed stuck.
+
+**Random play beside another tab,** added for C1: 6,250 steps with openings and Loads that find no room and a level that the browser does not always give. The unrepaired code lost a machine of the other tab four times, twice on the way of C1. The repaired code lost none in the same plays.

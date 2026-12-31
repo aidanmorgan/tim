@@ -117,10 +117,17 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     /// for its machine now.</summary>
     public void Shown(PuzzleId level, bool noRoom) => Happens(StoredPlace.MachineOf(level), noRoom ? KeepingEvent.NoRoom : KeepingEvent.Opened);
 
-    /// <summary>What a Load has read and not brought to the bench stays unknown to this tab, so none of its own writes takes the place of it.</summary>
+    /// <summary>What a Load has read and not brought to the bench stays unknown to this tab, so none of its own writes takes the place of it. A level
+    /// of which this tab knows nothing else is not fetched, as before the Load. A withheld one keeps what was read: its changes are written only
+    /// once that machine stands on the bench.</summary>
     public void ForgetUnshown()
     {
-        foreach (var (place, newest) in _places.ToArray()) _places[place] = newest with { Found = null };
+        foreach (var (place, newest) in _places.ToArray())
+        {
+            if (newest is not { Changes: true, Found: not null }) continue;
+            _places[place] = newest with { Found = null };
+            if (newest.Seen is null) NotShown(place.Level);
+        }
     }
 
     /// <summary>Hears what stands on the bench. Where that is the level's own machine, which was withheld, the level has opened with it, whatever
