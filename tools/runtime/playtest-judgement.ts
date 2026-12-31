@@ -1,0 +1,81 @@
+// What the playing tool (tools/e2e/playtest.ts) concludes from the text that it reads on the screen. No browser is needed here, so
+// playtest-judgement.test.ts proves it on given text.
+
+/** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
+export const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[i1]/g, 'l').replace(/0/g, 'o');
+
+/** Whether a long label was read with one wrong letter, such as "Contigure". */
+export const nearly = (read: string, wanted: string) =>
+    wanted.length >= 8 && read.length === wanted.length && [...read].filter((letter, index) => letter !== wanted[index]).length === 1;
+
+/** What the status line says of a Run. Unknown is every other text, an unread line included: only a known sentence proves that the Run goes on. */
+export enum RunWords { GoesOn, Over, Unknown }
+
+// ui/Workshop.cs (RunWords) and ui/WorkshopFallenParts.cs write these. A stopped Run replaces each of them.
+const goesOn = ['restores the starting arrangement', 'fell off the bench'].map(plain), over = plain('The Run is over after');
+export function runWords(line: string): RunWords {
+    const read = plain(line);
+    if (saysFault(line)) return RunWords.Unknown;
+    if (read.includes(over)) return RunWords.Over;
+    return goesOn.some(words => read.includes(words)) ? RunWords.GoesOn : RunWords.Unknown;
+}
+
+// The refusals and defects of ui/WorkshopRejectionWords.cs, for the many sentences that are right while the player builds.
+const faultWords = /fault|stopped|capacity|retired|reversed|failed|refused|rejected|missing|exception|error|cannot|invalid|unavailable|no longer|keep up|went wrong|too large|could not|does not|would start inside|not possible|not clear whether|did not get through|no memory|reload the page/i;
+export const saysFault = (line: string) => faultWords.test(line);
+
+/** The one name that a row of the parts list shows, or none. The whole name goes before one with a wrong letter, then one with the fewest
+ *  letters before it, for which the row's icon can be taken. */
+function nameOn(row: string, names: readonly string[]): string | undefined {
+    const behindIcon = names.filter(name => row.endsWith(name) && row.length <= name.length + 2).sort((a, b) => b.length - a.length);
+    return names.find(name => name === row) ?? names.find(name => nearly(row, name)) ?? behindIcon.at(0);
+}
+/** The names that no row shows. A row stands for one name only, so "Neither gate" does not stand for "Either gate" too. */
+export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
+    const known = names.map(plain), shown = new Set(rows.map(row => nameOn(plain(row), known)));
+    return names.filter(name => !shown.has(plain(name)));
+}
+
+/** A fault the status line showed, and what the player had just done. */
+export interface Fault { readonly after: string; readonly line: string }
+export interface Check { readonly name: string; readonly passed: boolean; readonly detail: string; readonly picture: string }
+/** What a check needs of the player. Both lists only grow. */
+export interface Watched {
+    readonly faults: readonly Fault[]; readonly consoleProblems: readonly string[];
+    shot(name: string): Promise<unknown>; isBuilding(): Promise<boolean>; reset(): Promise<void>;
+}
+
+/** The checks of one play-through. Every fault and console problem fails one of them, whenever it arrives. */
+export class CheckList {
+    readonly checks: Check[] = [];
+    /** How much of each player's lists is reported. It is carried from check to check, so nothing falls between two. */
+    private readonly reported = new Map<Watched, { faults: number; problems: number }>();
+
+    record(entry: Check): void {
+        this.checks.push(entry);
+        console.log(`${entry.passed ? 'ok  ' : 'FAIL'} ${entry.name}: ${entry.detail}`);
+    }
+    private unreported(player: Watched): readonly string[] {
+        const from = this.reported.get(player) ?? { faults: 0, problems: 0 };
+        this.reported.set(player, { faults: player.faults.length, problems: player.consoleProblems.length });
+        return [...player.faults.slice(from.faults).map(fault => `after ${fault.after} the game said "${fault.line}"`), ...player.consoleProblems.slice(from.problems)];
+    }
+    /** One check: it fails on a thrown error, and on every fault or console problem since the check before. */
+    async check(player: Watched, name: string, action: () => Promise<string>): Promise<void> {
+        let detail = '', passed = true;
+        try { detail = await action(); } catch (error) { passed = false; detail = error instanceof Error ? error.message : String(error); }
+        const picture = `${String(this.checks.length + 1).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}`;
+        await player.shot(picture);
+        const seen = this.unreported(player);
+        this.record({ name, passed: passed && seen.length === 0, detail: [detail, ...seen].join('; '), picture: `${picture}.png` });
+        // A stopped bench is stopped by the player, so one fault does not fail every later check.
+        if (!await player.isBuilding()) await player.reset();
+    }
+    /** Fails for what arrived after a player's last check. Call it before the report is written, with every player that was opened. */
+    finish(players: readonly Watched[]): void {
+        for (const player of players) {
+            const seen = this.unreported(player);
+            if (seen.length > 0) this.record({ name: 'after the last check', passed: false, detail: seen.join('; '), picture: '' });
+        }
+    }
+}

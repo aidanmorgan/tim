@@ -4,13 +4,17 @@ Every suite runs with installed Chrome against the production preview: the bundl
 
 ## Playing the game: `playtest.ts`
 
-`playtest.ts` plays the game as a person would, with pointer, wheel and keyboard on the visible controls only, and judges it from the screen. It needs macOS (its text recognition reads the canvas) and installed Chrome. It is not a suite: no required run includes it. It takes its parts and lessons from the shipped lists, reads the status line after every action, and exits 1 on any wrong result, fault text or console, page or network problem.
+`playtest.ts` plays the game as a person would, with pointer, wheel and keyboard on the visible controls only, and judges it from the screen. It needs macOS (its text recognition reads the canvas) and installed Chrome. It is not a suite: no required run includes it. It takes its parts and lessons from the shipped lists of this tree, whatever game it plays, and prints the commit they come from: play a served game from a tree of the same commit. It reads the status line after every action and exits 1 on any wrong result, fault text or console, page or network problem, and on a Run whose status line does not say that it goes on or has had its time.
+
+It uses enums, which Node does not run itself, so it runs through the tsx version of the browser suites:
 
 ```sh
-node tools/e2e/playtest.ts                                                 # publish this tree, serve it, play it (run `npm ci` once first)
-node tools/e2e/playtest.ts --url https://aidanmorgan.github.io/tim/        # play the live site
-node tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>      # the short check before a push, with a closer look at named parts
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts                                             # publish this tree, serve it, play it (run `npm ci` once first)
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --url https://aidanmorgan.github.io/tim/    # play the live site
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>  # the short check before a push, with a closer look at named parts
 ```
+
+What it concludes from the text on the screen is in `tools/runtime/playtest-judgement.ts`, which `playtest-judgement.test.ts` beside it proves without a browser.
 
 To check a returning player, run it with `--smoke --profile <directory>` just before a deployment and again, with the same directory, just after it. That also does one Shift+Reload.
 
