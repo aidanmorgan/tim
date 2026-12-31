@@ -55,9 +55,11 @@ Git's real answers are proven by the verification below.
 
 ## C# static gate
 
-Anvil does not analyse C#. First of all, `.githooks/pre-commit` writes the
-staged index to a fresh temporary directory (`git checkout-index`, outside
-every checkout) and builds it from scratch:
+Anvil does not analyse C#. `.githooks/pre-commit` writes the staged index to a
+fresh temporary directory (`git checkout-index`, outside every checkout) and
+starts the [one code check](../../_bmad/custom/bmad-loop-protocol.md#one-code-check)
+there with `--commit`. When its quick tools find nothing, it builds that tree
+from scratch:
 
 - `CuriousContraptions.slnx`, both default and `-p:PlaytestDiagnostics=true`;
 - the web host's own sources, compile only;
@@ -65,7 +67,8 @@ every checkout) and builds it from scratch:
 
 It then runs `CheckStagedTests.cs` from that snapshot against the real index
 (the staged-source rule, then the skip check), then `CSharpStaticGateTests`
-in the snapshot, and last the normal Anvil hook. `Directory.Build.props` builds every
+in the snapshot. The first step that fails ends it. The normal Anvil hook comes
+last. `Directory.Build.props` builds every
 C# project and file-based app with the .NET analyzers and warnings as errors
 (Story 9R.0). Any C# warning, suppression, widened exemption or swallowed
 exception therefore refuses the commit. Unstaged edits and stale build outputs
@@ -94,18 +97,27 @@ A scanner error or any suppressed finding also rejects the commit.
 
 ## Install and verify
 
-Requires Anvil and .NET SDK 10. From the repository root:
+Requires Anvil, .NET SDK 10 and Node 26.12.1. Once for each clone, from any of
+its worktrees:
 
 ```sh
-git config --local core.hooksPath .githooks
-chmod +x .githooks/pre-commit
+sh tools/anvil/install-hooks.sh
 dotnet run --file tools/anvil/VerifyPolicy.cs
 ```
 
-The current checkout is installed using a small `.git/hooks/pre-commit`
-wrapper, preserving the existing hook path configuration. New clones can use
-the commands above if they do not use another hook manager; otherwise invoke
-`sh .githooks/pre-commit` from that manager's pre-commit command.
+The script stops with the path of an existing hook that is not ours, and then
+installs nothing. Remove or merge that hook yourself. It also stops while
+`core.hooksPath` is set, because Git then runs no hook from the shared folder,
+and it prints the command that removes the setting.
+
+All worktrees share the installed files, so they hold no checks: each calls the
+script of the same name in `.githooks/` of the worktree it runs in. In a
+worktree without `pre-merge-commit` or `pre-push` it says that the checks did
+not run, and why, and lets Git go on. Without `pre-commit` the commit fails.
+
+`pre-merge-commit` checks the merged index, and `pre-push` the tree of each
+pushed commit, whatever the worktree holds. Git runs no hook for a cherry-pick or a fast-forward, so the push checks those.
+It checks the last commit of each pushed branch, not the ones before it.
 
 Verification creates disposable repositories and uses the actual shell hook,
 Anvil executable, Git index, and a real rejected commit. Fixtures are serialized

@@ -1629,30 +1629,16 @@ public sealed partial class CSharpStaticGateTests
         Assert.Equal(projects, Projects.Order(StringComparer.Ordinal));
     }
 
-    // The hook's protections, each closing a bypass a review proved: the staged index (not the working tree), a
-    // physical path outside every checkout, a sequential restore, no response files, from-scratch builds of every
-    // configuration including the web host's sources and the file-based apps, each with its binary log, and this guard
-    // reading those logs (failing if it matches no test). CI retains compilation; test execution stays local.
+    // The hook's protections, each closing a bypass a review proved: the staged index (not the working tree), its own
+    // staged copy, a physical path outside every checkout, pinned lint tools and no committed build output. The hook then
+    // starts the one code check, whose C# steps CSharpStaticGateTests.OneCheck.cs holds. CI retains compilation; test execution stays local.
     [Theory]
     [InlineData("git checkout-index --all --prefix=\"$snapshot/\"")]
     [InlineData("git show :.githooks/pre-commit > \"$staged_hook\"")]
     [InlineData("if CSHARP_GATE_STAGED_HOOK=1 sh \"$staged_hook\" \"$@\"; then status=0; else status=$?; fi")]
-    [InlineData("dotnet run --file \"$snapshot/tools/anvil/CheckStagedTests.cs\"")]
     [InlineData("pwd -P")]
     [InlineData("(cd \"$snapshot\" && npm ci --ignore-scripts")]
-    [InlineData("anvil gate --only-checks lint --no-tui)")]
-    [InlineData("--disable-parallel")]
-    [InlineData("gate=\"-noAutoResponse\"")]
-    [InlineData("gate_build() { log=\"$1\"; shift; dotnet build \"$@\" -nologo -v q --no-restore --no-incremental $gate \"-bl:$binlogs/$log.binlog\"; }")]
-    [InlineData("gate_build solution \"$snapshot/CuriousContraptions.slnx\"")]
-    [InlineData("gate_build playtest \"$snapshot/CuriousContraptions.slnx\" -p:PlaytestDiagnostics=true")]
-    [InlineData("gate_build web \"$snapshot/CuriousContraptions.web/CuriousContraptions.web.csproj\" -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false")]
-    [InlineData("dotnet build \"$snapshot/tools/anvil/CheckStagedTests.cs\" -nologo -v q \"-bl:$binlogs/check-staged-tests.binlog\"")]
-    [InlineData("dotnet build \"$snapshot/tools/anvil/VerifyPolicy.cs\" -nologo -v q \"-bl:$binlogs/verify-policy.binlog\"")]
-    [InlineData("CSHARP_STATIC_GATE_BINLOGS=\"$binlogs\" dotnet test")]
     [InlineData("if git ls-files --cached | grep -E '(^|/)(bin|obj|\\.godot)/'; then")]
-    [InlineData("--filter \"FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests\" -noAutoResponse \\\n    -- RunConfiguration.TreatNoTestsAsError=true")]
-    [InlineData("RunConfiguration.TreatNoTestsAsError=true")]
     public void TheHookKeepsEachProtection(string fragment) =>
         Assert.Contains(fragment, Read(".githooks/pre-commit"), StringComparison.Ordinal);
 
