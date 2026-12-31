@@ -10,7 +10,7 @@ public sealed class StackMassRatioTests(ITestOutputHelper output)
 {
     /// <summary>§7 Temporary Penetration, 5 mm at any tick; Rest Depth, 1/512 m; the at-rest speed, 0.01 m/s, and spin, 0.02 rad/s.</summary>
     private const float TemporaryPenetration = .005f, RestDepth = 1f / 512f, RestSpeed = .01f, RestSpin = .02f;
-    private const float Half = .1f, Drop = 1f;
+    private const float HalfSide = .1f, Drop = 1f;
     /// <summary>What the greatest fall in the scene gives, √(2g × 1 m) = 4.4 m/s, and as much again for a cube a heavy one knocks away.</summary>
     private const float Launched = 8.9f;
 
@@ -38,7 +38,7 @@ public sealed class StackMassRatioTests(ITestOutputHelper output)
         var scene = new LawScene();
         var bodies = new List<GpuBodyId>();
         for (var i = 0; i < stack.Length; i++)
-            bodies.Add(scene.Box(new(0f, Place(i) + (i == stack.Length - 1 ? drop : 0f), 0f), new(Half),
+            bodies.Add(scene.Box(new(0f, Place(i) + (i == stack.Length - 1 ? drop : 0f), 0f), new(HalfSide),
                 stack[i] == 'H' ? MathF.Sqrt(ratio) : 1f / MathF.Sqrt(ratio), new LawMaterial(0f, .1f, .5f, 0f)));
         var world = scene.Admit(cadence);
         var ticks = 4 * world.TicksPerSecond;
@@ -69,14 +69,14 @@ public sealed class StackMassRatioTests(ITestOutputHelper output)
         Assert.True(fastest < Launched, $"{at}: a cube reached {fastest:F1} m/s");
     }
 
-    private static float Place(int i) => LawScene.BenchY + Half + 2f * Half * i;
+    private static float Place(int i) => LawScene.BenchY + HalfSide + 2f * HalfSide * i;
 
     private static (float Low, float Top) Extent(LawBody cube)
     {
         float low = float.PositiveInfinity, top = float.NegativeInfinity;
         for (var c = 0; c < 8; c++)
         {
-            var corner = new Vector3((c & 1) == 0 ? -Half : Half, (c & 2) == 0 ? -Half : Half, (c & 4) == 0 ? -Half : Half);
+            var corner = new Vector3((c & 1) == 0 ? -HalfSide : HalfSide, (c & 2) == 0 ? -HalfSide : HalfSide, (c & 4) == 0 ? -HalfSide : HalfSide);
             var y = cube.Position.Y + Vector3.Transform(corner, cube.Rotation).Y;
             low = MathF.Min(low, y); top = MathF.Max(top, y);
         }

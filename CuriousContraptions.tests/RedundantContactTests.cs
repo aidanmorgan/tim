@@ -8,7 +8,7 @@ namespace CuriousContraptions.Tests;
 /// views: a Run cannot be given the choice of contacts a solve starts from, or contacts at the edge of the rank decision.</summary>
 public sealed class RedundantContactTests(ITestOutputHelper output)
 {
-    private const float Half = .1f, Mass = 1f;
+    private const float HalfSide = .1f, Mass = 1f;
     private const int Stacks = 1000, Boxes = 4;
 
     // A 1 kg box of half-size 0.1 m rests on four corner contacts and is pushed down with 1 N·s through a point 0.06 m towards one
@@ -81,7 +81,7 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
                 if (end == ExactSolveEnd.Converged) partingWork = MathF.Max(partingWork, work); else earlyPartingWork = MathF.Max(earlyPartingWork, work);
             }
             // Per unit of mass, and at a corner for the moments.
-            for (var k = 0; k < left.Length; k++) unaccounted = MathF.Max(unaccounted, MathF.Abs(left[k]) / solver.BodyMass[k] * (k % 6 < 3 ? 1f : Half));
+            for (var k = 0; k < left.Length; k++) unaccounted = MathF.Max(unaccounted, MathF.Abs(left[k]) / solver.BodyMass[k] * (k % 6 < 3 ? 1f : HalfSide));
         }
         output.WriteLine($"{early} of {Stacks} ended early; approach {approach:E1} m/s, pull {pull:E1} N·s, unaccounted {unaccounted:E1} m/s, work on parting contacts {partingWork:E1} J, {earlyPartingWork:E1} J where a solve ended early, energy gained {gained:E1} J");
         Assert.True(early > 0, "precondition: no solve ended early, so the stop rule was not read");
@@ -174,13 +174,13 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
             for (var c = 0; c < 4; c++)
             {
                 var r = 4 * b + c;
-                var at = new Vector3(MathF.Sign(CornerX(c)) * Between(.03f, Half), 0f, MathF.Sign(CornerZ(c)) * Between(.03f, Half));
+                var at = new Vector3(MathF.Sign(CornerX(c)) * Between(.03f, HalfSide), 0f, MathF.Sign(CornerZ(c)) * Between(.03f, HalfSide));
                 var lean = MathF.Exp(Between(MathF.Log(1e-5f), MathF.Log(1e-3f)));
                 var towards = Between(0f, 2f * MathF.PI);
                 var normal = Vector3.Normalize(new(lean * MathF.Cos(towards), 1f, lean * MathF.Sin(towards)));
                 solver.BeginRow(r);
-                Contact(solver, b, at - Half * Vector3.UnitY, normal);
-                if (b > 0) Contact(solver, b - 1, at + Half * Vector3.UnitY, -normal);
+                Contact(solver, b, at - HalfSide * Vector3.UnitY, normal);
+                if (b > 0) Contact(solver, b - 1, at + HalfSide * Vector3.UnitY, -normal);
                 solver.RowKind[r] = ExactRowKind.Unilateral; solver.RowActive[r] = random.Next(4) != 0; solver.RowTarget[r] = 0f;
             }
         }
@@ -191,7 +191,7 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     /// <summary>A 1 kg box pushed down with 1 N·s at (x, z): the momentum p and the moment r × p.</summary>
     private static void Push(ExactRowSolver solver, int box, float x, float z)
     {
-        for (var k = 0; k < 3; k++) { solver.BodyMass[6 * box + k] = Mass; solver.BodyMass[6 * box + 3 + k] = Mass * 4f * Half * Half / 6f; }
+        for (var k = 0; k < 3; k++) { solver.BodyMass[6 * box + k] = Mass; solver.BodyMass[6 * box + 3 + k] = Mass * 4f * HalfSide * HalfSide / 6f; }
         float[] momentum = [0f, -1f, 0f, z, 0f, -x];
         momentum.CopyTo(solver.Momentum, 6 * box);
     }
@@ -204,8 +204,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
         Vector3.Cross(at, normal).CopyTo(solver.EntryJ, e + 3);
     }
 
-    private static float CornerX(int r) => (r & 1) == 0 ? -Half : Half;
-    private static float CornerZ(int r) => (r & 2) == 0 ? -Half : Half;
+    private static float CornerX(int r) => (r & 1) == 0 ? -HalfSide : HalfSide;
+    private static float CornerZ(int r) => (r & 2) == 0 ? -HalfSide : HalfSide;
 
     private static ExactRowSolver Box(float x, float z)
     {
