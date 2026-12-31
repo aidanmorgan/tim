@@ -289,6 +289,10 @@ public sealed class VisibleSolidColliderTests
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
         // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
         [new PartId("passive_wheel")] = new(["Visual/Tyre"], null, [], ["Visual/Rim", "Visual/Disc", "Visual/Spokes", "Visual/Spoke", "Visual/Mark", "Visual/Hub"], []),
+        // EL-097 Pool cue: the stick slides on its own body; its rings and the lamp are printed.
+        [new PartId("pool_cue")] = new(["Visual/Base", "Visual/CheekFront", "Visual/CheekBack", "Visual/Lid", "Visual/ForkFront", "Visual/ForkBack",
+            "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn", "Visual/Socket_ReturnIn", "Visual/Stick/Butt", "Visual/Stick/Shaft"], null, [],
+            ["Visual/Lamp", "Visual/Stick/Ring", "Visual/Stick/Ferrule", "Visual/Stick/Chalk"], ["Visual/Stick"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

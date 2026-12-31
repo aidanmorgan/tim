@@ -671,6 +671,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("counterweight", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 6f, Generic(new("trap_door"), "counterweight"), [])
             ],
             "ball_diverter" => [("position", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, -.5f, Generic(new("ball_diverter"), "position"), [])],
+            "pool_cue" => [("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 3f, Generic(new("pool_cue"), "speed"), [])],
             "dynamo" =>
             [
                 ("power_limit", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 120f, Generic(new("dynamo"), "power_limit"), []),
