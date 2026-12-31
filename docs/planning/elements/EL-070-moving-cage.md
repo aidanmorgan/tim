@@ -15,7 +15,7 @@
 ## 2. Declaration
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`.
-- **Body.** One dynamic body of 2.5 kg: floor, roof, four posts, nine bars, two guides, a gate of two rails and three bars at the front, and a ring on the roof. The gaps between bars are 0.25 m wide. The centre of mass lies in the middle, because the floor holds a weight that balances the gate.
+- **Body.** One dynamic body of 2.5 kg: floor, roof, four posts, nine bars, two guides, a gate of two rails and three bars at the front, a thick rail across the back, and a ring on the roof. The gaps between bars are 0.25 m wide. The centre of mass lies in the middle, because the back rail balances the shut gate.
 - **Material.** Restitution 0.2, friction 0.4, bounce threshold 0.1.
 - **Port.** `Tie` "Rope" at the ring takes a rope.
 
@@ -50,7 +50,7 @@ Nothing is missing. **Conformance:** declaration data only; contact and rope law
 | C3 | A ball thinner than the gap falls out between two bars | A thicker one stays | `OnlyBallsThinnerThanTheGapSlipOut` |
 | C4 | A ball that rolls against the bars stops outside | The same ball rolls in at the open gate | `OnlyTheGateLetsABallIn` |
 | C5 | Hung by its ring it hangs level | Gate shut and raised | `ItHangsLevel` |
-| C6 | Every drawn solid is solid | — | `VisibleSolidColliderTests` row |
+| C6 | Every drawn solid is solid, and the mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | C7, C9 | An opening outside its range and a wire on the ring are refused | — | `WrongSettingsAndConnectionsAreRefused` |
 | C10 | A Hook in its ring lifts it | A hook that misses lifts nothing | `LoadHookTests.WhatItReachesUnderRisesWithIt` |
 

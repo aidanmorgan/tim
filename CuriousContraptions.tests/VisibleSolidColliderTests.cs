@@ -289,6 +289,10 @@ public sealed class VisibleSolidColliderTests
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
         // EL-069 Hanging bucket: a tapered shell and a rolled rim, both hollow, and a wire handle.
         [new PartId("moving_bucket")] = new(["Visual/Floor", "Visual/Lug", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bail{i}")], ["Visual/Shell", "Visual/Rim"], [], [], []),
+        // EL-070 Cage: the gate slides in its guides on a binding, and its colliders with it.
+        [new PartId("moving_cage")] = new(["Visual/Floor", "Visual/Roof", "Visual/Weight", .. Enumerable.Range(0, 4).Select(i => $"Visual/Post{i}"),
+            .. Enumerable.Range(0, 9).Select(i => $"Visual/Bar{i}"), "Visual/Guide0", "Visual/Guide1", "Visual/Gate/Rail0", "Visual/Gate/Rail1",
+            .. Enumerable.Range(0, 3).Select(i => $"Visual/Gate/Bar{i}")], ["Visual/Eye"], [], [], []),
         // EL-079 Electric mixer: the paddle and its spindle turn on their own body.
         [new PartId("mixer")] = new(["Visual/Floor", .. Enumerable.Range(0, 4).Select(i => $"Visual/Side{i}"), "Visual/Sill0", "Visual/Sill1", "Visual/Column", "Visual/Head",
             "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],
