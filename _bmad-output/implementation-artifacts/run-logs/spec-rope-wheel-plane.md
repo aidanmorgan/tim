@@ -192,3 +192,9 @@ With one wheel and both ends in the middle of the rounding it is .26 on f9042c2c
 The largest jump is the same on both versions in each of the 60 layouts. As the wheels stand it is .785 m (three wheels, .9 to 1.2 m between the centres) and at most .193 m from 1.6 m on. In any order it is .834 m, and .272 m from 1.6 m on. On f9042c2c the informed reviewer counted 409 jumps in the second row of the table, up to 14 m. So the repair ends the fault and leaves these jumps as they were; they are [deferred work](../deferred-work.md#rope-straight-row-jump).
 
 **Other walks.** One to eight wheels in rows and zigzags, and the 36 million steps among twisted wheels, give the same figures as 5c696364. The cost is the same within the spread of the measurement.
+
+## E16. Terminal receipt (31 December 2026, playtest lane)
+
+- **Approved and published:** SnapshotApproval YES (reported by the coordinator) on commit `27a56ab24a6d8225ff248ee870bf087b4d8ed3c6`, Pages run 52897834751, build mark 639342877695357981.
+- **Live playtest: reopened for repair.** Played in the angled view with a player's controls only. No crash and no page or console error. Two faults: a tight rope is drawn slack below the middle wheels, and a rope can change to the other side of a wheel in the first second of a Run.
+- **Not a fault (coordinator's decision):** a rope that a Balloon pulls up lifts off an open wheel.
