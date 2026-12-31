@@ -357,3 +357,9 @@ The three other tests of the list:
 | `BothGateChooserRequiresAnExplicitSocketAndCancelDoesNotEdit` | Each of several sockets gets its own wire, only when it is chosen: `StrandTests.EachPointConnectsItsOwnSocket`. Giving up changes nothing: `StrandTests.TheEmptyBenchPutsTheStrandAway`. A wired Both gate survives saving: `BothGateTests`. Undo with nothing left sends nothing: `NumberRowTests` ("There is nothing to undo."). |
 | `DirectionalSocketChoicesDeclareDistinctArtworkAndConnectTheirExactPorts` | `StrandTests.EachPointConnectsItsOwnSocket`, on the same part with its own and with unfamiliar socket names, for its three inputs and two outputs. The pictures are gone with the list. |
 | `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo` | A tool shows and connects only its own kind: `StrandTests.ATakenToolShowsThePointsOfItsKind`, `APressOnAPartTakesItsOnlyPoint`. One step of Undo for each kind, the switch's signal among them: `TwoPointsAreConnectedByPressesAndByADrag`. |
+
+## Publication receipt, 30 December 2026
+
+- **Published:** commit `c310faeb2e000c8ffaaf1c51ee55d9edf32e7abd`, Pages run 52682682981 success, build mark 639342046762310862. SnapshotApproval: not recorded.
+- **Live playtest,** 30 December 2026, with a player's controls only: playable, except ropes over a Pulley. Two faults there, both older than this version: a Weight was drawn up by itself during a Run, and moving or turning the Pulley, or sliding the anchor, stopped the bench.
+- **Closed by** `90c442eb`, which repaired both; the tool bar passed there ([receipt](spec-rope-creep.md#publication-receipt-30-december-2026)).

@@ -53,3 +53,8 @@ Measured on `0fb1950e` against `3ad98036`, whose engine code is identical to mai
 - **Why it is accepted:** the extra cost falls on the single tick of the kick, is at most 1.35 ms of the 8.3 ms a tick has (40 kicks on ropes), and costs nothing in the 96 windows without a kick.
 - **Limits:** Debug build, native, one thread; main is represented by `3ad98036`.
 - **Seen on the way:** the 256-body pile takes 0.18 to 0.92 s per tick from about 3.5 s on, on main as here ([deferred work](../deferred-work.md)).
+
+## Entry 3 — terminal receipt (written 31 December 2026, playtest lane)
+
+- **Published:** commit `40e465fac9c03b12d92d10b4e76556d68f6c2eeb`, Pages run 52762464242 success, build mark 639342360622459927. SnapshotApproval: not recorded.
+- **Live playtest: PASS**, 30 December 2026, with a player's controls only: the first Load after the update, Pinball bumper, Toy cannon, Fan, three lessons, the Balloon and two large saved machines. No page or console error.
