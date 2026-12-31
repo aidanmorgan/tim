@@ -178,7 +178,7 @@ Before every launch, verify each required path exists and substitute all known p
 
 Read the assigned role's input and relevant authoritative source sections. The coordinator and engineering auditor load the full project engineering contract and both engine guides. Other specialists receive this duties section plus only applicable policy/source sections; they need not reload three complete guides. Paths alone are not evidence that a rule was applied.
 
-All roles preserve owner policy: no mutants; no browser gate before catalogue closure; no output-hash or unjustified-precision acceptance; no invented finding quotas. Use defined gameplay/interface behavior and source-defined tolerances. Preserve your lens's purpose and required output format. Report unreadable inputs and evidence limits explicitly; do not silently fall back. Engineering audit covers all applicable E1–E9 and D1–D7 obligations, including non-engine changes. Coordinator owns triage and the blocking verdict.
+All roles preserve owner policy: no mutants; no browser test suite as a gate before catalogue closure (the live playtest after publication still applies); no output-hash or unjustified-precision acceptance; no invented finding quotas. Use defined gameplay/interface behavior and source-defined tolerances. Preserve your lens's purpose and required output format. Report unreadable inputs and evidence limits explicitly; do not silently fall back. Engineering audit covers all applicable E1–E9 and D1–D7 obligations, including non-engine changes. Coordinator owns triage and the blocking verdict.
 
 ## Implementation handoff and verification ownership
 

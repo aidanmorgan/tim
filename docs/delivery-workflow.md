@@ -125,6 +125,28 @@ This latest explicit owner direction supersedes the earlier five-element cadence
 - **Complete means that live playtest passed.** Until then a slice is "published, live playtest pending", never "done". A failed deployment or playtest reopens it as a repair. Other lanes keep working meanwhile.
 - **Frame rate is a guide, not a gate.** It is raised only when slowness makes the game hard to play; the owner's figure is 32 fps. REQ-02 stays a release-checklist item.
 
+<a id="break-it"></a>**Agents that try to break the live game (owner, 31 December 2026, [decision 24bb](planning/elements/readiness/owner-decisions-2026-11-22.md)).** After the normal playtest of an engine or interface batch, two or three new agents try to break the live game. That much is the owner's choice; the rest is the coordinator's.
+
+When it happens (our reading, 1 January 2027):
+
+- Each publication to the game that changed engine or interface behaviour, or added parts, triggers it once its live playtest has passed, whether it was one slice or a batch. Documents, tools and tests do not.
+- The coordinator launches the agents. If several such publications go live before they start, the same agents cover them all.
+
+Where it fits (coordinator, 31 December 2026):
+
+- It starts with the next batch of parts that goes live. The agents share the playtest lane's place in the count of six lanes.
+- A crash, a lost machine or a stopped Run is a repair of its own. The publication stays complete, because its live playtest decided that.
+- Everything else goes to the playability list: the entries in [deferred work](../_bmad-output/implementation-artifacts/deferred-work.md) whose destination is the playability lane. That lane takes them into [its slices](../_bmad-output/implementation-artifacts/spec-play-clear.md).
+
+How it is run (coordinator, 1 January 2027):
+
+- The agents use only a player's controls. Each gets different ground, for example one the machines and one the page.
+- Each is told what is already known, and searches deferred work before it calls something new.
+- Each uses its own browser profile. The playtest lane's profile holds saved machines that nobody may overwrite.
+- Each notes the real time of every Run, and reports a Run that takes several times longer than its clock, even when nothing breaks.
+- A setting that takes a value and changes nothing is a fault of its own kind: neither a crash nor a stopped Run, but it gets a named slice, in the [engine programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) or on the playability list.
+- What nobody has tried yet is in one entry, [Break-it agents: not tried yet](../_bmad-output/implementation-artifacts/deferred-work.md#break-it-not-tried). The agents read it first, and at the end they replace it with one list of what is still untried.
+
 Normal commit protections and required publication CI remain; this instruction does not bypass hooks. Documentation-only changes need focused consistency/preservation review, not a code rebuild. The [verification guide](../_bmad-output/planning-artifacts/autonomous-development-guide.md#verification-tiers) carries the operational commands.
 
 <a id="playable-first"></a>
