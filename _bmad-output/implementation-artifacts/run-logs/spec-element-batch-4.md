@@ -52,3 +52,25 @@ The whole project was not run again. After it this branch changed only the six t
 - **All six in one machine**, on the builds of `eea73234`, `f2b45393` and `a5dbfd0d`: a Docking lift hands a Tennis ball to a Docking ferry, which takes it across when a Battery is switched on at 8 s; two Motors turn a Single-lobe and a Double-lobe cam with balls aboard; a Bowling ball on the Rack drive turns a Hold cam through a belt. The same after Back to building and after Save, a new start of the page and Load.
 - **The six texts in the panel**, on the build of `a5dbfd0d`: whole, with Move, Turn and Remove below them.
 - **Slips of the page script, not of the game:** three input buttons that stand close together, a Battery in front of a lift's buttons, a click that hit the ball on the tray, and a second belt on one Motor, which the game refuses.
+
+## E5 First reviews
+
+1 January 2027. Both reviews read `7837b2a5`; the repair is `0fe73f3f`, merged with main `7230a43d` in `d84dc389`. E1 and E2 describe the parts as they were before it.
+
+| Finding | Repair |
+| --- | --- |
+| R5: a bar without resistance, or one that never moves, passes | The bar must sink its stroke, and the ball may gain at most 34.7 J a metre: 30 J is right, 38 J is a bar without resistance |
+| C6: a cam that never turned passes | A Motor of 0.45 N·m; the test reads angle and lift for each cam, and each rises with 1.8 N·m. The specs say that the Double-lobe cam does not start |
+| Cam texts name too low a speed | A ball hops from 12, 9.5 and 6.5 to 7 rad/s (one lobe, two, hold); the table itself jumps from about 15.5, 11.5 and 8. The texts say 2, 1.5 and 1 turns a second |
+| C7: not the heaviest ball | The Cannonball |
+| Ferry stopped on the way loses its ball and jams | A gate hinged to the deck. The rails hold it up, it folds down where they end, and they lift it on the way back. The floor now slopes to the gate; 1.2 m/s² in place of 6; speed 0.5 to 3 m/s in place of 2.5 to 4. Twelve rows stop the deck by a power cut, by Forward taken away, by Return added and by turning back |
+| Lift at 2 m/s cannot raise a Cannonball or two Bowling balls | The greatest speed is 1.2 m/s; a row for each load |
+| Lamps named but not read | `Machine.Lamp` reads the drawn colour; blocked, moving and standing in both parts |
+| Lift: ball pushed off, gates at the docks, ball under the tray | Three new tests with real balls |
+| Page log with a 404 | Not the game: the lane's own Debug web build emptied the folder that the page was being served from. A copy is served since |
+
+**Found by the repair.** A Wall that only the gate touched did not turn the ferry's lamp ochre, because a drive feels only what pushes on its own body; the gate now tips back by 5° onto the deck. `PackageRuntimeParityTests` took every hinge to stand on the base; it now reads the hinge's own support.
+
+**Checks on `d84dc389`.** Gate builds, the one code check, maintainability and whitespace clean. The parts' classes with the whole registration check: 2,910 passed, 1 failed, 0 skipped (`repaired.log`; `CuriousContraptions.tests` 2,418 and 1, `BundleElements.Tests` 276, `Coverage.Tests` 92, `WorkerAotGuard.Tests` 28, `E2eRunner.Tests` 96). The one failure, `PalettePlacementTests.ALegThatHangsLooseStaysSoWhenItsRopeChanges`, is an error that Godot's C# bridge printed during the test ("Handle is not initialized", `SwapGCHandleForType`), and no check of the test itself. The same error is known since Story 11.4a and in deferred work, and that test holds none of these parts. The class then ran again, whole: 1,059 passed, 0 failed, 0 skipped (`palette.log`).
+
+**Page**, on a build of the tree of `0fe73f3f` with the ferry's earlier icon, headless Chrome, no fault and no console error: the ferry out, home and saved; switched off on a way of 6 m, where it kept its Basketball for five seconds, then on again, and it delivered it; the lift up, held, down, and at 1.2 m/s after a load; all six in one machine, and again after Save, a new start of the page and Load; the six texts, whole. The new icon was not looked at in the page.
