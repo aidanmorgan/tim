@@ -9,10 +9,13 @@
     "dependency-cruiser": "18.9.1",
     "eslint-plugin-sonarjs": "4.2.3",
     "flatbuffers": "25.2.10",
+    "jscpd": "5.5.0",
+    "knip": "6.59.0",
     "oxlint": "1.100.0",
     "typescript": "5.9.3"
   },
   "scripts": {
+    "similar": "node tools/lint/similar.ts",
     "lint:check": "node tools/lint/check.ts"
   }
 }
