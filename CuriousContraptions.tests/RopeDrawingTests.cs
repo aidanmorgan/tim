@@ -135,12 +135,12 @@ public sealed class RopeDrawingTests
 
     /// <summary>A rope hangs just clear of two wheels .6 m below their neighbours, and one that is 1 cm longer just rests on them. A piece 4.5 m
     /// long that hangs .68 m deep sinks by 1.3 cm for that. failure: with the first touch the arcs on the outer wheels get shorter at once, and
-    /// the rope between the wheels jumps by 4 cm; or the slack is shared by the length of the pieces, and the rope is still far above the
-    /// wheels.</summary>
+    /// the rope between the wheels jumps by 3.9 cm; or the slack is shared by the length of the pieces, and the rope is still far above the
+    /// wheels. The bound is 2.6 cm: the 1.3 cm and half the gap from there to the jump.</summary>
     [Fact]
     public async Task ARopeThatJustRestsOnAWheelIsDrawnAsOneThatJustHangsClear()
     {
-        const float touching = .315f, step = .01f;
+        const float touching = .315f, step = .01f, sinks = .026f;
         var centres = Row(4, .6f);
         async Task<Vector3[]> Drawn(float loose)
         {
@@ -152,7 +152,7 @@ public sealed class RopeDrawingTests
 
         Assert.All(centres[1..3], centre => Assert.InRange(Nearest(clear, centre), Radius + AtTheRim, Radius + .02f));
         Assert.All(centres[1..3], centre => Assert.InRange(Nearest(rests, centre), Radius - AtTheRim, Radius + AtTheRim));
-        Assert.All(places, x => Assert.InRange(HeightAt(rests, x) - HeightAt(clear, x), -RopeDrawingTests.Drawn, RopeDrawingTests.Drawn));
+        Assert.All(places, x => Assert.InRange(HeightAt(rests, x) - HeightAt(clear, x), -sinks, sinks));
     }
 
     /// <summary>One wheel stands half a metre behind another, so that the rope runs across from rim to rim. With 2 mm to spare it is drawn as the

@@ -252,6 +252,8 @@ The large differences in length are between wheels that are twisted against each
 | | 8 | .086 / .156 / .251 m | .023 / .069 / .167 m |
 | The same, even row | 3 | .028 / .050 / .070 m | .028 / .050 / .070 m |
 
+The review then found a deeper cut than this search: .075 m at 1 m of slack, with wheels at (0, 0), (.9, −.7), (1.8, −.7), (2.9, −.4) and (4.4, 0) and ends at (−1, −.6) and (5.5, −.7). So W14 now says less than 8 cm up to 1 m of slack, and less than 16 cm up to 2.05 m.
+
 In even and climbing rows there is no jump between two slacks. Off the grid the repair cuts up to .040, .084 and .141 m with three wheels, some low.
 
 **Between two places of the end** the picture jumps in nearly every machine, on both. That is the older fault of the sag that stands square to the piece ([deferred work](../deferred-work.md#rope-sag-sideways)). The sag straight down was tried: the jumps go from 393 to 52 machines of 400 with one wheel in a row, and from 400 to 0 in climbing rows, but the largest cut with one wheel goes from .116 to .235 m on the grid and from .084 to .289 m off it. It needs more than the direction of the sag, so it is not in this repair.
