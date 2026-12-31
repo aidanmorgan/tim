@@ -200,13 +200,15 @@ public sealed class DockingFerryTests(ITestOutputHelper output)
 
     // F9. A Docking lift lets two small balls roll out over the near dock onto the waiting deck, and the ferry takes both across. In the rest of a Run
     // of thirty seconds the empty ferry goes home and out once more (failure: a dock that a ball can't pass, a ball that comes home with the deck, or
-    // a deck that sticks after its first trip).
-    [Fact]
-    public async Task ALiftLoadsItWithTwoBallsAndItTakesBothAcross()
+    // a deck that sticks after its first trip). A player sets the dock a little lower than the lift's top edge by eye: by one centimetre or by seven.
+    [Theory]
+    [InlineData(.01f)]
+    [InlineData(.07f)]
+    public async Task ALiftLoadsItWithTwoBallsAndItTakesBothAcross(float dockBelowLift)
     {
         const ulong Lift = 20, Rise = 21, Big = 22, Small = 23;
-        var foot = new Vector3(-2.4f, Bench + .1f, 0); // the lift's top edge ends level with the near dock, one centimetre above it
-        WorkshopGenericInstance[] parts = [Part("docking_ferry", Ferry, foot + new Vector3(2.4f, .74f, 0)), .. Placed()[1..], Part("docking_lift", Lift, foot, null, ("travel", 1f)),
+        var foot = new Vector3(-2.4f, Bench + .1f, 0);
+        WorkshopGenericInstance[] parts = [Part("docking_ferry", Ferry, foot + new Vector3(2.4f, .75f - dockBelowLift, 0)), .. Placed()[1..], Part("docking_lift", Lift, foot, null, ("travel", 1f)),
             Part("battery", Rise, new(4, 3, -4)), Part("tennis", Big, foot + new Vector3(.2f, .65f, 0)), Part("pool_ball", Small, foot + new Vector3(-.3f, .65f, 0))];
         await using var machine = await Started(parts, go: false, Feed(Main, Lift), Feed(Rise, Lift, input: "UpIn"));
         Assert.True(await machine.Until(10 * Hz, () => IsAboard(machine, Big) && IsAboard(machine, Small) && machine.Velocity(Big).Length() < .1f && machine.Velocity(Small).Length() < .1f),

@@ -71,7 +71,7 @@ Stall guards are 30 s or less.
 | F6 | A gate at each output is open only while the deck stands at that dock | Shut on the way and without power | `ItsOutputsOpenGatesOnlyAtTheirOwnDock` |
 | F7 | A ball between the rails stops the deck on its way back | — | `ABallBetweenTheRailsStopsTheDeckOnItsWayBack` |
 | F8 | Turned to another side of the bench it carries that way | — | `ATurnedFerryCarriesItsOwnWay` |
-| F9 | A Docking lift loads it with two balls; both go across, and the ferry goes home and out again in a Run of thirty seconds | — | `ALiftLoadsItWithTwoBallsAndItTakesBothAcross` |
+| F9 | A Docking lift whose top edge is 1 or 7 cm above the near dock loads it with two balls; both go across, and the ferry goes home and out again in a Run of thirty seconds | — | `ALiftLoadsItWithTwoBallsAndItTakesBothAcross` |
 | F10 | Reset takes deck and ball home; a saved ferry keeps settings and cords and carries again | — | `ResetAndASaveKeepTheMachine` |
 | F11 | Settings outside their range and wrong cords are refused | The ends of the ranges are accepted | `ValuesAndCordsItCannotTakeAreRefused` |
 

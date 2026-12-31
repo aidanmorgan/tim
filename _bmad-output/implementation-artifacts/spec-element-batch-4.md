@@ -93,7 +93,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 2. Look at lobe and table at one moment: the gold mark on the lobe's tip is uppermost when the table is highest.
 3. Put a Tennis ball or a Bowling ball on the table. It rides up and down and stays aboard.
 4. Set the motor to its fastest. The table begins to jump off the lobe but stays between its guides.
-5. Place the three side by side and look from the front, from behind and from both sides. Lobes and gold marks tell them apart.
+5. Place the three side by side and look from the front, from behind and from both sides. The lobe's outline, the gold on the base (one knob, two knobs or a bar at each end) and the table's colour tell them apart.
 
 ### Docking lift
 
@@ -108,7 +108,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 
 1. Place it with a Ball on its deck and two Batteries, one on Power in and one on Forward. Run. The deck crosses and the Ball rolls out over the far dock.
 2. Take the second Battery off Forward and let a Ball come over the near dock while the deck is out. It falls between the rails.
-3. Set a Docking lift before the near dock so that its plate meets the dock. The lift loads the ferry.
+3. Set a Docking lift before the near dock so that its plate meets the dock, with the dock a few centimetres lower than the plate. The lift loads the ferry. A dock that stands higher than the plate stops the ball there.
 
 **Limit:** as for the lift. A ball between the rails can stop the deck on its way back.
 
