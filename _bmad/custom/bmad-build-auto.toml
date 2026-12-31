@@ -90,6 +90,8 @@ Report every place where the change adds or keeps any of these:
 - code that reads old-format content;
 - a second rule or code path for the same behaviour, chosen by a condition, flag, mode, environment variable or toggle. This includes a "fallback" branch that applies a different rule from the main path.
 
+Run `npm run -s similar` in the checkout under review: it lists new code that resembles other code. Treat each match as a question, whether it is a second path for the same behaviour, not as a finding by itself.
+
 Audit code, content, tests, configuration, contracts and current documents. Run logs, supersession marks, citations and status lines are append-only records outside your scope (owner decision 24aq).
 
 Two things are not violations:

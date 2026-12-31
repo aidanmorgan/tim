@@ -1647,6 +1647,12 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("Part.cs", "// ast-grep" + "-ignore", 1)]
     [InlineData("part.ts", "// oxlint" + "-disable-next-line", 1)]
     [InlineData("part.ts", "/* eslint" + "-disable */", 1)]
+    // knip never reports an export with one of these tags. In C# the same text is an identifier.
+    [InlineData("part.ts", "/** @public */", 1)]
+    [InlineData("part.mts", "// @beta", 1)]
+    [InlineData("part.ts", " * Another name. @alias", 1)]
+    [InlineData("part.ts", "/** @publicly known */", 0)]
+    [InlineData("Part.cs", "var @public = 1;", 0)]
     [InlineData(null, "", 2)]
     public void TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)
     {
