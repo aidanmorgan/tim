@@ -502,7 +502,7 @@ Owner **S539**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S339**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Blocked output loads the input; no command-only displacement. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-053` under canonical **S339**. [EL-053 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-053-rotary-to-linear-converter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-053` under canonical **S339**. [EL-053 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-053-rotary-to-linear-converter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `ScrewSlideTests` establish a block that slides as far as its wheel turns times the slide per turn, pushes what stands before it, and holds wheel and motor when it is blocked. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-053).
 
@@ -900,7 +900,7 @@ Owner **S666**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S667**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** A miss cannot move its target. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-097` under canonical **S667**. [EL-097 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-097-pool-cue.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-097` under canonical **S667**. [EL-097 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-097-pool-cue.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `PoolCueTests` establish a powered stick that strikes the ball before its tip, faster at a higher setting, misses a ball beside its line and draws back on its own command. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-097).
 
@@ -990,7 +990,7 @@ Owner **S379**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S380**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Changing speed changes transit time; no precise hidden timer. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-107` under canonical **S380**. [EL-107 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-107-spiral-delay-tube.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-107` under canonical **S380**. [EL-107 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-107-spiral-delay-tube.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `SpiralPipeTests` establish a closed tube of two turns that carries balls of every size it admits down and out several seconds later than a fall. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-107).
 
@@ -1071,7 +1071,7 @@ Owner **S329**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S330**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** No hidden drive on level ground. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-116` under canonical **S330**. [EL-116 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-116-passive-wheel.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-116` under canonical **S330**. [EL-116 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-116-passive-wheel.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `WheelTests` establish a free wheel that stands, rolls true down a Ramp, comes to rest and is set rolling by a ball. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-116).
 
@@ -1485,7 +1485,7 @@ Owner **S682**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S373**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Wrong branch remains unavailable without physical leakage. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-162` under canonical **S373**. [EL-162 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-162-fixed-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-162` under canonical **S373**. [EL-162 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-162-fixed-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `BallDiverterTests` establish a tray whose wedge, set before Run, leads every ball to one lane, or in the middle stops the big ones. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-162).
 
@@ -1494,7 +1494,7 @@ Owner **S373**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S374**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Missing supply or a jam prevents instant route switching. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-163` under canonical **S374**. [EL-163 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-163-powered-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-163` under canonical **S374**. [EL-163 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-163-powered-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `DiverterPoweredTests` establish a blade that a supply swings to the commanded lane, that holds its place without supply or with both commands, and that finishes its swing when a dammed queue leaves. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-163).
 
@@ -1503,7 +1503,7 @@ Owner **S374**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S375**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Held arrival signal cannot alternate repeatedly without new passages. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-164` under canonical **S375**. [EL-164 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-164-alternating-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-164` under canonical **S375**. [EL-164 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-164-alternating-ball-diverter.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `DiverterAlternatingTests` establish a blade that swings over after each ball has passed, so that balls with time between them take the two lanes in turn. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-3.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-164).
 
