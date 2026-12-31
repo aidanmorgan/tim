@@ -117,6 +117,12 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     /// for its machine now.</summary>
     public void Shown(PuzzleId level, bool noRoom) => Happens(StoredPlace.MachineOf(level), noRoom ? KeepingEvent.NoRoom : KeepingEvent.Opened);
 
+    /// <summary>What a Load has read and not brought to the bench stays unknown to this tab, so none of its own writes takes the place of it.</summary>
+    public void ForgetUnshown()
+    {
+        foreach (var (place, newest) in _places.ToArray()) _places[place] = newest with { Found = null };
+    }
+
     /// <summary>Hears what stands on the bench. Where that is the level's own machine, which was withheld, the level has opened with it, whatever
     /// brought it there.</summary>
     /// <returns>Whether it is that machine.</returns>

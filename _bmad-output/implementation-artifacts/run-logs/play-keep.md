@@ -133,7 +133,17 @@ Repairs the findings of both reviewers on `7201aea6`. Code: `1fe2ed09` and the c
 | Blocked site data with a hidden service worker | `workshop-isolation.test.ts` | Site data blocked, then allowed: the game starts |
 | The words for a save of another version stood twice | `WorkshopFormatTests`, `SaveAsksBeforeItReplacesOneThatCannotBeOpened` | With finding 2 |
 
-Two guards failed on `1fe2ed09` and hold now: `WorkshopFormatTests.NoProductionSourceNamesAFormatVersion`, because the page had its own sentence for a save of another version, and `WireEnumMirrorTests.EveryProductionEnumHasExactlyOneWireRole`, because the new enum `Workshop.SaveOutcome` had no role. The question now uses the sentences that Load has, and the enum is listed as one that is never sent.
+Two guards failed on `1fe2ed09` and hold now: `WorkshopFormatTests.NoProductionSourceNamesAFormatVersion`, because the page had its own sentence for a save of another version, and `WireEnumMirrorTests.EveryProductionEnumHasExactlyOneWireRole`, because the new enum `Workshop.SaveOutcome` had no role. The question now uses the sentences that Load has. The enum was listed as one that is never sent, and went with fault B below.
+
+**The whole project `CuriousContraptions.tests`,** once, on `aad8a98d`: 11,512 passed, 1 failed, 0 skipped. `BundlePortsTests.NoHandWrittenPortTableFootprintTableOrLocatorAliasIsReAdded` read a quoted word in a comment of `ui/WorkshopRejectionWords.cs` as the name of a port. `2cb9f1b5` words that comment differently. A comment reaches only the tests that read source text; those ran again: 2,355 and 106 in the tool projects, 0 failed, 0 skipped. The coordinator agreed that the whole project need not run again.
+
+Three faults that the blind reviewer found on `45a6977e`, which holds main `09f38c81`:
+
+| Fault | Test, seen to fail first | Repair |
+| :--- | :--- | :--- |
+| A: news took the place of the question, and the next Save still counted as its answer | `NewsOfThePageEndsTheQuestionOfSave` | News ends the question; it is told once, so the asking ends too |
+| B: "An earlier save stays as it was" while a write without an answer could still replace it | `WhileAWriteHasNoAnswerNobodyIsToldThatTheEarlierSaveStays` | Every failure says "not clear" until all writes are answered |
+| C: after a refused Load, an Undo replaced another tab's machine unseen | `ARefusedLoadDoesNotMakeAMachineOfAnotherTabKnown` | What a Load read and did not show stays unknown |
 
 **Checks:** all page tests, 1,058, and the Node harnesses, 285, on `1fe2ed09`; 0 failed, 0 skipped.
 

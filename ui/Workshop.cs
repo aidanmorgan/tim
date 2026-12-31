@@ -953,9 +953,8 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var outcome = await StoreOwnAsync(answered);
-            stored = outcome == SaveOutcome.Stored;
-            if (!stored || _workshopUiRemoved) return outcome != SaveOutcome.Unknown;
+            stored = await StoreOwnAsync(answered);
+            if (!stored || _workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.
@@ -968,7 +967,7 @@ public partial class Workshop : Node3D
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (_workshopUiRemoved) return stored;
             if (stored) _status.Text = Saved;
-            else SayNotDone("Not saved. An earlier save stays as it was. " + failure);
+            else SayNotDone(NotSaved(failure));
         }
         finally { FinishFileEdit(); }
         return stored;
@@ -1033,6 +1032,6 @@ public partial class Workshop : Node3D
                 : $"{failure} {MachineStays}");
             return false;
         }
-        finally { FinishFileEdit(); }
+        finally { _keeper.ForgetUnshown(); FinishFileEdit(); }
     }
 }

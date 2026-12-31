@@ -840,6 +840,60 @@ public sealed partial class PalettePlacementTests
         }, clock: clock);
     });
 
+    /// <summary>News of the page takes the place of the question of Save on the status line. The next press on Save asks again. failure: it replaces
+    /// the saved machine, though the player had other words before him. <see cref="ASlowBrowserStillTakesTheAnswerToTheQuestionOfSave"/> is the
+    /// control: words about the page's own work leave the question standing.</summary>
+    [Fact]
+    public void NewsOfThePageEndsTheQuestionOfSave() => InTurn(() =>
+    {
+        var (store, clock, writes) = (new MemoryStore(), new HandClock(), new TaskCompletionSource());
+        Visit(store, scene =>
+        {
+            Visit(store, other =>
+            {
+                PlaceAt(other, new("lamp"), new(3, 4, 0));
+                Action(other, "Save");
+            });
+            store.KeptWritesReady = writes.Task;
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            Action(scene, "Save");
+            Assert.Equal(AnotherIsSaved, Status(scene));
+            store.KeptWritesReady = null;
+            writes.SetResult();
+            Frame(scene);
+            clock.Pass(9);
+            Frame(scene);
+            Assert.Equal(OtherTabHere, Status(scene));
+            clock.Pass(2);
+            Action(scene, "Save");
+            Assert.Equal(AnotherIsSaved, Status(scene));
+        }, clock: clock);
+    });
+
+    /// <summary>A Save has had no answer, and the look of the next one has none either. The first write may still arrive, so nobody knows whether the
+    /// earlier save stays. failure: the player reads that it does, and then it is replaced. The first case of
+    /// <see cref="ABrowserThatFallsSilentLeavesTheBenchFree"/> is the control: no write is under way.</summary>
+    [Fact]
+    public void WhileAWriteHasNoAnswerNobodyIsToldThatTheEarlierSaveStays() => InTurn(() =>
+    {
+        var (store, clock, write, look) = (new MemoryStore(), new HandClock(), new TaskCompletionSource(), new TaskCompletionSource());
+        Visit(store, scene =>
+        {
+            const string NotClear = "It is not clear whether this machine was saved: the browser does not answer. Press Save again.";
+            PlaceAt(scene, new("ball"), new(-2, 3, 0));
+            store.SaveReady = write.Task;
+            Action(scene, "Save");
+            clock.Pass(10);
+            Assert.Equal(NotClear, Status(scene));
+            PlaceAt(scene, new("lamp"), new(3, 4, 0));
+            store.LoadReady = look.Task;
+            Action(scene, "Save");
+            clock.Pass(10);
+            Assert.Equal(NotClear, Status(scene));
+            godot.Errors.Expect(Unkept);
+        }, clock: clock);
+    });
+
     public enum Silent { LookOfSave, WriteOfSave, Load }
 
     /// <summary>The browser does not answer a Save or a Load. After ten seconds the player reads what is known, and builds on. A write that arrives
@@ -937,6 +991,47 @@ public sealed partial class PalettePlacementTests
             Open(scene, lesson);
             Assert.Equal(AsLeft, Status(scene));
         }, client);
+    });
+
+    /// <summary>A Load that the device refuses has read what another tab made of a level. Undo of an earlier Load then puts this tab's machine of that
+    /// level on the bench. failure: it takes the place of the other tab's machine, which this tab has never shown.</summary>
+    [Fact]
+    public void ARefusedLoadDoesNotMakeAMachineOfAnotherTabKnown() => InTurn(() =>
+    {
+        var (store, lesson, client, clock) = (new MemoryStore(), PuzzleCatalogue.Playable[0], new PlacementClient(PlacementAnswer.Applied), new HandClock());
+        WorkshopConstruction inOther = default;
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(-2, 3, 0));
+            Action(scene, "Save");
+            Open(scene, lesson);
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            Action(scene, "Load");
+            Assert.Equal(default, scene.World.Construction.Puzzle.Id);
+            Visit(store, other =>
+            {
+                Open(other, lesson);
+                Action(other, "Save");
+                clock.Pass(2);
+                Action(other, "Save");
+                Assert.Equal("Saved in this browser.", Status(other));
+                PlaceAt(other, new("ramp"), new(3, 4, 0));
+                inOther = other.World.Construction;
+            }, clock: clock);
+            client.RefusesNextFor = WorkshopRejection.Capacity;
+            Action(scene, "Load");
+            Assert.Null(client.RefusesNextFor);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);
+            clock.Pass(9);
+            Frame(scene);
+            Assert.Contains(OtherTabHere, Status(scene), StringComparison.Ordinal);
+        }, client, clock);
+        Visit(store, scene =>
+        {
+            Open(scene, lesson);
+            AssertSameMachine(inOther, scene.World.Construction);
+        });
     });
 
     /// <summary>A kept machine that the simulation refuses gives way to the level as it is at first, which can be played, and the player reads why.

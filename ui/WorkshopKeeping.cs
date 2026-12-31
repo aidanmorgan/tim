@@ -311,12 +311,13 @@ public partial class Workshop
     /// later.</summary>
     private SaveQuestion? AnsweredNow => QuestionStanding is { } asked && KeepingClock.GetElapsedTime(asked.Since) >= ReadsQuestion ? asked : null;
 
-    /// <summary>What the page says in a frame of its own accord does not end the question of Save. Only what the player does ends it.</summary>
+    /// <summary>What the page says in a frame about its own work does not end the question of Save. What the player does ends it, and so does
+    /// news (<see cref="TellKeeping"/>), which takes the question away.</summary>
     private void RefreshBesideTheQuestion()
     {
-        var standing = QuestionStanding;
+        var stands = QuestionStanding is not null;
         RefreshPhysicsObservation();
-        if (standing is { } asked) _asked = asked with { Said = _status.Said };
+        if (stands && _asked is { } asked) _asked = asked with { Said = _status.Said };
     }
 
     /// <summary>There is one save. Before another machine than its own newer state replaces it, the player is asked, and a second press on Save
@@ -335,33 +336,30 @@ public partial class Workshop
         return null;
     }
 
-    /// <summary>What became of a press on Save. <see cref="Unknown"/>: the browser has not said whether it stored the machine.</summary>
-    private enum SaveOutcome { Stored, Asked, Unknown }
+    /// <summary>The writes of the player's save that the browser has not answered. Each may still arrive.</summary>
+    private Task[] _ownWrites = [];
 
     /// <summary>Stores the machine as the player's save. A save that another tab stores after the look is not replaced: the player is asked about
     /// that one too.</summary>
-    private async Task<SaveOutcome> StoreOwnAsync(SaveQuestion? answered)
+    /// <returns>False when he was asked instead.</returns>
+    private async Task<bool> StoreOwnAsync(SaveQuestion? answered)
     {
         var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
+        var text = Convert.ToBase64String(bytes);
         while (await AsksFirstAsync(answered) is { } replaced)
         {
-            try
-            {
-                if (!await MachineKeeper.InTime(SaveStore.Save(StoredPlace.OwnSave, bytes, [replaced]), KeepingClock)) continue;
-            }
-            catch (TimeoutException error)
-            {
-                WorkshopUiFailure.Report(error, Diagnostics);
-                if (_workshopUiRemoved) return SaveOutcome.Unknown;
-                _ownSaves = [.. _ownSaves, Convert.ToBase64String(bytes)];
-                SayNotDone("It is not clear whether this machine was saved: the browser does not answer. Press Save again.");
-                return SaveOutcome.Unknown;
-            }
-            _ownSaves = [Convert.ToBase64String(bytes)];
-            return SaveOutcome.Stored;
+            var write = SaveStore.Save(StoredPlace.OwnSave, bytes, [replaced]);
+            (_ownWrites, _ownSaves) = ([.. _ownWrites.Where(earlier => !earlier.IsCompleted), write], [.. _ownSaves, text]);
+            if (!await MachineKeeper.InTime(write, KeepingClock)) continue;
+            _ownSaves = [text];
+            return true;
         }
-        return SaveOutcome.Asked;
+        return false;
     }
+
+    /// <summary>What the player reads when a Save fails. While a write has no answer, nobody knows whether the earlier save stays.</summary>
+    private string NotSaved(string failure) => _ownWrites.All(write => write.IsCompleted) ? $"Not saved. An earlier save stays as it was. {failure}"
+        : "It is not clear whether this machine was saved: the browser does not answer. Press Save again.";
 
     /// <summary>What to ask before this save is replaced; null when the player loses nothing by it.</summary>
     private string? QuestionOf(string stored)
@@ -407,6 +405,7 @@ public partial class Workshop
         if (!_line.IsEmpty || _keeper.NotKept(World.Construction.Puzzle.Id, untold: true) is not { } level) return;
         if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         _status.Text = (level == World.Construction.Puzzle.Id ? NotWritten(level) : null) ?? WordsOfLoss(level);
+        _asked = null;
         _keeper.Told(level);
     }
 
