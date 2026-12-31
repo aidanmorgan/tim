@@ -126,11 +126,62 @@ public sealed class BenchPointsTests(ITestOutputHelper output)
         SocketSpot[] sockets = [.. Enumerable.Range(0, 4).Select(i => new SocketSpot(0, Centre + new Vector2(i % 2 * 20, i / 2 * 20)))];
         var marks = SocketMarks.Place(Clear, sockets, spread: 0);
         var names = SocketMarks.Names(Clear, marks, Enumerable.Range(0, 4).Select(i => (i, new Vector2(150, 26))).ToArray());
-        for (var i = 0; i < names.Length; i++)
+        AssertReadable(Clear, marks, names, "four points in a square");
+    }
+
+    /// <summary>P7. The names of every part with several points of a kind, from the opening angle all round, from above, from below and from the
+    /// front, in the middle of the page and at its edge. failure: on the Reload shuttle "Send" covers "Power in", or a name stands at the
+    /// mark of another point.</summary>
+    [Fact]
+    public void TheNamesOfEveryPartCanBeReadFromEveryAngle()
+    {
+        var angles = Enumerable.Range(0, 8).SelectMany(turn => new[] { .48f, 1.1f, -.2f }.Select(rise => (Turn: .6f + turn * MathF.PI / 4, Rise: rise)))
+            .Append((Turn: 0f, Rise: 0f)).ToArray();
+        var ports = DeclaredPorts.Current;
+        var seen = 0;
+        foreach (var entry in TestBundle.Entries)
+            foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
+            {
+                var part = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0, 3, 0, 0, 0, 0, 1);
+                var own = ports.Of(part.PartId).ToArray().Where(port => port.Domain == domain && port.IsAvailable(part)).ToArray();
+                if (own.Length < 2) continue;
+                foreach (var (turn, rise) in angles)
+                    foreach (var middle in new Vector2[] { Centre, new(Clear.Size.X - 60, 60) })
+                    {
+                        var turned = Basis.FromEuler(new(-rise, turn, 0)).Inverse();
+                        SocketSpot[] sockets = [.. own.Select(port =>
+                        {
+                            var at = ports.LocalPosition(part, port.Id);
+                            var on = turned * new Vector3(at.X, at.Y, at.Z);
+                            return new SocketSpot(0, middle + new Vector2(on.X, -on.Y) * 45);
+                        })];
+                        var marks = SocketMarks.Place(Clear, sockets, spread: 0);
+                        // About as large as the page writes them: a letter is 8 units wide.
+                        var words = marks.Select((mark, i) => (i, Socket: mark.Sockets[0])).Select(row =>
+                            (row.i, new Vector2(12 + 8 * $"{entry.Metadata.DisplayName}: {own[row.Socket].Presentation.Label}".Length, 26))).ToArray();
+                        AssertReadable(Clear, marks, SocketMarks.Names(Clear, marks, words), $"{entry.Metadata.Id}, {domain}, turned {turn}, from {rise}, at {middle}");
+                        seen++;
+                    }
+            }
+        Assert.True(seen > 100, $"only {seen} pictures");
+    }
+
+    /// <summary>Each name is on the page, over no mark and no other name. One that is not plainly beside its own mark has a line to it.</summary>
+    private static void AssertReadable(BenchPage page, IReadOnlyList<SocketMark> marks, IReadOnlyList<SocketName> names, string where)
+    {
+        static float Away(Rect2 place, Vector2 at) => at.DistanceTo(at.Clamp(place.Position, place.End));
+        for (var i = 0; i < names.Count; i++)
         {
-            Assert.True(Clear.IsFree(names[i]));
-            Assert.All(marks, mark => Assert.False(names[i].HasPoint(mark.At)));
-            for (var j = 0; j < i; j++) Assert.False(names[i].Intersects(names[j]), $"{names[i]} covers {names[j]}");
+            var place = names[i].Place;
+            Assert.True(page.IsFree(place), $"{where}: name {i} at {place} is not on the page");
+            for (var mark = 0; mark < marks.Count; mark++)
+            {
+                Assert.True(Away(place, marks[mark].At) >= 14, $"{where}: name {i} at {place} covers the mark at {marks[mark].At}");
+                Assert.True(mark == i || names[i].Lead is not null || Away(place, marks[i].At) < Away(place, marks[mark].At),
+                    $"{where}: name {i} at {place} stands at the mark {mark}");
+            }
+            if (names[i].Lead is { } lead) Assert.True(Away(place, lead) < 1, $"{where}: the line to name {i} ends at {lead}, away from {place}");
+            for (var j = 0; j < i; j++) Assert.False(place.Intersects(names[j].Place), $"{where}: {place} covers {names[j].Place}");
         }
     }
 

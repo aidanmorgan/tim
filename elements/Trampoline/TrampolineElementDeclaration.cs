@@ -17,7 +17,7 @@ public sealed class TrampolineElementDeclaration : ICompliantSurfaceElement, ISc
         Id: "trampoline",
         Category: ElementCategory.Motion,
         DisplayName: "Trampoline",
-        Description: "A passive compliant membrane bed rebounds falling payloads upwards.",
+        Description: "Throws whatever falls on it back up.",
         Color: new(0.4f, 0.722f, 0.788f, 1f),
         PaletteOrder: 35,
         IconPath: "res://elements/Trampoline/icon.svg",

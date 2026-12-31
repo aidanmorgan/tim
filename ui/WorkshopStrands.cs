@@ -134,17 +134,22 @@ public partial class Workshop
             var named = Enumerable.Range(0, _marks.Length).Where(i => _marks[i].Sockets.Length == 1 && _points[_marks[i].Sockets[0]].End.Part == shown.Named)
                 .Select(i => (Mark: i, _points[_marks[i].Sockets[0]].Words)).ToArray();
             var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => (name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X))).ToArray());
-            for (var i = 0; i < named.Length; i++) picture.Label(places[i], named[i].Words);
+            for (var i = 0; i < named.Length; i++)
+            {
+                var (mark, words) = named[i];
+                if (places[i].Lead is { } lead) picture.Lead(lead, _marks[mark].At);
+                picture.Label(places[i].Place, words, mark == hovered && LookOf(_marks[mark], true) == MarkLook.Aimed);
+            }
         }
         _drawing.Paint(picture);
     }
 
     /// <summary>With a strand in hand the points that fit are lit and the others faint; one that is not judged yet is neither. With nothing
-    /// in hand a point that cannot begin a strand is faint, and another is lit under the pointer.</summary>
+    /// in hand a point that cannot begin a strand is faint. The one that a click takes now stands out from all.</summary>
     private MarkLook LookOf(SocketMark mark, bool hovered)
     {
         if (_offers is null)
-            return mark.Sockets.All(socket => CannotBegin(_points[socket].End)) ? MarkLook.Faint : hovered ? MarkLook.Lit : MarkLook.Plain;
+            return mark.Sockets.All(socket => CannotBegin(_points[socket].End)) ? MarkLook.Faint : hovered ? MarkLook.Aimed : MarkLook.Plain;
         var (fits, open) = (false, false);
         foreach (var socket in mark.Sockets)
         {
@@ -152,7 +157,8 @@ public partial class Workshop
             fits |= _offers.Fits(end) == true;
             open |= _offers.Fits(end) is null || end == _tools.Held;
         }
-        return fits ? MarkLook.Lit : open ? MarkLook.Plain : MarkLook.Faint;
+        if (fits) return hovered ? MarkLook.Aimed : MarkLook.Lit;
+        return open ? MarkLook.Plain : MarkLook.Faint;
     }
 
     /// <summary>Every part fades that the tool, or the strand in hand, has no use for.</summary>
@@ -174,7 +180,7 @@ public partial class Workshop
     {
         SocketMark? near = hovered is { } index ? _marks[index] : null;
         StrandInHand? strand = _marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from
-            ? new(shown.Domain, from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer) : null;
+            ? new(shown.Domain, from, near is { } fitting && LookOf(fitting, true) == MarkLook.Aimed ? fitting.At : _pointer) : null;
         var words = _reason is { } reason ? reason.Words
             : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
         var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, near?.At, Layout.Page, _reason is not null) : null);

@@ -10,7 +10,7 @@ public sealed class TennisBallElementDeclaration : ITargetClassElement, ISceneGe
     IParameterizedGeometryElement, IParameterizedMaterialElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementMetadata Metadata => new(Id: "tennis", Category: ElementCategory.Motion, DisplayName: "Tennis ball",
-        Description: "A lightweight, high-bounce ball with configurable material.", Color: new(184f / 255f, 219f / 255f, 89f / 255f, 1f),
+        Description: "A light ball that bounces high. You can set its weight, size and bounce.", Color: new(184f / 255f, 219f / 255f, 89f / 255f, 1f),
         PaletteOrder: 64, IconPath: "res://elements/TennisBall/icon.svg", ScenePath: "res://elements/TennisBall/tennis.tscn",
         Parameters: [
             new("mass", "Mass", ParameterUnit.Kilogram, ParameterKind.Real, 1f / 1024f, 1024f, .35f, []),

@@ -118,7 +118,8 @@ public sealed class PlayerWordsTests
     {
         PlainWords.AssertPlain(PuzzleCatalogue.Playable.Select(PuzzleCatalogue.Presentation).SelectMany(lesson => new[] { lesson.Title, lesson.Task, lesson.Hint }), "a lesson");
         PlainWords.AssertPlain(TestBundle.Entries.SelectMany(entry => entry.Ports.Select(port => port.Presentation.Label)
-            .Concat(entry.Metadata.Parameters.Select(parameter => parameter.Label)).Append(entry.Metadata.DisplayName)), "a part");
+            .Concat(entry.Metadata.Parameters.Select(parameter => parameter.Label)).Append(entry.Metadata.DisplayName).Append(entry.Metadata.Description)), "a part");
+        Assert.All(TestBundle.Entries, entry => Assert.EndsWith(".", entry.Metadata.Description, StringComparison.Ordinal));
         PlainWords.AssertPlain(Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
         {
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);

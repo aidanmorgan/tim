@@ -18,7 +18,7 @@ public sealed class BowlingBallElementDeclaration : ITargetClassElement, ISceneG
         Id: "bowling",
         Category: ElementCategory.Motion,
         DisplayName: "Bowling ball",
-        Description: "A heavy, low-bounce ball: four times the Basketball's mass and smaller.",
+        Description: "A heavy ball with a low bounce. It is smaller than a Basketball and weighs four times as much.",
         Color: new(0.27f, 0.39f, 0.61f, 1f),
         PaletteOrder: 10,
         IconPath: "res://elements/BowlingBall/icon.svg",

@@ -58,6 +58,17 @@ public partial class Workshop
     /// <summary>Why two points are not connected.</summary>
     private string WhyRefused(ConnectionRefusal refusal) => WhyNot(refusal.Cause, refusal.Fault == ConnectionFault.First ? refusal.First : refusal.Second);
 
+    /// <summary>The names of the ends of the connections on the bench.</summary>
+    private SocketWords Sockets => new(World.Registry.Ports, TitleOf, World.Construction.Instances);
+
+    /// <summary>The row of a part's panel that takes this connection away. Long names go on in a second line.</summary>
+    private WorkshopButton RemoveButton(WorkshopConnection link, MachinePart part)
+    {
+        var button = SignalButton(Sockets.Remove(link, part.AuthoredId), () => ChangeConnection(link, false));
+        button.AutowrapMode = Godot.TextServer.AutowrapMode.WordSmart;
+        return button;
+    }
+
     /// <summary>The words for a cause that lies with this end. A rope names the part that has no room.</summary>
     private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause != WorkshopEditRejection.RopeEndTaken ? ConnectionCauses.Text(cause)
         : TitleOf(end.Part) + (IsGuide(end) ? " already has a rope running over it." : " already has a rope.");
@@ -78,15 +89,14 @@ public partial class Workshop
         return $"Nothing {(_buildView ? "at this depth" : "here")} can be joined by a {strand} yet.{WhatToPutDown(domain)}";
     }
 
-    /// <summary>The first part of the list that fits a point which is there and has room, and two parts of the list only when there is none.</summary>
+    /// <summary>The part of the list that goes best with a point which is there and has room, and two parts of the list only when there is none.</summary>
     private string WhatToPutDown(WorkshopConnectionDomain domain)
     {
         PartId[] list = [.. _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)];
         ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point =>
             new ConnectionSocket((WorkshopGenericInstance)World.Construction.Instances.Single(part => part.Id == point.End.Part), point.Port))];
-        string Title(PartId part) => World.Registry.Definitions[part].Title;
-        return LessonTools.FirstPartner(World.Registry.Ports, domain, list, there) is { } partner ? $" Put down {Title(partner)} first."
-            : LessonTools.FirstPair(World.Registry.Ports, domain, list) is var (one, other) ? $" Put down {Title(one)} and {Title(other)} first." : "";
+        return LessonTools.BestPartner(World.Registry.Ports, domain, list, there) is { } partner ? $" Put down {TitleOf(partner)} first."
+            : LessonTools.BestPair(World.Registry.Ports, domain, list) is var (gives, takes) ? $" Put down {TitleOf(gives)} and {TitleOf(takes)} first." : "";
     }
 
     /// <summary>The line follows what is found out about the points, as long as it still says where a strand can start. When that is the same as

@@ -46,6 +46,7 @@ public partial class Workshop
     {
         var definition = World.Registry.Definitions[part];
         var button = Button(definition.Title, () => AskToBuild(() => ChooseTool(part)), icon: WorkshopIcons.Element(definition.IconPath));
+        button.Words = new(definition.Title, "", definition.Description);
         button.SetMeta("part_kind", definition.Id);
         button.CustomMinimumSize = new(0, 42);
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

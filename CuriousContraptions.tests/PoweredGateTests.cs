@@ -20,7 +20,6 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal("powered_gate", def.Id);
         Assert.Equal("Powered gate", def.Title);
         Assert.Equal(CuriousContraptions.Abstractions.ElementCategory.Motion, def.Category);
-        Assert.Equal("Electricity retracts the gold shutter. Without power it returns closed, stopping if a ball blocks its path. Its mouths snap to tubes.", def.Description);
         Assert.NotNull(def.Scene);
 
         var part = registry.Create(new PartId("powered_gate"));

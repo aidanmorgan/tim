@@ -325,6 +325,19 @@ public sealed partial class PalettePlacementTests
         Assert.True(advised > parts.Length, "precondition: the line has named parts");
     });
 
+    /// <summary>PLAY-PARTS P6. failure: the first machine of a new player is a Pinball bumper and an Impact switch, which give each other no
+    /// power, so nothing happens. The first part named gives, and the second shows it by itself.</summary>
+    [Theory]
+    [InlineData("Power", "Battery", "Electric motor")]
+    [InlineData("Signal", "Ball detector", "Signal lamp")]
+    [InlineData("Belt", "Mouse motor", "Conveyor belt")]
+    [InlineData("Rope", "Rope anchor", "Balloon")]
+    public void AnEmptyBenchGetsAPairThatShowsSomething(string tool, string gives, string shows) => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        TakeTool(scene, tool);
+        Assert.Equal([gives, shows], PutDownFirst(scene, tool));
+    });
+
     /// <summary>Puts the tool that is in hand away and takes it again, so that the line speaks of the bench as it is now.</summary>
     private void TakeAgain(Workshop scene, string tool)
     {

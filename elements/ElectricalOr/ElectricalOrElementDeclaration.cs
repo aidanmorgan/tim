@@ -16,7 +16,7 @@ public sealed class ElectricalOrElementDeclaration : ISupplyElement, ISceneGeome
         Id: "electrical_or",
         Category: ElementCategory.Control,
         DisplayName: "Either gate",
-        Description: "Passes the separate bottom supply when either numbered input is powered. No supply means no output. The numbered inputs are conditions, not the source of output power.",
+        Description: "Lets power through while First or Second, or both, has power. What it passes on comes from Power in.",
         Color: new(.4f, .72f, .79f, 1f),
         PaletteOrder: 29,
         IconPath: "res://elements/ElectricalOr/icon.svg",

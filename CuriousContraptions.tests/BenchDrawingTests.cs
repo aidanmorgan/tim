@@ -33,7 +33,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     {
         picture.Lead(socket, Here);
         picture.Mark(kind, WorkshopPortDirection.Output, Here, MarkLook.Lit);
-        picture.Label(new(120, 90, 60, 20), name);
+        picture.Label(new(120, 90, 60, 20), name, false);
     }
 
     /// <summary>Colour is never the only difference between two kinds. failure: a colour-blind player cannot tell power from rope.</summary>
@@ -75,14 +75,14 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         }
     }
 
-    /// <summary>A mark is no more than 28 units wide, and with its ring no more than the place that the points keep free for it. failure:
-    /// marks 48 apart, or a mark and its name, overlap.</summary>
+    /// <summary>A mark is no more than 28 units wide, and with its ring no more than the place that the points keep free for it. The wide ring
+    /// of the one that a click takes ends where names begin. failure: marks 48 apart, or a mark and its name, overlap.</summary>
     [Theory]
     [MemberData(nameof(Domains))]
     public void AMarkKeepsToItsPlace(WorkshopConnectionDomain domain)
     {
         foreach (var direction in Enum.GetValues<WorkshopPortDirection>())
-            foreach (var (look, reach) in new[] { (MarkLook.Plain, 14f), (MarkLook.Lit, BenchPoints.MarkReach) })
+            foreach (var (look, reach) in new[] { (MarkLook.Plain, 14f), (MarkLook.Lit, BenchPoints.MarkReach), (MarkLook.Aimed, 21f) })
                 foreach (var paint in Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, look)))
                 {
                     var (line, half) = paint switch
@@ -150,8 +150,8 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AnEmptyNameDrawsNothing()
     {
         Assert.Empty(InHand(hand => hand.AtFinger(new(0, 0, 80, 20), "", true)).Words);
-        Assert.Empty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "")));
-        Assert.NotEmpty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "Hook")));
+        Assert.Empty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "", false)));
+        Assert.NotEmpty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "Hook", false)));
     }
 
     /// <summary>A mark that the strand in hand does not fit is a third as strong as one that waits to be judged. failure: the player cannot

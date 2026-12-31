@@ -487,7 +487,6 @@ public partial class Workshop
 
     private void RefreshToolVisibility()
     {
-        var target = _preview ?? _selected;
         _cancelButton.Visible = !_inRun && _tool is not null;
         RefreshWayOut();
         _connectionChoices.Visible = (Builds && _selected is not null) ||
@@ -498,7 +497,7 @@ public partial class Workshop
         _partTools.Visible = !_inRun && _preview is null && _selected is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
-        _detail.Visible = target != null;
+        ShowPartWords();
         _time.Visible = _inRun;
         _resizeModeButton.Visible = _preview == null && _selected is IResizablePart resizable && resizable.ResizableAxes != ResizeAxes.None && !_selected.Locked;
         _resizeModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Resize;

@@ -17,7 +17,7 @@ public sealed class CannonballElementDeclaration : ITargetClassElement, ISceneGe
         Id: "cannonball",
         Category: ElementCategory.Motion,
         DisplayName: "Cannonball",
-        Description: "A heavy iron ball. Launchers give it far less speed than a light ball.",
+        Description: "A heavy iron ball. The same launcher throws it much slower than a light ball.",
         Color: new(0.1451f, 0.2039f, 0.2941f, 1f),
         PaletteOrder: 134,
         IconPath: "res://elements/Cannonball/icon.svg",

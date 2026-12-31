@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Electrical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -17,34 +20,59 @@ internal static class LessonTools
         return [.. ConnectionKinds.InToolOrder.Where(domain => Pairs(sockets, domain).Any())];
     }
 
-    /// <summary>The first two different parts of this list that a connection of this kind can join as soon as they are put down.</summary>
-    public static (PartId One, PartId Other)? FirstPair(ElementPortCatalogue ports, WorkshopConnectionDomain domain, IEnumerable<PartId> list) =>
-        Pairs(list.SelectMany((part, place) => SocketsAsPlaced(ports, part, new((ulong)place + 1))), domain)
-            .Select(pair => ((PartId, PartId)?)(pair.First.Part.PartId, pair.Second.Part.PartId)).FirstOrDefault();
+    /// <summary>The two different parts of this list that show most by themselves once a connection of this kind joins them, as they are when
+    /// they are put down (player-experience.md, rule 2.3).</summary>
+    public static (PartId Gives, PartId Takes)? BestPair(ElementPortCatalogue ports, WorkshopConnectionDomain domain, IEnumerable<PartId> list) =>
+        Best(ports, domain, Pairs(list.SelectMany((part, place) => SocketsAsPlaced(ports, part, new((ulong)place + 1))), domain)) is var (gives, takes)
+            ? (gives.Part.PartId, takes.Part.PartId) : null;
 
-    /// <summary>The first part of this list that a connection of this kind can join to one of these points as soon as it is put down.</summary>
-    public static PartId? FirstPartner(ElementPortCatalogue ports, WorkshopConnectionDomain domain, IEnumerable<PartId> list, IReadOnlyCollection<ConnectionSocket> there)
+    /// <summary>The part of this list that shows most by itself with one of these points, in the same way.</summary>
+    public static PartId? BestPartner(ElementPortCatalogue ports, WorkshopConnectionDomain domain, IEnumerable<PartId> list, IReadOnlyCollection<ConnectionSocket> there)
     {
         if (there.Count == 0) return null;
-        var next = new GpuBodyId(there.Max(socket => socket.End.Part.Value) + 1);
-        return list.Where(part => SocketsAsPlaced(ports, part, next).Any(socket => IsOf(socket, domain) && there.Any(point => Fit(point, socket))))
-            .Select(part => (PartId?)part).FirstOrDefault();
+        var last = there.Max(socket => socket.End.Part.Value);
+        var sockets = list.SelectMany((part, place) => SocketsAsPlaced(ports, part, new(last + (ulong)place + 1)));
+        var withThem = Pairs([.. there, .. sockets], domain).Where(pair => IsThere(pair.Gives) != IsThere(pair.Takes));
+        return Best(ports, domain, withThem) is var (gives, takes) ? (IsThere(gives) ? takes : gives).Part.PartId : null;
+
+        bool IsThere(ConnectionSocket socket) => socket.End.Part.Value <= last;
     }
 
-    /// <summary>Every two sockets of different parts that fit, the earlier part first.</summary>
-    private static IEnumerable<(ConnectionSocket First, ConnectionSocket Second)> Pairs(IEnumerable<ConnectionSocket> sockets, WorkshopConnectionDomain domain)
+    /// <summary>A pair whose taking part shows something goes before one whose does not. Then the one that needs fewer further connections
+    /// goes first, and then the one that comes first.</summary>
+    private static (ConnectionSocket Gives, ConnectionSocket Takes)? Best(ElementPortCatalogue ports, WorkshopConnectionDomain domain,
+        IEnumerable<(ConnectionSocket Gives, ConnectionSocket Takes)> pairs) =>
+        pairs.Select(pair => ((ConnectionSocket Gives, ConnectionSocket Takes)?)pair)
+            .MinBy(pair => (Shows(domain, pair!.Value.Gives, pair.Value.Takes) ? 0 : 1, OpenInputs(ports, pair.Value.Gives.Part) + OpenInputs(ports, pair.Value.Takes.Part)));
+
+    /// <summary>Whether the taking part moves, lights up or hangs by this connection alone, as it is declared.</summary>
+    private static bool Shows(WorkshopConnectionDomain domain, ConnectionSocket gives, ConnectionSocket takes)
     {
-        var kind = sockets.Where(socket => IsOf(socket, domain)).ToArray();
-        return from first in kind
-               from second in kind
-               where first.End.Part.Value < second.End.Part.Value && Fit(first, second)
-               select (first, second);
+        var declared = DeclaredPhysics.Of(takes.Part.PartId);
+        return domain switch
+        {
+            WorkshopConnectionDomain.Electrical => declared.Electrical?.SupplyGraph.Nodes.OfType<SupplyConsumerDescriptor>()
+                .Any(consumer => consumer.Targets.OfType<SupplyDriveTarget>().Any()) == true,
+            WorkshopConnectionDomain.Activation => declared.Signal?.Nodes.OfType<SignalIndicatorDescriptor>().Any() == true,
+            WorkshopConnectionDomain.Mechanical => declared.Mechanical?.DrivenSurfaces.Count > 0,
+            WorkshopConnectionDomain.Rope => (gives.Port?.AttachmentRole, takes.Port?.AttachmentRole) == (RopeAttachmentRole.Anchor, RopeAttachmentRole.Load),
+            _ => throw new ArgumentOutOfRangeException(nameof(domain))
+        };
     }
 
-    private static bool IsOf(ConnectionSocket socket, WorkshopConnectionDomain domain) => socket.Port?.Domain == domain && socket.Usable;
+    /// <summary>How many of its sockets take something, as the part is now.</summary>
+    private static int OpenInputs(ElementPortCatalogue ports, WorkshopGenericInstance part) =>
+        ports.Of(part.PartId).ToArray().Count(port => port.Direction == WorkshopPortDirection.Input && port.IsAvailable(part));
 
-    private static bool Fit(ConnectionSocket one, ConnectionSocket other) =>
-        ConnectionSocketRule.Refusal(one, other) is null || ConnectionSocketRule.Refusal(other, one) is null;
+    /// <summary>Every two sockets of different parts of which the first can give to the second.</summary>
+    private static IEnumerable<(ConnectionSocket Gives, ConnectionSocket Takes)> Pairs(IEnumerable<ConnectionSocket> sockets, WorkshopConnectionDomain domain)
+    {
+        var kind = sockets.Where(socket => socket.Port?.Domain == domain && socket.Usable).ToArray();
+        return from gives in kind
+               from takes in kind
+               where gives.End.Part != takes.End.Part && ConnectionSocketRule.Refusal(gives, takes) is null
+               select (gives, takes);
+    }
 
     private static List<ConnectionSocket> SocketsOf(ElementPortCatalogue ports, IEnumerable<(PartId Part, bool Two)> parts)
     {

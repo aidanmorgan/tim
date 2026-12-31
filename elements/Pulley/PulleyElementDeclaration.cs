@@ -8,7 +8,7 @@ public sealed class PulleyElementDeclaration : IMechanicalElement, ISceneGeometr
 {
     private static readonly PortId Tie = new("Tie");
     public ElementMetadata Metadata => new(Id: "pulley", Category: ElementCategory.Motion, DisplayName: "Pulley",
-        Description: "Redirect a continuous rope. Connect both sides to loads or anchors; unfinished ropes cannot carry tension.",
+        Description: "A rope runs over it and changes direction. Connect the rope to a part on each side; with a loose end it holds nothing.",
         Color: new(.84f, .61f, .28f, 1f), PaletteOrder: 33, IconPath: "res://elements/Pulley/icon.svg",
         ScenePath: "res://elements/Pulley/pulley.tscn", Parameters: []);
     public ElementPresentation Presentation => new(.65f, PresentationAxes.None,

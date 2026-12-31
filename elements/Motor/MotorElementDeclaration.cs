@@ -33,7 +33,7 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
         Id: "motor",
         Category: ElementCategory.Power,
         DisplayName: "Electric motor",
-        Description: "Electricity turns its shaft.",
+        Description: "Turns while it has power. A belt takes the turning to another part.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 36,
         IconPath: "res://elements/Motor/icon.svg",

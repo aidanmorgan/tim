@@ -12,13 +12,19 @@ internal readonly record struct SocketSpot(int Part, Vector2 At);
 /// <summary>A mark on the page: the sockets it stands for, by their places in the list, and its middle.</summary>
 internal readonly record struct SocketMark(ImmutableArray<int> Sockets, Vector2 At);
 
+/// <summary>Where the name of a mark stands on the page, and the end at the name of a line to its mark; none where the name plainly stands
+/// beside it.</summary>
+internal readonly record struct SocketName(Rect2 Place, Vector2? Lead);
+
 /// <summary>Where the marks of the sockets stand (player-experience.md, rule 1.5): on their sockets, and apart where they would be too
 /// close to be pressed one by one. It knows no part.</summary>
 internal static class SocketMarks
 {
     /// <summary>A mark stands no farther from its socket than this, unless the player has asked for the points of its part.</summary>
     public const float Farthest = 2 * BenchPoints.Apart;
-    private const float FarthestOfSpread = 2.5f * Farthest, Step = BenchPoints.Reach / 2, NameGap = 4;
+    private const float FarthestOfSpread = 2.5f * Farthest, Step = BenchPoints.Reach / 2, NameGap = 4, NameStep = 8, FarthestName = FarthestOfSpread;
+    /// <summary>A name rather stands this much farther away than beside another mark.</summary>
+    private const float Doubt = 60;
     private const int Directions = 24;
 
     /// <summary>The marks of all sockets that can be seen. A part whose points find no room gets one mark for all of them, except the
@@ -61,24 +67,59 @@ internal static class SocketMarks
         return marks.ToImmutable();
     }
 
-    /// <summary>Where the names of these marks stand: beside them, clear of each other and of every mark where there is room.</summary>
-    public static ImmutableArray<Rect2> Names(BenchPage page, ImmutableArray<SocketMark> marks, ReadOnlySpan<(int Mark, Vector2 Size)> names)
+    /// <summary>Where the names of these marks stand: beside them on the outer side, or as near as they are clear of each other and of every
+    /// mark. One that stands off, or beside another mark too, gets a line to its own.</summary>
+    public static ImmutableArray<SocketName> Names(BenchPage page, ImmutableArray<SocketMark> marks, ReadOnlySpan<(int Mark, Vector2 Size)> names)
     {
         var taken = marks.Select(mark => new Rect2(mark.At - Vector2.One * BenchPoints.MarkReach, Vector2.One * 2 * BenchPoints.MarkReach)).ToList();
         var middle = Vector2.Zero;
         foreach (var (mark, _) in names) middle += marks[mark].At / names.Length;
-        var placed = ImmutableArray.CreateBuilder<Rect2>(names.Length);
+        var placed = ImmutableArray.CreateBuilder<SocketName>(names.Length);
         foreach (var (mark, size) in names)
         {
-            var sides = Sides(marks[mark].At, marks[mark].At.X >= middle.X, size);
-            var place = sides[0];
-            foreach (var side in sides)
-                if (page.IsFree(side) && !taken.Exists(other => other.Intersects(side))) { place = side; break; }
-            placed.Add(place);
-            taken.Add(place);
+            var name = NameOf(marks, mark, marks[mark].At.X >= middle.X, size, place => page.IsFree(place) && !taken.Exists(other => other.Intersects(place)));
+            placed.Add(name);
+            taken.Add(name.Place);
         }
         return placed.MoveToImmutable();
     }
+
+    /// <summary>The nearest free place for this name. Standing beside another mark counts as standing off a little, because the name then
+    /// takes a line to be read right. On a page without any room the name stands on the outer side of its mark.</summary>
+    private static SocketName NameOf(ImmutableArray<SocketMark> marks, int own, bool right, Vector2 size, Predicate<Rect2> isFree)
+    {
+        var at = marks[own].At;
+        var (best, cost) = (new SocketName(Beside(at, OutwardFirst(right, 0), 0, size), null), float.PositiveInfinity);
+        for (var gap = 0f; gap <= FarthestName && gap < cost; gap += NameStep)
+            for (var turn = 0; turn < Directions; turn++)
+            {
+                var place = Beside(at, OutwardFirst(right, turn), gap, size);
+                if (!isFree(place)) continue;
+                var doubtful = marks.Where((_, mark) => mark != own).Any(other => Away(place, other.At) < 2 * Away(place, at));
+                if (gap + (doubtful ? Doubt : 0) >= cost) continue;
+                cost = gap + (doubtful ? Doubt : 0);
+                best = new(place, doubtful || gap > 0 ? at.Clamp(place.Position, place.End) : null);
+            }
+        return best;
+    }
+
+    /// <summary>The directions round a mark, the outer side first and then to both sides of it in turn, upwards before downwards.</summary>
+    private static Vector2 OutwardFirst(bool right, int turn)
+    {
+        var side = turn % 2 == 0 ? -turn / 2 : (turn + 1) / 2;
+        var angle = Mathf.Tau * side / Directions;
+        return right ? Vector2.FromAngle(angle) : Vector2.FromAngle(Mathf.Pi - angle);
+    }
+
+    /// <summary>A box of this size in this direction from a point, clear of the mark there and so much farther away.</summary>
+    private static Rect2 Beside(Vector2 at, Vector2 direction, float gap, Vector2 size)
+    {
+        var onSquare = direction / Mathf.Max(Mathf.Abs(direction.X), Mathf.Abs(direction.Y));
+        var middle = at + onSquare * (Vector2.One * (BenchPoints.MarkReach + NameGap + gap) + size / 2);
+        return new(middle - size / 2, size);
+    }
+
+    private static float Away(Rect2 place, Vector2 at) => at.DistanceTo(at.Clamp(place.Position, place.End));
 
     /// <summary>The nearest free place to the socket, farther from its neighbours rather than nearer.</summary>
     private static Vector2? Room(BenchPage page, Places places, Vector2 socket, float farthest)
@@ -98,14 +139,6 @@ internal static class SocketMarks
                 if (places.HasRoom(at) && page.IsFree(new Rect2(at - Vector2.One * BenchPoints.MarkReach, Vector2.One * 2 * BenchPoints.MarkReach))) return at;
             }
         return null;
-    }
-
-    /// <summary>Away from the part, above, below, towards the part.</summary>
-    private static Rect2[] Sides(Vector2 point, bool right, Vector2 size)
-    {
-        const float clear = BenchPoints.MarkReach + NameGap;
-        Rect2 Beside(bool toRight) => new(point + new Vector2(toRight ? clear : -clear - size.X, -size.Y / 2), size);
-        return [Beside(right), new(point + new Vector2(-size.X / 2, -clear - size.Y), size), new(point + new Vector2(-size.X / 2, clear), size), Beside(!right)];
     }
 
     /// <summary>Places on the page in squares, so that a crowd is found without looking at every mark.</summary>
