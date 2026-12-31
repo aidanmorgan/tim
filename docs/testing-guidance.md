@@ -90,7 +90,7 @@ Owner clarification, 29 October 2026; applies immediately to active work and old
 - **Internals.** No assertions on private fields, internal table or row layouts, row counts or families, indices, pass masks, internal output ordering, compiled-row offsets, or reflection into non-public members, unless that layout *is* the defined interface (e.g. a published wire or ABI record, tested through its encoder and decoder) or the spec names the check as an [architecture guard](#architecture-guards-a-separate-small-category). A [test-only interface](#test-only-interfaces) is not such a layout: through it, assert only the outcome its row names.
 - **Implementation-detail checks.** Method-call counts, call order or logging used as the behaviour, unless the spec names the check as an architecture guard.
 - **Copied oracles.** Expectations taken from current output, re-pinned after a behaviour change without explaining the physical reason, or built from production constants or a production formula restated in the test (rule 3).
-- **Skipped tests.** No `Skip`, `Explicit`, conditional or excluded tests outside the listed browser deferral (AGENTS.md hard rule).
+- **Skipped tests.** No `Skip`, `Explicit`, conditional or excluded tests outside the listed browser deferral (AGENTS.md hard rule). A [reused pass](delivery-workflow.md#reused-passes) is not a skipped test.
 - **Duplicate test-data rows** that xUnit collapses.
 - **Tests that cannot fail**, such as tautologies or assertions that a value equals itself.
 

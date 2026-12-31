@@ -2,12 +2,12 @@
 
 This document says how a player connects parts, sees what is connected, changes it and learns why something does not fit. [Rule 10](#numbers) says how a player sets a number. How it looks (colours, marks, strands, sizes) is in [Visual Design & UX](visual-and-ux-design.md#connection-kinds). What a valid connection is stays in the [port compatibility contract](element-packages-and-bundles.md#multi-domain-port-contract).
 
-**The aim:** a player who sees the game for the first time, on a phone or a computer, connects a rope, a belt, power and a signal without help.
+**The aim:** a player who sees the game for the first time, on a computer, connects a rope, a belt, power and a signal without help.
 
 <a id="scope"></a>
 **For now the game is made for a desktop or laptop computer, with mouse and keyboard** (owner, 25 December 2026: "Actually let's ignore phone for now, let's focus on desktop or laptop play only"). The page sizes are 1280 × 720, 1366 × 768 (about 1366 × 650 inside the browser), 1440 × 900 and 1920 × 1080. The phone is deferred: what the rules below and the contracts ask for a phone or a finger is not required until the owner takes the phone up again, and nothing of it counts as proven. Finger controls that already work stay, with their native tests. When the phone is taken up again it is held horizontally only, and its controls are larger (owner, 25 December 2026: "By sideways screen I mean holding it horizontal, we do not support vertical, the part pickers etc. Will need to be larger").
 
-**Status:** rules 1 to 5 were designed again on 25 December 2026 around the tools at the top of the page (owner, that day: "For rope, chains, power etc, we should have separate buttons, at the top of the screen that enable creating or editing them, we need to be able to connect ropes across multiple elements for example, ropes, power cords etc should have configurable length sections as well"). Nothing of them is built. The [delivery table](#delivery) names the slice that builds each part and the present behaviour that the slice deletes. Until a slice is published, the live game works as that last column says.
+**Status:** rules 1 to 5 were designed again on 25 December 2026 around the tools at the top of the page (owner, that day: "For rope, chains, power etc, we should have separate buttons, at the top of the screen that enable creating or editing them, we need to be able to connect ropes across multiple elements for example, ropes, power cords etc should have configurable length sections as well"). The tools at the top (`PLAY-TOOLS`), `PLAY-WORDS`, `PLAY-KEEP` and `PLAY-PARTS` are built. The [delivery table](#delivery) names the slice that builds each part and the present behaviour that the slice deletes. Until a slice is published, the live game works as that last column says.
 
 ## Words
 

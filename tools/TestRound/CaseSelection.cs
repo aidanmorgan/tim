@@ -29,11 +29,11 @@ internal sealed record CaseSelection(IReadOnlyList<TestCase> Asked, IReadOnlyLis
     {
         if (classes.Count == 0) return discovered;
         // A nested class belongs to its outer class: naming only the outer one must not lose its tests without a word.
-        var groups = discovered.ToLookup(test => (test.Key.Program, Class: test.Class.Split('+')[0]));
-        var chosen = new HashSet<(string Program, string Class)>();
+        var groups = discovered.ToLookup(test => ClassKey.Of(test).Outer);
+        var chosen = new HashSet<ClassKey>();
         foreach (var name in classes)
         {
-            var matches = groups.Select(group => group.Key).Where(key => key.Class == name || key.Class.EndsWith($".{name}", StringComparison.Ordinal)).ToArray();
+            var matches = groups.Select(group => group.Key).Where(key => key.IsNamed(name)).ToArray();
             if (matches.Length == 0) throw new RoundRefusedException(RefusalReason.UnknownClass, $"no given program has a test class {name}.");
             if (matches.Length > 1)
                 throw new RoundRefusedException(RefusalReason.AmbiguousClass, $"{name} is {string.Join(" and ", matches.Select(match => $"{match.Class} in {match.Program}"))}.");
