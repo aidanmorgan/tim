@@ -15,7 +15,7 @@ const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp
 const { chromium } = requireMcp('playwright') as typeof import('playwright');
 const execute = promisify(execFile);
 
-interface ShippedParameter { readonly Key: string; readonly Options: readonly string[]; readonly Default: number }
+interface ShippedParameter { readonly Key: string; readonly Label: string; readonly Options: readonly string[]; readonly Default: number }
 export interface ShippedPart {
     readonly Metadata: { readonly Id: string; readonly Category: string; readonly DisplayName: string; readonly PaletteOrder: number; readonly Parameters: readonly ShippedParameter[] };
 }
@@ -141,6 +141,8 @@ export class Player {
     private layer = 0;
     /** The camera of the angled 3D view, or null in the front view. */
     private camera: Camera | null = new Camera();
+    /** Where the balls stand on the three rings (radians). A ball stays where it was let go, also for the next part, until the page is loaded anew. */
+    private balls: [number, number, number] = [0.6, 2.2, 3.8];
     private readonly scratch = mkdtempSync(join(tmpdir(), 'playtest-'));
 
     private constructor(context: BrowserContext, page: Page, eye: Page, parts: readonly ShippedPart[], output: string) {
@@ -169,6 +171,7 @@ export class Player {
 
     async waitUntilLoaded(): Promise<void> {
         await this.page.locator('#status').waitFor({ state: 'detached', timeout: 900_000 }); // the whole game is some 54 MB, on a slow connection many minutes
+        this.balls = [0.6, 2.2, 3.8];
         await this.wait(800);
     }
     async reload(): Promise<void> { await this.page.reload(); await this.waitUntilLoaded(); }
@@ -328,13 +331,18 @@ export class Player {
     }
 
     /** Opens the menu, or shuts it when it is open. */
-    async openMenu(): Promise<void> { await this.clickText('Menu', { x: 1220, y: 8, width: 212, height: 54 }); }
-    /** Opens the menu's fine controls and chooses the front view, where a screen point is a bench X and height. */
+    async openMenu(): Promise<void> { await this.clickText('Menu', { x: 1328, y: 8, width: 104, height: 54 }); }
+    /** Opens the menu at its end, where Fine rotate shows the exact turns, the front view and the depth. They stay shown once opened. */
+    private async openFineControls(): Promise<void> {
+        const toTheEnd = async () => { await this.wheel(1250, 560, 15); await this.wait(300); };
+        await this.openMenu(); await toTheEnd();
+        if ((await this.read(menuPanel)).some(line => plain(line.text).startsWith('depth'))) return;
+        await this.clickText('Fine rotate', menuPanel); await this.wait(300); await toTheEnd();
+    }
+    /** Chooses the front view, where a screen point is a bench X and height. */
     async frontView(): Promise<void> {
-        await this.openMenu();
-        await this.click(1064, 708);
-        await this.wheel(1250, 560, 15); await this.wait(300);
-        await this.click(1064, 560);
+        await this.openFineControls();
+        await this.clickText('Front view', menuPanel);
         await this.wait(700);
         this.camera = null;
         await this.openMenu();
@@ -401,65 +409,23 @@ export class Player {
         return this.parts.map(part => part.Metadata.DisplayName).filter(name => !shows(plain(name)));
     }
 
-    /** The dark box that belongs to a name: a number's field or a list of choices, on the right of the name or under it. */
-    private async boxOf(label: Seen): Promise<Region> {
-        const dark = ([red, green, blue]: readonly number[]) => red > 80 && red < 145 && Math.abs(red - green) < 18 && Math.abs(green - blue) < 24;
-        const line = Math.round(label.y), left = Math.round(label.left), right = Math.round(label.right);
-        // Looks along a row just inside the box's upper edge, above the number in it, and returns the longest dark stretch.
-        const along = async (y: number, from: number, to: number): Promise<{ x: number; y: number; width: number } | null> => {
-            const row = (await this.colours(Array.from({ length: to - from }, (_, index) => [from + index, y] as const))).map(dark);
-            let best = { x: 0, y, width: 0 };
-            for (let start = 0; start < row.length; start++) {
-                let end = start; while (end < row.length && row[end]) end++;
-                if (end - start > best.width) best = { x: from + start, y, width: end - start };
-                start = end;
-            }
-            return best.width >= 40 ? best : null;
-        };
-        const beside = await along(line - 9, right, right + 260);
-        const seen = beside !== null && beside.x - right < 40 ? beside : await along(line + 17, left - 4, left + 230);
-        if (seen === null) { await this.shot('no-field'); throw new Error(`Cannot see a field beside or under "${label.text}".`); }
-        const column = (await this.colours(Array.from({ length: 81 }, (_, index) => [seen.x + 2, seen.y - 40 + index] as const))).map(dark);
-        let top = 40, bottom = 40; while (top > 0 && column[top - 1]) top--; while (bottom < 80 && column[bottom + 1]) bottom++;
-        return { x: seen.x, y: seen.y - 40 + top, width: seen.width, height: bottom - top + 1 };
-    }
-    /** Whether the text caret stands in a field: a light upright line, much taller than any digit. */
-    private async holdsCaret(box: Region): Promise<boolean> {
-        const width = Math.floor(box.width) - 2, height = Math.floor(box.height);
-        const light = (await this.colours(Array.from({ length: width * height }, (_, index) => [box.x + 1 + Math.floor(index / height), box.y + index % height] as const)))
-            .map(colour => colour.every(channel => channel > 150)); // the field is near 110; in a small window the thin caret is blurred
-        for (let column = 0; column < width; column++) {
-            let run = 0;
-            for (let row = 0; row < height; row++) { run = light[column * height + row] ? run + 1 : 0; if (run >= 16) return true; }
-        }
-        return false;
-    }
-    /** Replaces the number in the field that belongs to a name. No key is pressed before the caret is seen in that field: anywhere
-     *  else Backspace deletes the chosen part. */
-    private async fill(label: Seen, value: number): Promise<void> {
-        const box = await this.boxOf(label);
-        // The game also draws a grey outline around the field in use. In a small window its caret is too thin to be seen, the outline is not.
-        const rows = [4, 3, 2, 1], above = async () => await this.colours(rows.flatMap(up => Array.from({ length: 20 }, (_, index) => [box.x + box.width * (index + 1) / 21, box.y - up] as const)));
-        const unused = await above();
-        const outlined = async (): Promise<boolean> => {
-            const now = await above(); return rows.some((_, row) => now.slice(row * 20, row * 20 + 20).every((colour, index) => unused[row * 20 + index][0] - colour[0] > 15));
-        };
-        await this.click(box.x + box.width / 2, box.y + box.height / 2);
-        for (let look = 1; !await this.holdsCaret(box) && !await outlined(); look++) {
-            if (look === 5) { await this.shot('no-caret'); throw new Error(`The field of "${label.text}" did not take the caret; nothing was typed.`); }
-            await this.wait(200);
-        }
-        await this.key('End');
-        for (let i = 0; i < 14; i++) await this.page.keyboard.press('Backspace', { delay: 15 });
+    /** Replaces the number in a field. Never with Backspace: where the field did not take the click, that key deletes the chosen part. */
+    private async typeInto([x, y]: ScreenPoint, value: number): Promise<void> {
+        await this.click(x, y); await this.wait(250);
+        await this.page.keyboard.press('ControlOrMeta+a');
         await this.page.keyboard.type(String(value), { delay: 40 });
+        await this.key('Enter'); await this.wait(300);
     }
 
     /** Types the working depth into the menu's Depth field: the front view picks and places parts only on that layer. */
     async depth(metres: number): Promise<void> {
         if (metres === this.layer) return;
-        await this.openMenu();
-        await this.fill(await this.find('Depth', { x: 1020, y: 94, width: 390, height: 782 }, line => plain(line.text) === 'depth'), metres);
-        await this.key('Enter');
+        await this.openFineControls();
+        const label = await this.find('Depth', menuPanel);
+        await this.typeInto([label.left + 129, label.y], metres);
+        // The list of layers above the field names the working depth with one decimal.
+        const shown = (await this.read(menuPanel)).map(line => line.text);
+        if (!shown.some(text => text.includes(`${Math.abs(metres).toFixed(1)} m`))) { await this.shot('depth-not-taken'); throw new Error(`The working depth is not ${metres} m; the menu shows: ${shown.join(' | ')}`); }
         await this.openMenu();
         this.layer = metres;
     }
@@ -485,27 +451,36 @@ export class Player {
         if (!/connected/i.test(line)) throw new Error(`After ${action} the game said: ${line}`);
     }
 
-    /** Opens Configure, types numbers into their fields or picks choices from their lists, and applies them. */
+    /** The lowest line of the dock that begins with a setting's name; above the panel the parts list can hold a part of the same name. */
+    private async settingLine(label: string): Promise<Seen | undefined> {
+        return (await this.read(dock)).findLast(line => line.y > 180 && plain(line.text).startsWith(plain(label)));
+    }
+    /** Shows a setting of the chosen part: opens its Settings where they are shut and scrolls the panel where it is too long. */
+    private async showSetting(label: string): Promise<Seen> {
+        const open = await this.settingLine(label); if (open !== undefined) return open;
+        if ((await this.read(dock)).some(line => plain(line.text) === plain('Settings'))) { await this.clickText('Settings'); await this.wait(300); }
+        const opened = await this.settingLine(label); if (opened !== undefined) return opened;
+        await this.wheel(141, 720, 4); await this.wait(300);
+        const lower = await this.settingLine(label); if (lower !== undefined) return lower;
+        await this.shot('setting-not-seen'); throw new Error(`Cannot see the setting "${label}".`);
+    }
+    /** Sets the chosen part's settings, each found by its name: types a number into its field or picks a choice from its list. */
     async configure(placed: Placed, settings: Readonly<Record<string, number>>): Promise<void> {
-        const name = placed.part.Metadata.DisplayName;
-        await this.clickText('Configure');
+        const { Id, DisplayName, Parameters } = placed.part.Metadata;
         for (const [key, value] of Object.entries(settings)) {
-            const parameter = placed.part.Metadata.Parameters.find(candidate => candidate.Key === key);
-            if (parameter === undefined) throw new Error(`${placed.part.Metadata.Id} has no setting ${key}.`);
-            if (parameter.Options.length > 0) {
-                const current = placed.settings.get(key) ?? parameter.Default;
-                if (current === value) continue;
-                const box = await this.boxOf(await this.find(key, dock));
-                await this.click(box.x + box.width / 2, box.y + box.height / 2);
-                await this.wait(350);
-                await this.clickText(parameter.Options[value], { x: 24, y: 94, width: 600, height: 800 });
-            } else {
-                await this.fill(await this.find(key, dock), value);
-            }
+            const parameter = Parameters.find(candidate => candidate.Key === key);
+            if (parameter === undefined) throw new Error(`${Id} has no setting ${key}.`);
+            if ((placed.settings.get(key) ?? parameter.Default) === value) continue;
+            // The field stands in the middle of the panel, just under the name.
+            const label = await this.showSetting(parameter.Label), wanted = parameter.Options.length > 0 ? parameter.Options[value] : String(value);
+            if (parameter.Options.length === 0) await this.typeInto([141, label.y + 36], value);
+            else { await this.click(141, label.y + 36); await this.wait(350); await this.clickText(wanted, { x: 16, y: label.y + 20, width: 300, height: 886 - label.y - 20 }); }
+            // The page's own answer decides: text recognition does not see a number of one digit that stands alone in its field.
+            const line = await this.checkStatus(`setting ${parameter.Label} of ${DisplayName}`);
+            if (!/settings changed/i.test(line)) { await this.shot('setting-not-taken'); throw new Error(`${parameter.Label} of ${DisplayName} was not set to ${wanted}; the page says: ${line}`); }
+            await this.settleEdit(`setting ${parameter.Label} of ${DisplayName}`);
             placed.settings.set(key, value);
         }
-        await this.clickText('Apply parameters');
-        await this.settleEdit(`changing the settings of ${name}`);
     }
 
     async remove(placed: Placed): Promise<void> {
@@ -513,12 +488,13 @@ export class Player {
         await this.key('Delete');
         await this.settleEdit(`removing ${placed.part.Metadata.DisplayName}`);
     }
-    /** Drags a part to another place on the bench; the returned part is where the player dropped it. */
-    async move(placed: Placed, x: number, y: number): Promise<Placed> {
+    /** Drags a part by its body in the angled view, where it slides at its own height; the returned part is where the player dropped it. */
+    async move(placed: Placed, x: number, z: number): Promise<Placed> {
+        const moved: Placed = { ...placed, x, z, seen: undefined };
         await this.key('Escape');
-        await this.drag(Player.screen(placed.x, placed.y), Player.screen(x, y));
+        await this.drag(this.spot(placed), this.angled().screen(centre(moved)));
         await this.settleEdit(`dragging ${placed.part.Metadata.DisplayName}`);
-        return { ...placed, x, y };
+        return moved;
     }
 
     /** Chooses Reset camera, which shows the bench in the angled 3D view. */
@@ -548,21 +524,23 @@ export class Player {
         await this.click(x, y);
         await this.settleEdit(`placing ${part.Metadata.DisplayName}`);
         const first = await this.standing(part.Metadata.DisplayName, at[0], at[2]);
-        let placed: Placed = { part, x: first.x, y: first.y, z: at[2], settings: new Map(part.Metadata.Parameters.map(parameter => [parameter.Key, parameter.Default])) };
+        let placed: Placed = { part, ...first, settings: new Map(part.Metadata.Parameters.map(parameter => [parameter.Key, parameter.Default])) };
         if (Math.abs(at[1] - first.y) > 0.05) placed = await this.pull(placed, 1, at[1]);
         if (Math.abs(at[0] - first.x) > 0.05) placed = await this.pull(placed, 0, at[0]);
+        if (Math.abs(at[2] - first.z) > 0.05) placed = await this.pull(placed, 2, at[2]);
         await this.select(placed);
         if (Object.keys(settings).length > 0) await this.configure(placed, settings);
         return placed;
     }
     /** How high the part just put on the bench stands, read from its arrows: they are equally long, and only at the right height do the
      *  three tips on the screen say so. */
-    private async standing(name: string, x: number, z: number): Promise<{ readonly x: number; readonly y: number }> {
+    private async standing(name: string, x: number, z: number): Promise<{ readonly x: number; readonly y: number; readonly z: number }> {
         await this.handles('arrows');
-        for (const aside of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5]) {
-            const y = await this.standingHeight(x + aside, z); if (y === null) continue;
-            if (aside !== 0) console.log(`ASIDE|${name}|the game put it ${aside} m beside the place pointed at`);
-            return { x: x + aside, y };
+        const steps = [0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5];
+        for (const [right, front] of [[0, 0], ...steps.map(step => [step, 0]), ...steps.map(step => [0, step])]) {
+            const y = await this.standingHeight(x + right, z + front); if (y === null) continue;
+            if (right !== 0 || front !== 0) console.log(`ASIDE|${name}|the game put it ${right} m to the right and ${front} m to the front of the place pointed at`);
+            return { x: x + right, y, z: z + front };
         }
         await this.shot('no-height'); throw new Error(`Cannot tell how high ${name} stands; it is not where the player pointed.`);
     }
@@ -648,7 +626,7 @@ export class Player {
     /** Drags one ring's ball round by this many degrees about a bench axis; Shift snaps when the angle is a multiple of 15. */
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
         await this.select(placed);
-        const camera = this.angled(), reach = await this.handleReach(placed), start = [0.6, 2.2, 3.8][axis];
+        const camera = this.angled(), reach = await this.handleReach(placed), start = this.balls[axis];
         const [first, second] = ([[1, 2], [2, 0], [0, 1]] as const)[axis];
         const ring = (angle: number) => camera.screen(along(along(centre(placed), first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
         const snaps = degrees % 15 === 0, steps = Math.max(8, Math.ceil(Math.abs(degrees) / 5));
@@ -659,6 +637,7 @@ export class Player {
         for (let i = 1; i <= steps; i++) await this.page.mouse.move(...ring(start + degrees * Math.PI / 180 * i / steps));
         await this.wait(80); await this.page.mouse.up(); await this.wait(300);
         if (snaps) await this.page.keyboard.up('Shift');
+        this.balls[axis] = start + degrees * Math.PI / 180;
         await this.settleEdit(`turning ${placed.part.Metadata.DisplayName}`);
     }
 
@@ -668,17 +647,13 @@ export class Player {
         await this.settleEdit('Undo');
     }
 
-    /** Turns a part in the front view with the menu's 5 degree Tilt buttons; positive is anticlockwise. */
+    /** Turns a part with the menu's Tilt left and Tilt right, 5 degrees a click; positive is anticlockwise as seen from the front. */
     async tilt(placed: Placed, degrees: number): Promise<void> {
+        if (degrees % 5 !== 0) throw new Error(`The Tilt buttons turn by 5 degrees; ${degrees} cannot be reached.`);
         await this.select(placed);
-        await this.openMenu();
-        for (let i = 0; i < Math.abs(degrees) / 5; i++) {
-            await this.click(degrees > 0 ? 1159 : 1114, 414);
-            if (await this.isBuilding()) continue;
-            await this.settleEdit(`tilting ${placed.part.Metadata.DisplayName}`);
-            await this.select(placed);
-            await this.openMenu();
-        }
+        await this.openFineControls();
+        const button = await this.find(degrees > 0 ? 'Tilt left' : 'Tilt right', menuPanel);
+        for (let i = 0; i < Math.abs(degrees) / 5; i++) await this.click(button.x, button.y);
         await this.openMenu();
         await this.settleEdit(`tilting ${placed.part.Metadata.DisplayName}`);
     }
