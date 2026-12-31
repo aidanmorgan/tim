@@ -16,7 +16,7 @@ public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement
         Id: "hold_timer",
         Category: ElementCategory.Control,
         DisplayName: "Hold timer",
-        Description: "An activation closes the supplied contact for the configured window. Busy triggers are ignored; expiry rearms it.",
+        Description: "After a signal it lets power through for a set time. Signals during that time do nothing.",
         Color: new(.40f, .72f, .79f, 1f),
         PaletteOrder: 25,
         IconPath: "res://elements/HoldTimer/icon.svg",

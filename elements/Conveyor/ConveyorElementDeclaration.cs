@@ -27,7 +27,7 @@ public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceEl
         Id: "conveyor",
         Category: ElementCategory.Motion,
         DisplayName: "Conveyor belt",
-        Description: "Connect a motor, windmill or another conveyor to its input pulley. Its output passes rotation onward; a reverse transmission reverses travel.",
+        Description: "Carries what lies on it while a belt turns it. It can pass the turning on to another part. A Reverse gear in between makes it run the other way.",
         Color: new(0.84f, 0.61f, 0.28f, 1f),
         PaletteOrder: 37,
         IconPath: "res://elements/Conveyor/icon.svg",

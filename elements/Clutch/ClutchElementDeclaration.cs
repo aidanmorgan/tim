@@ -57,7 +57,7 @@ public sealed class ClutchElementDeclaration : IHingeElement, IMechanicalTransmi
         Id: "clutch",
         Category: ElementCategory.Power,
         DisplayName: "Clutch",
-        Description: "Electrically actuated coupling between two finite-inertia shafts. Closes over close_seconds when powered and uncouples immediately on power loss.",
+        Description: "Passes turning from one belt to another while it has power. Without power the second belt is let go at once.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 38,
         IconPath: "res://elements/Clutch/icon.svg",

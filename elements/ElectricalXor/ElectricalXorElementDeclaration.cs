@@ -16,7 +16,7 @@ public sealed class ElectricalXorElementDeclaration : ISupplyElement, ISceneGeom
         Id: "electrical_xor",
         Category: ElementCategory.Control,
         DisplayName: "Exactly one gate",
-        Description: "Passes the separate bottom supply when exactly one numbered input is powered. No supply means no output. The numbered inputs are conditions, not the source of output power.",
+        Description: "Lets power through while only one of First and Second has power. What it passes on comes from Power in.",
         Color: new(.4f, .72f, .79f, 1f),
         PaletteOrder: 30,
         IconPath: "res://elements/ElectricalXor/icon.svg",

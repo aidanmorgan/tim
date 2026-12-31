@@ -90,6 +90,8 @@ internal sealed class ImpactRules
         ["ui/BenchView.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopBenchPress.cs"] = WorkshopArea.AllInteraction,
         ["ui/SocketMarks.cs"] = WorkshopArea.Connections,
+        ["ui/SocketWords.cs"] = WorkshopArea.Connections,
+        ["ui/WorkshopPartWords.cs"] = WorkshopArea.Palette,
         ["ui/StrandOffers.cs"] = WorkshopArea.Connections,
         ["ui/StrandStarts.cs"] = WorkshopArea.Connections,
         ["ui/WorkshopStrandWords.cs"] = WorkshopArea.Connections,

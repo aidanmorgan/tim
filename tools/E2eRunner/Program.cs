@@ -4,7 +4,7 @@ using System.Text;
 namespace CuriousContraptions.E2eRunner;
 
 /// <summary>The runner's verbs (the CLI boundary converts the first argument to one of these).</summary>
-internal enum Verb { Full = 1, Select, Run, Calibrate, DeferredFilter, RecordArtifact }
+internal enum Verb { Full = 1, Select, Run, Calibrate, RecordArtifact }
 
 /// <summary>The runner's options.</summary>
 internal enum Option { Out = 1, Workers, Durations, Diff, Changed, Artifact, Revision, CiRun, CiAttempt }
@@ -15,7 +15,7 @@ internal sealed record CommandLine(Verb Verb, IReadOnlyDictionary<Option, string
     private static readonly Dictionary<string, Verb> Verbs = new(StringComparer.Ordinal)
     {
         ["full"] = Verb.Full, ["select"] = Verb.Select, ["run"] = Verb.Run, ["calibrate"] = Verb.Calibrate,
-        ["deferred-filter"] = Verb.DeferredFilter, ["record-artifact"] = Verb.RecordArtifact,
+        ["record-artifact"] = Verb.RecordArtifact,
     };
     private static readonly Dictionary<string, Option> Names = new(StringComparer.Ordinal)
     {
@@ -29,13 +29,11 @@ internal sealed record CommandLine(Verb Verb, IReadOnlyDictionary<Option, string
         [Verb.Select] = [Option.Diff, Option.Changed],
         [Verb.Run] = [Option.Diff, Option.Changed, Option.Out, Option.Workers, Option.Durations, Option.Artifact],
         [Verb.Calibrate] = [Option.Out, Option.Artifact],
-        [Verb.DeferredFilter] = [],
         [Verb.RecordArtifact] = [Option.Artifact, Option.Revision, Option.CiRun, Option.CiAttempt],
     };
     private static readonly Dictionary<Verb, Option[]> Required = new()
     {
         [Verb.Full] = [Option.Out, Option.Artifact], [Verb.Select] = [], [Verb.Run] = [Option.Out, Option.Artifact], [Verb.Calibrate] = [Option.Out, Option.Artifact],
-        [Verb.DeferredFilter] = [],
         [Verb.RecordArtifact] = [Option.Artifact, Option.Revision, Option.CiRun, Option.CiAttempt],
     };
 
@@ -46,7 +44,6 @@ internal sealed record CommandLine(Verb Verb, IReadOnlyDictionary<Option, string
           run (--diff B | --changed F) --artifact A --out D  reuse CI artifact; run the Tier 2 selection (the full run when Mode: Full)
           calibrate --artifact A --out D                    reuse CI artifact; measure N and print the MeasuredWorkers.cs value
           record-artifact --artifact A --revision SHA --ci-run ID --ci-attempt N  stamp the CI-produced AppBundle
-          deferred-filter                                 print the E2eRunner.Tests filter that excludes the BrowserDeferral list
         """;
 
     public static CommandLine Parse(IReadOnlyList<string> arguments)
@@ -89,11 +86,6 @@ internal static class Program
 
     private static async Task<int> RunAsync(CommandLine command)
     {
-        if (command.Verb == Verb.DeferredFilter)
-        {
-            Console.WriteLine(BrowserDeferral.LocalFilter());
-            return 0;
-        }
         var root = Processes.Git(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel").Trim();
         if (command.Verb == Verb.Select)
         {

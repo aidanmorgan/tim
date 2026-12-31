@@ -265,7 +265,7 @@ All currently existing puzzle element implementations must be converted from pro
    - DAG cycle prevention for instantaneous signals.
    - Thermodynamic energy conservation: loads cannot extract more work than stored or supplied.
 7. **Mandatory Quality Gates for Every Single Story (DoD):**
-   - C# Unit tests pass 100% (`dotnet test CuriousContraptions.slnx`, 557+ tests).
+   - C# Unit tests pass 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), in the extent that Proportionate testing in [AGENTS.md](../../AGENTS.md) sets.
    - Anvil static analysis clean with **0 warnings** (`anvil check --changed`).
    - Browser-based E2E Playwright test in actual Chrome passes 100% (`node --test --test-concurrency=1 --test-timeout=150000 tools/e2e/<suite>.test.ts`).
    - The required verification tiers' Chrome suites pass 100%, run by `tools/E2eRunner` (the Tier 2 impact selection; the Tier 3 full run when required).

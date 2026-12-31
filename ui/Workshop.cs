@@ -24,7 +24,7 @@ public partial class Workshop : Node3D
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
     private StatusLine _status = null!;
-    private Label _title = null!, _task = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private Label _title = null!, _task = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
     private readonly WorkshopSpeedWatch _speed = new();
     /// <summary>The wall time of a display frame.</summary>
     internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
@@ -359,8 +359,7 @@ public partial class Workshop : Node3D
         _partDockContents.AddThemeConstantOverride("separation", 10);
         (_paletteScroll, _detailScroll) = (Scrolling("PartsScroll", _palette), Scrolling("PartSettings", _partDockContents));
         _partsPanel = Panel("PartsPanel", _paletteScroll, _detailScroll);
-        _detail = Paragraph("Choose a part, then a place on the bench.", 14, Muted, Vector2.Zero);
-        _partDockContents.AddChild(_detail);
+        MakePartWords();
         _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; _partDockContents.AddChild(_connectionChoices);
         _cancelButton = WordButton("Cancel / deselect", HearEscape);
         _cancelButton.Visible = false;
@@ -474,12 +473,11 @@ public partial class Workshop : Node3D
         if (GodotObject.IsInstanceValid(_selected)) _selected!.SetSelected(false);
         _selected = part;
         RefreshConnectionChoices();
-        // With no part selected the name is that of the part in hand, over the button that puts it away.
-        if (part == null) { _detail.Text = _tool is { } inHand ? World.Registry.Definitions[inHand].Title : ""; return; }
+        SayPart(part);
+        if (part == null) return;
         _openingWords = null;
         part.SetSelected(true);
         if (!_inRun) SetLayer(part.Position.Z);
-        _detail.Text = part.Definition.Title + (part.Locked ? " · fixed" : "");
     }
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -768,7 +766,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
+        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
         return true;
     }
     private async Task<bool> SendRunAsync()

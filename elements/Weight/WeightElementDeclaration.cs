@@ -24,7 +24,7 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
         Id: "weight",
         Category: ElementCategory.Motion,
         DisplayName: "Weight",
-        Description: "A heavy cylindrical load. Larger weights are heavier.",
+        Description: "A heavy load to hang on a rope or drop on a part. Set how heavy it is.",
         Color: new(0.27f, 0.39f, 0.61f, 1f),
         PaletteOrder: 31,
         IconPath: "res://elements/Weight/icon.svg",

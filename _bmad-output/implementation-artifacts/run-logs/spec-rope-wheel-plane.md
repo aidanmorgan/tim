@@ -192,3 +192,70 @@ With one wheel and both ends in the middle of the rounding it is .26 on f9042c2c
 The largest jump is the same on both versions in each of the 60 layouts. As the wheels stand it is .785 m (three wheels, .9 to 1.2 m between the centres) and at most .193 m from 1.6 m on. In any order it is .834 m, and .272 m from 1.6 m on. On f9042c2c the informed reviewer counted 409 jumps in the second row of the table, up to 14 m. So the repair ends the fault and leaves these jumps as they were; they are [deferred work](../deferred-work.md#rope-straight-row-jump).
 
 **Other walks.** One to eight wheels in rows and zigzags, and the 36 million steps among twisted wheels, give the same figures as 5c696364. The cost is the same within the spread of the measurement.
+
+## E16. A loose rope over a row of wheels (the drawing, after 41eac175, 31 December 2026)
+
+**The fault.** The live playtest saw a loose rope over three Pulleys hang below the middle one and pass through it when it was drawn tight. The length and the pull were right. The tight rope leaves the middle wheel of a straight row, and the page hung all the slack in one arc past it.
+
+**The repair** is in the drawing only: see the contract's section Drawing. The route, the kept state and the engine's rows are unchanged. Three things were found on the way:
+
+- The path was torn beside a wheel that the rope had left, by up to .57 m. The spans in between stood where the arc begins, and now stand where it ends.
+- Bent in one point of the rim, the rope cut 5.8 cm into it with .4 m of slack. It now has a short arc there.
+- The first version drew a rope with 2 mm to spare .80 m longer than the tight one, over two Pulleys of which one stands close behind the other. The random ropes below showed it. The drawing now counts only the sag.
+
+**Tests.** On 41eac175's drawing 8 of the 14 cases in `RopeDrawingTests` fail; with the repair all 16 pass.
+
+**Random ropes.** 12 million loose ropes over one to eight wheels: in a row, with low wheels, climbing, at different depths, and anywhere.
+
+| | 41eac175 | Repair |
+| :--- | :--- | :--- |
+| Places where the path is torn | 9.0 million | 0 |
+| Drawn length against the rope's own, largest difference | .397 m | .397 m |
+| Cut into a wheel that the rope lies or rests on, 99.9% of the ropes over a row, by number of wheels | .079 to .228 m | .035 to .077 m |
+| The same with eight wheels of which some stand low | .083 m | .149 m |
+| Largest cut of all | .390 m | .390 m |
+
+The large differences in length are between wheels that are twisted against each other, where the law and the path differ (section 5).
+
+**The deeper cuts among eight wheels.** That table counts only wheels that the rope lies or rests on. A rope that 41eac175 draws straight through a wheel it has left is not in it, and the same wheel counts as soon as the rope rests on it. Counted for every wheel that the rope runs past, with 40 lengths from .05 to 2 m of slack and 400 machines in each case:
+
+| Eight wheels, some low | 41eac175 | Repair |
+| :--- | :--- | :--- |
+| 99.9% / largest cut, anywhere | .336 / .400 m | .204 / .314 m |
+| 99.9% / largest cut, on the .1 m grid | .359 / .400 m | .143 / .300 m |
+| Machines on the grid with a cut over .15 m | 400 of 400 | 6 of 400 |
+
+- **The worst machine on the grid:** ends (−1.6, .3, .1) and (11.5, −1.4, 0), wheels 1.5 m apart at heights 0, −.3, −.2, −.4, −.3, −.2, −.1 and 0. With .05 m of slack the rope runs .30 m deep through the third wheel. The tight rope does the same: it lies *under* the first wheel and runs from there to the top of the last one, through those between.
+- **The cause is the route,** which this repair does not touch. The rope is laid over the first wheel with the second as its neighbour. The wheels between then drop out and the last one becomes the neighbour. Its direction passes beside the one opposite the end, so the plane turns over instead of the way (section 1). The calculated limit for this machine is an end .077 m out of the wheels' plane. Laid with the end 0 to .06 m out, the rope lies over the wheel and cuts nothing; from .1 m on it lies under.
+- In all 21 machines with low wheels and a tight rope that cuts more than .1 m, eight wheels, it lies under a wheel. Where the tight rope is clear of the wheels, the loose one cuts .102 m at the most on the grid with eight wheels, .142 m with three or five.
+- **A player can build it.** 20,000 random rows for each count of wheels, on the grid, wheels at least .9 m apart, the ones between the ends up to .4 m low: with a Hook and a Weight .9, 1.1, 1.5, 1.8 and 1.8% for two, three, four, five and eight wheels are laid under a wheel and run more than .1 m deep through another. With all points in one plane none is.
+
+**In Chrome, on a local production build of 5ad1cc3a** (31 December 2026; this is not the live playtest): the scenes rowFour, rowFive, orderFour and large, built with a player's controls. In all four the loose rope lies on the wheels it was drawn through before, and is tight again afterwards. Every Run lasted its 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console. In orderFour a loose piece still hangs across the face of a wheel that is not between its ends in the rope's order (contract, section Drawing).
+
+## E17. The loose rope over low wheels, after the first review pass (ceccb4ee, 31 December 2026)
+
+**The fault.** Where a piece rests on a low wheel, the way down to that wheel has a slope. The arcs on the neighbouring wheels left it out, so they got shorter at once at the first contact and the rope then cut into them. Now only the slope of the tight rope is left out.
+
+**Which rows the game lays over a low wheel.** The review's row, one middle wheel .7 m low, is not one of them. From .4 m on, the wheel's radius, the rope is laid *under* a single low wheel at the start of a Run, because over it the rope would not touch. Two low wheels beside each other are laid over at .6 m too. The tests use those.
+
+**Tests.** `RopeDrawingTests` has 19 cases. On the reviewed code two fail: two wheels .6 m low with 1 m of slack (.350 m from a centre, not .37 m or more), and the two ropes just clear of and just on them (the picture moves by 3.9 cm, on the repair by 2.2 cm). The row for the order of the wheels passes on both, because that order was right and only had no test.
+
+**Random ropes.** 400 machines of each kind, in one plane, the wheels between the ends of a low row up to 1 m low; .05 to 2.05 m of slack in steps of 2 mm (10.4 million ropes), and the end led across below or beside the last wheel in steps of 5 mm (6.2 million). Every step that moves the picture by more than 2 cm is halved ten times; what then still moves by more than 1 cm is a jump. Rows on the .1 m grid:
+
+| | Wheels | Reviewed code | Repair |
+| :--- | :--- | :--- | :--- |
+| Machines of 400 with a jump between two slacks, low row / largest jump | 3 | 4 / .029 m | 1 / .020 m |
+| | 5 | 56 / .065 m | 21 / .047 m |
+| | 8 | 74 / .126 m | 30 / .065 m |
+| Largest cut, low row, up to .5 / 1 / 2.05 m of slack | 3 | .045 / .063 / .097 m | .022 / .044 / .080 m |
+| | 5 | .073 / .125 / .200 m | .022 / .069 / .148 m |
+| | 8 | .086 / .156 / .251 m | .023 / .069 / .167 m |
+| The same, even row | 3 | .028 / .050 / .070 m | .028 / .050 / .070 m |
+
+The review then found a deeper cut than this search: .075 m at 1 m of slack, with wheels at (0, 0), (.9, −.7), (1.8, −.7), (2.9, −.4) and (4.4, 0) and ends at (−1, −.6) and (5.5, −.7). So W14 now says less than 8 cm up to 1 m of slack, and less than 16 cm up to 2.05 m.
+
+In even and climbing rows there is no jump between two slacks. Off the grid the repair cuts up to .040, .084 and .141 m with three wheels, some low.
+
+**Between two places of the end** the picture jumps in nearly every machine, on both. That is the older fault of the sag that stands square to the piece ([deferred work](../deferred-work.md#rope-sag-sideways)). The sag straight down was tried: the jumps go from 393 to 52 machines of 400 with one wheel in a row, and from 400 to 0 in climbing rows, but the largest cut with one wheel goes from .116 to .235 m on the grid and from .084 to .289 m off it. It needs more than the direction of the sag, so it is not in this repair.
+
+**In Chrome, on a local production build of the repair** (31 December 2026; this is not the live playtest): the scenes rowFour and rowLow, four Pulleys of which the two in the middle stand .6 m low. In rowLow the loose rope lies on both low wheels and is straight above them when it is tight again. Beside it the loose piece down to the heavy Weight bulges sideways. Both Runs lasted their 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console.

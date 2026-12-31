@@ -27,10 +27,11 @@ internal static class WheelRopes
         var at = Wheel + eye - DeclaredPorts.Current.LocalPosition(WeightTests.Placed(body, 0, 0, 0, mass), Tie);
         return WeightTests.Placed(body, at.X, at.Y, at.Z, mass);
     }
-    public static WorkshopGenericInstance Pulley(ulong body, Vector3 centre)
+    /// <summary>A pulley that the rope is laid over, or under if it stands upside down.</summary>
+    public static WorkshopGenericInstance Pulley(ulong body, Vector3 centre, bool upsideDown = false)
     {
         var at = Wheel + centre - new Vector3(0, 0, Groove);
-        return WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(body), at.X, at.Y, at.Z, 0, 0, 0, 1);
+        return WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(body), at.X, at.Y, at.Z, 0, 0, upsideDown ? 1 : 0, upsideDown ? 0 : 1);
     }
 
     /// <summary>One rope through the parts in their order, as short as fits.</summary>

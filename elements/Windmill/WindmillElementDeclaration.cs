@@ -12,7 +12,7 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
     private const float TransverseInertia = (3f * .7f * .7f + .075f * .075f) / 12f;
     public ElementMetadata Metadata => new(Id: "windmill", ElementCategory.Power, "Windmill",
-        "Airflow turns the blades and drives connected machines. Rear airflow reverses rotation; loads slow the shaft.",
+        "Wind from a Fan turns it, and a belt takes the turning to another part. Wind from behind turns it the other way; a heavy load slows it down.",
         new(.4f, .721569f, .788235f, 1), 67, "res://elements/Windmill/icon.svg",
         ScenePath: "res://elements/Windmill/windmill.tscn",
         [new("radians_per_force", "Speed in wind", ParameterUnit.RadianPerSecondPerNewton, ParameterKind.Real, .1f, 4, .6666667f, [])]);

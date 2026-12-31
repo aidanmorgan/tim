@@ -18,7 +18,7 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
     private static readonly Quaternion Axis = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "boxing_glove", ElementCategory.Power, "Boxing glove",
-        "A signal throws the glove out and holds it there for the set time; then a spring brings it home. It ignores signals until that time is over. It needs power, and a faster punch needs a stronger Battery.",
+        "When it gets a signal, the glove shoots out, stays out for the set time, and a spring pulls it back. New signals count only after that time. It also needs power: a stronger Battery gives a faster punch.",
         new(.851f, .42f, .345f, 1f), 309, "res://elements/BoxingGlove/icon.svg", ScenePath: "res://elements/BoxingGlove/boxing_glove.tscn",
         [new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .3f, 1.2f, .8f, []),
          new("punch_speed", "Punch speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2f, 8f, 4f, []),

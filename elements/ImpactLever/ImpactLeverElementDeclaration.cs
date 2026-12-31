@@ -17,7 +17,7 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
         Id: "impact_lever",
         Category: ElementCategory.Motion,
         DisplayName: "Impact lever",
-        Description: "A passive hinged beam flings payloads upward when struck by falling weights.",
+        Description: "A see-saw. A weight that falls on one end throws up what lies on the other. A rope can be tied to each end.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 34,
         IconPath: "res://elements/ImpactLever/icon.svg",

@@ -1,15 +1,14 @@
 using System.Reflection;
+using CuriousContraptions.TestRound;
 using Xunit;
 
 namespace CuriousContraptions.E2eRunner.Tests;
 
 /// <summary>AGENTS.md browser exception: <see cref="BrowserDeferral"/> is the one place a test is disabled. Each entry is complete
-/// and names real tests, the local test filter is generated from the list and excludes exactly its E2eRunner.Tests methods, and every
-/// other test file of the game system runs in a required run.</summary>
+/// and names real tests, a test round leaves out exactly its E2eRunner.Tests methods, and every other test file of the game system
+/// runs in a required run.</summary>
 public sealed class BrowserDeferralTests
 {
-    private const string Generator = "dotnet run --project tools/E2eRunner --no-build -c Debug -- deferred-filter";
-
     private static IEnumerable<DeferredTest> RunnerTests => BrowserDeferral.Tests.Where(test => test.Runner == DeferredRunner.E2eRunnerTests);
 
     [Fact]
@@ -49,14 +48,17 @@ public sealed class BrowserDeferralTests
     }
 
     [Fact]
-    public void LocalFilterIsGeneratedFromTheListAndExcludesExactlyItsMethods()
+    public void ARoundLeavesOutExactlyTheListedMethodsOfThisProgram()
     {
-        Assert.Equal(RunnerTests.Select(test => $"FullyQualifiedName!=CuriousContraptions.E2eRunner.Tests.{test.Test}"),
-            BrowserDeferral.LocalFilter().Split('&'));
-        // The real local CLI prints exactly the independently enumerated exclusions.
-        var run = Processes.Run("bash", ["-c", Generator], TestRepository.Root);
-        Assert.True(run.ExitCode == 0, $"{Generator} exited {run.ExitCode}: {run.Output}{run.Error}");
-        Assert.Equal(BrowserDeferral.LocalFilter() + "\n", run.Output);
+        // The list that this built program itself gives to a round.
+        var program = Path.Combine(AppContext.BaseDirectory, BrowserDeferral.RunnerTestsProgram);
+        var run = Processes.Run(program, TestListing.Arguments, TestRepository.Root);
+        var listing = TestListing.Read(BrowserDeferral.RunnerTestsProgram, run.Output);
+        Assert.Empty(listing.Faults);
+        var selection = CaseSelection.Of(listing.Cases, [], new Deferral(BrowserDeferral.RunnerTestsProgram, BrowserDeferral.RunnerTestMethods));
+        Assert.Equal(RunnerTests.Select(test => $"CuriousContraptions.E2eRunner.Tests.{test.Test}").Order(StringComparer.Ordinal),
+            selection.LeftOut.Select(test => test.FullMethod).Order(StringComparer.Ordinal));
+        Assert.Equal(listing.Cases.Count, selection.Asked.Count + selection.LeftOut.Count);
     }
 
     /// <summary>The owner's scope rule (AGENTS.md, 24 October 2026): the system proof is the C# solution's test projects and the node

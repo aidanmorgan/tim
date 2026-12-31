@@ -11,8 +11,10 @@ internal static class UndoWords
 {
     /// <param name="undone">The machine with the change.</param>
     /// <param name="back">The machine before the change, which is on the bench again.</param>
-    public static string Of(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title) =>
-        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, title)
+    /// <param name="title">The name of a part.</param>
+    /// <param name="sockets">The names of the ends of a connection between two parts of that machine.</param>
+    public static string Of(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title, SocketWords sockets) =>
+        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, sockets)
             ?? (undone.Atmosphere != back.Atmosphere ? "atmosphere changed" : "the last change")}.";
 
     private static string? OfParts(WorkshopInstances undone, WorkshopInstances back, Func<PartId, string> title)
@@ -24,13 +26,12 @@ internal static class UndoWords
         return $"{title(after.PartId)} {done}";
     }
 
-    private static string? OfConnections(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title)
+    private static string? OfConnections(WorkshopConstruction undone, WorkshopConstruction back, SocketWords sockets)
     {
-        string TitleOf(GpuBodyId id) => title(back.Instances.Single(part => part.Id == id).PartId);
         foreach (var made in undone.Connections)
-            if (!back.Connections.Any(made.Joins)) return $"{TitleOf(made.Source)} connected to {TitleOf(made.Target)}";
+            if (!back.Connections.Any(made.Joins)) return sockets.WasConnected(made);
         foreach (var dropped in back.Connections)
-            if (!undone.Connections.Any(dropped.Joins)) return $"{TitleOf(dropped.Source)} disconnected from {TitleOf(dropped.Target)}";
+            if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(dropped);
         return null;
     }
 }
