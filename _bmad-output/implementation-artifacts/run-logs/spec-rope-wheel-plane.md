@@ -211,8 +211,23 @@ The largest jump is the same on both versions in each of the 60 layouts. As the 
 | :--- | :--- | :--- |
 | Places where the path is torn | 9.0 million | 0 |
 | Drawn length against the rope's own, largest difference | .397 m | .397 m |
-| Cut into a rim, 99.9% of the ropes over a row, by number of wheels | .079 to .228 m | .035 to .077 m |
+| Cut into a wheel that the rope lies or rests on, 99.9% of the ropes over a row, by number of wheels | .079 to .228 m | .035 to .077 m |
 | The same with eight wheels of which some stand low | .083 m | .149 m |
 | Largest cut of all | .390 m | .390 m |
 
-The large differences in length are between wheels that are twisted against each other, where the law and the path differ (section 5). The cause of the rare deeper cuts among eight wheels has not been examined.
+The large differences in length are between wheels that are twisted against each other, where the law and the path differ (section 5).
+
+**The deeper cuts among eight wheels.** That table counts only wheels that the rope lies or rests on. A rope that 41eac175 draws straight through a wheel it has left is not in it, and the same wheel counts as soon as the rope rests on it. Counted for every wheel that the rope runs past, with 40 lengths from .05 to 2 m of slack and 400 machines in each case:
+
+| Eight wheels, some low | 41eac175 | Repair |
+| :--- | :--- | :--- |
+| 99.9% / largest cut, anywhere | .336 / .400 m | .204 / .314 m |
+| 99.9% / largest cut, on the .1 m grid | .359 / .400 m | .143 / .300 m |
+| Machines on the grid with a cut over .15 m | 400 of 400 | 6 of 400 |
+
+- **The worst machine on the grid:** ends (−1.6, .3, .1) and (11.5, −1.4, 0), wheels 1.5 m apart at heights 0, −.3, −.2, −.4, −.3, −.2, −.1 and 0. With .05 m of slack the rope runs .30 m deep through the third wheel. The tight rope does the same: it lies *under* the first wheel and runs from there to the top of the last one, through those between.
+- **The cause is the route,** which this repair does not touch. The rope is laid over the first wheel with the second as its neighbour. The wheels between then drop out and the last one becomes the neighbour. Its direction passes beside the one opposite the end, so the plane turns over instead of the way (section 1). The calculated limit for this machine is an end .077 m out of the wheels' plane. Laid with the end 0 to .06 m out, the rope lies over the wheel and cuts nothing; from .1 m on it lies under.
+- In all 21 machines with low wheels and a tight rope that cuts more than .1 m, eight wheels, it lies under a wheel. Where the tight rope is clear of the wheels, the loose one cuts .102 m at the most on the grid with eight wheels, .142 m with three or five.
+- **A player can build it.** 20,000 random rows for each count of wheels, on the grid, wheels at least .9 m apart, the ones between the ends up to .4 m low: with a Hook and a Weight .9, 1.1, 1.5, 1.8 and 1.8% for two, three, four, five and eight wheels are laid under a wheel and run more than .1 m deep through another. With all points in one plane none is.
+
+**In Chrome, on a local production build of 5ad1cc3a** (31 December 2026; this is not the live playtest): the scenes rowFour, rowFive, orderFour and large, built with a player's controls. In all four the loose rope lies on the wheels it was drawn through before, and is tight again afterwards. Every Run lasted its 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console. In orderFour a loose piece still hangs across the face of a wheel that is not between its ends in the rope's order (contract, section Drawing).

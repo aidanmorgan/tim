@@ -1491,3 +1491,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the next change to the rope's route, once a machine that a player can build shows it.
 - **owner:** unassigned.
 - **status:** open.
+
+<a id="rope-side-beside-opposite"></a>
+
+### A rope changes sides through a wheel when an eye passes beside the opposite one (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the live rope playtest after `27a56ab2` (its scenes looseOverWheel and edgeBalloon), and the implementer's search for the deeper cuts among eight wheels.
+- **summary:** when the direction to one neighbour of a wheel passes close beside the one opposite the other neighbour, the wheel's plane turns over and takes the rope with it, through the wheel. A rope laid under a Pulley then carries its Weight over it. At the start of a Run a rope can be laid under the first Pulley of a row and run straight through the others.
+- **evidence:** native runs. In looseOverWheel the straight line between the ends passes .056 m beside the wheel's centre, inside the wheel, and the rope goes from under to over it within about 6 ticks. In edgeBalloon it passes about .01 m beside the centre and the rope goes from over to under while it is tight. Laid at the start: .9% to 1.8% of random rows of two to eight Pulleys with a Hook and a Weight ([run log, E16](run-logs/spec-rope-wheel-plane.md)).
+- **cause:** the contract's section 1 keeps the way and turns the plane, however close the two directions pass. It does not ask whether the line between the neighbours runs through the wheel or past its face.
+- **likely home:** a slice of its own after this drawing repair (coordinator, 31 December 2026).
+- **owner:** the rope lane.
+- **status:** open.
