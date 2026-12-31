@@ -141,7 +141,7 @@ Today it interpolates the committed motion pieces of the posted read (`engine/gp
 - **Rule:** Every INVEST vertical slice is implemented by a dedicated Implementation Subagent and verified by a distinct, independent Adversarial Review Subagent. Each candidate passes the [verification tiers](autonomous-development-guide.md#verification-tiers). Review requires:
   - Exact diff inspection and requirement mapping.
   - Zero superseded code remaining (AD-05).
-  - Tier 1 on every candidate: `dotnet build CuriousContraptions.slnx` with 0 warnings and the C# static gate, `dotnet test CuriousContraptions.slnx` at 100%, the `tools/*.test.mjs` harnesses and contract checks, and `anvil check --changed` with 0 warnings.
+  - Tier 1 on every candidate: `dotnet build CuriousContraptions.slnx` with 0 warnings and the C# static gate, the C# tests at 100% with [`tools/TestRound`](../../docs/delivery-workflow.md#test-round), the `tools/*.test.mjs` harnesses and contract checks, and `anvil check --changed` with 0 warnings.
   - Tier 2 for every story: the story's own `tools/e2e/<suite>.test.ts` and the impact-selected suites in actual Chrome via the Playwright connector, run by `tools/E2eRunner`, passing 100%, including exact Reset and Save/Load in Chrome.
   - Tier 3, the full run, only for a material engine change or a checkpoint (timing-sensitive suites alone, the rest on parallel workers).
 

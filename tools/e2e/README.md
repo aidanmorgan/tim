@@ -31,7 +31,7 @@ The runner gives every suite an explicit environment: `PATH`, `HOME` and `TMPDIR
 
 ## The timing catalogue and declaring a suite
 
-`tools/E2eRunner/SuiteCatalogue.cs` declares every suite file: its `SuiteId`, its timing (`Parallel` or `SerialAlone`) with typed reasons, its primary element, the parts it places, the levels it selects, the domains it wires and the Workshop areas it exercises. A new suite needs a `SuiteId` member, its `FileName` arm and its declaration; the runner refuses to start while any `tools/e2e/*.test.ts` file is undeclared. `TimingDeclarationTests` (in `dotnet test`) checks, on the real tree:
+`tools/E2eRunner/SuiteCatalogue.cs` declares every suite file: its `SuiteId`, its timing (`Parallel` or `SerialAlone`) with typed reasons, its primary element, the parts it places, the levels it selects, the domains it wires and the Workshop areas it exercises. A new suite needs a `SuiteId` member, its `FileName` arm and its declaration; the runner refuses to start while any `tools/e2e/*.test.ts` file is undeclared. `TimingDeclarationTests` (in `tools/E2eRunner.Tests`) checks, on the real tree:
 
 - the catalogue and the suite files are a bijection;
 - no Parallel suite, or any module it imports, has a timing-detector hit: R1 a busy-wait loop (a wall-clock condition with no `await` in the loop), R2 a reassigned or redefined clock or `page.clock`/`context.clock`, R3 a child process or thread, R4 a stored, returned, logged or asserted wall-clock difference (`now() - x` that is not a direct operand of `<`, `<=`, `>` or `>=`);
@@ -79,12 +79,6 @@ The shipped C# physics engine's numerical laws are stepped natively in `CuriousC
 
 Browser/E2E tests are disabled until the post-catalogue browser phase under the AGENTS.md browser exception. The single list in `tools/E2eRunner/BrowserDeferral.cs` gives each test's reason, re-enable gate and owner. It covers the Chrome suites (`tools/e2e/*.test.ts`), the Run/Reset snapshot unit checks above, `tools/workshop-close-findings.test.ts`, `tools/workshop-console.test.ts` and the 15 named `tools/E2eRunner.Tests` methods that need the browser-suite toolchain. That toolchain uses tsx 4.23.15, TypeScript 6.0.3 and @types/node 26.0.1 from the npx cache, Playwright types from the Homebrew Playwright MCP, and the pinned `flatbuffers` runtime from the root `package.json`, installed by `npm ci`.
 
-After the [matching local builds](../../docs/delivery-workflow.md#reproducible-local-verification), use the generated filter for the required local solution tests:
+[`tools/TestRound`](../../docs/delivery-workflow.md#test-round) runs the local tests. It reads this list, never asks for the 15 methods, prints how many it left out, and fails when a listed name no longer exists.
 
-```sh
-local_deferred_filter=$(dotnet run --project tools/E2eRunner --no-build -c Debug -- deferred-filter)
-dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse \
-  --filter "$local_deferred_filter" -- RunConfiguration.TreatNoTestsAsError=true
-```
-
-`BrowserDeferralTests` checks the list entries and the generated filter. It accounts for every test file of the game system outside the C# test projects as a `NodeHarnessTests` runtime harness or a deferral-list entry. Its named `OutsideTheSystemProof` scope identifies vendored tooling, evidence and runner fixtures. The required full local solution round executes the C# test projects and the admitted runtime harnesses with the generated filter. CI builds and deploys production and supplies artifacts for the post-catalogue browser phase.
+`BrowserDeferralTests` checks the list entries and that a round leaves out exactly those methods. It accounts for every test file of the game system outside the C# test projects as a `NodeHarnessTests` runtime harness or a deferral-list entry. Its named `OutsideTheSystemProof` scope identifies vendored tooling, evidence and runner fixtures. The required full local solution round executes the C# test projects and the admitted runtime harnesses. CI builds and deploys production and supplies artifacts for the post-catalogue browser phase.

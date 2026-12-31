@@ -156,3 +156,5 @@ The informed reviewer found one more, in words only: the rule and the contract p
 **Random play of the player's own save:** 6,000 steps each with whole, slow, silent and unreadable storage: no save was replaced without a question, and no Save stayed stuck.
 
 **Random play beside another tab,** added for C1: 6,250 steps with openings and Loads that find no room and a level that the browser does not always give. The unrepaired code lost a machine of the other tab four times, twice on the way of C1. The repaired code lost none in the same plays.
+
+**Checks after C1,** on `ce584fb2`, the merge with main `1f0ca479` (`PLAY-PARTS`): all page tests, the save classes, the classes of `PLAY-PARTS`, the source scans and the static gates: 2,461 passed, 0 failed, 0 skipped. The Undo of a Load or a "Start again" has the words of this slice, every other Undo those of `PLAY-PARTS`. The later merge with main `e018a413` brings only tools, their tests and documents.
