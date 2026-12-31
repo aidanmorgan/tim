@@ -13,7 +13,7 @@ This document defines the **Curious Contraptions** visual, material, animation-o
 
 ## 1. Presentation Architecture & Ownership Invariants
 
-Three concurrent contexts execute with strictly one-way data flow (`physics > animation >= renderer`), zero element-specific solver or animation scripts, and one authoritative mechanism per concept:
+Three concurrent contexts execute with strictly one-way data flow (`physics → animation → renderer`, `physics → renderer`), each at its own rate, zero element-specific solver or animation scripts, and one authoritative mechanism per concept:
 
 | Execution Context | Exclusive Responsibility | Cadence |
 | :--- | :--- | :--- |
@@ -40,6 +40,7 @@ All cosmetic motion (button presses, indicator lamps, switch latches, clapper sw
 ### Art Direction — Monument Valley-Inspired
 Use [Monument Valley's official visual reference](https://www.monumentvalleygame.com/mv1) as inspiration for an original, calm, sculptural toy diorama, strictly preserving Curious Contraptions' established palette and free camera orbit:
 - Compose levels as spacious orthographic dioramas with clean architectural masses, readable silhouettes, chamfered primitive forms, and matte ceramic/plaster housings.
+- <a id="real-object"></a>Compare each part's outline with the real object, in the angled 3D view: a pinball bumper is a layered cylinder, not a ball (owner, 24 December 2026).
 - Keep smooth arches and transparent collars/windows on tubes; sculpted dials on timers; quiet luminous beams and framed optical stands; clearly visible moving rotors, pulleys, and helices inside mechanisms.
 - Use soft warm directional illumination and gentle grounding shadows—never harsh chrome, gritty noise textures, heavy bloom, CAD grids, opaque enclosing walls, or dense permanent inspector panels.
 - Pair every signal cue with non-colour indicators (shape, printed icons, bars, needles, or physical travel).
@@ -255,7 +256,7 @@ Standalone gold blade with cream stripes inside navy frame/rails, translating sm
 
 ## 8. Preservation Checklist Before Accepting Visual Changes
 
-1. Inspect at `1440 × 900` in Building and Running modes with selected part, preview, all gizmo axes, open menu, and dense puzzle scene, verifying desktop and mobile viewports.
+1. Inspect at `1440 × 900` in Building and Running modes with selected part, preview, all gizmo axes, open menu, and dense puzzle scene, verifying the [desktop page sizes](player-experience.md#scope).
 2. Verify sky/wood/cream/navy/gold hierarchy, Monument Valley sculptural proportions, non-shadow three-plane projections, real directional grounding shadows, and real exported SVG icon rasterization.
 3. Verify contextual drawer disclosures, default collapsed goal/help panels, the name of each button in the status line on hover and focus (nothing floats), and uninterrupted keyboard Run/Reset shortcuts (`Space`).
 4. Confirm move/rotate/resize/`Shift`/`Escape`/`Undo`/`Run`/`Reset` and active mechanism motions leave authoritative simulation outcomes invariant whether cosmetics run or pause.

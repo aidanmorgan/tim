@@ -3,7 +3,7 @@
 This specification defines the multi-worker performance targets, memory endurance rules, GPU instancing controls, and hardware measurement protocol pairing [Standing Requirements](../delivery-workflow.md#standing-requirements) with the [Game-Grade Numerical Envelope](physics-core-and-soa.md#game-grade-envelope).
 
 > **Progressive Disclosure Guide:**
-> - **Level 1 (§1):** Ordered parallel execution rates (`physics > animation >= renderer`) & zero-fallback rule.
+> - **Level 1 (§1):** Independent parallel execution rates & zero-fallback rule.
 > - **Level 2 (§2):** Quantitative Release-Gate Budgets (`p95`/`p99` CPU, GPU, freshness, memory, startup).
 > - **Level 3 (§3–§4):** Real-browser scenario matrix and rendering/worker cost controls (open engine backlog tracked in [Architecture & Isolation](architecture-and-isolation.md#current-status)).
 
@@ -12,10 +12,10 @@ This specification defines the multi-worker performance targets, memory enduranc
 <a id="architecture-under-measurement"></a>
 ## 1. Parallel Architecture Under Measurement
 
-Three concurrent execution contexts run unilaterally with ordered one-way rates (`physics > animation >= renderer`):
+Three concurrent execution contexts run unilaterally, each at its own rate, with one-way data flow (`physics → animation → renderer`, `physics → renderer`). Physics keeps its tick whatever the drawing rate:
 - **Simulation Worker (`WasmEnableThreads` + `wasm-simd128`):** Committed `60`, **120** (default), or `240 Hz` tick (`8/4/2 × 480 Hz` substeps) in Full-AOT (`LLVMOnly`) WASM Threads over 64-byte-aligned columnar SoA shared memory (`ENGINE-SOA-SIMD`), publishing to `EventRing` and the tick ring (`19`/`31`/`55` slots at `60`/`120`/`240 Hz`) without ever blocking on cosmetic consumers (`ENGINE-ONE-WAY-INSTALL`).
 - **Animation Worker (`60 Hz`):** Independent declarative curve evaluator (`AnimationBatch` / `BindingDescriptorId`), reading coalesced state and emitting one batched shared output table per pulse (`ENGINE-WIRE-ABI`).
-- **Main-Thread Renderer (`30–60 FPS`, high-refresh up to `144 Hz`):** AOT-compiled C# (`LLVMOnlyInterp`), always, except [what Mono still interprets](architecture-and-isolation.md): the download it adds is reported, not traded against speed. Universal **WebGL 2 (`drawElementsInstanced`) and WebGPU (`drawIndexed`) GPU-instanced** draw batches (`ENGINE-INSTANCED-RENDERING`), reading the tick ring at the page's playhead and `AnimationOutputBatch` into instance buffers with zero per-frame allocations.
+- **Main-Thread Renderer (`30–144 FPS`, paced by the display):** AOT-compiled C# (`LLVMOnlyInterp`), always, except [what Mono still interprets](architecture-and-isolation.md): the download it adds is reported, not traded against speed. Universal **WebGL 2 (`drawElementsInstanced`) and WebGPU (`drawIndexed`) GPU-instanced** draw batches (`ENGINE-INSTANCED-RENDERING`), reading the tick ring at the page's playhead and `AnimationOutputBatch` into instance buffers with zero per-frame allocations.
 
 Missing required browser capabilities (`crossOriginIsolated`, `SharedArrayBuffer`, `wasm-simd128`) display an explicit unsupported error state prior to `Run`—never downgrading to single-thread CPU fallback or dropping contacts, step fidelity, or hollow SDF accuracy.
 
@@ -25,7 +25,7 @@ Missing required browser capabilities (`crossOriginIsolated`, `SharedArrayBuffer
 
 | Metric | Release-Checklist Target |
 | :--- | :--- |
-| **Frame Pacing (`REQ-02`)** | `30–60 FPS` on baseline hardware: zero $>1\text{ s}$ window $< 30$ distinct frames/s across any Run; $\le 1\%$ missed 60 Hz slots; `p95 <= 18 ms`, `p99 <= 25 ms` |
+| **Frame Pacing (`REQ-02`)** | Aim `30–144 FPS`, paced by the display. On baseline hardware at 60 Hz: zero $>1\text{ s}$ window $< 30$ distinct frames/s across any Run; $\le 1\%$ missed 60 Hz slots; `p95 <= 18 ms`, `p99 <= 25 ms` |
 | **Physics Tick (`REQ-04`)** | Complete 120 Hz tick (4 substeps, each with the kernel's Push and Relax solves per awake island holding a row and one PostBounce solve per restitution group, plus at most two Kick solves per group holding a kick row, the second only when a store cannot pay ([the rule](physics-core-and-soa.md#kick-solves)), networks, events, in-place ring writes) `p95 <= 2.5 ms`, measured in WASM SIMD on the reference devices at this gate. The native costs in the [Solver Annex](physics-core-and-soa.md#solver-annex) exceed it and do not establish it |
 | **Animation & Bridge (`REQ-04/05`)** | Animation worker `p95 <= 2 ms`; bridge CPU service `p95 <= 1 ms` per displayed frame |
 | **Main-Thread CPU / GPU (`REQ-04`)** | Main-thread total `p95 <= 10 ms` at 60 Hz (`5 ms` host/orchestration, `2 ms` UI, `3 ms` GPU submit); async GPU `p95 <= 8 ms` where supported |
