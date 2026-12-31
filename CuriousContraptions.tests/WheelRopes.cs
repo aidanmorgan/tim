@@ -1,0 +1,80 @@
+using System.Numerics;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Gpu;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>Machines of anchors, pulleys and Weights on one rope, placed by their eyes. Every place is given from the centre of the first
+/// wheel, in the depth of its groove.</summary>
+internal static class WheelRopes
+{
+    /// <summary>The Pulley's radius at which its rope lies.</summary>
+    public const float Radius = .4f;
+    public const float Gravity = 9.81f;
+    private const float Groove = .12f;
+    private static readonly PortId Tie = new("Tie");
+
+    /// <summary>6 m above the bench, so that nothing here touches it.</summary>
+    public static readonly Vector3 Wheel = new(0, WorkshopConstruction.WorkbenchSurface.Value + 6f, Groove);
+
+    public static WorkshopGenericInstance Anchor(ulong body, Vector3 eye)
+    {
+        WorkshopGenericInstance Placed(Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(body), at.X, at.Y, at.Z, 0, 0, 0, 1);
+        return Placed(Wheel + eye - DeclaredPorts.Current.LocalPosition(Placed(default), Tie));
+    }
+    public static WorkshopGenericInstance Weight(ulong body, Vector3 eye, float mass)
+    {
+        var at = Wheel + eye - DeclaredPorts.Current.LocalPosition(WeightTests.Placed(body, 0, 0, 0, mass), Tie);
+        return WeightTests.Placed(body, at.X, at.Y, at.Z, mass);
+    }
+    public static WorkshopGenericInstance Pulley(ulong body, Vector3 centre)
+    {
+        var at = Wheel + centre - new Vector3(0, 0, Groove);
+        return WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(body), at.X, at.Y, at.Z, 0, 0, 0, 1);
+    }
+
+    /// <summary>One rope through the parts in their order, as short as fits.</summary>
+    public static WorkshopConstruction Roped(params WorkshopGenericInstance[] parts)
+    {
+        var instances = new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray());
+        var links = parts.Zip(parts.Skip(1), (from, to) =>
+            new WorkshopConnection(from.Id, Tie, to.Id, Tie, WorkshopConnectionDomain.Rope, 1f)).ToArray();
+        var route = Assert.Single(RopeTopology.Compile(links, end =>
+            DeclaredPorts.Current.Attachment(parts.Single(part => part.Id == end.Body).PartId, end.Socket)));
+        var ways = RopeSections.Ways(RuntimeTestServices.Core.Geometry, instances, route);
+        return new(new(2), WorkshopCadenceSettings.Default(), instances,
+            Connections: new(route.Spans.Select((span, leg) => span with { RopeLength = ways[leg] }).ToArray()));
+    }
+
+    public static Vector3 LastEye(WorkshopRead read) => read.Presentation.Ropes[^1].AttachmentB - Wheel;
+
+    public static Vector3 Velocity(WorkshopRead read, WorkshopGenericInstance weight)
+    {
+        var velocity = Body(read, weight).Body.Velocity;
+        return new(velocity.X, velocity.Y, velocity.Z);
+    }
+
+    /// <summary>The height of a Weight's centre of mass and that of its motion, in metres: what it has to spend.</summary>
+    public static float Worth(WorkshopRead read, WorkshopGenericInstance weight)
+    {
+        var body = Body(read, weight);
+        var centre = (body.Body.Cell.Y + body.Body.Local.Y) / 16f + Vector3.Transform(
+            new Vector3(body.LocalCentreOfMass.X, body.LocalCentreOfMass.Y, body.LocalCentreOfMass.Z),
+            new Quaternion(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W)).Y;
+        return centre + Velocity(read, weight).LengthSquared() / (2f * Gravity);
+    }
+
+    private static PhysicsBodyRead Body(WorkshopRead read, WorkshopGenericInstance weight)
+    {
+        Assert.True(read.Bodies.TryGet(weight.Id, out var body));
+        return body;
+    }
+
+    /// <summary>What the Weights of a machine have to spend together, in joules above the bottom of the world.</summary>
+    public static float Energy(WorkshopRead read, params (WorkshopGenericInstance Weight, float Mass)[] weights) =>
+        weights.Sum(item => item.Mass * Gravity * Worth(read, item.Weight));
+
+    /// <summary>Where the middle of the rope's arc on a wheel lies, as a direction from the wheel's centre.</summary>
+    public static Vector3 Side(RopeLay lay) => Vector3.Normalize(
+        Vector3.Transform(lay.End - lay.Centre, Quaternion.CreateFromAxisAngle(lay.Axis, lay.Sweep / 2f)));
+}

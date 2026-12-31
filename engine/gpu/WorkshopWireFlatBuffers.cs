@@ -557,6 +557,9 @@ public static partial class WorkshopWireFlatBuffers
             RopeSpanReadRecord.AddMaximumLength(builder, rope.MaximumLength); RopeSpanReadRecord.AddCurrentLength(builder, rope.CurrentLength);
             RopeSpanReadRecord.AddIntegrity(builder, (uint)rope.Integrity); RopeSpanReadRecord.AddState(builder, (uint)rope.State);
             RopeSpanReadRecord.AddCutSpan(builder, rope.CutSpan.Value);
+            var lay = rope.Lay;
+            RopeSpanReadRecord.AddLay(builder, RopeLayRecord.CreateRopeLayRecord(builder, lay.Start.X, lay.Start.Y, lay.Start.Z,
+                lay.End.X, lay.End.Y, lay.End.Z, lay.Length, lay.Centre.X, lay.Centre.Y, lay.Centre.Z, lay.Axis.X, lay.Axis.Y, lay.Axis.Z, lay.Sweep));
             ropeOffsets[i] = RopeSpanReadRecord.EndRopeSpanReadRecord(builder);
         }
         return Wire.WorkshopResponse.CreateRopesVector(builder, ropeOffsets);
@@ -926,9 +929,12 @@ public static partial class WorkshopWireFlatBuffers
         {
             var row = Required(fb.Ropes(i), "rope observation");
             var a = Required(row.AttachmentA, "rope attachment A"); var b = Required(row.AttachmentB, "rope attachment B");
+            var lay = Required(row.Lay, "rope lay");
+            var (start, end, centre, axis) = (lay.Start, lay.End, lay.Centre, lay.Axis);
             ropeValues[i] = new(new(row.Id), new(row.Route), row.Order, new(row.BodyA), new(row.BodyB),
                 new(a.X, a.Y, a.Z), new(b.X, b.Y, b.Z), row.MaximumLength, row.CurrentLength,
-                (RopeIntegrity)row.Integrity, (RopeState)row.State, new(row.CutSpan));
+                (RopeIntegrity)row.Integrity, (RopeState)row.State, new(row.CutSpan),
+                new(new(start.X, start.Y, start.Z), new(end.X, end.Y, end.Z), lay.Length, new(centre.X, centre.Y, centre.Z), new(axis.X, axis.Y, axis.Z), lay.Sweep));
         }
         return ropeValues;
     }

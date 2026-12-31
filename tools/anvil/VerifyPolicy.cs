@@ -1686,14 +1686,14 @@ static class ComplexityList
     static bool OverCeiling(MemberScore score) =>
         Ceiling(score.Metric) is { } ceiling && Past(score.Metric, score.Score, ceiling) > 0;
 
-    public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[]? published)
+    public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[] published)
     {
         var listed = list.DistinctBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Score);
         var members = Members(scores);
         return [.. members.SelectMany(member => JudgeMember([.. member], listed)),
             .. list.GroupBy(entry => entry.Key).Where(entries => entries.Count() > 1).Select(entries => Refuse(ListFault.Repeated, entries.First())),
             .. list.Where(entry => !members.Contains(entry.Key)).Select(entry => Refuse(ListFault.NotNeeded, entry)),
-            .. published is null ? [] : list.SelectMany(entry => JudgeEntry(entry, published))];
+            .. list.SelectMany(entry => JudgeEntry(entry, published))];
     }
 
     // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
@@ -1734,12 +1734,11 @@ static class ComplexityList
     static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
         new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
 
-    /// <summary>The list these scores allow: every member over a limit while main has no list, and afterwards only
-    /// main's entries, removed or lowered. A member that got worse keeps main's score, so the gate still refuses it.</summary>
-    public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[]? published)
+    /// <summary>The list these scores allow: only main's entries, removed or lowered.
+    /// A member that got worse keeps main's score, so the gate still refuses it.</summary>
+    public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[] published)
     {
         var worst = Members(scores).Select(member => member.First()).ToArray();
-        if (published is null) return [.. worst.Where(score => !OverCeiling(score)).Select(List)];
         var before = published.ToDictionary(entry => entry.Key);
         return [.. worst.Select(List).Where(entry => before.ContainsKey(entry.Key))
             .Select(entry => Past(entry.Metric, entry.Score, before[entry.Key].Score) > 0 ? before[entry.Key] : entry)];
@@ -1779,12 +1778,11 @@ static class ComplexityList
 
     public static ListedMember[] Load(string root) => Parse(File.ReadAllText(Path.Combine(root, FilePath)));
 
-    /// <summary>The list in the commit this checkout shares with origin/main; null when that commit has none.</summary>
-    public static ListedMember[]? Published(string root)
+    /// <summary>The list in the commit this checkout shares with origin/main. A commit without one is refused.</summary>
+    public static ListedMember[] Published(string root)
     {
         var shared = Git(root, "merge-base", "HEAD", "origin/main").Trim();
-        return Git(root, "ls-tree", "--name-only", shared, "--", FilePath).Trim().Length == 0 ? null
-            : Parse(Git(root, "show", $"{shared}:{FilePath}"));
+        return Parse(Git(root, "show", $"{shared}:{FilePath}"));
     }
 
     static string Git(string root, params string[] arguments)
@@ -1823,7 +1821,7 @@ static class ComplexityList
 /// <summary>The list rules' own decision, checked before every gate run, as the gate checks its canaries.</summary>
 static class ComplexityListSelfCheck
 {
-    sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[]? Published, ListFault[] Expected);
+    sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
 
     static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
     static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
@@ -1854,7 +1852,6 @@ static class ComplexityListSelfCheck
             [Listed(26, Metric.CyclomaticComplexity)], [ListFault.OverCeiling]),
         new("a listed member at the ceiling", [Scored(25, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)],
             [Listed(25, Metric.CyclomaticComplexity)], []),
-        new("the first list, before main has one", [Scored(30)], [Listed(30)], null, []),
     ];
 
     public static void Verify()
@@ -1864,17 +1861,15 @@ static class ComplexityListSelfCheck
             ListFault[] found = [.. ComplexityList.Judge(test.Scores, test.List, test.Published).Select(fault => fault.Kind)];
             Require(found.SequenceEqual(test.Expected), $"{test.Name}: expected [{string.Join(", ", test.Expected)}], found [{string.Join(", ", found)}]");
         }
-        Require(ComplexityList.Shrink([Scored(30)], null) is [{ Score: 30 }], "the first list holds the members over a limit");
-        Require(ComplexityList.Shrink([Scored(30)], []).Length == 0, "a later list takes no new entry");
+        Require(ComplexityList.Shrink([Scored(30)], []).Length == 0, "the list takes no new entry");
         Require(ComplexityList.Shrink([Scored(28)], [Listed(30)]) is [{ Score: 28 }], "an improvement lowers its entry");
         Require(ComplexityList.Shrink([Scored(31)], [Listed(30)]) is [{ Score: 30 }], "a worse score does not raise its entry");
-        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], null).Length == 0, "the first list holds no member over a ceiling");
         Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)]) is [{ Score: 25 }],
             "a member that rose over a ceiling keeps its entry");
         Require(ComplexityList.Parse(Entry("COG", "30")) is [{ Metric: Metric.CognitiveComplexity, Score: 30 }], "an entry is read");
         foreach (var malformed in Malformed) RequireRefused(malformed);
         foreach (var (name, expected) in Names) RequireNamed(name, expected);
-        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + Names.Length + 7} cases");
+        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + Names.Length + 5} cases");
     }
 
     // Each member's name appears once in the source below, so it gives the position that the analyzer would report.

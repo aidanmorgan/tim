@@ -152,8 +152,7 @@ public sealed class ComposedPhysicalObservationTests
             var port = entry.Ports.Single(row => row.Id == names[i]);
             var start = new Vector3(i == 0 ? -3 : 3, 3, 0) + DeclaredPorts.Current.LocalPosition(weights[i], new PortId("Tie"));
             var end = new Vector3(i == 0 ? -1 : 1, 3, 0) + DeclaredPorts.Current.LocalPosition(partners[i], new PortId("Tie"));
-            var length = RopeGeometry.EvaluateRoute(start, end,
-                [new(new(0, 6, -.12f), Quaternion.Identity, port.GuideRadius, port.GuideOffset)], new RopeRouteWorkspace()).TotalLength;
+            var length = UprightWheels.Lay(start, end, new RouteGuide(new Vector3(0, 6, -.12f) + port.GuideOffset, port.GuideRadius)).TotalLength;
             links.Add(new(weights[i].Id, new PortId("Tie"), owner.Id, names[i], WorkshopConnectionDomain.Rope, length / 2));
             links.Add(new(owner.Id, names[i], partners[i].Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2));
         }
@@ -242,6 +241,20 @@ public sealed class ComposedPhysicalObservationTests
             forged.AsSpan(scene.World.TensileSpanOffset(first) + PhysicsGpuAbi.TensileGuideIdentityOffset, 8), foreign.Value);
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ValidateCandidate(forged, source, new(0),
             PhysicsInteractionSnapshot.Empty, PhysicsInteractionSnapshot.Empty));
+        // What a rope keeps of a wheel: an axis that is no unit vector or no number, and a way, a turning and a touch that do not exist.
+        foreach (var (offset, value) in new[]
+        {
+            (PhysicsGpuAbi.TensileGuideNormalOffset, BitConverter.SingleToUInt32Bits(2f)),
+            (PhysicsGpuAbi.TensileGuideNormalOffset, BitConverter.SingleToUInt32Bits(float.NaN)),
+            (PhysicsGpuAbi.TensileGuideWayOffset, 0u), (PhysicsGpuAbi.TensileGuideWayOffset, 3u),
+            (PhysicsGpuAbi.TensileGuideTurnOffset, 0u), (PhysicsGpuAbi.TensileGuideTurnOffset, 3u),
+            (PhysicsGpuAbi.TensileGuideTouchOffset, 0u), (PhysicsGpuAbi.TensileGuideTouchOffset, 3u)
+        })
+        {
+            var wrong = (byte[])source.Clone();
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wrong.AsSpan(scene.World.TensileSpanOffset(first) + offset, 4), value);
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadTensileSpan(wrong, first));
+        }
         Assert.Equal(spans[first], PhysicsGpuAbi.ReadTensileSpan(source, first));
         Assert.Equal(spans[second], PhysicsGpuAbi.ReadTensileSpan(source, second));
     }

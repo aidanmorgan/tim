@@ -51,12 +51,17 @@ public sealed class RopeSectionTests
         AssertWays([3 + half, 3 + 2 * half, 2 + half], Ways(parts, Link(1, 2), Link(2, 3), Link(3, 4)));
     }
 
-    /// <summary>An end 2 m before the wheel: its straight piece is the slope of 3 m down and 2 m forward.</summary>
+    /// <summary>An end 2 m before the wheel: its straight piece is the slope of 3 m down and 2 m forward. The rope lies in the slanted plane
+    /// through both ends and the wheel's centre. There it goes round the full turn, less the angle between the ends as seen from the centre
+    /// and less what each straight piece covers. In the wheel's own flat plane it would be half a turn, 7 cm more for each leg.</summary>
     [Fact]
     public void AnEndBeforeTheWheelHasALongerWay()
     {
         var parts = new WorkshopInstances(Eye(1, -Groove, 2, GrooveDepth + 2), Wheel(2, 0), Eye(3, Groove, 3));
-        AssertWays([MathF.Sqrt(13) + MathF.PI * Groove / 2, 2 + MathF.PI * Groove / 2], Ways(parts, Link(1, 2), Link(2, 3)));
+        Vector3 before = new(-Groove, -3, 2), beside = new(Groove, -2, 0);
+        var between = MathF.Acos(Vector3.Dot(before, beside) / (before.Length() * beside.Length()));
+        var arc = Groove * (MathF.Tau - between - MathF.Acos(Groove / before.Length()) - MathF.Acos(Groove / beside.Length()));
+        AssertWays([MathF.Sqrt(13) + arc / 2, 2 + arc / 2], Ways(parts, Link(1, 2), Link(2, 3)));
     }
 
     /// <summary>A rope that ends at a wheel has no second side, so nothing says yet how it lies round it: it goes straight to the mark on
