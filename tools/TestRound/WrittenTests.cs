@@ -29,8 +29,10 @@ internal static class WrittenTests
         {
             var known = listed.Select(test => test.FullMethod).ToHashSet(StringComparer.Ordinal);
             return [.. context.LoadFromAssemblyPath($"{path}.dll").GetTypes().Where(type => !type.IsAbstract || type.IsSealed)
-                .SelectMany(Methods).Distinct(StringComparer.Ordinal).Where(method => !known.Contains(method))
-                .Select(method => new RoundFault(FaultKind.NotListed, method, $"it is written as a test in {program}, but the program does not list it"))];
+                .SelectMany(Methods).CountBy(method => method, StringComparer.Ordinal).Where(method => method.Value > 1 || !known.Contains(method.Key))
+                .Select(method => method.Value > 1
+                    ? new RoundFault(FaultKind.NamedTwice, method.Key, $"{method.Value} test methods in {program} have this name, so the listing cannot show that one is missing")
+                    : new RoundFault(FaultKind.NotListed, method.Key, $"it is written as a test in {program}, but the program does not list it"))];
         }
         catch (Exception error) when (error is IOException or BadImageFormatException or TypeLoadException or ReflectionTypeLoadException)
         {

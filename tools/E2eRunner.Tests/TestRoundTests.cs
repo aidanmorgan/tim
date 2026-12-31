@@ -15,6 +15,7 @@ namespace CuriousContraptions.E2eRunner.Tests;
 public sealed partial class TestRoundTests : IDisposable
 {
     private const string StandIn = "TestRound.StandIn";
+    private const string LeavesAMark = "#!/bin/sh\ntouch \"$0.started\"\n";
     private static readonly string StandInProject = Path.Combine(TestRepository.Root, "tools", StandIn);
     private static readonly string StandInPath = Path.Combine(StandInProject,
         Path.GetRelativePath(Path.Combine(TestRepository.Root, "tools", "E2eRunner.Tests"), AppContext.BaseDirectory), StandIn);
@@ -208,21 +209,44 @@ public sealed partial class TestRoundTests : IDisposable
     public async Task AFailedBuildFailsTheRoundBeforeAnyTestStarts(bool builds)
     {
         var step = builds ? "" : """<Error Text="the sample does not build" />""";
-        var program = await WriteProjectAsync("Sample", $"""<Project DefaultTargets="Build"><Target Name="Restore" /><Target Name="Build">{step}</Target></Project>""", "#!/bin/sh\ntouch \"$0.started\"\n");
+        var program = await WriteProjectAsync("Sample", SampleProject("bin/Debug/net10.0/Sample.dll", step), LeavesAMark);
         var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), Nothing, Generous, output);
+        var saved = await File.ReadAllTextAsync(Path.Combine(folder.FullName, "logs", "faults.txt"), TestContext.Current.CancellationToken);
+        Assert.Equal(!builds, saved.Contains("BuildFailed: Sample", StringComparison.Ordinal));
 
         Assert.Equal((builds, builds), (File.Exists($"{program}.started"), result.Faults.All(fault => fault.Kind != FaultKind.BuildFailed)));
         Assert.Equal(!builds, output.ToString().Contains("the sample does not build", StringComparison.Ordinal));
         Assert.Contains("FAILED", output.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>A real xunit program. When the constructor of a test attribute throws, xunit lists and runs the other tests and says nothing
-    /// about this one, so the round must learn from the built assembly that it exists.</summary>
+    /// <summary>The project now builds somewhere else, and a program of an earlier build still lies in the usual place: that one must not
+    /// run. When the project names no program, or one that is not there, the build counts as failed.</summary>
     [Theory]
-    [InlineData("")]
-    [InlineData("""throw new System.InvalidOperationException("no attribute");""")]
-    public async Task ATestThatXunitCannotDiscoverFailsTheRound(string constructor)
+    [InlineData("elsewhere/Renamed.dll", true)]
+    [InlineData("elsewhere/Missing.dll", false)]
+    [InlineData(null, false)]
+    public async Task ARoundRunsTheProgramThatTheProjectBuilds(string? target, bool there)
     {
+        var old = await WriteProjectAsync("Sample", SampleProject(target, ""), LeavesAMark);
+        var current = await WriteProgramAsync(Path.Combine(folder.FullName, "Sample", "elsewhere", "Renamed"), LeavesAMark);
+        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), Nothing, Generous, output);
+
+        Assert.Equal((false, there), (File.Exists($"{old}.started"), File.Exists($"{current}.started")));
+        Assert.Equal(!there, result.Faults.Any(fault => fault is { Kind: FaultKind.BuildFailed, Subject: "Sample" }));
+    }
+
+    /// <summary>A real xunit program. When the constructor of a test attribute throws, xunit lists and runs the other tests and says nothing
+    /// about this one, so the round must learn from the built assembly that it exists. The listing gives two methods of one name
+    /// the same ID, so a lost one would hide behind the other: such a name is a fault, lost or not.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task ATestThatXunitCannotDiscoverFailsTheRound(bool throws, bool overloaded)
+    {
+        var constructor = throws ? """throw new System.InvalidOperationException("no attribute");""" : "";
+        var overload = overloaded ? "[Theory, InlineData(1)] public void Lost(int a) { }" : "";
         var program = await WriteProjectAsync("Sample", "<Project />", "#!/bin/sh\nexec \"$DOTNET_HOST_PATH\" \"$0.dll\" \"$@\"\n");
         Compile($"{program}.dll", $$"""
             using System.Threading.Tasks;
@@ -231,13 +255,13 @@ public sealed partial class TestRoundTests : IDisposable
             namespace N;
             public sealed class OwnFactAttribute : FactAttribute { public OwnFactAttribute() { {{constructor}} } }
             public class Healthy { [Fact] public void Runs() { } }
-            public class Outer { public class Inner { [OwnFact] public void Lost() { } } }
+            public class Outer { public class Inner { [OwnFact] public void Lost() { } {{overload}} [Theory, InlineData(1), InlineData(2)] public void Rows(int a) { } } }
             public static class Start { public static Task<int> Main(string[] a) => Xunit.Runner.InProc.SystemConsole.ConsoleRunner.Run(a); }
             """);
         var result = await new Round(Options([Path.Combine(folder.FullName, "Sample")]), [program], Nothing, Generous, output).RunAsync();
 
-        if (constructor.Length == 0) Assert.True(result.Passed, output + await File.ReadAllTextAsync(Path.Combine(folder.FullName, "logs", "Sample.list.log"), TestContext.Current.CancellationToken));
-        else Assert.Equal((FaultKind.NotListed, "N.Outer+Inner.Lost"), (Assert.Single(result.Faults).Kind, result.Faults[0].Subject));
+        if (!throws && !overloaded) Assert.True(result.Passed, output + await File.ReadAllTextAsync(Path.Combine(folder.FullName, "logs", "Sample.list.log"), TestContext.Current.CancellationToken));
+        else Assert.Equal((!overloaded ? FaultKind.NotListed : throws ? FaultKind.NamedTwice : FaultKind.ListedTwice, "N.Outer+Inner.Lost"), (Assert.Single(result.Faults).Kind, result.Faults[0].Subject));
     }
 
     /// <summary>A round compares the listing with the public test methods only, so every test method must be public. No xunit analyzer asks
@@ -340,9 +364,24 @@ public sealed partial class TestRoundTests : IDisposable
     {
         var root = folder.CreateSubdirectory(name).FullName;
         await File.WriteAllTextAsync(Path.Combine(root, $"{name}.csproj"), project, TestContext.Current.CancellationToken);
-        var program = Path.Combine(root, "bin", "Debug", "net10.0", name);
+        return await WriteProgramAsync(Path.Combine(root, "bin", "Debug", "net10.0", name), script);
+    }
+
+    /// <summary>A project whose build does this step and names this file, if any, as what it built.</summary>
+    private static string SampleProject(string? target, string step) =>
+        $"""
+        <Project DefaultTargets="Build">
+          <PropertyGroup>{(target is null ? "" : $"<TargetPath>$(MSBuildProjectDirectory)/{target}</TargetPath>")}</PropertyGroup>
+          <Target Name="Restore" />
+          <Target Name="Build">{step}</Target>
+        </Project>
+        """;
+
+    private static async Task<string> WriteProgramAsync(string program, string script)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(program)!);
         await File.WriteAllTextAsync(program, script, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync($"{program}.dll", "", TestContext.Current.CancellationToken);
         Assert.Equal(0, Processes.Run("chmod", ["+x", program]).ExitCode);
         return program;
     }

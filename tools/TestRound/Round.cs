@@ -103,7 +103,7 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
 
     private async Task<RoundResult> FinishAsync(IReadOnlyList<RoundFault> faults, Stopwatch clock)
     {
-        if (faults.Count > 0) await File.WriteAllLinesAsync(Path.Combine(options.Logs, "faults.txt"), faults.Select(fault => fault.ToString())).ConfigureAwait(false);
+        if (faults.Count > 0) await RoundFault.SaveAsync(options.Logs, faults).ConfigureAwait(false);
         foreach (var fault in faults.Take(MostFaultsShown)) await output.WriteLineAsync(fault.ToString()).ConfigureAwait(false);
         if (faults.Count > MostFaultsShown) await output.WriteLineAsync($"and {faults.Count - MostFaultsShown} more in faults.txt").ConfigureAwait(false);
         await output.WriteLineAsync($"logs: {options.Logs}").ConfigureAwait(false);

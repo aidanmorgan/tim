@@ -53,7 +53,12 @@ dotnet build tools/anvil/CheckStagedTests.cs --nologo --no-incremental "-bl:$loc
 dotnet build tools/anvil/VerifyPolicy.cs --nologo --no-incremental "-bl:$local_gate_logs/verify-policy.binlog"
 ```
 
-<a id="test-round"></a>**Running the tests.** `tools/TestRound` builds the test projects you name, always, and runs their tests in several processes at once; when a build fails, no test starts. It prints PASSED only when every test it found ran exactly once and passed; a missing, repeated, skipped or failed result, an unreadable report, a process that ends before it reports its end, or a hanging process ends the round as FAILED and is named. So does a test that is written in the built assembly but that xunit does not list. The tool prints when each test program was built; an older date is right for a program that your edits do not reach.
+<a id="test-round"></a>**Running the tests.** `tools/TestRound` builds the test projects you name, always, and runs their tests in several processes at once; when a build fails, no test starts. It prints PASSED only when every test it found ran exactly once and passed; a missing, repeated, skipped or failed result, an unreadable report, a process that ends before it reports its end, or a hanging process ends the round as FAILED and is named. So does a test that is written in the built assembly but that xunit does not list, and a name that two test methods of one class share. The tool prints when each test program was built; an older date is right for a program that your edits do not reach.
+
+Two limits:
+
+- When the constructor of a data, before/after or trait attribute throws, xunit drops its rows or its effect without a word, and the tool does not see it. No test project defines such an attribute; whoever adds the first closes this gap first.
+- The tool's own build is incremental, so a scoped run does not see a source that was put back with an older date. The full round compiles everything anew.
 
 - **Full round:** only with the `full-round` skill. It runs the builds above and then the tool for all five test projects, including the shipped-output Node harnesses. It leaves out only the browser methods named in the one deferral list (`tools/E2eRunner/BrowserDeferral.cs`) and prints how many. Require zero failures and **Skipped: 0** for every project.
 - **Affected tests:** the same tool with the test project that holds the classes and one `--class` for each. Call it without `--no-build`, so that the tool itself is current too. A name must match a whole class name, short or full, and also takes the classes nested in it; an unknown name is refused.
