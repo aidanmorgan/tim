@@ -534,5 +534,6 @@ This contract was written by reading `8bfca4e6`, while the tool bar was still be
 - `PLAY-WORDS`: whether the wire from battery to motor solves "Saved for later", and whether the new parts list shows every name whole. The tool bar's T1 asks for it; if it is so, "Ball scoop" is still the better name.
 - `PLAY-NEXT`: whether the page can already read that everything rests, that nothing is still timed, and on which part a body lies. If one is missing, it is a general reading of the engine for any body, and comes first as a slice of its own.
 - `PLAY-CONTRAST`: which technique for the edge works in the web build, and what the measurement says of all 54 parts.
+- `PLAY-FOCUS`: seen in Chrome in `PLAY-PARTS`: after a click on Goal or Menu, `Tab`, `Shift+Tab` and the arrow keys leave the ring on that button for good, because it stands directly on the page's canvas layer. Inside the parts list `Tab` goes from row to row, but no key brings a player there. So K8 also reads a row's description by keyboard; `PLAY-PARTS` proved those words natively only. `AButtonReachedWithTheKeyboardIsNamed` counts steps and not buttons, and passes with a ring that never moves.
 
 No question is open for the owner.

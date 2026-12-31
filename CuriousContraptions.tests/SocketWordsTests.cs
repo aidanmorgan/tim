@@ -77,11 +77,11 @@ public sealed partial class PalettePlacementTests
         Lay(scene, ("battery", -4, 3), ("reload_shuttle", 1, 3));
         TakeTool(scene, "Power");
         Press(scene, StandsAt(scene, SocketAt(scene, 1, "Supply")));
-        Press(scene, BodyAt(scene, 2));
+        Press(scene, BetweenMarks(scene, "Power", 2));
         MoveTo(scene, EmptyBench(scene));
         Assert.Empty(LitNames());
         MoveTo(scene, StandsAt(scene, SocketAt(scene, 2, "AdvanceIn")));
-        Assert.True(LitNames() is ["Reload shuttle: Send"], $"{Status(scene)} | {string.Join(';', Names(scene))} | {SocketAt(scene, 2, "AdvanceIn")} {StandsAt(scene, SocketAt(scene, 2, "AdvanceIn"))} | {string.Join(' ', Marks(scene, "Power"))}");
+        Assert.Equal(["Reload shuttle: Send"], LitNames());
 
         string[] LitNames()
         {

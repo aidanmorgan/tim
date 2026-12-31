@@ -34,16 +34,16 @@ public sealed partial class PalettePlacementTests
     {
         Point(scene, EmptyBench(scene));
         PaletteRows(scene)[0].GrabFocus();
-        var read = 0;
+        var read = new HashSet<string>();
         for (var step = 0; step < 30; step++)
         {
             Strike(scene, Key.Tab, Key.Tab);
             if (scene.GetViewport().GuiGetFocusOwner() is not Button reached || !reached.HasMeta("part_kind")) continue;
             var part = TestBundle.Entry(new(reached.GetMeta("part_kind").AsString())).Metadata;
             Assert.Equal($"{part.DisplayName}: {part.Description}", Shown(scene).Text);
-            read++;
+            read.Add(part.Id);
         }
-        Assert.True(read > 5, $"the keyboard reached {read} rows");
+        Assert.True(read.Count > 5, $"the keyboard reached {read.Count} rows");
     });
 
     /// <summary>P1. A grey row says why it is grey and still what the part does, also the longest one. failure: in a Run the player presses it in
