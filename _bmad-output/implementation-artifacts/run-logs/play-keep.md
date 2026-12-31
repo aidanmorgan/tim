@@ -145,6 +145,8 @@ Three faults that the blind reviewer found on `45a6977e`, which holds main `09f3
 | B: "An earlier save stays as it was" while a write without an answer could still replace it | `WhileAWriteHasNoAnswerNobodyIsToldThatTheEarlierSaveStays` | Every failure says "not clear" until all writes are answered |
 | C: after a refused Load, an Undo replaced another tab's machine unseen | `ARefusedLoadDoesNotMakeAMachineOfAnotherTabKnown` | What a Load read and did not show stays unknown |
 
+The informed reviewer found one more, in words only: the rule and the contract promised that Save asks nothing for the whole visit. They now name the steps after which the page asks: opening a level, "Start again", and the Undo of a Load or a "Start again".
+
 **Checks:** all page tests, 1,058, and the Node harnesses, 285, on `1fe2ed09`; 0 failed, 0 skipped.
 
 **Chrome:** 33 checks on two tabs, Save, Load and Undo with the final words, and 2 on blocked site data on `1fe2ed09`; all seen. An earlier run missed two of the 33 because its script took the second tab's picture in the wrong level.
