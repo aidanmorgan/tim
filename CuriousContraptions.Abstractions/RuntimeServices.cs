@@ -41,12 +41,6 @@ public sealed class GpuAdmissionException : Exception
     public GpuAdmissionException(string message) : base(message) { }
 }
 
-/// <summary>
-/// Exclusive discrete owner in the simulation worker. An awaited GPU candidate cannot mutate a
-/// newer operation. At most one active GPU request plus one superseding Reset can be retained.
-/// Callers publish the value-only Committed read after an Applied result; no observer callback is
-/// part of the authority transaction.
-/// </summary>
 /// <summary>The presentation installation did not complete: superseded (no cause) or failed (the cause is inner).</summary>
 public sealed class WorkshopInstallationException : Exception
 {

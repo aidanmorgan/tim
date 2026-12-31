@@ -1,0 +1,11 @@
+id: no-html-sink-ts
+language: typescript
+severity: error
+message: 'No text becomes HTML. Use textContent, or create the elements.'
+note: 'A string written as HTML can carry a script (cross-site scripting).'
+rule:
+  any:
+    - any: [{ kind: assignment_expression }, { kind: augmented_assignment_expression }]
+      has: { field: left, regex: '(\.(innerHTML|outerHTML|srcdoc)|\[[''"`](innerHTML|outerHTML|srcdoc)[''"`]\])$' }
+    - kind: call_expression
+      has: { field: function, regex: '(\.insertAdjacentHTML|\[[''"`]insertAdjacentHTML[''"`]\]|\.setHTMLUnsafe|\.createContextualFragment|(^|\.)(document|contentDocument)\.write(ln)?)$' }

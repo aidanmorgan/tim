@@ -109,13 +109,17 @@ public partial class Workshop : Node3D
         set => _completeStartup = value;
     }
     internal Func<ICoreServices> CoreProvider { get; set; } = RuntimeProviders.Core;
+    /// <summary>The start of the page. It ends when the start is over. A failed start is logged and shown and does not fail this task; only a failure
+    /// of the logging itself would.</summary>
     internal Task Startup { get; private set; } = Task.CompletedTask;
     internal IWorkshopSaveStore SaveStore { get; set; } = new BrowserWorkshopSaveStore();
 
-    public override async void _Ready()
+    public override void _Ready() => Startup = StartAsync();
+
+    private async Task StartAsync()
     {
-        try { Startup = ReadyAsync(); await Startup; }
-        catch (Exception error) { HandlerFailed(nameof(_Ready), error); }
+        try { await ReadyAsync(); }
+        catch (Exception error) { HandlerFailed(nameof(StartAsync), error); }
     }
     protected void RefuseStartup(EngineProviderException error)
     {
@@ -663,8 +667,8 @@ public partial class Workshop : Node3D
         }
         catch (Exception error)
         {
-            // Logged with its context, never rethrown: an exception escaping an async void handler terminates the browser
-            // .NET runtime. The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
+            // Logged with its context, never rethrown: a failure here concerns only the picture.
+            // The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
             EngineLog.Error($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
             _tool = null;
             _dragging = false;

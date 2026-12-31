@@ -3,6 +3,7 @@ using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using Godot;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace CuriousContraptions;
 
@@ -33,5 +34,8 @@ public partial class MachineWorld : Node3D
     {
         if (what == NotificationPredelete) Registry?.Pale.Release();
     }
-    public override async void _ExitTree() => await DisposeWorkshop();
+    /// <summary>The end of the workers, after every exit of this world from the tree so far. A failed disposal is recorded and does not
+    /// fail this task; only a failure of the recording itself would.</summary>
+    internal Task Disposal { get; private set; } = Task.CompletedTask;
+    public override void _ExitTree() => Disposal = Task.WhenAll(Disposal, DisposeWorkshop());
 }

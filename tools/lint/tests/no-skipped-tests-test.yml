@@ -1,0 +1,14 @@
+id: no-skipped-tests
+valid:
+  - class C { [Fact] public void M() { } }
+  - class C { [Fact(DisplayName = "Skip")] public void M() { } }
+  - class C { [Theory] [InlineData("skipped")] public void M(string x) { } }
+  - class C { void M() { Assert.Equal(2, list.Skip(1).Count()); } }
+  - '[StructLayout(LayoutKind.Explicit)] struct S { }'
+invalid:
+  - class C { [Fact(Skip = "later")] public void M() { } }
+  - class C { [Theory(DisplayName = "x", SkipWhen = nameof(X))] public void M() { } }
+  - class C { [Fact(SkipUnless = nameof(X))] public void M() { } }
+  - class C { [Fact(Explicit = true)] public void M() { } }
+  - class C { void M() { Assert.Skip("later"); } }
+  - class C { void M() { Xunit.Assert.SkipWhen(x, "later"); } }

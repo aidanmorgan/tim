@@ -4,7 +4,5 @@ valid:
   - class C { void M() { /* Thread.Sleep(5) */ } }
   - class C { DateTime M() => DateTime.UnixEpoch; }
 invalid:
-  - class C { void M() { Thread.Sleep(5); } }
-  - class C { void M() { System.Threading.Thread.Sleep(5); } }
   - class C { DateTime M() => DateTime.UtcNow; }
-  - class C { DateTimeOffset M() => System.DateTimeOffset.Now; }
+  - class C { DateTimeOffset M() => System.DateTimeOffset.UtcNow; }

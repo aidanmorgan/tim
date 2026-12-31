@@ -316,7 +316,7 @@ export class Player implements Watched {
             seen = await this.read(buttonRow);
             for (const line of seen) {
                 // The button's icon can be read as a letter or two before its word.
-                const read = line.text.toLowerCase().replace(/[^a-z]/g, '');
+                const read = line.text.toLowerCase().replaceAll(/[^a-z]/g, '');
                 const says = Object.values(RunButton).find(word => read.endsWith(word) && read.length <= word.length + 2);
                 if (says !== undefined) return { says, at: [line.x, line.y] };
             }

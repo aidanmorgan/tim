@@ -1,0 +1,8 @@
+id: no-obsolete-member
+language: csharp
+severity: error
+message: 'Nothing is kept as obsolete. Delete the member and update its callers in the same slice.'
+note: 'Refactor forward (AGENTS.md): a retained deprecated member is a review failure.'
+rule:
+  kind: attribute
+  has: { field: name, regex: '(^|\.)Obsolete(Attribute)?$' }
