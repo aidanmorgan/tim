@@ -118,7 +118,7 @@ internal sealed partial class IslandKernel
     private (float Part, bool Given) WhereLeastIsGiven(RowView view)
     {
         var without = Given(view);
-        float slope = 0f, bend = 0f;
+        float slope = 0f, curve = 0f;
         for (var r = 0; r < view.RowCount; r++)
         {
             if (!_admitted[r] || !IsSweepRow(view, r) || _gripLambda[r] == 0f) continue;
@@ -126,16 +126,16 @@ internal sealed partial class IslandKernel
             var change = _gripLambda[r] * (view.RowVelocity(r, _gripV, _gripW) - speed);
             if (!_pushing[r]) { slope += change; continue; }
             slope += _gripLambda[r] * (speed - view.Target[r]);
-            bend += change;
+            curve += change;
         }
         for (var b = 0; b < view.BodyCount; b++)
         {
             Vector3 dv = _gripV[b] - _v[b], dw = _gripW[b] - _w[b];
             slope -= Product(view, b, _v[b] - _coldV[b], _w[b] - _coldW[b], dv, dw);
-            bend -= .5f * Product(view, b, dv, dw, dv, dw);
+            curve -= .5f * Product(view, b, dv, dw, dv, dw);
         }
-        var part = bend > 0f ? Math.Clamp(-slope / (2f * bend), 0f, 1f) : 0f;
-        return (part, without + part * (slope + part * bend) > 0f);
+        var part = curve > 0f ? Math.Clamp(-slope / (2f * curve), 0f, 1f) : 0f;
+        return (part, without + part * (slope + part * curve) > 0f);
     }
 
     /// <summary>Body <paramref name="b"/>'s part of the mass-weighted product of two velocity fields; half of a field's product with

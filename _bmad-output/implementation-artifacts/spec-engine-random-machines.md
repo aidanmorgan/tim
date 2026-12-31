@@ -24,7 +24,7 @@ context:
 | Fault | What a player sees | Cause | Repair |
 | --- | --- | --- | --- |
 | 1. Friction pushes | A ball of 0.03 kg between two heavy ones jumps from 1.9 to 22 m/s in a tick (seed 178) | A contact starts each substep with its friction of the substep before. When its sliding has turned round, that friction pushes along the motion. The one friction sweep steps by the mobility of the free light ball, which its neighbours really hold, and takes back a few percent only | After the exact solve in Relax, the energy that friction gives the island is worked out. If there is any, the contacts that give it are taken back to where friction gives least |
-| 2. Friction of a contact that is gone | A ball that has bounced off a wall moves 8 to 40 mm aside in one tick (seeds 73, 126, 162, 181, 206) | Push, which moves the bodies, has no friction row, so nothing took back the friction kept from a contact that had just parted | Where the normal rows of a contact carry nothing in Push, its kept friction is dropped, and Push is solved once more |
+| 2. Friction of a contact that is gone | A ball that has bounced off a wall moves 8 to 40 mm aside in one tick (seeds 73, 126, 162, 181, 206) | Push, which moves the bodies, has no friction row, so nothing took back the friction kept from a contact that had just parted | Where the normal rows of a contact carry nothing in Push, its kept friction leaves Push, and Push is solved once more. Relax keeps it and bounds it by its own load |
 | 3. A bounce that cannot be met | A ball struck down in a gap of its own size leaves with 163 J of 112.5 J | The floor asks the ball to bounce up, the ceiling holds it. The pass before its scaling then has 20 MJ, and the allowance for rounding in the energy cap was measured by that | The allowance is measured by the two energies that are compared |
 
 - **The recorded guess was wrong.** Fault 1 does not come from the friction that the exact re-solve keeps.
@@ -48,6 +48,8 @@ In ticks with a kick, 3 of the 1,320 scenes gained more than the kickers paid, 6
 220 seeds of each mix of the new machines, 5 s each: before the repair 28, 14, 0 and 24 of them gained energy; after it none.
 
 **Rest and grip**, ten neighbouring starts each. A belt carries its load 0.02 mm behind; a brake holds without slipping; slope, wall and pyramid do not creep. Stacked plates creep 0 to 3 mm (before 3 to 14) and sleep in 10 of 10 (before 9). A heap creeps 0.001 to 171 mm (before 0.013 to 174) and sleeps in 3 of 10 (before 4). That is inside the spread of the starts. Measured again after the repair of fault 3, with the same result.
+
+A loaded bridge of hinged planks sleeps in 10 of 10. The first form of repair 2 kept one awake, because it took the kept friction from Relax too ([run log](run-logs/spec-engine-random-machines.md), R6).
 
 **The bounce itself.** Basketball, Tennis ball, Pool ball and Bowling ball, dropped from two heights: on the bench and on the Trampoline every height they return to is the same to 0.1 mm as before. On the Bumper, struck off its middle, the later heights differ by at most 5 mm in 4.6 m.
 

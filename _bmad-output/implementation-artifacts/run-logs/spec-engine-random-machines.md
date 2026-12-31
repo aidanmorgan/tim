@@ -28,6 +28,17 @@ The after-measurement still had one scene with a gain: seed 218 with kickers, ti
 
 The two friction faults got a small scene each, run on the engine of `8885b2cd` and on the repaired one: 48.0 J after 42.6 J, and 10.2 mm off the way, against none. Rest, bounce and cost were measured on both builds; the figures are in the contract. The affected round of commit `4495821c` had run no test: the command named one class twice and was refused. Then main `2808879a`, documents and tools only.
 
+## R6 The loaded bridge
+
+The cylinder repair `4e220e71` was merged in `7b4ca585`. The affected round of commit `0d366cc8` failed. `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge` had none of its 4 planks asleep, and 805 stopped solves for 162. It was the repair of fault 2:
+
+- **Cause.** The bridge slept as before without that repair, and without the repair of fault 1 nothing changed. A contact that Push lifts out of a small overlap was taken for parted, and its kept friction was dropped for Relax too, where it still pressed. Relax's one sweep cannot build that grip up again, so the bridge went on rocking.
+- **Repair.** The friction now leaves Push only. Relax starts with it as before and bounds it by its own load. All 4 planks sleep at tick 158, before the slice at 178.
+- **Why the rest scenes missed it.** None of them had a part that is held more often than it needs, as a plank is that hangs on two hinges and lies on a block. The only hinge and slider were in the brake, one each. That such parts are what makes Push lift a loaded contact is inferred, the other scenes were not traced for it. The bridge is now one of the scenes, with ten starts: all ten sleep, the last at tick 856.
+- **`TrampolineTests`, a Weight that slides in fast.** On the failed commit it rolled over the far rail (x 1.34 m), fell on the bench outside (x 2.29 m) and tumbled back under the bed. It never went through the bed. With the repair it tumbles outward to x 3.36 m, and the test passes unchanged.
+- **`TheShippedSolverNamesNoElement`** refused the variable name `bend`, which is also a part. It is renamed.
+- 11 static gates had failed for want of their compiler logs.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
