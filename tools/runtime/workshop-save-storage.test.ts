@@ -12,23 +12,26 @@ class StorageRequest extends EventTarget {
     succeed() { const event = new Event('success'); this.dispatchEvent(event); this.onsuccess?.(event); }
 }
 interface Transaction { readonly request: StorageRequest; oncomplete?: () => void; onabort?: () => void; error?: Error; requestSuccess(): void; commit(): void; abort(): void; }
+// The key under which the saves of today's players are stored.
+const ownSlot = 1;
 async function harness(initial?: Uint8Array) {
-    let durable = initial, current!: Transaction, closed = 0;
+    const durable = new Map<string | number, Uint8Array>(initial === undefined ? [] : [[ownSlot, initial]]);
+    let current!: Transaction, closed = 0;
     let opened!: () => void;
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
     const database = {
         close() { closed++; },
         transaction(_store: string, mode: string) {
-            let pending: Uint8Array | undefined, request: StorageRequest | undefined;
+            let pending: [string | number, Uint8Array] | undefined, request: StorageRequest | undefined;
             const transaction = {
                 oncomplete: undefined as (() => void) | undefined, onabort: undefined as (() => void) | undefined, error: undefined as Error | undefined,
                 objectStore() { return {
-                    put(value: Uint8Array) { pending = new Uint8Array(value); request = new StorageRequest(); return request; },
-                    get() { request = new StorageRequest(durable === undefined ? undefined : new Uint8Array(durable)); return request; }
+                    put(value: Uint8Array, key: string | number) { pending = [key, new Uint8Array(value)]; request = new StorageRequest(); return request; },
+                    get(key: string | number) { const found = durable.get(key); request = new StorageRequest(found && new Uint8Array(found)); return request; }
                 }; },
                 get request() { assert.ok(request); return request; },
                 requestSuccess() { this.request.succeed(); },
-                commit() { if (mode === 'readwrite') durable = pending; this.oncomplete?.(); },
+                commit() { if (mode === 'readwrite' && pending) durable.set(...pending); this.oncomplete?.(); },
                 abort() { this.error = new Error('controlled transaction abort'); this.onabort?.(); }
             };
             current = transaction; opened(); return transaction;
@@ -45,7 +48,7 @@ async function harness(initial?: Uint8Array) {
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
-    return { api: module.namespace as unknown as Api, get current() { return current; }, get durable() { return durable; }, get closed() { return closed; },
+    return { api: module.namespace as unknown as Api, get current() { return current; }, get durable() { return durable.get(ownSlot); }, get closed() { return closed; },
         async opened() { await transactionOpened; transactionOpened = new Promise<void>(resolve => { opened = resolve; }); } };
 }
 // The production save codec belongs to C#. This opaque-storage fixture gives its consumer
@@ -69,7 +72,7 @@ test('request success cannot complete Save; transaction abort preserves prior va
     const previous = { revision: 7, massKg: 2.5, bodyId: 4294967297n };
     const h = await harness(fixture(previous));
     let settled = false, requestSucceeded = false;
-    const pending = h.api.saveConstruction(fixture({ revision: 8, massKg: 4, bodyId: 81n }));
+    const pending = h.api.saveConstruction(fixture({ revision: 8, massKg: 4, bodyId: 81n }), null);
     pending.then(() => { settled = true; }, () => { settled = true; });
     await h.opened();
     const putRequest = h.current.request;
@@ -87,20 +90,25 @@ test('request success cannot complete Save; transaction abort preserves prior va
 test('committed Save owns caller input and Load returns independent values', async () => {
     const saved = { revision: 42, massKg: 0.25, bodyId: 18446744073709551615n };
     const h = await harness(), input = fixture(saved);
-    const pending = h.api.saveConstruction(input); input.fill(4);
+    const pending = h.api.saveConstruction(input, null); input.fill(4);
     await h.opened(); h.current.commit(); await pending;
     assert.deepEqual(decodeFixture(h.durable), saved);
-    const loaded = h.api.loadConstruction(FixtureBytes); await h.opened(); h.current.commit();
+    const loaded = h.api.loadConstruction(null); await h.opened(); h.current.commit();
     const result = Uint8Array.from(Buffer.from(await loaded, 'base64'));
     assert.deepEqual(decodeFixture(result), saved);
     result.fill(5);
     assert.deepEqual(decodeFixture(h.durable), saved); assert.equal(h.closed, 2);
 });
-test('missing save is empty and incompatible width refuses without replacement', async () => {
-    const h = await harness(), missing = h.api.loadConstruction(FixtureBytes);
-    await h.opened(); h.current.commit(); assert.equal(await missing, '');
-    const previous = { revision: 3, massKg: 8, bodyId: 17n };
-    const stored = await harness(fixture(previous)), wrongWidth = stored.api.loadConstruction(FixtureBytes + 1);
-    await stored.opened(); stored.current.commit(); await assert.rejects(wrongWidth, /Unsupported construction save/);
-    assert.deepEqual(decodeFixture(stored.durable), previous); assert.equal(stored.closed, 1);
+test('what the page keeps stands beside the own save, and what was never stored is empty', async () => {
+    const own = { revision: 3, massKg: 8, bodyId: 17n }, machines = { 'kept/one': { revision: 4, massKg: 1, bodyId: 5n }, 'kept/two': { revision: 9, massKg: 2, bodyId: 6n } };
+    const h = await harness(fixture(own));
+    const read = async (kept: string | null) => { const answer = h.api.loadConstruction(kept); await h.opened(); h.current.commit(); return answer; };
+    assert.equal(await read('kept/one'), '');
+    for (const [name, machine] of Object.entries(machines)) {
+        const written = h.api.saveConstruction(fixture(machine), name);
+        await h.opened(); h.current.commit(); await written;
+    }
+    // failure: the page writes one machine over another, and a lesson opens with the parts of another lesson.
+    for (const [name, machine] of Object.entries({ ...machines, own }))
+        assert.deepEqual(decodeFixture(Uint8Array.from(Buffer.from(await read(name === 'own' ? null : name), 'base64'))), machine);
 });

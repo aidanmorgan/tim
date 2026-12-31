@@ -7,8 +7,8 @@ namespace CuriousContraptions;
 
 public partial class Workshop
 {
-    /// <summary>The parts of the Run <see cref="_fallenEpoch"/> that the player has been told have fallen.</summary>
-    private readonly HashSet<GpuBodyId> _toldFallen = [];
+    /// <summary>The parts of the Run <see cref="_fallenEpoch"/> that the player has been told have fallen, each with its name.</summary>
+    private readonly Dictionary<GpuBodyId, string> _toldFallen = [];
     private SimulationEpoch _fallenEpoch;
 
     /// <summary>Says once in a Run of each loose part that it fell off the bench. A machine that has reached its goal says no more.</summary>
@@ -17,15 +17,31 @@ public partial class Workshop
         var read = World.WorkshopRead;
         if (read.Epoch != _fallenEpoch) { _toldFallen.Clear(); _fallenEpoch = read.Epoch; }
         if (World.WorkshopPhase is not (WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)) return;
+        if (World.GoalPhase == WorkshopGoalPhase.Solved) return;
+        var fallen = new List<(GpuBodyId Id, string Title)>();
         for (var index = 0; index < read.Bodies.Count; index++)
         {
             var id = read.Bodies[index].Body.Id;
-            if (!IsBelowBench(read.Bodies[index]) || _toldFallen.Contains(id)) continue;
-            if (World.Parts.FirstOrDefault(part => part.AuthoredId == id) is not { } part || !HasFallen(id)) continue;
-            if (World.GoalPhase == WorkshopGoalPhase.Solved) return;
-            _toldFallen.Add(id);
-            _status.Text = $"The {World.Registry.Definitions[part.PartId].Title} fell off the bench.";
+            if (!IsBelowBench(read.Bodies[index]) || _toldFallen.ContainsKey(id)) continue;
+            if (World.Parts.FirstOrDefault(part => part.AuthoredId == id) is { } part && HasFallen(id))
+                fallen.Add((id, World.Registry.Definitions[part.PartId].Title));
         }
+        if (fallen.Count == 0) return;
+        _status.Text = FallWords([.. fallen.Select(part => part.Title)], [.. _toldFallen.Values]);
+        foreach (var (id, title) in fallen) _toldFallen.Add(id, title);
+    }
+
+    /// <summary>What the line says of the parts that fall in one frame, after those told before. No fall gives the words that stand there
+    /// already, or the player would not notice it.</summary>
+    private static string FallWords(string[] fallen, string[] before)
+    {
+        if (fallen is [var one])
+            return before.Count(title => title == one) is > 0 and var earlier
+                ? $"Another {one} fell off the bench, {earlier + 1} so far." : $"The {one} fell off the bench.";
+        if (fallen is [var first, var second] && first != second && !before.Contains(first) && !before.Contains(second))
+            return $"The {first} and the {second} fell off the bench.";
+        var all = before.Length == 0 ? "" : $", {before.Length + fallen.Length} so far";
+        return $"{fallen.Length} parts fell off the bench{all}.";
     }
 
     private static bool IsBelowBench(PhysicsBodyRead body) =>

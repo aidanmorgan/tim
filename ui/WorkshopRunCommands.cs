@@ -97,7 +97,7 @@ public partial class Workshop
     /// <summary>Puts the last refusal back over what was written since.</summary>
     private void KeepRefusalReadable()
     {
-        if (_refusal is { } words && World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = words;
+        if (_refusal is { } words && World.WorkshopPhase != WorkshopSimulationPhase.Faulted) SayNotDone(words);
     }
 
     private Task<bool> SendAsync(RunWish wish) => wish switch

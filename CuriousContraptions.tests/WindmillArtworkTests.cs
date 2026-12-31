@@ -10,7 +10,7 @@ public sealed class WindmillArtworkTests(NativeSceneFixture godot)
     [Fact]
     public async Task ResponseEditorRefusesInvalidValuesWithoutChangingUndoOrInstalledConstruction()
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask;
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(h));
@@ -42,7 +42,7 @@ public sealed class WindmillArtworkTests(NativeSceneFixture godot)
     [Fact]
     public async Task NativeRotorAndOutputFollowCommittedStateAndResetAuthoredTransforms()
     {
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask;
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(h));

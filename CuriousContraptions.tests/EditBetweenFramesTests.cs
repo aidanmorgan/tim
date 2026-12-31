@@ -86,6 +86,7 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
+            transport.Output(transport.Controls[^1], AnimationOutputKind.Acknowledgement); // The level that opened put its hint away.
             foreach (var control in new[] { WorkshopUiControl.Goal, WorkshopUiControl.ShowHint })
                 Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(control))
                     .EmitSignal(Button.SignalName.Pressed);

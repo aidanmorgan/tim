@@ -188,6 +188,9 @@ public sealed class WorkshopUiFailureTests
             var root = CSharpSyntaxTree.ParseText(File.ReadAllText(path), cancellationToken: cancellation).GetRoot(cancellation);
             if (Invokes(root, "diagnostics", "Rejection"))
                 violations.Add($"{Path.GetFileName(path)}: logs a rejection without WorkshopUiFailure.Report");
+            // Both read a stack frame that the published build does not have, so there they throw and hide what they report.
+            if (Invokes(root, "GD", "PushError") || Invokes(root, "GD", "PushWarning"))
+                violations.Add($"{Path.GetFileName(path)}: logs with GD instead of EngineLog.Error");
             foreach (var clause in root.DescendantNodes().OfType<CatchClauseSyntax>().Where(clause => !CatchReports(clause)))
                 violations.Add($"{Path.GetFileName(path)}:{clause.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {clause.CatchKeyword} neither reports nor rethrows");
         }
@@ -197,7 +200,7 @@ public sealed class WorkshopUiFailureTests
 
     // A catch reports when it classifies (WorkshopUiFailure.Report), records a fault (Diagnostics.Fault) or rethrows.
     // Story 9R.0c's handler boundary also reports: it passes the caught exception to the same-type HandlerFailed, or logs
-    // it whole with GD.PushError. Either one counts only when the caught exception itself is among its arguments.
+    // it whole with EngineLog.Error. Either one counts only when the caught exception itself is among its arguments.
     private static bool CatchReports(CatchClauseSyntax clause)
     {
         var caught = clause.Declaration?.Identifier.ValueText;
@@ -207,7 +210,7 @@ public sealed class WorkshopUiFailureTests
         return RefuseStartupReports(clause, caught) || Invokes(clause.Block, "WorkshopUiFailure", "Report") || Invokes(clause.Block, "Diagnostics", "Fault")
             || clause.Block.DescendantNodes().OfType<ThrowStatementSyntax>().Any(statement => statement.Expression is null)
             || invocations.Any(invocation => invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "HandlerFailed" } && PassesCaught(invocation))
-            || invocations.Any(invocation => invocation.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "GD" }, Name.Identifier.ValueText: "PushError" }
+            || invocations.Any(invocation => invocation.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "EngineLog" }, Name.Identifier.ValueText: "Error" }
                 && PassesCaught(invocation));
     }
 
@@ -235,8 +238,8 @@ public sealed class WorkshopUiFailureTests
 
     private static bool PushesWholeParameter(ExpressionSyntax expression, string parameter) =>
         expression is InvocationExpressionSyntax
-        { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "GD" },
-            Name.Identifier.ValueText: "PushError" } } call
+        { Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "EngineLog" },
+            Name.Identifier.ValueText: "Error" } } call
         && call.ArgumentList.Arguments.Count == 1
         && IsWholeParameter(call.ArgumentList.Arguments[0].Expression, parameter);
 
@@ -247,13 +250,13 @@ public sealed class WorkshopUiFailureTests
         && receiver.Identifier.ValueText == parameter && whole.ArgumentList.Arguments.Count == 0;
 
     [Theory]
-    [InlineData("protected", "GD.PushError(failure.ToString());", "RefuseStartup(error);", true)]
-    [InlineData("protected", "GD.PushError(failure.ToString());", "RefuseStartup(other);", false)]
-    [InlineData("protected", "GD.PushError(failure.ToString());", "Other.RefuseStartup(error);", false)]
+    [InlineData("protected", "EngineLog.Error(failure.ToString());", "RefuseStartup(error);", true)]
+    [InlineData("protected", "EngineLog.Error(failure.ToString());", "RefuseStartup(other);", false)]
+    [InlineData("protected", "EngineLog.Error(failure.ToString());", "Other.RefuseStartup(error);", false)]
     [InlineData("protected", "", "RefuseStartup(error);", false)]
-    [InlineData("protected", "GD.PushError(failure.Message);", "RefuseStartup(error);", false)]
-    [InlineData("protected", "GD.PushError(other.ToString());", "RefuseStartup(error);", false)]
-    [InlineData("private", "GD.PushError(failure.ToString());", "RefuseStartup(error);", false)]
+    [InlineData("protected", "EngineLog.Error(failure.Message);", "RefuseStartup(error);", false)]
+    [InlineData("protected", "EngineLog.Error(other.ToString());", "RefuseStartup(error);", false)]
+    [InlineData("private", "EngineLog.Error(failure.ToString());", "RefuseStartup(error);", false)]
     public void RefusalReporterRequiresTheExactProtectedBoundaryAndWholeCaughtException(
         string visibility, string report, string call, bool reports)
     {
@@ -266,14 +269,14 @@ public sealed class WorkshopUiFailureTests
 
     [Theory]
     [InlineData("try { } catch (Exception error) { HandlerFailed(nameof(M), error); }", true)]
-    [InlineData("try { } catch (Exception error) { GD.PushError($\"failed: {error}\"); }", true)]
+    [InlineData("try { } catch (Exception error) { EngineLog.Error($\"failed: {error}\"); }", true)]
     [InlineData("try { } catch (Exception error) { Diagnostics.Fault(FaultSite.UiHandler, error); }", true)]
     [InlineData("try { } catch (Exception error) { _status.Text = WorkshopUiFailure.Report(error); }", true)]
     [InlineData("try { } catch (Exception) { throw; }", true)]
     [InlineData("try { } catch (Exception error) { HandlerFailed(nameof(M), other); }", false)]
-    [InlineData("try { } catch (Exception error) { GD.PushError(\"failed\"); }", false)]
-    [InlineData("try { } catch (Exception) { GD.PushError(\"failed\"); }", false)]
-    [InlineData("try { } catch (Exception error) { GD.PushWarning($\"{error}\"); }", false)]
+    [InlineData("try { } catch (Exception error) { EngineLog.Error(\"failed\"); }", false)]
+    [InlineData("try { } catch (Exception) { EngineLog.Error(\"failed\"); }", false)]
+    [InlineData("try { } catch (Exception error) { GD.PushError($\"{error}\"); }", false)]
     [InlineData("try { } catch (Exception error) { Other.HandlerFailed(nameof(M), error); }", false)]
     [InlineData("try { } catch (Exception error) { _status.Text = error.Message; }", false)]
     public void TheCatchRuleAcceptsOnlyAReportOrTheHandlerBoundaryPassingTheCaughtException(string body, bool reports)

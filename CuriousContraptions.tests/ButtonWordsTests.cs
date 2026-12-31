@@ -154,6 +154,7 @@ public sealed partial class PalettePlacementTests
         var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
+            PlaceAt(scene, new("ball"), new(-3, 3, 0));
             Frame(scene);
             Action(scene, "Save");
             for (var time = 1; time <= 2; time++)
@@ -232,11 +233,13 @@ public sealed partial class PalettePlacementTests
     [InlineData(1366, 650)]
     public void EveryRefusalStandsWholeOnTheHintLine(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
+        var lost = WorkshopRejectionWords.NotKeptIn(PuzzleCatalogue.Playable.MaxBy(lesson => PuzzleCatalogue.Presentation(lesson).Title.Length));
         var refusals = Enum.GetValues<WorkshopRejection>().Where(reason => reason != WorkshopRejection.None).SelectMany(reason =>
         {
             var result = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
-            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.Of(result, RefusedRequest.Load) + " Your machine stays as it is.", WorkshopRejectionWords.OfReset(result), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
+            return new[] { WorkshopRejectionWords.Of(result), WorkshopRejectionWords.Of(result, RefusedRequest.Load) + " Your machine stays as it is.", WorkshopRejectionWords.OfReset(result, lost), WorkshopRejectionWords.OfCancel(result), WorkshopRejectionWords.Stopped(reason) };
         })
+            .Concat(PuzzleCatalogue.Playable.Select(lesson => $"{WorkshopRejectionWords.KeptFromElsewhere} {PuzzleCatalogue.Presentation(lesson).Task}"))
             .Concat(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage))
             .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)))
             .Concat(PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Task))

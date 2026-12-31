@@ -21,6 +21,15 @@ internal static partial class BrowserWorkshopStartup
         Qualify();
     }
 
+    [JSImport("fetchingMachine", "workshopIsolation")]
+    private static partial void Fetching();
+    /// <summary>Tells the loading screen, while there is one, that the start waits for what the browser has kept.</summary>
+    internal static async Task FetchingMachine()
+    {
+        await ImportPage();
+        Fetching();
+    }
+
     /// <summary>Stops the page's start through its one failure path: it shows <paramref name="reason"/> in place of the loading screen
     /// and logs it as an error. A start the page has already stopped keeps its first reason.</summary>
     internal static async Task Fail(string reason)
