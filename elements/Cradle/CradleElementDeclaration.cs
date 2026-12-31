@@ -20,7 +20,7 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
         Id: "cradle",
         Category: ElementCategory.Motion,
         DisplayName: "Ball cradle",
-        Description: "Holds a ball that settles in it. Open one end and a gate can let the ball out.",
+        Description: "Holds a ball that settles in it. With one end open, a gate there can hold the ball back and let it go.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 105,
         IconPath: "res://elements/Cradle/icon.svg",

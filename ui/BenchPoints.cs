@@ -9,6 +9,9 @@ namespace CuriousContraptions;
 /// <summary>The page in layout units: its size, and what covers the bench on it.</summary>
 internal readonly record struct BenchPage(Vector2 Size, ImmutableArray<Rect2> Panels)
 {
+    /// <summary>Whether the other page has the same size and the same panels, in a list of its own or not.</summary>
+    public bool IsSameAs(BenchPage other) => Size == other.Size && Panels.SequenceEqual(other.Panels);
+
     public bool IsFree(Rect2 place)
     {
         if (!new Rect2(Vector2.Zero, Size).Encloses(place)) return false;
@@ -82,15 +85,26 @@ internal static class BenchPoints
     }
 
     /// <summary>Where the words about what a press would take stand: above the pointer, clear of it and of the mark beside it. At the top
-    /// edge they stand beside the pointer, on the side with more room, and where neither side holds them below it.</summary>
+    /// edge they stand beside the pointer, on the side with more room, and where neither side holds them below it. A mark farther away does
+    /// not draw them from the pointer: they take the first of these places that does not cover it, and only where it leaves none, in a
+    /// corner of the page, one past the mark.</summary>
     public static Rect2 AtFinger(Vector2 page, Vector2 finger, Vector2? mark, Vector2 words)
     {
-        var (low, high) = mark is { } at ? (finger.Min(at), finger.Max(at)) : (finger, finger);
+        var at = mark ?? finger;
+        var pastMark = PlacesAround(page, finger, finger.Min(at), finger.Max(at), words);
+        var places = finger.DistanceTo(at) <= FingerClear ? pastMark : [.. PlacesAround(page, finger, finger, finger, words), .. pastMark];
+        var onPage = new Rect2(Vector2.Zero, page).Grow(.01f);
+        Rect2[] whole = [.. places.Where(way => onPage.Encloses(way)).DefaultIfEmpty(places[^1])];
+        return whole.FirstOrDefault(way => mark is not { } shown || !way.Grow(MarkReach).HasPoint(shown), whole[0]);
+    }
+
+    /// <summary>The places for words around the box from low to high, the best first: above it, on the side with more room, on the other, below.</summary>
+    private static Rect2[] PlacesAround(Vector2 page, Vector2 finger, Vector2 low, Vector2 high, Vector2 words)
+    {
         var place = (finger - words / 2).Clamp(Vector2.Zero, (page - words).Max(Vector2.Zero));
-        if (low.Y - FingerClear - words.Y is var above && above >= 0) return new(new(place.X, above), words);
-        var (left, right) = (low.X - FingerClear, page.X - high.X - FingerClear);
-        if (Mathf.Max(left, right) < words.X) return new(new(place.X, high.Y + FingerClear), words);
-        return new(new(right >= left ? high.X + FingerClear : left - words.X, place.Y), words);
+        Rect2 left = new(low.X - FingerClear - words.X, place.Y, words), right = new(high.X + FingerClear, place.Y, words);
+        Rect2 above = new(place.X, low.Y - FingerClear - words.Y, words), below = new(place.X, high.Y + FingerClear, words);
+        return page.X - high.X >= low.X ? [above, right, left, below] : [above, left, right, below];
     }
 
     private static Vector2 Centroid(ImmutableArray<Vector2> outline)

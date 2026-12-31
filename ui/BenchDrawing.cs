@@ -13,8 +13,9 @@ internal sealed record BenchFill(ImmutableArray<Vector2> Outline, Color Colour) 
 internal sealed record BenchLine(ImmutableArray<Vector2> Line, Color Colour, float Width) : BenchPaint;
 internal sealed record BenchWords(Rect2 Place, string Words) : BenchPaint;
 
-/// <summary>How a mark stands out: as it is, in a ring because it can be taken, or faint because the strand in hand does not fit.</summary>
-internal enum MarkLook { Plain, Lit, Faint }
+/// <summary>How a mark stands out: as it is, in a ring because it can be taken, in a wide ring because a click takes it now, or faint because
+/// the strand in hand does not fit.</summary>
+internal enum MarkLook { Plain, Lit, Aimed, Faint }
 
 /// <summary>Collects what stands over the bench while the player connects parts: points, marks and names (visual-and-ux-design.md,
 /// "Connection Kinds"). Whatever the order it is told, marks lie over the thin lines, and names over marks.</summary>
@@ -22,7 +23,7 @@ internal sealed class BenchPicture
 {
     public static readonly Color Edge = new("#293954"), Open = new("#fff8e9"), Lit = new("#efffbd");
     public const float EdgeWidth = 2;
-    private const float LineWidth = 1.5f, RimWidth = 5, SymbolWidth = 2, Round = 6;
+    private const float LineWidth = 1.5f, RimWidth = 5, SymbolWidth = 2, Round = 6, AimedReach = BenchPoints.MarkReach + 4;
 
     private readonly ImmutableArray<BenchPaint>.Builder _lines = ImmutableArray.CreateBuilder<BenchPaint>(),
         _marks = ImmutableArray.CreateBuilder<BenchPaint>(), _names = ImmutableArray.CreateBuilder<BenchPaint>();
@@ -46,24 +47,29 @@ internal sealed class BenchPicture
         Stand(kind, at, true, look, [new BenchWords(new(at - size / 2, size), words)]);
     }
 
-    /// <summary>The thin line from a mark that has moved aside to its socket.</summary>
-    public void Lead(Vector2 socket, Vector2 at) => _lines.Add(new BenchLine([socket, at], Edge, LineWidth));
+    /// <summary>The thin line to a mark, from its socket when it has moved aside or from its name when that stands off.</summary>
+    public void Lead(Vector2 from, Vector2 mark) => _lines.Add(new BenchLine([from, mark], Edge, LineWidth));
 
-    /// <summary>The name of a point that stands on the page.</summary>
-    public void Label(Rect2 place, string words) => _names.AddRange(Name(place, words, Edge, 1));
+    /// <summary>The name of a point that stands on the page. That of the mark that a click takes is lit like the mark.</summary>
+    public void Label(Rect2 place, string words, bool aimed) =>
+        _names.AddRange(aimed ? Name(place, words, Lit, Edge, 2) : Name(place, words, Open, Edge, 1));
 
     private void Stand(ConnectionKind kind, Vector2 at, bool open, MarkLook look, IEnumerable<BenchPaint> symbol)
     {
-        if (look == MarkLook.Lit)
-        {
-            _marks.Add(new BenchFill(Disc(at, BenchPoints.MarkReach), Edge));
-            _marks.Add(new BenchFill(Disc(at, BenchPoints.MarkReach - 1), Lit));
-        }
+        if (look == MarkLook.Lit) Ring(at, BenchPoints.MarkReach, 1);
+        if (look == MarkLook.Aimed) Ring(at, AimedReach, 2);
         var outline = Moved(kind.Outline, at);
         BenchPaint[] mark = [new BenchFill(outline, kind.Colour),
             .. open ? [new BenchFill(Moved([.. kind.Outline.Select(corner => corner * (1 - RimWidth / BenchPoints.MarkReach))], at), Open)] : (BenchPaint[])[],
             new BenchLine(Closed(outline), Edge, EdgeWidth), .. symbol];
         _marks.AddRange(look == MarkLook.Faint ? mark.Select(Faint) : mark);
+    }
+
+    /// <summary>A bright ring round a mark, with an edge.</summary>
+    private void Ring(Vector2 at, float reach, float edge)
+    {
+        _marks.Add(new BenchFill(Disc(at, reach), Edge));
+        _marks.Add(new BenchFill(Disc(at, reach - edge), Lit));
     }
 
     /// <summary>At a third of its strength, as the parts that do not fit are.</summary>
@@ -75,11 +81,11 @@ internal sealed class BenchPicture
     };
 
     /// <summary>Words on an opaque ground, or nothing where there are none.</summary>
-    public static ImmutableArray<BenchPaint> Name(Rect2 place, string words, Color edge, float width)
+    public static ImmutableArray<BenchPaint> Name(Rect2 place, string words, Color colour, Color edge, float width)
     {
         if (words.Length == 0) return [];
         var ground = Rounded(place);
-        return [new BenchFill(ground, Open), new BenchLine(Closed(ground), edge, width), new BenchWords(place, words)];
+        return [new BenchFill(ground, colour), new BenchLine(Closed(ground), edge, width), new BenchWords(place, words)];
     }
 
     private static ImmutableArray<Vector2> Moved(ImmutableArray<Vector2> line, Vector2 by) => [.. line.Select(at => at + by)];
@@ -117,7 +123,7 @@ internal sealed class HandPicture
 
     /// <summary>What would be taken, or why it does not fit, at the finger (<see cref="BenchPoints.AtFinger"/>).</summary>
     public void AtFinger(Rect2 place, string words, bool refused) =>
-        Words = BenchPicture.Name(place, words, refused ? Refused : BenchPicture.Edge, refused ? 2 : 1);
+        Words = BenchPicture.Name(place, words, BenchPicture.Open, refused ? Refused : BenchPicture.Edge, refused ? 2 : 1);
 }
 
 /// <summary>Draws the pictures over the bench and takes no press: what a press means is decided by <see cref="BenchPoints.Press"/>. The

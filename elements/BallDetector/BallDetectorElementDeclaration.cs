@@ -25,7 +25,7 @@ public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignal
         Id: "ball_detector",
         Category: ElementCategory.Control,
         DisplayName: "Ball detector",
-        Description: "An open collar sends one trigger when a ball passes in the arrow direction. It must clear the upstream side before triggering again. Snaps to matching tube mouths; does not supply electricity.",
+        Description: "Sends a signal when a ball goes through it the way its arrow points. The ball must leave before it can signal again. It fits onto the end of a pipe and gives no power.",
         Color: new(0.4f, 0.72f, 0.79f, 1f),
         PaletteOrder: 16,
         IconPath: "res://elements/BallDetector/icon.svg",

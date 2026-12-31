@@ -15,7 +15,7 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
     private static readonly CoordinateReference Wheel = new(CoordinateKind.Revolute, 0);
 
     public ElementMetadata Metadata => new(Id: "mouse_motor", ElementCategory.Power, "Mouse motor",
-        "A knock on the red roof wakes the mouse, which runs for a set time. A belt takes its turning to another part. It ignores knocks while it runs, and it runs only while its stamina lasts.",
+        "Knock on the red roof to wake the mouse. It runs for a set time and turns a belt. More knocks while it runs do nothing, and when its stamina is used up it stops.",
         new(.494f, .737f, .831f, 1f), 307, "res://elements/MouseMotor/icon.svg", ScenePath: "res://elements/MouseMotor/mouse_motor.tscn",
         [new("run_seconds", "Running time", ParameterUnit.Second, ParameterKind.Real, .5f, 12f, 3f, []),
          new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 12f, 6f, []),

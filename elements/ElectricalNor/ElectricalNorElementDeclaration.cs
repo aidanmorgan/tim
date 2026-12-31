@@ -16,7 +16,7 @@ public sealed class ElectricalNorElementDeclaration : ISupplyElement, ISceneGeom
         Id: "electrical_nor",
         Category: ElementCategory.Control,
         DisplayName: "Neither gate",
-        Description: "Passes the separate bottom supply when neither numbered input is powered. No supply means no output. The numbered inputs are conditions, not the source of output power.",
+        Description: "Lets power through while neither First nor Second has power. What it passes on comes from Power in.",
         Color: new(.4f, .72f, .79f, 1f),
         PaletteOrder: 28,
         IconPath: "res://elements/ElectricalNor/icon.svg",
