@@ -12,6 +12,7 @@ case "$name $*" in
 "oxlint "*) clean='{"diagnostics":[],"number_of_files":1}' ;;
 "node tools/lint/strict-types.ts") tool=strict-types clean='Strict types: 3 projects, 0 findings.' ;;
 "node tools/lint/maintainability.ts") tool=maintainability clean='Maintainability of 9 TypeScript files: 0 under the limit of 25.' ;;
+"node tools/lint/unused-code.ts "*) tool=unused-code clean='{"issues":[]}' ;;
 "depcruise "*) clean='{"summary":{"violations":[],"totalCruised":1}}' ;;
 "dotnet run "*) tool=staged-tests ;;
 "dotnet test "*) tool=gate-tests ;;

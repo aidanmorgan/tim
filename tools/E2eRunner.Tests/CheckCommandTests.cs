@@ -7,7 +7,7 @@ namespace CuriousContraptions.E2eRunner.Tests;
 /// not check. CSharpStaticGateTests holds which commands it starts.</summary>
 public sealed class CheckCommandTests : IDisposable
 {
-    private const int QuickTools = 9;
+    private const int QuickTools = 10;
     private readonly CheckScene scene = new();
 
     [Fact]
@@ -32,6 +32,8 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("strict-types", "echo 'loose.ts: no project holds this file.' >&2; echo 'Strict types: 3 projects, 1 findings.'; exit 1", "strict-types", "strict-types", "loose.ts")]
     [InlineData("maintainability", "echo 'long.ts:8: index 12.' >&2; echo 'Maintainability of 9 TypeScript files: 1 under the limit of 25.'; exit 1", "maintainability", "maintainability-index", "long.ts:8")]
     [InlineData("depcruise", """echo '{"summary":{"violations":[{"from":"a.ts","to":"b.ts","rule":{"name":"no-circular"}}],"totalCruised":2}}'""", "dependency-cruiser", "no-circular", "a.ts")]
+    [InlineData("unused-code", """echo '{"issues":[{"file":"ui/two words.ts","files":[],"exports":[{"name":"left","line":3,"col":14,"pos":40}]}]}'; exit 1""", "knip", "exports", "ui/two words.ts:3")]
+    [InlineData("unused-code", """echo '{"issues":[{"file":"package.json","devDependencies":[{"name":"left"}],"types":[]}]}'; exit 1""", "knip", "devDependencies", "package.json")]
     public async Task AFindingIsReportedWithItsToolRulePlaceAndRawOutputAndTheOtherToolsStillRun(string tool, string answer, string name, string rule, string at)
     {
         scene.Answer(tool, answer);
@@ -78,6 +80,8 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("strict-types", "exit 0", "strict-types")]
     [InlineData("maintainability", "echo 'long.ts:8: index 12.' >&2; echo 'Maintainability of 9 TypeScript files: 2 under the limit of 25.'; exit 1", "maintainability")]
     [InlineData("depcruise", """echo '{"summary":{"violations":[],"totalCruised":0}}'""", "dependency-cruiser")]
+    [InlineData("unused-code", "echo 'Error: No TypeScript file was found.' >&2; exit 1", "knip")]
+    [InlineData("unused-code", """echo '{"issues":[]}'; exit 2""", "knip")]
     public async Task AToolThatDidNotRunProperlyIsAFaultAndNeverClean(string tool, string answer, string name)
     {
         scene.Answer(tool, answer);

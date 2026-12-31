@@ -17,6 +17,7 @@ public sealed partial class CSharpStaticGateTests
         "no-suppressions.sh ",
         "node tools/lint/maintainability.ts",
         "node tools/lint/strict-types.ts",
+        "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/complexity-canary.sh oxlint tsc node depcruise jscpd",
         "oxlint -f json",
         "tsc -p tools/lint --pretty false",
     ];
