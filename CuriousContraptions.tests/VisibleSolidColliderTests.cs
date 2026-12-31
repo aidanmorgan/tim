@@ -176,6 +176,13 @@ public sealed class VisibleSolidColliderTests
              "Visual/Deck/Lip"],
             null, [], [], ["Visual/Deck"]),
 
+        // EL-054: every tooth of bar and gear is solid; the gold spoke is printed on the belt wheel.
+        [new PartId("rack_pinion")] = new(
+            ["Visual/Base", "Visual/Post", "Visual/Arm", "Visual/Cheek", "Visual/Rack/Bar", "Visual/Rack/Pad", "Visual/Rack/RimFront", "Visual/Rack/RimBack",
+             "Visual/Rack/RimLeft", "Visual/Rack/RimRight", .. Enumerable.Range(0, 8).Select(i => $"Visual/Rack/Tooth_{i}"),
+             "Visual/Gear/Root", "Visual/Gear/BeltWheel", "Visual/Gear/Axle", .. Enumerable.Range(0, 12).Select(i => $"Visual/Gear/Tooth_{i}")],
+            null, [], ["Visual/Gear/Spoke"], ["Visual/Rack", "Visual/Gear"]),
+
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.
         [new PartId("ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Stripe"], []),
