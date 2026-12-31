@@ -11,6 +11,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
 {
     private const string Project = "Sample";
     private const string SliceRecord = "_bmad-output/implementation-artifacts/spec-one.md";
+    private const string RunLogs = "_bmad-output/implementation-artifacts/run-logs";
 
     /// <summary>What makes First fail while it runs; see tools/TestRound.StandIn.</summary>
     private const string Failing = "touch \"$TMPDIR/stand-in\"";
@@ -147,7 +148,8 @@ public sealed partial class RecordOfPassesTests : IDisposable
     }
 
     /// <summary>The changes come before the run, or while its tests run. A failure belongs to the commit from which the run started, whatever
-    /// changed after that, so it voids the pass that is already there.</summary>
+    /// changed after that, so it voids the pass that is already there. Uncommitted slice records leave the code that of the commit; a rename
+    /// changes both of its paths.</summary>
     [Theory]
     [InlineData("touch untracked", false, false, false)]
     [InlineData("touch untracked", false, true, false)]
@@ -155,12 +157,18 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [InlineData("git commit -q --allow-empty -m moved", true, false, false)]
     [InlineData("touch untracked", true, true, true)]
     [InlineData("echo changed > docs/guide.md && git commit -q -a -m moved", true, true, true)]
-    public async Task WhenTheCodeChangesAPassIsNotRecordedAndAFailureOnlyFromACleanStart(string change, bool during, bool fails, bool recorded)
+    [InlineData($"echo changed > {SliceRecord}", false, false, false)]
+    [InlineData($"echo changed > {SliceRecord}", false, true, true)]
+    [InlineData($"mkdir {RunLogs} && touch {RunLogs}/spec-one-log.md", false, true, true)]
+    [InlineData($"echo changed > {SliceRecord} && touch untracked", false, true, false)]
+    [InlineData($"git mv {SliceRecord} docs/moved.md", false, true, false)]
+    [InlineData($"git mv docs/guide.md {SliceRecord}.md", false, true, false)]
+    public async Task APassIsRecordedOnlyFromACleanWorktreeAndAFailureOnlyFromTheCodeOfItsCommit(string change, bool during, bool fails, bool recorded)
     {
         var source = Head();
         await RunAsync(First, setup: OtherNode);
         var command = $"(cd '{repository}' && {change})";
-        if (!during) Processes.Run("/bin/sh", ["-c", command]);
+        if (!during) Assert.Equal(0, Processes.Run("/bin/sh", ["-c", command]).ExitCode);
         await DuringAsync((during ? command + "\n" : "") + (fails ? Failing : ""));
         var changed = await RunAsync(First);
         Assert.Equal(fails, !changed.Passed);
@@ -169,7 +177,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
 
         await DuringAsync("");
         Processes.Git(repository, "reset", "-q", "--hard", source);
-        Processes.Git(repository, "clean", "-q", "-f");
+        Processes.Git(repository, "clean", "-q", "-f", "-d");
         Assert.Equal(recorded ? First : [], (await RunAsync(First, setup: OtherNode)).Ran);
     }
 
@@ -197,22 +205,27 @@ public sealed partial class RecordOfPassesTests : IDisposable
     }
 
     /// <summary>From the moment a class is asked for again only a new pass of it counts, also when no test starts because the build fails.
-    /// A class that was not asked for keeps its pass.</summary>
-    [Fact]
-    public async Task ARepeatThatFailsBeforeItsTestsVoidsTheEarlierPassesOfItsClasses()
+    /// A class that was not asked for keeps its pass. A repeat with other code than that of the commit says nothing about the commit.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(SliceRecord, true)]
+    [InlineData("docs/guide.md", false)]
+    public async Task ARepeatThatFailsBeforeItsTestsVoidsTheEarlierPassesOfItsClasses(string uncommitted, bool voided)
     {
         var broken = Path.Combine(folder.FullName, "broken");
         WriteProject($"""<Error Condition="Exists('{broken}')" Text="the sample does not build" />""");
         Commit();
         var pass = await RunAsync(Both);
         await File.WriteAllTextAsync(broken, "", TestContext.Current.CancellationToken);
+        if (uncommitted.Length > 0) Write(uncommitted, "changed");
         var (passed, said) = await BuildAndRunAsync("--again", "a new machine");
         Assert.False(passed);
         Assert.Contains("BuildFailed", said, StringComparison.Ordinal);
 
+        Processes.Git(repository, "reset", "-q", "--hard");
         var next = await RunAsync(Both);
-        Assert.Equal(First, next.Ran);
-        Assert.Contains($"First passed in run {pass.Run} but was asked for again after that", next.Said, StringComparison.Ordinal);
+        Assert.Equal(voided ? First : [], next.Ran);
+        Assert.Equal(voided, next.Said.Contains($"First passed in run {pass.Run} but was asked for again after that", StringComparison.Ordinal));
         Assert.Empty((await RunAsync(Both)).Ran);
     }
 

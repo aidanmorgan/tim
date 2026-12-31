@@ -2,17 +2,21 @@ using CuriousContraptions.E2eRunner;
 
 namespace CuriousContraptions.TestRound;
 
-/// <summary>The code a run tests: the commit of its worktree, and whether the files are exactly that commit.</summary>
+/// <summary>The code a run tests: the commit of its worktree, and whether the files are that commit.</summary>
 /// <param name="Top">The top folder of the worktree.</param>
 /// <param name="Shared">The Git folder that all worktrees of the repository share.</param>
-internal sealed record CodeState(string Top, string Shared, string Commit, bool Clean)
+/// <param name="Clean">The files are exactly the commit. Passes need this.</param>
+/// <param name="CodeClean">Nothing but slice records differs from the commit, so a failure or a repeat says something about the commit.</param>
+internal sealed record CodeState(string Top, string Shared, string Commit, bool Clean, bool CodeClean)
 {
-    /// <summary>The state now. An untracked file counts as a change: a build or a test may read it.</summary>
+    /// <summary>The state now. An untracked file counts as a change: a build or a test may read it. A rename counts as both of its paths.</summary>
     public static CodeState Read(string folder)
     {
         var lines = Processes.Git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "HEAD").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length != 3) throw new RunnerException(RunnerError.GitFailed, $"git rev-parse gave {lines.Length} answers, not 3");
-        return new(lines[0], lines[1], lines[2], Processes.Git(folder, "status", "--porcelain", "--untracked-files=normal").Length == 0);
+        // Each entry is two letters, a space and a path from the top folder.
+        var changes = Processes.Git(folder, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return new(lines[0], lines[1], lines[2], changes.Length == 0, changes.All(change => CodeComparison.IsUnread(change[3..])));
     }
 }
 
@@ -52,6 +56,7 @@ internal sealed class CodeComparison(CodeState state, TextWriter output)
         }
     }
 
-    private static bool IsUnread(string path) =>
+    /// <summary>Whether no build, test or harness reads the file.</summary>
+    public static bool IsUnread(string path) =>
         path.EndsWith(".md", StringComparison.Ordinal) && RecordFolders.Contains(Path.GetDirectoryName(path), StringComparer.Ordinal);
 }

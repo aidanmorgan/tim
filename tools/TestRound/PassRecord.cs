@@ -42,7 +42,7 @@ internal sealed class PassRecord
             if (options.FullRound is { } commit && commit != states[0].Commit)
                 throw new RoundRefusedException(RefusalReason.CommitMoved, $"the full round built {commit}, but the worktree is now at {states[0].Commit}");
             var setup = readSetup(options.Projects[0]);
-            if (options.Again is not null && states[0].Clean) SaveRepeat(states[0], setup, options, output);
+            if (options.Again is not null && states[0].CodeClean) SaveRepeat(states[0], setup, options, output);
             return new(states[0], setup, options, output);
         }
         catch (RunnerException error)
@@ -114,9 +114,9 @@ internal sealed class PassRecord
     /// has changed since.</summary>
     public void SaveFailures(Reuse reuse, IReadOnlySet<ClassKey> failed)
     {
-        if (!start.Clean)
+        if (!start.CodeClean)
         {
-            output.WriteLine("nothing is recorded: the worktree was not clean before the build");
+            output.WriteLine("nothing is recorded: the worktree was not clean before the build, and not only slice records had changed");
             return;
         }
         NameEarlierPasses(RecordedRuns.Read(RecordedRuns.Folder(start), output), failed);
