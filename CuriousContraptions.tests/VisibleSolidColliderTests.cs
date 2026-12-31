@@ -148,6 +148,9 @@ public sealed class VisibleSolidColliderTests
         [new PartId("eccentric_cam")] = new(
             [.. CamHousing, "Visual/KnobLeft", "Visual/KnobRight", "Visual/Cam/Disc"],
             null, [], ["Visual/Cam/LobeMark", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
+        [new PartId("twin_cam")] = new(
+            [.. CamHousing, "Visual/KnobLeft", "Visual/KnobRight", "Visual/SecondKnobLeft", "Visual/SecondKnobRight", "Visual/Cam/LobeA", "Visual/Cam/LobeB"],
+            null, [], ["Visual/Cam/LobeMarkA", "Visual/Cam/LobeMarkB", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
 
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.

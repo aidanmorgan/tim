@@ -12,7 +12,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
     private const ulong Cam = 1, Power = 2, Motor = 3, Reverse = 4, Ball = 5;
     private const string Single = "eccentric_cam", Double = "twin_cam";
-    public static readonly TheoryData<string> Cams = [Single];
+    public static readonly TheoryData<string> Cams = [Single, Double];
     // Contact slop and settling take a few millimetres. A lobe out of its place by a tenth of a turn is 0.04 m out on every one of the flanks.
     private const float Same = .02f;
     private static readonly WorkshopConnection Supplied = Feed(Power, Motor), Driven = Shaft(Motor, Cam);
@@ -49,6 +49,8 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     [Theory]
     [InlineData(Single, false)]
     [InlineData(Single, true)]
+    [InlineData(Double, false)]
+    [InlineData(Double, true)]
     public async Task ItLiftsAsOftenAsItHasLobes(string cam, bool reversed)
     {
         WorkshopConnection[] wires = reversed ? [Supplied, Shaft(Motor, Reverse), Shaft(Reverse, Cam)] : [Supplied, Driven];
@@ -102,6 +104,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     // C4. The table follows its lobe up to the speed that the part's text names, and far above it jumps clear of it.
     [Theory]
     [InlineData(Single, 12f)]
+    [InlineData(Double, 6f)]
     public async Task ItFollowsItsLobeUpToTheSpeedItTells(string cam, float told)
     {
         var following = await FarthestFromTheOutline(cam, told);
@@ -124,6 +127,8 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     [Theory]
     [InlineData(Single, "tennis", .25f)]
     [InlineData(Single, "bowling", .28f)]
+    [InlineData(Double, "tennis", .25f)]
+    [InlineData(Double, "bowling", .28f)]
     public async Task ItCarriesABallAtOneTurnASecond(string cam, string ball, float radius)
     {
         await using var machine = await Start([Placed(cam), .. Drive(), Part(ball, Ball, new(0, Bench + .08f + Rest(cam) + .52f + radius + .01f, 0))], Supplied, Driven);
@@ -194,6 +199,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     // the table down, straight below it or level with it. Lobe and table are drawn on the two bodies that move them.
     [Theory]
     [InlineData(Single, "Visual/Cam/LobeMark")]
+    [InlineData(Double, "Visual/Cam/LobeMarkA")]
     public async Task TheMarkedTipIsUnderTheTableWhenItIsHighest(string cam, string mark)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
