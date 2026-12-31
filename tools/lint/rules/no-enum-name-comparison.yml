@@ -3,13 +3,8 @@ language: csharp
 severity: error
 message: Compare the typed value, not its text or name.
 note: Closed sets stay enums end to end (AGENTS.md). Convert or parse external text once, at the outer boundary, and compare the typed values. The rule reads syntax, so it also reports a number compared as text (parse that text too), and leaves rarer spellings, such as an interpolated string or a chained string call, to the reviewer.
-files:
-  - CuriousContraptions.*/**
-  - elements/**
-  - engine/**
-  - ui/**
 ignores:
-  - CuriousContraptions.tests/**
+  - "**/*.{tests,Tests}/**"
   - CuriousContraptions.FlatBuffers/**
 utils:
   text-of-a-value:

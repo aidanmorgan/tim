@@ -2,7 +2,7 @@ id: row-kernel-location
 language: csharp
 severity: error
 message: Row kernel code lives in CuriousContraptions.Simulation/Rows/, where the row kernel rules read it.
-note: lint:check in package.json also requires Rows/IslandKernel.cs. If the kernel moves, update that path and both row-kernel rules.
+note: The rule row-kernel-namespace checks the reverse. If the kernel moves, update both.
 ignores:
   - CuriousContraptions.Simulation/Rows/**
 rule:

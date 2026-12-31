@@ -40,6 +40,13 @@ public sealed record CoverageInventory(CoverageRecord[] Records);
 public sealed record CoverageSummary(int Sources,int Unreviewed,int Changed,int Missing,int Orphaned,
     bool SourceInventoryCurrent,bool CompletionProven);
 
+/// <summary>The values of a closed set by their exact names, to read external text. Another casing and a number are not names.</summary>
+internal static class EnumNames<T> where T:struct,Enum
+{
+    public static readonly IReadOnlyDictionary<string,T> All=
+        Enum.GetNames<T>().ToDictionary(name=>name,name=>Enum.Parse<T>(name),StringComparer.Ordinal);
+}
+
 /// <summary>Strict external JSON boundary. Enum casing and integer values are rejected.</summary>
 public static class CoverageJson
 {
@@ -48,10 +55,7 @@ public static class CoverageJson
         public override T Read(ref Utf8JsonReader reader,Type type,JsonSerializerOptions options)
         {
             if(reader.TokenType!=JsonTokenType.String)throw new JsonException("Expected canonical enum name.");
-            var wire=reader.GetString();
-            foreach(var value in Enum.GetValues<T>())
-                if(string.Equals(value.ToString(),wire,StringComparison.Ordinal))return value;
-            throw new JsonException("Unsupported enum value.");
+            return EnumNames<T>.All.TryGetValue(reader.GetString()!,out var value)?value:throw new JsonException("Unsupported enum value.");
         }
         public override void Write(Utf8JsonWriter writer,T value,JsonSerializerOptions options)
         {

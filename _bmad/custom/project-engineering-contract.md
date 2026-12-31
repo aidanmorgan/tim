@@ -129,7 +129,9 @@ Build/Auto expose no spec-template or individual-step override: activation hooks
 - **Cyclomatic complexity (CA1502): at most 20.** It counts the independent paths through a member. The index blends size and complexity logarithmically, so a short member with heavy branching can still have a good index.
 - **Cognitive complexity (S3776): at most 25.** It counts how hard a member is to follow: nested branches cost more than flat ones, and a flat `switch` costs little.
 
-**The shrinking list:** [`complexity-list.json`](../../tools/anvil/complexity-list.json) names each member that was over a limit when the limits were lowered, with its metric and score. The gate enforces these rules:
+**TypeScript** has the same three limits for each function outside the tests, and no list. `npm run lint:check` enforces them: oxlint scores both complexities, and `tools/lint/maintainability.ts` the index. For the index, the lines and branches of a nested function also count towards the function around it, and an arrow function without braces counts as one line. Code outside every function is not scored, so a reviewer refuses branching logic there.
+
+**The shrinking list (C# only):** [`complexity-list.json`](../../tools/anvil/complexity-list.json) names each member that was over a limit when the limits were lowered, with its metric and score. The gate enforces these rules:
 - A member that is not listed meets the limits. A new, renamed, moved or split member counts as not listed.
 - A listed member may not get worse. When it improves, the same change lowers its entry to the new score, or removes the entry once the member meets the limit.
 - Nothing is added and no score is raised, compared with the list in the commit the checkout shares with `origin/main`.

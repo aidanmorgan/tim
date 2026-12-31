@@ -21,7 +21,7 @@ const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: load
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, idleBeat:ReturnType<typeof setInterval> | undefined;
-let lifetime = 0, disposed = false;
+let disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
 const turnChannel = new MessageChannel(), queuedTurns: number[] = [], turnTimers = new Set<ReturnType<typeof setTimeout>>();
 // ENGINE-ONE-TICK: every committed tick, once, for the page and the Animation worker. The first installation gives it its size.
@@ -54,8 +54,9 @@ interface PreparedEvents {
 let eventRing: EventRingMemory | undefined;
 let candidateEvents: PreparedEvents | undefined, committedEvents: PreparedEvents | undefined;
 
-function prepareEvents(batch: Uint8Array): EventPublicationPreparation {
-    if (disposed || candidateEvents) throw new Error('No available event candidate owner.');
+interface EventBatch { view: DataView; capacity: number; epoch: bigint; sequence: bigint; count: number }
+
+function readEventHeader(batch: Uint8Array): EventBatch {
     if (batch.length < EVENT_HEADER_BYTES || (batch.length - EVENT_HEADER_BYTES) % EVENT_SLOT_BYTES !== 0)
         throw new Error('An event publication requires a header and whole records.');
     const view = new DataView(batch.buffer, batch.byteOffset, batch.byteLength);
@@ -66,37 +67,49 @@ function prepareEvents(batch: Uint8Array): EventPublicationPreparation {
         throw new Error('Unsupported event publication layout.');
     for (let word = 3; word < EVENT_HEADER_BYTES / 8; word++)
         if (view.getBigUint64(word * 8, true) !== 0n) throw new Error('Event header reserved words must be zero.');
-    const sameEpoch = eventRing !== undefined && eventRing.epoch === epoch;
-    const prior = sameEpoch ? eventRing!.loadWriteSequence() : 0n;
-    if (sameEpoch && capacity < eventRing!.capacity || sequence < prior || sequence - prior !== BigInt(count))
+    return { view, capacity, epoch, sequence, count };
+}
+
+// The records must follow the ones that the ring of the same epoch already holds; a new epoch has none.
+function requireContinuation({ view, capacity, sequence, count }: EventBatch, current: EventRingMemory | undefined, prior: bigint) {
+    if (current && capacity < current.capacity || sequence < prior || sequence - prior !== BigInt(count))
         throw new Error('An event publication cannot shrink, rewind or omit records.');
     for (let index = 0; index < count; index++)
         if (view.getBigUint64(EVENT_HEADER_BYTES + index * EVENT_SLOT_BYTES, true) !== prior + BigInt(index) + 1n)
             throw new Error('Event sequences must be contiguous.');
-    const replaces = !sameEpoch || eventRing!.capacity !== capacity;
+}
+
+function copyRetainedEvents(old: EventRingMemory, ring: EventRingMemory, prior: bigint) {
+    const first = prior > BigInt(old.capacity) ? prior - BigInt(old.capacity) + 1n : 1n;
+    for (let record = first; record <= prior; record++) {
+        if (old.loadSequence(record) !== record) throw new Error('Retained event history is incomplete.');
+        for (let word = 1; word < EVENT_SLOT_BYTES / 8; word++)
+            ring.storePayload(record, word, old.loadPayload(record, word));
+        if (old.loadSequence(record) !== record) throw new Error('Event history changed during preparation.');
+        ring.publishSequence(record, record);
+    }
+    ring.storeWriteSequence(prior);
+}
+
+function prepareEvents(batch: Uint8Array): EventPublicationPreparation {
+    if (disposed || candidateEvents) throw new Error('No available event candidate owner.');
+    const header = readEventHeader(batch), { capacity, epoch, sequence } = header;
+    const current = eventRing?.epoch === epoch ? eventRing : undefined;
+    const prior = current ? current.loadWriteSequence() : 0n;
+    requireContinuation(header, current, prior);
+    const kept = current?.capacity === capacity ? current : undefined;
     let ring: EventRingMemory, words: BigUint64Array<ArrayBuffer>;
     // Packet validation is complete. Only allocation failures map to storage refusal.
     try {
         const copy = new Uint8Array(batch);
         words = new BigUint64Array(copy.buffer);
-        ring = replaces ? EventRingMemory.allocate(capacity, epoch) : eventRing!;
+        ring = kept ?? EventRingMemory.allocate(capacity, epoch);
     } catch (error) {
         if (error instanceof RangeError) return EventPublicationPreparation.StorageUnavailable;
         throw error;
     }
-    if (sameEpoch && replaces) {
-        const old = eventRing!;
-        const first = prior > BigInt(old.capacity) ? prior - BigInt(old.capacity) + 1n : 1n;
-        for (let record = first; record <= prior; record++) {
-            if (old.loadSequence(record) !== record) throw new Error('Retained event history is incomplete.');
-            for (let word = 1; word < EVENT_SLOT_BYTES / 8; word++)
-                ring.storePayload(record, word, old.loadPayload(record, word));
-            if (old.loadSequence(record) !== record) throw new Error('Event history changed during preparation.');
-            ring.publishSequence(record, record);
-        }
-        ring.storeWriteSequence(prior);
-    }
-    candidateEvents = { ring, words, sequence, replaces };
+    if (current && !kept) copyRetainedEvents(current, ring, prior);
+    candidateEvents = { ring, words, sequence, replaces: !kept };
     return EventPublicationPreparation.Ready;
 }
 function commitEvents() {
@@ -124,7 +137,7 @@ function publishEvents() {
 }
 
 function disposeOwned() {
-    disposed = true; lifetime++;
+    disposed = true;
     ticks.detach();
     if (idleBeat !== undefined) { clearInterval(idleBeat); idleBeat = undefined; }
     if (animationPort) { animationPort.onmessage = null; animationPort.close(); animationPort = undefined; }
@@ -272,6 +285,41 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
+// Each envelope is known by its one main field, and may hold no field that the kind does not name.
+function allowedKeys(data: Record<string, unknown>) {
+    if (data.bootstrap instanceof Uint8Array) return ['bootstrap', 'captureMode'];
+    if (data.animationPort instanceof MessagePort) return ['animationPort'];
+    return data.bytes instanceof Uint8Array ? ['bytes'] : [];
+}
+
+async function bootstrapSession(bootstrap: Uint8Array, captureMode: unknown) {
+    try {
+        if ((captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) || captureMode !== host.CaptureMode())
+            throw new Error('Browser and simulation capture modes differ.');
+        host.Bootstrap(bootstrap);
+        // The page has the ring before it is told that this worker is ready: there it finds the sign of work.
+        ticks.attach(self);
+        idleBeat = setInterval(() => ticks.beat(), IdleBeatMilliseconds);
+        self.postMessage({ ready: true, captureMode });
+        await host.PrepareGpu();
+    } catch (error) { retire(String(error)); }
+}
+
+function attachAnimation(port: MessagePort) {
+    if (animationPort) {
+        port.close();
+        retire('Duplicate Animation port.');
+        return;
+    }
+    animationPort = port;
+    try {
+        // One-way: the Animation port carries Simulation controls and shared memory and has no inbound handler.
+        // A ring allocated before the port arrived reaches the Animation worker's reader too, and so do the ticks.
+        if (eventRing) eventRing.postTo(animationPort);
+        ticks.attach(animationPort);
+    } catch (error) { retire(String(error)); }
+}
+
 const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
@@ -281,10 +329,7 @@ try {
         const data: Record<string, unknown> = event.data !== null && typeof event.data === 'object' ? event.data as Record<string, unknown> : {};
         const transferredPort = data.animationPort instanceof MessagePort ? data.animationPort : undefined;
         if (disposed) { closeUnownedPorts(event.ports); return; }
-        const keys = data !== null && typeof data === 'object' ? Object.keys(data) : [];
-        const allowed = data?.bootstrap instanceof Uint8Array ? ['bootstrap', 'captureMode']
-            : data?.animationPort instanceof MessagePort ? ['animationPort']
-            : data?.bytes instanceof Uint8Array ? ['bytes'] : [];
+        const keys = Object.keys(data), allowed = allowedKeys(data);
         const unsupported = keys.filter(key => !allowed.includes(key));
         const exactTransfer = transferredPort
             ? event.ports.length === 1 && event.ports[0] === transferredPort
@@ -293,34 +338,12 @@ try {
             rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
             return;
         }
-        const bootstrap = data.bootstrap;
-        if (bootstrap instanceof Uint8Array) {
-            try {
-                const captureMode = data.captureMode;
-                if ((captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) || captureMode !== host.CaptureMode())
-                    throw new Error('Browser and simulation capture modes differ.');
-                host.Bootstrap(bootstrap);
-                // The page has the ring before it is told that this worker is ready: there it finds the sign of work.
-                ticks.attach(self);
-                idleBeat = setInterval(() => ticks.beat(), IdleBeatMilliseconds);
-                self.postMessage({ ready: true, captureMode });
-                await host.PrepareGpu();
-            } catch (error) { retire(String(error)); }
+        if (data.bootstrap instanceof Uint8Array) {
+            await bootstrapSession(data.bootstrap, data.captureMode);
             return;
         }
         if (transferredPort) {
-            if (animationPort) {
-                transferredPort.close();
-                retire('Duplicate Animation port.');
-                return;
-            }
-            animationPort = transferredPort;
-            try {
-                // One-way: the Animation port carries Simulation controls and shared memory and has no inbound handler.
-                // A ring allocated before the port arrived reaches the Animation worker's reader too, and so do the ticks.
-                if (eventRing) eventRing.postTo(animationPort);
-                ticks.attach(animationPort);
-            } catch (error) { retire(String(error)); }
+            attachAnimation(transferredPort);
             return;
         }
         // Every command and query (memory observation among them) is one typed buffer for the managed decoder. Any other envelope,
