@@ -125,7 +125,7 @@ public sealed class BenchPointsTests(ITestOutputHelper output)
     {
         SocketSpot[] sockets = [.. Enumerable.Range(0, 4).Select(i => new SocketSpot(0, Centre + new Vector2(i % 2 * 20, i / 2 * 20)))];
         var marks = SocketMarks.Place(Clear, sockets, spread: 0);
-        var names = SocketMarks.Names(Clear, marks, Enumerable.Range(0, 4).Select(i => (i, new Vector2(150, 26))).ToArray());
+        var names = SocketMarks.Names(Clear, marks, Enumerable.Range(0, 4).Select(i => new NameWish(i, new(150, 26))).ToArray());
         AssertReadable(Clear, marks, names, "four points in a square");
     }
 
@@ -138,7 +138,7 @@ public sealed class BenchPointsTests(ITestOutputHelper output)
         var angles = Enumerable.Range(0, 8).SelectMany(turn => new[] { .48f, 1.1f, -.2f }.Select(rise => (Turn: .6f + turn * MathF.PI / 4, Rise: rise)))
             .Append((Turn: 0f, Rise: 0f)).ToArray();
         var ports = DeclaredPorts.Current;
-        var seen = 0;
+        var (seen, inTheCorner) = (0, 0);
         foreach (var entry in TestBundle.Entries)
             foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
             {
@@ -158,12 +158,76 @@ public sealed class BenchPointsTests(ITestOutputHelper output)
                         var marks = SocketMarks.Place(Clear, sockets, spread: 0);
                         // About as large as the page writes them: a letter is 8 units wide.
                         var words = marks.Select((mark, i) => (i, Socket: mark.Sockets[0])).Select(row =>
-                            (row.i, new Vector2(12 + 8 * $"{entry.Metadata.DisplayName}: {own[row.Socket].Presentation.Label}".Length, 26))).ToArray();
-                        AssertReadable(Clear, marks, SocketMarks.Names(Clear, marks, words), $"{entry.Metadata.Id}, {domain}, turned {turn}, from {rise}, at {middle}");
+                            new NameWish(row.i, new(12 + 8 * $"{entry.Metadata.DisplayName}: {own[row.Socket].Presentation.Label}".Length, 26))).ToArray();
+                        var where = $"{entry.Metadata.Id}, {domain}, turned {turn}, from {rise}, at {middle}";
+                        var placed = SocketMarks.Names(Clear, marks, words);
+                        AssertReadable(Clear, marks, placed, where);
+                        var under = LinesUnderNames(marks, placed);
+                        Assert.True(under == 0 || middle != Centre, $"{where}: {under} lines run under another name");
+                        inTheCorner += under;
                         seen++;
                     }
             }
         Assert.True(seen > 100, $"only {seen} pictures");
+        // In the corner of the page a name can be left without a clear place. The player moves the view.
+        output.WriteLine($"{inTheCorner} lines under another name in {seen / 2} pictures in the corner of the page");
+    }
+
+    /// <summary>P7. The camera goes once round every part with several points of a kind, half a degree at a time. failure: a name jumps from one
+    /// side of its mark to the other and back while the player turns the view, and he loses the one he was reading. A name that never kept its side
+    /// did so three times in a turn, and those of the Linear pusher jumped every 16 degrees. It cannot stand still for a whole turn, because the
+    /// other marks pass on both of its sides.</summary>
+    [Fact]
+    public void ANameStaysOnItsSideWhileTheViewTurns()
+    {
+        // A jump is a move by a line of text, seen from the mark. Two within 5 degrees, a short pull with the mouse, are a flicker.
+        const int Steps = 720, Soon = 10, OnceIn30Degrees = 12;
+        const float Jump = 24;
+        var ports = DeclaredPorts.Current;
+        var (names, flickers) = (0, 0);
+        foreach (var entry in TestBundle.Entries)
+            foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
+            {
+                var part = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0, 3, 0, 0, 0, 0, 1);
+                var own = ports.Of(part.PartId).ToArray().Where(port => port.Domain == domain && port.IsAvailable(part)).ToArray();
+                if (own.Length < 2) continue;
+                foreach (var rise in new[] { .35f, .48f, 1.1f })
+                {
+                    var (stood, kept) = (new Vector2?[own.Length], new int?[own.Length]);
+                    var (jumps, last) = (0, new int?[own.Length]);
+                    for (var step = 0; step <= Steps; step++)
+                    {
+                        var turned = Basis.FromEuler(new(-rise, .6f + step * MathF.Tau / Steps, 0)).Inverse();
+                        SocketSpot[] sockets = [.. own.Select(port =>
+                        {
+                            var at = ports.LocalPosition(part, port.Id);
+                            var on = turned * new Vector3(at.X, at.Y, at.Z);
+                            return new SocketSpot(0, Centre + new Vector2(on.X, -on.Y) * 45);
+                        })];
+                        var marks = SocketMarks.Place(Clear, sockets, spread: 0);
+                        var placed = SocketMarks.Names(Clear, marks, marks.Select((mark, i) =>
+                            new NameWish(i, new(12 + 8 * $"{entry.Metadata.DisplayName}: {own[mark.Sockets[0]].Presentation.Label}".Length, 26), kept[i])).ToArray());
+                        AssertReadable(Clear, marks, placed, $"{entry.Metadata.Id}, {domain}, from {rise}, step {step}");
+                        Assert.Equal(0, LinesUnderNames(marks, placed));
+                        for (var i = 0; i < placed.Length; i++)
+                        {
+                            kept[i] = placed[i].Direction;
+                            var beside = placed[i].Place.GetCenter() - marks[i].At;
+                            if (stood[i] is { } before && before.DistanceTo(beside) > Jump)
+                            {
+                                jumps++;
+                                if (step - last[i] <= Soon) flickers++;
+                                last[i] = step;
+                            }
+                            stood[i] = beside;
+                        }
+                    }
+                    Assert.True(jumps <= OnceIn30Degrees * own.Length, $"{entry.Metadata.Id}, {domain}, from {rise}: {jumps} jumps of {own.Length} names");
+                    names += own.Length;
+                }
+            }
+        output.WriteLine($"{flickers} flickers of {names} names in a full turn each");
+        Assert.True(flickers < names, $"{flickers} flickers of {names} names in a full turn each");
     }
 
     /// <summary>Each name is on the page, over no mark and no other name. One that is not plainly beside its own mark has a line to it.</summary>
@@ -180,10 +244,15 @@ public sealed class BenchPointsTests(ITestOutputHelper output)
                 Assert.True(mark == i || names[i].Lead is not null || Away(place, marks[i].At) < Away(place, marks[mark].At),
                     $"{where}: name {i} at {place} stands at the mark {mark}");
             }
-            if (names[i].Lead is { } lead) Assert.True(Away(place, lead) < 1, $"{where}: the line to name {i} ends at {lead}, away from {place}");
             for (var j = 0; j < i; j++) Assert.False(place.Intersects(names[j].Place), $"{where}: {place} covers {names[j].Place}");
+            if (names[i].Lead is { } lead) Assert.True(Away(place, lead) < 1, $"{where}: the line to name {i} ends at {lead}, away from {place}");
         }
     }
+
+    /// <summary>How many lines go in under the name of another point. Such a line reads as the line of that one.</summary>
+    private static int LinesUnderNames(IReadOnlyList<SocketMark> marks, IReadOnlyList<SocketName> names) =>
+        Enumerable.Range(0, names.Count).Count(i => names[i].Lead is { } lead && Enumerable.Range(0, 33).Any(along =>
+            Enumerable.Range(0, names.Count).Any(other => other != i && names[other].Place.HasPoint(marks[i].At.Lerp(lead, along / 32f)))));
 
     /// <summary>Every socket has its mark, and a press on the middle of a mark is for that mark.</summary>
     private static void AssertPressable(IReadOnlyList<SocketMark> marks, int sockets)

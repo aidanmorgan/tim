@@ -69,6 +69,49 @@ public sealed partial class PalettePlacementTests
         });
     }
 
+    /// <summary>P5. On the body of a part, away from every mark, a click takes the one socket that fits, and that one stands out before it. Where
+    /// several fit, the click takes none and none stands out. failure: the player clicks on the Flipper and a socket he was not shown has the wire.</summary>
+    [Fact]
+    public async Task ThePointThatAClickOnTheBodyTakesStandsOut()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
+        {
+            scene.JudgingTime = TimeSpan.FromMinutes(1);
+            Lay(scene, ("battery", -4, 3), ("reload_shuttle", 1, 3));
+            TakeTool(scene, "Power");
+            var battery = BetweenMarks(scene, "Power", 1);
+            MoveTo(scene, battery);
+            AssertAimed(1, "Supply");
+            Assert.Contains("Battery", Names(scene));
+            Press(scene, battery); // It takes that socket: the strand is in hand.
+            Assert.StartsWith("Power: choose where it ends.", Status(scene));
+
+            MoveTo(scene, battery); // Where the strand begins, a click on the body takes nothing.
+            Assert.Empty(AimedMarks(scene));
+            var body = BetweenMarks(scene, "Power", 2);
+            MoveTo(scene, body); // Three sockets fit.
+            Assert.Empty(AimedMarks(scene));
+            ConnectTo("PowerIn");
+            ConnectTo("AdvanceIn");
+            MoveTo(scene, body);
+            AssertAimed(2, "ReturnedIn");
+            Assert.Contains("Reload shuttle: Launcher back", Names(scene));
+            Press(scene, body);
+            Assert.Equal(["PowerIn", "AdvanceIn", "ReturnedIn"], scene.World.Construction.Connections.Select(link => link.Input.Value));
+
+            void AssertAimed(ulong part, string socket) =>
+                Assert.True(Assert.Single(AimedMarks(scene)).DistanceTo(StandsAt(scene, SocketAt(scene, part, socket))) < 1, $"the mark of {socket} stands out");
+
+            // The strand in hand goes to this socket, and the next one begins at the Battery again.
+            void ConnectTo(string socket)
+            {
+                Press(scene, StandsAt(scene, SocketAt(scene, 2, socket)));
+                Press(scene, StandsAt(scene, SocketAt(scene, 1, "Supply")));
+            }
+        });
+    }
+
     /// <summary>P5. With the names of a part shown, the name of the point under the pointer stands out too. failure: the player reads five names and
     /// does not see which belongs to the mark that he is about to press.</summary>
     [Fact]
@@ -101,6 +144,9 @@ public sealed partial class PalettePlacementTests
     private static float RingAt(Workshop scene, Vector2 mark) => Drawing(scene).Paints.OfType<BenchFill>()
         .Where(fill => fill.Colour == new Color("#efffbd") && (fill.Outline.Aggregate((a, b) => a + b) / fill.Outline.Length).DistanceTo(mark) < 1)
         .Select(fill => fill.Outline.Max(at => at.X) - mark.X).DefaultIfEmpty(0).Max();
+
+    /// <summary>The places of the marks whose ring is wider than that of a mark which only fits.</summary>
+    private static Vector2[] AimedMarks(Workshop scene) => [.. Marks(scene, "Power").Select(mark => mark.At).Where(mark => RingAt(scene, mark) > BenchPoints.MarkReach)];
 
     private Button RemoveRow(Workshop scene, ulong part)
     {

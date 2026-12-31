@@ -100,6 +100,8 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(DescriptionOf("flipper"), PanelWords(scene));
     });
 
+    private static readonly string[] FirstControls = ["Remove", "Move mode"];
+
     /// <summary>P2. With the words of any part the panel still shows its first controls without scrolling. failure: the words push Remove and the
     /// handles out of sight in a small window.</summary>
     [Fact]
@@ -113,6 +115,11 @@ public sealed partial class PalettePlacementTests
             var (panel, words) = (On(Named(scene, "PartSettings")), On(Named(scene, "PartWords")));
             Assert.True(panel.Encloses(words), $"{entry.Metadata.Id}: the words at {words} in {panel}");
             Assert.True(words.Size.Y <= panel.Size.Y / 2, $"{entry.Metadata.Id}: the words take {words.Size.Y} of {panel.Size.Y}");
+            foreach (var action in FirstControls)
+            {
+                var button = ActionButton(scene, action);
+                Assert.True(button.IsVisibleInTree() && panel.Encloses(On(button)), $"{entry.Metadata.Id}: {action} at {On(button)} in {panel}");
+            }
         }
     });
 

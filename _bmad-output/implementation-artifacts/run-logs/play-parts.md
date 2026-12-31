@@ -26,3 +26,22 @@ All native tests are in `PalettePlacementTests`, except P3 (`PlayerWordsTests`) 
 **Checks on `dfa8c84f`:** the whole of `CuriousContraptions.tests` with compiler logs of the same code, 11,510 passed; `BundleElements.Tests` 410, `Coverage.Tests` 140, `E2eRunner.Tests` 378, `WorkerAotGuard.Tests` 28. 0 failed, 0 skipped. Policy with maintainability and lint pass. After it only this log and three sentences in the documents were written. No Node harness was run: the slice changes no TypeScript.
 
 **Close note.** Published, live playtest pending, once it is on main. The live playtest looks at the rows, the panel of a fixed part, both sockets of the Flipper, the names of the Reload shuttle and the Linear pusher, and the empty bench with each tool.
+
+## Entry 2 — repair after the first review (31 December 2026, implementation owner)
+
+Eight findings on `019fbd39`. None was wrong; 8 needed no repair of its own.
+
+| Finding | Before | Now | Test |
+| :--- | :--- | :--- | :--- |
+| 1 The advice of an empty bench was worked out in every frame of a turning view | 20 frames allocate 28.3 MB, 0.43 MB without the advice | Kept until the machine, the tool, the layer or the list changes | `PlayWordsTests.TurningTheViewDoesNotAskForTheAdviceAgain` |
+| 2 Names jumped while the view turned | 1,036 jumps and 528 flickers of 177 names in a full turn each | 92 flickers; a name keeps its direction while there is room. Jumps were 490 before the rule about lines below and were not counted again; the test holds each part to one in 30° for each name | `BenchPointsTests.ANameStaysOnItsSideWhileTheViewTurns` |
+| 3 Words of the Reload shuttle | No word about the full outlet or the balls that fit | Both said | none for the meaning; read against the declaration |
+| 4 "The lightest ball" and the like | A Tennis ball can be set lighter | No comparison with all others | as 3 |
+| 5 The body of a part with one fitting socket marked nothing | The click took a socket that nothing showed | The mark stands out by the rule of the click; none where a choice opens | `SocketWordsTests.ThePointThatAClickOnTheBodyTakesStandsOut` |
+| 6 P3 had no test for names | Read only (Entry 1) | Every part, and a control | `PlayerWordsTests.TheWordsAboutAPartUseNamesThatThePlayerFinds`, `AStrangeNameIsFoundInTheWordsAboutAPart` |
+| 7 The test of the panel did not look at Remove and Move | | It does, at 1366 × 650 | `PartWordsTests.TheWordsLeaveTheControlsInSight` |
+| 8 Cost of the names on a crowded bench | At most 0.58 ms for five names, 425 marks, Debug | At most 0.76 ms | measured, not kept as a test |
+
+**What only Chrome showed.** The line to "Power in" ran under the name "Send" and read as a line to that one. The search did this before the repair too. A place with such a line now comes after every other place. In the middle of the page it no longer happens at any of the tested angles; with the part in the corner of the page 21 lines remain in 525 pictures, and the player can move the view.
+
+**Chrome**, Release build of this code, 1440 × 900, mouse and keyboard: the panel of the Reload shuttle; the body of the Battery, whose socket stands out; the body of the Reload shuttle, where nothing does; its names over eight turns of the view; a wire begun by a click on the body of the Battery. No console problem.

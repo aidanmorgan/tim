@@ -20,7 +20,7 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
-        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. Keep it upright and give it a Battery of its own. Small balls, such as a Bowling ball, can jam it.",
+        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball still lies there. A Basketball, Soccer ball or Cannonball fits; a smaller ball can jam it. Keep it upright, with a Battery of its own.",
         new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
         [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
          new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 160f, 240f, 180f, []),

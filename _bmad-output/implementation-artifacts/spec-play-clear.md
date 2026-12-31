@@ -318,9 +318,9 @@ The live playtest of the second element batch, of 31 December 2026, met parts th
 - **P2** The panel says it for a placed and for a fixed part, also in a Run, and not when no part is chosen. The words are whole in the panel at 1366 × 650 for every part and take at most half of it.
 - **P3** Every description is plain by the rule of `PLAY-WORDS`, consists of whole sentences and speaks of no socket that the part does not have.
 - **P4** Battery to Flipper at Strike and at Power in, and a Linear pusher's output to the Flipper: connected, both panels, taken off and undone. Control: Battery to Electric motor keeps the short sentences.
-- **P5** Between two free sockets the one that the click then takes has the wider ring and its name; with the names shown, its name is lit.
+- **P5** Between two free sockets the one that the click then takes has the wider ring and its name; with the names shown, its name is lit. The same on the body of a part where one socket fits; where several fit, none stands out.
 - **P6** On an empty bench each tool names a pair by the rule of 5, and once both are put down the tool has something to do.
-- **P7** The names of every part with several points of a kind, from 25 angles and at the edge of the page: whole, clear of each other and of every mark, and each beside its own mark or with a line to it.
+- **P7** The names of every part with several points of a kind, from 25 angles and at the edge of the page: whole, clear of each other and of every mark, and each beside its own mark or with a line to it. Away from the edge no line runs under another name. While the view turns, a name stays on its side of the mark as long as there is room.
 - **P8** Chrome in the angled view with a player's controls: rows under the mouse (no key reaches them before `PLAY-FOCUS`), panels, both sockets of the Flipper, one wire taken off, the names of the Reload shuttle and the Linear pusher, the empty bench with each tool.
 
 ## PLAY-NEXT

@@ -12,6 +12,13 @@ public partial class Workshop
 {
     private const string NothingFitsYet = "Nothing on the bench fits here yet.";
 
+    /// <summary>What the advice about parts to put down depends on.</summary>
+    /// <param name="Points">What the points on the page were chosen for, without the view.</param>
+    /// <param name="Starts">What is judged of the points of this machine. Another machine has another one.</param>
+    /// <param name="List">The parts of the level's list, with how many there are of each.</param>
+    private readonly record struct AdviceFor(MarksFor Points, StrandStarts Starts, IReadOnlyDictionary<PartId, PartAllowance>? List);
+
+    private (AdviceFor For, string Words)? _advice;
     private StrandStarts? _starts;
     /// <summary>Rises whenever a point has been judged, so that the marks are drawn again.</summary>
     private int _judgements;
@@ -43,11 +50,17 @@ public partial class Workshop
 
     private bool CannotBegin(ConnectionEnd end) => _starts?.Known(end) is { Begins: false };
 
+    /// <summary>Whether a click may begin a strand at this point; null while that is not judged. While a change is under way each may begin,
+    /// because the change can make room for it.</summary>
+    private bool? MayBegin(ConnectionEnd end) => _line.IsEmpty ? Starts.Known(end)?.Begins : true;
+
     /// <summary>Begins a strand at the one of these points of a part that can begin one. The player chooses between several, and hears why
-    /// there is none. While a change is under way each may begin, because the change can make room for it.</summary>
+    /// there is none.</summary>
     private void BeginAt(IReadOnlyList<ToolPoint> points, Godot.Vector2 at, WorkshopConnectionDomain domain)
     {
-        var open = points.Where(point => !_line.IsEmpty || Starts.Answer(point.End).Begins).ToArray();
+        if (_line.IsEmpty)
+            foreach (var point in points) Starts.Answer(point.End);
+        var open = points.Where(point => MayBegin(point.End) == true).ToArray();
         if (open.Length == 1) Begin(open[0].End, at, domain);
         else if (open.Length > 1) ShowNames(open[0].Part);
         else Refuse(points.Select(WhyItCannotBegin).FirstOrDefault(why => why is not null) ?? NothingFitsYet, at);
@@ -89,8 +102,17 @@ public partial class Workshop
         return $"Nothing {(_buildView ? "at this depth" : "here")} can be joined by a {strand} yet.{WhatToPutDown(domain)}";
     }
 
-    /// <summary>The part of the list that goes best with a point which is there and has room, and two parts of the list only when there is none.</summary>
+    /// <summary>The advice for this tool on this machine. It goes through every pair of the list, so it is kept until something that it depends on
+    /// is another: the view is not among that.</summary>
     private string WhatToPutDown(WorkshopConnectionDomain domain)
+    {
+        var asked = new AdviceFor(_marksFor!.Value with { View = default }, Starts, _listedInventory);
+        if (_advice is not { } known || known.For != asked) _advice = known = (asked, WorkOutWhatToPutDown(domain));
+        return known.Words;
+    }
+
+    /// <summary>The part of the list that goes best with a point which is there and has room, and two parts of the list only when there is none.</summary>
+    private string WorkOutWhatToPutDown(WorkshopConnectionDomain domain)
     {
         PartId[] list = [.. _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)];
         ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point =>

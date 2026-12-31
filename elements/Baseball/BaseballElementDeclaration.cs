@@ -8,7 +8,7 @@ namespace CuriousContraptions.Elements.Baseball;
 public sealed class BaseballElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementMetadata Metadata => new(Id: "baseball", ElementCategory.Motion, "Baseball",
-        "The lightest ball. A Fan moves it easily, and it lands with a low bounce.", new(232f / 255f, 220f / 255f, 203f / 255f, 1),
+        "A very light ball. A Fan moves it easily, and it lands with a low bounce.", new(232f / 255f, 220f / 255f, 203f / 255f, 1),
         68, "res://elements/Baseball/icon.svg", ScenePath: "res://elements/Baseball/baseball.tscn", []);
     public ElementPresentation Presentation => new(.36f, PresentationAxes.None, [], [], [], []);
     public ElementFootprint Footprint => new(1, 1, 0, 0);

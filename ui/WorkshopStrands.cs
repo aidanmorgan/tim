@@ -27,7 +27,12 @@ public partial class Workshop
     /// <param name="Kept">In the front view, the part where the strand in hand begins. Its points stay when the layer changes.</param>
     private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
-    private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
+    private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, AimedPoint? Aimed);
+    /// <summary>What a click at the pointer is for: a point with its mark. A mark for several points means none of them, and a point behind a
+    /// panel has no mark.</summary>
+    private readonly record struct AimedPoint(int? Mark, int? Point);
+    /// <summary>What decides which mark or part lies under the pointer.</summary>
+    private readonly record struct PointerFor(Vector2 At, MarksFor? Marks, BenchPage Page);
     /// <summary>What moves with the pointer was drawn for this. While it stays the same nothing is drawn again, because Godot takes every
     /// write for a change of the picture.</summary>
     private readonly record struct HandSeen(StrandInHand? Strand, WordsAtHand? Words);
@@ -45,6 +50,9 @@ public partial class Workshop
     private ImmutableArray<ToolPoint> _points = [];
     private ImmutableArray<SocketMark> _marks = [];
     private Vector2[] _markPlaces = [];
+    /// <summary>In which direction from their marks the names stand that are on the page.</summary>
+    private Dictionary<ConnectionEnd, int> _nameDirections = [];
+    private (PointerFor For, TakenPlace Place) _underPointer;
     private (WorkshopInstances? Parts, int Count) _machine;
     private MarksFor? _marksFor;
     private MarksSeen _marksSeen;
@@ -70,17 +78,43 @@ public partial class Workshop
         if (_reason is { } reason && _pointer.DistanceTo(reason.Pointer) > ReasonStays) _reason = null;
         PlaceMarks(taken);
         JudgePoints(taken);
-        int? hovered = taken is not null && GetViewport().GuiGetHoveredControl() is null &&
-            BenchPoints.Press(_pointer, _markPlaces, []) is { Target: BenchTarget.Point } near ? near.Index : null;
-        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, hovered);
+        var aimed = taken is not null && GetViewport().GuiGetHoveredControl() is null ? AimedNow() : null;
+        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, aimed);
         if (seen != _marksSeen)
         {
             _marksSeen = seen;
-            PaintMarks(hovered);
+            PaintMarks(aimed?.Mark);
             FadeParts(taken);
             if (taken is not null) SayWhereItStarts();
         }
-        PaintHand(hovered);
+        PaintHand(aimed);
+    }
+
+    /// <summary>What a click takes now, by the rule of the click itself: the mark under the pointer, or the point that a part takes there.</summary>
+    private AimedPoint? AimedNow()
+    {
+        var pointer = new PointerFor(_pointer, _marksFor, _benchPage);
+        if (_underPointer.For != pointer) _underPointer = (pointer, TakenAt(AimAt(_pointer), _markPlaces));
+        var place = _underPointer.Place;
+        if (place.Target == BenchTarget.Point) return new(place.Index, _marks[place.Index].Sockets is [var only] ? only : null);
+        if (place.Part is not { } part || PointTakenOn(part) is not { } point) return null;
+        var mark = _marks.Select((row, index) => (row, index)).Where(row => row.row.Sockets.Contains(point)).Select(row => (int?)row.index).FirstOrDefault();
+        return new(mark, point);
+    }
+
+    /// <summary>The one point of this part that a click on its body takes. None where several fit, and none while one is not judged yet.</summary>
+    private int? PointTakenOn(MachinePart part)
+    {
+        if (_tools.Held?.Part == part.AuthoredId) return null;
+        int? taken = null;
+        for (var i = 0; i < _points.Length; i++)
+        {
+            if (_points[i].End.Part != part.AuthoredId) continue;
+            var fits = _tools.Held is not null ? _offers?.Fits(_points[i].End) : MayBegin(_points[i].End);
+            if (fits is null || (fits == true && taken is not null)) return null;
+            if (fits == true) taken = i;
+        }
+        return taken;
     }
 
     private void PlaceMarks(WorkshopConnectionDomain? taken)
@@ -133,7 +167,9 @@ public partial class Workshop
             }
             var named = Enumerable.Range(0, _marks.Length).Where(i => _marks[i].Sockets.Length == 1 && _points[_marks[i].Sockets[0]].End.Part == shown.Named)
                 .Select(i => (Mark: i, _points[_marks[i].Sockets[0]].Words)).ToArray();
-            var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => (name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X))).ToArray());
+            var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => new NameWish(name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X),
+                _nameDirections.TryGetValue(EndOf(name.Mark), out var kept) ? kept : null)).ToArray());
+            _nameDirections = named.Zip(places).ToDictionary(row => EndOf(row.First.Mark), row => row.Second.Direction);
             for (var i = 0; i < named.Length; i++)
             {
                 var (mark, words) = named[i];
@@ -141,7 +177,10 @@ public partial class Workshop
                 picture.Label(places[i].Place, words, mark == hovered && LookOf(_marks[mark], true) == MarkLook.Aimed);
             }
         }
+        else _nameDirections = [];
         _drawing.Paint(picture);
+
+        ConnectionEnd EndOf(int mark) => _points[_marks[mark].Sockets[0]].End;
     }
 
     /// <summary>With a strand in hand the points that fit are lit and the others faint; one that is not judged yet is neither. With nothing
@@ -176,13 +215,14 @@ public partial class Workshop
     private float StrandOpacity(WorkshopConnectionDomain domain) => Builds && _tools.Taken is { } taken && taken != domain ? UnusedOpacity : 1f;
 
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
-    private void PaintHand(int? hovered)
+    private void PaintHand(AimedPoint? aimed)
     {
-        SocketMark? near = hovered is { } index ? _marks[index] : null;
+        SocketMark? near = aimed?.Mark is { } index ? _marks[index] : null;
         StrandInHand? strand = _marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from
-            ? new(shown.Domain, from, near is { } fitting && LookOf(fitting, true) == MarkLook.Aimed ? fitting.At : _pointer) : null;
+            ? new(shown.Domain, from, near is { } fitting && _pointer.DistanceTo(fitting.At) <= BenchPoints.Reach && LookOf(fitting, true) == MarkLook.Aimed
+                ? fitting.At : _pointer) : null;
         var words = _reason is { } reason ? reason.Words
-            : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
+            : aimed?.Point is { } only && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
         var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, near?.At, Layout.Page, _reason is not null) : null);
         if (seen == _handSeen) return;
         _handSeen = seen;

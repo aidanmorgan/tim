@@ -338,6 +338,51 @@ public sealed partial class PalettePlacementTests
         Assert.Equal([gives, shows], PutDownFirst(scene, tool));
     });
 
+    /// <summary>PLAY-PARTS P6. A turn of the view does not work the advice out again; a part put down does. The work is seen in what it allocates.
+    /// failure: with an empty bench each picture of a turning view goes through every pair of the list, and the view stutters.</summary>
+    [Fact]
+    public void TurningTheViewDoesNotAskForTheAdviceAgain() => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
+        TakeTool(scene, "Power");
+        Turn();
+        var withoutAdvice = Turn(); // Control: a strand can start, so there is none to give.
+        Lay(scene, ("ball", 0, 3));
+        TakeAgain(scene, "Power");
+        Turn();
+        var said = Status(scene);
+        Assert.Equal(["Battery", "Powered gate"], PutDownFirst(scene, "Power"));
+        var withAdvice = Turn();
+        Assert.Equal(said, Status(scene));
+        Assert.True(withAdvice < 2 * withoutAdvice, $"a turn takes {withAdvice} bytes with the advice and {withoutAdvice} without");
+
+        Lay(scene, ("battery", 0, 3));
+        for (var frame = 0; frame < 2; frame++) Frame(scene);
+        Assert.Equal(["Powered gate"], PutDownFirst(scene, "Power"));
+
+        long Turn()
+        {
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var (at, stood) = (EmptyBench(scene), camera.Rotation);
+            Mouse(at, MouseButton.Right, true);
+            Frame(scene);
+            var place = godot.Tree.Root.GetFinalTransform() * at;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var step = 1; step <= 20; step++)
+            {
+                using var move = new InputEventMouseMotion { Position = place, GlobalPosition = place, Relative = new(3, 0) };
+                Send(move);
+                Frame(scene);
+            }
+            var taken = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.NotEqual(stood, camera.Rotation);
+            Mouse(at, MouseButton.Right, false);
+            Frame(scene);
+            return taken;
+        }
+    });
+
     /// <summary>Puts the tool that is in hand away and takes it again, so that the line speaks of the bench as it is now.</summary>
     private void TakeAgain(Workshop scene, string tool)
     {
