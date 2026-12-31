@@ -287,6 +287,8 @@ public sealed class VisibleSolidColliderTests
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-069 Hanging bucket: a tapered shell and a rolled rim, both hollow, and a wire handle.
+        [new PartId("moving_bucket")] = new(["Visual/Floor", "Visual/Lug", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bail{i}")], ["Visual/Shell", "Visual/Rim"], [], [], []),
         // EL-079 Electric mixer: the paddle and its spindle turn on their own body.
         [new PartId("mixer")] = new(["Visual/Floor", .. Enumerable.Range(0, 4).Select(i => $"Visual/Side{i}"), "Visual/Sill0", "Visual/Sill1", "Visual/Column", "Visual/Head",
             "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],
