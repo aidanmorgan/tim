@@ -84,6 +84,28 @@ function run([path]) {
 /** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[i1]/g, 'l').replace(/0/g, 'o');
 
+/** The filled cells joined to this one, corners included. They are emptied, so that no cell is counted twice. */
+function takePatch(filled: boolean[], across: number, start: number): number[] {
+    const patch = [start]; filled[start] = false;
+    for (const at of patch) for (const row of [-1, 0, 1]) for (const column of [-1, 0, 1]) {
+        const next = at + row * across + column;
+        if (Math.abs(next % across - at % across) > 1 || !filled[next]) continue;
+        filled[next] = false; patch.push(next);
+    }
+    return patch;
+}
+
+/** The largest group of joined cells: the part that was put down. Empty when no cell is filled. */
+function largestPatch(filled: boolean[], across: number): number[] {
+    let largest: number[] = [];
+    for (let start = 0; start < filled.length; start++) {
+        if (!filled[start]) continue;
+        const patch = takePatch(filled, across, start);
+        if (patch.length > largest.length) largest = patch;
+    }
+    return largest;
+}
+
 /** Whether a long label was read with one wrong letter, such as "Contigure". */
 const nearly = (read: string, wanted: string) =>
     wanted.length >= 8 && read.length === wanted.length && [...read].filter((letter, index) => letter !== wanted[index]).length === 1;
@@ -574,7 +596,7 @@ export class Player {
     }
     /** The box around the part that one picture of the bench shows and the other does not, without its shadow and guide lines; null when there is none. */
     private async changedBox(before: Buffer, after: Buffer): Promise<Region | null> {
-        const box = await this.eye.evaluate(async ([a, b]) => {
+        const { cell, across, filled } = await this.eye.evaluate(async ([a, b]) => {
             const pixels = async (data: string) => {
                 const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
                 const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
@@ -590,25 +612,14 @@ export class Player {
                 if (Math.abs(red - 198) < 18 && Math.abs(green - 172) < 18 && Math.abs(blue - 113) < 22) continue;
                 changed[Math.floor(i / 4 / first.width / cell) * across + Math.floor(i / 4 % first.width / cell)]++;
             }
-            // Dashed guide lines fill little of a cell; the part is the largest patch of cells that are filled.
-            const filled = [...changed].map(count => count >= 12);
-            let largest: number[] = [];
-            for (let start = 0; start < filled.length; start++) {
-                if (!filled[start]) continue;
-                const patch = [start]; filled[start] = false;
-                for (const at of patch) for (const row of [-1, 0, 1]) for (const column of [-1, 0, 1]) {
-                    const next = at + row * across + column;
-                    if (Math.abs(next % across - at % across) > 1 || !filled[next]) continue;
-                    filled[next] = false; patch.push(next);
-                }
-                if (patch.length > largest.length) largest = patch;
-            }
-            if (largest.length === 0) return null;
-            const columns = largest.map(at => at % across), rows = largest.map(at => Math.floor(at / across));
-            const left = Math.min(...columns), top = Math.min(...rows);
-            return { x: left * cell, y: top * cell, width: (Math.max(...columns) - left + 1) * cell, height: (Math.max(...rows) - top + 1) * cell };
+            // Dashed guide lines fill little of a cell.
+            return { cell, across, filled: [...changed].map(count => count >= 12) };
         }, [before.toString('base64'), after.toString('base64')] as const);
-        return box === null ? null : { ...box, x: bench.x + box.x, y: bench.y + box.y };
+        const part = largestPatch(filled, across);
+        if (part.length === 0) return null;
+        const columns = part.map(at => at % across), rows = part.map(at => Math.floor(at / across));
+        const left = Math.min(...columns), top = Math.min(...rows);
+        return { x: bench.x + left * cell, y: bench.y + top * cell, width: (Math.max(...columns) - left + 1) * cell, height: (Math.max(...rows) - top + 1) * cell };
     }
     /** Picks a part and clicks once at a place on the screen, as a new player does. Returns where the part is then seen, or null when
      *  the click put nothing down, with what the preview showed and what the game said. */
