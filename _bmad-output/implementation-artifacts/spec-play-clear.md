@@ -321,7 +321,7 @@ The live playtest of the second element batch, of 31 December 2026, met parts th
 - **P5** Between two free sockets the one that the click then takes has the wider ring and its name; with the names shown, its name is lit.
 - **P6** On an empty bench each tool names a pair by the rule of 5, and once both are put down the tool has something to do.
 - **P7** The names of every part with several points of a kind, from 25 angles and at the edge of the page: whole, clear of each other and of every mark, and each beside its own mark or with a line to it.
-- **P8** Chrome in the angled view with a player's controls: rows, panels, both sockets of the Flipper, one wire taken off, the names of the Reload shuttle and the Linear pusher, the empty bench with each tool.
+- **P8** Chrome in the angled view with a player's controls: rows under the mouse (no key reaches them before `PLAY-FOCUS`), panels, both sockets of the Flipper, one wire taken off, the names of the Reload shuttle and the Linear pusher, the empty bench with each tool.
 
 ## PLAY-NEXT
 

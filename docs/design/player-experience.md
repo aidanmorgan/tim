@@ -181,7 +181,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 ### 14. What a part does
 
 1. Every part says what it does, in its own `Description`. While the mouse rests on its row in the parts list, or the keyboard has the row, the status line says it: "Battery: Gives power through a power wire. A machine that uses a lot can empty it." On a grey row the reason comes first: "Battery: press Back to building first." and then the description.
-2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They push no button of the panel out of sight.
+2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole and take at most half of the panel, so that its first controls are in sight without scrolling.
 3. A description says what the part does when something happens to it, what it needs for that, and what surprises. It consists of whole plain sentences, follows the rules for the player's words, names sockets as they are named on the bench, and fits the status line of the smallest window.
 
 <a id="generic"></a>

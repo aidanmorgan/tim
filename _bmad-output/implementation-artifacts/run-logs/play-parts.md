@@ -1,0 +1,28 @@
+# Run log: PLAY-PARTS
+
+Append-only. Nobody reads it fully; a prompt cites the entry it needs.
+
+## Entry 1 — built and played in Chrome (31 December 2026, implementation owner)
+
+Code: `10805af3`, `824ba824` and `4c4ef8f6`, from main `b44e0774`; checked as `dfa8c84f`, its merge with main `41eac175`. The contract is [PLAY-PARTS](../spec-play-clear.md#play-parts).
+
+| Row | Native test | Control and boundary | Chrome, Release build, mouse and keyboard, 1440 × 900 |
+| :--- | :--- | :--- | :--- |
+| P1 | `EveryRowSaysWhatItsPartDoes`, `ARowReachedWithTheKeyboardSaysWhatItsPartDoes`, `AGreyRowSaysWhyAndWhatItsPartDoes`, `ARowWithoutPartsSaysThatAllAreUsed` | The line before and after; three page sizes; the longest text | Six rows under the mouse. By keyboard: none, see below |
+| P2 | `ThePanelSaysWhatTheChosenPartDoes`, `TheWordsLeaveTheControlsInSight` | No part chosen; every part at 1366 × 650 | Wall, Linear pusher, Battery, and the Flipper with two wires: words and all buttons in sight. A fixed part and a Run: none |
+| P3 | `WhatIsWrittenInDataAndForEachReasonIsPlain` | `AnOldSentenceIsFound` | Every description was read against the declaration of its part. That no socket is named that the part does not have rests on this reading; no test covers it |
+| P4 | `TheWordsNameTheSocket` | Battery to Electric motor keeps the short sentences | Battery to Flipper at Power in and at Strike, both panels, Strike taken off and undone. From the Linear pusher: none |
+| P5 | `TheSocketThatAClickTakesStandsOut`, `TheNameOfTheAimedPointStandsOut` | The other free socket; the pointer away | Both sockets of the Flipper: the wider ring and the name before the click. The lit name: none |
+| P6 | `AnEmptyBenchGetsAPairThatShowsSomething`, `WhatTheLineNamesMakesAStrandPossible` | The four tools | The four tools |
+| P7 | `TheNamesOfEveryPartCanBeReadFromEveryAngle` | 25 angles; the edge of the page | The names of the Reload shuttle and the Linear pusher from the opening angle. Turned twice: the marks only |
+| P8 | none | none | The rows above |
+
+All native tests are in `PalettePlacementTests`, except P3 (`PlayerWordsTests`) and P7 (`BenchPointsTests`). The run that executed them is the whole game project below.
+
+**No key brings a player to a row of the parts list yet.** After a click on Goal or Menu, `Tab`, `Shift+Tab` and the arrow keys leave the ring on that button. The page did that before this slice, and `PLAY-FOCUS` repairs it; what was seen is noted there. So the words of a row that the keyboard has are proven natively only.
+
+**What only playing showed.** The first pair for the Belt tool was a Windmill and a Conveyor belt, and a Windmill does nothing without wind. A giver with energy of its own now goes first.
+
+**Checks on `dfa8c84f`:** the whole of `CuriousContraptions.tests` with compiler logs of the same code, 11,510 passed; `BundleElements.Tests` 410, `Coverage.Tests` 140, `E2eRunner.Tests` 378, `WorkerAotGuard.Tests` 28. 0 failed, 0 skipped. Policy with maintainability and lint pass. After it only this log and three sentences in the documents were written. No Node harness was run: the slice changes no TypeScript.
+
+**Close note.** Published, live playtest pending, once it is on main. The live playtest looks at the rows, the panel of a fixed part, both sockets of the Flipper, the names of the Reload shuttle and the Linear pusher, and the empty bench with each tool.
