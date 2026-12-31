@@ -134,6 +134,7 @@ function findingsAfter(change: Fault['change']) {
 /** The check must find nothing in a sound folder, which holds an ignored build output, and must name the file of each planted fault. */
 function checkItself() {
     const e2e = 'tools/e2e/tsconfig.json';
+    const lint = 'tools/lint/tsconfig.json';
     const [exception = ''] = WRONG_ON_PURPOSE.keys();
     const faults: Fault[] = [
         { change: () => undefined, expected: [] },
@@ -145,8 +146,8 @@ function checkItself() {
         { change: write => { write(e2e, plantedProject(e2e, { noCheck: true })); }, expected: [`${e2e}: 'noCheck'`] },
         { change: write => { write('tools/other/tsconfig.json', '{ "files": [] }'); }, expected: ['tools/other/tsconfig.json: nothing checks'] },
         { change: write => { write('tools/stray.js', ''); }, expected: ['tools/stray.js: write TypeScript'] },
-        { change: write => { write('tools/lint/view.tsx', 'export const view = 1;\n'); write('tools/lint/sound.ts', "import './view';\n"); },
-            expected: ['tools/lint/view.tsx: write TypeScript'] },
+        { change: write => { write(lint, plantedProject(lint, { jsx: 'preserve' })); write('tools/lint/view.tsx', 'export const view = 1;\n');
+            write('tools/lint/sound.ts', "import './view';\n"); }, expected: ['tools/lint/view.tsx: write TypeScript'] },
         { change: write => { write('.gitconfig', '[core]\n\texcludesFile = ~/personal-ignore\n'); write('personal-ignore', 'stray.js\n'); write('tools/stray.js', ''); },
             expected: ['tools/stray.js: write TypeScript'] },
         { change: write => { write('tools/other/shared.ts', 'export const shared = 1;\n'); write('tools/e2e/sound.ts', "import '../other/shared';\n"); },

@@ -66,8 +66,13 @@ One informed review of `acdffd8b`, 1 January 2027: Fail, narrowly. The design, t
 3. A file outside `tools/e2e/` no longer counts as checked through that project, which no required run compiles (case 11).
 4. The loop protocol names the `tools/e2e` exception.
 
+Re-review of `964a70de`: the four repairs close their findings. Case 9 did not prove its row, because without a `jsx` option TypeScript left the `.tsx` file out of the project. The planted project has the option now; `tsc --listFiles` on the same planted files names the file with it and not without it.
+
 # Run log
 
 - Before the commit: `tsc` on the three projects, no errors; the emitted runtime files are the same as before; the resolved options of the runtime and lint projects are the same, apart from `allowImportingTsExtensions` in lint.
 - The guard passed in the checkout and in a copy of the staged files that is not a repository, with the hook's Git variables set.
-- `acdffd8b`: the hook passed. `tools/TestRound`, seven classes: 275 passed, 13 failed, 0 skipped. All 13 are in `CSharpStaticGateTests` and `WireSchemaGuards` and say that `CSHARP_STATIC_GATE_BINLOGS` is not set: the run was started without the five compiler logs. The run after the repairs has them.
+- `acdffd8b`: the hook passed. `tools/TestRound`, seven classes: 275 passed, 13 failed, 0 skipped. All 13 are in `CSharpStaticGateTests` and `WireSchemaGuards` and say that `CSHARP_STATIC_GATE_BINLOGS` is not set: the run was started without the five compiler logs. The runs after the repairs have them.
+- `964a70de` (repairs) and `e6a8bf71` (merge of main `ba91b74b`): the hook passed on each. `CSharpStaticGateTests` and `WireSchemaGuards` on each: 154 passed, 0 failed, 0 skipped. `npm run lint:check` passed on the merge.
+- Not run again after `acdffd8b`: `WorkshopWireBuildTests`, `TypeCheckBoundaryTests`, `SuiteProcessTests`, `IdentityTests`, `BrowserDeferralTests`. They read neither the files of the repairs nor what main brought.
+- The commit of the last repair: `WireSchemaGuards` reads every `.ts` file, so it runs again there. The hook runs `CSharpStaticGateTests` and `lint:check`.
