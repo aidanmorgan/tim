@@ -1652,7 +1652,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - **One shared horizontal tension:** the first touch is smooth only if the divided curve is the undivided one at that moment. So all pieces of a rope share one horizontal tension. That replaces today's sharing of the slack by the cube of the lengths.
   - **What would still jump:** an end that stands above its own wheel, the 1.9 m case. The loop must hang down on one side of the wheel. When its lowest part passes the wheel's centre line, it changes sides, and the arc changes by up to half a turn. The curve cannot remove that choice; the side would have to be remembered.
   - **What stays:** a loose rope still clings to the underside of a wheel, unless its arc may loosen too.
-- **scratch files** (not in git, in the worktree `lane-rope-creep`): `.tools/rope/sag-down/` (the trial with the sag straight down) and `.tools/rope/blind-jump/` (counts the jumps of the picture), run with `.tools/rope/blind.sh`.
-- **likely home:** a slice of its own.
+- **status:** closed by [ENGINE-ROPE-SAG](spec-rope-sag.md) with that curve. One part stays open, with an entry of its own: [an end above its own wheel](#rope-end-above-wheel).
+
+<a id="rope-end-above-wheel"></a>
+
+### A loose rope changes sides at once when its end passes over its own wheel (ENGINE-ROPE-SAG, 31 December 2026)
+
+- **source:** ENGINE-ROPE-SAG, known when it was planned.
+- **summary:** an end that stands above or inside the wheel that its rope lies on last gives a nearly upright piece that stands on the rim below the end. Its loop hangs down into the wheel, deeper the farther the end stands in over it. In some machines the loop changes sides at once instead, when the end passes over the edge of the rim, not over the middle.
+- **evidence:** [the measurement](spec-rope-sag.md#measured). A cut of more than 3 cm in 92,378 of 996,018 pictures with an end above its wheel, against 70,691 of 1,043,931 on main; for a rope that carries one wheel in 221,507 of 992,916 against 3,495 of 1,082,377, and up to the full .4 m against .114 m. Jumps in 71 of the 1,560 machines of the first set, up to 1.11 m; in the second set up to 2.46 m. A few machines jump farther than on main, most of them where the law takes the rope on to a wheel or off it: 633 of 200,000.
+- **cause:** the loop has to hang on one side. Nothing remembers which, so it follows the place of the end. A piece also cannot rest on the wheel at which it ends and hang down beside it.
+- **the same place in the code, also open:** both ends exactly on the rim of one wheel leave no piece in which the slack can hang, so 3.26 m of rope is drawn 1.26 m long. An end inside a neighbouring wheel is drawn straight out of it.
+- **idea (not calculated):** let a piece rest on its own wheel as it does on one that it passes, and keep the side as running state until the loop would slide over by itself.
+- **likely home:** none yet; a Weight seldom stands above its own Pulley with a loose rope.
 - **owner:** the rope lane.
-- **status:** open.
+- **status:** open, deferred.
