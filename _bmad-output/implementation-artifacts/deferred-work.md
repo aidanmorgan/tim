@@ -4,7 +4,14 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
   summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.
   evidence: With the Weight standing still and its eye near the axis, the measured way changed between 4.38 and 5.50 m, 1.1 m (native probe). It concerns eyes within the wheel's radius of 0.4 m of the axis. By the formula, a side that is kept still leaves a jump of up to 1.26 m when the eye crosses the axis, so keeping the side is no repair.
-  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice.
+  destination: a slice of its own. Thought to start from (coordinator, 30 December 2026): seen in space a rope leaves the rim in the tangent plane of each leg; a sideways guide by the cheeks of the groove, or a way over the rim that is continuous in the eye's place, is worth more than keeping the side. The slice also draws the rope along the way that is solved, tangent, arc, tangent, so that a player sees why it is as long as it is; today the page draws each leg straight to the mark on the wheel. The drawing takes its points from the same route function, and nothing is measured twice. The contract is [spec-rope-wheel-plane.md](spec-rope-wheel-plane.md).
+  status: open.
+
+<a id="engine-strand-loss"></a>
+- source_spec: `_bmad-output/implementation-artifacts/spec-rope-wheel-plane.md`
+  summary: **ENGINE-STRAND-LOSS.** A Weight that swings on a rope hardly loses any swing and never comes to rest, so it keeps its machine awake for the whole Run. Nothing in the engine takes energy from a strand that bends where it is held, and the Weight declares no drag.
+  evidence: A native probe on `cc025215`, a Weight on a straight rope of 1.8 m, 300 s, the longest Run. Swing to one side in the first and the last 10 s. Started at 0.5 rad with 4 kg, 0.863 m and 0.674 m, 22 % less; at 0.5 rad with 0.25 kg, 0.863 m and 0.711 m, 18 % less; at 0.05 rad with 4 kg, 0.090 m and 0.089 m, 1 % less. None of the three slept in 300 s. Control: a Weight of 4 kg hung at rest did not move and slept from about 0.5 s on. With the law of ENGINE-ROPE-WHEEL-PLANE a rope is free to swing out of the wheel's own plane, so more Weights show it: a Weight of 4 kg tied 0.06 m out of the plane goes on swaying over 0.021 m for 120 s, where it hung still before. One hung 0.18 m further out sways over 0.37 to 0.44 m, before 0.36 falling to 0.30 m. No swing gained energy.
+  destination: a slice of its own, not part of ENGINE-ROPE-WHEEL-PLANE. Direction (coordinator, 30 December 2026): a general loss where a strand is held, so that free falls keep their speed; no extra drag on bodies.
   status: open.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-named-el-239.md`
@@ -201,7 +208,7 @@
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
   summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.4 m, tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1500,5 +1507,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **older than the slice:** yes; main's own exact solve gives it. The test therefore ends at 20 µm and says so.
 - **in the game:** not looked for in the lessons. A player can build it by standing a fixed part against a belt's drum.
 - **cause:** not examined. The two holds ask for speeds that differ by the drum's spin times the offset, .25 mm/s at 5 rad/s and 50 µm.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="rope-straight-row-jump"></a>
+
+### A rope's length can jump past a straight row of wheels (ENGINE-ROPE-WHEEL-PLANE, 31 December 2026)
+
+- **source:** the informed review of `5c696364`, and the implementer's walks in the closing repair.
+- **summary:** when a rope leaves the wheels of a straight row and takes them up again, its length can change at once, in one plane. The player sees the load fall until the rope is tight, or sees it drawn in slowly. It needs both ends moving freely past the row, or wheels threaded in another order than they stand.
+- **evidence:** wheels in order, both ends moving: 288 jumps in 21.6 million steps, up to .785 m with three wheels .9 to 1.2 m apart between the centres, at most .19 m from 1.6 m on; with one end fixed none. Wheels in another order: with one end fixed too, up to .83 m, and up to .27 m from 1.6 m on ([run log, E15](run-logs/spec-rope-wheel-plane.md)). These are calculated movements. It has not been seen in a Run.
+- **cause:** for wheels in order, by reading, not shown: the rope has left both wheels, touches the second, and takes the first up again with an old turning sense, because two wheels off the rope never compare theirs. For wheels in another order it has not been examined.
+- **likely home:** the next change to the rope's route, once a machine that a player can build shows it.
 - **owner:** unassigned.
 - **status:** open.

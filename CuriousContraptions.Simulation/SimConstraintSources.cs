@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
@@ -130,8 +131,25 @@ internal sealed class SimTensileRoute
     public SimBody B = null!;
     public Vector3 LocalA, LocalB;
     public List<SimTensileGuide> Guides { get; } = new(4);
+    /// <summary>How the rope lies on each guide, as the last substep left it.</summary>
+    public List<RouteGuideState> States { get; } = new(4);
     public float Maximum, Impulse, Travel;
     public bool Complete, Cut;
     public List<int> Offsets { get; } = new(4);
-    public RopeRouteWorkspace Geometry { get; } = new();
+    private readonly RopeRouteWorkspace _geometry = new();
+
+    public Vector3 PointA => A.Position + Vector3.Transform(LocalA, A.Rotation);
+    public Vector3 PointB => B.Position + Vector3.Transform(LocalB, B.Rotation);
+
+    /// <summary>The route's path at its bodies' current poses.</summary>
+    public EvaluatedRopeRoute Evaluate()
+    {
+        var guides = _geometry.PrepareGuides(Guides.Count);
+        for (var i = 0; i < guides.Length; i++)
+            guides[i] = new(Guides[i].Body.Position + Vector3.Transform(Guides[i].Offset, Guides[i].Body.Rotation), Guides[i].Radius);
+        return RopeGeometry.EvaluateRoute(PointA, PointB, guides, CollectionsMarshal.AsSpan(States), _geometry);
+    }
+
+    /// <summary>Keeps how the rope lies on its guides in the path that was evaluated last.</summary>
+    public void KeepStates() => _geometry.States.Span.CopyTo(CollectionsMarshal.AsSpan(States));
 }

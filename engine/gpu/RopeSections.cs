@@ -17,18 +17,17 @@ public static class RopeSections
         {
             var part = Part(instances, end);
             var port = DeclaredPorts.Current.Of(part.PartId).ToArray().Single(port => port.Id == end.Socket);
-            var (body, _) = Start(part, port.Id);
-            return new RouteGuideFrame(body.Position, body.Orientation, port.GuideRadius, port.GuideOffset);
+            var (body, socket) = Start(part, port.Id);
+            return (Guide: new RouteGuide(body.Position + Vector3.Transform(port.GuideOffset, body.Orientation), port.GuideRadius),
+                Mark: Vector3.Transform(socket - port.GuideOffset, body.Orientation));
         }).ToArray();
         var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));
-        var arcs = geometry.EvaluateRopeRoute(from, to, guides).Arcs.Span;
+        var laid = geometry.EvaluateRopeRoute(from, to, [.. guides.Select(guide => guide.Guide)], [.. guides.Select(guide => guide.Mark)]);
+        var legs = laid.Legs.Span;
+        var arcs = laid.Arcs.Span;
         var ways = new float[route.Spans.Length];
         for (var i = 0; i < ways.Length; i++)
-        {
-            var (begin, before) = i == 0 ? (from, 0f) : (arcs[i - 1].Exit, arcs[i - 1].Length);
-            var (end, after) = i == arcs.Length ? (to, 0f) : (arcs[i].Entry, arcs[i].Length);
-            ways[i] = Vector3.Distance(begin, end) + .5f * (before + after);
-        }
+            ways[i] = legs[i] + .5f * ((i == 0 ? 0f : arcs[i - 1].Length) + (i == arcs.Length ? 0f : arcs[i].Length));
         return ways;
     }
 
