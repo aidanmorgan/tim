@@ -31,6 +31,22 @@ Read from native Runs of the shipped parts. These are measurements, not acceptan
 - **From the review of batch 4.** Loaded stops, the heaviest ball, tests that first show the movement, and rows that read the drawn lamp were added to the parts they concern. Two descriptions changed: Airlift (a Cannonball is too heavy) and Hook (a sudden stop).
 - **From the first run of the whole test project.** Four ids changed to `brake`, `hanging_bucket`, `cage` and `hook`, because the old ones held words that the solver uses for physics. The Cage's ring sits 2 cm lower, in the roof instead of only touching it. The Ball blaster declares the power event of its own supply, and the test that lists the parts with an event cue names it.
 
+## E4 Verification
+
+| Check | Commit | Result |
+|---|---|---|
+| Whole `CuriousContraptions.tests`, first run | `e2bdfc97` | 11,920 passed, 6 failed, 0 skipped |
+| Whole `CuriousContraptions.tests`, after the repairs | `48414523` | 11,934 of 11,934, 0 skipped (run `20261231T215625.3232010Z-1fdb2adb`) |
+| Registration classes of the four tool projects, first run | `48414523` | 495 passed, 1 failed, 0 skipped |
+| Registration classes of the four tool projects, after the repair | `438464ea` | 496 of 496, 0 skipped (run `20261231T230518.4899480Z-d180f539`) |
+| `npm run lint:check` | `48414523` | clean |
+| Maintainability | `48414523` | 0 violations |
+| Compiler logs | `48414523` | five logs, 0 warnings |
+
+- **First whole run.** Five failures were ours; E3 names their repairs. The sixth, `PalettePlacementTests.AHoldOnASettingIsOneChangeAndOneUndo(counter, target_count)`, ended in "Handle is not initialized", the fault of the Godot test host that `deferred-work.md` records. It passed in the second run.
+- **First registration run.** The Hook and the Hanging bucket gave "none" as their mode record, which is not a mode. They have no settings, so it is now `Configuration=Fixed`.
+- **After the second whole run** only these two document lines changed. No test of `CuriousContraptions.tests` reads them, so its result stands.
+
 ## E5 Page check
 
 Played on a local Release web build in Chrome, in the angled 3D view, with the parts list, the arrows, the settings and the connection tools. The Airlift, Large clear pipe, Brake, Electric mixer, Hanging bucket, Cage and Ball diverter were played on the build of `fb18abf7`; the Ball blaster, the Hook and the machine of eight on the build of `717adacc`. `717adacc` adds only the merge of `7230a43d` (tools and rules). No Run showed a fault or a console message, and Back to building restored the same picture each time.
@@ -58,6 +74,10 @@ Positions are x, y, z in metres; the bench top is at −0.46. Where two numbers 
 - **Ball half:** Repeating clock (−6, 3.6), Ball blaster (−5.4, 0.57, 1.4) with a Tennis ball, Airlift (−3, 1.4) with Exit height 3, Large clear pipe (0.3, 2.29, 1.4) at −8 degrees, Electric mixer (3.4, 1.4) turned 180 degrees; Batteries at (−3.4, 3.6) and (1, 3.6).
 
 The clock fires the blaster. The ball flies into the Airlift, rises, rolls down through the pipe and drops into the mixer's bowl at about 4.5 s. The mixer has it out over the open side by 4.9 s, and it rolls off the front of the bench (seen in close pictures of the ball half played alone). Meanwhile the Brake holds the belt. When its Battery is switched off, the Conveyor carries the Bowling ball into the bucket, the bucket goes down, and the Hook lifts the Cage with its ball. With the Battery left on, the belt stands still for the whole 30 s. That second case was run after Save and Load.
+
+### Again after the last repairs
+
+The Cage's lower ring, the four new ids and the Ball blaster's added event came after the check above. So the Cage, the Hook, the Ball blaster and the machine of eight were played again on the build of `48414523`, with the Hook in the cage's ring at height 1.125. All four passed, with Save, Load and 30 s, without a fault or a console message, and Back to building restored each picture. The pictures show the Hook lifting the Cage with its ball after the Bowling ball lands in the bucket.
 
 ### Where the page script slipped
 
