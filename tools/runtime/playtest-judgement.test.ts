@@ -16,9 +16,11 @@ for (const line of ['This device could not keep up with the machine. Press Back 
     'This machine is too large for this device. Take some parts away.', 'The machine no longer answers. Reload the page.', 'A sentence that nobody has told this tool about.', ''])
     test(`a Run is not known to go on: "${line}"`, () => { assert.equal(runWords(line), RunWords.Unknown); });
 
-test('an answer to an edit that names a defect is a fault, and an ordinary answer is not', () => {
-    assert.deepEqual(['Something went wrong, and it was logged. Reload the page.', 'That does not fit: the Ramp would overlap the Wall.', 'Connected.', 'Drag the part to slide it, or choose Move or Turn.'].map(saysFault), [true, true, false, false]);
-});
+for (const line of ['Something went wrong, and it was logged. Reload the page.', 'This lesson does not use this part.', 'The lesson does not allow this, so nothing changed.', 'There are no more of these parts to place.', 'Two parts would start inside each other. Move one of them away.'])
+    test(`the player's edit was refused: ${line}`, () => { assert.equal(saysFault(line), true); });
+// Defect: a lesson or an ordinary answer is taken for a fault because of one of its words.
+for (const line of ['Connected.', 'Drag the part to slide it, or choose Move or Turn.', 'Run the motor only briefly. The spring shoots the ball after it has stopped.'])
+    test(`the player builds on: ${line}`, () => { assert.equal(saysFault(line), false); });
 
 const gates = ['Both gate', 'Either gate', 'Neither gate', 'Not both gate'];
 test('a parts list that shows every part misses none, however often its pages overlap', () => {

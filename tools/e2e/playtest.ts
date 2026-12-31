@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util';
 import { CheckList } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
 import { ConnectionTool, MenuButton, Player, lessonTitles, shippedParts } from './playtest-player.ts';
-import type { Region } from './playtest-player.ts';
+import type { Placed } from './playtest-player.ts';
 
 const repository = new URL('../../', import.meta.url), root = fileURLToPath(repository);
 const { values: options } = parseArgs({ options: {
@@ -75,20 +75,20 @@ const opened: Player[] = [];
 const check = async (player: Player, name: string, action: () => Promise<string>): Promise<void> => { await list.check(player, name, action); };
 function expect(holds: boolean, problem: string): void { if (!holds) throw new Error(problem); }
 
-/** A ball presses a switch that lights a lamp: something falls, a signal travels and a picture answers. Returns where the lamp is seen. */
-async function buildSignalMachine(player: Player): Promise<Region> {
+/** A ball presses a switch that lights a lamp: something falls, a signal travels and a picture answers. Returns the lamp. */
+async function buildSignalMachine(player: Player): Promise<Placed> {
     const plate = await player.place('switch', -3, 0.6), lamp = await player.place('lamp', 0, 1);
     await player.place('ball', -3, 4);
     await player.connect(ConnectionTool.Signal, plate, lamp);
     await player.key('Escape');
-    const [x, y] = player.spot(lamp);
-    return { x: x - 22, y: y - 22, width: 44, height: 44 };
+    return lamp;
 }
-async function runSignalMachine(player: Player, lamp: Region): Promise<string> {
-    const built = await player.look(), dark = await player.look(lamp);
+async function runSignalMachine(player: Player, lamp: Placed): Promise<string> {
+    const [x, y] = player.spot(lamp), globe = { x: x - 22, y: y - 22, width: 44, height: 44 };
+    const built = await player.look(), dark = await player.look(globe);
     await player.run();
     await player.wait(2500);
-    const lit = await player.difference(dark, await player.look(lamp));
+    const lit = await player.difference(dark, await player.look(globe));
     const frames = await player.framesPerSecond();
     await player.checkRun('running the machine');
     await player.shot('machine-running');
@@ -100,9 +100,10 @@ async function runSignalMachine(player: Player, lamp: Region): Promise<string> {
     return `the ball lit the lamp and Reset restored the bench; about ${frames.toFixed(0)} frames a second`;
 }
 
-/** Loads the saved machine on a newly opened page. */
+/** Loads the saved machine on a newly opened page. Reset camera shows it as it was shown when it was saved. */
 async function loadSaved(player: Player, built: Buffer): Promise<void> {
     const said = await player.menuTop(MenuButton.Load);
+    await player.menuTop(MenuButton.ResetCamera);
     const left = await player.difference(built, await player.look());
     expect(left < 0.01, `After Load, ${(left * 100).toFixed(2)}% of the picture differs from the saved machine; the game said "${said}".`);
 }
@@ -173,11 +174,12 @@ async function play(address: string): Promise<void> {
         expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
         return `all ${parts.length} shipped parts are offered`;
     });
-    let lamp: Region = { x: 0, y: 0, width: 1, height: 1 };
+    let lamp: Placed = player.existing('lamp', 0, 1);
     await check(player, 'build a machine', async () => { lamp = await buildSignalMachine(player); return 'placed and connected'; });
     await check(player, 'run and reset', async () => runSignalMachine(player, lamp));
     if (!options.smoke) {
         await check(player, 'save, reload, load', async () => {
+            await player.menuTop(MenuButton.ResetCamera);
             const built = machine = await player.look();
             const saved = await player.menuTop(MenuButton.Save);
             expect(/saved/i.test(saved), `Save said: ${saved}`);

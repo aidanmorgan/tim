@@ -20,8 +20,9 @@ export function runWords(line: string): RunWords {
     return goesOn.some(words => read.includes(words)) ? RunWords.GoesOn : RunWords.Unknown;
 }
 
-// The refusals and defects of ui/WorkshopRejectionWords.cs, for the many sentences that are right while the player builds.
-const faultWords = /fault|stopped|capacity|retired|reversed|failed|refused|rejected|missing|exception|error|cannot|invalid|unavailable|no longer|keep up|went wrong|too large|could not|does not|would start inside|not possible|not clear whether|did not get through|no memory|reload the page/i;
+// The refusals and defects of ui/WorkshopRejectionWords.cs, for the many sentences that are right while the player builds. A lesson's
+// task stands on the same line, so a word that a task may use, such as "stopped", is not among them.
+const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|no more of these|no memory|keep up|damaged|reload the page|exception|error/i;
 export const saysFault = (line: string) => faultWords.test(line);
 
 /** The one name that a row of the parts list shows, or none. The whole name goes before one with a wrong letter, then one with the fewest

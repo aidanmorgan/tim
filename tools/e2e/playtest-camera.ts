@@ -1,13 +1,14 @@
-// Where a bench point appears on a 1440 x 900 page, from the documented opening camera (docs/design/visual-and-ux-design.md, section 6):
-// orthographic, azimuth 0.6 rad and elevation 0.48 rad. The player leaves the view as it opens.
+// Where a bench point appears on the page, from the documented angle of the view (docs/design/visual-and-ux-design.md, section 6):
+// orthographic, azimuth 0.6 rad and elevation 0.48 rad. How large and how high the bench is shown depends on what stands on it, because
+// the page opens with everything in sight (ui/OpeningView.cs), so that is measured on the picture. The player never turns the view.
 
 export type Point = readonly [x: number, y: number, z: number];
 export type ScreenPoint = readonly [x: number, y: number];
 export enum Axis { X, Y, Z }
+/** The edges of the bench top on the page, in pixels. */
+export interface Edges { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
 
 const azimuth = 0.6, elevation = 0.48;
-/** The part of the page that no control covers (ui/PageLayout.cs, Bench): its middle and its size. */
-const free = { x: 853, y: 423, width: 1142, height: 698 };
 /** The corners of the bench top (engine/Workbench.cs). */
 const corners: readonly Point[] = [[-8.4, -0.46, -4.9], [8.4, -0.46, -4.9], [8.4, -0.46, 4.9], [-8.4, -0.46, 4.9]];
 
@@ -16,16 +17,16 @@ function flat([x, y, z]: Point): ScreenPoint {
     const towards = x * Math.sin(azimuth) + z * Math.cos(azimuth);
     return [x * Math.cos(azimuth) - z * Math.sin(azimuth), y * Math.cos(elevation) - towards * Math.sin(elevation)];
 }
-
-// The view opens with the whole bench in the free part of the page (ui/OpeningView.cs). A lesson with parts high above the bench opens a
-// little differently, because those parts are shown too.
 const across = corners.map(corner => flat(corner)[0]), upwards = corners.map(corner => flat(corner)[1]);
 const [left, right, low, high] = [Math.min(...across), Math.max(...across), Math.min(...upwards), Math.max(...upwards)];
-/** Metres of bench from the top of the page to its bottom. */
-const height = Math.min(22, Math.max(13.8, (right - left) * 1.06 / free.width * 900, (high - low) * 1.06 / free.height * 900));
-const pixelsPerMetre = 900 / height;
 
-export function onScreen(at: Point): ScreenPoint {
-    const [aside, up] = flat(at);
-    return [free.x + pixelsPerMetre * (aside - (left + right) / 2), free.y - pixelsPerMetre * (up - (low + high) / 2)];
+export type View = (at: Point) => ScreenPoint;
+/** The view in which the bench top has these edges; null when they do not fit the documented angle, as in a lesson that names its own. */
+export function viewOf(seen: Edges): View | null {
+    const pixelsPerMetre = (seen.right - seen.left) / (right - left), upright = (seen.bottom - seen.top) / (high - low);
+    if (Math.abs(upright / pixelsPerMetre - 1) > 0.02) return null;
+    return at => {
+        const [aside, up] = flat(at);
+        return [seen.left + pixelsPerMetre * (aside - left), seen.top + pixelsPerMetre * (high - up)];
+    };
 }

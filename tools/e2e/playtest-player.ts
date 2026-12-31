@@ -12,8 +12,8 @@ import { promisify } from 'node:util';
 import type { BrowserContext, Page } from 'playwright';
 import { RunWords, missingNames, nearly, plain, runWords, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
-import { Axis, onScreen } from './playtest-camera.ts';
-import type { Point, ScreenPoint } from './playtest-camera.ts';
+import { Axis, viewOf } from './playtest-camera.ts';
+import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { chromium } = requireMcp('playwright') as typeof import('playwright');
@@ -68,7 +68,7 @@ export interface Placed { readonly part: ShippedPart; readonly at: Point }
 /** The tools at the top of the page, by the key that takes each. */
 export enum ConnectionTool { Rope = '1', Power = '2', Signal = '3', Belt = '4' }
 /** The menu's buttons for the machine as a whole, by their words. */
-export enum MenuButton { Save = 'Save', Load = 'Load', StartAgain = 'Start again' }
+export enum MenuButton { Save = 'Save', Load = 'Load', StartAgain = 'Start again', ResetCamera = 'Reset camera' }
 /** What to drag a chosen part by, by the panel's button that shows it. */
 enum Handles { Arrows = 'Move', Rings = 'Turn' }
 /** What the button that starts a Run says; it is Cancel while a Run is being prepared. */
@@ -82,7 +82,13 @@ const statusLine: Region = { x: 282, y: 840, width: 1142, height: 54 };
 const menuPanel: Region = { x: 1030, y: 74, width: 394, height: 704 };
 /** The row with Run and Undo (ui/PageLayout.cs), between the bench and the status line. */
 const buttonRow: Region = { x: 282, y: 786, width: 1142, height: 52 };
+/** That row and the status line: recognition can read a very flat picture upside down, "Undo" as "opun". */
+const buttonsAndStatus: Region = { ...buttonRow, height: 108 };
 const bench: Region = { x: 300, y: 80, width: 1130, height: 720 };
+/** Where the bench top can show: right of the parts list and above the buttons. */
+const aroundBench: Region = { x: 290, y: 66, width: 1140, height: 700 };
+/** The cream of the bench top; the page's buttons are a little darker in green. */
+const isBenchTop = (red: number, green: number, blue: number): boolean => red > 252 && green > 250 && blue > 222 && blue < 242;
 
 // JavaScript for Automation: prints each recognised line with its box, as fractions of the picture measured from the bottom left.
 const recognise = `ObjC.import('Vision');
@@ -126,6 +132,8 @@ export class Player implements Watched {
     private lesson: ReadonlySet<string> | null = null;
     /** A ball stays where it was let go, also for the next part, until the page is loaded anew. */
     private balls = firstBalls();
+    /** The view as last measured; null when the bench does not show at the documented angle. */
+    private view: View | null = null;
     private readonly scratch = mkdtempSync(join(tmpdir(), 'playtest-'));
 
     private constructor(context: BrowserContext, page: Page, eye: Page, parts: readonly ShippedPart[], output: string) {
@@ -156,6 +164,7 @@ export class Player implements Watched {
         await this.page.locator('#status').waitFor({ state: 'detached', timeout: 900_000 }); // the whole game is some 54 MB, on a slow connection many minutes
         this.balls = firstBalls();
         await this.wait(800);
+        await this.measureView();
     }
     async reload(): Promise<void> { await this.page.reload(); await this.waitUntilLoaded(); }
     /** Shift+Reload: Chrome fetches everything again. */
@@ -275,6 +284,23 @@ export class Player implements Watched {
             return x < 0 || x >= width - 0.5 || y < 0 || from + 3 >= data.length ? [0, 0, 0] : [...data.subarray(from, from + 3)];
         });
     }
+    /** Finds the bench top on the picture. The page moves its view only on a load, a change of level and Reset camera. */
+    private async measureView(): Promise<void> {
+        const { width, data } = await this.pixels(await this.look(aroundBench));
+        let seen: Edges = { left: width, right: 0, top: Infinity, bottom: 0 }, inRow = 0;
+        for (let i = 0; i < data.length; i += 4) {
+            const x = i / 4 % width, y = Math.floor(i / 4 / width);
+            inRow = isBenchTop(data[i], data[i + 1], data[i + 2]) ? (x === 0 ? 1 : inRow + 1) : 0;
+            // Three such dots side by side are bench; one alone is the edge of something else.
+            if (inRow >= 3) seen = { left: Math.min(seen.left, x - 2), right: Math.max(seen.right, x), top: Math.min(seen.top, y), bottom: y };
+        }
+        const { x, y } = aroundBench;
+        this.view = viewOf({ left: x + seen.left, right: x + seen.right, top: y + seen.top, bottom: y + seen.bottom });
+    }
+    private onScreen(at: Point): ScreenPoint {
+        if (this.view === null) throw new Error('The bench does not show at the angle that this player knows.');
+        return this.view(at);
+    }
     /** The fraction of pixels that visibly differ between two pictures of one region. */
     async difference(before: Buffer, after: Buffer): Promise<number> {
         const { data: first } = await this.pixels(before), { data: second } = await this.pixels(after);
@@ -316,7 +342,7 @@ export class Player implements Watched {
     }
 
     /** Where the player sees a part's centre. */
-    spot(placed: Placed): ScreenPoint { return onScreen(placed.at); }
+    spot(placed: Placed): ScreenPoint { return this.onScreen(placed.at); }
     private async clickPart(placed: Placed): Promise<void> { await this.click(...this.spot(placed)); }
 
     /** Opens the menu, or shuts it when it is open. */
@@ -329,6 +355,7 @@ export class Player implements Watched {
         const line = await this.checkStatus(button);
         // Load closes the menu by itself; the others leave it open.
         if ((await this.read({ ...menuPanel, height: 46 })).some(seen => /workshop/i.test(seen.text))) await this.openMenu();
+        if (button === MenuButton.ResetCamera) { await this.wait(300); await this.measureView(); }
         return line;
     }
 
@@ -357,10 +384,13 @@ export class Player implements Watched {
     async missingFromPalette(): Promise<readonly string[]> {
         await this.key('Escape');
         await this.wheel(130, 400, -8);
-        const rows: string[] = [];
-        for (let page = 0; page < 5; page++) {
-            rows.push(...(await this.read({ x: 24, y: 94, width: 225, height: 782 })).map(line => line.text));
-            await this.wheel(130, 400, 2);
+        const list: Region = { x: 24, y: 94, width: 225, height: 782 }, rows: string[] = [];
+        // The list ends where another turn of the wheel shows nothing new; no list of parts is 30 pages long.
+        let before: Buffer = Buffer.alloc(0), shown = await this.look(list);
+        for (let page = 0; page < 30 && !shown.equals(before); page++) {
+            rows.push(...(await this.read(list)).map(line => line.text));
+            await this.wheel(130, 400, 2); await this.wait(400);
+            [before, shown] = [shown, await this.look(list)];
         }
         return missingNames(rows, this.parts.map(part => part.name));
     }
@@ -396,7 +426,7 @@ export class Player implements Watched {
     async place(id: string, x: number, y: number): Promise<Placed> {
         const part = this.partNamed(id), wanted: Point = [x, y, 0];
         await this.pickFromPalette(part);
-        const [right, down] = onScreen([x, benchTop, 0]);
+        const [right, down] = this.onScreen([x, benchTop, 0]);
         await this.page.mouse.move(right, down, { steps: 3 }); await this.wait(120);
         await this.click(right, down);
         await this.settleEdit(`placing ${part.name}`);
@@ -420,7 +450,7 @@ export class Player implements Watched {
     }
     private async standingHeight(x: number, z: number): Promise<number | null> {
         const heights = Array.from({ length: 150 }, (_, index) => benchTop + index * 0.02);
-        const seen = await this.colours(heights.flatMap(y => axes.flatMap(axis => reaches.map(reach => onScreen(along([x, y, z], axis, reach))))));
+        const seen = await this.colours(heights.flatMap(y => axes.flatMap(axis => reaches.map(reach => this.onScreen(along([x, y, z], axis, reach))))));
         let best = { height: 0, spread: Infinity };
         for (const [row, height] of heights.entries()) {
             const tips = axes.map(axis => {
@@ -438,7 +468,7 @@ export class Player implements Watched {
     private async handleReach(placed: Placed): Promise<number> {
         await this.handles(Handles.Arrows);
         for (const axis of [Axis.Y, Axis.X, Axis.Z]) {
-            const seen = await this.colours(reaches.map(reach => onScreen(along(placed.at, axis, reach))));
+            const seen = await this.colours(reaches.map(reach => this.onScreen(along(placed.at, axis, reach))));
             const tip = seen.findLastIndex(colour => isHandle(colour, axis));
             if (tip >= 0) return reaches[tip] - 0.15;
         }
@@ -449,7 +479,7 @@ export class Player implements Watched {
         await this.select(placed);
         const reach = await this.handleReach(placed), far = to - placed.at[axis];
         await this.page.keyboard.down('Shift');
-        await this.drag(onScreen(along(placed.at, axis, reach)), onScreen(along(placed.at, axis, reach + far)));
+        await this.drag(this.onScreen(along(placed.at, axis, reach)), this.onScreen(along(placed.at, axis, reach + far)));
         await this.page.keyboard.up('Shift');
         await this.settleEdit(`pulling an arrow of ${placed.part.name}`);
         return { ...placed, at: along(placed.at, axis, far) };
@@ -458,7 +488,7 @@ export class Player implements Watched {
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
         await this.select(placed);
         const reach = await this.handleReach(placed), start = this.balls[axis], [first, second] = ringPlane[axis];
-        const ring = (angle: number) => onScreen(along(along(placed.at, first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
+        const ring = (angle: number) => this.onScreen(along(along(placed.at, first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
         const snaps = degrees % 15 === 0, steps = Math.max(8, Math.ceil(Math.abs(degrees) / 5));
         await this.handles(Handles.Rings);
         await this.page.mouse.move(...ring(start)); await this.wait(60);
@@ -473,7 +503,7 @@ export class Player implements Watched {
 
     async undo(): Promise<void> {
         await this.key('Escape');
-        await this.clickText('Undo', buttonRow);
+        await this.clickText('Undo', buttonsAndStatus);
         await this.settleEdit('Undo');
     }
 
@@ -501,6 +531,7 @@ export class Player implements Watched {
         await this.wait(1200);
         this.lesson = title === 'Free workshop' ? null : offered(title);
         await this.settleEdit(`choosing the level ${title}`);
+        await this.measureView();
     }
     /** A part the lesson put on the bench itself, at the place the player sees it. */
     existing(id: string, x: number, y: number): Placed { return { part: this.partNamed(id), at: [x, y, 0] }; }
