@@ -87,6 +87,13 @@ public sealed class VisibleSolidColliderTests
     private sealed record Solid(string Path, ColliderShapeKind Kind, NumVector3 Centre, NumQuaternion Rotation, NumVector3 Extents, float MeshError,
         float? Inner, float Allowance);
 
+    /// <summary>The solid art the three ball diverters share, and what the two with a motor add.</summary>
+    private static readonly string[] Tray = ["Visual/LegFront", "Visual/LegBack", "Visual/Foot",
+        .. new[] { "InletFloor", "Floor", "InletWallFront", "InletWallBack", "LaneWallFront", "LaneWallBack", "Divider" }.Select(name => $"Visual/Tray/{name}")];
+    private static readonly string[] SwungBlade = ["Visual/Tray/FlareWallFront", "Visual/Tray/FlareWallBack", "Visual/Tray/NoseFront", "Visual/Tray/NoseBack",
+        "Visual/Tray/Column", "Visual/Tray/Gearbox", "Visual/Socket_PowerIn", "Visual/Rack/Bar", "Visual/Blade/Panel", "Visual/Blade/Post"];
+    private static readonly string[] LaneStripes = ["Visual/Tray/GoldStripe", "Visual/Tray/BlueStripe"];
+
     private static readonly Dictionary<PartId, ArtSpec> Specs = new()
     {
         [new PartId("lamp")] = new(["Visual/Visual_Base", "Visual/Visual_Stem", "Visual/Bulb"], null, [], [], []),
@@ -269,6 +276,9 @@ public sealed class VisibleSolidColliderTests
             "Visual/Socket_ReturnedIn", "Visual/Socket_HomeOut", "Visual/Socket_DeliveredOut", "Visual/Pocket/RearWall", "Visual/Pocket/LeadWall",
             "Visual/Pocket/SideFront", "Visual/Pocket/SideBack", "Visual/Pocket/Shutter"], null, [],
             ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
+        // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
+        [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
+            [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
@@ -356,12 +366,13 @@ public sealed class VisibleSolidColliderTests
                 if (match < 0) unmatched.Add($"'{path}' ({hollow.Kind}, centre {hollow.Centre}, extents {hollow.Extents})");
                 else pool.RemoveAt(match);
             }
-            var chords = art.Meshes.Keys.Where(path => spec.Arc.Any(e => Names(e, path))).Select(path => art.Meshes[path]!).ToArray();
-            if (chords.Length != 0)
+            // The chords under one node are one arc; a part with several arcs holds their colliders in the same order.
+            foreach (var chords in art.Meshes.Keys.Where(path => spec.Arc.Any(e => Names(e, path)))
+                .GroupBy(path => path[..path.LastIndexOf('/')], path => art.Meshes[path]!).OrderBy(group => group.Key, StringComparer.Ordinal))
             {
                 var arc = colliders.FindIndex(collider => collider.ShapeKind == ColliderShapeKind.Torus && collider.HalfExtents.Z != ColliderDeclaration.FullSweep);
-                Assert.True(arc >= 0, $"{element}: no torus segment collider for its drawn arc");
-                AssertArc(chords, colliders[arc], bores);
+                Assert.True(arc >= 0, $"{element}: no torus segment collider for its drawn arc '{chords.Key}'");
+                AssertArc([.. chords], colliders[arc], bores);
                 colliders.RemoveAt(arc);
             }
             foreach (var path in spec.Solid)

@@ -46,9 +46,10 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
     {
         var placed = solids.Select(row => (Row: row, At: new Vector3(row.Pose.Translation.X, row.Pose.Translation.Y, row.Pose.Translation.Z), Back: Quaternion.Conjugate(Turn(row.Pose.Rotation)))).ToArray();
         // Between two steps of the grid, so that no face lies on a row of samples; each solid samples only its own surroundings.
-        // The step is 5 mm, or an eighth of the thinnest bar.
+        // The step is 2.5 mm, or an eighth of the thinnest bar. At 5 mm there are twelve steps to a cue's radius, which count its round section
+        // 1.4% short and move the middle of the 1.6 m stick 4 mm.
         var points = new HashSet<Vector3>();
-        var step = MathF.Min(.005f, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);
+        var step = MathF.Min(.0025f, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);
         foreach (var solid in placed)
         {
             var turned = Matrix4x4.CreateFromQuaternion(solid.Back);
