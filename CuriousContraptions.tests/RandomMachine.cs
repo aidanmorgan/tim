@@ -8,8 +8,9 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>What a random machine is drawn from. <see cref="Balls"/>: balls thrown among fixed balls and boxes. <see cref="Linked"/>: some
 /// balls become boxes and planks, and some are hinged, on a slider or on a rope. <see cref="Driven"/>: the same with a motor on every
-/// hinge and a running belt.</summary>
-internal enum MachineMix { Balls, Linked, Driven }
+/// hinge and a running belt. <see cref="Settling"/>: rough boxes, planks and balls that only fall, a few of them hinged, so that they
+/// come to rest.</summary>
+internal enum MachineMix { Balls, Linked, Driven, Settling }
 
 /// <summary>The kinds of part a random machine holds; the last five join or drive earlier parts.</summary>
 internal enum RandomPartKind { FixedBall, FixedBox, Ball, Box, Belt, Hinge, Motor, Slider, Rope }
@@ -93,8 +94,16 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
         {
             var part = parts[moving[n]] with { Velocity = .2f * parts[moving[n]].Velocity, Spin = .2f * parts[moving[n]].Spin };
             var shape = n % 4 == 1 ? new Vector3(.57f) : new Vector3(.9f, .15f, .35f);
-            parts[moving[n]] = n % 2 == 0 ? part
+            // Every other settling machine holds no ball: one that spins on its place keeps what it touches awake.
+            var ball = n % 2 == 0 && (mix != MachineMix.Settling || moving.Length % 2 == 0);
+            parts[moving[n]] = ball ? part
                 : part with { Kind = RandomPartKind.Box, Size = shape * part.Size.X, Turn = draw.Turn() };
+        }
+        if (mix == MachineMix.Settling)
+        {
+            foreach (var i in moving) parts[i] = parts[i] with { Velocity = Vector3.Zero, Spin = Vector3.Zero };
+            if (moving.Length % 4 == 0) parts.Add(Join(RandomPartKind.Hinge, moving[1], 0f));
+            return;
         }
         if (moving.Length > 1) parts.Add(Join(mix == MachineMix.Driven ? RandomPartKind.Motor : RandomPartKind.Hinge, moving[1],
             draw.In(2f, 12f)));

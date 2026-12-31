@@ -1409,6 +1409,23 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** its own contact slice, high in the order (coordinator, 30 December 2026).
 - **status:** open.
 
+<a id="engine-loaded-kick"></a>
+
+### ENGINE-LOADED-KICK: a kick under a load sometimes pays only part of what it should (random machines, 1 January 2027)
+
+- **source:** the traces of the weak kicks named in the entry above, and `RandomMachineTests.AKickerPaysForAPressedBallInACrowdAsForTheBallAlone`.
+- **summary:** a kicker that is pressed by a ball under a load spends less than on the ball alone in a few cases. A player would see a weak kick now and then in a pile. No kick that is really pressed pays nothing.
+- **most of the old cases are no fault:** in 11 of the 12 dead kicks of the old count the ball did not press the kicker in that tick, so there was nothing to pay for (1939 presses another weak kicker instead).
+- **scenes left:**
+  - Seed 35 of the test, which leaves it out by name: a ball of 0.034 kg under balls of 0.18, 2.8 and 1.2 kg. It pays 0.123 J, alone 0.319 J. The push of the second solve, 0.609 N·s, is estimated from the first solve, but two more contacts close in the second, so the ball reaches only 0.40 m/s.
+  - `Neighbours` ([the saved probe](evidence-strong-parts/Neighbours.cs.txt)), seed 2159, fixed kickers: 0.235 of 2.25 J and 24.9 of 100.2 J. The second solve is not taken, because the first pays more in all.
+  - Seed 5309: 0.84 J, alone 11.0 J. The ball is pinched between two kickers, and the push of the first drives it away from the second.
+  - Seed 2491, moving kickers: 1.59 J, alone 5.28 J, and 0.017 J, alone 1.32 J. Two light moving kickers push each other and the crowd.
+- **cause:** the limit of the design, not a slip in the code: a group with a kick is solved at most twice, and the better paid of the two results stands ([Kick pass](../../docs/design/physics-core-and-soa.md#kernel-contract), "At most two solves"). One trace each; no other cause was found.
+- **what it could need:** a better estimate of the push when more contacts close in the second solve. A third solve costs every kick in a crowd.
+- **owner:** ENGINE-LOADED-KICK, not scheduled.
+- **status:** open.
+
 ### A settling pile of 256 bodies is 20 to 110 times too slow for a running game (strong parts, 30 December 2026)
 
 - **source:** the cost measurement of the strong parts' second Kick solve ([run log](run-logs/strong-parts.md), entry 2). The pile has no kick.

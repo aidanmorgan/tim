@@ -50,8 +50,9 @@ internal sealed class KernelResult
 /// on its own diagonal, carried as one extra degree of freedom of mass 1/γ that only its row reaches) by
 /// <see cref="ExactRowSolver"/>; (2) one projected sweep over the <c>Coulomb</c> blocks in canonical order, each bounded by the
 /// normal impulses of step 1 and projected inside its ball; (3) an exact re-solve from the pass's start velocity plus the sweep's
-/// Δv, whose impulses replace step 1's. A pass with no <c>Coulomb</c> rows is step 1 alone. There are no rounds.</summary>
-internal sealed class IslandKernel
+/// Δv, whose impulses replace step 1's; (4) in Relax, whose blocks start at their previous impulses, blocks that push instead of
+/// braking are taken back (<see cref="Brake"/>). A pass with no <c>Coulomb</c> rows is step 1 alone.</summary>
+internal sealed partial class IslandKernel
 {
     private const int Dof = 6;
     private readonly ExactRowSolver _exact = new();
@@ -118,6 +119,7 @@ internal sealed class IslandKernel
                 _result.ReSolve = _exact.Solve();
                 if (_result.ReSolve == ExactSolveEnd.NonFinite) return Discard(view);
                 ReadExact(view, exactRows, _v, _w);
+                if (pass== SolverPass.Relax && !Brake(view, exactRows)) return Discard(view);
             }
         }
         return Finish(view);
@@ -326,7 +328,7 @@ internal sealed class IslandKernel
         for (var i = 0; i < count; i++)
         {
             var value = Component(next, i);
-            Apply(view, block[i], value - current[i]);
+            Apply(view, block[i], value - current[i], _v, _w);
             _result.Lambda[block[i]] = value;
             _result.Status[block[i]] = capacity <= 0f ? RowStatus.Inactive :
                 next.Length() >= capacity * (1f - 1e-6f) ? RowStatus.AtUpperBound : RowStatus.Active;
@@ -350,14 +352,15 @@ internal sealed class IslandKernel
 
     private static float Mobility(RowView view, int r) => Coupling(view, r, r);
 
-    private void Apply(RowView view, int r, float impulse)
+    /// <summary>Adds M⁻¹·J_rᵀ·<paramref name="impulse"/> to the velocities.</summary>
+    internal static void Apply(RowView view, int r, float impulse, Vector3[] v, Vector3[] w)
     {
         if (impulse == 0f) return;
         for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
         {
             var b = view.EntryBody[e];
-            _v[b] += view.EntryTranslation[e] * (impulse * view.InverseMass[b]);
-            _w[b] += view.InverseInertia(b, view.EntryAngular[e] * impulse);
+            v[b] += view.EntryTranslation[e] * (impulse * view.InverseMass[b]);
+            w[b] += view.InverseInertia(b, view.EntryAngular[e] * impulse);
         }
     }
 
