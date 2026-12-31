@@ -1030,7 +1030,7 @@ internal sealed partial class ExactRowSolver
             _ => _lam[r],
         };
 
-    /// <summary>Blocked: the row tried cannot take the released row's place.</summary>
+    /// <summary>Blocked: the released row has not left yet, and its release goes on.</summary>
     private enum Step { Done, Stopped, Failed, Blocked }
 
     // ------------------------------------------------------------------ redundant rows
@@ -1314,11 +1314,7 @@ internal sealed partial class ExactRowSolver
     /// bound is released (Bland) along one unit-target solve until a row blocks.</summary>
     private Step PhaseTwo(Span<bool> set)
     {
-        var nb = BodyCount * Dof;
-        Array.Copy(_xv, _v, nb);
-        _vIsFaceSolve = true;
-        TakeKeptRows(set, _xv);
-        TakeMultipliers();
+        SettleOnFace(set, true);
         while (true)
         {
             if (!_history2.Add(Hash(set))) { _stalled = true; return Step.Stopped; }
@@ -1327,12 +1323,7 @@ internal sealed partial class ExactRowSolver
             {
                 if (!_swapped || SwapsBalance(set)) return Step.Done;
                 SwapRebuilds++;
-                if (!Build(set)) return Step.Failed;
-                SolveWith(Rhs.Full);
-                if (!Finite()) return Step.Failed;
-                TakeKeptRows(set, _xv);
-                if (_vIsFaceSolve) Array.Copy(_xv, _v, nb);
-                TakeMultipliers();
+                if (!Build(set) || !SolveFace(set, _vIsFaceSolve)) return Step.Failed;
                 (q, sign, bound) = ReleaseCandidate(set);
             }
             if (Swap(set, q, sign))
@@ -1343,13 +1334,27 @@ internal sealed partial class ExactRowSolver
             }
             var release = Release(set, q, sign, _xl[q] - bound);
             if (release != Step.Done) return release;
-            SolveWith(Rhs.Full);
-            if (!Finite()) return Step.Failed;
-            TakeKeptRows(set, _xv);
-            _vIsFaceSolve = !_carried || IsBox(q);
-            if (_vIsFaceSolve) Array.Copy(_xv, _v, nb);
-            TakeMultipliers();
+            if (!SolveFace(set, !_carried || IsBox(q))) return Step.Failed;
         }
+    }
+
+    /// <summary>Solves the face of the set and settles on it; false when the answer is not finite.</summary>
+    private bool SolveFace(Span<bool> set, bool moves)
+    {
+        SolveWith(Rhs.Full);
+        if (!Finite()) return false;
+        SettleOnFace(set, moves);
+        return true;
+    }
+
+    /// <summary>Takes the kept rows and the multipliers of the face solved last. The bodies take its velocities too when
+    /// <paramref name="moves"/>; otherwise they stay as they are.</summary>
+    private void SettleOnFace(Span<bool> set, bool moves)
+    {
+        TakeKeptRows(set, _xv);
+        _vIsFaceSolve = moves;
+        if (moves) Array.Copy(_xv, _v, BodyCount * Dof);
+        TakeMultipliers();
     }
 
     private (int Row, float Sign, float Bound) ReleaseCandidate(ReadOnlySpan<bool> set)
@@ -1396,26 +1401,29 @@ internal sealed partial class ExactRowSolver
             turned = slot < 0;
             if (!turned && !carries) { _inert[block] = true; _beside[block] = IsUnilateral(block); continue; }
             turned = true;
-            var (rank, side) = (_kept, _bstate[block]);
-            set[block] = true;
-            if (IsBox(block)) { _bstate[block] = BoxSide.Free; BoxMomentum(set); }
-            if (!carries)
-            {
-                if (OverCap()) return Step.Stopped;
-                if (!Build(set)) return Step.Failed;
-                if (_kept > rank)
-                {
-                    TakeKeptRows(set, _v);
-                    if (_dep[q]) { Leave(set, q, sign); return Step.Done; }
-                    continue;
-                }
-            }
-            var replaced = Replace(set, block, side, q, sign, rank);
-            if (replaced != Step.Blocked) return replaced;
+            var joined = Join(set, block, carries, q, sign);
+            if (joined != Step.Blocked) return joined;
         }
         Leave(set, q, sign);
         if (OverCap()) return Step.Stopped;
         return Build(set) ? Step.Done : Step.Failed;
+    }
+
+    /// <summary>The blocker joins the face through a new factor. Done when q has left with it; Blocked when q's release goes on from the
+    /// new factor. A blocker that carries q's load, or that the new factor finds redundant, is tried in q's place.</summary>
+    private Step Join(Span<bool> set, int block, bool carries, int q, float sign)
+    {
+        var (rank, side) = (_kept, _bstate[block]);
+        set[block] = true;
+        if (IsBox(block)) { _bstate[block] = BoxSide.Free; BoxMomentum(set); }
+        if (carries) return Replace(set, block, side, q, sign, rank);
+        if (OverCap()) return Step.Stopped;
+        if (!Build(set)) return Step.Failed;
+        if (_kept <= rank) return Replace(set, block, side, q, sign, rank);
+        TakeKeptRows(set, _v);
+        if (!_dep[q]) return Step.Blocked;
+        Leave(set, q, sign);
+        return Step.Done;
     }
 
     /// <summary>A new factor decides whether <paramref name="block"/>, redundant beside the kept rows, takes q's place: it does when
