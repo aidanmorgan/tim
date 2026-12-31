@@ -259,3 +259,19 @@ In even and climbing rows there is no jump between two slacks. Off the grid the 
 **Between two places of the end** the picture jumps in nearly every machine, on both. That is the older fault of the sag that stands square to the piece ([deferred work](../deferred-work.md#rope-sag-sideways)). The sag straight down was tried: the jumps go from 393 to 52 machines of 400 with one wheel in a row, and from 400 to 0 in climbing rows, but the largest cut with one wheel goes from .116 to .235 m on the grid and from .084 to .289 m off it. It needs more than the direction of the sag, so it is not in this repair.
 
 **In Chrome, on a local production build of the repair** (31 December 2026; this is not the live playtest): the scenes rowFour and rowLow, four Pulleys of which the two in the middle stand .6 m low. In rowLow the loose rope lies on both low wheels and is straight above them when it is tight again. Beside it the loose piece down to the heavy Weight bulges sideways. Both Runs lasted their 30 s, Back to building restored the start with 0.00% of the picture different, and there were no faults and no errors in the console.
+
+## E18. Terminal receipt of the version before E16 (31 December 2026, playtest lane)
+
+- **Approved and published:** SnapshotApproval YES (reported by the coordinator) on commit `27a56ab24a6d8225ff248ee870bf087b4d8ed3c6`, Pages run 52897834751, build mark 639342877695357981.
+- **Live playtest: reopened for repair.** Played in the angled view with a player's controls only. No crash and no page or console error. Two faults: a tight rope is drawn slack below the middle wheels, and a rope can change to the other side of a wheel in the first second of a Run.
+- **Not a fault (coordinator's decision):** a rope that a Balloon pulls up lifts off an open wheel.
+
+## E19. Terminal receipt of the loose-rope repair (31 December 2026, playtest lane)
+
+- **Approved:** SnapshotApproval by the informed reviewer on `09f38c81`, after the closing check (reported by the coordinator).
+- **Published:** commit `09f38c81aefd000cc8fb0cb90aac1ea8131fbb54`, Pages run 52941607007 success. The page showed build mark 639343082524005033 in every scene.
+- **Live playtest: pass, with known limits.** Played in the angled view with a player's controls only: looseOverWheel, deepThree, rowFour, rowFive, orderFour, balloonTied, edgeBalloon and large (two Runs). Every Run lasted its 30 s, Back to building restored the start with 0.00% of the picture different, and there were no page or console errors.
+- **The first fault of E18 is gone:** in deepThree, rowFour, rowFive and large the loose rope lies on its middle wheels.
+- **The second fault of E18 is still there,** as a known limit ([deferred work](../deferred-work.md#rope-side-beside-opposite)): the rope goes from under to over the wheel in looseOverWheel, and in edgeBalloon from over to under and later back.
+- **Other known limits seen:** a loose piece down to a heavy Weight bulges sideways (rowFour, rowFive, deepThree, large), and loose pieces cross the faces of two wheels in orderFour.
+- **Rope tool:** it lays a rope and lays another over a Pulley after the first was removed in the Weight's panel; three Undos bring the first one back. Clicking or pulling a laid rope does nothing: editing on the rope itself is not built ([player experience](../../../docs/design/player-experience.md)).

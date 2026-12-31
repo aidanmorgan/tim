@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor"];
+    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor", "pool_cue"];
     public static TheoryData<string> Names => [.. Parts];
 
     // The tolerances are 2 mm on the centre and 3% of the largest moment. The defect they exclude is a mass frame left behind when a shape
@@ -24,7 +24,8 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
             WorkshopCadenceSettings.Default(), new WorkshopInstances(Machine.Part(part, 1, Vector3.Zero))), new(1, 2));
         var body = Assert.Single(scene.Bodies.ToArray(), row => row.Motion == RigidMotionKind.Dynamic);
         var solids = scene.Colliders.ToArray().Where(row => row.Body == body.Id && row.Extrusion is null).ToArray();
-        var (centre, tensor) = Sampled(solids, body.Mass.Value);
+        // At 5 mm there are twelve steps to a cue's radius, which count its round section 1.4% short and move the middle of the 1.6 m stick 4 mm.
+        var (centre, tensor) = Sampled(solids, body.Mass.Value, part == "pool_cue" ? .0025f : .005f);
         var declared = body.MassProperties;
         var at = new Vector3(declared.LocalCentreOfMass.X, declared.LocalCentreOfMass.Y, declared.LocalCentreOfMass.Z);
         var frame = Turn(declared.PrincipalFrame);
@@ -42,13 +43,13 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
 
     private static Quaternion Turn(CanonicalRotation q) => new(q.X, q.Y, q.Z, q.W);
 
-    private static (Vector3 Centre, Vector3[] Tensor) Sampled(ColliderDeclaration[] solids, float mass)
+    private static (Vector3 Centre, Vector3[] Tensor) Sampled(ColliderDeclaration[] solids, float mass, float widest)
     {
         var placed = solids.Select(row => (Row: row, At: new Vector3(row.Pose.Translation.X, row.Pose.Translation.Y, row.Pose.Translation.Z), Back: Quaternion.Conjugate(Turn(row.Pose.Rotation)))).ToArray();
         // Between two steps of the grid, so that no face lies on a row of samples; each solid samples only its own surroundings.
-        // The step is 5 mm, or an eighth of the thinnest bar.
+        // The step is at most an eighth of the thinnest bar.
         var points = new HashSet<Vector3>();
-        var step = MathF.Min(.005f, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);
+        var step = MathF.Min(widest, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);
         foreach (var solid in placed)
         {
             var turned = Matrix4x4.CreateFromQuaternion(solid.Back);

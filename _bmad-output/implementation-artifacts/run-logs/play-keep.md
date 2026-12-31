@@ -96,65 +96,33 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 
 **Chrome:** 29 checks, all seen. Two were missing at first, both through the play itself: it let the browser drop the held request at once, so the sentence came before the lesson was left; and it was slower than the late answer. Both sections were corrected and played again on the same build.
 
-## Entry 6 — repair after the live playtest (31 December 2026, implementation owner)
+## Entry 5 — terminal receipt (31 December 2026, playtest lane)
 
-Repairs the four faults of the live playtest (Entry 5, on the branch `playtest-lane`). Code: `b9cafedc` and `eb159ff4`, which holds main `41eac175`.
+- **Published:** commit `265b42017b942a7b8a33c024ba6ea88d11d33f21`, Pages run 52885645068 success, build mark 639342816535460276 on every page load of the playtest.
+- **Live playtest:** keeping works. No machine that the page keeps was lost to a reload, a closed tab or browser, a change of level or a lost connection. One scene fails: with site data off the game does not start, in code that PLAY-KEEP did not change. Played in Chrome through Playwright with a player's controls only, in the angled view. No crash, no empty bench, and no page or console error except the page requests that failed while offline.
+- **State:** reopened for repair because of that scene. SnapshotApproval: not recorded.
 
-| Fault | Native test (`KeepingTests`) or page test | Chrome, Release build of `eb159ff4` |
+"Same" means that 0.00 % of the bench differs in the picture.
+
+| Scene | Result | Seen on the live page |
 | :--- | :--- | :--- |
-| 1: Save replaced the only earlier save | `SaveAsksBeforeItReplacesAnotherMachine`, `TheQuestionOfSaveEndsWithTheNextDeed`, `SaveAsksBeforeItReplacesOneOfAnotherVersion`, `AnUntouchedLevelIsNotSaved` | A Save in a lesson asks, asks again after an edit, answers a double click, and then replaces |
-| 2: the last of two tabs won | `ATabNeverReplacesWhatAnotherTabHasMadeSince`, `AMachineChangedInAnotherTabIsNamedOnceItsLevelIsLeft` | Two tabs, both changed, both reloaded, and a Save in one |
-| 2, in the moment between look and write | `AWriteOnItsWayDoesNotReplaceWhatAnotherTabStoresMeanwhile`, `ASaveOnItsWayAsksAboutWhatAnotherTabSavesMeanwhile`; `workshop-save-storage.test.ts` | The moment itself: none |
-| 3: blocked site data | `workshop-isolation.test.ts` | Site data turned off in Chrome's settings: the page says what to allow. Turned on again and Reload: the game starts |
-| 4: Undo of a Load from a lesson | `OneUndoTakesALoadBack` | Back in the lesson with its machine, an older step can be undone, the workshop has its own machine back |
+| First visit, untouched reload, empty Save | PASS | The task is shown again after the reload; the empty Save stores nothing and says so |
+| Two lessons and the Free workshop | PASS | Each comes back the same, also after Start again, its Undo, and a reload after either |
+| 13 parts with four kinds of strand, Balloon and Fan | PASS | Three whole Runs of 30 s with the same outcome. The same after a reload, a reload during a Run, and a closed tab |
+| Browser closed and opened again | PASS | The machine is there and runs |
+| Save, Load, Undo, change, reload | PASS | The same at every step, also for a Load from a lesson |
+| Two tabs | PASS by the contract | The last change counts; see 2 |
+| Reload at 600, 300, 100 and 0 ms after a click, and a level left at once | PASS | Every part placed is there, in three rounds |
+| Network gone and back | PASS | Building, Run and other levels work offline; the same once online again |
+| Old save with ropes | PASS | Loads, runs 30 s, the same after a reload. Never saved over |
+| Old save with 142 parts, then a Balloon and a Fan added | PASS | Four whole Runs, the same after each reload. Never saved over |
+| Site data off, empty profile | **FAIL** | The game does not start; see 1 |
 
-**The save that players already have** is the one save. It is read as before and never replaced unasked. Nothing is converted.
+**Not seen:** the sentences for a browser that does not keep the machine, for a lost machine and for a machine without room; a player's controls did not bring them about. The two known limits did not show either.
 
-**Checks on `eb159ff4`:** 2,308 tests in the page's, affected, scan and static-gate classes and in three tool test projects, and the 282 page tests in Node; 0 failed, 0 skipped. Policy and lint pass, both with the complexity limits.
+### For PLAY-NEXT, worst first
 
-**Chrome:** 31 checks, all seen.
-
-**The reviewer's random play:** 4,500 steps each with refusing, damaged and silent storage: no loss without a word. 4,500 steps with whole storage: no wrong machine, 91 Loads undone. That play first reported differences, because it expected the old Undo of a Load; it now follows the new rule.
-
-## Entry 7 — repair after the first review pass (31 December 2026, implementation owner)
-
-Repairs the findings of both reviewers on `7201aea6`. Code: `1fe2ed09` and the commit of this entry, on main `41eac175`.
-
-| Finding | Test (`KeepingTests` where no file is named) | Chrome, Release build |
-| :--- | :--- | :--- |
-| 1, 8: a slow browser made Save ask for ever; the press decides now | `ASlowBrowserStillTakesTheAnswerToTheQuestionOfSave`, `ThePressItselfDecidesWhetherItAnswersTheQuestionOfSave` | A double click is answered and a later press replaces; a slow browser: none |
-| 2: a save that cannot be read made Save impossible | `SaveAsksBeforeItReplacesOneThatCannotBeOpened`; `workshop-save-storage.test.ts` | A damaged save is asked about, and replaced by the second press |
-| 3: a Load replaced another tab's machine without a word | `ALoadNamesWhatItReplacesInItsLevel` | The Load names it, and Undo brings it back |
-| 4: a silent browser locked the bench | `ABrowserThatFallsSilentLeavesTheBenchFree` | None |
-| 5: "in another tab" was lost after a refused opening | `AMachineOfAnotherTabIsNamedWhenItIsFirstShown` | None |
-| 6: a machine that cannot be opened was promised back | `ALoadNamesWhatItReplacesInItsLevel` | None |
-| 7: the words claimed that the save was another machine | `SaveAsksBeforeItReplacesAnotherMachine` | The question is read in both tabs |
-| 9: the guard for a waiting Save had no test | The guard is deleted; the moment of the press covers it | A double click |
-| Blocked site data with a hidden service worker | `workshop-isolation.test.ts` | Site data blocked, then allowed: the game starts |
-| The words for a save of another version stood twice | `WorkshopFormatTests`, `SaveAsksBeforeItReplacesOneThatCannotBeOpened` | With finding 2 |
-
-Two guards failed on `1fe2ed09` and hold now: `WorkshopFormatTests.NoProductionSourceNamesAFormatVersion`, because the page had its own sentence for a save of another version, and `WireEnumMirrorTests.EveryProductionEnumHasExactlyOneWireRole`, because the new enum `Workshop.SaveOutcome` had no role. The question now uses the sentences that Load has. The enum was listed as one that is never sent, and went with fault B below.
-
-**The whole project `CuriousContraptions.tests`,** once, on `aad8a98d`: 11,512 passed, 1 failed, 0 skipped. `BundlePortsTests.NoHandWrittenPortTableFootprintTableOrLocatorAliasIsReAdded` read a quoted word in a comment of `ui/WorkshopRejectionWords.cs` as the name of a port. `2cb9f1b5` words that comment differently. A comment reaches only the tests that read source text; those ran again: 2,355 and 106 in the tool projects, 0 failed, 0 skipped. The coordinator agreed that the whole project need not run again.
-
-Three faults that the blind reviewer found on `45a6977e`, which holds main `09f38c81`:
-
-| Fault | Test, seen to fail first | Repair |
-| :--- | :--- | :--- |
-| A: news took the place of the question, and the next Save still counted as its answer | `NewsOfThePageEndsTheQuestionOfSave` | News ends the question; it is told once, so the asking ends too |
-| B: "An earlier save stays as it was" while a write without an answer could still replace it | `WhileAWriteHasNoAnswerNobodyIsToldThatTheEarlierSaveStays` | Every failure says "not clear" until all writes are answered |
-| C: after a refused Load, an Undo replaced another tab's machine unseen | `ARefusedLoadDoesNotMakeAMachineOfAnotherTabKnown` | What a Load read and did not show stays unknown |
-| C1, in the repair of C: a level without room, whose machine is also the save, lost another tab's machine after a refused and then a successful Load | `ALoadedMachineThatHadNoRoomDoesNotReplaceWhatAnotherTabMadeOfIt` | A withheld level keeps what was read |
-| C2, beside C1 and found by the implementation owner: a refused Load made a level that was never fetched count as fetched, and its first change replaced the unseen machine | `ARefusedLoadDoesNotMakeAMachineThatWasNeverFetchedKnown` | Such a level stays "not fetched" |
-
-The informed reviewer found one more, in words only: the rule and the contract promised that Save asks nothing for the whole visit. They now name the steps after which the page asks: opening a level, "Start again", and the Undo of a Load or a "Start again".
-
-**Checks:** all page tests, 1,058, and the Node harnesses, 285, on `1fe2ed09`; 0 failed, 0 skipped.
-
-**Chrome:** 33 checks on two tabs, Save, Load and Undo with the final words, and 2 on blocked site data on `1fe2ed09`; all seen. An earlier run missed two of the 33 because its script took the second tab's picture in the wrong level.
-
-**Random play of the player's own save:** 6,000 steps each with whole, slow, silent and unreadable storage: no save was replaced without a question, and no Save stayed stuck.
-
-**Random play beside another tab,** added for C1: 6,250 steps with openings and Loads that find no room and a level that the browser does not always give. The unrepaired code lost a machine of the other tab four times, twice on the way of C1. The repaired code lost none in the same plays.
-
-**Checks after C1,** on `ce584fb2`, the merge with main `1f0ca479` (`PLAY-PARTS`): all page tests, the save classes, the classes of `PLAY-PARTS`, the source scans and the static gates: 2,461 passed, 0 failed, 0 skipped. The Undo of a Load or a "Start again" has the words of this slice, every other Undo those of `PLAY-PARTS`. The later merge with main `e018a413` brings only tools, their tests and documents.
+1. **With site data off the game does not start.** A player sees "The game could not start. Failed to register a ServiceWorker for scope (…) with script (…): The user denied permission to use Service Worker." and a Reload button that does not help. So the sentence that this browser does not keep the machine is never reached. Suggested: "The game needs site data, and this browser blocks it. Allow site data for this page, then reload."
+2. **The change of one tab goes without a word.** A Balloon put down in the first tab was gone after its reload, because the second tab had changed the level later. The line said "Your machine is as you left it.", which is not true for that tab.
+3. **Save replaces the one earlier save without a word.** With a workshop machine saved, Save in an untouched lesson says "Saved in this browser."; Load then opens the empty lesson. The workshop's kept machine was still there, but the saved one was gone. Suggested: do not save a level that nobody has changed, and say when an earlier save is replaced.
+4. **Undo of a Load from a lesson leaves the player in the Free workshop,** not in the lesson where he pressed Load. The lesson keeps its machine.

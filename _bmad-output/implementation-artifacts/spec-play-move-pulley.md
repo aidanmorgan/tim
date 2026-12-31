@@ -49,3 +49,7 @@ Twelve tests that cause a fault on purpose, and the start of the test engine, no
 
 - Buttons for a length and the sections at a knot. They belong to [PLAY-LENGTHS](spec-play-lengths.md). No button of today makes a rope loose; only a stored machine can hold one.
 - The page has Undo and no Redo.
+
+## Publication receipt, 30 December 2026
+
+Published as `90c442eb`; live playtest PASS on 30 December 2026. The receipt is in [ENGINE-ROPE-CREEP](spec-rope-creep.md#publication-receipt-30-december-2026).

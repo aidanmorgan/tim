@@ -126,7 +126,7 @@ Requirement rows preserved: "couples a wheel to the chassis with declared freedo
 ### Delivery
 
 1. Prerequisites, in order: blocked on the engine programme (owner decision 3a); `ENGINE-JOINT-KINDS` (the fixed joint, and a hinge qualified on a dynamic support); ENGINE-ASSEMBLY-JOINTS; EL-112; EL-116.
-2. This slice: `elements/Axle/` (project, declaration, scene, icon), the `Hub` point in `elements/Wheel/WheelElementDeclaration.cs`, `CuriousContraptions.tests/AxleTests.cs`, the solution line until S3 lands, the art classification. Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine. No `elements/Axle/` package exists in this checkout, so no delivered shaft is resized.
+2. This slice: `elements/Axle/` (project, declaration, scene, icon), the `Hub` point in `elements/PassiveWheel/PassiveWheelElementDeclaration.cs`, `CuriousContraptions.tests/AxleTests.cs`, the solution line until S3 lands, the art classification. Expected tier: data-only if every probe row is *present* with a test by then; otherwise engine. No `elements/Axle/` package exists in this checkout, so no delivered shaft is resized.
 
 **Disqualified if** `ENGINE-JOINT-KINDS` does not qualify a revolute hinge on a dynamic support (the Axle waits for that; it is not repaired inside this slice); or if the engine story offers hinged player-made connections and the owner prefers the axle to be one (then the Axle becomes a part with a hinged mount and no shaft body, and `hold_torque` moves to that mount).
 
