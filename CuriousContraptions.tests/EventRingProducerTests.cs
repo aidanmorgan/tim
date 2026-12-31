@@ -567,11 +567,11 @@ public sealed class EventRingProducerTests
         Assert.Equal(2UL, consumer.Lapped);
     }
 
-    [Theory]
-    [InlineData(8738)]
-    [InlineData(8739)]
-    public async Task FormerProducerLimitAdmitsWithoutAllocatingHypotheticalEvents(int producers)
+    // One producer more than the former limit of 8738.
+    [Fact]
+    public async Task FormerProducerLimitAdmitsWithoutAllocatingHypotheticalEvents()
     {
+        const int producers = 8739;
         var sources = Enumerable.Range(0, producers)
             .Select(i => (IWorkshopInstance)PlacedParts.Battery(new((ulong)i + 1), (float)(-63 + i % 127), 3, (float)(-63 + i / 127))).ToArray();
         await using var ring = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());

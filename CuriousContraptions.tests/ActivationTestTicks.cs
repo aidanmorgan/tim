@@ -5,8 +5,7 @@ namespace CuriousContraptions.Tests;
 
 internal static class ActivationTestTicks
 {
-    internal static IPhysicsSceneDeclaration EmptyScene { get; } =
-        CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)).Physics;
+    internal static IPhysicsSceneDeclaration EmptyScene => CompiledSceneFixture.EmptyWorkshop.Physics;
 
     internal static IPhysicsSceneDeclaration ContactScene(params GpuBodyId[] owners)
     {
