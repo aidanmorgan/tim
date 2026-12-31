@@ -1,0 +1,25 @@
+id: no-skipped-tests-ts
+language: typescript
+severity: error
+message: No test is skipped, left as a todo or run alone. Repair the test and let the whole file run.
+note: A hard rule in AGENTS.md ("no skipped tests"). oxlint's rules for this know Jest and Vitest and report nothing for node:test. The commit hook refuses test.skip and its like (TEST-001), but only after its builds, and it does not read the options object or the test context.
+utils:
+  test-function:
+    regex: ^(test|it|describe|suite|nodeTest)$
+rule:
+  any:
+    - kind: member_expression
+      regex: ^(test|it|describe|suite|nodeTest)\s*\.\s*(skip|todo|only)$
+    - kind: call_expression
+      has: { field: function, regex: ^(t|context)\.(skip|todo)$ }
+    - kind: pair
+      all:
+        - has: { field: key, regex: ^(skip|todo|only)$ }
+        - not: { has: { field: value, regex: ^false$ } }
+      inside:
+        kind: object
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has: { field: function, matches: test-function }

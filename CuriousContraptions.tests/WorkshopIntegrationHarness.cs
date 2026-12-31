@@ -664,6 +664,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
 
     public static async Task<List<WorkshopRead>> Observe(WorkshopConstruction construction, int ticks) =>
         (await ObserveAccounting(construction, ticks)).Reads;
+    /// <summary>The production Simulation on the worker's transport: Construct, Run, `ticks` Advances, Reset (Story 9R.6 reuses it).</summary>
     public static async Task<(WorkshopRead Built, List<WorkshopRead> Run, WorkshopRead Reset, IPhysicsSceneDeclaration Physics)>
         ObserveReset(WorkshopConstruction construction, int ticks, SimulationCadence? cadence = null, bool includeBuilt = false)
     {

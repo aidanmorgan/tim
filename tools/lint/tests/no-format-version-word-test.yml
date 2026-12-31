@@ -1,0 +1,25 @@
+id: no-format-version-word
+valid:
+  - class C { /* the conversion and the inversion of a matrix */ }
+  - class C { float M() => Conversion.Inversion(x); }
+  - using System.Runtime.Versioning;
+  - '[System.Runtime.Versioning.SupportedOSPlatform("browser")] class C { }'
+  - class C { string M() => "This save comes from another version of the game."; }
+  - interface I { ulong Version { get; } }
+  - record Handle(int Slot, ulong Version);
+  - class C { private ulong _version; private ulong[] _versions = []; }
+  - class C { void M() { var version = checked(_versions[index] + 1); } }
+invalid:
+  - class C { const int FormatVersion = 2; }
+  - class C { const int STATE_VERSION = 2; }
+  - class C { int M() => SaveVersion.Current; }
+  - class C { int version_of_save; }
+  - class C { int Version; }
+  - class C { uint _version; }
+  - class C { ushort Version { get; } }
+  - record Header(byte Version);
+  - enum Field { Magic, Version }
+  - class C { /* the save's version comes first */ }
+  - class C { string M() => "wrong version"; }
+  - class C { string M() => @"wrong version"; }
+  - class C { string M() => $"{x} version"; }

@@ -1,0 +1,17 @@
+id: no-skipped-tests-ts
+valid:
+  - test('a', () => {});
+  - "test('a', { timeout: 5 }, () => {});"
+  - "test('a', { skip: false }, () => {});"
+  - const read = cursor.read(5n); assert.equal(read.skipped, 1n);
+  - await workerScope.skipWaiting();
+  - "run({ only: 1 });"
+invalid:
+  - test.skip('a', () => {});
+  - it.only('a', () => {});
+  - describe.todo('a');
+  - "test('a', { skip: true }, () => {});"
+  - "test('a', { skip: 'later' }, () => {});"
+  - "describe('a', { only: true }, () => {});"
+  - test('a', t => { t.skip(); });
+  - test('a', t => { t.todo('later'); });

@@ -5,6 +5,7 @@
   "categories": { "correctness": "off" },
   "rules": {
     "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
     "no-empty": "error"
   },
   "overrides": [

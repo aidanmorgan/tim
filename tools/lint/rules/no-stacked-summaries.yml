@@ -1,0 +1,13 @@
+id: no-stacked-summaries
+language: csharp
+severity: error
+message: A second <summary> starts here on one member. Move the summary above it to the member it describes, or delete it if that member is gone.
+note: It happens when a member is inserted between another member and its summary, or a member is deleted without its summary. The compiler accepts both.
+rule:
+  kind: comment
+  regex: ^///\s*<summary>
+  follows:
+    stopBy:
+      not: { kind: comment, regex: ^/// }
+    kind: comment
+    regex: </summary>

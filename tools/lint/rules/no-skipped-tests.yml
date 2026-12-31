@@ -1,0 +1,13 @@
+id: no-skipped-tests
+language: csharp
+severity: error
+message: No test is skipped or explicit. Repair the test, or provide what it needs to run; delete it only when its behaviour is removed or proven elsewhere.
+note: A hard rule in AGENTS.md ("no skipped tests"). The commit hook refuses the same forms (TEST-001), but only after its builds.
+files:
+  - "**/*.{tests,Tests}/**"
+rule:
+  any:
+    - kind: attribute_argument
+      regex: ^(Skip|SkipWhen|SkipUnless|SkipExceptions|SkipTestWithoutData|Explicit)\s*=
+    - kind: invocation_expression
+      has: { field: function, regex: '(^|\.)Assert\.Skip(When|Unless)?$' }
