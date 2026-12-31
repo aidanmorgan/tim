@@ -157,7 +157,7 @@ public sealed partial class CSharpStaticGateTests
         "[CuriousContraptions.Simulation/Program.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)",
         "[ui/Workshop.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync(System.Boolean)|M:CuriousContraptions.Workshop.FetchAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync(System.Nullable{CuriousContraptions.Workshop.SaveQuestion})|M:CuriousContraptions.Workshop.FetchAsync",
         "[ui/WorkshopConfiguration.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopPresses.cs]",

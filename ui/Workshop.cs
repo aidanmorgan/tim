@@ -936,24 +936,26 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(waited =>
+    private void Save() => Save(AnsweredNow);
+    private void Save(SaveQuestion? answered) => Ask(_ =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         else if (World.Construction.Instances.Count == 0 || StandsAsAtFirst) RefuseSave();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
-        else return StoreAsync(waited);
+        else return StoreAsync(answered);
         return Task.FromResult(true);
     });
     /// <summary>False when the browser did not store the construction.</summary>
-    private async Task<bool> StoreAsync(bool waited)
+    private async Task<bool> StoreAsync(SaveQuestion? answered)
     {
         var stored = false;
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            stored = await StoreOwnAsync(waited);
-            if (!stored || _workshopUiRemoved) return true;
+            var outcome = await StoreOwnAsync(answered);
+            stored = outcome == SaveOutcome.Stored;
+            if (!stored || _workshopUiRemoved) return outcome != SaveOutcome.Unknown;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.
@@ -994,7 +996,7 @@ public partial class Workshop : Node3D
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var encoded = await SaveStore.Load(StoredPlace.OwnSave);
+            var encoded = await MachineKeeper.InTime(SaveStore.Load(StoredPlace.OwnSave), KeepingClock);
             if (_workshopUiRemoved) return false;
             if (encoded.Length == 0) { SayNotDone("Nothing is saved in this browser yet."); return false; }
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save

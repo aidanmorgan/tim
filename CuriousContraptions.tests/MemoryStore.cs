@@ -16,6 +16,8 @@ internal sealed class MemoryStore : IWorkshopSaveStore
     public static MemoryStore NewBrowser() => new([]);
 
     public byte[] Bytes { get; set; } = [];
+    /// <summary>The player's own save holds something that the browser cannot give as bytes.</summary>
+    public bool OwnIsUnreadable { get; set; }
     public Task? SaveReady { get; set; }
     public Task? LoadReady { get; set; }
 
@@ -40,25 +42,27 @@ internal sealed class MemoryStore : IWorkshopSaveStore
         if (place == StoredPlace.OwnSave)
         {
             await (SaveReady ?? Task.CompletedTask);
-            if (!MayReplace(Bytes)) return false;
-            Bytes = bytes;
+            if (!MayReplace(OwnText)) return false;
+            (Bytes, OwnIsUnreadable) = (bytes, false);
             return true;
         }
         await (KeptWritesReady ?? Task.CompletedTask);
         Admit(place);
-        if (!MayReplace(_kept.GetValueOrDefault(place) ?? [])) return false;
+        if (!MayReplace(Convert.ToBase64String(_kept.GetValueOrDefault(place) ?? []))) return false;
         _kept[place] = bytes;
         return true;
 
-        bool MayReplace(byte[] present) => present.Length == 0 || known is null || known.Contains(Convert.ToBase64String(present));
+        bool MayReplace(string present) => present.Length == 0 || known is null || known.Contains(present);
     }
+
+    private string OwnText => OwnIsUnreadable ? IWorkshopSaveStore.Unreadable : Convert.ToBase64String(Bytes);
 
     public async Task<string> Load(StoredPlace place)
     {
         if (place == StoredPlace.OwnSave)
         {
             await (LoadReady ?? Task.CompletedTask);
-            return Convert.ToBase64String(Bytes);
+            return OwnText;
         }
         await (KeptReadsReady ?? Task.CompletedTask);
         Admit(place);

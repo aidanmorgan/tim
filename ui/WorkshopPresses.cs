@@ -126,7 +126,7 @@ public partial class Workshop
     private void PresentOtherMachine()
     {
         DropWaiting(press => press.OfThisMachine);
-        _tool = null; Select(null); ClearPreview(); _dragging = false; _undo.Clear(); _ownSave = null;
+        _tool = null; Select(null); ClearPreview(); _dragging = false; _undo.Clear(); _ownSaves = [];
         ResetUiAnimations(); PresentMode();
     }
 

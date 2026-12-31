@@ -137,6 +137,7 @@ public partial class Workshop
             var sent = await SubmitInTurn(kept.Machine.Construction, RefusedRequest.Kept);
             if (sent.Applied)
             {
+                _keeper.Shown(level, noRoom: false);
                 _nextId = new(Math.Max(_nextId.Value, kept.Machine.NextBodyId.Value));
                 var notWritten = NotWritten(level);
                 PresentLevel(notWritten ?? (kept.ByOtherTab ? AsLeftInOtherTab : StandsAsAtFirst ? null : AsLeft), withTask: false);
@@ -252,7 +253,7 @@ public partial class Workshop
     private string? UndoExchange(WorkshopConstruction step)
     {
         if (!_exchanges.Remove(step.Revision, out var exchange)) return null;
-        _ownSave = null;
+        _ownSaves = [];
         var words = $"Undone: {exchange.By}.";
         if (exchange.Replaced is not { } replaced) return words;
         PresentWithSteps();
@@ -261,74 +262,117 @@ public partial class Workshop
         return NotWritten(World.Construction.Puzzle.Id) is { } notWritten ? $"{words} {notWritten}" : words;
     }
 
-    /// <summary>What a Load into another level than the one on the bench replaces there; null in the same level.</summary>
-    private async Task<WorkshopSavedConstruction?> ReplacedInAsync(PuzzleId level)
+    /// <summary>What a Load into another level than the one on the bench replaces there; null in the same level. Where the browser gives no machine,
+    /// it is the level as at first.</summary>
+    private async Task<KeptMachine?> ReplacedInAsync(PuzzleId level)
     {
         if (World.Construction.Puzzle.Id == level) return null;
         var kept = await Fetched(_keeper.ReadAsync(level));
-        if (kept.State == KeptState.Machine) return kept.Machine;
+        if (kept.State == KeptState.Machine) return kept;
         var (machine, nextId) = AsAtFirst(level, new(PrecisionInput(_precision.Value) / 100f));
-        return new(machine, nextId);
+        return kept with { Machine = new(machine, nextId) };
     }
 
     /// <param name="save">The stored text of the machine that is on the bench now.</param>
-    private void PresentLoaded(WorkshopConstruction previous, WorkshopSavedConstruction? replaced, string save)
+    private void PresentLoaded(WorkshopConstruction previous, KeptMachine? replaced, string save)
     {
-        PresentAsStep(previous, "Load", replaced);
-        _ownSave = save;
+        PresentAsStep(previous, "Load", replaced?.Machine);
+        _ownSaves = [save];
         KeepLevel();
         var undoes = _undo.Count > 0 && _undo[^1] == previous && !IsAsAtFirst(previous);
-        var words = replaced is not null ? "Loaded. Undo brings back everything as it was." : undoes ? $"Loaded. {BringsBack}" : "Loaded.";
+        var words = "Loaded." + replaced switch
+        {
+            null => undoes ? $" {BringsBack}" : "",
+            { State: KeptState.Unreadable } => " This replaced a machine that could not be opened. Undo brings back everything else as it was.",
+            { ByOtherTab: true } => " This replaced your machine from another tab. Undo brings back everything as it was.",
+            _ => " Undo brings back everything as it was."
+        };
         _status.Text = NotWritten(World.Construction.Puzzle.Id) is { } notWritten ? $"{words} {notWritten}" : words;
     }
 
-    /// <summary>The stored text of the save that the machine on the bench goes on from: the player saved it or loaded it here.</summary>
-    private string? _ownSave;
-    /// <summary>The question whether Save may replace another machine. It holds for this save and this machine, while the status line says it.</summary>
-    private (string Stored, ConstructionRevision Machine, int Said, long Since)? _asked;
+    /// <summary>The stored texts of the save that the machine on the bench goes on from: the player saved it or loaded it here. There are more after a
+    /// write without an answer, which may still arrive.</summary>
+    private string[] _ownSaves = [];
+
+    /// <summary>The question whether Save may replace another machine. It holds for this save and this machine.</summary>
+    /// <param name="Said">The count of the status line while the question stands. Once the line has said something else, the question is over.</param>
+    private readonly record struct SaveQuestion(string Stored, ConstructionRevision Machine, long Since, int Said)
+    {
+        public bool Is(string stored, ConstructionRevision machine) => Stored == stored && Machine == machine;
+    }
+
+    private SaveQuestion? _asked;
     /// <summary>A press that comes sooner was made before the player could have read the question.</summary>
     private static readonly TimeSpan ReadsQuestion = TimeSpan.FromSeconds(1);
 
+    private SaveQuestion? QuestionStanding => _asked is { } asked && asked.Said == _status.Said ? asked : null;
+
+    /// <summary>The question that a press on Save answers if it is made now. The press decides this, and not the browser, which may answer much
+    /// later.</summary>
+    private SaveQuestion? AnsweredNow => QuestionStanding is { } asked && KeepingClock.GetElapsedTime(asked.Since) >= ReadsQuestion ? asked : null;
+
+    /// <summary>What the page says in a frame of its own accord does not end the question of Save. Only what the player does ends it.</summary>
+    private void RefreshBesideTheQuestion()
+    {
+        var standing = QuestionStanding;
+        RefreshPhysicsObservation();
+        if (standing is { } asked) _asked = asked with { Said = _status.Said };
+    }
+
     /// <summary>There is one save. Before another machine than its own newer state replaces it, the player is asked, and a second press on Save
     /// is his answer.</summary>
-    /// <param name="waited">The press was made while another was still being answered.</param>
+    /// <param name="answered">The question that this press answers.</param>
     /// <returns>The stored text that the machine may replace, or null when nothing is to be stored now.</returns>
-    private async Task<string?> AsksFirstAsync(bool waited)
+    private async Task<string?> AsksFirstAsync(SaveQuestion? answered)
     {
-        var stored = await SaveStore.Load(StoredPlace.OwnSave);
+        var stored = await MachineKeeper.InTime(SaveStore.Load(StoredPlace.OwnSave), KeepingClock);
         if (_workshopUiRemoved) return null;
-        if (stored.Length == 0 || stored == _ownSave || QuestionOf(stored) is not { } question) return stored;
         var machine = World.Construction.Revision;
-        var asked = _asked is { } last && last == (stored, machine, _status.Said, last.Since) ? last.Since : (long?)null;
-        if (asked is { } since && !waited && KeepingClock.GetElapsedTime(since) >= ReadsQuestion) return stored;
-        SayNotDone(asked is null ? question : $"Nothing is saved yet. {question}");
-        _asked = (stored, machine, _status.Said, asked ?? KeepingClock.GetTimestamp());
+        if (stored.Length == 0 || _ownSaves.Contains(stored) || answered?.Is(stored, machine) == true || QuestionOf(stored) is not { } question) return stored;
+        var again = QuestionStanding is { } standing && standing.Is(stored, machine) ? standing : (SaveQuestion?)null;
+        SayNotDone(again is null ? question : $"Nothing is saved yet. {question}");
+        _asked = new(stored, machine, again?.Since ?? KeepingClock.GetTimestamp(), _status.Said);
         return null;
     }
 
+    /// <summary>What became of a press on Save. <see cref="Unknown"/>: the browser has not said whether it stored the machine.</summary>
+    private enum SaveOutcome { Stored, Asked, Unknown }
+
     /// <summary>Stores the machine as the player's save. A save that another tab stores after the look is not replaced: the player is asked about
     /// that one too.</summary>
-    /// <returns>Whether the browser has stored it.</returns>
-    private async Task<bool> StoreOwnAsync(bool waited)
+    private async Task<SaveOutcome> StoreOwnAsync(SaveQuestion? answered)
     {
         var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
-        while (await AsksFirstAsync(waited) is { } replaced)
+        while (await AsksFirstAsync(answered) is { } replaced)
         {
-            if (!await SaveStore.Save(StoredPlace.OwnSave, bytes, [replaced])) continue;
-            _ownSave = Convert.ToBase64String(bytes);
-            return true;
+            try
+            {
+                if (!await MachineKeeper.InTime(SaveStore.Save(StoredPlace.OwnSave, bytes, [replaced]), KeepingClock)) continue;
+            }
+            catch (TimeoutException error)
+            {
+                WorkshopUiFailure.Report(error, Diagnostics);
+                if (_workshopUiRemoved) return SaveOutcome.Unknown;
+                _ownSaves = [.. _ownSaves, Convert.ToBase64String(bytes)];
+                SayNotDone("It is not clear whether this machine was saved: the browser does not answer. Press Save again.");
+                return SaveOutcome.Unknown;
+            }
+            _ownSaves = [Convert.ToBase64String(bytes)];
+            return SaveOutcome.Stored;
         }
-        return false;
+        return SaveOutcome.Asked;
     }
 
     /// <summary>What to ask before this save is replaced; null when the player loses nothing by it.</summary>
     private string? QuestionOf(string stored)
     {
+        const string Replaces = "Press Save again to replace it with this one.";
+        if (stored == IWorkshopSaveStore.Unreadable) return $"Your saved machine is damaged and cannot be opened. {Replaces}";
         var read = ReadKept(null, stored);
-        if (read.State != KeptState.Machine) return "Your saved machine comes from another version of the game. Press Save again to replace it with this one.";
+        if (read.State != KeptState.Machine) return $"Your saved machine comes from another version of the game. {Replaces}";
         var saved = read.Machine.Construction;
         return saved with { Revision = World.Construction.Revision } == World.Construction || IsAsAtFirst(saved) ? null
-            : $"Your saved machine is another one, in {WorkshopRejectionWords.NameOf(saved.Puzzle.Id)}. Press Save again to replace it with this one. Load opens it.";
+            : $"There is already a saved machine, in {WorkshopRejectionWords.NameOf(saved.Puzzle.Id)}. {Replaces} Load opens it.";
     }
 
     /// <summary>Says that nothing was saved, and what Load does if the player has a save. No other press waits for that second answer, which comes

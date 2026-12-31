@@ -40,8 +40,13 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     /// <param name="Machine">The level's own machine: the one that was fetched last or, once the player changed it, the one on the bench.</param>
     /// <param name="Seen">The stored texts that this tab knows: what it read or wrote last, and each write since that had no answer and may still
     /// arrive.</param>
-    private sealed record Newest(Keeping State, Func<byte[]>? Bytes = null, WorkshopSavedConstruction Machine = default, string[]? Seen = null)
+    /// <param name="Found">The stored text that was read last, until the level stands on the bench with it or in its place. Only then has the player
+    /// seen what became of it, so only then does this tab know it.</param>
+    private sealed record Newest(Keeping State, Func<byte[]>? Bytes = null, WorkshopSavedConstruction Machine = default, string[]? Seen = null,
+        string? Found = null)
     {
+        public Newest OnBench => Found is { } found ? this with { Seen = [found], Found = null } : this;
+
         /// <summary>Another tab may write to the store too.</summary>
         public bool IsWaiting => State is Keeping.Unwritten or Keeping.Failed or Keeping.FailedAndTold or Keeping.WithheldUnwritten;
 
@@ -84,13 +89,13 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
 
     private void Happens(StoredPlace place, KeepingEvent happened)
     {
-        var now = At(place);
+        var now = happened == KeepingEvent.Opened ? At(place).OnBench : At(place);
         _places[place] = now with { State = After(now.State, happened) };
     }
 
     private void Change(StoredPlace place, Func<byte[]> bytes, WorkshopSavedConstruction machine = default)
     {
-        if (At(place) is { Changes: true } now) _places[place] = now with { State = After(now.State, KeepingEvent.Changed), Bytes = bytes, Machine = machine };
+        if (At(place) is { Changes: true } now) _places[place] = now.OnBench with { State = After(now.State, KeepingEvent.Changed), Bytes = bytes, Machine = machine };
     }
 
     public Keeping StateOf(PuzzleId level) => At(StoredPlace.MachineOf(level)).State;
@@ -215,16 +220,19 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
         var text = await stored;
         var found = text.Length > 0 ? read(level, text) : default;
         var now = At(place);
-        _places[place] = now with { Machine = found.Machine, Seen = [text] };
+        _places[place] = now with { Machine = found.Machine, Found = text };
         return found with { ByOtherTab = now.IsOfOtherTab(text) };
     }
 
+    /// <summary>What the browser's store was asked for, or a <see cref="TimeoutException"/> when it does not answer. Nothing waits longer.</summary>
+    public static Task<T> InTime<T>(Task<T> asked, TimeProvider clock) => asked.WaitAsync(AnswersWithin, clock);
+
     /// <summary>Why the browser does not do what it was asked for in time; null when it does.</summary>
-    private async Task<Exception?> FailureOf(Task asked, bool isNews = true)
+    private async Task<Exception?> FailureOf<T>(Task<T> asked, bool isNews = true)
     {
         try
         {
-            await asked.WaitAsync(AnswersWithin, clock);
+            await InTime(asked, clock);
             _answered = true;
             return null;
         }

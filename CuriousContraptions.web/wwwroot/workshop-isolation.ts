@@ -167,10 +167,10 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
 function blocksSiteData() {
     try { void sessionStorage.getItem(''); return false; } catch { return true; }
 }
+const needsSiteData = 'The game needs site data, and this browser blocks it. Allow site data for this page, then reload.';
 /** The browser refuses a worker whose script did not arrive with a TypeError, and one that it does not allow with another error. */
 function scriptFailure(error: unknown): never {
-    if (blocksSiteData())
-        throw new Error('The game needs site data, and this browser blocks it. Allow site data for this page, then reload.', { cause: error });
+    if (blocksSiteData()) throw new Error(needsSiteData, { cause: error });
     throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
 }
 /** What the loading screen says first: why the page has loaded itself again, or whether it still has to. */
@@ -195,7 +195,7 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
     try {
         const attempt = workshopStart.attempt;
         if (!globalThis.isSecureContext || !navigator.serviceWorker)
-            throw new Error('Unsupported: secure service-worker isolation is required.');
+            throw new Error(globalThis.isSecureContext && blocksSiteData() ? needsSiteData : 'Unsupported: secure service-worker isolation is required.');
         reportStage(openingStage(attempt));
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
         const registration = await bounded(navigator.serviceWorker.register(script.href,
