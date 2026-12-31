@@ -144,6 +144,9 @@ Every run: 0 failed, 0 skipped. The groups overlap, so their totals do not add u
 | Rows A1 to A3 with their final bounds | `48a4c81f` | 3 passed |
 | Registration, source scans, static gates, rows A1 to A3, and the seven parts of element batch 3, which had never run with this solver | `f2b15c13` | 3,079 passed, and 480 in the tool projects |
 | Maintainability gate, policy, `npm run lint:check` | `f2b15c13` | passed |
+| With the last repair of the rule: laws, stacks, joints, drives, belts, ropes, lessons, rest, parts, guards and rows A1 to A10 | `3c6d6a87` | 5,243 passed; 4 source scans failed on old compiler logs, which named a file that main has deleted |
+| Registration, source scans (those 4 among them) and static gates, with new compiler logs | `3c6d6a87` | 3,080 passed, and 480 in the tool projects |
+| Maintainability gate, policy, `npm run lint:check` | `3c6d6a87` | passed |
 
 After `666cbde5` the branch changed one test class, the complexity list and documents. It then merged main `1f0ca479` and main `021f595e`. Neither merge changes a solver file. The last repair of the rule does, so the walls, machines, piles and heaps were measured again with it, and the affected classes run again on the merge that follows it.
 
