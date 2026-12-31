@@ -19,7 +19,7 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
     public const double SurfaceError = 1e-5;
     /// <summary>The envelope's resting penetration (m).</summary>
     public const double Resting = 5e-4;
-    private static readonly float Rb = LawBalls.Radius(LawBall.Basketball);
+    private static float Rb => LawBalls.Radius(LawBall.Basketball);
     /// <summary>The pipe family's documented material: restitution 0.15, bounce threshold 0.1, friction 0.3.</summary>
     private static readonly LawMaterial Pipe = new(.15f, .1f, .3f, 0f);
     private static Quaternion About(Vector3 axis, double degrees) => Quaternion.CreateFromAxisAngle(axis, (float)(degrees * Math.PI / 180));
@@ -1678,8 +1678,9 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
 
     /// <summary>The pair's signed separation, measured independently of the production contact query: the least signed distance
     /// (<see cref="HollowSolid.Distance(Vector3)"/>) from either solid's exact surface to the other solid. Each face's parameter cells
-    /// are subdivided, and a cell is dropped when its centre's distance less the cell's radius cannot beat the best found (the signed
-    /// distance is 1-Lipschitz), so the result is within <see cref="OracleError"/> of the exact value. Read up to 10 mm apart.</summary>
+    /// are subdivided, and a cell is dropped when its centre's distance less the cell's radius cannot beat the best found by more than
+    /// <see cref="OracleError"/> (the signed distance is 1-Lipschitz), so the result is within that much of the exact value. Read up to
+    /// 10 mm apart.</summary>
     internal static float SurfaceGap(ColliderShapeKind first, LawBody a, ColliderShapeKind second, LawBody b)
     {
         var solidA = Posed(first, a); var solidB = Posed(second, b);
@@ -1712,10 +1713,11 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
             var (u, v) = (.5f * (u0 + u1), .5f * (v0 + v1));
             if (SurfacePoint(kind, body, face, u, v) is not { } patch) continue;
             var (point, arcU, arcV) = patch;
-            var radius = .5f * ((u1 - u0) * arcU + (v1 - v0) * arcV);
+            // The azimuth and the profile run at right angles, so no point of the cell is farther than half the cell's diagonal.
+            var radius = .5f * new Vector2((u1 - u0) * arcU, (v1 - v0) * arcV).Length();
             var distance = target.Distance(point);
             best = MathF.Min(best, distance);
-            if (distance - radius >= best || radius <= OracleError) continue;
+            if (distance - radius >= best - OracleError || radius <= OracleError) continue;
             cells.Push((face, u0, u, v0, v)); cells.Push((face, u, u1, v0, v));
             cells.Push((face, u0, u, v, v1)); cells.Push((face, u, u1, v, v1));
         }

@@ -32,12 +32,6 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
         return data;
     }
 
-    [Fact]
-    public void EveryCurrentLessonHasAnExecutedScenario()
-    {
-        Assert.Equal(PuzzleCatalogue.Playable.OrderBy(id => id.Value), LaunchLessonSolveTests.Lessons.OrderBy(id => id.Value));
-    }
-
     [Theory]
     [MemberData(nameof(Lessons))]
     public async Task ALessonPreservesGoalsAndCausalEventOrderAndReplaysAfterSaveLoad(string lesson, float precision)

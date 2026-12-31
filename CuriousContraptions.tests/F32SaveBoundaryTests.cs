@@ -90,15 +90,18 @@ public sealed class F32SaveBoundaryTests
         Assert.Equal(before.Tick.Value + 1, simulation.Committed.Tick.Value);
     }
 
-    [Fact]
-    public void EightKnotsAreAMissingFieldAtTheSaveBoundary()
+    // A current save with the wrong count is told its count; an empty assistance vector (no deprecated slot) too, not that it
+    // predates f32 assistance.
+    [Theory]
+    [InlineData(0u, "This save cannot be loaded: The saved puzzle holds 0 assistance knots; a puzzle holds exactly nine.")]
+    [InlineData(8u, "This save cannot be loaded: The saved puzzle holds 8 assistance knots; a puzzle holds exactly nine.")]
+    public void FewerThanNineKnotsAreAMissingFieldToldTheirCountAtTheSaveBoundary(uint count, string message)
     {
         var construction = Lesson("first_principles", .45f);
         var encoded = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(3)));
         var refusal = SaveFixture.Refused(WorkshopSaveRejection.MissingField,
-            () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WithKnotCount(encoded, construction.Puzzle, 8)));
-        // A current save with the wrong count is told its count.
-        Assert.Equal("This save cannot be loaded: The saved puzzle holds 8 assistance knots; a puzzle holds exactly nine.", refusal.Message);
+            () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WithKnotCount(encoded, construction.Puzzle, count)));
+        Assert.Equal(message, refusal.Message);
     }
 
     // The authored knot rule (finite, non-negative, knots at precisions 0, 0.45 and 1) is applied before any domain construction:
@@ -247,17 +250,6 @@ public sealed class F32SaveBoundaryTests
         var encoded = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(3)));
         Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(() =>
             DecodeAuthoring(WithKnotLane(encoded, construction.Puzzle, 1, 0, .5f))).Reason);
-    }
-
-    // A current save whose assistance vector is empty (no deprecated slot) is told its count, not that it predates f32 assistance.
-    [Fact]
-    public void AnEmptyKnotVectorWithoutTheDeprecatedSlotIsToldItsCount()
-    {
-        var construction = Lesson("first_principles", .45f);
-        var encoded = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(3)));
-        var refusal = SaveFixture.Refused(WorkshopSaveRejection.MissingField,
-            () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WithKnotCount(encoded, construction.Puzzle, 0)));
-        Assert.Equal("This save cannot be loaded: The saved puzzle holds 0 assistance knots; a puzzle holds exactly nine.", refusal.Message);
     }
 
     [Theory]
