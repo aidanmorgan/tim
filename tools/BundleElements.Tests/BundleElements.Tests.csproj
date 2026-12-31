@@ -8,7 +8,7 @@
     <RootNamespace>CuriousContraptions.BundleElements.Tests</RootNamespace>
   </PropertyGroup>
   <!-- The test framework packages pinned to exactly the versions CuriousContraptions.tests pins, so one
-       `dotnet test CuriousContraptions.slnx` run discovers this project and loads one xunit. -->
+       test round (tools/TestRound) reads the same listing and report from every test program. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />

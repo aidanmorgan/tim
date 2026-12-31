@@ -11,14 +11,22 @@ elif [ $# -gt 0 ]; then
     exit 2
 fi
 
-cd "$(git rev-parse --show-toplevel)"
-if [ -n "$(git status --porcelain)" ]; then
+# No answer from git is not an empty answer. Call this only as `name=$(ask_git ...)` on a line of its own: there set -e ends the script.
+ask_git() {
+    git "$@" || { echo "FAILED: git $* gave no answer" >&2; exit 1; }
+}
+
+top=$(ask_git rev-parse --show-toplevel)
+cd "$top"
+changes=$(ask_git status --porcelain)
+if [ -n "$changes" ]; then
     echo "full-round: uncommitted changes in $PWD; commit the candidate first" >&2
     exit 2
 fi
 
-commit=$(git rev-parse HEAD)
-records=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/tim-rounds
+commit=$(ask_git rev-parse HEAD)
+shared=$(ask_git rev-parse --git-common-dir)
+records=$(cd "$shared" && pwd -P)/tim-rounds
 passed=$records/$commit.passed
 if [ -f "$passed" ] && [ -z "$reason" ]; then
     echo "full-round: $commit already passed; not repeated"
@@ -65,28 +73,29 @@ if ! build > "$logs/build.log" 2>&1; then
     exit 1
 fi
 
-filter=$(dotnet run --project tools/E2eRunner --no-build -c Debug -- deferred-filter)
+# Every test project of the solution; TestRoundTests compares this list with the solution.
 status=0
-dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse \
-    --filter "$filter" -- RunConfiguration.TreatNoTestsAsError=true > "$logs/test.log" 2>&1 || status=$?
+dotnet run --project tools/TestRound -c Debug -- --processes 4 --logs "$logs/tests" --times "$records/test-times.json" \
+    CuriousContraptions.tests \
+    tools/BundleElements.Tests \
+    tools/Coverage.Tests \
+    tools/E2eRunner.Tests \
+    tools/WorkerAotGuard.Tests > "$logs/test.log" 2>&1 || status=$?
 
-summary=$(grep -E '(Passed|Failed)! +- Failed: ' "$logs/test.log" || true)
 minutes=$((($(date +%s) - start) / 60))
-projects=$(printf '%s\n' "$summary" | grep -c 'Failed: ' || true)
-skipped=$(printf '%s\n' "$summary" | grep -Ec 'Skipped: +[1-9]' || true)
-
-echo "$summary"
+cat "$logs/test.log"
 echo "duration: $minutes min"
-if [ "$status" -ne 0 ] || [ "$projects" -ne 5 ] || [ "$skipped" -ne 0 ]; then
-    echo "FAILED: test exit $status, $projects of 5 projects reported, $skipped with skipped tests"
-    grep -E '^ +Failed ' "$logs/test.log" | head -30 || true
+if [ "$status" -ne 0 ]; then
+    echo "FAILED: the test round ended with $status"
     exit 1
 fi
-if [ "$(git rev-parse HEAD)" != "$commit" ] || [ -n "$(git status --porcelain)" ]; then
+commit_now=$(ask_git rev-parse HEAD)
+changes=$(ask_git status --porcelain)
+if [ "$commit_now" != "$commit" ] || [ -n "$changes" ]; then
     echo "FAILED: the worktree changed during the round, so the result belongs to no commit"
     exit 1
 fi
 
 mkdir -p "$records"
-{ echo "commit: $commit"; echo "$summary"; echo "duration: $minutes min"; echo "logs: $logs"; } > "$passed"
+{ echo "commit: $commit"; cat "$logs/test.log"; echo "duration: $minutes min"; echo "logs: $logs"; } > "$passed"
 echo "PASSED: $commit"
