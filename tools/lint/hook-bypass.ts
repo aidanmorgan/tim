@@ -1,18 +1,21 @@
 // Refuses an agent's shell command that would skip the Git hooks. .claude/hooks/no-hook-bypass.sh starts it with the tool call on the
-// standard input. It reads the command as a shell does, so the same words in a commit message, a search or a file's text are let through.
+// standard input. It reads the command as a shell does: quoted text and here-documents pass, and every unquoted `git` starts a git command.
 // It does not follow an alias, a script, `sh -c`, `eval` or a GIT_CONFIG_ variable; pre-push and GitHub check those commits.
 import { readFileSync } from 'node:fs';
 
-/** The simple commands of a shell text, each as its words without quotes. */
+/** A word without its quotes, and whether it starts with one. */
+interface Word { readonly text: string; readonly isQuoted: boolean }
+
+/** The simple commands of a shell text. */
 class ShellReader {
-    readonly commands: string[][] = [[]];
+    readonly commands: Word[][] = [[]];
     private readonly source: string;
     private position = 0;
-    private word: string | undefined;
+    private word: Word | undefined;
     private isRedirectTarget = false;
-    /** The end lines of the here-documents whose text starts on the next line. */
-    private hereDocuments: string[] = [];
-    private readsHereDocument = false;
+    /** The end lines of the here-documents whose text starts on the next line, and the operator of the one whose end word comes next. */
+    private hereDocuments: { readonly end: string; readonly dropsTabs: boolean }[] = [];
+    private hereOperator: string | undefined;
 
     constructor(source: string) { this.source = source; }
 
@@ -34,16 +37,16 @@ class ShellReader {
         return found;
     }
 
-    private append(text: string) { this.word = (this.word ?? '') + text; }
+    private append(text: string, isQuoted = false) { this.word = { text: (this.word?.text ?? '') + text, isQuoted: this.word?.isQuoted ?? isQuoted }; }
 
     private endWord() {
         const { word } = this;
         this.word = undefined;
         if (word === undefined) return;
-        if (this.readsHereDocument) this.hereDocuments.push(word);
+        if (this.hereOperator !== undefined) this.hereDocuments.push({ end: word.text, dropsTabs: this.hereOperator === '<<-' });
         else if (!this.isRedirectTarget) this.commands.at(-1)?.push(word);
         this.isRedirectTarget = false;
-        this.readsHereDocument = false;
+        this.hereOperator = undefined;
     }
 
     private endCommand() {
@@ -57,14 +60,15 @@ class ShellReader {
         if (operator === undefined) return false;
         this.endWord();
         this.isRedirectTarget = true;
-        this.readsHereDocument = /<<-?$/.test(operator);
+        this.hereOperator = /(?<!<)<<-?$/.exec(operator)?.[0];
         return true;
     }
 
     private readQuoted() {
-        const plain = this.take(/'[^']*'?/y);
+        // In $'...' a backslash escapes the next sign; in '...' it is a sign like any other.
+        const plain = this.take(/\$'(?:[^'\\]|\\[^])*'?/y)?.slice(1).replaceAll(/\\([^])|'/g, '$1') ?? this.take(/'[^']*'?/y)?.replaceAll("'", '');
         if (plain !== undefined) {
-            this.append(plain.replaceAll("'", ''));
+            this.append(plain, true);
             return true;
         }
         const escaped = this.take(/\\[^]?/y);
@@ -72,8 +76,8 @@ class ShellReader {
             if (escaped !== '\\\n') this.append(escaped.slice(1));
             return true;
         }
-        if (this.take(/"/y) === undefined) return false;
-        this.append('');
+        if (this.take(/\$?"/y) === undefined) return false;
+        this.append('', true);
         while (this.position < this.source.length && this.take(/"/y) === undefined) this.readInsideQuotes();
         return true;
     }
@@ -88,16 +92,16 @@ class ShellReader {
     private readSubstitution() {
         const start = this.take(/[$<>]\(|`/y);
         if (start === undefined) return false;
-        const outer = { word: this.word ?? '', command: this.commands.length - 1, isRedirectTarget: this.isRedirectTarget, readsHereDocument: this.readsHereDocument };
+        const outer = { word: this.word ?? { text: '', isQuoted: false }, command: this.commands.length - 1, isRedirectTarget: this.isRedirectTarget, hereOperator: this.hereOperator };
         this.word = undefined;
         this.isRedirectTarget = false;
-        this.readsHereDocument = false;
+        this.hereOperator = undefined;
         this.commands.push([]);
         this.read(start === '`' ? '`' : ')');
         this.commands.push(...this.commands.splice(outer.command, 1));
         this.word = outer.word;
         this.isRedirectTarget = outer.isRedirectTarget;
-        this.readsHereDocument = outer.readsHereDocument;
+        this.hereOperator = outer.hereOperator;
         return true;
     }
 
@@ -105,24 +109,21 @@ class ShellReader {
         if (this.take(/[ \t\r]+/y) !== undefined) this.endWord();
         else if (this.take(/\n/y) !== undefined) {
             this.endCommand();
-            for (const end of this.hereDocuments.splice(0)) this.skipHereDocument(end);
+            for (const { end, dropsTabs } of this.hereDocuments.splice(0)) this.skipHereDocument(end, dropsTabs);
         } else if (this.take(/[;&|)]/y) !== undefined) this.endCommand();
         else if (this.word === undefined && this.take(/\(/y) !== undefined) this.read(')');
         else return this.word === undefined && this.take(/#[^\n]*/y) !== undefined;
         return true;
     }
 
-    private skipHereDocument(end: string) {
-        while (this.position < this.source.length) {
-            const line = this.take(/[^\n]*\n?/y) ?? '';
-            if (line.trim() === end) return;
-        }
+    /** Without an end line it was no here-document but a shift, as in $((1<<2)), and the lines that follow are commands. */
+    private skipHereDocument(end: string, dropsTabs: boolean) {
+        const lines = this.source.slice(this.position).split('\n');
+        const last = lines.findIndex(line => (dropsTabs ? line.replace(/^\t+/, '') : line) === end);
+        this.position += lines.slice(0, last + 1).join('\n').length;
     }
 }
 
-/** Words that may stand before a command: the shell's own, and programs that start another one. */
-const BEFORE_A_COMMAND = new Set(['!', '{', 'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'time', 'command', 'builtin', 'exec', 'env', 'nice', 'nohup', 'caffeinate', 'timeout', 'sudo', 'xargs']);
-const SETS_A_VARIABLE = new Set(['export', 'declare', 'typeset']);
 /** The first skips every check of Anvil. The second makes the commit hook run its working-tree copy instead of the staged one. */
 const SKIPPING_VARIABLE = /^(?:ANVIL_SKIP_HOOKS|CSHARP_GATE_STAGED_HOOK)=/;
 const HOOKS_PATH = 'core.hookspath';
@@ -137,17 +138,6 @@ const VALUES = new Map([
 ]);
 /** Of those letters, the ones whose value can only be in the same word. */
 const ATTACHED_ONLY = 'Su';
-
-/** The words of a git command after the word `git`, or undefined for another command. */
-function gitWords(command: readonly string[]) {
-    const start = command.findIndex(word => !(BEFORE_A_COMMAND.has(word) || /^(?:-|\w+=|\d)/.test(word)));
-    return /(?:^|\/)git$/.test(command[start] ?? '') ? command.slice(start + 1) : undefined;
-}
-
-function setsSkippingVariable(command: readonly string[]) {
-    const start = command.findIndex(word => !(BEFORE_A_COMMAND.has(word) || SETS_A_VARIABLE.has(word) || /^(?:-|\w+=|\d)/.test(word)));
-    return command.slice(0, start === -1 ? undefined : start).some(word => SKIPPING_VARIABLE.test(word));
-}
 
 function skipsWithOption(subcommand: string, words: readonly string[]) {
     const values = VALUES.get(subcommand);
@@ -175,9 +165,18 @@ function changesHooksPath(words: readonly string[]) {
     return key < names.length - 1 || ['set', 'unset'].includes(names[0] ?? '') || words.some(word => /^--(?:unset|add|replace)/.test(word));
 }
 
-function skipsHooks(command: readonly string[]) {
-    if (setsSkippingVariable(command)) return true;
-    const words = gitWords(command) ?? [];
+/**
+ * Every unquoted `git` starts a git command, whatever stands before it (env, sudo, xargs, rtk): no list of such programs is complete.
+ * A quoted one is a text, unless it is the first word.
+ */
+function skipsHooks(command: readonly Word[]) {
+    const words = command.map(({ text }) => text);
+    return command.some(({ text, isQuoted }, index) => (!isQuoted || index === 0)
+        && (SKIPPING_VARIABLE.test(text) || (/(?:^|\/)git$/.test(text) && gitSkipsHooks(words.slice(index + 1)))));
+}
+
+/** Takes the words after `git`. */
+function gitSkipsHooks(words: readonly string[]) {
     for (let index = 0; index < words.length; index++) {
         const word = words[index] ?? '';
         if (!word.startsWith('-')) {

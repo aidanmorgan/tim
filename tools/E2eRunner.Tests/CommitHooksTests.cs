@@ -91,6 +91,89 @@ public sealed class CommitHooksTests : IDisposable
         Assert.Equal("", await GitAsync("ls-remote", "origin"));
     }
 
+    /// <summary>Two refs of one push may name the same commit. It is checked once, and both arrive.</summary>
+    [Theory]
+    [InlineData("main:refs/heads/second")]
+    [InlineData("light")]
+    [InlineData("annotated")]
+    public async Task ACommitPushedUnderTwoNamesIsCheckedOnce(string second)
+    {
+        await CreateRepositoryAsync();
+        await GitAsync("tag", "light");
+        await GitAsync("tag", "-a", "annotated", "-m", "a tag with a message");
+        await GitAsync("push", "origin", "main:refs/heads/first", second);
+        Assert.Single(scene.Started, start => start.Contains("|oxlint ", StringComparison.Ordinal));
+        var arrived = await GitAsync("ls-remote", "origin");
+        Assert.Contains("refs/heads/first", arrived, StringComparison.Ordinal);
+        Assert.Contains($"/{second.Split('/')[^1]}\n", arrived, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APushedCommitWithoutTheCheckIsRefusedWithTheWayOut()
+    {
+        await CreateRepositoryAsync();
+        await GitAsync("rm", "-q", "tools/lint/check.ts");
+        await GitAsync("commit", "--no-verify", "-m", "an older tree");
+        var commit = (await GitAsync("rev-parse", "HEAD")).Trim();
+        var refused = await scene.RunAsync(repository, "git", "push", "origin", "main");
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains($"commit {commit} has no code check; merge origin/main first", refused.Error, StringComparison.Ordinal);
+        Assert.Equal("", await GitAsync("ls-remote", "origin"));
+    }
+
+    /// <summary>Git leaves both merges to a commit by hand, and that commit is checked.</summary>
+    [Theory]
+    [InlineData("bad.ts", "--no-ff", 1)]
+    [InlineData("other.ts", "--squash", 0)]
+    public async Task AMergeThatEndsWithACommitByHandIsChecked(string changedOnMain, string kind, int mergeEnd)
+    {
+        await CreateRepositoryAsync();
+        await CommitBadFileOnABranchAsync();
+        await File.WriteAllTextAsync(Path.Combine(repository, changedOnMain), "// main", TestContext.Current.CancellationToken);
+        await GitAsync("add", "-A");
+        await GitAsync("commit", "--no-verify", "-m", "main goes on");
+        var head = await GitAsync("rev-parse", "HEAD");
+        Assert.Equal(mergeEnd, (await scene.RunAsync(repository, "git", "merge", kind, "bad-branch")).ExitCode);
+        await GitAsync("add", "-A");
+        var refused = await scene.RunAsync(repository, "git", "commit", "-m", "merged");
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains(Finding, refused.Output + refused.Error, StringComparison.Ordinal);
+        Assert.Equal(head, await GitAsync("rev-parse", "HEAD"));
+    }
+
+    /// <summary>Git runs no check for the commits of a rebase, so the forced push is where they are caught.</summary>
+    [Fact]
+    public async Task ARebasedBranchIsRefusedAtTheForcedPush()
+    {
+        await CreateRepositoryAsync();
+        await CommitBadFileOnABranchAsync();
+        await GitAsync("commit", "--no-verify", "--allow-empty", "-m", "main goes on");
+        await GitAsync("commit", "--no-verify", "--allow-empty", "-m", "a commit that the lane loses");
+        await GitAsync("push", "origin", "main:refs/heads/lane");
+        var published = await GitAsync("ls-remote", "origin", "lane");
+        await GitAsync("switch", "-q", "bad-branch");
+        await GitAsync("rebase", "main~1");
+        var refused = await scene.RunAsync(repository, "git", "push", "--force", "origin", "HEAD:refs/heads/lane");
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains(Finding, refused.Output + refused.Error, StringComparison.Ordinal);
+        Assert.Equal(published, await GitAsync("ls-remote", "origin", "lane"));
+    }
+
+    /// <summary>With core.hooksPath set, Git would not run what is installed.</summary>
+    [Fact]
+    public async Task TheInstallationStopsAtAnotherHooksFolderAndSaysHowToRemoveTheSetting()
+    {
+        await CreateRepositoryAsync();
+        var hook = Path.Combine(repository, ".git", "hooks", "pre-push");
+        File.Delete(hook);
+        await GitAsync("config", "core.hooksPath", "elsewhere");
+        var stopped = await InstallAsync();
+        Assert.Equal(1, stopped.ExitCode);
+        Assert.Contains("elsewhere", stopped.Error, StringComparison.Ordinal);
+        Assert.Contains("git config --local --unset-all core.hooksPath", stopped.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(hook));
+    }
+
     /// <summary>The installed hooks belong to every worktree. In one that has not merged them yet they say that nothing was checked, and why,
     /// and let Git go on.</summary>
     [Fact]

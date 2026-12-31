@@ -106,8 +106,9 @@ dotnet run --file tools/anvil/VerifyPolicy.cs
 ```
 
 The script stops with the path of an existing hook that is not ours, and then
-installs nothing. Remove or merge that hook yourself. Leave `core.hooksPath`
-unset.
+installs nothing. Remove or merge that hook yourself. It also stops while
+`core.hooksPath` is set, because Git then runs no hook from the shared folder,
+and it prints the command that removes the setting.
 
 All worktrees share the installed files, so they hold no checks: each calls the
 script of the same name in `.githooks/` of the worktree it runs in. In a

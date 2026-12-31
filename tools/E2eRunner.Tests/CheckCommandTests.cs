@@ -26,6 +26,8 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("ast-grep", """echo '[{"ruleId":"no-goto","message":"No goto.","file":"ui/Part.cs","range":{"start":{"line":4,"column":1}}}]'; exit 1""", "ast-grep", "no-goto", "ui/Part.cs:5")]
     [InlineData("complexity-canary.sh", "echo 'error: the canary passed' >&2; exit 1", "complexity-canary", "complexity-canary", "")]
     [InlineData("oxlint", CheckScene.OxlintFinding, "oxlint", "typescript(no-explicit-any)", "bad.ts:7")]
+    [InlineData("oxlint", """echo '{"diagnostics":[{"message":"Unexpected token","severity":"error","filename":"ui/two words.ts","labels":[{"span":{"offset":6,"length":1,"line":1,"column":7}}]}],"number_of_files":1}'; exit 1""", "oxlint", "parse-error", "ui/two words.ts:1")]
+    [InlineData("strict-types", "echo 'ui/two words.ts: no project holds this file.' >&2; echo 'Strict types: 3 projects, 1 findings.'; exit 1", "strict-types", "strict-types", "ui/two words.ts")]
     [InlineData("tsc", "echo \"tools/lint/check.ts(3,5): error TS2304: Cannot find name 'x'.\"; exit 2", "tsc", "TS2304", "tools/lint/check.ts:3")]
     [InlineData("strict-types", "echo 'loose.ts: no project holds this file.' >&2; echo 'Strict types: 3 projects, 1 findings.'; exit 1", "strict-types", "strict-types", "loose.ts")]
     [InlineData("maintainability", "echo 'long.ts:8: index 12.' >&2; echo 'Maintainability of 9 TypeScript files: 1 under the limit of 25.'; exit 1", "maintainability", "maintainability-index", "long.ts:8")]
@@ -102,7 +104,34 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Empty(scene.Started);
     }
 
-    /// <summary>Both runs check the same tree. Each waits inside oxlint until the other is there, so they overlap.</summary>
+    [Fact]
+    public async Task ATemporaryFolderThatCannotBeUsedIsAFault()
+    {
+        Directory.Delete(scene.Temporary);
+        AssertFault(await scene.CheckAsync(), "check");
+        Assert.Empty(scene.Started);
+    }
+
+    /// <summary>The stand-in tool interrupts the check that started it and then waits for five minutes in a program of its own. The quick one
+    /// also has a temporary file, as the real strict-types.ts has.</summary>
+    [Theory]
+    [InlineData("oxlint", "INT")]
+    [InlineData("oxlint", "HUP")]
+    [InlineData("dotnet", "TERM")]
+    public async Task AnInterruptedCheckEndsItsToolsAndLeavesNoFile(string tool, string signal)
+    {
+        scene.Answer(tool, $"[ $name = dotnet ] || touch \"$TMPDIR/left\"; sleep 300 & echo $! > \"$STAND_IN/sleeper\"; kill -{signal} $PPID; wait");
+        var result = await scene.CheckAsync("--commit", scene.Repository);
+        AssertFault(result, "check");
+        Assert.Contains($"SIG{signal}", result.Report.GetRawText(), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(scene.Temporary));
+        var sleeper = await scene.RunAsync(scene.Tree, "ps", "-o", "stat=", "-p", (await File.ReadAllTextAsync(Path.Combine(scene.Answers, "sleeper"), TestContext.Current.CancellationToken)).Trim());
+        // Nothing, or Z for a process that has ended and is not cleared away yet.
+        Assert.True(sleeper.Output.Trim() is "" or ['Z', ..], sleeper.Output);
+    }
+
+    /// <summary>Both runs check the same tree. Each waits inside tsc until the other is there, so they overlap. When the other one does not
+    /// come, the wait ends without a finding, and the test fails.</summary>
     [Fact]
     public async Task TwoRunsAtOnceKeepTheirRawOutputApart()
     {
@@ -112,7 +141,8 @@ public sealed class CheckCommandTests : IDisposable
         {
             await File.WriteAllTextAsync(Path.Combine(folders[run], "tsc"), $"""
                 touch "{folders[run]}/here"
-                until [ -f "{folders[1 - run]}/here" ]; do sleep 0.05; done
+                left=1200
+                until [ -f "{folders[1 - run]}/here" ]; do left=$((left - 1)); [ $left -gt 0 ] || exit 1; sleep 0.05; done
                 echo '{names[run]}.ts(1,1): error TS1: {names[run]}'
                 exit 1
                 """, TestContext.Current.CancellationToken);

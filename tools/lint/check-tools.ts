@@ -48,7 +48,7 @@ interface Check {
 }
 interface Result { readonly tool: Tool; readonly raw: string; readonly findings: readonly Finding[]; readonly fault?: string }
 /** Where a check runs, and where its raw output goes. */
-interface Place { readonly folder: string; readonly reports: string; readonly environment: NodeJS.ProcessEnv }
+interface Place { readonly folder: string; readonly reports: string; readonly environment: NodeJS.ProcessEnv; readonly interrupted: AbortSignal }
 
 function field(value: unknown, name: string): unknown {
     if (typeof value !== 'object' || value === null || !(name in value)) throw new Error(`Its JSON has no '${name}'.`);
@@ -80,18 +80,21 @@ const compilerErrors = (run: Run) =>
 
 /** Our own scripts end with a line that counts the findings. Without it, or with another number, the script broke off. */
 function countedFindings(run: Run, rule: string) {
-    const found = matches(run.stderr, /^(?<place>[^\s:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
+    const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
     const counted = /\b(?<number>\d+) (?:findings|under the limit)/.exec(run.stdout)?.groups?.['number'];
     if (counted !== String(found.length)) throw new Error(`It counted ${counted ?? 'no'} findings, and ${found.length} can be read.`);
     return found;
 }
+
+/** Every rule of oxlint has a code. A diagnostic without one says that the file is no valid TypeScript. */
+const oxlintRule = (found: unknown) => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
 
 function oxlintFindings(run: Run) {
     const report: unknown = JSON.parse(run.stdout);
     if (count(field(report, 'number_of_files')) === 0) throw new Error('It checked no file.');
     return list(field(report, 'diagnostics')).map(found => {
         const lines = list(field(found, 'labels')).map(label => count(field(field(label, 'span'), 'line')));
-        return { rule: text(field(found, 'code')), at: [text(field(found, 'filename')), ...lines.slice(0, 1)].join(':'), message: text(field(found, 'message')) };
+        return { rule: oxlintRule(found), at: [text(field(found, 'filename')), ...lines.slice(0, 1)].join(':'), message: text(field(found, 'message')) };
     });
 }
 
@@ -173,16 +176,29 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
     ];
 }
 
-/** Both outputs go to files. With pipes, the compiler servers that a build leaves running would hold them open, and the end would not come. */
+/**
+ * Both outputs go to files. With pipes, the compiler servers that a build leaves running would hold them open, and the end would not come.
+ * Each tool leads a process group of its own (detached), so an interruption also ends the programs that the tool started.
+ */
 function execute({ command: [program = '', ...rest], environment }: Check, place: Place, raw: string): Promise<Run> {
+    place.interrupted.throwIfAborted();
     const files = { stdout: `${raw}.out`, stderr: `${raw}.err` };
     const stdout = openSync(files.stdout, 'w'), stderr = openSync(files.stderr, 'w');
-    const child = spawn(program, rest, { cwd: place.folder, env: { ...place.environment, ...environment }, stdio: ['ignore', stdout, stderr] });
+    const child = spawn(program, rest, { cwd: place.folder, env: { ...place.environment, ...environment }, stdio: ['ignore', stdout, stderr], detached: true });
     closeSync(stdout);
     closeSync(stderr);
+    const end = () => {
+        if (child.pid === undefined) return; // It never started.
+        try { process.kill(-child.pid, 'SIGKILL'); } catch (error) {
+            // It has just ended, and Node has not said so yet: macOS answers EPERM then, Linux ESRCH.
+            if (!(error instanceof Error && 'code' in error && (error.code === 'EPERM' || error.code === 'ESRCH'))) throw error;
+        }
+    };
+    place.interrupted.addEventListener('abort', end);
     return new Promise((fulfil, reject) => {
         child.on('error', reject);
         child.on('exit', (code, signal) => {
+            place.interrupted.removeEventListener('abort', end);
             if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
             else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
         });
@@ -235,11 +251,11 @@ async function runInOrder(checks: readonly Check[], place: Place) {
     return results;
 }
 
-async function runCSharp(repository: string, reports: string) {
+async function runCSharp(repository: string, reports: string, interrupted: AbortSignal) {
     const logs = mkdtempSync(join(reports, 'binlogs-'));
     try {
         const checks = csharpChecks(process.cwd(), logs);
-        const results = await runInOrder(checks, { folder: resolve(repository), reports, environment: process.env });
+        const results = await runInOrder(checks, { folder: resolve(repository), reports, environment: process.env, interrupted });
         const left = checks.slice(results.length).map(check => check.tool);
         return { results, notRun: left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined };
     } finally { rmSync(logs, { recursive: true }); }
@@ -256,17 +272,22 @@ function report(results: readonly Result[], notRun: string | undefined) {
     return ok ? ExitCode.Clean : ExitCode.Findings;
 }
 
-async function main() {
+/** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
+export async function check(interrupted: AbortSignal) {
     const { commit: repository } = parseArgs({ options: { commit: { type: 'string' } } }).values;
     // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
     const reports = realpathSync(mkdtempSync(join(tmpdir(), 'check-')));
-    const tools = { ...process.env, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
-    const quick = await Promise.all(QUICK.map(check => runCheck(check, { folder: process.cwd(), reports, environment: tools })));
+    // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
+    // compiler server has a short limit for its path.
+    const temporary = mkdtempSync(join(reports, 'temporary-'));
+    const tools = { ...process.env, TMPDIR: temporary, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
+    const quick = await Promise.all(QUICK.map(tool => runCheck(tool, { folder: process.cwd(), reports, environment: tools, interrupted })));
+    rmSync(temporary, { recursive: true });
     // The C# build installs node_modules again, so it must not start while a quick tool runs.
     const waits = repository === undefined ? 'only a commit runs them' : 'the tools before them did not pass';
-    const csharp = repository !== undefined && quick.every(isClean) ? await runCSharp(repository, reports) : { results: [], notRun: `C# builds and gate tests: ${waits}` };
+    const csharp = repository !== undefined && quick.every(isClean) ? await runCSharp(repository, reports, interrupted) : { results: [], notRun: `C# builds and gate tests: ${waits}` };
+    if (interrupted.aborted) rmSync(reports, { recursive: true });
+    interrupted.throwIfAborted();
     process.exitCode = report([...quick, ...csharp.results], csharp.notRun);
     if (process.exitCode === ExitCode.Clean) rmSync(reports, { recursive: true });
 }
-
-await main();
