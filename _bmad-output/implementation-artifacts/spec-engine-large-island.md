@@ -1,5 +1,5 @@
 ---
-title: 'A contact takes the place of another without a new factor (ENGINE-LARGE-ISLAND, first slice)'
+title: 'Walls stand, and large piles cost less: one ascent for every island (ENGINE-LARGE-ISLAND, first slice)'
 type: 'performance'
 created: '2026-12-31'
 status: 'in-progress'
@@ -13,134 +13,143 @@ context:
 
 # Engine: large islands, first slice
 
-**Aim.** Many loose parts in one pile nearly stop the game. The exact solve factorises the whole pile again each time a contact enters or leaves its working set. Where a contact is only one of several that hold the same bodies, another can take its place, and the factor stays valid. After this slice such an exchange is arithmetic. Bodies move as before.
+**Aim.** Walls of equal bricks stand, and a pile of many loose parts costs much less. Main's solver chooses which contacts carry load in two phases. Where more contacts touch than are needed to hold the parts, it comes back to a choice it already had and gives up. A wall then sinks into the floor, and a pile costs seconds a tick. This slice replaces both phases by one rule, the [ascent](#the-rule), for every size of island.
 
-**Story.** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md) stays open. This slice does not meet its aim of a bounded cost; the [next slices](#what-comes-next) continue it.
+**Story.** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md) stays open. A pile of 256 parts is still too slow to play with; the [next slices](#what-comes-next) go on.
 
-**Design authority.** [Physics Core §8, swaps between redundant rows](../../docs/design/physics-core-and-soa.md#redundant-swaps) and *Termination*. That text is part of the diff.
+**Design authority.** [Physics Core §8, the ascent](../../docs/design/physics-core-and-soa.md#dual-ascent) and *Termination*. That text is part of the diff.
 
-## Which piles gain, and which do not
+## What it brings
 
-Native Debug build, both trees on the same machine. Instructions are the measure; the times are from a shared machine.
+Native Debug build, `666cbde5` against main's solver, on the same machine. Instructions are the measure, because the machine is shared. "Stopped" counts the solves that end without an answer, by the [stop rule](#a-solve-that-stops).
 
-| Scene | Main `9fb885f3` | This slice | Gain |
-| --- | --- | --- | --- |
-| 256 mixed bodies, ticks 721 to 960 | 15,774 M instructions, 1,240 ms a tick | 4,588 M, 409 ms | 3.4 times |
-| The same pile, ticks 426 to 720 | 9,995 M, 952 ms | 4,489 M, 364 ms | 2.2 times |
-| The pile from a start set off by up to 5 mm, ticks 1 to 425 | 6,381 M, 520 ms | 2,963 M, 201 ms | 2.2 times |
-| The same, ticks 426 to 720 | 9,569 M, 814 ms | 3,945 M, 290 ms | 2.4 times |
-| The same, ticks 721 to 900 | 9,013 M, 778 ms | 4,992 M, 394 ms | 1.8 times |
-| 120 balls falling into a heap, 2 s, where both fall alike | 11,014 to 20,828 M | 11,039 to 21,234 M | none (+0.2 to +2 %) |
+### Walls and pyramids, 30 s, six starts each
 
-- **The pile of 256 gains** because its boxes and weights rest on several contacts each. A released contact usually has another to hand its load to. Over both starts the gain is 1.8 to 3.4 times.
-- **It still costs about 400 ms a tick.** A tick has 8.3 ms, so such a pile stays far too slow to play with.
-- **120 balls do not gain.** Two balls touch at one point, so a released contact has no stand-in. Given the same starts as main's solver, this one needs 77 s where main's needs 89 s, but in a Run of its own nothing of that is left. Only 16 exchanges happened. About 89 % of the 50,094 factorisations come where the number of held directions really changes: 26,700 after a contact lets go, 16,900 when another begins to hold, 1,000 when a contact takes the place of another through a new factor. Each rebuilds about 27 of 120 fronts.
-- **So the next slice** must make a factorisation cheaper when a contact really comes or goes.
-
-- **The cost of one heap of balls says little.** The heap was dropped from seven starts, six of them set off by up to 20 µm. In four, the balls fall alike on both trees and cost the same over the 2 s; in one of these four a window of 0.25 s cost 7.3 % more, and the next ones 5 % less. In three they part, and this slice costs 28 % more, 28 % more and 37 % less. The starts differ among themselves by up to 12 times on main alone.
-
-## Machines and small scenes
-
-Each tree ran twice, in the order new, main, main, new. Instructions of each tree's better run, this slice against main:
-
-| Scene | Length | Whole Run |
+| Scene | This slice | Main |
 | --- | --- | --- |
-| 33, 133 and 150 parts, the first two driven | 30 s | +0.6 %, −5.3 %, −0.3 % |
-| 12 swinging ropes; 4 driven belts; a lever; 40 single balls | 8 s | +0.3 %, +0.2 %, +0.2 %, +0.1 % |
-| 8 stacked weights; a cannon machine; 40 balls in a heap | 8 s | −7.2 %, −0.1 %, +0.2 % |
-| A Fan blowing on 9 balls; 6 Balloons | 8 s | +0.5 %, +0.2 % |
+| Wall in closed bond, 27 bricks | stands, 0.20 mm deep, asleep, 0 stopped | bricks 2 to 7 mm down by ticks 5 to 8 |
+| Wall shifted by a quarter, 24 bricks | the same | the same |
+| Pyramid of 28 cubes | the same | 83 to 135 stopped by ticks 16 to 20 |
+| Pyramid of 15 cubes | the same | 513 to 629 stopped by ticks 53 to 62 |
 
-- The parts end in the same motion on both trees.
-- Single windows of 0.25 s cost up to 25 % more in a scene at rest. Each holds one garbage collection more than main's. Among windows with equally many collections, the largest extra is 3.4 %, in one window of the 33 parts while they settle.
-- A scene with pipe bends was not measured: its saved file has no Run length, and both trees refuse it. The pipe tests ran.
+The limit for sinking is 1.95 mm. Main's runs were cut off after 100,000 factorisations, which they used up in the ticks named. No start gains energy here. The whole 30 s take 3 to 337 G instructions.
+
+### Piles and heaps
+
+| Scene | Main, G instructions | This slice | Stopped, main | Here |
+| --- | --- | --- | --- | --- |
+| Pile of 256 mixed bodies, 3 s, even start | 77 | 46 | 0 | 0 |
+| The same, set off by up to 1 mm | 1,753 | 321 | 54 | 1 |
+| 120 balls, 30 s, start 1 | 2,712 | 1,736 | 64 | 28 |
+| Start 2 | 2,212 | 1,485 | 47 | 0 |
+| Start 3 | 2,753 | 1,547 | 106 | 295 |
+| Start 4 | 1,762 | 1,268 | 35 | 32 |
+
+- **The heaps lie quieter.** After 10 s the fastest ball moves at 0.5, 23, 1.6 and 3.7 mm/s in the four starts, against 29, 67, 30 and 8 on main. Neither tree puts the balls to sleep.
+- **One ball goes on spinning.** At 30 s the fastest spin is 0.0004, 0.69, 0.03 and 0.34 rad/s, on main 0.002, 0.55, 0.23 and 0.05: higher in two starts, lower in two. It has [its own item](deferred-work.md#ball-keeps-spinning).
+
+### The worst single tick
+
+A tick of 8 G instructions is a halt that a player sees.
+
+| Scene | Main, G instructions | This slice |
+| --- | --- | --- |
+| Pile, even start | 0.67 | 0.71 |
+| Pile, set off by up to 1 mm | 18.8 | 2.1 |
+| 120 balls, start 1; after its first 10 s | 103.5; 103.5 | 14.7; 0.9 |
+| Start 2 | 18.5; 10.2 | 4.0; 1.2 |
+| Start 3 | 45.2; 45.2 | 8.2; 8.2 |
+| Start 4 | 12.4; 4.2 | 4.7; 4.7 |
+
+- **So the halts are shorter, not gone.**
+- **Worse than main in two places.** The even pile's worst tick is 6 % heavier; both trees have it at tick 34, and no solve stops there. In the last 20 s of start 4 the worst tick is 12 % heavier.
+- **A burst in start 3, seconds 13 to 15.** About 250 of its 295 stopped solves come there, in one group of about 370 rows. These 2 s take 262 G instructions, about 12 s of computing by the counted cycles. Main takes 134 G there, about 6 s, and has no halt (0.9 G at worst against 8.2). Main's halt in this scene comes at second 22, with 45 G. No ball moves faster than 1.6 mm/s during the burst.
+- **A smaller limit on a solve's work was considered and not taken.** Every solve of the burst ended because a choice came back, none at the limit. Half of all stopped solves need at most 18 turns, the longest 327. A limit low enough to matter would also cut solves that finish today. Small stacks cut short on purpose are left approaching at 0.08 to 0.26 m/s in the middle case.
+
+### Machines, 2.5 s each
+
+Instructions against main: 8 stacked weights −31 %; a heavy weight on three light ones −20 %; a stack on six −19 %; 9 balls on a Fan −1.2 %; the other ten scenes −0.8 % to +1.3 %. These are rows of parts, driven belts, ropes, a wheel, lifts, Balloons, a lever, few parts and a cannon. In all 14 the parts end in the same motion, with as many solves and no stopped one.
 
 ## The rule
 
-1. A contact row that the held rows already span is known to be redundant, with its dependency on them.
-2. A released row hands its load to such a row when one opposes the release. The held directions, and so the factor, stay.
-3. If no row can take over, the bodies move as before until a row blocks. A redundant blocker takes the released row's place by the same arithmetic; an independent one joins through a new factor.
-4. If the new factor finds the blocker redundant after all, it takes the released row's place or is set aside for that release. So each step raises the number of held directions, ends the release or sets one row aside, and a release always ends.
-5. Before an answer reached by exchanges is accepted, its residual is measured. If it is too large, the working set is factorised anew.
-6. At the end, every other contact that touches joins the answer. If the held rows already span them all, the answer stands. Main always factorised and solved once more there.
+1. Every contact carries a load, always within its bounds, starting from none.
+2. The loads move towards what the present choice of contacts asks for, until the first contact runs out of load. It lets go.
+3. Where contacts depend on each other, load passes between them before the bodies move.
+4. When all loads have arrived, the contacts that the parts press into join: the most violated first, at most one on each body.
+5. If that leads back to the same choice, the remaining violated contacts are asked one at a time, each once.
+6. When no contact is violated, that is the answer. It is accepted by the same energy check as on main.
 
-One path for every size of island. No threshold on the number of bodies, no second solver, `f32` only. Tolerances, release rule and stop rule are main's. The final face is main's except for point 6.
+Push and Relax each start from the contacts that the same pass chose in the previous substep.
 
-**Deleted:** the new factorisation at each exchange between redundant rows, and the last one of a solve when no direction is added.
+One path for every size of island. No threshold on the number of bodies, no second solver, `f32` only. The rows, bounds and certificate are main's, and the exact row solver stays (owner decision 24af).
+
+**Deleted:** both phases, the parametric release, and this branch's earlier exchange of redundant contacts.
+
+## A solve that stops
+
+In `f32` a choice can still come back, and there is a limit on the work. Such a solve ends by the stop rule: two projected sweeps, as on main, but from the loads that the ascent had reached. If the result breaks the energy check, the same two sweeps start from no load. It is the same rule with another start.
+
+Before the repair the stop rule threw the ascent's loads away. 1,000 stacks of four boxes that lean at the edge of redundancy, middle and worst case of the stopped ones:
+
+| After a stopped solve | Repaired | Before the repair | Main |
+| --- | --- | --- | --- |
+| Stopped solves | 61 | 61 | 623 |
+| Two boxes approach at | 3.5e-7; 0.0088 m/s | 0.63; 0.81 | 0.60; 1.03 |
+| Off the exact answer | 1.3e-4; 0.019 m/s | 0.67; 0.89 | 0.68; 0.95 |
+| Work on contacts that part | 7.8e-7; 0.047 J | 0.061; 0.265 | 0.053; 0.61 |
+| Deepest in the next second | 0; 0.018 mm | 1.31; 1.69 | 1.27; 2.38 |
+| Energy gained in that second | 0; 0.11 mJ | 40; 62 | 38; 105 |
+
+- **Four of the 61 are worse than before,** three by less than 3e-7 m/s. The fourth, stack 159, goes from 7.5e-5 to 8.8e-3 m/s. The test's bound is 0.01, so a change in the order of the rows, in rounding or in the sweeps can move that stack past it.
+- **The start from no load** was used 5 times in the 355 stopped solves of the balls, never in the pile, the walls, the machines or these stacks. A captured solve reaches it in `StoppedSolveTests`.
+- **The 355 stopped solves of the balls** leave bodies approaching at 0.0004 m/s in the middle case and 0.065 m/s in the worst, 0.14 mm in a substep. All pass the energy check.
+- **200,000 small random stacks:** 4,069 stopped, 60,218 with this branch's earlier exchange.
 
 ## What must hold
 
 | Row | Scenario | Expected | Where |
 | --- | --- | --- | --- |
-| A1 | A box on four corners, one more than it needs, is pushed down at four places | It stays, the corners carry the push and its moment within 1 %, and none pulls. Architecture guard: one factorisation is enough, because no outcome shows whether an exchange kept the factor | `RedundantContactSwapTests` |
-| A2 | 1,000 stacks of four pushed boxes whose contacts lean at the edge of being redundant | No solve runs into its work cap. Excludes a release that goes round for ever | `RedundantContactSwapTests` |
-| A3 | A light cube under a heavy one, over many ratios of mass | Neither sinks nor jumps. A cube that gives way falls 44 mm in 0.1 s | `StackMassRatioTests` |
-| A4 | A coasting drum held by its hinge and by a block at its rim | The ball on its belt slows no more than the bearing asks | `TouchedDrumBeltTests` |
-| A5 | A drive needs 54 W of a 60 W source, paid by a shaft of 10 to 1,000 kg·m² | It holds 6 rad/s within 2 % at every simulation rate, as on the mains. On main it does so too | `ShaftSupplyTests.Energy` |
+| A1 | A box on four corners, one more than it needs, is pushed down at four places | It stays, the corners carry the push and its moment within 1 %, and none pulls | `RedundantContactTests` |
+| A2 | 1,000 stacks of four pushed boxes whose contacts lean at the edge of being redundant | No contact lets boxes approach, pulls, or adds energy, and the pushes account for the velocities, whether or not the solve stopped | `RedundantContactTests` |
+| A3 | The stacks whose solve stopped, for one second more | No box sinks, no stack is lifted | `RedundantContactTests` |
+| A4 | Walls in two bonds and a pyramid, each evenly built and set off a little, 1 s | They stand, sink less than 1.95 mm and sleep; stopped solves are the exception | `StandingWallTests` |
+| A5 | A wall whose last bricks reach past their support by 0.5 mm | The top one tips | `StandingWallTests` |
+| A6 | A light cube under a heavy one, over many ratios of mass | Neither sinks nor jumps. A cube that gives way falls 44 mm in 0.1 s | `StackMassRatioTests` |
+| A7 | A coasting drum held by its hinge and by a block at its rim | The ball on its belt slows no more than the bearing asks | `TouchedDrumBeltTests` |
+| A8 | A drive needs 54 W of a 60 W source, paid by a shaft of 10 to 1,000 kg·m² | It holds 6 rad/s within 2 % at every simulation rate, as on the mains | `ShaftSupplyTests.Energy` |
 
-**Left out of A4, openly:** a drum 50 or 100 µm off its axis. There the solve brakes the drum by itself, on main as here. Both trees' figures are in the [deferred work](deferred-work.md).
-
-## The same starts, given to both solvers
-
-- **The pile, to tick 530:** about 201,000 solves converge on both. In 4 of them the velocities differ beyond ten times main's acceptance, by 1.5 to 9.3 mm/s. Both answers keep the contacts and lie equally far from the start velocity, to one part in 100,000.
-- **Certificate stops:** this slice has 8 in ticks 517 to 526, main's own run none. From those same starts main stops in the same way with the same velocities. They come from the state of the pile, not from the exchange.
-- **Stops only this slice has:** 4 solves in tick 338, one in each of four equal stacks of four bodies, while they settle. The bodies differ by 0.015 m/s there, once. It does not come back.
-- **The pile from the start set off by up to 5 mm, to tick 780:** about 51,600 solves. 128 stop here and 145 on main; 117 of them are the same solves, 11 stop only here and 28 only on main. In ticks 721 to 780, at rest, 5 stop only here and 6 only on main. So neither solver stops more than the other at rest: the state of the pile decides it. Where both converge, no answer here keeps a push on a parting contact that main's does not; main's does so in some solves. The largest difference, 1.1 m/s in tick 754, is one of those.
-- **200,000 small stacks:** 60,218 stopped solves against main's 63,572. In 2,801 both converge and differ. By the solver's own conditions:
-  - no answer lets bodies approach beyond twice the tolerance, and none has more energy than its start;
-  - a push remains on a contact that parts in 320 answers here only, in 203 on main only and in 436 on both. The fastest parts at 0.19 mm/s here and 0.02 mm/s on main, 0.4 µm in a substep. In 318 of the 320 no exchange took place;
-  - the pushes do not account for the velocities in 37 answers here only, in 1,510 on main only and in 1,252 on both.
-- **The cause of nearly all of these is point 6 of the rule.** The same stacks were run once more with main's last solve put back, for the comparison only:
-
-| 200,000 small stacks | This slice | With main's last solve | Main |
-| --- | --- | --- | --- |
-| Factorisations | 1,006,664 | 1,047,397 | 1,221,644 |
-| Stopped solves | 60,218 | 63,404 | 63,572 |
-| Answers that differ from main's | 2,801 | 196 | |
-| Push on a parting contact, here only / main only | 320 / 203 | 34 / 20 | |
-| Pushes do not account for the velocities, here only / main only | 37 / 1,510 | 35 / 16 | |
-
-- **The shortcut stays.** It saves 4 % of these stacks' factorisations, 5 % fewer solves stop, and the pushes fit the velocities more often. Its cost: a push on a parting contact appears in 320 answers and goes from 203 others, instead of 34 and 20. Half of the 320 part slower than 0.4 µm/s. The fastest one, 0.19 mm/s, stays with main's last solve too, so the shortcut does not cause it. Solving again on the kept rows would bring nothing: it is the solve that gave the answer.
-
-## What a player sees at a stopped solve
-
-120 balls, ticks 121 to 240: 97 of 2,066 solves stop, as many as on main. The stop rule leaves bodies approaching at 0.026 m/s in the middle case and 0.24 m/s in the worst, 0.05 to 0.5 mm in a substep. The heap is still settling then and its lowest ball stays level. By these figures the balls sink by less than a millimetre and do not jump. Nobody has looked at it in a picture.
-
-The pile at rest, in each tree's own Run. Stopped solves come and go with the start, on both trees:
-
-| Start | Ticks | Stopped, main | Stopped, this slice | Fastest body at the end, main | This slice |
-| --- | --- | --- | --- | --- | --- |
-| First | 721 to 960 | 47 | 16 | 0.062 m/s | 0.015 m/s |
-| Set off by up to 5 mm | 721 to 900 | 10 | 87 | 0.0073 m/s | 0.0082 m/s |
-
-From the second start no body passes 0.09 m/s in ticks 721 to 900 on either tree, and the lowest body stays level. The last tick with a body at 0.05 m/s or more is 835 here and 768 on main; from the first start it is 825 here and later than 960 on main. So this slice does not make a pile settle sooner or later.
+- **In A2 a stopped solve has its own bound for the work on contacts that part,** 0.13 J, half of the 0.265 J that the fault left at worst. Finished solves keep 0.006 J. A bound at half of the fault's middle case, 0.03 J, would fail at stack 159.
+- **Left out of A7, openly:** a drum 50 or 100 µm off its axis. There the solve brakes the drum by itself, on main as here ([deferred work](deferred-work.md)).
+- **`TheFairMovingSceneLaunchesAndSinksNoPart`** no longer asks that some solve stops, because none has to. A2 and A3 read the stopped solves.
 
 ## Checks at handoff
 
-On `4a6d8bcf`, which holds main `91c5f330`; Debug build, compiler logs from the same sources. Every test run: 0 failed, 0 skipped. The groups overlap, so their totals do not add up. The full round is still to come, once, after the reviews.
+Every run: 0 failed, 0 skipped. The groups overlap, so their totals do not add up. The full round is still to come, once, on the final reviewed commit.
 
-| Check | Result |
-| --- | --- |
-| Maintainability gate, with both canaries and coupling | 0 violations |
-| Physics laws, stacks, stopped solves, redundant rows | 980 passed |
-| Drives, belts, ropes, hinges, shaft supply (row A5) | 1,109 passed |
-| Lessons | 330 passed |
-| Rest and carried state | 316 passed |
-| Parts, static gates and guards | 1,892 passed |
-| Registration check | 1,530 passed, and 466 in the tool projects |
-| Rows A1 to A4, and the parts that main brought | 248 passed |
-| `npm run lint:check` | passed |
+| Check | On | Result |
+| --- | --- | --- |
+| Physics laws, stacks, stopped solves, redundant rows | `666cbde5` | 980 passed |
+| Drives, belts, ropes, hinges, shaft supply | `666cbde5` | 1,191 passed |
+| Lessons; rest and carried state | `666cbde5` | 330 and 316 passed |
+| Parts, static gates and guards | `666cbde5` | 1,895 passed |
+| Rows A1 to A7 | `666cbde5` | 256 passed |
+| Search effort in the pile (R2) | `666cbde5` | passed |
+| Rows A1 to A3 with their final bounds | `48a4c81f` | 3 passed |
+| Registration, source scans, static gates, rows A1 to A3, and the seven parts of element batch 3, which had never run with this solver | `f2b15c13` | 3,079 passed, and 480 in the tool projects |
+| Maintainability gate, policy, `npm run lint:check` | `f2b15c13` | passed |
 
-The figures of the piles, scenes and stacks above are from the tree before the merge. Main's new commits change 11 files under `engine/gpu` (connections, content, saves), none of them solver arithmetic, and the later split of two methods changes no arithmetic, so they were not repeated in full.
+After `666cbde5` the branch changed one test class, the complexity list and documents. It then merged main `1f0ca479` and main `021f595e`. Neither merge changes a solver file, so the figures above were not measured again.
 
 ## Run log
 
-- **First review, informed part.** No wrong behaviour found. Repaired: the text on the final face, which had changed although it said otherwise; a counter that nothing read; the name of the guard in row A1; figures in the test of row A4 that were only printed. No arithmetic changed.
-- **The release step, split by meaning.** `PhaseTwo` and `Release` now stay within a cognitive complexity of 25. Before, after, after, before: the pile's 480 ticks take 0.2 % more instructions and four driven belts 0.3 % more, and the motion is the same at every tick.
-- **The spring method, given up.** The slice first tried to solve all rows of an island at once, each as a stiff spring. Light bodies under heavy ones failed from a mass ratio of 4,096. Its code, constants and tests are gone; the branch's early commits still hold them.
-- **Two faults of the exchange, found and repaired.** A release could go round for ever when a blocker leaned at the edge of being redundant (row A2 holds that). A stack could give way where a row redundant only to the rank tolerance took another's place by arithmetic; it now does so through a new factor.
-- **One start misleads.** A single heap of balls looked 28 % dearer. The six nudged starts above were run for that reason. The pile looked as if it stopped less and settled sooner here; its second start showed the opposite.
+- **The spring method, given up.** The slice first tried to solve all rows of an island at once, each as a stiff spring. Light bodies under heavy ones failed from a mass ratio of 4,096.
+- **The exchange of redundant contacts, replaced.** The next version kept main's phases and let one contact take another's place by arithmetic. The pile became 1.8 to 3.4 times cheaper, but heaps of balls gained nothing, and walls still sank: the reviewer's wall showed it. A better exchange would not have helped, because the phases themselves go round.
+- **Found on the way to the ascent, and repaired.** A final step that kicked the bodies when contacts joined without changing the motion. An equality row that depended on a contact was dropped, a hole that main has too; equality rows are now taken first. An exception for the friction of chains, no longer needed, is gone.
+- **The stop rule threw the answer away.** See [above](#a-solve-that-stops).
+- **One start misleads.** A single heap looked 28 % dearer, and one pile looked as if it settled sooner. Other starts showed the opposite. Every heap here is measured from several.
 
 ## What comes next
 
-1. **Kept and faster fronts:** cheaper factorisations when a contact really comes or goes. That is where the balls spend their time.
-2. **Contacts, rows and collision of a pile:** about 86 M instructions a tick, measured on an older build of this lane.
+1. **A row joins or leaves on the kept factor,** without a new one. A first trial saves about 0.3 to 0.4 of the 0.8 factorisations of a solve. It is a slice of its own.
+2. **Faster fronts:** a cheaper factorisation where one is needed. Together these shorten the halts above.
+3. **Contacts, rows and collision of a pile:** about 86 M instructions a tick, measured on an older build of this lane.
