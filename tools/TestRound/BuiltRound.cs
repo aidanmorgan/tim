@@ -6,10 +6,12 @@ namespace CuriousContraptions.TestRound;
 /// with the old code.</summary>
 internal static class BuiltRound
 {
-    public static async Task<RoundResult> RunAsync(RoundOptions options, Deferral deferral, Limits limits, TextWriter output)
+    /// <param name="readSetup">Gives the setup for a project folder.</param>
+    public static async Task<RoundResult> RunAsync(RoundOptions options, Func<string, RunSetup> readSetup, Deferral deferral, Limits limits, TextWriter output)
     {
         var clock = Stopwatch.StartNew();
         Directory.CreateDirectory(options.Logs);
+        var passes = PassRecord.Open(options, readSetup, output);
         var programs = new List<string>();
         foreach (var project in options.Projects)
         {
@@ -33,7 +35,7 @@ internal static class BuiltRound
             return new([fault]);
         }
         await output.WriteLineAsync($"build: {clock.Elapsed:hh\\:mm\\:ss}").ConfigureAwait(false);
-        return await new Round(options, programs, deferral, limits, output).RunAsync().ConfigureAwait(false);
+        return await new Round(options, programs, deferral, limits, output, passes).RunAsync().ConfigureAwait(false);
     }
 
     /// <summary>Builds the project and has MSBuild write the path of what it built to a file. The target must be named: asked only for a

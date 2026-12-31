@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace CuriousContraptions.E2eRunner;
 
 /// <summary>Every refusal the runner reports before or instead of a verdict (exit code 2).</summary>
-internal enum RunnerError
+public enum RunnerError
 {
     Usage = 1, UndeclaredSuite, InvalidChangedPath, GitFailed, ToolchainMissing, PreviewUnavailable, ServedIdentityMismatch,
     OutputExists, Uncalibrated, RunnerBusy, NoPrimarySuite, InvalidArtifact, ProcessTimedOut, ProcessNotStarted, ProcessNotStopped,
@@ -11,7 +11,7 @@ internal enum RunnerError
 }
 
 /// <summary>A typed runner refusal.</summary>
-internal sealed class RunnerException : Exception
+public sealed class RunnerException : Exception
 {
     public RunnerException(RunnerError error, string message) : base($"{error}: {message}") => Error = error;
     public RunnerException(RunnerError error, string message, Exception innerException) : base($"{error}: {message}", innerException) => Error = error;
@@ -23,9 +23,10 @@ internal sealed class RunnerException : Exception
 }
 
 /// <summary>The result of a short child process run to completion.</summary>
-internal sealed record ProcessResult(int ExitCode, string Output, string Error);
+public sealed record ProcessResult(int ExitCode, string Output, string Error);
 
-internal static class Processes
+/// <summary>Short child processes, for the runner and for tools/TestRound.</summary>
+public static class Processes
 {
     /// <summary>The longest a short command may run, output included, unless its caller gives another limit.</summary>
     public static readonly TimeSpan DefaultLimit = TimeSpan.FromMinutes(10);

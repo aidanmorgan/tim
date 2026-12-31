@@ -14,10 +14,10 @@ First check that a full round is needed. The Proportionate testing table in `AGE
    sh .claude/skills/full-round/full-round.sh
    ```
 
-3. Report the commit, the totals per project, the number of deferred browser tests, the duration and the log folder it prints.
+3. Report the commit, the totals per project with what ran and what was reused, each `taken from run` line, the number of deferred browser tests, the duration and the log folder it prints.
 
-The script builds everything, then `tools/TestRound` runs the five test programs in four processes at a time. It prints PASSED only when every test it found ran exactly once and passed. Otherwise it prints FAILED and one line for each fault with the name of the test; the whole list is in `tests/faults.txt` in the log folder, beside the output of each process. A process that hangs is stopped and the test it was running is named.
+The script builds everything, then `tools/TestRound` runs the five test programs in four processes at a time. It prints PASSED only when every test it found ran exactly once and passed, or belongs to a class that passed in an earlier full round on the same code ([the rules](../../../docs/delivery-workflow.md#reused-passes)). Otherwise it prints FAILED and one line for each fault with the name of the test; the whole list is in `tests/faults.txt` in the log folder, beside the output of each process. A process that hangs is stopped and the test it was running is named.
 
-A commit that already passed is not run again, in any worktree: the script prints the recorded result. Use `--again "<reason>"` only when something outside the commit changed, such as the toolchain.
+A commit that already passed a full round is not built or run again, in any worktree: the script names the earlier run and its logs, and ends within seconds. When only slice records changed since then, it builds and lints, and takes the passes of the tests from that round. Use `--again "<reason>"` to run every test anyway, when something changed that the tool does not compare, such as the operating system.
 
 Several rounds may run at once. Each is slower that way, but together they finish sooner than in turn. Do not start one when the Mac is already short of memory.

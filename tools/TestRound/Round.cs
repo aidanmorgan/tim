@@ -9,9 +9,11 @@ internal sealed record RoundResult(IReadOnlyList<RoundFault> Faults)
     public bool Passed => Faults.Count == 0;
 }
 
-/// <summary>One round: list the tests, spread them over processes, run them, prove that each ran once and passed.</summary>
+/// <summary>One round: list the tests, spread them over processes, run them, prove that each ran once and passed. A class with
+/// a usable earlier pass does not run again.</summary>
 /// <param name="programs">The built test programs, one for each project of the options.</param>
-internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs, Deferral deferral, Limits limits, TextWriter output)
+/// <param name="passes">The record of earlier runs; without it everything runs and nothing is recorded.</param>
+internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs, Deferral deferral, Limits limits, TextWriter output, PassRecord? passes = null)
 {
     private const int MostFaultsShown = 40;
 
@@ -32,12 +34,14 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
         if (selection.Asked.Count == 0)
             return await FinishAsync([new(FaultKind.NothingToRun, string.Join(", ", options.Classes), "every test asked for is deferred")], clock).ConfigureAwait(false);
 
-        var slots = Spread.Over(options.Processes, selection, times);
+        var reuse = passes?.Plan(selection.Asked) ?? Reuse.None(selection.Asked);
+        var slots = Spread.Over(options.Processes, selection with { Asked = reuse.ToRun }, times);
         var runs = (await Task.WhenAll(slots.Select(RunSlotAsync)).ConfigureAwait(false)).SelectMany(slot => slot).ToArray();
         ProcessReport[] reports = [.. runs.Select(run => run.Report)];
-        await PrintTotalsAsync(selection, reports).ConfigureAwait(false);
-        faults = [.. runs.SelectMany(run => run.Faults), .. Completeness.Check(selection.Asked, reports)];
-        if (faults.Count == 0 && options.Times is not null) RecordedTimes.Save(options.Times, NewTimes(selection.Asked, reports));
+        await PrintTotalsAsync(selection.Asked, reuse, reports).ConfigureAwait(false);
+        faults = [.. runs.SelectMany(run => run.Faults), .. Completeness.Check(reuse.ToRun, reports)];
+        if (faults.Count == 0 && options.Times is not null) RecordedTimes.Save(options.Times, NewTimes(reuse.ToRun, reports));
+        passes?.Save(reuse, faults.Count == 0 ? new HashSet<ClassKey>() : FailedClasses.Of(reuse.ToRun, runs), ResultsByClass(reuse.ToRun, reports));
         return await FinishAsync(faults, clock).ConfigureAwait(false);
     }
 
@@ -63,16 +67,16 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
         return (cases, faults);
     }
 
-    private async Task<IReadOnlyList<(ProcessReport Report, IReadOnlyList<RoundFault> Faults)>> RunSlotAsync(IReadOnlyList<Invocation> invocations, int slot)
+    private async Task<IReadOnlyList<InvocationRun>> RunSlotAsync(IReadOnlyList<Invocation> invocations, int slot)
     {
-        var runs = new List<(ProcessReport, IReadOnlyList<RoundFault>)>();
+        var runs = new List<InvocationRun>();
         foreach (var invocation in invocations)
         {
             var report = new ProcessReport(invocation.Program);
             var log = Path.Combine(options.Logs, $"{slot + 1}.{invocation.Program}.log");
             string[] arguments = ["-reporter", "json", "-noColor", "-parallel", "none", .. invocation.Filters.SelectMany(filter => new[] { "-method", filter })];
             var end = await TestProcess.RunAsync(paths[invocation.Program], arguments, log, limits, report.Read, () => report.Finished).ConfigureAwait(false);
-            runs.Add((report, [.. report.Faults, .. EndFaults(report, end, log)]));
+            runs.Add(new(invocation, report, [.. report.Faults, .. EndFaults(report, end, log)]));
         }
         return runs;
     }
@@ -92,13 +96,26 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
             .Select(method => KeyValuePair.Create(method.Key, Math.Round(method.Sum(test => seconds[test.Key].Sum()), 4)));
     }
 
-    private async Task PrintTotalsAsync(CaseSelection selection, IReadOnlyList<ProcessReport> reports)
+    private static Dictionary<ClassKey, int> ResultsByClass(IReadOnlyList<TestCase> ran, IReadOnlyList<ProcessReport> reports)
     {
-        foreach (var program in selection.Asked.GroupBy(test => test.Key.Program, StringComparer.Ordinal))
+        var rows = reports.SelectMany(report => report.Results).CountBy(row => row.Case).ToDictionary();
+        return ran.GroupBy(ClassKey.Of).ToDictionary(group => group.Key, group => group.Sum(test => rows.GetValueOrDefault(test.Key)));
+    }
+
+    private async Task PrintTotalsAsync(IReadOnlyList<TestCase> asked, Reuse reuse, IReadOnlyList<ProcessReport> reports)
+    {
+        foreach (var program in asked.GroupBy(test => test.Key.Program, StringComparer.Ordinal))
         {
             var rows = reports.Where(report => report.Program == program.Key).SelectMany(report => report.Results).CountBy(row => row.Outcome).ToDictionary();
-            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{program.Key}: Failed: {rows.GetValueOrDefault(RowOutcome.Failed)}, Passed: {rows.GetValueOrDefault(RowOutcome.Passed)}, Skipped: {rows.GetValueOrDefault(RowOutcome.Skipped)}, Not run: {rows.GetValueOrDefault(RowOutcome.NotRun)}, Total: {rows.Values.Sum()} ({program.Count()} cases)")).ConfigureAwait(false);
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{program.Key}: Failed: {rows.GetValueOrDefault(RowOutcome.Failed)}, Passed: {rows.GetValueOrDefault(RowOutcome.Passed)}, Skipped: {rows.GetValueOrDefault(RowOutcome.Skipped)}, Not run: {rows.GetValueOrDefault(RowOutcome.NotRun)}, Total: {rows.Values.Sum()} ({Count(reuse.ToRun, program.Key)}){(reuse.Reused.Count == 0 ? "" : $"; reused: {Count(reuse.Reused, program.Key)}")}")).ConfigureAwait(false);
         }
+        passes?.Print(reuse);
+    }
+
+    private static string Count(IReadOnlyList<TestCase> cases, string program)
+    {
+        var own = cases.Where(test => test.Key.Program == program).ToArray();
+        return $"{own.Length} cases in {own.DistinctBy(ClassKey.Of).Count()} classes";
     }
 
     private async Task<RoundResult> FinishAsync(IReadOnlyList<RoundFault> faults, Stopwatch clock)

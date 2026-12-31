@@ -53,12 +53,12 @@ dotnet build tools/anvil/CheckStagedTests.cs --nologo --no-incremental "-bl:$loc
 dotnet build tools/anvil/VerifyPolicy.cs --nologo --no-incremental "-bl:$local_gate_logs/verify-policy.binlog"
 ```
 
-<a id="test-round"></a>**Running the tests.** `tools/TestRound` builds the test projects you name, always, and runs their tests in several processes at once; when a build fails, no test starts. It prints PASSED only when every test it found ran exactly once and passed; a missing, repeated, skipped or failed result, an unreadable report, a process that ends before it reports its end, or a hanging process ends the round as FAILED and is named. So does a test that is written in the built assembly but that xunit does not list, and a name that two test methods of one class share. The tool prints when each test program was built; an older date is right for a program that your edits do not reach.
+<a id="test-round"></a>**Running the tests.** `tools/TestRound` builds the test projects you name, always, and runs their tests in several processes at once; when a build fails, no test starts. It prints PASSED only when every test asked for ran exactly once and passed, or belongs to a class with a [usable earlier pass](#reused-passes) that it names; a missing, repeated, skipped or failed result, an unreadable report, a process that ends before it reports its end, or a hanging process ends the round as FAILED and is named. So does a test that is written in the built assembly but that xunit does not list, and a name that two test methods of one class share. The tool prints when each test program was built; an older date is right for a program that your edits do not reach.
 
 Two limits:
 
 - When the constructor of a data, before/after or trait attribute throws, xunit drops its rows or its effect without a word, and the tool does not see it. No test project defines such an attribute; whoever adds the first closes this gap first.
-- The tool's own build is incremental, so a scoped run does not see a source that was put back with an older date. The full round compiles everything anew.
+- The tool's own build is incremental, so a scoped run does not see a source that was put back with an older date, and may record a pass of the old code. The full round compiles everything anew and takes no pass from a scoped run.
 
 - **Full round:** only with the `full-round` skill. It runs the builds above and then the tool for all five test projects, including the shipped-output Node harnesses. It leaves out only the browser methods named in the one deferral list (`tools/E2eRunner/BrowserDeferral.cs`) and prints how many. Require zero failures and **Skipped: 0** for every project.
 - **Affected tests:** the same tool with the test project that holds the classes and one `--class` for each. Call it without `--no-build`, so that the tool itself is current too. A name must match a whole class name, short or full, and also takes the classes nested in it; an unknown name is refused.
@@ -67,6 +67,15 @@ Two limits:
 dotnet run --project tools/TestRound -c Debug -- --class PartRegistryTests --class SelectionTests \
   CuriousContraptions.tests tools/E2eRunner.Tests
 ```
+
+<a id="reused-passes"></a>**Classes that already passed.** The tool does not run a test class again on code that cannot give another result. It keeps one file for each run in `tim-rounds/runs` in the shared Git folder, so all worktrees use the same record; it keeps the newest 500. Only the running of tests is spared: the tool still builds, lists the tests and looks for unlisted ones.
+
+- **Recorded:** a run that passed as a whole, with all its classes, and a failed run, with only the classes that may be to blame. A run is recorded only when the worktree was clean, without untracked files, at one commit from before the build to after the tests. A run that was broken off, or that failed to build or to list its tests, records nothing.
+- **Reused:** a pass counts only when the worktree is clean, the class has the same number of cases, the logs of that run are still there, the .NET SDK, Node and the outside settings (`OutsideSetting` in `tools/TestRound/RunSetup.cs`) are the same, and nothing has changed since that commit except slice records. Slice records are the `.md` files directly in `_bmad-output/implementation-artifacts/` or its `run-logs/`; no build, test or harness reads them. A new test that does read them must take them out of that rule (`CodeComparison` in `tools/TestRound/CodeState.cs`) in the same change.
+- **Voided:** a later failure of the class on the same code voids its earlier passes, and the tool calls the class flaky. A damaged entry voids every pass before it. When Git cannot compare a commit, its passes are not used. The tool prints the reason each time.
+- **Full rounds** take passes only from full rounds, because a test can pass alone and fail beside others. A scoped run takes both.
+- **Report:** the totals show what ran, and beside it what was reused. For each earlier run a line `taken from run …` gives its kind, commit, logs and the slice records that changed since.
+- **`--again "<reason>"`** runs everything asked for and prints the reason. Use it when something changed that the tool does not compare.
 
 `--processes` is 4 when not given. `--times <file>` spreads the work by earlier times and saves new ones after a pass; the full round keeps that file in the shared Git folder, beside its records. Keep the matching logs for subsequent affected checks and the final full round; reuse them while relevant source, generated inputs, dependencies, configuration and compiler environment remain unchanged. When inputs change, recapture only affected named compiler logs (with complete expected Csc runs for each replaced log) and rebuild affected test binaries. Where Proportionate testing requires a full round, run it once, on the final reviewed commit, with the `full-round` skill; scoped local checks may select affected tests but still supply matching logs when running static-gate tests.
 

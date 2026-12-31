@@ -17,16 +17,17 @@ public sealed partial class TestRoundTests : IDisposable
     private const string StandIn = "TestRound.StandIn";
     private const string LeavesAMark = "#!/bin/sh\ntouch \"$0.started\"\n";
     private static readonly string StandInProject = Path.Combine(TestRepository.Root, "tools", StandIn);
-    private static readonly string StandInPath = Path.Combine(StandInProject,
+    internal static readonly string StandInPath = Path.Combine(StandInProject,
         Path.GetRelativePath(Path.Combine(TestRepository.Root, "tools", "E2eRunner.Tests"), AppContext.BaseDirectory), StandIn);
     private static readonly string[] SpreadPrograms = ["P", "Q"];
     private static readonly string[] SpreadTypes = ["Big", "Small", "Partly", "Other"];
     private static readonly string[] SpreadMethods = ["M1", "M2"];
     private static readonly string[] RoundCommands = ["git", "dotnet", "node", "npm"];
     private static readonly Deferral Nothing = new(StandIn, []);
+    private static readonly RunSetup Setup = new("10.0.1", "v26.0.0", new Dictionary<OutsideSetting, string>());
 
     // A stand-in that does not hang ends within seconds; these only stop a test of the round itself from waiting for ever.
-    private static readonly Limits Generous = new(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+    internal static readonly Limits Generous = new(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
     private static readonly Limits ShortIdle = Generous with { Idle = TimeSpan.FromSeconds(3) };
     private static readonly Limits ShortLongest = Generous with { Longest = TimeSpan.FromSeconds(3) };
 
@@ -64,6 +65,9 @@ public sealed partial class TestRoundTests : IDisposable
         ["PROGRAM --logs"] = RefusalReason.Usage,
         ["PROGRAM --processes 0"] = RefusalReason.Usage,
         ["PROGRAM --processes 2 --processes 3"] = RefusalReason.Usage,
+        ["PROGRAM --again"] = RefusalReason.Usage,
+        ["PROGRAM --passed"] = RefusalReason.Usage,
+        ["PROGRAM --full-round COMMIT --class First"] = RefusalReason.Usage,
         ["no/such/project"] = RefusalReason.ProjectMissing,
         ["PROGRAM PROGRAM"] = RefusalReason.ProjectNamedTwice,
         ["PROGRAM --class Firs"] = RefusalReason.UnknownClass,
@@ -106,7 +110,7 @@ public sealed partial class TestRoundTests : IDisposable
         await File.WriteAllTextAsync(Times, """{"Another.Class.Method":7,"StandIn.First.M3":99}""", TestContext.Current.CancellationToken);
         var result = await RunAsync(["--processes", "3", "--class", "First", "--class", "Second", "--class", "Slow"], Nothing, ShortIdle);
         Assert.True(result.Passed, output.ToString());
-        Assert.Contains($"{StandIn}: Failed: 0, Passed: 15, Skipped: 0, Not run: 0, Total: 15 (9 cases)", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"{StandIn}: Failed: 0, Passed: 15, Skipped: 0, Not run: 0, Total: 15 (9 cases in 3 classes)\n", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("PASSED", output.ToString(), StringComparison.Ordinal);
         Assert.Contains($"{StandIn}: built {File.GetLastWriteTime($"{StandInPath}.dll"):yyyy-MM-dd HH:mm:ss}", output.ToString(), StringComparison.Ordinal);
         var times = JsonSerializer.Deserialize<Dictionary<string, double>>(await File.ReadAllTextAsync(Times, TestContext.Current.CancellationToken))!;
@@ -143,7 +147,7 @@ public sealed partial class TestRoundTests : IDisposable
         var result = await RunAsync(["--processes", "1", "--class", "First", "--class", "Second", "--class", "Failed"], new(StandIn, ["StandIn.Failed.M2"]), Generous);
         Assert.True(result.Passed, output.ToString());
         Assert.Contains("deferred browser tests left out: 1", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("(8 cases)", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("(8 cases in 3 classes)", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -210,7 +214,7 @@ public sealed partial class TestRoundTests : IDisposable
     {
         var step = builds ? "" : """<Error Text="the sample does not build" />""";
         var program = await WriteProjectAsync("Sample", SampleProject("bin/Debug/net10.0/Sample.dll", step), LeavesAMark);
-        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), Nothing, Generous, output);
+        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Setup, Nothing, Generous, output);
         var saved = await File.ReadAllTextAsync(Path.Combine(folder.FullName, "logs", "faults.txt"), TestContext.Current.CancellationToken);
         Assert.Equal(!builds, saved.Contains("BuildFailed: Sample", StringComparison.Ordinal));
 
@@ -229,7 +233,7 @@ public sealed partial class TestRoundTests : IDisposable
     {
         var old = await WriteProjectAsync("Sample", SampleProject(target, ""), LeavesAMark);
         var current = await WriteProgramAsync(Path.Combine(folder.FullName, "Sample", "elsewhere", "Renamed"), LeavesAMark);
-        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), Nothing, Generous, output);
+        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Setup, Nothing, Generous, output);
 
         Assert.Equal((false, there), (File.Exists($"{old}.started"), File.Exists($"{current}.started")));
         Assert.Equal(!there, result.Faults.Any(fault => fault is { Kind: FaultKind.BuildFailed, Subject: "Sample" }));
@@ -313,7 +317,7 @@ public sealed partial class TestRoundTests : IDisposable
     }
 
     /// <summary>The full-round script asks git six things: the top folder, the changes, the commit and the shared folder at the start, the commit
-    /// and the changes again at the end. With one of them unanswered it must not record a pass; with all answered (0) it does.</summary>
+    /// and the changes again at the end. With one of them unanswered it must not say that the commit passed; with all answered (0) it does.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -322,24 +326,58 @@ public sealed partial class TestRoundTests : IDisposable
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(6)]
-    public async Task AFullRoundWithAFailingGitCommandRecordsNoPass(int failing)
+    public async Task AFullRoundWithAFailingGitCommandDoesNotPass(int failing)
+    {
+        var (exitCode, said) = await RunScriptAsync(failing, alreadyPassed: false);
+        Assert.Equal((failing == 0, failing == 0), (exitCode == 0, said.Contains("PASSED: candidate", StringComparison.Ordinal)));
+        Assert.Equal(failing != 0, said.Contains("FAILED: git ", StringComparison.Ordinal));
+    }
+
+    /// <summary>The script asks the tool before it builds. A commit that already passed costs no build, unless the round is asked for
+    /// again; the tool then gets the reason.</summary>
+    [Fact]
+    public async Task AFullRoundBuildsOnlyWhenTheCommitHasNotPassedOrIsAskedForAgain()
+    {
+        Assert.Equal(0, (await RunScriptAsync(0, alreadyPassed: true)).ExitCode);
+        Assert.Equal(["asked"], await TakeStepsAsync());
+
+        await RunScriptAsync(0, alreadyPassed: false);
+        var steps = await TakeStepsAsync();
+        Assert.Equal(("asked", "built"), (steps[0], steps[1]));
+        Assert.Contains(" --full-round candidate ", steps[^1], StringComparison.Ordinal);
+        Assert.DoesNotContain("--again", steps[^1], StringComparison.Ordinal);
+
+        await RunScriptAsync(0, alreadyPassed: true, "--again", "a new machine");
+        steps = await TakeStepsAsync();
+        Assert.Equal("built", steps[0]);
+        Assert.Contains(" --full-round candidate --again a new machine ", steps[^1], StringComparison.Ordinal);
+    }
+
+    private async Task<string[]> TakeStepsAsync()
+    {
+        var path = Path.Combine(folder.FullName, "steps");
+        var steps = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
+        File.Delete(path);
+        return steps;
+    }
+
+    private async Task<(int ExitCode, string Said)> RunScriptAsync(int failing, bool alreadyPassed, params string[] arguments)
     {
         var commands = folder.CreateSubdirectory("commands").FullName;
-        foreach (var command in RoundCommands)
+        foreach (var command in RoundCommands.Where(command => !File.Exists(Path.Combine(commands, command))))
             File.CreateSymbolicLink(Path.Combine(commands, command), Path.Combine(TestRepository.Root, "tools", "E2eRunner.Tests", "Fixtures", "full-round-command.sh"));
-        var start = new ProcessStartInfo("/bin/sh", [Path.Combine(TestRepository.Root, ".claude", "skills", "full-round", "full-round.sh")])
+        var start = new ProcessStartInfo("/bin/sh", [Path.Combine(TestRepository.Root, ".claude", "skills", "full-round", "full-round.sh"), .. arguments])
         {
             WorkingDirectory = folder.FullName, RedirectStandardOutput = true, RedirectStandardError = true,
         };
         foreach (var (name, value) in new[] { ("PATH", $"{commands}:/usr/bin:/bin"), ("HOME", folder.FullName), ("TMPDIR", folder.FullName), ("STAND_IN", folder.FullName) })
             start.Environment[name] = value;
         start.Environment["FAILING_GIT_CALL"] = $"{failing}";
+        start.Environment["ALREADY_PASSED"] = alreadyPassed ? "0" : "1";
         using var script = Process.Start(start)!;
         var said = await Task.WhenAll(script.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken), script.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken));
         await script.WaitForExitAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal((failing == 0, failing == 0), (script.ExitCode == 0, File.Exists(Path.Combine(folder.FullName, "tim-rounds", "candidate.passed"))));
-        Assert.Equal(failing != 0, string.Concat(said).Contains("FAILED: git ", StringComparison.Ordinal));
+        return (script.ExitCode, string.Concat(said));
     }
 
     private static readonly Comparer<CaseKey> ByName = Comparer<CaseKey>.Create((left, right) => string.CompareOrdinal(left.ToString(), right.ToString()));

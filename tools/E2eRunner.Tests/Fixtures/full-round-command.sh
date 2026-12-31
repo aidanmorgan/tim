@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stands in for git, dotnet, node and npm when a test runs full-round.sh; the name it is started by says which.
-# STAND_IN is the folder for its records, and FAILING_GIT_CALL the number of the git call that fails (0 for none).
+# STAND_IN is the folder for its records, FAILING_GIT_CALL the number of the git call that fails (0 for none), and ALREADY_PASSED the
+# exit code of the test tool when it is asked whether the commit already passed (0 for yes).
 case "$(basename "$0")" in
     git)
         echo "$*" >> "$STAND_IN/git-calls"
@@ -11,6 +12,13 @@ case "$(basename "$0")" in
             "rev-parse HEAD") echo candidate ;;
         esac
         ;;
-    dotnet) if [ "$1" = --version ]; then echo 10.0.403; fi ;;
+    dotnet)
+        case "$*" in
+            --version) echo 10.0.403 ;;
+            *--passed*) echo asked >> "$STAND_IN/steps"; exit "$ALREADY_PASSED" ;;
+            build*) echo built >> "$STAND_IN/steps" ;;
+            run*) echo "ran $*" >> "$STAND_IN/steps" ;;
+        esac
+        ;;
     node) echo v26.12.1 ;;
 esac
