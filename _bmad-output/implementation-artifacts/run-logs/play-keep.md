@@ -60,3 +60,22 @@ Repairs the findings on `e7e3dadb`. The code is the commit that adds this entry.
 **Chrome:** on the final build, 14 checks of the two silences and the 26 checks of Entry 1, none missing. The other 18 checks (empty Save, two tabs, Load, late answer) were played on the build before the fix above, which only changes how a cancelled request is reported; none missing. **Opening time,** in turns with `634e90b7`: first visit 5,122 and 5,209 ms (before: 5,070 and 5,149), reload 1,848 to 1,912 ms (before: 1,846 to 1,928).
 
 **Checks:** 5,676 tests of the game in the affected, registration, scan and static-gate classes. One failed: the scan for half-precision names met the word "Half" in a new test comment. The comment is reworded, and that scan and the page tests pass on the result. The four tool test projects (398, 140, 378 and 28) and the worker classes (754) pass; 0 skipped; policy with maintainability and lint pass.
+
+## Entry 3 — repair of the second review pass (31 December 2026, implementation owner)
+
+Repairs the findings on `fcdf4196`. Code: `fc2436c7`; checked as `bf01831f`, its merge with main `91c5f330`.
+
+| Finding | Native test (`KeepingTests`) | Chrome, Release build of `bf01831f` |
+| :--- | :--- | :--- |
+| N1: changes ignored after an unwritten machine did not get through | `EveryStateOfALevelHasOneAnswerToEveryEvent`, `AMachineThatCouldNotBeWrittenIsKeptOnceTheBrowserWorksAgain` | A lesson whose writes fail, left and opened again, then kept after a reload. "Did not get through" itself: none |
+| N2: one level's failure hid a later one | The same two | All writes stop after one lesson failed: the Free workshop is told |
+| N3: Undo left the slider at the old difficulty | `StartAgainPutsTheLevelBackAndUndoBringsTheMachine` | Forgiving, a part, Precise, a part, two Undos: Forgiving; Precise can be chosen again |
+| A: a machine without room was overwritten | `AKeptMachineThatIsRefusedGivesWayToTheLevel`, `AMachineWithoutRoomComesBackWhenThereIsRoom` | none |
+| One shared wait at the start | `TheStartWaitsOnceForTheNameAndTheMachine` | none |
+| Save on an empty bench held up later presses | `AnEmptySaveHoldsUpNothing` | none |
+
+**Found while walking the table.** The end of an older write, while the machine has changed, was two events in the code and a sentence in the contract. If the device had no room for the newer machine at that moment, it counted as written and could be lost. It is now an event of its own: `AnOlderWriteNeverPassesForTheNewerMachine`.
+
+**Checks:** 5,721 tests of the game in the affected, registration, scan and static-gate classes; the tool test projects (410, 140, 378 and 28); the worker classes and the tests of the six new parts (883). None failed, 0 skipped; policy with maintainability and lint pass. A run before it had two failures, both rules for handlers and catches that this repair had broken; the code was changed, and the boundary `WriteKeptAsync` is now `UnwaitedAsync` in the list of permitted catches, still one.
+
+**Chrome:** 69 checks, all seen. One was missing at first: the slider section followed another in the same browser, which had used up the lesson's ramps, so there was no step to undo. Played alone in a fresh browser on the same build, its 4 checks are seen.
