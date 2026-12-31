@@ -1652,6 +1652,9 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("part.mts", "// @beta", 1)]
     [InlineData("part.ts", " * Another name. @alias", 1)]
     [InlineData("part.ts", "/** @publicly known */", 0)]
+    [InlineData("part.ts", "const mail = 'me@beta.example';", 0)]
+    [InlineData("part.ts", "const room = '@public-channel';", 0)]
+    [InlineData("part.ts", "import { x } from '@beta/x';", 0)]
     [InlineData("Part.cs", "var @public = 1;", 0)]
     [InlineData(null, "", 2)]
     public void TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)

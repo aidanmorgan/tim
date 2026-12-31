@@ -80,6 +80,15 @@ const matches = (source: string, pattern: RegExp, rule: string, message = ''): F
 const compilerErrors = (run: Run) =>
     matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gm, 'build');
 
+/** The search prints the place and the text it refuses: a tag that hides an export, or a comment that switches a rule off. */
+const suppressionFindings = (run: Run): Finding[] =>
+    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gm)].map(({ groups = {} }) => ({
+        rule: 'no-suppressions',
+        at: groups['place'] ?? '',
+        message: groups['tag'] ? `${groups['tag']} hides an unused export from the unused-code check. Remove the tag, and the export if nothing uses it.`
+            : 'A comment must not switch a lint rule off. Fix the code.',
+    }));
+
 /** Our own scripts end with a line that counts the findings. Without it, or with another number, the script broke off. */
 function countedFindings(run: Run, rule: string) {
     const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
@@ -147,8 +156,7 @@ function stagedTestFindings(run: Run) {
 
 /** Everything in the tree that needs no build, except knip. A tool joins with one entry. */
 const TOOLS: readonly Check[] = [
-    { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'],
-        findings: run => matches(run.stdout, /^(?<place>[^:\n]+):(?<line>\d+):/gm, 'no-suppressions', 'A comment must not switch a lint rule off. Fix the code.') },
+    { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'], findings: suppressionFindings },
     { tool: Tool.RuleTests, command: ['ast-grep', 'test', '--skip-snapshot-tests'],
         findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gm, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },

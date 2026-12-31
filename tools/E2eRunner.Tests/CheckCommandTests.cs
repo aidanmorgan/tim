@@ -49,6 +49,19 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal(QuickTools, scene.Started.Length);
     }
 
+    /// <summary>The answers are what the real search writes. The two need different repairs.</summary>
+    [Theory]
+    [InlineData("part.ts:1: @beta ", "@beta hides an unused export")]
+    [InlineData("part.ts:1:oxlint" + "-disable", "must not switch a lint rule off")]
+    public async Task ATagAndASwitchedOffRuleAreReportedWithTheirOwnReason(string answer, string reason)
+    {
+        scene.Answer("no-suppressions.sh", $"echo '{answer}'; exit 1");
+        var issue = Assert.Single((await scene.CheckAsync()).Report.GetProperty("issues").EnumerateArray());
+        var finding = Assert.Single(issue.GetProperty("findings").EnumerateArray());
+        Assert.Equal("part.ts:1", finding.GetProperty("at").GetString());
+        Assert.Contains(reason, finding.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TwoToolsWithFindingsAreBothReported()
     {

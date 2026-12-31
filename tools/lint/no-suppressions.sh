@@ -16,7 +16,7 @@ result=0
 refuse() {
     text=$1
     shift
-    found=$(grep -rnE --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=build --exclude-dir=AppBundle \
+    found=$(grep -rnoE --exclude-dir=node_modules --exclude-dir=bin --exclude-dir=obj --exclude-dir=build --exclude-dir=AppBundle \
         --exclude-dir=TestResults --exclude-dir=plans --exclude-dir='.[!/]*' --exclude-dir='_bmad*' "$@")
     case $? in
     0)
@@ -31,6 +31,7 @@ refuse() {
 
 refuse "a comment must not switch a lint rule off. Fix the code. For a justified exception, name the file in the rule it breaks: 'ignores' in tools/lint/rules/, 'overrides' in .oxlintrc.json." \
     --include='*.cs' --include='*.ts' --include='*.mts' --include='*.cts' -- 'ast-grep-ignore|(oxlint|eslint)-disable' "$@"
+# Not a mail address, a longer word, or a package such as @beta/name.
 refuse "the tags @public, @beta and @alias hide an unused export from the unused-code check. Remove the tag, and the export if nothing uses it." \
-    --include='*.ts' --include='*.mts' --include='*.cts' -- '@(public|beta|alias)([^A-Za-z0-9_]|$)' "$@"
+    --include='*.ts' --include='*.mts' --include='*.cts' -- '(^|[^A-Za-z0-9_])@(public|beta|alias)([^A-Za-z0-9_/-]|$)' "$@"
 exit $result

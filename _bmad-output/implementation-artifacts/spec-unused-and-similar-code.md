@@ -27,7 +27,9 @@ An unused export of an entry file: knip cannot know which exports C# or the brow
 
 Three packages are never reported as unused: `typescript` and `knip`, because knip leaves them out itself, and `jscpd`, because the check always names it.
 
-A tracked file that a `.gitignore` names is not checked, by this check or by the strict types check. A module that is imported whole and passed on (`import * as all`) counts as used with all its exports. A new package can switch on a part of knip that counts more files as started: with `vitest`, every `*.spec.ts`. That, an exception added to `knip.jsonc`, a script added to `package.json` that starts a file, and a starter added to an entry file are changes that a reviewer sees; nothing refuses them.
+A tracked file that a `.gitignore` names is not checked, by this check or by the strict types check. A module that is imported whole and passed on (`import * as all`) counts as used with all its exports. knip also obeys a tag inside other text, in a comment directly before an export: `me@beta.example`, `@public-channel`, `@beta/name`. The search lets those pass, because they are ordinary text.
+
+A `node --test` script in `package.json` makes `test-*.ts` and `test/**` count as started, and a `.mcp.json` can start files. A new package can switch on a part of knip that counts more files as started: with `vitest`, every `*.spec.ts`. That, an exception added to `knip.jsonc`, a script added to `package.json` that starts a file, and a starter added to an entry file are changes that a reviewer sees; nothing refuses them.
 
 # Acceptance
 
@@ -38,14 +40,14 @@ A tracked file that a `.gitignore` names is not checked, by this check or by the
 | A suppressions file or a second configuration does not switch it off | `UnusedCodeTests.AnotherFileInTheTreeDoesNotSwitchTheCheckOff` (2 cases) |
 | A key of `package.json` that hides code is refused by its name | `UnusedCodeTests.AKeyOfPackageJsonThatHidesCodeIsRefusedByItsName` (3 cases) |
 | A pattern that matches no file is a fault that names it | `UnusedCodeTests.APatternOfTheConfigurationThatMatchesNoFileIsAFault` (2 cases) |
-| A tag that hides an export is refused in TypeScript, not in C# | `CSharpStaticGateTests.TheSuppressionSearchRefuses...` (5 new cases) |
+| A tag that hides an export is refused in TypeScript, not in C#, and not in ordinary text; the check names the tag | `CSharpStaticGateTests.TheSuppressionSearchRefuses...` (8 new cases), `CheckCommandTests.ATagAndASwitchedOffRule...` (2 cases) |
 | No TypeScript file | `UnusedCodeTests.AFolderWithoutTypeScriptIsAFault` |
 | Its findings and faults in the check's output | `CheckCommandTests.AFindingIsReported...`, `AToolThatDidNotRunProperly...` |
 | It is in the table, with the programs of the others | `CSharpStaticGateTests.TheCodeCheckOfACommit...` |
 | A copy with other names is listed, in C# and TypeScript, before and after its commit; old similar code is not, also after a small edit | `SimilarCodeTests.ACopyWithOtherNames...` (2 cases) |
 | No file to compare, or no `origin/main` | `SimilarCodeTests.WithoutCodeToCompare...` (2 cases) |
 
-Time on this busy Mac, three alternating runs of each: the check 2.2 to 2.5 s, before this change 2.0 to 2.2 s. The list takes 0.7 s. After the repairs below, three runs of the check: 2.3 to 3.1 s.
+Time on this busy Mac, three alternating runs of each: the check 2.2 to 2.5 s, before this change 2.0 to 2.2 s. The list takes 0.7 s. After the repairs below, six runs of the check: 2.3 to 3.6 s.
 
 # Review of 05c44e4a
 
@@ -61,3 +63,13 @@ One independent review, 1 January 2027: Fail, on ways to switch knip off from in
 | The packages that are never reported were not named | Named above |
 
 Found in the same look through knip's options, and closed: the keys of `package.json` that make a file count as started (`main`, `module`, `browser`, `bin`, `exports`, `types`, `typings`, `typesVersions`, `publishConfig`), `workspaces`, and `peerDependencies` and `optionalDependencies`, whose packages knip does not report; and `.mts` and `.cts` files, which the copy left out. What stays open is under "What it does not see".
+
+# Review of e437933a
+
+Pass, with three low findings. Tests on that commit: 307 passed, 0 failed, 0 skipped. The new cases were run first: the three with ordinary text and the one on the message failed.
+
+| Finding | Repair |
+|---|---|
+| The search refused a mail address, `@public-channel` and an import from `@beta/…` | They pass |
+| The check's message for a tag spoke of a lint rule | It names the tag and says that it hides an unused export. The export's own name is not given, because the search reads single lines |
+| Two ways to count as started were not named | Named above, with the tags inside other text |
