@@ -26,3 +26,29 @@ Native runs of the production engine, on main `e018a413` with this branch.
 - **Docking ferry.** Two balls in a row and balls that start at the front were thrown over the lip or left behind. Slope 8 degrees, lip 0.30 m, near dock 0.42 m, push 25 N, distance 1.5 to 6 m and speed 2.5 to 4 m/s hold every start and size that was tried. A fast ball of 70 cm leaves up to 0.12 m before the deck stands, so that row allows 0.2 m, the radius of the smallest ball: no gap is left that a ball falls into.
 - **Rack drive.** The teeth are 4 cm high in place of 3.5 cm, on the grid that `CompoundInertiaTests` samples. The gear's friction went from 1.4 to 1.8 N·m, because a Pool ball crept down 0.27 m.
 - **First runs.** The Single-lobe cam's own tests were first run when its package was already there, so they were not seen to fail without it. The other parts' tests were.
+- **Docking ferry, hand-over.** In the page a ball stayed on a lift's plate, because the ferry's dock had been set by eye a little above it. The ferry's text says to set the dock lower, and F9 runs with it 1 and 7 cm lower.
+- **Texts.** The whole project found them too long for the page (`TheWordsLeaveTheControlsInSight`, `AGreyRowSaysWhyAndWhatItsPartDoes`, `EveryRowSaysWhatItsPartDoes`). All six were shortened. The ranges of the settings are no longer in them, nor that a tray at its least force lifts only itself, nor that both or neither signal leaves tray and deck where they are.
+
+## E3 Verification
+
+1 January 2027. Logs are in `.tools/eb4/`, which is not committed.
+
+| Check | On | Result | Log |
+| --- | --- | --- | --- |
+| Whole `CuriousContraptions.tests` | `f2b45393` | 11,870 passed, 5 failed, 0 skipped of 11,875; the five are three tests of the texts' length (E2) | `whole.log` |
+| Page and word classes with the new texts | the tree of `100aa41d` | 1,266 passed, 0 failed, 0 skipped | `g10.log` |
+| The parts' classes, those of the capabilities they use, page, words, registration and static gates (18 classes) | `a5dbfd0d`, with main `ba91b74b` | 1,874 passed, 0 failed, 0 skipped | `merged.log` |
+| `BundleElements.Tests`, `Coverage.Tests`, `E2eRunner.Tests`, `WorkerAotGuard.Tests`, whole | `a5dbfd0d` | 436, 140, 527 and 28 passed, 0 failed, 0 skipped | `reg-*.log` |
+| Gate builds, maintainability, lint, whitespace | `a5dbfd0d` | clean | `gates.log` |
+| Maintainability and lint | `abaf8907`, with main `40dc36df` | clean | `small.log` |
+
+The whole project was not run again. After it this branch changed only the six texts, and the classes that read them passed. Main's solver for large contact groups has a full round of its own on main, and the 18 classes ran the two together. `40dc36df` holds only tools.
+
+## E4 Page check
+
+1 January 2027. A local web build in headless Chrome, with mouse and keyboard only, in the 3D view. No page fault and no console error in any recipe.
+
+- **Each part**, on the build of `eea73234`: placed from the list, turned, run, reset, saved, loaded after a new start of the page, and run again to the end of its 30 s. Pictures from four sides, and beside Weight tray, Reload shuttle and Screw slide. A cam's lobe stands up when its table is highest, twice a turn for the Double-lobe cam. The Rack drive's bar does not move under a Tennis ball.
+- **All six in one machine**, on the builds of `eea73234`, `f2b45393` and `a5dbfd0d`: a Docking lift hands a Tennis ball to a Docking ferry, which takes it across when a Battery is switched on at 8 s; two Motors turn a Single-lobe and a Double-lobe cam with balls aboard; a Bowling ball on the Rack drive turns a Hold cam through a belt. The same after Back to building and after Save, a new start of the page and Load.
+- **The six texts in the panel**, on the build of `a5dbfd0d`: whole, with Move, Turn and Remove below them.
+- **Slips of the page script, not of the game:** three input buttons that stand close together, a Battery in front of a lift's buttons, a click that hit the ball on the tray, and a second belt on one Motor, which the game refuses.

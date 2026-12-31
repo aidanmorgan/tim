@@ -141,7 +141,7 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 | Slider with a supplied drive to either end and a self-lock | `PrismaticDriveDescriptor` (`MechanicalContractValues.cs`) | `LinearPusherTests`, `DirectionalPrismaticTests` |
 | Free hinge turned by a belt | `RevoluteHingeDescriptor` | `ConveyorTests` |
 | Contact between two moving bodies of one part | the general contact rule | `CamTests` is the first with a turning lobe under a slider |
-| Slider and hinge joined by a ratio | `MechanicalTransmissionDescriptor` | `WoundSpringTests`, `MechanicalKindRouteTests` |
+| Slider and hinge joined by a ratio | `MechanicalTransmissionDescriptor` | `WoundSpringContractTests`, `WoundSpringControlTests`, `MechanicalKindRouteTests` |
 | Endpoint contacts that feed outputs | `SupplyContactDescriptor`, `SignalThresholdDescriptor` | `LinearPusherTests` |
 | Colliders whose size and place follow a parameter | `IParameterizedGeometryElement` | the Pipe's `length` in `PackageRuntimeParityTests` |
 
@@ -162,7 +162,7 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 
 ## Verification
 
-The implementer runs every command below on the final commit; results and log paths are in [run log E3](run-logs/spec-element-batch-4.md#e3-verification). Any change to a package, a test or merged engine code invalidates them.
+The implementer runs the commands below; results, commits and log paths are in [run log E3](run-logs/spec-element-batch-4.md#e3-verification). A later change to a package, a test or merged engine code calls for the classes that it can affect, not for the whole project again.
 
 - The gate builds with compiler logs, then `tools/TestRound` with the whole `CuriousContraptions.tests` project, which holds the parts' own classes and every guard and registration class, and with `tools/Coverage.Tests`.
 - The maintainability gate, `npm run lint:check` and the commit hook.
