@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { BrowserContext, Page } from 'playwright';
-import { RunWords, missingNames, nearly, plain, runWords, saysFault } from '../runtime/playtest-judgement.ts';
+import { RunWords, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
@@ -413,7 +413,7 @@ export class Player implements Watched {
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
-        if (!/connected/i.test(line)) throw new Error(`After ${action} the game said: ${line}`);
+        if (!saysConnected(line)) throw new Error(`After ${action} the game said: ${line}`);
     }
 
     async remove(placed: Placed): Promise<void> {

@@ -25,11 +25,15 @@ export function runWords(line: string): RunWords {
 const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|no more of these|no memory|keep up|damaged|reload the page|exception|error/i;
 export const saysFault = (line: string) => faultWords.test(line);
 
-/** The one name that a row of the parts list shows, or none. The whole name goes before one with a wrong letter, then one with the fewest
- *  letters before it, for which the row's icon can be taken. */
+/** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
+export const saysConnected = (line: string) => /^\s*connected:/i.test(line);
+
+/** The one name that a row of the parts list shows, or none. A row that is not exactly a name can have one wrong letter, or up to two
+ *  letters before the name, for which its icon was taken. When that fits more than one name, the row shows none of them for certain. */
 function nameOn(row: string, names: readonly string[]): string | undefined {
-    const behindIcon = names.filter(name => row.endsWith(name) && row.length <= name.length + 2).sort((a, b) => b.length - a.length);
-    return names.find(name => name === row) ?? names.find(name => nearly(row, name)) ?? behindIcon.at(0);
+    if (names.includes(row)) return row;
+    const fitting = names.filter(name => nearly(row, name) || row.endsWith(name) && row.length <= name.length + 2);
+    return fitting.length === 1 ? fitting[0] : undefined;
 }
 /** The names that no row shows. A row stands for one name only, so "Neither gate" does not stand for "Either gate" too. */
 export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
