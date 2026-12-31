@@ -1,16 +1,10 @@
 {
+  "extends": "../strict-options.json",
   "compilerOptions": {
     "target": "es2024",
     "module": "nodenext",
+    "allowImportingTsExtensions": true,
     "noEmit": true,
-    "strict": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "noImplicitReturns": true,
-    "noUnusedLocals": true,
-    "allowUnreachableCode": false,
-    "allowUnusedLabels": false,
-    "noUncheckedSideEffectImports": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noUnusedParameters": true,
@@ -18,5 +12,7 @@
     "noPropertyAccessFromIndexSignature": true,
     "skipLibCheck": false,
     "types": ["node"]
-  }
+  },
+  "include": ["*.ts", "../E2eRunner.Tests/Fixtures/*.ts"],
+  "exclude": ["../E2eRunner.Tests/Fixtures/import-error.test.ts"]
 }

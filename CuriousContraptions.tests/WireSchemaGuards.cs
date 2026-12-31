@@ -973,6 +973,7 @@ public sealed class WireSchemaGuards
             {
                 ["tsconfig.runtime.json"] = File.ReadAllText(Path.Combine(Root, "tsconfig.runtime.json")),
                 ["tools/e2e/tsconfig.json"] = File.ReadAllText(Path.Combine(Root, "tools", "e2e", "tsconfig.json")),
+                ["tools/strict-options.json"] = File.ReadAllText(Path.Combine(Root, "tools", "strict-options.json")), // both extend it
             });
         Assert.Empty(RootRuntimePinViolations(pins, version));
 
