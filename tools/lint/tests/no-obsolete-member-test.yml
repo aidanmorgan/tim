@@ -1,0 +1,7 @@
+id: no-obsolete-member
+valid:
+  - 'class C { [Fact] void M() { } }'
+invalid:
+  - 'class C { [Obsolete] void M() { } }'
+  - 'class C { [Obsolete("use N")] void M() { } }'
+  - '[System.Obsolete] class C { }'

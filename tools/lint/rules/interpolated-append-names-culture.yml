@@ -1,0 +1,17 @@
+id: interpolated-append-names-culture
+language: csharp
+severity: error
+message: Write Append(CultureInfo.InvariantCulture, $"...") or AppendLine(CultureInfo.InvariantCulture, $"..."); without a culture the numbers follow the machine's settings (CA1305).
+note: The compiler refuses the same call as CA1305, but only in a build. An interpolated string without a value in it is not reported. The rule reads syntax, so it would also report Enumerable.Append with such a string; build that string first.
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, regex: '\.(Append|AppendLine)$' }
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: argument
+          has:
+            kind: interpolated_string_expression
+            has: { kind: interpolation }

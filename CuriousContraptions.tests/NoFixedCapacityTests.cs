@@ -273,7 +273,6 @@ public sealed class NoFixedCapacityTests
         AssertCrossesResponseCodec(replay[^1]);
     }
 
-    /// <summary>The production Simulation on the worker's transport: Construct, Run, `ticks` Advances, Reset (Story 9R.6 reuses it).</summary>
     /// <summary>Equal observable committed fields, the world epoch aside (the Story 9R.1 snapshot fields).</summary>
     internal static void AssertSameState(WorkshopRead expected, WorkshopRead actual, string label)
     {

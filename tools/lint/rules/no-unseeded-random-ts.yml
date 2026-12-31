@@ -1,0 +1,8 @@
+id: no-unseeded-random-ts
+language: typescript
+severity: error
+message: 'No Math.random. A run must be repeatable; take the value from the caller, or crypto.randomUUID for an identity.'
+note: 'The same rule as no-unseeded-random in C#.'
+rule:
+  kind: member_expression
+  regex: ^Math\.random$

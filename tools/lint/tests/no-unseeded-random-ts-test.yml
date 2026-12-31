@@ -1,0 +1,7 @@
+id: no-unseeded-random-ts
+valid:
+  - 'const a = Math.round(b);'
+  - 'const a = crypto.randomUUID();'
+invalid:
+  - 'const a = Math.random();'
+  - 'const a = Math.floor(Math.random() * 3);'

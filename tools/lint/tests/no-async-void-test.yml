@@ -1,0 +1,11 @@
+id: no-async-void
+valid:
+  - 'class C { async Task M() { await N(); } }'
+  - 'class C { public override void _Ready() => Startup = StartAsync(); }'
+  - 'class C { void M() { async Task N() { await O(); } } }'
+  - 'class C { void M() { } }'
+invalid:
+  - 'class C { async void M() { await N(); } }'
+  - 'class C { private static async void M() => await N(); }'
+  - 'class C { public override async void _Ready() { await N(); } }'
+  - 'class C { void M() { async void N() { await O(); } N(); } }'

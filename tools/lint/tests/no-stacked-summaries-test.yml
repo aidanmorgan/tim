@@ -1,0 +1,39 @@
+id: no-stacked-summaries
+valid:
+  - |
+    /// <summary>One.</summary>
+    class A { }
+    /// <summary>Two.</summary>
+    class B { }
+  - |
+    /// <summary>One
+    /// and more.</summary>
+    /// <param name="x">Two.</param>
+    class A { }
+  - |
+    enum E
+    {
+        /// <summary>One.</summary>
+        A,
+        /// <summary>Two.</summary>
+        B
+    }
+invalid:
+  - |
+    /// <summary>One.</summary>
+    /// <summary>Two.</summary>
+    class A { }
+  - |
+    /// <summary>One.</summary>
+
+    /// <summary>Two.</summary>
+    class A { }
+  - |
+    /// <summary>
+    /// One.
+    /// </summary>
+    /// <remarks>More.</remarks>
+    /// <summary>
+    /// Two.
+    /// </summary>
+    class A { }

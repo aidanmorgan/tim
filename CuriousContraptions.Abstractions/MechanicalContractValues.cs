@@ -118,7 +118,6 @@ public readonly record struct PrismaticSliderDescriptor(
     SliderBodyDescriptor MovingBody,
     PrismaticDriveDescriptor? Drive);
 
-/// <summary>A mechanical element whose base body carries moving bodies on prismatic sliders.</summary>
 /// <summary>A hinge joint frame in one body's local space. Local Z is the hinge rotation axis.</summary>
 public readonly record struct HingeFrame(
     Vector3 Position,
@@ -169,7 +168,6 @@ public readonly record struct RevoluteHingeDescriptor(
     HingeBodyDescriptor MovingBody,
     RevoluteDriveDescriptor? Drive);
 
-/// <summary>A mechanical element whose base body carries moving bodies on revolute hinges.</summary>
 /// <summary>A mechanical value is either fixed authoring data or a declared real parameter.</summary>
 public enum MechanicalValueSource : byte { Constant, Parameter, Product, NegatedParameter }
 

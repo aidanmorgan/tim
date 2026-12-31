@@ -1,0 +1,6 @@
+id: no-not-implemented
+valid:
+  - 'class C { void M() { throw new NotSupportedException("a"); } }'
+invalid:
+  - 'class C { void M() { throw new NotImplementedException(); } }'
+  - 'class C { void M() { throw new System.NotImplementedException("a"); } }'

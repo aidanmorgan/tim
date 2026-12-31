@@ -1,0 +1,61 @@
+id: no-format-version-word
+language: csharp
+severity: error
+message: Production source names no format version, in comments and strings too. Delete the version and refuse foreign input by its structure; call a counter of state changes a revision or a generation.
+note: The browser and its workers ship in one bundle, so there is one schema and no version. WorkshopFormatTests refuses the same words, later, in the same folders. Its exceptions are named files; here they are the .NET namespace Versioning, a sentence to the player about a "version of the game", and a bare Version that counts state changes, which is a ulong. A bare name whose type is not written (var) and a doc reference to a Version property are left to that test.
+files:
+  - "engine/**"
+  - "ui/**"
+  - "elements/**"
+  - "CuriousContraptions.Abstractions/**"
+  - "CuriousContraptions.Abstractions.*/**"
+  - "CuriousContraptions.{Simulation,Animation.Worker}/*.cs"
+  - "tools/{BundleElements,WireContract}/*.cs"
+# WorkshopFormatTests reads only the top folder of these projects, and here * matches a / as well.
+ignores:
+  - "{CuriousContraptions.Simulation,CuriousContraptions.Animation.Worker,tools/BundleElements,tools/WireContract}/*/**"
+utils:
+  type-not-written:
+    has: { field: type, kind: implicit_type }
+  counts-state:
+    has: { field: type, regex: '\bulong\b' }
+rule:
+  any:
+    # In a comment, cref="Version" refers to such a counter.
+    - kind: comment
+      regex: ([^".]|[^=]"|[^f]=")Version|\.Version([^"]|$)|cref="Version[^"]|VERSION|(^|[^A-Za-z0-9])version
+      not: { regex: version of the game }
+    - any:
+        - kind: string_literal
+        - kind: verbatim_string_literal
+        - kind: raw_string_literal
+        - kind: string_content
+      regex: Version|VERSION|(^|[^A-Za-z0-9])version
+      not: { regex: version of the game }
+    - kind: identifier
+      regex: Version|VERSION|(^|[^A-Za-z0-9])version
+      not: { regex: '^(Versioning|_?[Vv]ersions?)$' }
+    - kind: identifier
+      regex: ^_?[Vv]ersions?$
+      any:
+        - inside: { kind: enum_member_declaration, field: name }
+        - inside: { kind: parameter, field: name, not: { matches: counts-state } }
+        - inside: { kind: property_declaration, field: name, not: { matches: counts-state } }
+        - inside: { kind: foreach_statement, field: left, not: { any: [{ matches: counts-state }, { matches: type-not-written }] } }
+        - inside: { kind: declaration_expression, field: name, not: { any: [{ matches: counts-state }, { matches: type-not-written }] } }
+        - inside: { kind: declaration_pattern, field: name, not: { any: [{ matches: counts-state }, { matches: type-not-written }] } }
+        - inside: { kind: method_declaration, field: name }
+        - inside: { kind: class_declaration, field: name }
+        - inside: { kind: struct_declaration, field: name }
+        - inside: { kind: record_declaration, field: name }
+        - inside: { kind: interface_declaration, field: name }
+        - inside: { kind: enum_declaration, field: name }
+        - inside:
+            kind: variable_declarator
+            field: name
+            inside:
+              kind: variable_declaration
+              not:
+                any:
+                  - matches: counts-state
+                  - matches: type-not-written

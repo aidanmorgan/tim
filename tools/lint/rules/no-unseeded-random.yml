@@ -1,0 +1,20 @@
+id: no-unseeded-random
+language: csharp
+severity: error
+message: 'Every random number comes from a stated seed. Write new Random(seed).'
+note: 'Without a seed a run cannot be repeated, so a failing test or a wrong simulation cannot be looked at again. A bare new() assigned to a variable declared elsewhere shows no type here and is left to the reviewer.'
+utils:
+  random-type:
+    regex: '^(global::)?(System\.)?Random\??$'
+rule:
+  any:
+    - kind: member_access_expression
+      regex: '^(global::)?(System\.)?Random\.Shared$'
+    - kind: object_creation_expression
+      regex: '^new\s+(global::)?(System\.)?Random\s*\(\s*\)\s*(\{\s*\})?$'
+    - kind: implicit_object_creation_expression
+      regex: '^new\s*\(\s*\)$'
+      any:
+        - inside: { kind: variable_declarator, inside: { kind: variable_declaration, has: { field: type, matches: random-type } } }
+        - inside: { kind: property_declaration, has: { field: type, matches: random-type } }
+        - inside: { kind: arrow_expression_clause, inside: { any: [{ kind: property_declaration, has: { field: type, matches: random-type } }, { kind: method_declaration, has: { field: returns, matches: random-type } }] } }

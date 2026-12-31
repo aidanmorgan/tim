@@ -1,0 +1,19 @@
+id: no-half-precision-word
+language: csharp
+severity: error
+message: The half-precision guard refuses this word, in comments and strings too. Use float; in a sentence write "half" in lower case or "0.5".
+note: Every game value is f32 (AGENTS.md); HalfPrecisionGuardTests refuses the same words, later. That test spells them as its patterns, so it is exempt here as it is there. ast-grep cannot share a pattern between languages, so no-half-precision-word-ts repeats this one.
+ignores:
+  - CuriousContraptions.tests/HalfPrecisionGuardTests.cs
+  - "_bmad-output/**"
+rule:
+  any:
+    - kind: identifier
+    - kind: comment
+    - kind: string_literal
+    - kind: verbatim_string_literal
+    - kind: raw_string_literal
+    - kind: string_content
+  regex: \b(Half|HalfBits|[Ff]loat16|float16_t|min16float|vec[234]h|[gs]etF16|binary16|f16)\b|(Read|Write)(F16|Half)|HalfToU?Int16Bits|U?Int16BitsToHalf|(de|en)codeFloat16|[gs]etFloat16|Float16Array|DragBits|ToHalf|Math\.f16round
+  not:
+    regex: Half the Battle|Half-life of the party

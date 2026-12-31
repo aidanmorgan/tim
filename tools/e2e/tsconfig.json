@@ -9,7 +9,16 @@
     "checkJs": false,
     "noEmit": true,
     "strict": true,
-    "skipLibCheck": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "noUncheckedSideEffectImports": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": false,
     "types": ["node"],
     "paths": {
       "playwright": ["/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules/playwright"]
