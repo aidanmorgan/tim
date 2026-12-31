@@ -115,3 +115,28 @@ Repairs the four faults of the live playtest (Entry 5, on the branch `playtest-l
 **Chrome:** 31 checks, all seen.
 
 **The reviewer's random play:** 4,500 steps each with refusing, damaged and silent storage: no loss without a word. 4,500 steps with whole storage: no wrong machine, 91 Loads undone. That play first reported differences, because it expected the old Undo of a Load; it now follows the new rule.
+
+## Entry 7 — repair after the first review pass (31 December 2026, implementation owner)
+
+Repairs the findings of both reviewers on `7201aea6`. Code: `1fe2ed09` and the commit of this entry, on main `41eac175`.
+
+| Finding | Test (`KeepingTests` where no file is named) | Chrome, Release build |
+| :--- | :--- | :--- |
+| 1, 8: a slow browser made Save ask for ever; the press decides now | `ASlowBrowserStillTakesTheAnswerToTheQuestionOfSave`, `ThePressItselfDecidesWhetherItAnswersTheQuestionOfSave` | A double click is answered and a later press replaces; a slow browser: none |
+| 2: a save that cannot be read made Save impossible | `SaveAsksBeforeItReplacesOneThatCannotBeOpened`; `workshop-save-storage.test.ts` | A damaged save is asked about, and replaced by the second press |
+| 3: a Load replaced another tab's machine without a word | `ALoadNamesWhatItReplacesInItsLevel` | The Load names it, and Undo brings it back |
+| 4: a silent browser locked the bench | `ABrowserThatFallsSilentLeavesTheBenchFree` | None |
+| 5: "in another tab" was lost after a refused opening | `AMachineOfAnotherTabIsNamedWhenItIsFirstShown` | None |
+| 6: a machine that cannot be opened was promised back | `ALoadNamesWhatItReplacesInItsLevel` | None |
+| 7: the words claimed that the save was another machine | `SaveAsksBeforeItReplacesAnotherMachine` | The question is read in both tabs |
+| 9: the guard for a waiting Save had no test | The guard is deleted; the moment of the press covers it | A double click |
+| Blocked site data with a hidden service worker | `workshop-isolation.test.ts` | Site data blocked, then allowed: the game starts |
+| The words for a save of another version stood twice | `WorkshopFormatTests`, `SaveAsksBeforeItReplacesOneThatCannotBeOpened` | With finding 2 |
+
+Two guards failed on `1fe2ed09` and hold now: `WorkshopFormatTests.NoProductionSourceNamesAFormatVersion`, because the page had its own sentence for a save of another version, and `WireEnumMirrorTests.EveryProductionEnumHasExactlyOneWireRole`, because the new enum `Workshop.SaveOutcome` had no role. The question now uses the sentences that Load has, and the enum is listed as one that is never sent.
+
+**Checks:** all page tests, 1,058, and the Node harnesses, 285, on `1fe2ed09`; 0 failed, 0 skipped.
+
+**Chrome:** 33 checks on two tabs, Save, Load and Undo with the final words, and 2 on blocked site data on `1fe2ed09`; all seen. An earlier run missed two of the 33 because its script took the second tab's picture in the wrong level.
+
+**Random play of the player's own save:** 6,000 steps each with whole, slow, silent and unreadable storage: no save was replaced without a question, and no Save stayed stuck.

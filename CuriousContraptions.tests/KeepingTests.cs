@@ -750,8 +750,8 @@ public sealed partial class PalettePlacementTests
     /// <summary>A saved machine that cannot be opened, because of its version or because the browser cannot read it, is not replaced unasked either,
     /// and is replaced when the player says so. failure: it is gone before he knows of it, or he can never save again in this browser.</summary>
     [Theory]
-    [InlineData(false, "Your saved machine comes from another version of the game.")]
-    [InlineData(true, "Your saved machine is damaged and cannot be opened.")]
+    [InlineData(false, "This save comes from another version of the game and cannot be opened.")]
+    [InlineData(true, "This save is damaged and cannot be opened.")]
     public void SaveAsksBeforeItReplacesOneThatCannotBeOpened(bool unreadable, string words) => InTurn(() =>
     {
         var (store, clock) = (new MemoryStore { Bytes = [1, 2, 3, 4], OwnIsUnreadable = unreadable }, new HandClock());
@@ -759,7 +759,7 @@ public sealed partial class PalettePlacementTests
         {
             PlaceAt(scene, new("ball"), new(0, 4, 0));
             Action(scene, "Save");
-            Assert.Equal($"{words} Press Save again to replace it with this one.", Status(scene));
+            Assert.Equal($"There is already a saved machine. {words} Press Save again to replace it with this one.", Status(scene));
             clock.Pass(2);
             Action(scene, "Save");
             Assert.Equal("Saved in this browser.", Status(scene));

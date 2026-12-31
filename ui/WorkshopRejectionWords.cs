@@ -47,8 +47,9 @@ internal static class WorkshopRejectionWords
 
     private const string LevelNotBuilt = "This level cannot be opened.";
 
-    // Said of a save, whether its own check or a rule of the machine refuses it.
-    private const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
+    // Said of a save, whether its own check or a rule of the machine refuses it, or Save asks before it replaces it.
+    public const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
+    public const string SaveDamaged = "This save is damaged and cannot be opened.";
     private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
     private const string SaveWithWrongConnection = "This save connects parts in a way that this game does not allow.";
 
@@ -111,7 +112,7 @@ internal static class WorkshopRejectionWords
             WorkshopSaveRejection.UnknownIdentifier or WorkshopSaveRejection.VerifierRejected or WorkshopSaveRejection.MissingField or
             WorkshopSaveRejection.UndefinedEnum or WorkshopSaveRejection.NonFinite or WorkshopSaveRejection.OutOfRange or
             WorkshopSaveRejection.DuplicateInstance or WorkshopSaveRejection.UnresolvedReference or WorkshopSaveRejection.InvalidAllocator =>
-            "This save is damaged and cannot be opened.",
+            SaveDamaged,
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };
 

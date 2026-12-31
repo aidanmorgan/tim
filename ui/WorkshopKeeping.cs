@@ -366,13 +366,13 @@ public partial class Workshop
     /// <summary>What to ask before this save is replaced; null when the player loses nothing by it.</summary>
     private string? QuestionOf(string stored)
     {
-        const string Replaces = "Press Save again to replace it with this one.";
-        if (stored == IWorkshopSaveStore.Unreadable) return $"Your saved machine is damaged and cannot be opened. {Replaces}";
+        const string There = "There is already a saved machine", Replaces = "Press Save again to replace it with this one.";
+        if (stored == IWorkshopSaveStore.Unreadable) return $"{There}. {WorkshopRejectionWords.SaveDamaged} {Replaces}";
         var read = ReadKept(null, stored);
-        if (read.State != KeptState.Machine) return $"Your saved machine comes from another version of the game. {Replaces}";
+        if (read.State != KeptState.Machine) return $"{There}. {WorkshopRejectionWords.SaveFromElsewhere} {Replaces}";
         var saved = read.Machine.Construction;
         return saved with { Revision = World.Construction.Revision } == World.Construction || IsAsAtFirst(saved) ? null
-            : $"There is already a saved machine, in {WorkshopRejectionWords.NameOf(saved.Puzzle.Id)}. {Replaces} Load opens it.";
+            : $"{There}, in {WorkshopRejectionWords.NameOf(saved.Puzzle.Id)}. {Replaces} Load opens it.";
     }
 
     /// <summary>Says that nothing was saved, and what Load does if the player has a save. No other press waits for that second answer, which comes

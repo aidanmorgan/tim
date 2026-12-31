@@ -182,6 +182,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.RefusedRequest",
         "CuriousContraptions.Workshop.AskedFrom",
         "CuriousContraptions.Workshop.LessonDifficulty",
+        "CuriousContraptions.Workshop.SaveOutcome",
         "CuriousContraptions.Presentation.AnimationClock",
         "CuriousContraptions.Presentation.AnimationEndpoint",
         "CuriousContraptions.Presentation.AnimationImpulseCurve",
