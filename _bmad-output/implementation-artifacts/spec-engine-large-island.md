@@ -102,8 +102,27 @@ The pile at rest, in each tree's own Run. Stopped solves come and go with the st
 
 From the second start no body passes 0.09 m/s in ticks 721 to 900 on either tree, and the lowest body stays level. The last tick with a body at 0.05 m/s or more is 835 here and 768 on main; from the first start it is 825 here and later than 960 on main. So this slice does not make a pile settle sooner or later.
 
+## Checks at handoff
+
+On `4a6d8bcf`, which holds main `91c5f330`; Debug build, compiler logs from the same sources. Every test run: 0 failed, 0 skipped. The groups overlap, so their totals do not add up. The full round is still to come, once, after the reviews.
+
+| Check | Result |
+| --- | --- |
+| Maintainability gate, with both canaries and coupling | 0 violations |
+| Physics laws, stacks, stopped solves, redundant rows | 980 passed |
+| Drives, belts, ropes, hinges, shaft supply (row A5) | 1,109 passed |
+| Lessons | 330 passed |
+| Rest and carried state | 316 passed |
+| Parts, static gates and guards | 1,892 passed |
+| Registration check | 1,530 passed, and 466 in the tool projects |
+| Rows A1 to A4, and the parts that main brought | 248 passed |
+| `npm run lint:check` | passed |
+
+The figures of the piles, scenes and stacks above are from the tree before the merge. Main's new commits change no engine file, and the later split of two methods changes no arithmetic, so they were not repeated in full.
+
 ## Run log
 
+- **The release step, split by meaning.** `PhaseTwo` and `Release` now stay within a cognitive complexity of 25. Before, after, after, before: the pile's 480 ticks take 0.2 % more instructions and four driven belts 0.3 % more, and the motion is the same at every tick.
 - **The spring method, given up.** The slice first tried to solve all rows of an island at once, each as a stiff spring. Light bodies under heavy ones failed from a mass ratio of 4,096. Its code, constants and tests are gone; the branch's early commits still hold them.
 - **Two faults of the exchange, found and repaired.** A release could go round for ever when a blocker leaned at the edge of being redundant (row A2 holds that). A stack could give way where a row redundant only to the rank tolerance took another's place by arithmetic; it now does so through a new factor.
 - **One start misleads.** A single heap of balls looked 28 % dearer. The six nudged starts above were run for that reason. The pile looked as if it stopped less and settled sooner here; its second start showed the opposite.
