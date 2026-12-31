@@ -126,3 +126,28 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 2. **The change of one tab goes without a word.** A Balloon put down in the first tab was gone after its reload, because the second tab had changed the level later. The line said "Your machine is as you left it.", which is not true for that tab.
 3. **Save replaces the one earlier save without a word.** With a workshop machine saved, Save in an untouched lesson says "Saved in this browser."; Load then opens the empty lesson. The workshop's kept machine was still there, but the saved one was gone. Suggested: do not save a level that nobody has changed, and say when an earlier save is replaced.
 4. **Undo of a Load from a lesson leaves the player in the Free workshop,** not in the lesson where he pressed Load. The lesson keeps its machine.
+
+## Entry 6 — any number of saves (1 January 2027, implementation owner)
+
+The contract is [The machine is kept](../../../docs/design/player-experience.md#kept), decision 24au: any number of saves, and no care for older ones. A repair of Entry 5 with one save (`b9cafedc` to `ce584fb2`) was built and dropped: `cb4105ec` takes it back. The new shape begins with `66e2cfc3`; the code is the commit that adds this entry.
+
+| Entry 5 | Answer |
+| :--- | :--- |
+| 1: site data off | The page says what to allow, and starts once it is allowed. Kept from the dropped repair |
+| 2: the change of one tab | Each tab keeps its machine in a place of its own. The sentence is now "Your last machine here is back." |
+| 3: Save replaces the earlier save | Save adds and never replaces. An empty bench is not saved |
+| 4: Undo of a Load from a lesson | One Undo leads back to the lesson and its machine |
+
+**Tests, on the commits where they ran:** on `114a88f3`, 3,069 passed and 1 failed: `NoProductionSourceNamesAFormatVersion`, because `WorkshopSaves.cs` had the word "version" in a sentence. The sentence moved to `WorkshopRejectionWords.cs`; no exemption was added. On `7cb8a852`, 2,135 passed, 0 failed, in the scan, gate and registration classes, a save-and-Run class and the runner's classes. 0 skipped in both.
+
+**Random play in the native tests' page, scratch only:** 12,000 steps without storage trouble and 12,000 with it, 0 faults. A write that is given up after 10 s and still arrives leaves a double entry. Under much trouble, doubles can push the oldest kept machines out of the twenty.
+
+**Chrome, Release builds, mouse and keyboard:**
+
+- Build of `114a88f3`: 33 of 34 checks seen: Save, the list, Delete, a double-click, reloads, Undo across levels and two tabs. The missing one was the play itself, which gave power to a Fan that was not set for it.
+- That section, corrected, on the merge with `40dc36df`: 4 of 4 seen. Before that it had one more miss, 14 % of the picture: the page frames a tall machine again after a reload, so the play now presses Reset camera first.
+- Site data off: 2 of 2 seen on 31 December, on the dropped repair. `workshop-isolation.ts` has not changed since; it was not played again.
+
+**Two faults that only Chrome showed, both repaired with a test:** the words of the row that has the keyboard were nearly white on the pale list, and "No saves yet." was missing when only kept machines were listed.
+
+**Left:** the scroll area cuts the left edge of the focus ring. Cosmetic.
