@@ -27,7 +27,7 @@ internal static class WorkshopRejectionWords
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
     public static string NotKeptIn(PuzzleId level) => $"This browser does not keep your machine in {NameOf(level)}. A reload loses it.";
-    /// <summary>Another tab has changed the machine of a level: "here" or "in" the named one.</summary>
+    /// <summary>Another tab has changed the machine of the level on the bench, or of the one that is named.</summary>
     public static string ChangedInOtherTab(string where) =>
         $"Another tab has changed your machine {where}. Changes in this tab are not kept: a reload opens the other machine.";
     /// <summary>How a level is called within a sentence.</summary>
