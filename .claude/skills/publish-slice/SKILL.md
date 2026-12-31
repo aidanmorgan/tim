@@ -16,7 +16,7 @@ One lane publishes at a time. Work in the slice's own worktree.
 7. **Update the launch checkout.** Fast-forward the primary checkout: `git -C <primary checkout> pull --ff-only`. If it has local changes, stop and ask; do not discard them.
 8. **Return the token.** The coordinator then has every other open lane merge the new main ([Lanes stay current](../../../_bmad/custom/bmad-loop-protocol.md#lanes-stay-current)).
 9. **Deployment.** For a change to the game, wait with Monitor for the Pages run of this commit, or of the newer commit that overtook it. Repair or rerun a failed one.
-10. **Load the live page.** Open the deployed game in Chrome with Playwright. Using only a player's controls, check that it starts, place parts, run one machine that uses the change, and reset it. Then hand the commit to the reserved playtest lane for the full play. After a batch passes its live playtest, [new agents try to break the live game](../../../docs/delivery-workflow.md#break-it).
+10. **Load the live page.** Open the deployed game in Chrome with Playwright. Using only a player's controls, check that it starts, place parts, run one machine that uses the change, and reset it. Then hand the commit to the reserved playtest lane for the full play. Once that has passed, and if the change touched engine or interface behaviour or added parts, the coordinator launches [new agents that try to break the live game](../../../docs/delivery-workflow.md#break-it).
 
 Steps 9 and 10 do not apply to a change that touches only documents or agent configuration.
 
