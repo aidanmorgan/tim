@@ -10,7 +10,7 @@ public sealed class RackPinionTests(ITestOutputHelper output)
 {
     private const ulong Rack = 1, Load = 2, Belt = 3, Rider = 4;
     private const float Stroke = .6f, PitchRadius = .2f, Pad = 1.71f;
-    private static readonly Vector3 At = new(0, Bench + .06f, 0);
+    private static Vector3 At => new(0, Bench + .06f, 0);
     private static readonly WorkshopConnection Driven = Shaft(Rack, Belt);
 
     private static WorkshopGenericInstance Placed(Quaternion? turn = null) => Part("rack_pinion", Rack, turn is null ? At : At + new Vector3(0, 2, 0), turn);
