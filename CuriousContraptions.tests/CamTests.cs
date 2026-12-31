@@ -134,7 +134,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     }
 
     // C4. A ball on the table hops from about the speed that the part's text names: a tenth below it the ball stays on the table and the table on its
-    // lobe, a fifth above it the ball leaves the table once in each lift. A ball hops when the lobe falls away faster than the ball does, for which the
+    // lobe, a fifth above it the ball leaves the table by more than a centimetre. A ball hops when the lobe falls away faster than the ball does, for which the
     // round outlines give 11.4, 9.0 and 6.4 rad/s: 1.8, 1.4 and 1.0 turns a second. The table itself, pulled down by its spring too, jumps later
     // (failure: a text that tells half the real speed, or twice it, fails one of the two).
     [Theory]
