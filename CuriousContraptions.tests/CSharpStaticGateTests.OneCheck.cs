@@ -1,0 +1,107 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>Every code check runs through one command, tools/lint/check.ts. A tool that leaves it, or a caller that no longer calls it, fails
+/// here at the next commit.</summary>
+public sealed partial class CSharpStaticGateTests
+{
+    // In any order, because they run at once.
+    private static readonly string[] QuickTools =
+    [
+        "ast-grep scan --json=compact --globs !**/node_modules/**",
+        "ast-grep test --skip-snapshot-tests",
+        "complexity-canary.sh ",
+        "depcruise --config tools/lint/dependency-cruiser.json -T json .",
+        "no-suppressions.sh ",
+        "node tools/lint/maintainability.ts",
+        "node tools/lint/strict-types.ts",
+        "oxlint -f json",
+        "tsc -p tools/lint --pretty false",
+    ];
+
+    // The gate's protections, each closing a bypass a review proved: a sequential restore, no response files, from-scratch builds of every
+    // configuration including the web host's sources and the file-based apps, each with its binary log, the staged-test check on the
+    // repository's own index, and this class reading those logs (failing if it matches no test).
+    private static readonly string[] CSharpSteps =
+    [
+        "restore SNAPSHOT/CuriousContraptions.slnx -nologo -v q --disable-parallel -noAutoResponse",
+        "build SNAPSHOT/CuriousContraptions.slnx -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/solution.binlog",
+        "build SNAPSHOT/CuriousContraptions.slnx -p:PlaytestDiagnostics=true -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/playtest.binlog",
+        "restore SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -nologo -v q --disable-parallel -noAutoResponse",
+        "build SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/web.binlog",
+        "build SNAPSHOT/tools/anvil/CheckStagedTests.cs -nologo -v q -bl:LOGS/check-staged-tests.binlog",
+        "build SNAPSHOT/tools/anvil/VerifyPolicy.cs -nologo -v q -bl:LOGS/verify-policy.binlog",
+        "run --file SNAPSHOT/tools/anvil/CheckStagedTests.cs",
+    ];
+
+    private const string GateTestStep = "test SNAPSHOT/CuriousContraptions.tests/CuriousContraptions.tests.csproj -nologo --no-build --filter FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests -noAutoResponse -- RunConfiguration.TreatNoTestsAsError=true";
+
+    /// <summary>What the programs receive, from stand-ins that write down their folder, their CSHARP_STATIC_GATE_BINLOGS and their arguments.</summary>
+    [Fact]
+    public void TheCodeCheckOfACommitStartsEveryToolAndEveryStepOfTheCSharpGate()
+    {
+        var directory = Directory.CreateTempSubdirectory("one-check-");
+        try
+        {
+            var snapshot = directory.CreateSubdirectory("snapshot").FullName;
+            var repository = directory.CreateSubdirectory("repository").FullName;
+            var commands = directory.CreateSubdirectory("commands").FullName;
+            var programs = Directory.CreateDirectory(Path.Combine(snapshot, "node_modules", ".bin")).FullName;
+            var scripts = Directory.CreateDirectory(Path.Combine(snapshot, "tools", "lint")).FullName;
+            foreach (var link in new[]
+            {
+                Path.Combine(commands, "dotnet"), Path.Combine(scripts, "no-suppressions.sh"), Path.Combine(scripts, "complexity-canary.sh"), Path.Combine(programs, "node"),
+                Path.Combine(programs, "ast-grep"), Path.Combine(programs, "oxlint"), Path.Combine(programs, "tsc"), Path.Combine(programs, "depcruise"),
+            }) File.CreateSymbolicLink(link, Path.Combine(Root, "tools/E2eRunner.Tests/Fixtures/check-tool.sh"));
+
+            var start = new ProcessStartInfo("node", [Path.Combine(Root, "tools/lint/check.ts"), "--commit", repository]) { WorkingDirectory = snapshot, RedirectStandardOutput = true };
+            start.Environment["PATH"] = $"{commands}:{Environment.GetEnvironmentVariable("PATH")}";
+            start.Environment["STAND_IN"] = directory.FullName;
+            start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
+            using var check = Process.Start(start) ?? throw new InvalidOperationException("Could not start node.");
+            Assert.Equal("""{"ok":true}""", check.StandardOutput.ReadToEnd().Trim());
+            check.WaitForExit();
+            Assert.Equal(0, check.ExitCode);
+
+            var started = File.ReadAllLines(Path.Combine(directory.FullName, "started"));
+            Assert.Equal(QuickTools.Select(tool => $"snapshot||{tool}"), started.Take(QuickTools.Length).Order(StringComparer.Ordinal));
+            Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS|dotnet {GateTestStep}"],
+                started.Skip(QuickTools.Length).Select(step => LogFolder().Replace(SnapshotFolder().Replace(step, "SNAPSHOT"), "LOGS")));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Whole lines, so a comment or a longer command with a way out does not count.</summary>
+    [Theory]
+    [InlineData("package.json", "\"lint:check\": \"node tools/lint/check.ts\"")]
+    [InlineData(".githooks/pre-commit", "(cd \"$snapshot\" && node tools/lint/check.ts --commit \"$repository\")")]
+    [InlineData(".githooks/pre-commit", "exec anvil hook pre-commit")]
+    [InlineData(".githooks/pre-merge-commit", "node tools/lint/check.ts")]
+    [InlineData(".githooks/pre-push", "(cd \"$snapshot\" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2 && node tools/lint/check.ts) < /dev/null")]
+    [InlineData(".claude/skills/full-round/full-round.sh", "npm run lint:check &&")]
+    [InlineData(".github/workflows/pages.yml", "run: npm ci --ignore-scripts --no-audit --no-fund && npm run lint:check")]
+    [InlineData(".claude/settings.json", "\"command\": \"sh \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/no-hook-bypass.sh\\\"\",")]
+    public void EveryCallerStillRunsTheOneCheck(string file, string line) =>
+        Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
+
+    /// <summary>GitHub checks the code before it spends a build on it, and before anything is published.</summary>
+    [Fact]
+    public void GitHubRunsTheOneCheckBeforeItBuildsAndPublishes()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        var check = workflow.IndexOf("npm run lint:check", StringComparison.Ordinal);
+        Assert.InRange(check, 0, workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal));
+        Assert.DoesNotContain("continue-on-error", workflow, StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex("[^ :=]*/snapshot\\b")]
+    private static partial Regex SnapshotFolder();
+
+    [GeneratedRegex(@"[^ :=|]*/binlogs-\w+")]
+    private static partial Regex LogFolder();
+}
