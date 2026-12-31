@@ -1,6 +1,7 @@
 // Refuses an agent's shell command that would skip the Git hooks. .claude/hooks/no-hook-bypass.sh starts it with the tool call on the
 // standard input. It reads the command as a shell does: quoted text and here-documents pass, and every unquoted `git` starts a git command.
-// It does not follow an alias, a script, `sh -c`, `eval` or a GIT_CONFIG_ variable; pre-push and GitHub check those commits.
+// It does not follow an alias, a script, `sh -c`, `eval`, a GIT_CONFIG_ variable or a word that the shell builds itself (a variable, a
+// substitution, a brace expansion); pre-push and GitHub check those commits.
 import { readFileSync } from 'node:fs';
 
 /** A word without its quotes, and whether it starts with one. */
