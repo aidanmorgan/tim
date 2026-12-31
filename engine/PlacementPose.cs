@@ -111,7 +111,7 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
         MathF.Abs(s.X.Dot(direction)) * s.HalfExtent.X + MathF.Abs(s.Y.Dot(direction)) * s.HalfExtent.Y + MathF.Abs(s.Z.Dot(direction)) * s.HalfExtent.Z;
 
     private static float CylinderSupport(Posed s, Vector3 direction) =>
-        MathF.Abs(s.Y.Dot(direction)) * s.HalfExtent.Y + s.HalfExtent.X * MathF.Sqrt(MathF.Max(0f, 1f - s.Y.Dot(direction) * s.Y.Dot(direction)));
+        MathF.Abs(s.Y.Dot(direction)) * s.HalfExtent.Y + s.HalfExtent.X * s.Y.Cross(direction).Length();
 
     private static float HollowSupport(Posed s, Vector3 direction) => System.Numerics.Vector3.Dot(
         s.Geometry.HollowSupportNear(s.Solid, Numeric(direction), s.Solid.Position) - s.Solid.Position, Numeric(direction));
@@ -139,7 +139,7 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
             new(Solid.Kind, Solid.Position, Solid.X, Solid.Y, Solid.Z, Solid.Radius, Solid.LaneX, Solid.LaneY, Solid.LaneZ);
         public HollowPartner SolidPartner(ColliderShapeKind kind, float radius) =>
             new(kind, Numeric(Centre), Numeric(X), Numeric(Y), Numeric(Z), radius, HalfExtent.X, HalfExtent.Y, HalfExtent.Z);
-        /// <summary>The signed support distance from the collider origin along a unit direction: a box's projected half-extents, a cylinder's h·|a·n| + r·√(1 − (a·n)²).</summary>
+        /// <summary>The signed support distance from the collider origin along a unit direction: a box's projected half-extents, a cylinder's h·|a·n| + r·|a × n|.</summary>
         public float SupportDistance(Vector3 direction) => Row.SupportDistance(this, direction);
     }
 

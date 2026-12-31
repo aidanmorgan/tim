@@ -4,7 +4,7 @@ using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>Walls and pyramids of equal bricks: many contacts in one island of which most are redundant (Physics Core §8, Solver Annex,
+/// <summary>Walls and pyramids of equal bricks, and a pyramid of Weights: many contacts in one island of which most are redundant (Physics Core §8, Solver Annex,
 /// Termination).</summary>
 public sealed class StandingWallTests(ITestOutputHelper output)
 {
@@ -54,6 +54,30 @@ public sealed class StandingWallTests(ITestOutputHelper output)
         Assert.True(shifted < Shift, $"a brick shifted by {shifted * 1000f:F2} mm");
         Assert.Equal(wall.Bricks.Count, asleep);
         Assert.True(20 * early <= solves, $"{early} of {solves} solves ended early");
+    }
+
+    // Thirty Weights as a player puts them down, 16, 9, 4 and 1, 0.8 m apart, each over the middle of four, a few centimetres above them.
+    // Outcomes: 2 s later all sleep, none 5 mm beside its place. Failure excluded: a contact between the round sides of two Weights that
+    // only stand on each other. It pushes them apart by 2 to 6 mm a second, so none ever sleeps, and the machine runs six times too slowly.
+    [Fact]
+    public void APyramidOfWeightsFallsAsleepWhereItWasPut()
+    {
+        float[] courses = [PlayRun.Bench, .1f, .7f, 1.3f];
+        var weights = new List<WorkshopGenericInstance>();
+        for (var course = 0; course < courses.Length; course++)
+        {
+            var side = courses.Length - course;
+            for (var place = 0; place < side * side; place++)
+                weights.Add(PlayRun.Part("weight", (ulong)weights.Count + 1,
+                    new((place % side - (side - 1) / 2f) * .8f, courses[course], (place / side - (side - 1) / 2f) * .8f)));
+        }
+        var world = PlayRun.Thrown(PlayRun.Scene([.. weights]));
+        var end = world.Step(2 * PlayRun.Hz);
+        var shifted = weights.Max(weight => Sideways(end[weight.Id].Position - world.Initial(weight.Id).Position));
+        var asleep = weights.Count(weight => end.Asleep(weight.Id));
+        output.WriteLine($"shifted {shifted * 1000f:F2} mm, asleep {asleep} of {weights.Count}");
+        Assert.True(shifted < Shift, $"a Weight shifted by {shifted * 1000f:F2} mm");
+        Assert.Equal(weights.Count, asleep);
     }
 
     // Every second course is shifted by half a pitch, 0.2005 m, so the middle of its last brick lies 0.5 mm past the end of the brick

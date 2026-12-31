@@ -117,6 +117,48 @@ public sealed class CylinderDepthTests
         }
     }
 
+    /// <summary>A Weight of 4 kg: its declared radius and half its height.</summary>
+    private const float WeightRadius = .3516642f, WeightHalf = .2792627f;
+
+    // Defect: rounding stores a unit axis a hair short, and the share of the radius in a cylinder's extent, taken as √(1 − t²), then reads
+    // √(1.2e-7) r = 0.12 mm along the cylinder's own axis, where it is 0. The bound lies between 0 and that. Controls: across the axis the
+    // extent is the radius, and at 45 degrees the two halves of it add up.
+    [Fact]
+    public void ACylinderReachesHalfItsLengthAlongItsOwnAxisHoweverTheAxisIsRounded()
+    {
+        const float bound = .00005f;
+        var cylinder = Cylinder(Vector3.Zero, Quaternion.Identity, WeightRadius, WeightHalf);
+        foreach (var length in new[] { 1f, MathF.BitDecrement(1f) })
+        {
+            cylinder.U1 = new(0f, length, 0f);
+            Assert.InRange(WorkshopCollisionKernels.CylinderProjection(cylinder, Vector3.UnitY), WeightHalf - bound, WeightHalf + bound);
+            Assert.InRange(WorkshopCollisionKernels.CylinderProjection(cylinder, cylinder.U1), WeightHalf - bound, WeightHalf + bound);
+            Assert.InRange(WorkshopCollisionKernels.CylinderProjection(cylinder, Vector3.UnitX), WeightRadius - bound, WeightRadius + bound);
+            var slanted = MathF.Sqrt(.5f) * (WeightRadius + WeightHalf);
+            Assert.InRange(WorkshopCollisionKernels.CylinderProjection(cylinder, Vector3.Normalize(new(1f, 1f, 0f))), slanted - bound, slanted + bound);
+        }
+    }
+
+    // Defect: a Weight that stands on another, 0.2 mm in it, and half beside it, is said to be 0.32 mm deep, and since no place of their
+    // flat ends is that deep, a contact of their round sides is added, which pushes the two apart. Both are turned about their upright
+    // axis by every third degree, because only some turns store an axis that is short. The bound on the depth lies inside that 0.12 mm.
+    [Fact]
+    public void AWeightStandingOnAnotherIsHeldUpAndNotPushedAside()
+    {
+        const float depth = .0002f, bound = .00005f;
+        var wrong = new List<string>();
+        for (var degrees = 0; degrees < 360; degrees += 3)
+        {
+            var lower = Collider(0, ColliderShapeKind.Cylinder, Vector3.Zero, PlayRun.Turn(Vector3.UnitY, degrees), WeightRadius, new(0f, WeightHalf, 0f));
+            var upper = Cylinder(new(.4f, 2f * WeightHalf - depth, .4f), PlayRun.Turn(Vector3.UnitY, 7f * degrees), WeightRadius, WeightHalf);
+            var contacts = Contacts(lower, upper);
+            Assert.NotEmpty(contacts);
+            wrong.AddRange(contacts.Where(contact => MathF.Abs(contact.Normal.Y) < .999f || MathF.Abs(contact.Gap + depth) > bound)
+                .Select(contact => $"turned {degrees}: normal {contact.Normal}, {contact.Gap} m"));
+        }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} contacts: {string.Join("; ", wrong.Take(5))}");
+    }
+
     // Defect: a cylinder that is clear of a thin board is said to be deep in it, because its lowest point lies over the board's face, but
     // far below the board; it is pushed by nothing. Each cylinder is moved straight at the board until the distance is the one asked. At
     // 20 mm and 5 mm it has no contact, at 3 mm one that says 3 mm: the margin is 4 mm.

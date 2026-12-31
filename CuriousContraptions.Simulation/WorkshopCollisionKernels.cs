@@ -264,12 +264,10 @@ internal static partial class WorkshopCollisionKernels
     public static float SweepReach(SimCollider c) =>
         (new Vector3(c.Tx, c.Ty, c.Tz) - c.Body.ComLocal).Length() + ColliderExtent(c);
 
-    /// <summary>The half-extent of a cylinder along unit <paramref name="axis"/> about its centre, exactly: h |u·a| + r √(1 − (u·a)²).</summary>
-    public static float CylinderProjection(SimCollider c, Vector3 axis)
-    {
-        var t = MathF.Abs(Vector3.Dot(axis, c.U1));
-        return c.Hy * t + c.Radius * MathF.Sqrt(MathF.Max(0f, 1f - t * t));
-    }
+    /// <summary>The half-extent of a cylinder along unit <paramref name="axis"/> about its centre: h |u·a| + r |u × a|. The sine is the
+    /// length of the cross product, because √(1 − (u·a)²) turns a rounding of 6e-8 in the cosine into 3.5e-4 r along the cylinder's own axis.</summary>
+    public static float CylinderProjection(SimCollider c, Vector3 axis) =>
+        c.Hy * MathF.Abs(Vector3.Dot(axis, c.U1)) + c.Radius * Vector3.Cross(axis, c.U1).Length();
 
     public static Vector3 BoxVertex(SimCollider box, float sx, float sy, float sz) =>
         new Vector3(box.Px, box.Py, box.Pz) +
