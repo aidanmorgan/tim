@@ -1,6 +1,6 @@
 # ENGINE-ROPE-SAG: a loose rope hangs as a real rope does
 
-Status: in progress. Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
+Status: built, awaiting independent review. Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
 
 ## The defect
 
@@ -60,6 +60,19 @@ Random machines with one to eight wheels, in a level row, with low wheels betwee
 | Drawn length off by at most | .010 m | .012 m |
 
 The owner's case, a Weight led across 1 m below its wheel: .32 m for 2 cm on main; now .020 to .022 m.
+
+**Cost.** Median time of the read that lays the ropes, and of the whole tick, in µs, on the Debug build. Lowest to highest of four runs each, main and this slice in turns (A B B A, twice), all code compiled from the start:
+
+| Ropes | Read, main | Read, this slice | Tick, main | Tick, this slice |
+|---|---|---|---|---|
+| 50 over one wheel, 1 m loose | 218 to 247 | 147 to 158 | 482 to 617 | 438 to 514 |
+| 10 over three wheels, 1 m loose | 124 to 158 | 70 to 76 | 250 to 318 | 224 to 232 |
+| 50 over one wheel, tight | 28 to 40 | 32 to 36 | 291 to 397 | 338 to 367 |
+| 10 over three wheels, tight | 12 to 15 | 14 to 15 | 143 to 172 | 157 to 161 |
+
+Loose ropes cost less than on main. Tight ropes cost at most a few µs more for all 50 together; the ticks of tight ropes overlap. With the run time's usual stepwise compilation the first seconds vary more: 50 loose ropes then read in 461 to 470 µs against 358 to 398 on main, and the smaller machines in less time than on main. A tick allocates no more than on main (169 kB against 182 kB with 50 loose ropes).
+
+**In Chrome** (local build of the merge with main `3aeda275`, angled view, 31 December 2026): a Weight dragged by its arrow from right to left below its Pulley in ten steps of .1 m, on a rope 1 m too long; Weights that fall and swing on loose ropes over one Pulley and over two; a loose rope over three Pulleys with a low one between; and a machine built by hand whose rope goes loose in the swing. In every picture the loose pieces hang down, and none turned over. No faults and no console problems. The page has no control for the length of a rope yet, so the four longer ropes came from prepared saves, opened with Load. The parts list has no chain, so none was seen.
 
 ## Assumptions
 
