@@ -12,10 +12,10 @@ public sealed class RedundantContactSwapTests(ITestOutputHelper output)
 
     // A 1 kg box of half-size 0.1 m rests on four corner contacts and is pushed down with 1 N·s through a point 0.06 m towards one
     // corner along both sides. Three corners fix the box, so one of the four is redundant. The three without the pushed corner cannot
-    // carry the push, so whichever corner the factor leaves out, the push towards that corner needs another choice. Outcomes: the box does not move (a kept contact that pulls, or one dropped with its load, lets it
-    // turn at about 0.06 N·s·m ÷ (1 kg × 0.04 m² ÷ 6) = 9 rad/s; the bound is a hundredth of the at-rest spin 0.02 rad/s); no contact
-    // pulls; and the contacts carry the push and its moment within 1 per cent (a load left on the wrong corner is off by at least the
-    // 0.1 a push at 0.06 m gives a corner). The factor is built once for each push: a swap that rebuilds it needs three.
+    // carry the push, so whichever corner the factor leaves out, the push towards that corner needs another choice. Outcomes: the box
+    // does not move (a kept contact that pulls, or one dropped with its load, lets it turn at about 0.06 N·s·m ÷ (1 kg × 0.04 m² ÷ 6) =
+    // 9 rad/s; the bound is a hundredth of the at-rest spin 0.02 rad/s); no contact pulls; and the contacts carry the push and its
+    // moment within 1 per cent (a load left on the wrong corner is off by at least the 0.1 a push at 0.06 m gives a corner).
     [Fact]
     public void ALoadMovesBetweenTheFourCornersOfAFaceWithoutANewFactor()
     {
@@ -40,6 +40,8 @@ public sealed class RedundantContactSwapTests(ITestOutputHelper output)
             Assert.InRange(push, .99f, 1.01f);
             Assert.InRange(momentX / z, .99f, 1.01f);
             Assert.InRange(momentZ / x, .99f, 1.01f);
+            // Architecture guard: an exchange between redundant contacts keeps the factor. No outcome shows it, and a pile's speed rests on
+            // it; an exchange that builds a new one needs three.
             Assert.Equal(1, solver.Factorisations);
         }
         Assert.True(swaps > 0, "precondition: none of the four pushes needed another choice of corners");

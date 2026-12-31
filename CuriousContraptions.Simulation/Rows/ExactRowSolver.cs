@@ -957,7 +957,7 @@ internal sealed partial class ExactRowSolver
     /// minimiser's (or, after the stop rule, the sweep's multipliers with the velocity they give).</summary>
     public ExactSolveEnd Solve()
     {
-        Factorisations = 0; Swaps = 0; SwapRebuilds = 0; _rowPasses = 0; _capped = false; _stalled = false;
+        Factorisations = 0; Swaps = 0; _rowPasses = 0; _capped = false; _stalled = false;
         if (!PrepareSolve()) return ExactSolveEnd.NonFinite;
         var set = _set.AsSpan(0, RowCount);
         if (!Build(set)) return ExactSolveEnd.NonFinite;
@@ -1322,7 +1322,6 @@ internal sealed partial class ExactRowSolver
             while (q < 0)
             {
                 if (!_swapped || SwapsBalance(set)) return Step.Done;
-                SwapRebuilds++;
                 if (!Build(set) || !SolveFace(set, _vIsFaceSolve)) return Step.Failed;
                 (q, sign, bound) = ReleaseCandidate(set);
             }
@@ -1466,8 +1465,9 @@ internal sealed partial class ExactRowSolver
         if (IsBox(q)) { _bstate[q] = sign < 0f ? BoxSide.Upper : BoxSide.Lower; BoxMomentum(set); }
     }
 
-    /// <summary>The final face: every touching unilateral row joins and the rank decision picks the basis; re-solved until none
-    /// joins. A dependent member with an inconsistent target returns the certified face minimiser whole instead.</summary>
+    /// <summary>The final face: every touching unilateral row joins. When the kept rows span them all, the face minimiser stands and no
+    /// new factor is built; otherwise the rank decision picks the basis, and the face is solved again until none joins. A dependent
+    /// member with an inconsistent target returns the certified face minimiser whole instead.</summary>
     private Step FinalFace(Span<bool> set)
     {
         var nb = BodyCount * Dof;

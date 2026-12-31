@@ -1461,6 +1461,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** 120 balls, ticks 121 to 240: 97 of 2,066 solves, the same on main `9fb885f3`. The pile of 256 at rest: 16 solves against 47 on main from one start (ticks 721 to 960), 87 against 10 from another (ticks 721 to 900). Given the same starts, both solvers stop on nearly the same solves: 128 here, 145 on main, 117 of them shared. What is left over is 0.05 mm of sinking in a substep in the middle case, 0.5 mm in the worst.
 - **energy check:** 8 solves of the pile in ticks 517 to 526 stop on it. Given the same starts, main's solver stops on it too, with the same velocities. So this stop is reached in a Run, which [the earlier entry](#energy-certificate-stop-reachability) left open.
 - **solves of the first start that only this slice stops:** 4, in tick 338, once, 0.015 m/s, while four equal stacks settle.
+- **a push on a contact that parts:** 200,000 small stacks show it in 320 answers here only and 203 on main only, at most 0.19 mm/s, which is 0.4 µm in a substep. With main's last solve put back, 34 and 20 are left. Nothing in play shows it, so no repair is planned.
 - **what it could need:** the reason why a choice repeats in `f32`, found on one of these solves.
 - **owner:** ENGINE-LARGE-ISLAND, in its next slices.
 - **status:** open.

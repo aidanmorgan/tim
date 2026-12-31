@@ -61,16 +61,17 @@ Each tree ran twice, in the order new, main, main, new. Instructions of each tre
 3. If no row can take over, the bodies move as before until a row blocks. A redundant blocker takes the released row's place by the same arithmetic; an independent one joins through a new factor.
 4. If the new factor finds the blocker redundant after all, it takes the released row's place or is set aside for that release. So each step raises the number of held directions, ends the release or sets one row aside, and a release always ends.
 5. Before an answer reached by exchanges is accepted, its residual is measured. If it is too large, the working set is factorised anew.
+6. At the end, every other contact that touches joins the answer. If the held rows already span them all, the answer stands. Main always factorised and solved once more there.
 
-One path for every size of island. No threshold on the number of bodies, no second solver, `f32` only. Tolerances, release rule, final face and stop rule are main's.
+One path for every size of island. No threshold on the number of bodies, no second solver, `f32` only. Tolerances, release rule and stop rule are main's. The final face is main's except for point 6.
 
-**Deleted:** the new factorisation at each exchange between redundant rows.
+**Deleted:** the new factorisation at each exchange between redundant rows, and the last one of a solve when no direction is added.
 
 ## What must hold
 
 | Row | Scenario | Expected | Where |
 | --- | --- | --- | --- |
-| A1 | A box on four corners, one more than it needs, is pushed down at four places | It stays, the corners carry the push and its moment within 1 %, none pulls, and one factorisation is enough | `RedundantContactSwapTests` |
+| A1 | A box on four corners, one more than it needs, is pushed down at four places | It stays, the corners carry the push and its moment within 1 %, and none pulls. Architecture guard: one factorisation is enough, because no outcome shows whether an exchange kept the factor | `RedundantContactSwapTests` |
 | A2 | 1,000 stacks of four pushed boxes whose contacts lean at the edge of being redundant | No solve runs into its work cap. Excludes a release that goes round for ever | `RedundantContactSwapTests` |
 | A3 | A light cube under a heavy one, over many ratios of mass | Neither sinks nor jumps. A cube that gives way falls 44 mm in 0.1 s | `StackMassRatioTests` |
 | A4 | A coasting drum held by its hinge and by a block at its rim | The ball on its belt slows no more than the bearing asks | `TouchedDrumBeltTests` |
@@ -86,8 +87,19 @@ One path for every size of island. No threshold on the number of bodies, no seco
 - **The pile from the start set off by up to 5 mm, to tick 780:** about 51,600 solves. 128 stop here and 145 on main; 117 of them are the same solves, 11 stop only here and 28 only on main. In ticks 721 to 780, at rest, 5 stop only here and 6 only on main. So neither solver stops more than the other at rest: the state of the pile decides it. Where both converge, no answer here keeps a push on a parting contact that main's does not; main's does so in some solves. The largest difference, 1.1 m/s in tick 754, is one of those.
 - **200,000 small stacks:** 60,218 stopped solves against main's 63,572. In 2,801 both converge and differ. By the solver's own conditions:
   - no answer lets bodies approach beyond twice the tolerance, and none has more energy than its start;
-  - a push remains on a contact that parts in 320 answers here only, in 203 on main only and in 436 on both. The fastest parts at 0.19 mm/s here and 0.02 mm/s on main, 0.4 µm in a substep. In 318 of the 320 no exchange took place. The cause was not traced;
+  - a push remains on a contact that parts in 320 answers here only, in 203 on main only and in 436 on both. The fastest parts at 0.19 mm/s here and 0.02 mm/s on main, 0.4 µm in a substep. In 318 of the 320 no exchange took place;
   - the pushes do not account for the velocities in 37 answers here only, in 1,510 on main only and in 1,252 on both.
+- **The cause of nearly all of these is point 6 of the rule.** The same stacks were run once more with main's last solve put back, for the comparison only:
+
+| 200,000 small stacks | This slice | With main's last solve | Main |
+| --- | --- | --- | --- |
+| Factorisations | 1,006,664 | 1,047,397 | 1,221,644 |
+| Stopped solves | 60,218 | 63,404 | 63,572 |
+| Answers that differ from main's | 2,801 | 196 | |
+| Push on a parting contact, here only / main only | 320 / 203 | 34 / 20 | |
+| Pushes do not account for the velocities, here only / main only | 37 / 1,510 | 35 / 16 | |
+
+- **The shortcut stays.** It saves 4 % of these stacks' factorisations, 5 % fewer solves stop, and the pushes fit the velocities more often. Its cost: a push on a parting contact appears in 320 answers and goes from 203 others, instead of 34 and 20. Half of the 320 part slower than 0.4 µm/s. The fastest one, 0.19 mm/s, stays with main's last solve too, so the shortcut does not cause it. Solving again on the kept rows would bring nothing: it is the solve that gave the answer.
 
 ## What a player sees at a stopped solve
 
@@ -118,10 +130,11 @@ On `4a6d8bcf`, which holds main `91c5f330`; Debug build, compiler logs from the 
 | Rows A1 to A4, and the parts that main brought | 248 passed |
 | `npm run lint:check` | passed |
 
-The figures of the piles, scenes and stacks above are from the tree before the merge. Main's new commits change no engine file, and the later split of two methods changes no arithmetic, so they were not repeated in full.
+The figures of the piles, scenes and stacks above are from the tree before the merge. Main's new commits change 11 files under `engine/gpu` (connections, content, saves), none of them solver arithmetic, and the later split of two methods changes no arithmetic, so they were not repeated in full.
 
 ## Run log
 
+- **First review, informed part.** No wrong behaviour found. Repaired: the text on the final face, which had changed although it said otherwise; a counter that nothing read; the name of the guard in row A1; figures in the test of row A4 that were only printed. No arithmetic changed.
 - **The release step, split by meaning.** `PhaseTwo` and `Release` now stay within a cognitive complexity of 25. Before, after, after, before: the pile's 480 ticks take 0.2 % more instructions and four driven belts 0.3 % more, and the motion is the same at every tick.
 - **The spring method, given up.** The slice first tried to solve all rows of an island at once, each as a stiff spring. Light bodies under heavy ones failed from a mass ratio of 4,096. Its code, constants and tests are gone; the branch's early commits still hold them.
 - **Two faults of the exchange, found and repaired.** A release could go round for ever when a blocker leaned at the edge of being redundant (row A2 holds that). A stack could give way where a row redundant only to the rank tolerance took another's place by arithmetic; it now does so through a new factor.

@@ -6,8 +6,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// recorded eliminations gives.</summary>
 internal sealed partial class ExactRowSolver
 {
-    /// <summary>Swaps the last solve made, and how often their measured residual made it rebuild the factor.</summary>
-    public int Swaps, SwapRebuilds;
+    /// <summary>Swaps the last solve made.</summary>
+    public int Swaps;
     /// <summary>The unilateral rows outside the working set that touch and are known to be redundant: free to take a kept row's
     /// place.</summary>
     private bool[] _beside = [];
