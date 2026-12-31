@@ -13,8 +13,9 @@ if (args.Length > 0)
 {
     if (args[0] == "--bmad-check") return CustomizationCheck.Run(args[1..]);
     if (args[0] == "--maintainability") return MaintainabilityGate.Run(args[1..]);
+    if (args[0] == "--write-complexity-list") return MaintainabilityGate.WriteList(args[1..]);
     if (args[0] == "--coupling") return CouplingGate.Run(args[1..]);
-    Console.Error.WriteLine("Unknown operation; use no arguments, --bmad-check, --maintainability or --coupling.");
+    Console.Error.WriteLine("Unknown operation; use no arguments, --bmad-check, --maintainability, --write-complexity-list or --coupling.");
     return 1;
 }
 
@@ -1299,9 +1300,9 @@ static class CustomizationCheck
 
 /// <summary>
 /// Maintainability gate (owner rule, 5 November 2026; rule family E9 of _bmad/custom/project-engineering-contract.md).
-/// The .NET SDK's code-metrics analyzer scores every analysed type and member. Every one must reach a maintainability index
-/// (CA1505, 0-100) of at least <see cref="MinimumIndex"/> and keep its cyclomatic complexity (CA1502) at most
-/// <see cref="MaximumComplexity"/>, existing code included. Every production project must also pass
+/// The .NET SDK's code-metrics analyzer scores every analysed type and member, and SonarAnalyzer scores the cognitive
+/// complexity (S3776) of every member. The limits are in <see cref="ComplexityList"/>, with the shrinking list of the
+/// members that were over them when they were lowered (owner, 31 December 2026). Every production project must also pass
 /// <see cref="CouplingGate"/>, read from the same builds. Scope is every C# compile the pre-commit static gate builds:
 /// the solution, its PLAYTEST variant, the web host and every file-based app. The exclusions are all listed here: test
 /// projects (IsTestProject=true; owner rule, 6 November 2026), the vendored FlatBuffers runtime (CSharpStaticGate=false
@@ -1309,21 +1310,29 @@ static class CustomizationCheck
 /// injected for this run only, so normal builds keep the root .editorconfig as their only analyzer configuration.
 /// Every gate build writes its outputs under the gate's temporary folder (--artifacts-path), never into the checkout's
 /// bin and obj folders, so a normal verification build made before the gate is still current after it. A
-/// canary method that breaks both thresholds must be reported for both rules, and the same method in a test project for
-/// neither, so a run whose injection or test exclusion silently failed cannot pass.
+/// canary method that breaks every limit must be reported for every rule, and the same method in a test project for
+/// none, so a run whose injection or test exclusion silently failed cannot pass.
 /// </summary>
 static partial class MaintainabilityGate
 {
-    // Microsoft's code metrics rate an index of 20-100 as good maintainability, 10-19 moderate and 0-9 low.
-    const int MinimumIndex = 20;
-    // CA1502's default: more than 25 independent paths through one member is too many to test or change safely.
-    const int MaximumComplexity = 25;
+    const string AnalyzerPackage = "SonarAnalyzer.CSharp";
+    const string AnalyzerVersion = "10.38.0.16364";
+    const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
+    const string CognitiveRule = "S3776";
 
-    enum Metric { MaintainabilityIndex, CyclomaticComplexity }
-    sealed record Violation(Metric Metric, string File, int Line, string Symbol, int Score);
     internal sealed record Build(string Label, string[] Arguments, bool Coupling);
 
     public static int Run(string[] args) => Guard("Maintainability gate", "--maintainability", args, Gate);
+
+    /// <summary>Writes the list from a gate run. It can remove entries and lower scores, never the reverse.</summary>
+    public static int WriteList(string[] args) => Guard("Complexity list", "--write-complexity-list", args, (root, work) =>
+    {
+        var scores = Score(root, work, []);
+        var list = ComplexityList.Shrink(scores, ComplexityList.Published(root));
+        ComplexityList.Save(root, list);
+        Console.WriteLine($"{ComplexityList.FilePath}: {list.Length} entries");
+        return 0;
+    });
 
     // Shared entry for both gates: resolve the root, give the gate a temporary folder and refuse on tool failure.
     internal static int Guard(string name, string operation, string[] args, Func<string, string, int> gate)
@@ -1337,7 +1346,8 @@ static partial class MaintainabilityGate
                 _ => throw new ArgumentException($"Usage: {operation} [--project-root <path>]")
             };
             var work = Directory.CreateTempSubdirectory("maintainability-gate-");
-            try { return gate(root, work.FullName); }
+            // The compiler reports real paths, so the root and the work folder are compared as real paths too.
+            try { return gate(CouplingGate.RealPath(root), CouplingGate.RealPath(work.FullName)); }
             finally { work.Delete(true); }
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException
@@ -1350,65 +1360,114 @@ static partial class MaintainabilityGate
 
     static int Gate(string root, string work)
     {
-        var inventory = Path.Combine(work, "inventory");
-        var targets = WriteInjection(work, inventory);
-        Canary(work, targets, inventory);
-        CouplingGate.Canary(work);
-        var metrics = new List<Violation>();
+        ComplexityListSelfCheck.Verify();
+        var list = ComplexityList.Load(root);
+        var published = ComplexityList.Published(root);
         var coupling = new List<CouplingGate.Report>();
-        foreach (var build in Builds(root, work))
-        {
-            metrics.AddRange(Analyse(root, build, targets, inventory));
-            // The inventory folder is emptied for each build, so each build's IL is read before the next build runs.
-            if (build.Coupling) coupling.Add(CouplingGate.Analyse(root, inventory, CouplingGate.Classify));
-        }
-        var violations = metrics.DistinctBy(violation => (violation.Metric, violation.File, violation.Line, violation.Symbol))
-            .OrderBy(violation => violation.Metric)
-            .ThenBy(violation => violation.Metric == Metric.MaintainabilityIndex ? violation.Score : -violation.Score)
-            .ThenBy(violation => violation.File, StringComparer.Ordinal).ThenBy(violation => violation.Line).ToArray();
-        foreach (var violation in violations)
-            Console.WriteLine($"FAIL {Label(violation.Metric)} {violation.Score} {violation.File}:{violation.Line} {violation.Symbol}");
+        var scores = Score(root, work, coupling);
+        var faults = ComplexityList.Judge(scores, list, published);
+        foreach (var fault in faults) Console.WriteLine(ComplexityList.Describe(fault));
         var couplingViolations = CouplingGate.Print(coupling);
-        var total = violations.Length + couplingViolations;
+        var total = faults.Length + couplingViolations;
         var verdict = total == 0 ? "PASS" : "FAIL";
-        Console.WriteLine($"Maintainability gate (CA1505 index >= {MinimumIndex}, CA1502 complexity <= {MaximumComplexity}, " +
-            $"balanced coupling; test projects excluded): violations={total} (metrics={violations.Length}, " +
-            $"coupling={couplingViolations}). {verdict}");
+        Console.WriteLine($"Maintainability gate ({ComplexityList.Limits}, balanced coupling; test projects excluded; " +
+            $"{list.Length} listed): violations={total} (metrics={faults.Length}, coupling={couplingViolations}). {verdict}");
         return total == 0 ? 0 : 1;
     }
 
-    static string Label(Metric metric) => metric switch
+    // Every member over a limit, once, with its worst score: conditional code can score differently in each build.
+    static MemberScore[] Score(string root, string work, List<CouplingGate.Report> coupling)
     {
-        Metric.MaintainabilityIndex => "MI",
-        Metric.CyclomaticComplexity => "CC",
-        _ => throw new ArgumentOutOfRangeException(nameof(metric))
-    };
+        var inventory = Path.Combine(work, "inventory");
+        var targets = WriteInjection(work, inventory, Analyzer(work));
+        Canary(work, targets, inventory);
+        CouplingGate.Canary(work);
+        var scores = new List<MemberScore>();
+        foreach (var build in Builds(root, work))
+        {
+            scores.AddRange(Analyse(root, build, targets, inventory));
+            // The inventory folder is emptied for each build, so each build's IL is read before the next build runs.
+            if (build.Coupling) coupling.Add(CouplingGate.Analyse(root, inventory, CouplingGate.Classify));
+        }
+        return [.. scores.GroupBy(score => (score.Metric, score.File, score.Line, score.Member))
+            .Select(group => group.OrderByDescending(ComplexityList.Excess).First())
+            .OrderBy(score => score.Metric).ThenByDescending(ComplexityList.Excess)
+            .ThenBy(score => score.File, StringComparer.Ordinal).ThenBy(score => score.Line)];
+    }
 
     // The analyzer's diagnostic ID is the boundary string; anything else is refused.
     static Metric ParseRule(string rule) => rule switch
     {
         "CA1505" => Metric.MaintainabilityIndex,
         "CA1502" => Metric.CyclomaticComplexity,
-        _ => throw new InvalidOperationException("Unexpected code-metrics rule: " + rule)
+        CognitiveRule => Metric.CognitiveComplexity,
+        _ => throw new InvalidOperationException("Unexpected complexity rule: " + rule)
     };
 
-    static string WriteInjection(string work, string inventory)
+    // The pinned analyzer, through NuGet's own cache; no project of the repository references it.
+    static string Analyzer(string work)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(work, "analyzer")).FullName;
+        var project = Path.Combine(directory, "analyzer.csproj");
+        File.WriteAllText(project, $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><PackageDownload Include="{AnalyzerPackage}" Version="[{AnalyzerVersion}]" /></ItemGroup>
+            </Project>
+            """);
+        var (restored, log) = Execute(directory, "dotnet", ["restore", project, "-nologo", "-v", "q"]);
+        if (restored != 0) throw new InvalidOperationException($"Cannot restore {AnalyzerPackage} {AnalyzerVersion}: {log}");
+        var (read, packages) = Execute(directory, "dotnet", ["msbuild", project, "-getProperty:NuGetPackageRoot"]);
+        if (read != 0) throw new InvalidOperationException("Cannot read the NuGet package folder: " + packages);
+        var path = Path.Combine(packages.Trim(), AnalyzerPackage.ToLowerInvariant(), AnalyzerVersion, "analyzers", AnalyzerPackage + ".dll");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        return hash == AnalyzerSha256 ? path
+            : throw new InvalidOperationException($"{path} is not the pinned {AnalyzerPackage} {AnalyzerVersion}.");
+    }
+
+    // The package turns on its other rules by default, and a category setting does not turn them off, so each is named.
+    // Its assembly holds every rule ID as a string; an ID missed here fails the build, because warnings are errors.
+    static SortedSet<string> OtherRules(string analyzer)
+    {
+        using var image = new PEReader(File.OpenRead(analyzer));
+        var reader = image.GetMetadataReader();
+        var rules = new SortedSet<string>(StringComparer.Ordinal);
+        for (var handle = System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1); !handle.IsNil;
+            handle = System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(reader, handle))
+            if (reader.GetUserString(handle) is var text && text != CognitiveRule && SonarRule().IsMatch(text)) rules.Add(text);
+        return rules;
+    }
+
+    static string WriteInjection(string work, string inventory, string analyzer)
     {
         var config = Path.Combine(work, "maintainability.globalconfig");
         var thresholds = Path.Combine(work, "CodeMetricsConfig.txt");
-        File.WriteAllText(config,
-            "is_global = true\ndotnet_diagnostic.CA1505.severity = warning\ndotnet_diagnostic.CA1502.severity = warning\n");
-        // CA1505 reports an index below its value; CA1502 reports a complexity above its value.
-        File.WriteAllText(thresholds, $"CA1505: {MinimumIndex}\nCA1502: {MaximumComplexity}\n");
+        var cognitive = Path.Combine(work, "SonarLint.xml");
+        string[] severities = [.. new[] { "CA1505", "CA1502", CognitiveRule }.Select(rule => $"dotnet_diagnostic.{rule}.severity = warning"),
+            .. OtherRules(analyzer).Select(rule => $"dotnet_diagnostic.{rule}.severity = none")];
+        File.WriteAllText(config, "is_global = true\n" + string.Join('\n', severities) + "\n");
+        // CA1505 reports an index below its value; CA1502 and S3776 report a complexity above theirs.
+        File.WriteAllText(thresholds, $"CA1505: {ComplexityList.Limit(Metric.MaintainabilityIndex)}\n" +
+            $"CA1502: {ComplexityList.Limit(Metric.CyclomaticComplexity)}\n");
+        var limit = ComplexityList.Limit(Metric.CognitiveComplexity);
+        File.WriteAllText(cognitive, $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <AnalysisInput><Rules><Rule><Key>{CognitiveRule}</Key><Parameters>
+              <Parameter><Key>threshold</Key><Value>{limit}</Value></Parameter>
+              <Parameter><Key>propertyThreshold</Key><Value>{limit}</Value></Parameter>
+            </Parameters></Rule></Rules></AnalysisInput>
+            """);
         var targets = Path.Combine(work, "maintainability.targets");
-        // Both rules stay warnings so every project still builds and reports; all other warnings remain errors.
-        // Test projects (IsTestProject=true) receive no metrics configuration, so neither rule runs on them.
+        // The three rules stay warnings so every project still builds and reports; all other warnings remain errors.
+        // Test projects (IsTestProject=true) receive no configuration and no analyzer, so no rule runs on them.
         File.WriteAllText(targets, $"""
             <Project>
-              <PropertyGroup><WarningsNotAsErrors>$(WarningsNotAsErrors);CA1505;CA1502</WarningsNotAsErrors></PropertyGroup>
+              <PropertyGroup><WarningsNotAsErrors>$(WarningsNotAsErrors);CA1505;CA1502;{CognitiveRule}</WarningsNotAsErrors></PropertyGroup>
               <ItemGroup Condition="'$(IsTestProject)' != 'true'">
                 <EditorConfigFiles Include="{System.Security.SecurityElement.Escape(config)}" />
                 <AdditionalFiles Include="{System.Security.SecurityElement.Escape(thresholds)}" />
+                <AdditionalFiles Include="{System.Security.SecurityElement.Escape(cognitive)}" />
+                <Analyzer Include="{System.Security.SecurityElement.Escape(analyzer)}" />
               </ItemGroup>
             {CouplingGate.InventoryTarget(inventory)}
             </Project>
@@ -1420,8 +1479,9 @@ static partial class MaintainabilityGate
     {
         var reported = Analyse(work, CanaryBuild(work, "Canary", ""), targets, inventory);
         foreach (var metric in Enum.GetValues<Metric>())
-            if (!reported.Any(violation => violation.Metric == metric))
-                throw new InvalidOperationException($"The canary was not reported for {metric}, so its rule did not run.");
+            foreach (var member in new[] { TopLevel, "Canary.Inner.Score" })
+                if (!reported.Any(score => score.Metric == metric && score.Member == member && score.File == Path.Combine("Canary", "Canary.cs")))
+                    throw new InvalidOperationException($"The canary's {member} was not reported for {metric}, so its rule did not run or its name was misread.");
         // The same member in a test project is the control: any report means the test exclusion failed.
         if (Analyse(work, CanaryBuild(work, "TestCanary", "#:property IsTestProject=true\n"), targets, inventory).Length != 0)
             throw new InvalidOperationException("The test-project canary was reported, so test projects are not excluded.");
@@ -1431,13 +1491,26 @@ static partial class MaintainabilityGate
     static Build CanaryBuild(string work, string name, string header)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, name)).FullName;
-        var source = new System.Text.StringBuilder(header +
-            "System.Console.WriteLine(Canary.Score(args.Length));\nstatic class Canary\n{\n    public static int Score(int x)\n    {\n        var y = 0;\n");
-        for (var i = 1; i <= 120; i++)
-            source.Append(System.Globalization.CultureInfo.InvariantCulture, $"        if (x == {i}) y += {i} * x % 7;\n");
-        source.Append("        return y;\n    }\n}\n");
+        var branches = string.Concat(Enumerable.Range(1, 120).Select(i => $"            if (x == {i}) y += {i} * x % 7;\n"));
         var file = Path.Combine(directory, name + ".cs");
-        File.WriteAllText(file, source.ToString());
+        // The top-level statements and a member of a nested type break every limit. The first line is no statement.
+        File.WriteAllText(file, $$"""
+            {{header}}// The canary of the maintainability gate.
+            var x = args.Length;
+            var y = Canary.Inner.Score(x);
+            {{branches}}System.Console.WriteLine(y);
+            static class Canary
+            {
+                public static class Inner
+                {
+                    public static int Score(int x)
+                    {
+                        var y = 0;
+            {{branches}}            return y;
+                    }
+                }
+            }
+            """);
         return new(name, ["build", file, "--artifacts-path", Path.Combine(work, name + "-artifacts")], Coupling: false);
     }
 
@@ -1472,15 +1545,44 @@ static partial class MaintainabilityGate
             .Order(StringComparer.Ordinal).ToArray();
     }
 
-    static Violation[] Analyse(string root, Build build, string targets, string inventory)
+    static MemberScore[] Analyse(string root, Build build, string targets, string inventory)
     {
         var output = Compile(root, build, targets, inventory);
-        return [.. DiagnosticLine().Matches(output).Select(match => new Violation(
-            ParseRule(match.Groups["rule"].Value),
-            Path.GetRelativePath(root, match.Groups["file"].Value),
-            int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture),
-            match.Groups["symbol"].Value,
-            int.Parse(match.Groups["score"].Value, System.Globalization.CultureInfo.InvariantCulture)))];
+        MemberScore[] scores = [.. DiagnosticLine().Matches(output).Select(match => ReadScore(root, match))];
+        // A changed message would otherwise go unread, and its member unscored.
+        var reported = RuleMention().Count(output);
+        return scores.Length == reported ? scores
+            : throw new InvalidOperationException($"{build.Label}: read {scores.Length} of {reported} complexity reports.");
+    }
+
+    static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
+    {
+        int Number(string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var file = match.Groups["file"].Value;
+        return new(ParseRule(match.Groups["rule"].Value), Path.GetRelativePath(root, file), Number("line"),
+            match.Groups["name"].Value is "<Main>$" or "top-level file" ? TopLevel : MemberAt(File.ReadAllLines(file), Number("line"), Number("column")),
+            Number("score"));
+    }
+
+    const string TopLevel = "top-level statements";
+
+    // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
+    // the types that hold it. A type is found by its indentation, which the formatting rules fix; a closing brace shows
+    // that a type at its own indentation has ended.
+    internal static string MemberAt(string[] lines, int line, int column)
+    {
+        var text = lines[line - 1];
+        var name = Identifier().Match(text[(column - 1)..]);
+        var member = name.Success ? name.Value : text[(column - 1)..].Trim();
+        var indent = text.Length - text.TrimStart().Length;
+        foreach (var candidate in lines[..(line - 1)].Reverse())
+            if (candidate.TrimStart() is ['}', ..] closing) indent = Math.Min(indent, candidate.Length - closing.Length);
+            else if (TypeDeclaration().Match(candidate) is { Success: true } type && type.Groups["indent"].Length < indent)
+            {
+                member = type.Groups["name"].Value + "." + member;
+                indent = type.Groups["indent"].Length;
+            }
+        return member;
     }
 
     // Rebuilds from scratch with the injected targets, into the build's own output folder; the emptied inventory folder
@@ -1496,7 +1598,7 @@ static partial class MaintainabilityGate
             $"{build.Label} build failed (exit {exitCode}); the gate scores only a compiling candidate.\n{output}");
     }
 
-    static (int ExitCode, string Output) Execute(string directory, string executable, string[] arguments)
+    internal static (int ExitCode, string Output) Execute(string directory, string executable, string[] arguments)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -1510,13 +1612,324 @@ static partial class MaintainabilityGate
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        return (process.ExitCode, output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult());
+        // The output is data when the command succeeds, so a warning on the error stream is only part of a failure.
+        return (process.ExitCode, output.GetAwaiter().GetResult() + (process.ExitCode == 0 ? "" : error.GetAwaiter().GetResult()));
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(
-        @"^\s*(?<file>.+?)\((?<line>\d+),\d+\): warning (?<rule>CA1505|CA1502): '(?<symbol>[^']+)' has a (?:maintainability index|cyclomatic complexity) of '(?<score>\d+)'",
+        @"^\s*(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): warning (?<rule>CA1505|CA1502|S3776): (?:'(?<name>[^']+)' has a (?:maintainability index|cyclomatic complexity) of '|Refactor this (?<name>.+?) to reduce its Cognitive Complexity from )(?<score>\d+)",
         System.Text.RegularExpressions.RegexOptions.Multiline)]
     private static partial System.Text.RegularExpressions.Regex DiagnosticLine();
+
+    [System.Text.RegularExpressions.GeneratedRegex("warning (?:CA1505|CA1502|S3776):")]
+    private static partial System.Text.RegularExpressions.Regex RuleMention();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^S\d{3,5}$")]
+    private static partial System.Text.RegularExpressions.Regex SonarRule();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^@?\w+")]
+    private static partial System.Text.RegularExpressions.Regex Identifier();
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(?<indent>\s*)(?:(?:public|internal|private|protected|file|static|sealed|abstract|partial|readonly|ref|unsafe|new) )*(?:class|struct|interface|record(?: class| struct)?) (?<name>\w+)")]
+    private static partial System.Text.RegularExpressions.Regex TypeDeclaration();
+}
+
+enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
+/// <summary>One member over a limit, as a gate build reported it.</summary>
+sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
+/// <summary>One entry of the list: the member, and the score it may not exceed.</summary>
+sealed record ListedMember(string File, string Member, Metric Metric, int Score)
+{
+    public (string, string, Metric) Key => (File, Member, Metric);
+}
+enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
+/// <summary>One reason to refuse. Listed is the score on the list, or on main's list for Raised.</summary>
+sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
+
+/// <summary>
+/// The complexity limits, and the shrinking list of the members that were over them when the owner lowered them
+/// (31 December 2026). An entry holds one member's score for one metric. A member that is not listed must meet the limit;
+/// a listed one may not get worse, and its entry follows every improvement until it is removed. Nothing is ever added:
+/// the list is compared with the one in the commit this checkout shares with origin/main. No entry lifts a member over
+/// the ceilings, which are the limits of 5 November 2026. When the list is empty, delete it and this class's list rules.
+/// </summary>
+static class ComplexityList
+{
+    public const string FilePath = "tools/anvil/complexity-list.json";
+
+    public static int Limit(Metric metric) => metric switch
+    {
+        Metric.MaintainabilityIndex => 25,
+        Metric.CyclomaticComplexity => 20,
+        Metric.CognitiveComplexity => 25,
+        _ => throw new ArgumentOutOfRangeException(nameof(metric))
+    };
+
+    // Cognitive complexity had no limit before, so it has no ceiling.
+    static int? Ceiling(Metric metric) => metric switch
+    {
+        Metric.MaintainabilityIndex => 20,
+        Metric.CyclomaticComplexity => 25,
+        Metric.CognitiveComplexity => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(metric))
+    };
+
+    public static string Limits => $"CA1505 index >= {Limit(Metric.MaintainabilityIndex)}, CA1502 cyclomatic complexity <= " +
+        $"{Limit(Metric.CyclomaticComplexity)}, S3776 cognitive complexity <= {Limit(Metric.CognitiveComplexity)}";
+
+    // How far a score is past a value; a maintainability index gets worse as it falls.
+    static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
+
+    public static int Excess(MemberScore score) => Past(score.Metric, score.Score, Limit(score.Metric));
+
+    static bool OverCeiling(MemberScore score) =>
+        Ceiling(score.Metric) is { } ceiling && Past(score.Metric, score.Score, ceiling) > 0;
+
+    public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[]? published)
+    {
+        var listed = list.DistinctBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Score);
+        var members = Members(scores);
+        return [.. members.SelectMany(member => JudgeMember([.. member], listed)),
+            .. list.GroupBy(entry => entry.Key).Where(entries => entries.Count() > 1).Select(entries => Refuse(ListFault.Repeated, entries.First())),
+            .. list.Where(entry => !members.Contains(entry.Key)).Select(entry => Refuse(ListFault.NotNeeded, entry)),
+            .. published is null ? [] : list.SelectMany(entry => JudgeEntry(entry, published))];
+    }
+
+    // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
+    static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
+        scores.OrderByDescending(Excess).ToLookup(score => (score.File, score.Member, score.Metric));
+
+    static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
+    {
+        var worst = scores[0];
+        int? entry = listed.TryGetValue((worst.File, worst.Member, worst.Metric), out var score) ? score : null;
+        if (JudgeScore(worst, entry) is { } kind) yield return Refuse(kind, worst, entry);
+        foreach (var other in scores.Skip(1)) yield return Refuse(ListFault.OverLimit, other, null);
+    }
+
+    static ListFault? JudgeScore(MemberScore score, int? listed)
+    {
+        if (OverCeiling(score)) return ListFault.OverCeiling;
+        if (listed is not { } value) return ListFault.OverLimit;
+        return Past(score.Metric, score.Score, value) switch
+        {
+            > 0 => ListFault.Worse,
+            < 0 => ListFault.Improved,
+            _ => null
+        };
+    }
+
+    static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
+    {
+        var before = published.FirstOrDefault(other => other.Key == entry.Key);
+        if (before is null) yield return Refuse(ListFault.Added, entry);
+        else if (Past(entry.Metric, entry.Score, before.Score) > 0)
+            yield return Refuse(ListFault.Raised, entry) with { Listed = before.Score };
+    }
+
+    static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
+        new(kind, score.Metric, score.File, score.Line, score.Member, score.Score, listed);
+
+    static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
+        new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
+
+    /// <summary>The list these scores allow: every member over a limit while main has no list, and afterwards only
+    /// main's entries, removed or lowered. A member that got worse keeps main's score, so the gate still refuses it.</summary>
+    public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[]? published)
+    {
+        var worst = Members(scores).Select(member => member.First()).ToArray();
+        if (published is null) return [.. worst.Where(score => !OverCeiling(score)).Select(List)];
+        var before = published.ToDictionary(entry => entry.Key);
+        return [.. worst.Select(List).Where(entry => before.ContainsKey(entry.Key))
+            .Select(entry => Past(entry.Metric, entry.Score, before[entry.Key].Score) > 0 ? before[entry.Key] : entry)];
+
+        static ListedMember List(MemberScore score) => new(score.File, score.Member, score.Metric, score.Score);
+    }
+
+    public static string Describe(ComplexityFault fault)
+    {
+        var place = fault.Line > 0 ? $"{fault.File}:{fault.Line}" : fault.File;
+        return $"FAIL {Label(fault.Metric)} {place} {fault.Member}: {Reason(fault)}";
+    }
+
+    static string Reason(ComplexityFault fault) => fault.Kind switch
+    {
+        ListFault.OverLimit => $"{fault.Score}, limit {Limit(fault.Metric)}, not listed. Simplify it; the list takes no new entries.",
+        ListFault.OverCeiling => $"{fault.Score}, over the ceiling {Ceiling(fault.Metric)}, which no entry lifts. Simplify it.",
+        ListFault.Worse => $"{fault.Score}, limit {Limit(fault.Metric)}, listed {fault.Listed}. This checkout made it worse; bring it back to {fault.Listed} or better.",
+        ListFault.Improved => $"{fault.Score}, limit {Limit(fault.Metric)}, listed {fault.Listed}. It improved: set its entry in {FilePath} to {fault.Score}.",
+        ListFault.NotNeeded => $"listed {fault.Listed}, but it now meets the limit {Limit(fault.Metric)} or is gone. Remove its entry from {FilePath}.",
+        ListFault.Added => $"listed {fault.Listed}, but main does not list it. Remove the entry and simplify the member to the limit {Limit(fault.Metric)}.",
+        ListFault.Raised => $"listed {fault.Score}, but main lists {fault.Listed}. Restore main's entry.",
+        ListFault.Repeated => $"listed more than once in {FilePath}. Keep one entry.",
+        _ => throw new ArgumentOutOfRangeException(nameof(fault))
+    };
+
+    static string Label(Metric metric) => metric switch
+    {
+        Metric.MaintainabilityIndex => "MI",
+        Metric.CyclomaticComplexity => "CC",
+        Metric.CognitiveComplexity => "COG",
+        _ => throw new ArgumentOutOfRangeException(nameof(metric))
+    };
+
+    static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
+        ? metric : throw new InvalidOperationException($"{FilePath} names an unknown metric: {label}");
+
+    public static ListedMember[] Load(string root) => Parse(File.ReadAllText(Path.Combine(root, FilePath)));
+
+    /// <summary>The list in the commit this checkout shares with origin/main; null when that commit has none.</summary>
+    public static ListedMember[]? Published(string root)
+    {
+        var shared = Git(root, "merge-base", "HEAD", "origin/main").Trim();
+        return Git(root, "ls-tree", "--name-only", shared, "--", FilePath).Trim().Length == 0 ? null
+            : Parse(Git(root, "show", $"{shared}:{FilePath}"));
+    }
+
+    static string Git(string root, params string[] arguments)
+    {
+        var (exitCode, output) = MaintainabilityGate.Execute(root, "git", arguments);
+        return exitCode == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {output}");
+    }
+
+    public static ListedMember[] Parse(string json)
+    {
+        try { return [.. JsonNode.Parse(json)!.AsArray().Select(ReadEntry)]; }
+        catch (Exception error) when (error is JsonException or FormatException or NullReferenceException)
+        {
+            throw new InvalidOperationException($"{FilePath} is not a list of file, member, metric and score: {error.Message}", error);
+        }
+    }
+
+    static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
+        ? new(entry["file"]!.GetValue<string>(), entry["member"]!.GetValue<string>(),
+            ParseMetric(entry["metric"]!.GetValue<string>()), entry["score"]!.GetValue<int>())
+        : throw new InvalidOperationException($"{FilePath}: every entry needs exactly file, member, metric and score.");
+
+    // One entry a line, in a fixed order, so that lanes that remove distant entries merge cleanly. Neighbouring removals
+    // conflict in git; the answer to such a conflict is to remove both.
+    public static void Save(string root, ListedMember[] list)
+    {
+        var lines = list.OrderBy(entry => entry.File, StringComparer.Ordinal).ThenBy(entry => entry.Member, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Metric).Select(entry => "  " + new JsonObject
+            {
+                ["file"] = entry.File, ["member"] = entry.Member, ["metric"] = Label(entry.Metric), ["score"] = entry.Score
+            }.ToJsonString());
+        File.WriteAllText(Path.Combine(root, FilePath), "[\n" + string.Join(",\n", lines) + "\n]\n");
+    }
+}
+
+/// <summary>The list rules' own decision, checked before every gate run, as the gate checks its canaries.</summary>
+static class ComplexityListSelfCheck
+{
+    sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[]? Published, ListFault[] Expected);
+
+    static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
+    static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
+
+    static readonly Case[] Cases =
+    [
+        new("nothing over a limit", [], [], [], []),
+        new("a listed member at its score", [Scored(30)], [Listed(30)], [Listed(30)], []),
+        new("an unlisted member", [Scored(30)], [], [], [ListFault.OverLimit]),
+        new("another metric of a listed member", [Scored(22, Metric.CyclomaticComplexity)], [Listed(30)], [Listed(30)],
+            [ListFault.OverLimit, ListFault.NotNeeded]),
+        new("a member of the same name in another file", [Scored(30) with { File = "B.cs" }], [Listed(30)], [Listed(30)],
+            [ListFault.OverLimit, ListFault.NotNeeded]),
+        new("a worse complexity", [Scored(31)], [Listed(30)], [Listed(30)], [ListFault.Worse]),
+        new("a worse index", [Scored(22, Metric.MaintainabilityIndex)], [Listed(23, Metric.MaintainabilityIndex)],
+            [Listed(23, Metric.MaintainabilityIndex)], [ListFault.Worse]),
+        new("an improvement not recorded", [Scored(28)], [Listed(30)], [Listed(30)], [ListFault.Improved]),
+        new("an improvement recorded", [Scored(28)], [Listed(28)], [Listed(30)], []),
+        new("a better index recorded", [Scored(24, Metric.MaintainabilityIndex)], [Listed(24, Metric.MaintainabilityIndex)],
+            [Listed(23, Metric.MaintainabilityIndex)], []),
+        new("an entry no longer needed", [], [Listed(30)], [Listed(30)], [ListFault.NotNeeded]),
+        new("a renamed member", [Scored(30)], [Listed(30, member: "Old")], [Listed(30, member: "Old")], [ListFault.OverLimit, ListFault.NotNeeded]),
+        new("an added entry", [Scored(30)], [Listed(30)], [], [ListFault.Added]),
+        new("a raised entry", [Scored(31)], [Listed(31)], [Listed(30)], [ListFault.Raised]),
+        new("a repeated entry", [Scored(30)], [Listed(30), Listed(30)], [Listed(30)], [ListFault.Repeated]),
+        new("a second overload", [Scored(30), Scored(27, line: 9)], [Listed(30)], [Listed(30)], [ListFault.OverLimit]),
+        new("a listed member over the ceiling", [Scored(26, Metric.CyclomaticComplexity)], [Listed(26, Metric.CyclomaticComplexity)],
+            [Listed(26, Metric.CyclomaticComplexity)], [ListFault.OverCeiling]),
+        new("a listed member at the ceiling", [Scored(25, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)],
+            [Listed(25, Metric.CyclomaticComplexity)], []),
+        new("the first list, before main has one", [Scored(30)], [Listed(30)], null, []),
+    ];
+
+    public static void Verify()
+    {
+        foreach (var test in Cases)
+        {
+            ListFault[] found = [.. ComplexityList.Judge(test.Scores, test.List, test.Published).Select(fault => fault.Kind)];
+            Require(found.SequenceEqual(test.Expected), $"{test.Name}: expected [{string.Join(", ", test.Expected)}], found [{string.Join(", ", found)}]");
+        }
+        Require(ComplexityList.Shrink([Scored(30)], null) is [{ Score: 30 }], "the first list holds the members over a limit");
+        Require(ComplexityList.Shrink([Scored(30)], []).Length == 0, "a later list takes no new entry");
+        Require(ComplexityList.Shrink([Scored(28)], [Listed(30)]) is [{ Score: 28 }], "an improvement lowers its entry");
+        Require(ComplexityList.Shrink([Scored(31)], [Listed(30)]) is [{ Score: 30 }], "a worse score does not raise its entry");
+        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], null).Length == 0, "the first list holds no member over a ceiling");
+        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)]) is [{ Score: 25 }],
+            "a member that rose over a ceiling keeps its entry");
+        Require(ComplexityList.Parse(Entry("COG", "30")) is [{ Metric: Metric.CognitiveComplexity, Score: 30 }], "an entry is read");
+        foreach (var malformed in Malformed) RequireRefused(malformed);
+        foreach (var (name, expected) in Names) RequireNamed(name, expected);
+        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + Names.Length + 7} cases");
+    }
+
+    // Each member's name appears once in the source below, so it gives the position that the analyzer would report.
+    static readonly (string Name, string Expected)[] Names =
+        [("Inside", "Outer.Edge.Inside"), ("Beside", "Outer.Beside"), ("Local", "Outer.Local"), ("After", "Outer.After"), ("Other", "Second.Other")];
+
+    static readonly string[] NamedSource = """
+        sealed class Outer<T> where T : struct
+        {
+            readonly record struct Edge(int A)
+            {
+                public int Inside() => A;
+            }
+            int Beside()
+            {
+                static int Local() => 1;
+            }
+            int After => 2;
+        }
+        static class Second
+        {
+            static int Other;
+        }
+        """.Split('\n');
+
+    static void RequireNamed(string name, string expected)
+    {
+        var line = Array.FindIndex(NamedSource, text => text.Contains(name, StringComparison.Ordinal));
+        var found = MaintainabilityGate.MemberAt(NamedSource, line + 1, NamedSource[line].IndexOf(name, StringComparison.Ordinal) + 1);
+        Require(found == expected, $"{name} is {expected}, not {found}");
+    }
+
+    static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
+
+    static readonly string[] Malformed =
+    [
+        Entry("LOC", "30"),
+        Entry("COG", "\"30\""),
+        Entry("COG", "30,\"reason\":\"later\""),
+        """[{"file":"A.cs","name":"Run","metric":"COG","score":30}]""",
+        "{}",
+        "",
+    ];
+
+    static void RequireRefused(string json)
+    {
+        try { ComplexityList.Parse(json); }
+        catch (InvalidOperationException) { return; }
+        throw new InvalidOperationException("Complexity list self-check failed: this list was not refused: " + json);
+    }
+
+    static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("Complexity list self-check failed: " + message);
+    }
 }
 
 /// <summary>
@@ -1811,7 +2224,7 @@ static class CouplingGate
     static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
     // MSBuild reports physical paths, so symbolic links in the root (such as macOS /var and /tmp) are resolved first.
-    static string RealPath(string path)
+    internal static string RealPath(string path)
     {
         var full = Path.GetFullPath(path);
         var current = Path.GetPathRoot(full) ?? throw new InvalidOperationException("No filesystem root for " + full);
