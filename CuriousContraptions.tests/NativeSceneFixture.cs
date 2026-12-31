@@ -162,7 +162,7 @@ public sealed class NativeSceneFixture : FixtureBase, IAsyncLifetime
         Assert.Contains("requires a browser document", Assert.Single(Errors.Drain()).ToString(), StringComparison.Ordinal);
         // This assembly's single fixture must establish cold startup before any test accesses the catalogue.
         Assert.Throws<InvalidOperationException>(() => PuzzleCatalogue.Playable);
-        var scene = new Workshop { Name = "Workshop" };
+        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // External browser registration is explicitly supplied by this native host.
         scene.ClientFactory = async () =>
         {

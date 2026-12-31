@@ -22,4 +22,5 @@ public readonly record struct AnimationChannelValue(AnimationTargetId Target, ul
 public sealed record AnimationChannelBatch(RuntimeSessionId Session, SimulationEpoch World, PhysicalTime Moment,
     ImmutableArray<AnimationChannelValue> Channels);
 
+/// <summary>Why a control waits. <see cref="Preparation"/>: an installation is prepared, or the one that the control names is still to come.</summary>
 public enum AnimationDeferralCause : uint { Preparation = 1 }

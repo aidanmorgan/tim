@@ -109,7 +109,12 @@ public sealed partial class PalettePlacementTests
         client.Answer = PlacementAnswer.Rejected;
         client.Complete();
         goOn();
-        var why = first == Asked.Load ? "The machine in this save cannot be built. Your machine stays as it is." : Refused;
+        var why = first switch
+        {
+            Asked.Load => "The machine in this save cannot be built. Your machine stays as it is.",
+            Asked.Lesson => LevelRefused,
+            _ => Refused
+        };
         Assert.Equal((sent + 1, WorkshopSimulationPhase.Building, why + Dropped), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
     });
 
@@ -307,7 +312,7 @@ public sealed partial class PalettePlacementTests
             var sent = client.EditCount;
             loading.SetResult();
             Assert.Equal((saved, sent + 1), (Battery(scene, "capacity"), client.EditCount));
-            Assert.Equal("Loaded.", Status(scene));
+            Assert.Equal("Loaded. Undo brings your machine back.", Status(scene));
         }
         finally { Release(scene); }
     });

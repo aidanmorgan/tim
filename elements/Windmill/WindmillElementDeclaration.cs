@@ -15,7 +15,7 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
         "Airflow turns the blades and drives connected machines. Rear airflow reverses rotation; loads slow the shaft.",
         new(.4f, .721569f, .788235f, 1), 67, "res://elements/Windmill/icon.svg",
         ScenePath: "res://elements/Windmill/windmill.tscn",
-        [new("radians_per_force", "Speed per force", ParameterUnit.RadianPerSecondPerNewton, ParameterKind.Real, .1f, 4, .6666667f, [])]);
+        [new("radians_per_force", "Speed in wind", ParameterUnit.RadianPerSecondPerNewton, ParameterKind.Real, .1f, 4, .6666667f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Static;

@@ -199,8 +199,8 @@ public sealed partial class PalettePlacementTests
             Open(scene, lesson);
             Whole();
         }
-        status.Text = "This device has no memory free to go back to building. Try again, or reload the page. Reloading loses changes since your " +
-            "last save. What was still waiting is not done.";
+        status.Text = "This device has no memory free to go back to building. Try again, or reload the page. This browser does not keep " +
+            "your machine in \"One thing leads to another\". A reload loses it. What was still waiting is not done.";
         Frame(scene);
         Whole();
 

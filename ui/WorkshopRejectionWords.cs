@@ -23,6 +23,25 @@ internal static class WorkshopRejectionWords
     public const string NothingToSet = "This part has nothing to set.";
     public const string ChooseMovable = "Choose a part that can be moved first.";
 
+    // Said of the machine that the browser keeps by itself.
+    public const string NotKept = "This browser does not keep your machine. A reload loses it.";
+    /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
+    public static string NotKeptIn(PuzzleId level) =>
+        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
+    public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
+    public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
+
+    /// <summary>Why the changes in a level are not kept; null when they are, or when that is told by <see cref="NotKept"/>.</summary>
+    internal static string? NotWritten(Keeping state) => state switch
+    {
+        Keeping.NotFetched => NotFetched,
+        Keeping.Withheld => "Your machine is still in this browser. Changes here are not kept.",
+        Keeping.WithheldUnwritten => "This browser may not have your machine yet. Changes here are not kept.",
+        _ => null
+    };
+
+    private const string LevelNotBuilt = "This level cannot be opened.";
+
     // Said of a save, whether its own check or a rule of the machine refuses it.
     private const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
     private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
@@ -33,7 +52,16 @@ internal static class WorkshopRejectionWords
     public static string OfThrown(Exception refusal, RefusedRequest request = RefusedRequest.Edit) => refusal switch
     {
         WorkshopTransportException => "It is not clear whether this was done. If the machine no longer answers, reload the page.",
-        WorkshopEditRejectedException edit => request == RefusedRequest.Load ? OfSavedMachine(edit.Reason) : OfEdit(edit.Reason),
+        WorkshopEditRejectedException edit => request switch
+        {
+            RefusedRequest.Load => OfSavedMachine(edit.Reason),
+            RefusedRequest.Lesson or RefusedRequest.StartAgain => LevelNotBuilt,
+            RefusedRequest.Kept => KeptFromElsewhere,
+            // A change of difficulty can meet the same rules as an edit.
+            RefusedRequest.Edit or RefusedRequest.Difficulty => OfEdit(edit.Reason),
+            _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request.")
+        },
+        WorkshopSaveRejectedException when request == RefusedRequest.Kept => KeptFromElsewhere,
         WorkshopSaveRejectedException { Setting: { } setting } => "This save cannot be loaded: " + OfSetting(setting),
         WorkshopSaveRejectedException save => OfSave(save.Reason),
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a declared refusal has words.")
@@ -95,15 +123,22 @@ internal static class WorkshopRejectionWords
     /// <summary>The words of a request that was not carried out, for what was asked. One that a newer request took over names no reason of its
     /// own.</summary>
     public static string Of(WorkshopCommandResult result, RefusedRequest request = RefusedRequest.Edit) =>
-        request == RefusedRequest.Load && RefusesTheMachine(result) ? OfSavedMachine(result.Reason)
+        request != RefusedRequest.Edit && RefusesTheMachine(result) ? OfMachine(request, tooLarge: result.Reason == WorkshopRejection.Capacity)
             : Of(result.Outcome == WorkshopCommandOutcome.Superseded ? WorkshopRejection.WrongRevision : result.Reason);
 
     /// <summary>Whether the simulation refused the machine that it was given, and not the moment or the way in which it was asked.</summary>
     public static bool RefusesTheMachine(WorkshopCommandResult result) => result is { Outcome: WorkshopCommandOutcome.Rejected,
         Reason: WorkshopRejection.InvalidConstruction or WorkshopRejection.GpuAdmission or WorkshopRejection.Capacity };
 
-    private static string OfSavedMachine(WorkshopRejection reason) => reason == WorkshopRejection.Capacity
-        ? "The machine in this save is too large for this device." : "The machine in this save cannot be built.";
+    /// <summary>Why a machine that the player did not change himself is not put on the bench.</summary>
+    private static string OfMachine(RefusedRequest request, bool tooLarge) => request switch
+    {
+        RefusedRequest.Load => tooLarge ? "The machine in this save is too large for this device." : "The machine in this save cannot be built.",
+        RefusedRequest.Lesson or RefusedRequest.StartAgain => tooLarge ? "This level is too large for this device." : LevelNotBuilt,
+        RefusedRequest.Difficulty => tooLarge ? "At this difficulty the machine is too large for this device." : "This difficulty is not possible with your machine.",
+        RefusedRequest.Kept => tooLarge ? "Your last machine here is now too large for this device." : KeptFromElsewhere,
+        _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request for a whole machine.")
+    };
 
     private static string Of(WorkshopRejection reason) => reason switch
     {
@@ -136,9 +171,16 @@ internal static class WorkshopRejectionWords
     };
 
     /// <summary>The words of a refused Reset. The run goes on, so no part can be taken away to make room.</summary>
-    public static string OfReset(WorkshopCommandResult result) => result.Reason == WorkshopRejection.Capacity
-        ? "This device has no memory free to go back to building. Try again, or reload the page. Reloading loses changes since your last save."
+    /// <param name="lost">What a reload loses, in words; null when nothing.</param>
+    public static string OfReset(WorkshopCommandResult result, string? lost) => result.Reason == WorkshopRejection.Capacity
+        ? $"This device has no memory free to go back to building. Try again, or reload the page. {OfReload(lost)}"
         : Of(result);
+
+    /// <summary>The words of a lost connection, which only a reload mends.</summary>
+    /// <param name="lost">What a reload loses, in words; null when nothing.</param>
+    public static string Disconnected(string? lost) => $"The machine no longer answers. Reload the page. {OfReload(lost)}";
+
+    private static string OfReload(string? lost) => lost ?? "Your machine is kept.";
 
     /// <summary>The words that answer Cancel. A request that was answered already may have been carried out or refused; its own answer
     /// says which.</summary>

@@ -33,7 +33,7 @@ public partial class Workshop
         (GetViewport().GuiGetFocusOwner() is WorkshopButton reached && reached.HasFocus(ignoreHiddenFocus: true) ? reached : null);
 
     /// <summary>Whether the status line gives the reason of a refusal, waits for an answer or says that the machine has stopped.</summary>
-    private bool StatusIsNeeded => Checks || !_line.IsEmpty || !_runWishes.IsEmpty || _refusal is not null || _status.Text == _refusedWords ||
+    private bool StatusIsNeeded => Checks || !_line.IsEmpty || !_runWishes.IsEmpty || _refusal is not null || ShowsRefusal ||
         World.TransportState != WorkshopTransportState.Ready || World.WorkshopPhase == WorkshopSimulationPhase.Faulted;
 
     private string WhyOff(WorkshopButton button)
@@ -42,6 +42,7 @@ public partial class Workshop
             if (playback == button) return WhyPlaybackIsOff(kind);
         if (!Builds) return "press Back to building first";
         if (button == _undoButton) return "there is nothing to take back";
+        if (button == _startAgain) return "nothing has been changed yet";
         return button is StepButton ? "this part is fixed" : "this cannot be used now";
     }
 

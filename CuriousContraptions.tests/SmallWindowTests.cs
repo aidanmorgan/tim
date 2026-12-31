@@ -152,7 +152,7 @@ public sealed partial class PalettePlacementTests
             WorkshopCommandKind.Step => "Step",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This command has no playback button.")
         });
-        SwipeUntilShown(scene, list, button, 1);
+        SwipeUntilShown(scene, list, button, -1);
         var (asked, scrolled, from) = (client.Commands.Count, list.ScrollVertical, Middle(button));
         var to = from + new Vector2(0, -60);
         Touch(from, true);
