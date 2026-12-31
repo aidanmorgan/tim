@@ -1995,7 +1995,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
                 new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2))));
             Open(scene, default);
-            Assert.Equal(AsLeft, VisibleStatus(scene));
+            Assert.Equal("Your machine is as you left it in another tab.", VisibleStatus(scene));
             var (part, child, span) = PresentOffsetBoard(scene, client, entry);
             var art = (part.Transform, child.Transform, span.Transform);
             var immutable = scene.World.Construction;
@@ -2038,7 +2038,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             store.Bytes = SaveFixture.Forged(lesson, 5000);
             Action(scene, "Load");
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            Assert.Equal("Loaded. Undo brings back everything as it was.", VisibleStatus(scene));
             Assert.Equal(lesson.Puzzle.Inventory, scene.World.Construction.Puzzle.Inventory);
             Assert.Empty(godot.Errors.Drain());
         }

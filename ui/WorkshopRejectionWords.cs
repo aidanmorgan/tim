@@ -26,8 +26,12 @@ internal static class WorkshopRejectionWords
     // Said of the machine that the browser keeps by itself.
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
-    public static string NotKeptIn(PuzzleId level) =>
-        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
+    public static string NotKeptIn(PuzzleId level) => $"This browser does not keep your machine in {NameOf(level)}. A reload loses it.";
+    /// <summary>Another tab has changed the machine of a level: "here" or "in" the named one.</summary>
+    public static string ChangedInOtherTab(string where) =>
+        $"Another tab has changed your machine {where}. Changes in this tab are not kept: a reload opens the other machine.";
+    /// <summary>How a level is called within a sentence.</summary>
+    public static string NameOf(PuzzleId level) => level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop";
     public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
     public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
 
@@ -37,6 +41,7 @@ internal static class WorkshopRejectionWords
         Keeping.NotFetched => NotFetched,
         Keeping.Withheld => "Your machine is still in this browser. Changes here are not kept.",
         Keeping.WithheldUnwritten => "This browser may not have your machine yet. Changes here are not kept.",
+        Keeping.Overtaken or Keeping.OvertakenAndTold => ChangedInOtherTab("here") + " Save puts this one away.",
         _ => null
     };
 

@@ -768,7 +768,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
+        _status.Text = UndoExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -936,26 +936,26 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(_ =>
+    private void Save() => Ask(waited =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
-        // There is one save, and nobody means to replace a machine by nothing.
-        else if (World.Construction.Instances.Count == 0) RefuseEmptySave();
+        else if (World.Construction.Instances.Count == 0 || StandsAsAtFirst) RefuseSave();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
-        else return StoreAsync();
+        else return StoreAsync(waited);
         return Task.FromResult(true);
     });
-    /// <summary>True when the construction is stored.</summary>
-    private async Task<bool> StoreAsync()
+    /// <summary>False when the browser did not store the construction.</summary>
+    private async Task<bool> StoreAsync(bool waited)
     {
         var stored = false;
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
+            if (await AsksFirstAsync(waited)) return true;
             var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
             await SaveStore.Save(StoredPlace.OwnSave, bytes);
-            stored = true;
+            (stored, _ownSave) = (true, Convert.ToBase64String(bytes));
             if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
             if (_workshopUiRemoved) return true;
@@ -1005,14 +1005,14 @@ public partial class Workshop : Node3D
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
             if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
-            if (await MachineOfAsync(saved.Construction.Puzzle.Id) is not { } replaced) return false;
+            var replaced = await ReplacedInAsync(saved.Construction.Puzzle.Id);
+            if (_workshopUiRemoved) return false;
             // SubmitConstruction owns the existing GPU admission and installation barrier.
-            var priorRevision = World.Construction.Revision;
-            _gpuPending = false;
-            submitted = true;
+            var previous = World.Construction;
+            (_gpuPending, submitted) = (false, true);
             var accepted = await SubmitConstruction(saved.Construction, RefusedRequest.Load);
             // Authority may have committed even if subsequent scene restoration failed.
-            applied = World.Construction.Revision.Value > priorRevision.Value &&
+            applied = World.Construction.Revision.Value > previous.Revision.Value &&
                 World.Construction.Instances.Equals(saved.Construction.Instances) &&
                 World.Construction.Puzzle == saved.Construction.Puzzle &&
                 World.Construction.Connections.Equals(saved.Construction.Connections);
@@ -1023,7 +1023,7 @@ public partial class Workshop : Node3D
                 if (applied) _status.Text = LoadedInPart;
                 return false;
             }
-            PresentLoaded(replaced);
+            PresentLoaded(previous, replaced, encoded);
             return true;
         }
         catch (Exception error)

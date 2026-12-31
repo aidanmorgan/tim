@@ -12,8 +12,10 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.",
-        EmptyNotSaved = "The bench is empty, so nothing was saved.", MachineStays = "Your machine stays as it is.";
-    private const string AsLeft = "Your machine is as you left it.", BringsBack = "Undo brings your machine back.",
+        EmptyNotSaved = "The bench is empty, so nothing was saved.", MachineStays = "Your machine stays as it is.",
+        UntouchedNotSaved = "This level is as it was at first, so nothing was saved.";
+    private const string AsLeft = "Your machine is as you left it.", AsLeftInOtherTab = "Your machine is as you left it in another tab.",
+        BringsBack = "Undo brings your machine back.",
         FetchingMachine = "Fetching your machine from this browser. One moment.";
 
     private MachineKeeper _keeper = null!;
@@ -27,7 +29,7 @@ public partial class Workshop
     internal TimeProvider KeepingClock { get; set; } = TimeProvider.System;
 
     private MachineKeeper Keeper() =>
-        new(SaveStore, machine => WorkshopSaveCodec.Encode(_core.Supply, _bundle, machine), ReadKept, KeepingClock, Diagnostics);
+        new(SaveStore, machine => WorkshopSaveCodec.Encode(_core.Supply, _bundle, machine), (level, stored) => ReadKept(level, stored), KeepingClock, Diagnostics);
 
     /// <summary>Keeps the machine on the bench after an accepted request. A level that was only opened is as the browser has it already.</summary>
     private void KeepMachine(RefusedRequest request)
@@ -60,14 +62,15 @@ public partial class Workshop
         catch (Exception error) { HandlerFailed(nameof(UnwaitedAsync), error); }
     }
 
-    /// <summary>Reads what the browser has kept of a level. Whatever is wrong with it, the level still opens, so nothing stored can shut a
-    /// player out.</summary>
-    private KeptMachine ReadKept(PuzzleId level, string stored)
+    /// <summary>Reads what the browser has kept of a level, or what the player has saved. Whatever is wrong with it, the level still opens, so
+    /// nothing stored can shut a player out.</summary>
+    /// <param name="level">Null for the player's own save, which may be of any level.</param>
+    private KeptMachine ReadKept(PuzzleId? level, string stored)
     {
         try
         {
             var kept = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, stored);
-            if (kept.Construction.Puzzle.Id != level || !kept.Construction.Settings.SameCadence(World.Construction.Settings))
+            if (kept.Construction.Puzzle.Id != (level ?? kept.Construction.Puzzle.Id) ||!kept.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "The kept machine is of another level or cadence.");
             return new(KeptState.Machine, kept);
         }
@@ -135,7 +138,9 @@ public partial class Workshop
             if (sent.Applied)
             {
                 _nextId = new(Math.Max(_nextId.Value, kept.Machine.NextBodyId.Value));
-                PresentLevel(StandsAsAtFirst ? null : AsLeft, withTask: false);
+                var notWritten = NotWritten(level);
+                PresentLevel(notWritten ?? (kept.ByOtherTab ? AsLeftInOtherTab : StandsAsAtFirst ? null : AsLeft), withTask: false);
+                if (notWritten is not null) _keeper.Told(level);
                 return true;
             }
             if (sent.NotThisMachine is not { } why) return false;
@@ -215,58 +220,112 @@ public partial class Workshop
         return true;
     }
 
-    /// <summary>What replaced a machine as a whole, by the revision of the machine that Undo brings back.</summary>
-    private readonly Dictionary<ConstructionRevision, string> _exchanges = [];
+    /// <param name="By">The button that exchanged one whole machine for another.</param>
+    /// <param name="Replaced">What the other level had, when the new machine came with its own level.</param>
+    private readonly record struct Exchange(string By, WorkshopSavedConstruction? Replaced);
 
-    /// <summary>Shows a whole machine that took the place of another in its level, as one step of Undo after the older ones of that level.</summary>
-    /// <param name="by">The button that did it.</param>
-    private void PresentAsStep(WorkshopConstruction previous, string by)
+    /// <summary>By the revision of the machine that Undo brings back.</summary>
+    private readonly Dictionary<ConstructionRevision, Exchange> _exchanges = [];
+
+    /// <summary>Shows a whole machine that took the place of another, as one step of Undo after the older ones.</summary>
+    private void PresentAsStep(WorkshopConstruction previous, string by, WorkshopSavedConstruction? replaced = null)
     {
-        var steps = _undo.Where(step => step.Puzzle.Id == previous.Puzzle.Id).ToArray();
-        PresentOtherMachine();
-        _undo.AddRange(steps);
+        PresentWithSteps();
         if (previous with { Revision = World.Construction.Revision } != World.Construction)
         {
-            _exchanges[previous.Revision] = by;
+            _exchanges[previous.Revision] = new(by, replaced);
             PushUndo(previous);
         }
         RefreshRecoveryControls();
     }
 
-    private string? WordsOfExchange(WorkshopConstruction undone) => _exchanges.TryGetValue(undone.Revision, out var by) ? $"Undone: {by}." : null;
-
-    /// <summary>The machine that a Load into this level replaces: the one on the bench, or, from another level, the one that is kept of it. Null
-    /// when the page is gone.</summary>
-    private async Task<WorkshopConstruction?> MachineOfAsync(PuzzleId level)
+    private void PresentWithSteps()
     {
-        if (World.Construction.Puzzle.Id == level) return World.Construction;
-        var kept = await Fetched(_keeper.ReadAsync(level));
-        if (_workshopUiRemoved) return null;
-        var (machine, nextId) = kept.State == KeptState.Machine ? (kept.Machine.Construction, kept.Machine.NextBodyId)
-            : AsAtFirst(level, new(PrecisionInput(_precision.Value) / 100f));
-        // An Undo of the Load brings these parts back, so no later part may take their identities.
-        _nextId = new(Math.Max(_nextId.Value, nextId.Value));
-        // A kept machine carries the revision of an earlier visit.
-        return machine with { Revision = World.Construction.Revision };
+        var steps = _undo.ToArray();
+        PresentOtherMachine();
+        _undo.AddRange(steps);
+        RefreshRecoveryControls();
     }
 
-    private void PresentLoaded(WorkshopConstruction previous)
+    /// <summary>Finishes the Undo of a whole exchange. The level that a Load came with gets back what it had.</summary>
+    /// <returns>The words; null when this step was a single change.</returns>
+    private string? UndoExchange(WorkshopConstruction step)
     {
-        PresentAsStep(previous, "Load");
+        if (!_exchanges.Remove(step.Revision, out var exchange)) return null;
+        _ownSave = null;
+        var words = $"Undone: {exchange.By}.";
+        if (exchange.Replaced is not { } replaced) return words;
+        PresentWithSteps();
+        _keeper.Keep(replaced.Construction.Puzzle.Id, replaced);
         KeepLevel();
-        _status.Text = _undo.Count > 0 && _undo[^1] == previous && !IsAsAtFirst(previous) ? $"Loaded. {BringsBack}" : "Loaded.";
-        if (NotWritten(previous.Puzzle.Id) is { } notWritten) _status.Text += " " + notWritten;
+        return NotWritten(World.Construction.Puzzle.Id) is { } notWritten ? $"{words} {notWritten}" : words;
+    }
+
+    /// <summary>What a Load into another level than the one on the bench replaces there; null in the same level.</summary>
+    private async Task<WorkshopSavedConstruction?> ReplacedInAsync(PuzzleId level)
+    {
+        if (World.Construction.Puzzle.Id == level) return null;
+        var kept = await Fetched(_keeper.ReadAsync(level));
+        if (kept.State == KeptState.Machine) return kept.Machine;
+        var (machine, nextId) = AsAtFirst(level, new(PrecisionInput(_precision.Value) / 100f));
+        return new(machine, nextId);
+    }
+
+    /// <param name="save">The stored text of the machine that is on the bench now.</param>
+    private void PresentLoaded(WorkshopConstruction previous, WorkshopSavedConstruction? replaced, string save)
+    {
+        PresentAsStep(previous, "Load", replaced);
+        _ownSave = save;
+        KeepLevel();
+        var undoes = _undo.Count > 0 && _undo[^1] == previous && !IsAsAtFirst(previous);
+        var words = replaced is not null ? "Loaded. Undo brings back everything as it was." : undoes ? $"Loaded. {BringsBack}" : "Loaded.";
+        _status.Text = NotWritten(World.Construction.Puzzle.Id) is { } notWritten ? $"{words} {notWritten}" : words;
+    }
+
+    /// <summary>The stored text of the save that the machine on the bench goes on from: the player saved it or loaded it here.</summary>
+    private string? _ownSave;
+    /// <summary>The question whether Save may replace another machine. It holds for this save and this machine, while the status line says it.</summary>
+    private (string Stored, ConstructionRevision Machine, int Said, long Since)? _asked;
+    /// <summary>A press that comes sooner was made before the player could have read the question.</summary>
+    private static readonly TimeSpan ReadsQuestion = TimeSpan.FromSeconds(1);
+
+    /// <summary>There is one save. Before another machine than its own newer state replaces it, the player is asked, and a second press on Save
+    /// is his answer.</summary>
+    /// <param name="waited">The press was made while another was still being answered.</param>
+    /// <returns>Whether nothing is to be stored now.</returns>
+    private async Task<bool> AsksFirstAsync(bool waited)
+    {
+        var stored = await SaveStore.Load(StoredPlace.OwnSave);
+        if (_workshopUiRemoved) return true;
+        if (stored.Length == 0 || stored == _ownSave || QuestionOf(stored) is not { } question) return false;
+        var machine = World.Construction.Revision;
+        var asked = _asked is { } last && last == (stored, machine, _status.Said, last.Since) ? last.Since : (long?)null;
+        if (asked is { } since && !waited && KeepingClock.GetElapsedTime(since) >= ReadsQuestion) return false;
+        SayNotDone(asked is null ? question : $"Nothing is saved yet. {question}");
+        _asked = (stored, machine, _status.Said, asked ?? KeepingClock.GetTimestamp());
+        return true;
+    }
+
+    /// <summary>What to ask before this save is replaced; null when the player loses nothing by it.</summary>
+    private string? QuestionOf(string stored)
+    {
+        var read = ReadKept(null, stored);
+        if (read.State != KeptState.Machine) return "Your saved machine comes from another version of the game. Press Save again to replace it with this one.";
+        var saved = read.Machine.Construction;
+        return saved with { Revision = World.Construction.Revision } == World.Construction || IsAsAtFirst(saved) ? null
+            : $"Your saved machine is another one, in {WorkshopRejectionWords.NameOf(saved.Puzzle.Id)}. Press Save again to replace it with this one. Load opens it.";
     }
 
     /// <summary>Says that nothing was saved, and what Load does if the player has a save. No other press waits for that second answer, which comes
     /// too late once something else is said.</summary>
-    private void RefuseEmptySave() => _ = UnwaitedAsync(SayEmptyAsync);
+    private void RefuseSave() => _ = UnwaitedAsync(SayNotSavedAsync);
 
-    private async Task SayEmptyAsync()
+    private async Task SayNotSavedAsync()
     {
-        SayNotDone(EmptyNotSaved);
+        var words = World.Construction.Instances.Count == 0 ? EmptyNotSaved : UntouchedNotSaved;
+        SayNotDone(words);
         var said = _status.Said;
-        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved && _status.Said == said) SayNotDone($"{EmptyNotSaved} Load opens what you saved before.");
+        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved && _status.Said == said) SayNotDone($"{words} Load opens what you saved before.");
     }
 
     /// <summary>What the page tells of its own accord, asked in every frame.</summary>
@@ -288,14 +347,19 @@ public partial class Workshop
         if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
         if (!_line.IsEmpty || _keeper.NotKept(World.Construction.Puzzle.Id, untold: true) is not { } level) return;
         if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
-        _status.Text = WordsOfLoss(level);
+        _status.Text = (level == World.Construction.Puzzle.Id ? NotWritten(level) : null) ?? WordsOfLoss(level);
         _keeper.Told(level);
     }
 
-    private string WordsOfLoss(PuzzleId level) =>
-        level == World.Construction.Puzzle.Id ? WorkshopRejectionWords.NotKept : WorkshopRejectionWords.NotKeptIn(level);
+    private string WordsOfLoss(PuzzleId level)
+    {
+        var here = level == World.Construction.Puzzle.Id;
+        if (_keeper.StateOf(level) is Keeping.Overtaken or Keeping.OvertakenAndTold)
+            return WorkshopRejectionWords.ChangedInOtherTab(here ? "here" : $"in {WorkshopRejectionWords.NameOf(level)}");
+        return here ? WorkshopRejectionWords.NotKept : WorkshopRejectionWords.NotKeptIn(level);
+    }
 
     /// <summary>What a reload loses, here or in a level that the player has left. Null when his machines are kept.</summary>
-    private string? LostByReload => _keeper.StateOf(World.Construction.Puzzle.Id) is not (Keeping.Kept or Keeping.Unwritten) ? WorkshopRejectionWords.NotKept
+    private string? LostByReload => _keeper.StateOf(World.Construction.Puzzle.Id) is not (Keeping.Kept or Keeping.Unwritten) ? WordsOfLoss(World.Construction.Puzzle.Id)
         : _keeper.NotKept(World.Construction.Puzzle.Id, untold: false) is { } level ? WordsOfLoss(level) : null;
 }
