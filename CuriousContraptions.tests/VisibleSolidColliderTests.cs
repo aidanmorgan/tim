@@ -87,6 +87,13 @@ public sealed class VisibleSolidColliderTests
     private sealed record Solid(string Path, ColliderShapeKind Kind, NumVector3 Centre, NumQuaternion Rotation, NumVector3 Extents, float MeshError,
         float? Inner, float Allowance);
 
+    /// <summary>The solid art the three ball diverters share, and what the two with a motor add.</summary>
+    private static readonly string[] Tray = ["Visual/LegFront", "Visual/LegBack", "Visual/Foot",
+        .. new[] { "InletFloor", "Floor", "InletWallFront", "InletWallBack", "LaneWallFront", "LaneWallBack", "Divider" }.Select(name => $"Visual/Tray/{name}")];
+    private static readonly string[] SwungBlade = ["Visual/Tray/FlareWallFront", "Visual/Tray/FlareWallBack", "Visual/Tray/NoseFront", "Visual/Tray/NoseBack",
+        "Visual/Tray/Column", "Visual/Tray/Gearbox", "Visual/Socket_PowerIn", "Visual/Rack/Bar", "Visual/Blade/Panel", "Visual/Blade/Post"];
+    private static readonly string[] LaneStripes = ["Visual/Tray/GoldStripe", "Visual/Tray/BlueStripe"];
+
     private static readonly Dictionary<PartId, ArtSpec> Specs = new()
     {
         [new PartId("lamp")] = new(["Visual/Visual_Base", "Visual/Visual_Stem", "Visual/Bulb"], null, [], [], []),
@@ -269,6 +276,28 @@ public sealed class VisibleSolidColliderTests
             "Visual/Socket_ReturnedIn", "Visual/Socket_HomeOut", "Visual/Socket_DeliveredOut", "Visual/Pocket/RearWall", "Visual/Pocket/LeadWall",
             "Visual/Pocket/SideFront", "Visual/Pocket/SideBack", "Visual/Pocket/Shutter"], null, [],
             ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
+        // EL-162 Ball diverter: the wedge follows its setting; the lane stripes are printed on the floor.
+        [new PartId("ball_diverter")] = new([.. Tray, "Visual/Tray/BackWallFront", "Visual/Tray/BackWallBack", "Visual/Tray/Beam", "Visual/Tray/PostFront",
+            "Visual/Tray/PostBack", .. new[] { "PanelFront", "PanelBack", "Stem", "Shoe" }.Select(name => $"Visual/Tray/Plough/{name}")], null, [], LaneStripes, []),
+        // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
+        [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
+            [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
+        // EL-164 Alternating diverter: the same, with a drum on the gearbox, its lid's two colours and the counting lines printed.
+        [new PartId("diverter_alternating")] = new([.. Tray, .. SwungBlade, "Visual/Tray/Drum"], null, [],
+            [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
+        // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
+        [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
+        [new PartId("passive_wheel")] = new(["Visual/Tyre"], null, [], ["Visual/Rim", "Visual/Disc", "Visual/Spokes", "Visual/Spoke", "Visual/Mark", "Visual/Hub"], []),
+        // EL-097 Pool cue: the stick slides on its own body; its rings and the lamp are printed.
+        [new PartId("pool_cue")] = new(["Visual/Base", "Visual/CheekFront", "Visual/CheekBack", "Visual/Lid", "Visual/ForkFront", "Visual/ForkBack",
+            "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn", "Visual/Socket_ReturnIn", "Visual/Stick/Butt", "Visual/Stick/Shaft"], null, [],
+            ["Visual/Lamp", "Visual/Stick/Ring", "Visual/Stick/Ferrule", "Visual/Stick/Chalk"], ["Visual/Stick"]),
+        // EL-053 Screw slide: the block slides and the wheel turns, each on its own body; the thread is printed on the round rod and turned by
+        // its binding; the arrow and the spokes are printed.
+        [new PartId("screw_slide")] = new(["Visual/Foot", "Visual/Bed", "Visual/RailFront", "Visual/RailBack", "Visual/Gearbox", "Visual/Rod",
+            "Visual/Block/Carriage", "Visual/Wheel/Rim"], null, [],
+            ["Visual/ScrewAxis/Thread/*", "Visual/Block/Arrow", "Visual/Wheel/SpokeA", "Visual/Wheel/SpokeB", "Visual/Wheel/Hub"], ["Visual/Block", "Visual/Wheel"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
@@ -356,12 +385,13 @@ public sealed class VisibleSolidColliderTests
                 if (match < 0) unmatched.Add($"'{path}' ({hollow.Kind}, centre {hollow.Centre}, extents {hollow.Extents})");
                 else pool.RemoveAt(match);
             }
-            var chords = art.Meshes.Keys.Where(path => spec.Arc.Any(e => Names(e, path))).Select(path => art.Meshes[path]!).ToArray();
-            if (chords.Length != 0)
+            // The chords under one node are one arc; a part with several arcs holds their colliders in the same order.
+            foreach (var chords in art.Meshes.Keys.Where(path => spec.Arc.Any(e => Names(e, path)))
+                .GroupBy(path => path[..path.LastIndexOf('/')], path => art.Meshes[path]!).OrderBy(group => group.Key, StringComparer.Ordinal))
             {
                 var arc = colliders.FindIndex(collider => collider.ShapeKind == ColliderShapeKind.Torus && collider.HalfExtents.Z != ColliderDeclaration.FullSweep);
-                Assert.True(arc >= 0, $"{element}: no torus segment collider for its drawn arc");
-                AssertArc(chords, colliders[arc], bores);
+                Assert.True(arc >= 0, $"{element}: no torus segment collider for its drawn arc '{chords.Key}'");
+                AssertArc([.. chords], colliders[arc], bores);
                 colliders.RemoveAt(arc);
             }
             foreach (var path in spec.Solid)

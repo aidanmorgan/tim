@@ -1,0 +1,372 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ochre"]
+albedo_color = Color(0.851, 0.62, 0.196, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Blue"]
+albedo_color = Color(0.4, 0.72, 0.79, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Lamp"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_InletFloor"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.9, 0.08, 1.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Mat_Slate")
+size = Vector3(2.3, 0.08, 2.12)
+
+[sub_resource type="BoxMesh" id="Mesh_InletWall"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.92, 0.53, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_FlareWall"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.2785, 0.53, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_LaneWall"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.15, 0.53, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_Divider"]
+material = SubResource("Mat_Slate")
+size = Vector3(1.02, 0.45, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_Nose"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.18, 0.45, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_Leg"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.08, 0.45, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Foot"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.1, 0.05, 2)
+
+[sub_resource type="BoxMesh" id="Mesh_Column"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.2, 0.21, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_Gearbox"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.56, 0.24, 0.24)
+
+[sub_resource type="QuadMesh" id="Mesh_Lamp"]
+material = SubResource("Mat_Lamp")
+size = Vector2(0.16, 0.16)
+
+[sub_resource type="SphereMesh" id="Mesh_Socket"]
+material = SubResource("Mat_Gold")
+radius = 0.07
+height = 0.14
+
+[sub_resource type="QuadMesh" id="Mesh_GoldStripe"]
+material = SubResource("Mat_Gold")
+size = Vector2(0.7, 0.16)
+
+[sub_resource type="QuadMesh" id="Mesh_BlueStripe"]
+material = SubResource("Mat_Blue")
+size = Vector2(0.7, 0.16)
+
+[sub_resource type="QuadMesh" id="Mesh_GoldLabel"]
+material = SubResource("Mat_Gold")
+size = Vector2(0.4, 0.12)
+
+[sub_resource type="QuadMesh" id="Mesh_BlueLabel"]
+material = SubResource("Mat_Blue")
+size = Vector2(0.4, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_Panel"]
+material = SubResource("Mat_Ochre")
+size = Vector3(1.04, 0.4, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Mat_Ochre")
+size = Vector3(0.08, 0.67, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Rack"]
+material = SubResource("Mat_Ochre")
+size = Vector3(0.5, 0.06, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_InletFloor"]
+size = Vector3(0.9, 0.08, 1.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(2.3, 0.08, 2.12)
+
+[sub_resource type="BoxShape3D" id="Shape_InletWall"]
+size = Vector3(0.92, 0.53, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_FlareWall"]
+size = Vector3(1.2785, 0.53, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_LaneWall"]
+size = Vector3(1.15, 0.53, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Divider"]
+size = Vector3(1.02, 0.45, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_Nose"]
+size = Vector3(0.18, 0.45, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Leg"]
+size = Vector3(0.08, 0.45, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Foot"]
+size = Vector3(0.1, 0.05, 2)
+
+[sub_resource type="BoxShape3D" id="Shape_Column"]
+size = Vector3(0.2, 0.21, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_Gearbox"]
+size = Vector3(0.56, 0.24, 0.24)
+
+[sub_resource type="SphereShape3D" id="Shape_Socket"]
+radius = 0.07
+
+[sub_resource type="BoxShape3D" id="Shape_Panel"]
+size = Vector3(1.04, 0.4, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.08, 0.67, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Rack"]
+size = Vector3(0.5, 0.06, 0.06)
+
+[node name="diverter_powered" type="Node3D"]
+
+[node name="Loc_Port_PowerIn" type="Node3D" parent="."]
+position = Vector3(-1.35854, 0.3929, 0.61)
+
+[node name="Loc_Port_SelectBlueIn" type="Node3D" parent="."]
+position = Vector3(0.17637, 0.17718, 1.13)
+
+[node name="Loc_Port_SelectGoldIn" type="Node3D" parent="."]
+position = Vector3(1.11713, 0.04496, 1.13)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Tray" type="Node3D" parent="Visual"]
+quaternion = Quaternion(0, 0, -0.0697565, 0.9975641)
+
+[node name="col_inlet_floor" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(-1.55, -0.04, 0)
+shape = SubResource("Shape_InletFloor")
+
+[node name="col_floor" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.05, -0.04, 0)
+shape = SubResource("Shape_Floor")
+
+[node name="col_inlet_wall_front" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(-1.54, 0.185, 0.51)
+shape = SubResource("Shape_InletWall")
+
+[node name="col_inlet_wall_back" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(-1.54, 0.185, -0.51)
+shape = SubResource("Shape_InletWall")
+
+[node name="col_flare_wall_front" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(-0.528, 0.185, 0.767)
+quaternion = Quaternion(0, -0.2079117, 0, 0.9781476)
+shape = SubResource("Shape_FlareWall")
+
+[node name="col_flare_wall_back" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(-0.528, 0.185, -0.767)
+quaternion = Quaternion(0, 0.2079117, 0, 0.9781476)
+shape = SubResource("Shape_FlareWall")
+
+[node name="col_lane_wall_front" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.625, 0.185, 1.03)
+shape = SubResource("Shape_LaneWall")
+
+[node name="col_lane_wall_back" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.625, 0.185, -1.03)
+shape = SubResource("Shape_LaneWall")
+
+[node name="col_divider" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.69, 0.225, 0)
+shape = SubResource("Shape_Divider")
+
+[node name="col_nose_front" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.1348, 0.225, 0.0658)
+quaternion = Quaternion(0, -0.2249511, 0, 0.9743701)
+shape = SubResource("Shape_Nose")
+
+[node name="col_nose_back" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.1348, 0.225, -0.0658)
+quaternion = Quaternion(0, 0.2249511, 0, 0.9743701)
+shape = SubResource("Shape_Nose")
+
+[node name="col_column" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.4, 0.555, 0)
+shape = SubResource("Shape_Column")
+
+[node name="col_gearbox" type="CollisionShape3D" parent="Visual/Tray"]
+position = Vector3(0.22, 0.78, 0)
+shape = SubResource("Shape_Gearbox")
+
+[node name="col_leg_front" type="CollisionShape3D" parent="."]
+position = Vector3(-1.846, -0.035, 0.45)
+shape = SubResource("Shape_Leg")
+
+[node name="col_leg_back" type="CollisionShape3D" parent="."]
+position = Vector3(-1.846, -0.035, -0.45)
+shape = SubResource("Shape_Leg")
+
+[node name="col_foot" type="CollisionShape3D" parent="."]
+position = Vector3(1.08, -0.235, 0)
+shape = SubResource("Shape_Foot")
+
+[node name="col_socket_power" type="CollisionShape3D" parent="."]
+position = Vector3(-1.35854, 0.3929, 0.61)
+shape = SubResource("Shape_Socket")
+
+[node name="col_socket_blue" type="CollisionShape3D" parent="."]
+position = Vector3(0.17637, 0.17718, 1.13)
+shape = SubResource("Shape_Socket")
+
+[node name="col_socket_gold" type="CollisionShape3D" parent="."]
+position = Vector3(1.11713, 0.04496, 1.13)
+shape = SubResource("Shape_Socket")
+
+[node name="InletFloor" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(-1.55, -0.04, 0)
+mesh = SubResource("Mesh_InletFloor")
+
+[node name="Floor" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.05, -0.04, 0)
+mesh = SubResource("Mesh_Floor")
+
+[node name="InletWallFront" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(-1.54, 0.185, 0.51)
+mesh = SubResource("Mesh_InletWall")
+
+[node name="InletWallBack" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(-1.54, 0.185, -0.51)
+mesh = SubResource("Mesh_InletWall")
+
+[node name="FlareWallFront" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(-0.528, 0.185, 0.767)
+quaternion = Quaternion(0, -0.2079117, 0, 0.9781476)
+mesh = SubResource("Mesh_FlareWall")
+
+[node name="FlareWallBack" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(-0.528, 0.185, -0.767)
+quaternion = Quaternion(0, 0.2079117, 0, 0.9781476)
+mesh = SubResource("Mesh_FlareWall")
+
+[node name="LaneWallFront" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.625, 0.185, 1.03)
+mesh = SubResource("Mesh_LaneWall")
+
+[node name="LaneWallBack" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.625, 0.185, -1.03)
+mesh = SubResource("Mesh_LaneWall")
+
+[node name="Divider" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.69, 0.225, 0)
+mesh = SubResource("Mesh_Divider")
+
+[node name="NoseFront" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.1348, 0.225, 0.0658)
+quaternion = Quaternion(0, -0.2249511, 0, 0.9743701)
+mesh = SubResource("Mesh_Nose")
+
+[node name="NoseBack" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.1348, 0.225, -0.0658)
+quaternion = Quaternion(0, 0.2249511, 0, 0.9743701)
+mesh = SubResource("Mesh_Nose")
+
+[node name="Column" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.4, 0.555, 0)
+mesh = SubResource("Mesh_Column")
+
+[node name="Gearbox" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.22, 0.78, 0)
+mesh = SubResource("Mesh_Gearbox")
+
+[node name="Lamp" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.22, 0.78, 0.1202)
+mesh = SubResource("Mesh_Lamp")
+
+[node name="GoldStripe" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.75, 0.0002, 0.56)
+quaternion = Quaternion(-0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_GoldStripe")
+
+[node name="BlueStripe" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.75, 0.0002, -0.56)
+quaternion = Quaternion(-0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_BlueStripe")
+
+[node name="BlueLabel" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.26, 0.37, 1.0602)
+mesh = SubResource("Mesh_BlueLabel")
+
+[node name="GoldLabel" type="MeshInstance3D" parent="Visual/Tray"]
+position = Vector3(0.99, 0.37, 1.0602)
+mesh = SubResource("Mesh_GoldLabel")
+
+[node name="LegFront" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-1.846, -0.035, 0.45)
+mesh = SubResource("Mesh_Leg")
+
+[node name="LegBack" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-1.846, -0.035, -0.45)
+mesh = SubResource("Mesh_Leg")
+
+[node name="Foot" type="MeshInstance3D" parent="Visual"]
+position = Vector3(1.08, -0.235, 0)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Socket_PowerIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-1.35854, 0.3929, 0.61)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Socket_SelectBlueIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.17637, 0.17718, 1.13)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Socket_SelectGoldIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(1.11713, 0.04496, 1.13)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Rack" type="Node3D" parent="Visual"]
+position = Vector3(0.6532, 0.69586, 0)
+quaternion = Quaternion(0, 0, -0.0697565, 0.9975641)
+
+[node name="col_rack" type="CollisionShape3D" parent="Visual/Rack"]
+shape = SubResource("Shape_Rack")
+
+[node name="Bar" type="MeshInstance3D" parent="Visual/Rack"]
+mesh = SubResource("Mesh_Rack")
+
+[node name="Blade" type="Node3D" parent="Visual"]
+quaternion = Quaternion(-0.0171708, -0.2455537, -0.0676102, 0.9668699)
+
+[node name="col_panel" type="CollisionShape3D" parent="Visual/Blade"]
+position = Vector3(-0.56, 0.21, 0)
+shape = SubResource("Shape_Panel")
+
+[node name="col_post" type="CollisionShape3D" parent="Visual/Blade"]
+position = Vector3(0, 0.345, 0)
+shape = SubResource("Shape_Post")
+
+[node name="Panel" type="MeshInstance3D" parent="Visual/Blade"]
+position = Vector3(-0.56, 0.21, 0)
+mesh = SubResource("Mesh_Panel")
+
+[node name="Post" type="MeshInstance3D" parent="Visual/Blade"]
+position = Vector3(0, 0.345, 0)
+mesh = SubResource("Mesh_Post")
