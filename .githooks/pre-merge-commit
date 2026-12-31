@@ -1,0 +1,10 @@
+#!/bin/sh
+# Git runs this hook, and not pre-commit, for a merge without conflicts. It checks the merged tree, which is in the index by now, with
+# every quick tool of tools/lint/check.ts. The C# builds stay with pre-commit: a full round builds a merge of engine changes.
+set -eu
+snapshot=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/merge-check.XXXXXX")" && pwd -P)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+cd "$snapshot"
+npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2
+node tools/lint/check.ts

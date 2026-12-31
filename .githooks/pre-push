@@ -1,0 +1,18 @@
+#!/bin/sh
+# Checks each pushed commit with every quick tool of tools/lint/check.ts, on every branch: the commit's own tree, not the working tree.
+# So a commit that no hook saw (a cherry-pick, a fast-forward, a skipped hook) is checked before it leaves this computer.
+# Git writes one line for each pushed ref: <local ref> <commit> <remote ref> <commit there>.
+set -eu
+work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/push-check.XXXXXX")" && pwd -P)
+trap 'rm -rf "$work"' EXIT
+while read -r _ commit _ _; do
+    case "$commit" in
+    *[!0]*) ;;
+    *) continue ;; # Only zeros: the push deletes the ref.
+    esac
+    snapshot="$work/$commit"
+    GIT_INDEX_FILE="$work/index" git read-tree "$commit"
+    GIT_INDEX_FILE="$work/index" git checkout-index --all --prefix="$snapshot/"
+    # Without /dev/null these would read the lines of the refs that follow.
+    (cd "$snapshot" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2 && node tools/lint/check.ts) < /dev/null
+done
