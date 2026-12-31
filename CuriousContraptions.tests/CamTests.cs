@@ -11,8 +11,8 @@ namespace CuriousContraptions.Tests;
 public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
     private const ulong Cam = 1, Power = 2, Motor = 3, Reverse = 4, Ball = 5;
-    private const string Single = "eccentric_cam", Double = "twin_cam";
-    public static readonly TheoryData<string> Cams = [Single, Double];
+    private const string Single = "eccentric_cam", Double = "twin_cam", Hold = "pausing_cam";
+    public static readonly TheoryData<string> Cams = [Single, Double, Hold];
     // Contact slop and settling take a few millimetres. A lobe out of its place by a tenth of a turn is 0.04 m out on every one of the flanks.
     private const float Same = .02f;
     private static readonly WorkshopConnection Supplied = Feed(Power, Motor), Driven = Shaft(Motor, Cam);
@@ -51,6 +51,8 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     [InlineData(Single, true)]
     [InlineData(Double, false)]
     [InlineData(Double, true)]
+    [InlineData(Hold, false)]
+    [InlineData(Hold, true)]
     public async Task ItLiftsAsOftenAsItHasLobes(string cam, bool reversed)
     {
         WorkshopConnection[] wires = reversed ? [Supplied, Shaft(Motor, Reverse), Shaft(Reverse, Cam)] : [Supplied, Driven];
@@ -101,10 +103,40 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
         await machine.Advance(5 * Hz, () => Assert.InRange(Lift(machine, cam), -.006f, .005f));
     }
 
+    // C2h. Only the hold cam keeps the table up while its shaft turns on: for over a quarter of each turn, against a tenth for the round disc
+    // (failure: a hold cam with a pointed lobe is at the top for as short a time as the single one). Twice the speed keeps the share of the turn,
+    // and so halves the time (failure: a hold that is timed keeps its seconds, and takes twice the share).
+    [Fact]
+    public async Task TheHoldCamKeepsItsTableUpForAQuarterTurn()
+    {
+        var hold = await ShareOfATurnAtTheTop(Hold, 2f);
+        var faster = await ShareOfATurnAtTheTop(Hold, 4f);
+        var single = await ShareOfATurnAtTheTop(Single, 2f);
+        output.WriteLine($"at the top for {hold:F2} of a turn, {faster:F2} at twice the speed, the single cam for {single:F2}");
+        Assert.InRange(hold, .25f, .37f);
+        Assert.InRange(faster, .25f, .37f);
+        Assert.True(single < .15f);
+    }
+
+    private static async Task<float> ShareOfATurnAtTheTop(string cam, float speed)
+    {
+        await using var machine = await Start([Placed(cam), .. Drive(("speed", speed))], Supplied, Driven);
+        var (turned, top) = (0f, 0f);
+        Assert.True(await machine.Until(10 * Hz, () =>
+        {
+            var step = machine.Spin(Cam, 2).Z / Hz;
+            turned += step;
+            if (Lift(machine, cam) > Peak(cam) - .005f) top += step;
+            return turned > 2 * MathF.Tau;
+        }));
+        return top / turned;
+    }
+
     // C4. The table follows its lobe up to the speed that the part's text names, and far above it jumps clear of it.
     [Theory]
     [InlineData(Single, 12f)]
     [InlineData(Double, 6f)]
+    [InlineData(Hold, 6f)]
     public async Task ItFollowsItsLobeUpToTheSpeedItTells(string cam, float told)
     {
         var following = await FarthestFromTheOutline(cam, told);
@@ -129,6 +161,8 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     [InlineData(Single, "bowling", .28f)]
     [InlineData(Double, "tennis", .25f)]
     [InlineData(Double, "bowling", .28f)]
+    [InlineData(Hold, "tennis", .25f)]
+    [InlineData(Hold, "bowling", .28f)]
     public async Task ItCarriesABallAtOneTurnASecond(string cam, string ball, float radius)
     {
         await using var machine = await Start([Placed(cam), .. Drive(), Part(ball, Ball, new(0, Bench + .08f + Rest(cam) + .52f + radius + .01f, 0))], Supplied, Driven);
@@ -200,6 +234,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     [Theory]
     [InlineData(Single, "Visual/Cam/LobeMark")]
     [InlineData(Double, "Visual/Cam/LobeMarkA")]
+    [InlineData(Hold, "Visual/Cam/LobeMark")]
     public async Task TheMarkedTipIsUnderTheTableWhenItIsHighest(string cam, string mark)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
