@@ -11,6 +11,6 @@ test('the environment is explicit', () => {
     const names = Object.keys(process.env).filter(name => !name.startsWith('NODE_') && name !== '__CF_USER_TEXT_ENCODING').sort();
     console.log(`fixture environment ${JSON.stringify(names)}`);
     assert.deepEqual(names, Expected);
-    assert.equal(process.env.E2E_SLOWMO, undefined);
-    assert.equal(process.env.BUMPER_PREVIEW_URL, undefined);
+    assert.equal(process.env['E2E_SLOWMO'], undefined);
+    assert.equal(process.env['BUMPER_PREVIEW_URL'], undefined);
 });

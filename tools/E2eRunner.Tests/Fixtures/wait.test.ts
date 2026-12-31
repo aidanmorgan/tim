@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 test('waits for release', { timeout: 120000 }, async () => {
-    const release = join(process.env.TMPDIR ?? '.', 'release');
+    const release = join(process.env['TMPDIR'] ?? '.', 'release');
     for (let polls = 0; polls < 600 && !existsSync(release); polls++) await delay(100);
     assert.ok(existsSync(release), 'released');
 });
