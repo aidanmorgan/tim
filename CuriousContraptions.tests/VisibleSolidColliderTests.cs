@@ -287,6 +287,8 @@ public sealed class VisibleSolidColliderTests
             ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
+        [new PartId("passive_wheel")] = new(["Visual/Tyre"], null, [], ["Visual/Rim", "Visual/Disc", "Visual/Spokes", "Visual/Spoke", "Visual/Mark", "Visual/Hub"], []),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
