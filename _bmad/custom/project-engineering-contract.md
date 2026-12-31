@@ -134,7 +134,7 @@ Build/Auto expose no spec-template or individual-step override: activation hooks
 - A listed member may not get worse. When it improves, the same change lowers its entry to the new score, or removes the entry once the member meets the limit.
 - Nothing is added and no score is raised, compared with the list in the commit the checkout shares with `origin/main`.
 - No entry lifts a member over cyclomatic complexity 25 or under maintainability index 20, the limits of 5 November.
-- An entry covers one member name in one file. When overloads share the name, it covers the worst of them and the others meet the limit.
+- An entry names one member of one type in one file, without its parameters, so a parameter can be added to a listed member. When overloads share the name, the entry covers the worst of them and the others meet the limit. The tool cannot see which overload that is, so a reviewer refuses a change that simplifies one overload and makes another worse under the same entry.
 
 `--write-complexity-list` in place of `--maintainability` updates the entries from a gate run. The list is deleted, with the code that reads it, once it is empty.
 

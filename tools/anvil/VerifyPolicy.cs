@@ -1346,7 +1346,8 @@ static partial class MaintainabilityGate
                 _ => throw new ArgumentException($"Usage: {operation} [--project-root <path>]")
             };
             var work = Directory.CreateTempSubdirectory("maintainability-gate-");
-            try { return gate(root, work.FullName); }
+            // The compiler reports real paths, so the root and the work folder are compared as real paths too.
+            try { return gate(CouplingGate.RealPath(root), CouplingGate.RealPath(work.FullName)); }
             finally { work.Delete(true); }
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException
@@ -1478,8 +1479,9 @@ static partial class MaintainabilityGate
     {
         var reported = Analyse(work, CanaryBuild(work, "Canary", ""), targets, inventory);
         foreach (var metric in Enum.GetValues<Metric>())
-            if (!reported.Any(violation => violation.Metric == metric))
-                throw new InvalidOperationException($"The canary was not reported for {metric}, so its rule did not run.");
+            foreach (var member in new[] { TopLevel, "Canary.Inner.Score" })
+                if (!reported.Any(score => score.Metric == metric && score.Member == member && score.File == Path.Combine("Canary", "Canary.cs")))
+                    throw new InvalidOperationException($"The canary's {member} was not reported for {metric}, so its rule did not run or its name was misread.");
         // The same member in a test project is the control: any report means the test exclusion failed.
         if (Analyse(work, CanaryBuild(work, "TestCanary", "#:property IsTestProject=true\n"), targets, inventory).Length != 0)
             throw new InvalidOperationException("The test-project canary was reported, so test projects are not excluded.");
@@ -1489,13 +1491,26 @@ static partial class MaintainabilityGate
     static Build CanaryBuild(string work, string name, string header)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, name)).FullName;
-        var source = new System.Text.StringBuilder(header +
-            "System.Console.WriteLine(Canary.Score(args.Length));\nstatic class Canary\n{\n    public static int Score(int x)\n    {\n        var y = 0;\n");
-        for (var i = 1; i <= 120; i++)
-            source.Append(System.Globalization.CultureInfo.InvariantCulture, $"        if (x == {i}) y += {i} * x % 7;\n");
-        source.Append("        return y;\n    }\n}\n");
+        var branches = string.Concat(Enumerable.Range(1, 120).Select(i => $"            if (x == {i}) y += {i} * x % 7;\n"));
         var file = Path.Combine(directory, name + ".cs");
-        File.WriteAllText(file, source.ToString());
+        // The top-level statements and a member of a nested type break every limit. The first line is no statement.
+        File.WriteAllText(file, $$"""
+            {{header}}// The canary of the maintainability gate.
+            var x = args.Length;
+            var y = Canary.Inner.Score(x);
+            {{branches}}System.Console.WriteLine(y);
+            static class Canary
+            {
+                public static class Inner
+                {
+                    public static int Score(int x)
+                    {
+                        var y = 0;
+            {{branches}}            return y;
+                    }
+                }
+            }
+            """);
         return new(name, ["build", file, "--artifacts-path", Path.Combine(work, name + "-artifacts")], Coupling: false);
     }
 
@@ -1545,17 +1560,27 @@ static partial class MaintainabilityGate
         int Number(string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
         var file = match.Groups["file"].Value;
         return new(ParseRule(match.Groups["rule"].Value), Path.GetRelativePath(root, file), Number("line"),
-            MemberAt(file, Number("line"), Number("column")), Number("score"));
+            match.Groups["name"].Value is "<Main>$" or "top-level file" ? TopLevel : MemberAt(File.ReadAllLines(file), Number("line"), Number("column")),
+            Number("score"));
     }
 
-    // S3776 reports a position and no name, so every member is named by the source text at its reported position.
-    // Top-level statements are reported at the start of their file.
-    static string MemberAt(string file, int line, int column)
+    const string TopLevel = "top-level statements";
+
+    // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
+    // the types that hold it. A type is found by its indentation, which the formatting rules fix.
+    static string MemberAt(string[] lines, int line, int column)
     {
-        if (line == 1 && column == 1) return "top-level statements";
-        var text = File.ReadLines(file).ElementAt(line - 1)[(column - 1)..];
-        var name = Identifier().Match(text);
-        return name.Success ? name.Value : text.Trim();
+        var text = lines[line - 1];
+        var name = Identifier().Match(text[(column - 1)..]);
+        var member = name.Success ? name.Value : text[(column - 1)..].Trim();
+        var indent = text.Length - text.TrimStart().Length;
+        foreach (var candidate in lines[..(line - 1)].Reverse())
+            if (TypeDeclaration().Match(candidate) is { Success: true } type && type.Groups["indent"].Length < indent)
+            {
+                member = type.Groups["name"].Value + "." + member;
+                indent = type.Groups["indent"].Length;
+            }
+        return member;
     }
 
     // Rebuilds from scratch with the injected targets, into the build's own output folder; the emptied inventory folder
@@ -1585,11 +1610,12 @@ static partial class MaintainabilityGate
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        return (process.ExitCode, output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult());
+        // The output is data when the command succeeds, so a warning on the error stream is only part of a failure.
+        return (process.ExitCode, output.GetAwaiter().GetResult() + (process.ExitCode == 0 ? "" : error.GetAwaiter().GetResult()));
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(
-        @"^\s*(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): warning (?<rule>CA1505|CA1502|S3776): (?:'[^']+' has a (?:maintainability index|cyclomatic complexity) of '|Refactor this .+? to reduce its Cognitive Complexity from )(?<score>\d+)",
+        @"^\s*(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): warning (?<rule>CA1505|CA1502|S3776): (?:'(?<name>[^']+)' has a (?:maintainability index|cyclomatic complexity) of '|Refactor this (?<name>.+?) to reduce its Cognitive Complexity from )(?<score>\d+)",
         System.Text.RegularExpressions.RegexOptions.Multiline)]
     private static partial System.Text.RegularExpressions.Regex DiagnosticLine();
 
@@ -1601,6 +1627,10 @@ static partial class MaintainabilityGate
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^@?\w+")]
     private static partial System.Text.RegularExpressions.Regex Identifier();
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(?<indent>\s*)(?:(?:public|internal|private|protected|file|static|sealed|abstract|partial|readonly|ref|unsafe|new) )*(?:class|struct|interface|record(?: class| struct)?) (?<name>\w+)")]
+    private static partial System.Text.RegularExpressions.Regex TypeDeclaration();
 }
 
 enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
@@ -1706,12 +1736,13 @@ static class ComplexityList
     /// main's entries, removed or lowered. A member that got worse keeps main's score, so the gate still refuses it.</summary>
     public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[]? published)
     {
-        var worst = Members(scores).Select(member => member.First()).Where(score => !OverCeiling(score))
-            .Select(score => new ListedMember(score.File, score.Member, score.Metric, score.Score));
-        if (published is null) return [.. worst];
+        var worst = Members(scores).Select(member => member.First()).ToArray();
+        if (published is null) return [.. worst.Where(score => !OverCeiling(score)).Select(List)];
         var before = published.ToDictionary(entry => entry.Key);
-        return [.. worst.Where(entry => before.ContainsKey(entry.Key))
+        return [.. worst.Select(List).Where(entry => before.ContainsKey(entry.Key))
             .Select(entry => Past(entry.Metric, entry.Score, before[entry.Key].Score) > 0 ? before[entry.Key] : entry)];
+
+        static ListedMember List(MemberScore score) => new(score.File, score.Member, score.Metric, score.Score);
     }
 
     public static string Describe(ComplexityFault fault)
@@ -1774,7 +1805,8 @@ static class ComplexityList
             ParseMetric(entry["metric"]!.GetValue<string>()), entry["score"]!.GetValue<int>())
         : throw new InvalidOperationException($"{FilePath}: every entry needs exactly file, member, metric and score.");
 
-    // One entry a line, in a fixed order, so that two lanes that remove different entries merge cleanly.
+    // One entry a line, in a fixed order, so that lanes that remove distant entries merge cleanly. Neighbouring removals
+    // conflict in git; the answer to such a conflict is to remove both.
     public static void Save(string root, ListedMember[] list)
     {
         var lines = list.OrderBy(entry => entry.File, StringComparer.Ordinal).ThenBy(entry => entry.Member, StringComparer.Ordinal)
@@ -1799,7 +1831,10 @@ static class ComplexityListSelfCheck
         new("nothing over a limit", [], [], [], []),
         new("a listed member at its score", [Scored(30)], [Listed(30)], [Listed(30)], []),
         new("an unlisted member", [Scored(30)], [], [], [ListFault.OverLimit]),
-        new("another metric of a listed member", [Scored(22, Metric.CyclomaticComplexity)], [], [], [ListFault.OverLimit]),
+        new("another metric of a listed member", [Scored(22, Metric.CyclomaticComplexity)], [Listed(30)], [Listed(30)],
+            [ListFault.OverLimit, ListFault.NotNeeded]),
+        new("a member of the same name in another file", [Scored(30) with { File = "B.cs" }], [Listed(30)], [Listed(30)],
+            [ListFault.OverLimit, ListFault.NotNeeded]),
         new("a worse complexity", [Scored(31)], [Listed(30)], [Listed(30)], [ListFault.Worse]),
         new("a worse index", [Scored(22, Metric.MaintainabilityIndex)], [Listed(23, Metric.MaintainabilityIndex)],
             [Listed(23, Metric.MaintainabilityIndex)], [ListFault.Worse]),
@@ -1831,9 +1866,12 @@ static class ComplexityListSelfCheck
         Require(ComplexityList.Shrink([Scored(30)], []).Length == 0, "a later list takes no new entry");
         Require(ComplexityList.Shrink([Scored(28)], [Listed(30)]) is [{ Score: 28 }], "an improvement lowers its entry");
         Require(ComplexityList.Shrink([Scored(31)], [Listed(30)]) is [{ Score: 30 }], "a worse score does not raise its entry");
+        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], null).Length == 0, "the first list holds no member over a ceiling");
+        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)]) is [{ Score: 25 }],
+            "a member that rose over a ceiling keeps its entry");
         Require(ComplexityList.Parse(Entry("COG", "30")) is [{ Metric: Metric.CognitiveComplexity, Score: 30 }], "an entry is read");
         foreach (var malformed in Malformed) RequireRefused(malformed);
-        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + 5} cases");
+        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + 7} cases");
     }
 
     static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
@@ -2153,7 +2191,7 @@ static class CouplingGate
     static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
     // MSBuild reports physical paths, so symbolic links in the root (such as macOS /var and /tmp) are resolved first.
-    static string RealPath(string path)
+    internal static string RealPath(string path)
     {
         var full = Path.GetFullPath(path);
         var current = Path.GetPathRoot(full) ?? throw new InvalidOperationException("No filesystem root for " + full);
