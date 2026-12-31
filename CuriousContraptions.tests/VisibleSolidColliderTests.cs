@@ -238,6 +238,37 @@ public sealed class VisibleSolidColliderTests
             "Visual/Swing/Arm0", "Visual/Swing/Arm1", "Visual/Swing/Side0", "Visual/Swing/Side1",
             .. new[] { "Floor", "Back", "Lip" }.SelectMany(n => Enumerable.Range(0, 3).Select(i => $"Visual/Swing/{n}{i}"))],
             null, [], [], ["Visual/Swing"]),
+        // EL-233 Generator: the rotor turns on its hinge (its own body); the lamp is printed on the housing, the stripe on the rotor's face.
+        [new PartId("dynamo")] = new(["Visual/Base", "Visual/Body", "Visual/Fin0", "Visual/Fin1", "Visual/Fin2", "Visual/Fin3",
+            "Visual/Bearing", "Visual/Stud", "Visual/Rotor/Wheel"], null, [], ["Visual/Lamp", "Visual/Rotor/Stripe"], ["Visual/Rotor"]),
+        // EL-237 Boxing glove: the glove, its thumb and its cuff slide on their own body; the arm is drawn by the glove's span binding and is
+        // its clipped extrusion collider; the lamp and the cooldown bar are printed on the housing.
+        [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Collar", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
+            .. new[] { "Knuckles", "Fingers", "Hand", "Thumb", "ThumbTip", "ThumbRoot", "Cuff", "Band", "Lace0", "Lace1" }.Select(name => $"Visual/Glove/{name}")], null, [],
+            ["Visual/Indicator", "Visual/Track", "Visual/Remaining/Bar"], ["Visual/Glove"], Spanned: ["Visual/Arm"]),
+        // EL-222 Flipper: the tapered bat and the rubber round its edge turn on their own body; the axle passes through the hub; the lamp is printed.
+        [new PartId("flipper")] = new(["Visual/Foot", "Visual/PostFront", "Visual/PostBack", "Visual/BossFront", "Visual/BossBack", "Visual/Axle",
+            "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
+            .. new[] { "RubberHub", "RubberTip", "RubberTop", "RubberBottom", "BatHub", "BatTip", "BatTop", "BatBottom", "BatMiddle" }.Select(name => $"Visual/Bat/{name}")],
+            null, [], ["Visual/Lamp"], ["Visual/Bat"]),
+        // EL-234 Mouse motor: the open running wheel turns on its hinge (its own body) round the mouse, which stands still; the lamp and the
+        // stamina marks are printed on the foot, the stripe on the belt wheel's face.
+        [new PartId("mouse_motor")] = new(["Visual/Foot", "Visual/Crossbar", "Visual/Pad", "Visual/PostLeft", "Visual/PostRight", "Visual/Bearing",
+            "Visual/MouseBody", "Visual/MouseHead", "Visual/MouseEarFront", "Visual/MouseEarBack", "Visual/MouseNose", "Visual/MouseTail",
+            .. Enumerable.Range(0, 10).Select(i => $"Visual/Wheel/Rung{i}"), "Visual/Wheel/Spoke0", "Visual/Wheel/Spoke1", "Visual/Wheel/Axle", "Visual/Wheel/BeltWheel"],
+            ["Visual/Wheel/RimBack", "Visual/Wheel/RimFront"], [],
+            ["Visual/Lamp", .. Enumerable.Range(0, 4).Select(i => $"Visual/Mark{i}"), "Visual/Wheel/BeltMark"], ["Visual/Wheel"]),
+        // EL-238 Trap door: the plate, its arms and its weights turn on their own body; the stripes and the weight bar are printed.
+        [new PartId("trap_door")] = new(["Visual/Entry", "Visual/Exit", "Visual/RailFront", "Visual/RailBack", "Visual/LedgeFront", "Visual/LedgeBack",
+            "Visual/PinFront", "Visual/PinBack", "Visual/Door/Plate", "Visual/Door/WeightFront", "Visual/Door/WeightBack", "Visual/Door/ArmFront",
+            "Visual/Door/ArmBack"], null, [], ["Visual/Door/Stripe0", "Visual/Door/Stripe1", "Visual/Door/Mark"], ["Visual/Door"]),
+        // EL-217 Reload shuttle: the pocket and its shutter slide on their own body; the three lamps are printed on the deck's edge.
+        [new PartId("reload_shuttle")] = new(["Visual/Pad", "Visual/Deck", "Visual/StripFront", "Visual/StripBack", "Visual/End", "Visual/CollarFront",
+            "Visual/CollarBack", "Visual/CollarLeft", "Visual/CollarRight", "Visual/PostFront", "Visual/PostBack", "Visual/Back", "Visual/Chute",
+            "Visual/LegFront", "Visual/LegBack", "Visual/RailFront", "Visual/RailBack", "Visual/Socket_PowerIn", "Visual/Socket_AdvanceIn",
+            "Visual/Socket_ReturnedIn", "Visual/Socket_HomeOut", "Visual/Socket_DeliveredOut", "Visual/Pocket/RearWall", "Visual/Pocket/LeadWall",
+            "Visual/Pocket/SideFront", "Visual/Pocket/SideBack", "Visual/Pocket/Shutter"], null, [],
+            ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

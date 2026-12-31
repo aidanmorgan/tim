@@ -803,12 +803,12 @@ development_status:
   named-el-215: backlog # element-215
   named-el-216: review # element-216; element batch 1 (spec-element-batch-1.md), a6c440a1; full round 10,099/0/0 on d0e527d9; review round 1 repaired, re-review and full round on the repairs pending; not published, live playtest to follow publication
   # Campaign-taught parts ledgered 21 Nov 2026 (owner decision); named-elements.md EL-217 to EL-241.
-  named-el-217: backlog # element-217
+  named-el-217: review # element-217; package reload_shuttle built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-218: backlog # element-218
   named-el-219: backlog # element-219
   named-el-220: backlog # element-220
   named-el-221: backlog # element-221
-  named-el-222: backlog # element-222
+  named-el-222: review # element-222; package flipper built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-223: done # element-223; published 8dffd37c (20 December 2026, SnapshotApproval Pass, full round 9,056/0/0; receipt in spec-el-223-passive-impact-scoop.md); CI, Pages and deploy unverified; browser qualification pending post-catalogue
   named-el-224: backlog # element-224
   named-el-225: backlog # element-225
@@ -819,12 +819,12 @@ development_status:
   named-el-230: backlog # element-230
   named-el-231: backlog # element-231
   named-el-232: backlog # element-232
-  named-el-233: backlog # element-233
-  named-el-234: backlog # element-234
+  named-el-233: review # element-233; package dynamo built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-234: review # element-234; package mouse_motor built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-235: backlog # element-235
   named-el-236: backlog # element-236
-  named-el-237: backlog # element-237
-  named-el-238: backlog # element-238
+  named-el-237: review # element-237; package boxing_glove built in element batch 2 (spec-element-batch-2.md); browser pending
+  named-el-238: review # element-238; package trap_door built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-239: done # element-239; native full7294/0/0, independent pass2 and final scope/E9 passed; exact-SHA approver checks candidate/hooks
   repair-baseball-el-239: done # SA-1 affected review and final scope passed. Full local 7587/0/0 applies. Approver checks the exact SHA and normal hooks.
   named-el-240: backlog # element-240
