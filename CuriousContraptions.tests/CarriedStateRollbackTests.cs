@@ -76,7 +76,7 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
     // Conveyor rig. An exact row's committed impulse is read again only while its island sleeps (ENGINE-ISLANDS-SLEEP), and is
     // asserted by IslandSleepTests' sensor and wake rows. Not observed by a Run on an awake island: an exact row's warm state there is
     // only the exact solve's starting working set and bound side
-    // (SubstepPasses.cs:458-460, IslandKernel.cs:207-211), not an impulse. A converged solve returns the unique minimiser of its strictly
+    // (SubstepPasses.ApplyWarm), not an impulse. A converged solve returns the unique minimiser of its strictly
     // convex face problem from any starting set (ExactRowSolver.Solve), and the stop rule starts from that solve's own loads (StopRule),
     // so a wrong or missing Keep could change a result only by moving a solve across its work cap (OverCap) or into a stall,
     // which no Run stages. Kept built by the owner's ruling of 17 December 2026 ("Keep the built test").

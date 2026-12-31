@@ -524,10 +524,10 @@ internal sealed class SubstepPasses
             : (earlier * change + impulse * speed, impulse * change);
     }
 
-    /// <summary>A kinetic energy cap with the rounding of the sums compared with it (<see cref="ReleaseWork.Rounding"/>): a release's work
-    /// equals the energy it gives, so without it the last digit would decide whether the pass acts at all.</summary>
-    private static float Rounded(float cap, float k0, float k1, float k2) =>
-        cap + ReleaseWork.Rounding * (k0 + MathF.Abs(k1) + MathF.Abs(k2));
+    /// <summary>A kinetic energy cap with the rounding of the two energies compared with it (<see cref="ReleaseWork.Rounding"/>), without
+    /// which the last digit would decide whether the pass acts at all. The whole pass's own energy is no part of it: where a body is held
+    /// from two sides it grows without bound, and the allowance with it.</summary>
+    private static float Rounded(float cap, float k0) => cap + ReleaseWork.Rounding * (k0 + cap);
 
     /// <summary>Commits a pass scaled by <paramref name="s"/>: each release's work, its rows' <paramref name="increments"/> and its
     /// group's velocities.</summary>
@@ -584,7 +584,7 @@ internal sealed class SubstepPasses
             var (first, second) = PassWork(table, k, r, _postBounce[r], _relax[r], result);
             w1 += first; w2 += second;
         }
-        var cap = Rounded(MathF.Max(relaxed, start + relaxWork), relaxed, k1, k2);
+        var cap = Rounded(MathF.Max(relaxed, start + relaxWork), relaxed);
         CommitPass(table, bodySet, rowSet, result, EnergyCap.Scale(relaxed, k1, k2, cap, w1, w2), _postBounce, _relax);
     }
 

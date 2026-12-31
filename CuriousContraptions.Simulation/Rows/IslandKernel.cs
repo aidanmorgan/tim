@@ -76,23 +76,7 @@ internal sealed partial class IslandKernel
         // A Coulomb row's normal row not admitted in this pass contributes no capacity, never a previous call's impulse.
         Array.Clear(_firstLambda, 0, rows);
         Grow(ref _v, bodies); Grow(ref _w, bodies); Grow(ref _v1, bodies); Grow(ref _w1, bodies);
-        var exactRows = 0; var sweepRows = 0;
-        var passBit = (RowPasses)(1 << (int)pass);
-        for (var r = 0; r < rows; r++)
-        {
-            _admitted[r] = (view.PassMask[r] & passBit) != 0;
-            // A Declared row with no stiffness and no damping exerts nothing (its compliance is infinite): it is not solved.
-            if (_admitted[r] && view.Softness[r] == RowSoftness.Declared &&
-                !(view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]) > 0f))
-                _admitted[r] = false;
-            _exactIndex[r] = -1;
-            if (!_admitted[r]) continue;
-            _result.AdmittedRows++;
-            if (IsSweepRow(view, r)) sweepRows++;
-            else _exactIndex[r] = exactRows++;
-        }
-        Grow(ref _exactRow, exactRows);
-        for (var r = 0; r < rows; r++) if (_exactIndex[r] >= 0) _exactRow[_exactIndex[r]] = r;
+        var (exactRows, sweepRows) = Admit(view, pass);
         view.Velocity.AsSpan(0, bodies).CopyTo(_v); view.Spin.AsSpan(0, bodies).CopyTo(_w);
         if (exactRows > 0)
         {
@@ -119,10 +103,34 @@ internal sealed partial class IslandKernel
                 _result.ReSolve = _exact.Solve();
                 if (_result.ReSolve == ExactSolveEnd.NonFinite) return Discard(view);
                 ReadExact(view, exactRows, _v, _w);
-                if (pass== SolverPass.Relax && !Brake(view, exactRows)) return Discard(view);
+                if (pass == SolverPass.Relax && !Brake(view, exactRows)) return Discard(view);
             }
         }
         return Finish(view);
+    }
+
+    /// <summary>Marks the rows that act in this pass, numbers those of the exact solve, and counts both kinds.</summary>
+    private (int Exact, int Sweep) Admit(RowView view, SolverPass pass)
+    {
+        var rows = view.RowCount;
+        var exactRows = 0; var sweepRows = 0;
+        var passBit = (RowPasses)(1 << (int)pass);
+        for (var r = 0; r < rows; r++)
+        {
+            _admitted[r] = (view.PassMask[r] & passBit) != 0;
+            // A Declared row with no stiffness and no damping exerts nothing (its compliance is infinite): it is not solved.
+            if (_admitted[r] && view.Softness[r] == RowSoftness.Declared &&
+                !(view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]) > 0f))
+                _admitted[r] = false;
+            _exactIndex[r] = -1;
+            if (!_admitted[r]) continue;
+            _result.AdmittedRows++;
+            if (IsSweepRow(view, r)) sweepRows++;
+            else _exactIndex[r] = exactRows++;
+        }
+        Grow(ref _exactRow, exactRows);
+        for (var r = 0; r < rows; r++) if (_exactIndex[r] >= 0) _exactRow[_exactIndex[r]] = r;
+        return (exactRows, sweepRows);
     }
 
     private static bool IsSweepRow(RowView view, int r) => view.Bound[r] == RowBoundKind.Coulomb;
