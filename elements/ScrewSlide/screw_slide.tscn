@@ -30,6 +30,10 @@ size = Vector3(1.6, 0.17, 0.5)
 material = SubResource("Mat_Slate")
 size = Vector3(1.6, 0.13, 0.17)
 
+[sub_resource type="BoxMesh" id="Mesh_Gearbox"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.22, 0.3, 0.395)
+
 [sub_resource type="CylinderMesh" id="Mesh_Rod"]
 material = SubResource("Mat_Rod")
 top_radius = 0.0625
@@ -79,6 +83,9 @@ size = Vector3(1.6, 0.17, 0.5)
 [sub_resource type="BoxShape3D" id="Shape_Rail"]
 size = Vector3(1.6, 0.13, 0.17)
 
+[sub_resource type="BoxShape3D" id="Shape_Gearbox"]
+size = Vector3(0.22, 0.3, 0.395)
+
 [sub_resource type="CylinderShape3D" id="Shape_Rod"]
 radius = 0.0625
 height = 1.56
@@ -113,6 +120,10 @@ mesh = SubResource("Mesh_Rail")
 position = Vector3(0, 0.085, -0.165)
 mesh = SubResource("Mesh_Rail")
 
+[node name="Gearbox" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.89, 0.01, 0.0475)
+mesh = SubResource("Mesh_Gearbox")
+
 [node name="Rod" type="MeshInstance3D" parent="Visual"]
 position = Vector3(0, 0.085, 0)
 quaternion = Quaternion(0, 0, -0.7071068, 0.7071068)
@@ -130,7 +141,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T1" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, -0.6)
-quaternion = Quaternion(0, 0, 0.3826834, 0.9238795)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T2" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -140,7 +151,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T3" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, -0.4)
-quaternion = Quaternion(0, 0, 0.9238795, 0.3826834)
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T4" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -149,7 +160,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T5" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, -0.2)
-quaternion = Quaternion(0, 0, 0.3826834, 0.9238795)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T6" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -158,7 +169,7 @@ quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T7" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
-quaternion = Quaternion(0, 0, 0.9238795, 0.3826834)
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T8" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -167,7 +178,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T9" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, 0.2)
-quaternion = Quaternion(0, 0, 0.3826834, 0.9238795)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T10" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -177,7 +188,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T11" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, 0.4)
-quaternion = Quaternion(0, 0, 0.9238795, 0.3826834)
+quaternion = Quaternion(0, 0, -0.9238795, 0.3826834)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T12" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -186,7 +197,7 @@ mesh = SubResource("Mesh_Thread")
 
 [node name="T13" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
 position = Vector3(0, 0, 0.6)
-quaternion = Quaternion(0, 0, 0.3826834, 0.9238795)
+quaternion = Quaternion(0, 0, -0.3826834, 0.9238795)
 mesh = SubResource("Mesh_Thread")
 
 [node name="T14" type="MeshInstance3D" parent="Visual/ScrewAxis/Thread"]
@@ -209,6 +220,10 @@ shape = SubResource("Shape_Rail")
 [node name="col_rail_back" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.085, -0.165)
 shape = SubResource("Shape_Rail")
+
+[node name="col_gearbox" type="CollisionShape3D" parent="."]
+position = Vector3(-0.89, 0.01, 0.0475)
+shape = SubResource("Shape_Gearbox")
 
 [node name="col_rod" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.085, 0)

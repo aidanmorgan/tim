@@ -11,7 +11,7 @@ public sealed class BallDiverterElementDeclaration : IMechanicalElement, ISceneG
     private static readonly ParameterId Position = new("position");
 
     public ElementMetadata Metadata => new(Id: "ball_diverter", ElementCategory.Motion, "Ball diverter",
-        "A sloping tray with two lanes. Set the wedge to one side to close the blue lane or to the other to close the gold one, and every ball takes the lane left open. In the middle, small balls go either way and large ones stop.",
+        "A sloping tray with two lanes and a wedge. At its lowest setting the gold lane is open, at its highest the blue one, and every ball takes the open lane. In between, large balls stop. Send balls up to 85 cm wide one behind another.",
         new(.76f, .56f, .32f, 1f), 113, "res://elements/BallDiverter/icon.svg", ScenePath: "res://elements/BallDiverter/ball_diverter.tscn",
         [new("position", "Wedge position", ParameterUnit.Metre, ParameterKind.Real, -.5f, .5f, -.5f, [])]);
     public ElementFootprint Footprint => new(1, 0, 0, 0);

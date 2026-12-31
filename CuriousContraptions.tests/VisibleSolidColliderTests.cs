@@ -282,9 +282,9 @@ public sealed class VisibleSolidColliderTests
         // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
         [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
-        // EL-164 Alternating diverter: the same, with the counting lines printed on the lanes.
-        [new PartId("diverter_alternating")] = new([.. Tray, .. SwungBlade], null, [], [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/Dash*"],
-            ["Visual/Rack", "Visual/Blade"]),
+        // EL-164 Alternating diverter: the same, with a drum on the gearbox, its lid's two colours and the counting lines printed.
+        [new PartId("diverter_alternating")] = new([.. Tray, .. SwungBlade, "Visual/Tray/Drum"], null, [],
+            [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
         // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
@@ -295,7 +295,7 @@ public sealed class VisibleSolidColliderTests
             ["Visual/Lamp", "Visual/Stick/Ring", "Visual/Stick/Ferrule", "Visual/Stick/Chalk"], ["Visual/Stick"]),
         // EL-053 Screw slide: the block slides and the wheel turns, each on its own body; the thread is printed on the round rod and turned by
         // its binding; the arrow and the spokes are printed.
-        [new PartId("screw_slide")] = new(["Visual/Foot", "Visual/Bed", "Visual/RailFront", "Visual/RailBack", "Visual/Rod",
+        [new PartId("screw_slide")] = new(["Visual/Foot", "Visual/Bed", "Visual/RailFront", "Visual/RailBack", "Visual/Gearbox", "Visual/Rod",
             "Visual/Block/Carriage", "Visual/Wheel/Rim"], null, [],
             ["Visual/ScrewAxis/Thread/*", "Visual/Block/Arrow", "Visual/Wheel/SpokeA", "Visual/Wheel/SpokeB", "Visual/Wheel/Hub"], ["Visual/Block", "Visual/Wheel"]),
         // The bed is drawn by its deflection binding.

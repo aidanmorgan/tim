@@ -32,7 +32,9 @@
 - **Time.** A swing takes 1.35 s. A ball already past the blade keeps its lane.
 - **A ball in the way.** The blade never goes through a ball; its middle never came nearer to a ball's centre than the radius plus 0.03 m. A ball that arrives while it swings can be knocked back up the tray. A Basketball met a quarter of a second after the command rolled back out of the inlet, where nothing stood behind it; other balls came down again within 3.5 s. The description says that a ball can be knocked back.
 - **Queues.** Queues of three and four balls of mixed sizes, settled against a blade that was cut anywhere in its swing, all run out when the power is back.
-- **Two abreast.** Two Cannonballs that arrive side by side from a wider Ramp can wedge at the inlet's mouth, 0.96 m wide, as at any narrow entrance. Balls that come one behind another do not.
+- **Two abreast.** Two Cannonballs that arrive side by side from a wider Ramp can wedge at the inlet's mouth, 0.96 m wide, as at any narrow entrance. Balls that come one behind another do not, and the description asks for that.
+- **Size.** A ball 0.82 m across takes either lane and one of 0.86 m stops between blade and wall. The description promises 0.80 m.
+- **Lamp.** It stays blue while the motor pushes against a ball, because the ball touches the blade and not the driven bar ([deferred work](../../../_bmad-output/implementation-artifacts/deferred-work.md#drive-blocked-through-a-joined-body)). The description says so.
 - **A full lane.** Three dammed Cannonballs are pushed aside; four stop the blade at 7°, and it finishes when the lane opens or goes back when told to.
 
 **Decisions.** The drafted sliding wedge became a swinging blade: a wedge that slides across the fork can pin a ball against a wall, and a swinging blade sweeps it out. The engine has no supplied position drive for a hinge, so a supplied bar turns it through a gear; both are delivered laws. The two lane commands are electrical, as the Linear pusher's are. Without power, with no command or with both the blade stays where it is.

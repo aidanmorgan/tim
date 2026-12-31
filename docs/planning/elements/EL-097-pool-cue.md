@@ -41,6 +41,7 @@ One ordinary Battery, ball at rest on the bench 0.3 m ahead of the tip:
 
 - A Bowling ball leaves at 1.0 m/s. A shot at the default costs 4.5 J.
 - A Cannonball that already touches the tip is pushed off at 1.0 m/s at the lowest setting and 1.5 m/s at the highest.
+- The tip reaches 0.6 m forward, and the description says so. Cut in the middle of a stroke the cue stops where it is, and finishes when the power is back.
 - A ball 0.35 m to the side is missed and does not move. One 0.15 m to the side is struck away sideways.
 
 **Decisions.** The cue is powered straight from its supply and stores nothing. It aims where the part points. Strike and return are two sockets, as the pusher's; the player turns the part to aim. The stick is round and tapered, not the drafted box, because the real one is.

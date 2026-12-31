@@ -23,7 +23,7 @@ public sealed class PoolCueElementDeclaration : ISliderElement, ISupplyElement, 
         Shaft * (3f * ShaftRadius * ShaftRadius + ShaftLength * ShaftLength) / 12f + Shaft * (ShaftX - Centre) * (ShaftX - Centre);
 
     public ElementMetadata Metadata => new(Id: "pool_cue", ElementCategory.Power, "Pool cue",
-        "A cue that shoots forward and strikes the ball in front of its tip. It needs power, and power at Strike to shoot or at Draw back to return. Put the ball about 30 cm ahead of the tip for the hardest shot; a ball beside the tip is missed.",
+        "A cue that reaches 60 cm forward and strikes the ball in front of its tip. It needs power, and power at Strike to shoot or at Draw back to return. Put the ball about 30 cm ahead of the tip for the hardest shot; a ball beside the tip is missed.",
         new(.76f, .56f, .32f, 1f), 311, "res://elements/PoolCue/icon.svg", ScenePath: "res://elements/PoolCue/pool_cue.tscn",
         [new("speed", "Strike speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 1f, 4f, 3f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);

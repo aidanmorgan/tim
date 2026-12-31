@@ -19,13 +19,17 @@
 - **Two openings.** One across each lane beside the blade's post, 1 m square, where a ball has left the blade behind. A ball counts once, going down, and again only after it has been clear of the opening. They are drawn as dotted lines on the floor.
 - **Memory.** A ball in the gold lane sets it and a ball in the blue lane clears it. Set, it asks for the blue lane; clear, for the gold one. "Not set" is an exclusive-or with the supply, since a supply logic node needs two inputs.
 - **Port.** `PowerIn` "Power in", electrical. **Parameters.** None.
-- **Presentation.** Bar and blade follow their bodies; the lamp on the gearbox is slate at rest and blue while the motor drives the blade.
-- **Palette.** Motion, order 116. **Icon:** the forked tray with two arrows that take turns.
+- **Presentation.** Bar and blade follow their bodies; the lamp on the gearbox is slate at rest and blue while the motor drives the blade, also when a ball holds it.
+- **Drum.** A round coral drum, 0.46 m across and 0.18 m high, stands on the gearbox, and its lid is printed half gold and half blue, each colour on its lane's side. It tells this part from the Powered diverter. It is solid and belongs to the static tray, so it adds no moving mass. Its underside is 0.90 m above the lanes' floor, and the largest ball that fits reaches 0.80 m.
+- **Palette.** Motion, order 116. **Icon:** the forked tray with a round disc at the fork, half blue and half gold.
 
 ### Behaviour and numbers
 
 - The gold lane comes first. Cannonballs from a Reload shuttle, about 3 s apart, take gold, blue, gold.
-- The swing takes 1.35 s. A second ball 0.7 or 1.1 m behind the first takes the same lane; one 1.6 m behind takes the other. The description says that a close follower may share the lane.
+- **Following.** The swing takes 1.35 s. How far behind a ball must be depends on its speed. On a 5° Ramp a Cannonball or a Pool ball up to 1.3 m behind the first shares its lane, and one 1.4 m or more behind takes the other. On a 12° Ramp balls 2 m behind still share it.
+- **Limit: a close follower can be knocked back.** On the same 5° Ramp the swinging blade threw a Basketball 0.9 m behind the first back to 0.2 m from the inlet's open end; it then took the other lane. No ball left the inlet, but one that comes slowly and has no Ramp behind it can, as at EL-163. The description says both.
+- **Limit: size.** A ball 0.82 m across takes its lane and one of 0.86 m stops between blade and wall. The description promises 0.80 m. Two Basketballs, Cannonballs or Bowling balls that arrive side by side stay at the inlet's mouth, 0.96 m wide, so it also says "one behind another".
+- **Limit: lamp.** It stays blue while the motor pushes against a ball, because the ball touches the blade and not the driven bar ([deferred work](../../../_bmad-output/implementation-artifacts/deferred-work.md#drive-blocked-through-a-joined-body)). The description says so.
 - A ball that lies in its lane asks for one swing only, however long it lies there.
 - Without power every ball takes the lane that stands open.
 
@@ -53,7 +57,8 @@ Angles are read to 1°; stall guards are 12 s or less.
 | --- | --- | --- | --- |
 | A1, A3 | Three balls from a Reload shuttle take the gold, the blue and the gold lane | Without power all three take the gold one | `DiverterAlternatingTests.BallsTakeTheLanesInTurn` |
 | A2 | A ball parked in its lane asks for one swing | — | `ABallParkedInItsLaneAsksForOneSwing` |
-| A4 | A ball that follows closely meets a solid blade and leaves by a lane or the inlet | Three spacings | `ABallThatFollowsCloselyMeetsASolidBlade` |
+| A4 | A Cannonball that follows closely meets a solid blade; 0.7 m behind it shares the gold lane, 1.6 m behind it takes the blue one | At 1.1 m either lane is right | `ABallThatFollowsCloselyMeetsASolidBlade` |
+| A4c | Two balls 0.80 m across take the gold and the blue lane and pass clear under the drum | — | `TheLargestBallsPassUnderTheDrum` |
 | A4b | Parked, the blade's end stands behind the line of the inlet's walls, so no ball can rest against it | — | `TheParkedBladeLeavesTheInletClear` |
 | A5 | A detector and Counter behind each lane start a Motor after two gold balls and one blue | Not after two balls | `TwoCountersWaitForTheirShares` |
 | A6 | Reset puts the gold lane first again with nothing remembered; the saved machine repeats it | — | `ResetAndASaveStartWithTheGoldLane` |

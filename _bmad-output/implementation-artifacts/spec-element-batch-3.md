@@ -71,20 +71,22 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 2. Reset, switch the second on and Run with the Ball a little higher up a Ramp. The blade swings over in about a second and a half with its lamp blue, and the Ball leaves by the blue lane.
 3. Move the second Battery to Gold lane. The blade stays at gold.
 
-**Limit:** a ball that arrives while the blade swings can be knocked back up the tray. It rolls down again if a Ramp stands behind it.
+**Limit:** a ball that arrives while the blade swings can be knocked back up the tray. It rolls down again if a Ramp stands behind it. Balls up to 0.80 m across fit, one behind another. The lamp stays blue while the motor pushes against a ball.
 
 ### EL-164 Alternating diverter
 
 1. Place an Alternating diverter, a Battery on its Power in, and three Balls that reach it two seconds or more apart (a Ramp of them, or a Reload shuttle). Run. They take gold, blue, gold.
 2. Remove the power and Run again. All three take the gold lane.
 
-**Limit:** a ball that follows closely may share the lane.
+**Limit:** a ball that follows closely may share the lane or be knocked back. Size, order and lamp are as for the Powered diverter.
 
 ### EL-162 Ball diverter
 
 1. Place a Ball diverter and a Ball just above its narrow end. Run. It leaves by the gold lane.
 2. Set Wedge position to the other end and Run. It leaves by the blue lane.
 3. Set it to 0. The Ball stops at the wedge, and a Pool ball goes by.
+
+**Limit:** balls up to 0.85 m across fit, one behind another.
 
 ### EL-107 Spiral tube
 

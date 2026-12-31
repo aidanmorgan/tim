@@ -60,7 +60,7 @@ size = Vector3(0.045, 0.195, 0.2008)
 radius = 0.3
 height = 0.2
 
-[node name="passive_wheel"type="Node3D"]
+[node name="passive_wheel" type="Node3D"]
 
 [node name="Visual" type="Node3D" parent="."]
 

@@ -76,12 +76,14 @@ public sealed class DiverterAlternatingTests(NativeSceneFixture godot, ITestOutp
         Assert.True(end.Z < -.48f, $"the blade's end stands {-end.Z} m from the middle");
     }
 
-    // A4. A ball that meets the blade while the ball before it still makes it swing stays outside the blade and leaves by a lane or by the inlet.
+    // A4. A ball that meets the blade while the ball before it still makes it swing stays outside the blade and leaves by a lane. The first ball
+    // takes the gold lane. The second, 0.7 m behind, shares it, for the blade has hardly begun to turn; 1.6 m behind, it finds the swing done and
+    // takes the blue one. At 1.1 m the blade meets it half way over, and either lane is right.
     [Theory]
-    [InlineData(.7f)]
-    [InlineData(1.1f)]
-    [InlineData(1.6f)]
-    public async Task ABallThatFollowsCloselyMeetsASolidBlade(float space)
+    [InlineData(.7f, 1)]
+    [InlineData(1.1f, null)]
+    [InlineData(1.6f, -1)]
+    public async Task ABallThatFollowsCloselyMeetsASolidBlade(float space, int? lane)
     {
         var end = On(-2.05f, .08f, 0);
         await using var machine = await Start([Placed, Battery(), Slope(Stop, end, 5, 4), Part("cannonball", First, OnSlope(end, 5, .4f, .32f)),
@@ -95,6 +97,45 @@ public sealed class DiverterAlternatingTests(NativeSceneFixture godot, ITestOutp
         }), $"the second ball is still at {machine.At(Second)}");
         output.WriteLine($"{space}: closest {closest:F3}, out at {machine.At(Second)}");
         Assert.True(closest > .32f + .03f - .02f, $"the ball's centre came {closest} m from the blade's middle");
+        Assert.Equal(1, await Lane(machine, First));
+        var took = await Lane(machine, Second);
+        if (lane is { } right) Assert.Equal(right, took);
+    }
+
+    // A4c. The largest balls that the description promises take both lanes in turn and pass clear under the drum
+    // (failure: a drum so low or so wide that a ball lifts against it or stops at it).
+    [Fact]
+    public async Task TheLargestBallsPassUnderTheDrum()
+    {
+        const float radius = .4f;
+        var end = On(-2.05f, .08f, 0);
+        await using var machine = await Start([Placed, Battery(), Slope(Stop, end, 5, 4), Part("tennis", First, OnSlope(end, 5, .5f, radius), null, ("radius", radius)),
+            Part("tennis", Second, OnSlope(end, 5, 3.5f, radius), null, ("radius", radius))], Supplied);
+        var scene = Godot.ResourceLoader.Load<Godot.PackedScene>("res://elements/DiverterAlternating/diverter_alternating.tscn").Instantiate();
+        var (underside, rim) = (0f, 0f);
+        try
+        {
+            var drum = scene.GetNode<Godot.MeshInstance3D>("Visual/Tray/Drum");
+            var solid = Assert.IsType<Godot.CylinderMesh>(drum.Mesh);
+            (underside, rim) = (drum.Position.Y - solid.Height / 2, solid.BottomRadius);
+            Assert.Equal(.22f, drum.Position.X, 3);
+        }
+        finally { scene.Free(); }
+        var under = new HashSet<ulong>();
+        void Clear()
+        {
+            foreach (var ball in new[] { First, Second })
+            {
+                var at = Vector3.Transform(machine.At(ball) - new Vector3(0, 2, 0), Quaternion.Inverse(Tilt));
+                if (new Vector2(at.X - .22f, at.Z).Length() > rim + radius) continue;
+                under.Add(ball);
+                Assert.True(at.Y + radius < underside, $"ball {ball} reaches {at.Y + radius} m, the drum starts at {underside} m");
+            }
+        }
+        Assert.True(await machine.Until(12 * Hz, () => { Clear(); return machine.At(Second).X > 1.1f; }), $"the second ball is still at {machine.At(Second)}");
+        Assert.Equal(1, MathF.Sign(machine.At(First).Z));
+        Assert.Equal(-1, MathF.Sign(machine.At(Second).Z));
+        Assert.Equal(2, under.Count);
     }
 
     // A5. A small machine that sorts and counts: a Ball detector behind each lane counts into its own Counter, and both Counters together
@@ -142,12 +183,13 @@ public sealed class DiverterAlternatingTests(NativeSceneFixture godot, ITestOutp
         AssertSlider("diverter_alternating", 0f, 57f * MathF.PI / 180f * .08f, 0f, 0f, new(.6532f, .69586f, 0), Tilt * along, along);
     }
 
-    // The lamp is printed on the gearbox, the lane colours and the dotted lines on the floor.
+    // The lamp is printed on the gearbox, the lane colours and the dotted lines on the floor, and both colours again on the drum's lid.
     [Fact]
     public void TheMarkingsArePrinted()
     {
         var up = Vector3.Transform(Vector3.UnitY, Tilt);
-        AssertPrinted(godot, "diverter_alternating", [("Visual/Tray/Lamp", new(0, 0, .12f), Vector3.UnitZ), ("Visual/Tray/GoldStripe", Vector3.Zero, up),
+        var lid = 1.08f * up;
+        AssertPrinted(godot, "diverter_alternating", [("Visual/Tray/Lamp", new(0, 0, .12f), Vector3.UnitZ), ("Visual/Tray/GoldLid", lid, up), ("Visual/Tray/BlueLid", lid, up), ("Visual/Tray/GoldStripe", Vector3.Zero, up),
             ("Visual/Tray/BlueStripe", Vector3.Zero, up), .. Enumerable.Range(0, 10).Select(i => ($"Visual/Tray/Dash{i}", Vector3.Zero, up))]);
     }
 }

@@ -39,7 +39,7 @@ public sealed class DiverterPoweredTests(NativeSceneFixture godot, ITestOutputHe
     // too. With either one missing, or with both lanes asked for, the blade stays and the ball takes the gold lane.
     [Theory]
     [InlineData("ball", .34f, true, true, false, -1)]
-    [InlineData("tennis", .39f, true, true, false, -1)]
+    [InlineData("tennis", .4f, true, true, false, -1)] // the largest that the part's description promises
     [InlineData("pool_ball", .2f, true, true, false, -1)]
     [InlineData("ball", .34f, true, false, true, 1)]
     [InlineData("ball", .34f, true, false, false, 1)]

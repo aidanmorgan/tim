@@ -23,7 +23,7 @@ public sealed class DiverterPoweredElementDeclaration : ISliderElement, IHingeEl
     private static readonly Quaternion Start = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Swing / 2f);
 
     public ElementMetadata Metadata => new(Id: "diverter_powered", ElementCategory.Motion, "Powered diverter",
-        "A sloping tray with two lanes and a blade between them. Power at Blue lane swings the blade to send balls down the blue lane, and power at Gold lane sends them down the gold one. The blade moves only while Power in has power too, and otherwise stays where it is. A swing takes about a second and a half, so change it before the ball arrives: the moving blade can knock a ball back up the tray.",
+        "A sloping tray with two lanes. With power at Power in, power at Blue lane or Gold lane opens that lane in 1.4 s. The swinging blade can knock a ball back, and the lamp stays blue while it pushes on one. Send balls up to 80 cm wide one behind another.",
         new(.76f, .56f, .32f, 1f), 115, "res://elements/DiverterPowered/icon.svg", ScenePath: "res://elements/DiverterPowered/diverter_powered.tscn", []);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;

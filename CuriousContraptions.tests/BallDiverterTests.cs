@@ -18,7 +18,7 @@ public sealed class BallDiverterTests(NativeSceneFixture godot, ITestOutputHelpe
     // against its side, let go on the tray or rolling in fast (failure: a ball that leaks past the wedge, climbs it or stops against it).
     [Theory]
     [InlineData("ball", .34f)]
-    [InlineData("tennis", .39f)]
+    [InlineData("tennis", .425f)] // the largest that the part's description promises
     [InlineData("cannonball", .32f)]
     [InlineData("pool_ball", .2f)]
     public async Task EveryBallTakesTheOpenLane(string ball, float radius)

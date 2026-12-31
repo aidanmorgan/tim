@@ -82,6 +82,29 @@ The ball leaves the tube, passes the Ball diverter and lands on the switch at ab
 
 **Slips of the page script, not of the parts.** A drag on the Ramp's ring took a ring of the wrong axis, because the rings overlapped in front of the tube, and its ball stayed at the mouth. Turned in the open and moved in with the arrows, the Ramp fed the tube, as it did in 11 of 11 native placements.
 
+## E6 Review repairs
+
+Both reviewers passed all seven parts and dropped none. Their findings, repaired on top of the merge at `71bd2430`:
+
+| Finding | Repair |
+|---|---|
+| F1 The Screw slide's thread ran against the block | Plates mirrored. `TheThreadTravelsWithTheBlock` failed before the change and passes after it, for both ways of turning |
+| F2 A ball can be knocked back by the Alternating diverter's blade | Measured (below), in the description and EL-164 |
+| F3 The wheel's spin while the block sinks was not checked | Direction, and block speed over wheel spin within 10 % of the slide |
+| F4 The two powered diverters looked alike | A solid coral drum with a gold and blue lid, on the part and in its icon |
+| F5 The follower's lane was not checked | 0.7 m gold, 1.6 m blue, 1.1 m either |
+| F6 No size limit was told | 0.80, 0.80 and 0.85 m, "one behind another"; the tests use these sizes |
+| F7 The lamp stays blue while the blade pushes on a ball | In both descriptions; the general case is [an engine item](../deferred-work.md#drive-blocked-through-a-joined-body) |
+| F8 Nothing joined the Screw slide's axle to its screw | A solid gear housing, part of the static bed |
+| F9, F10 Ends of the Ball diverter's setting; the cue's reach | In the descriptions |
+| F11 A missing space; a slower inertia test | Space added. Only the cue is sampled at 2.5 mm: the class takes 2 s instead of 28 s |
+
+**Close followers at the Alternating diverter, 5° Ramp.** A Basketball 0.7 m behind the first shares its lane; from 0.9 m it takes the other, but up to 1.6 m the blade first knocks it back, at 0.9 m to 0.2 m from the inlet's open end, and it leaves 2.1 to 2.9 s after the first. A Cannonball and a Pool ball share up to 1.3 m. At 12° balls share the lane up to 2.0 m and more.
+
+**Sizes, at 0.35 and 6 kg.** The powered diverters pass 0.82 m and stop 0.86 m; the Ball diverter passes 0.88 m and stops 0.90 m. A stopped ball lies still. Two Cannonballs, Basketballs or Bowling balls side by side stay at the mouth of either inlet; two Pool balls pass.
+
+**Probes.** Three diverters and the cue stood on end, in four turns with three kinds of ball; balls too large for a diverter; one Battery for a diverter, the cue and a Motor; power cut at 0.15, 0.3 and 0.5 m of the cue's stroke. Nothing was flung, stuck inside a solid or stopped the Run. The cue holds within 2 cm of where the power went and finishes when it is back. No probe became a test.
+
 ## Close note
 
 - **Recurring finding classes:** a part's id that is a word in the solver's sources or in a built bundle (E3); balls that settle in a corner which falling balls never find (E2); catalogue-walking tests found only by the whole project (E4).

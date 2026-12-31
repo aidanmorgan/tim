@@ -31,9 +31,10 @@
 
 - At either end every ball leaves by the open lane at about 1.9 to 2.0 m/s when it was let go on the tray, and at up to 3.2 m/s from a fast ramp.
 - In the middle two narrow ways are left: a Pool ball goes by on the side where it meets the wedge, and a Basketball stops against it.
-- At ±0.25 m a Basketball and a 0.78 m ball stop and smaller balls pass. The description says that in the middle large balls stop.
+- At ±0.25 m a Basketball and a 0.78 m ball stop and smaller balls pass. The description names both ends of the setting and says that large balls stop in between.
+- With the wedge at an end, a ball 0.88 m across takes the open lane and one of 0.90 m stops. The description promises 0.85 m. Two Basketballs, Cannonballs or Bowling balls that arrive side by side stay in the inlet, so it also says "one behind another".
 
-**Decisions.** The lane choice is a distance and not a list, because a collider binding accepts real parameters only. The tray has its own fall, which the draft lacked: on a level tray a slow ball would lie at the wedge. A drafted lane width of 1.2 m became about 1 m, which still takes the 0.78 m ball and keeps the part small.
+**Decisions.** The lane choice is a distance and not a list, because a collider binding accepts real parameters only. The tray has its own fall, which the draft lacked: on a level tray a slow ball would lie at the wedge. A drafted lane width of 1.2 m became about 1 m, which still takes a ball 0.85 m across and keeps the part small.
 
 ## 3. Engine capabilities
 
