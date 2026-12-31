@@ -365,7 +365,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var plate = PlacedParts.Plate(new(1), 0, height, 0, .5f);
-            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
+            store.Add(StoredPlace.MachineOf(default), WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
             Open(scene, default); // A level that opens with its kept machine has nothing to undo.
             Choose(scene, new PartId("ball"));
             var before = scene.World.Construction;
@@ -722,7 +722,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 world.Construction.Settings, new(1), new(.5f));
             // A non-maximal next body ID passes the editor's own ID gate but overflows compiled identity space.
             var next = new GpuBodyId(ulong.MaxValue - 1);
-            store.Replace(lesson.Puzzle.Id, WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
+            store.Add(StoredPlace.MachineOf(lesson.Puzzle.Id),WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
             Open(scene, lesson.Puzzle.Id); // A level that opens with its kept machine has nothing to undo.
             var loaded = world.Construction;
             Assert.Equal(lesson.Puzzle, loaded.Puzzle);
@@ -1992,7 +1992,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             using var scope = DeclaredPhysics.Scoped([entry]);
             var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
             // A level that opens with its kept machine has nothing to undo.
-            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            store.Add(StoredPlace.MachineOf(default), WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
                 new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2))));
             Open(scene, default);
             Assert.Equal(AsLeft, VisibleStatus(scene));

@@ -46,10 +46,11 @@ public sealed partial class PalettePlacementTests
         void Ratio(Func<float> screen) { foreach (var page in root.GetChildren().OfType<Workshop>()) page.ScreenScale = screen; }
     }
 
-    private void Mouse(Vector2 at, MouseButton button, bool pressed)
+    /// <param name="twice">It is the second half of a double-click.</param>
+    private void Mouse(Vector2 at, MouseButton button, bool pressed, bool twice = false)
     {
         var place = godot.Tree.Root.GetFinalTransform() * at;
-        using var press = new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = place, GlobalPosition = place };
+        using var press = new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, DoubleClick = twice, Position = place, GlobalPosition = place };
         Send(press);
     }
 

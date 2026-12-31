@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace CuriousContraptions.Gpu;
 
 internal enum StoredKind { OwnSave, KeptMachine, OpenLevel }
 
-/// <summary>A place in the browser's storage: the save that the player makes himself, the machine that the page keeps for one level or for the
+/// <summary>A place in the browser's storage: the saves that the player makes himself, the machines that the page keeps of one level or of the
 /// free workshop, or the name of the level that was open last.</summary>
 internal readonly record struct StoredPlace
 {
@@ -17,53 +20,74 @@ internal readonly record struct StoredPlace
     public static StoredPlace OwnSave { get; } = new() { Kind = StoredKind.OwnSave };
     public static StoredPlace OpenLevel { get; } = new() { Kind = StoredKind.OpenLevel };
     public static StoredPlace MachineOf(PuzzleId level) => new() { Kind = StoredKind.KeptMachine, Level = level };
+
+    /// <summary>How many entries stay here. The store drops older ones by itself, but never a save of the player.</summary>
+    public int Room => Kind switch
+    {
+        StoredKind.OwnSave => int.MaxValue,
+        StoredKind.KeptMachine => 20,
+        StoredKind.OpenLevel => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind), Kind, "Not a place in the storage.")
+    };
 }
+
+/// <summary>What stands in the storage under one number. It never changes, and a higher number is newer.</summary>
+/// <param name="Bytes">The stored bytes as base64.</param>
+internal readonly record struct StoredEntry(int Number, DateTimeOffset Time, string Bytes);
 
 /// <summary>Browser durable storage only; no simulation or animation authority. What the storage refuses is an <see cref="IOException"/>;
 /// an answer that can no longer come is a <see cref="TimeoutException"/>.</summary>
 internal interface IWorkshopSaveStore
 {
-    Task Save(StoredPlace place, byte[] bytes);
-    /// <summary>The stored bytes as base64, empty when there are none.</summary>
-    Task<string> Load(StoredPlace place);
+    /// <summary>Stores the bytes as the newest entry of the place and gives its number. The entry that they replace, if it is still there, goes in
+    /// the same step.</summary>
+    Task<int> Save(StoredPlace place, byte[] bytes, int? replaces = null);
+    /// <summary>The newest entries of the place, the newest one first.</summary>
+    Task<ImmutableArray<StoredEntry>> Load(StoredPlace place, int most = int.MaxValue);
+    /// <summary>Takes these entries away, as far as they are there.</summary>
+    Task Delete(ImmutableArray<int> entries);
 }
 
 internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
 {
     [JSImport("saveConstruction", "workshopClient")]
-    private static partial Task SaveBytes(byte[] bytes, string? kept);
-    [JSImport("loadConstruction", "workshopClient")]
-    private static partial Task<string> LoadBytes(string? kept);
+    private static partial Task<int> SaveBytes(string place, byte[] bytes, int? replaces, int room);
+    [JSImport("loadConstructions", "workshopClient")]
+    private static partial Task<string> LoadEntries(string place, int most);
+    [JSImport("deleteConstructions", "workshopClient")]
+    private static partial Task DeleteEntries(int[] entries);
 
-    public async Task Save(StoredPlace place, byte[] bytes)
+    public Task<int> Save(StoredPlace place, byte[] bytes, int? replaces) =>
+        Asked(() => SaveBytes(Key(place), bytes, replaces, place.Room), "The browser did not store this.");
+
+    public Task<ImmutableArray<StoredEntry>> Load(StoredPlace place, int most) => Asked(async () =>
+    {
+        using var found = JsonDocument.Parse(await LoadEntries(Key(place), most));
+        return found.RootElement.EnumerateArray().Select(entry => new StoredEntry(entry.GetProperty("id").GetInt32(),
+            DateTimeOffset.FromUnixTimeMilliseconds(entry.GetProperty("time").GetInt64()), entry.GetProperty("bytes").GetString()!)).ToImmutableArray();
+    }, "The browser did not give what is stored.");
+
+    public Task Delete(ImmutableArray<int> entries) => Asked(async () =>
+    {
+        await DeleteEntries([.. entries]);
+        return true;
+    }, "The browser did not delete this.");
+
+    private static async Task<T> Asked<T>(Func<Task<T>> ask, string refused)
     {
         try
         {
             await ImportPage();
-            await SaveBytes(bytes, Key(place));
+            return await ask();
         }
-        catch (JSException error) { throw new IOException("The browser did not store this.", error); }
-        catch (TaskCanceledException error) { throw NoAnswer(error); }
+        catch (JSException error) { throw new IOException(refused, error); }
+        // The runtime cancels a request whose answer the browser has dropped.
+        catch (TaskCanceledException error) { throw new TimeoutException("The browser dropped the request to its storage.", error); }
     }
 
-    public async Task<string> Load(StoredPlace place)
+    private static string Key(StoredPlace place) => place.Kind switch
     {
-        try
-        {
-            await ImportPage();
-            return await LoadBytes(Key(place));
-        }
-        catch (JSException error) { throw new IOException("The browser did not give what is stored.", error); }
-        catch (TaskCanceledException error) { throw NoAnswer(error); }
-    }
-
-    // The runtime cancels a request whose answer the browser has dropped.
-    private static TimeoutException NoAnswer(TaskCanceledException dropped) => new("The browser dropped the request to its storage.", dropped);
-
-    /// <summary>The key of what the page keeps by itself; null is the player's own save.</summary>
-    private static string? Key(StoredPlace place) => place.Kind switch
-    {
-        StoredKind.OwnSave => null,
+        StoredKind.OwnSave => "saved",
         StoredKind.KeptMachine => "kept/" + place.Level.Value,
         StoredKind.OpenLevel => "open",
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "Not a place in the storage.")

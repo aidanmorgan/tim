@@ -494,7 +494,7 @@ public partial class Workshop
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 MachineTakesCommands);
         _removeButton.Visible = _preview == null && _selected is { Locked: false };
-        _partTools.Visible = !_inRun && _preview is null && _selected is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible;
+        _partTools.Visible = !_inRun && _preview is null && _selected is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible && !_savesPanel.Visible;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
         ShowPartWords();
@@ -772,6 +772,7 @@ public partial class Workshop
         NumbersHear(@event);
         if (@event is InputEventMouse pointer) _pointer = pointer.Position;
         HearWhereAsked(@event);
+        HearQuestion(@event);
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         // A press while the player holds a part, its lift button or one of its handles means that the browser lost the release.

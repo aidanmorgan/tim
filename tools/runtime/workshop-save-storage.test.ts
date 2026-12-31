@@ -8,30 +8,50 @@ import * as eventRing from '../../CuriousContraptions.web/wwwroot/event-ring-cur
 type Api = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
 class StorageRequest extends EventTarget {
     onsuccess: ((event: Event) => void) | null = null;
-    constructor(readonly result?: Uint8Array) { super(); }
-    succeed() { const event = new Event('success'); this.dispatchEvent(event); this.onsuccess?.(event); }
+    result: unknown;
+    constructor(readonly work: () => unknown) { super(); }
+    succeed() { this.result = this.work(); const event = new Event('success'); this.dispatchEvent(event); this.onsuccess?.(event); }
 }
+interface Entry { place: string; time: number; bytes: Uint8Array; }
 interface Transaction { readonly request: StorageRequest; oncomplete?: () => void; onabort?: () => void; error?: Error; requestSuccess(): void; commit(): void; abort(): void; }
-// The key under which the saves of today's players are stored.
-const ownSlot = 1;
+const own = 'saved';
 async function harness(initial?: Uint8Array) {
-    const durable = new Map<string | number, Uint8Array>(initial === undefined ? [] : [[ownSlot, initial]]);
-    let current!: Transaction, closed = 0;
+    let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time: 0, bytes: initial }]]);
+    let current!: Transaction, closed = 0, last = durable.size;
     let opened!: () => void;
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
     const database = {
         close() { closed++; },
         transaction(_store: string, mode: string) {
-            let pending: [string | number, Uint8Array] | undefined, request: StorageRequest | undefined;
+            const draft = new Map(durable), waiting: StorageRequest[] = [];
+            const ask = (work: () => unknown) => { const request = new StorageRequest(work); waiting.push(request); return request; };
+            const numbers = (place: string) => [...draft].filter(([, entry]) => entry.place === place).map(([number]) => number).sort((a, b) => a - b);
             const transaction = {
                 oncomplete: undefined as (() => void) | undefined, onabort: undefined as (() => void) | undefined, error: undefined as Error | undefined,
                 objectStore() { return {
-                    put(value: Uint8Array, key: string | number) { pending = [key, new Uint8Array(value)]; request = new StorageRequest(); return request; },
-                    get(key: string | number) { const found = durable.get(key); request = new StorageRequest(found && new Uint8Array(found)); return request; }
+                    add(entry: Entry) { const copy = structuredClone(entry); return ask(() => { draft.set(++last, copy); return last; }); },
+                    delete(number: number) { return ask(() => { draft.delete(number); }); },
+                    index() { return {
+                        getAllKeys(place: string) { return ask(() => numbers(place)); },
+                        openCursor(place: string, direction: string) {
+                            assert.equal(direction, 'prev');
+                            let at = 0;
+                            const request = ask(() => {
+                                const primaryKey = numbers(place).reverse()[at++];
+                                return primaryKey === undefined ? null
+                                    : { primaryKey, value: structuredClone(draft.get(primaryKey)), continue() { waiting.push(request); } };
+                            });
+                            return request;
+                        }
+                    }; }
                 }; },
-                get request() { assert.ok(request); return request; },
+                get request() { const [request] = waiting; assert.ok(request); return request; },
                 requestSuccess() { this.request.succeed(); },
-                commit() { if (mode === 'readwrite' && pending) durable.set(...pending); this.oncomplete?.(); },
+                commit() {
+                    for (let request = waiting.shift(); request; request = waiting.shift()) request.succeed();
+                    if (mode === 'readwrite') durable = draft;
+                    this.oncomplete?.();
+                },
                 abort() { this.error = new Error('controlled transaction abort'); this.onabort?.(); }
             };
             current = transaction; opened(); return transaction;
@@ -48,7 +68,7 @@ async function harness(initial?: Uint8Array) {
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
-    return { api: module.namespace as unknown as Api, get current() { return current; }, get durable() { return durable.get(ownSlot); }, get closed() { return closed; },
+    return { api: module.namespace as unknown as Api, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },
         async opened() { await transactionOpened; transactionOpened = new Promise<void>(resolve => { opened = resolve; }); } };
 }
 // The production save codec belongs to C#. This opaque-storage fixture gives its consumer
@@ -72,16 +92,16 @@ test('request success cannot complete Save; transaction abort preserves prior va
     const previous = { revision: 7, massKg: 2.5, bodyId: 4294967297n };
     const h = await harness(fixture(previous));
     let settled = false, requestSucceeded = false;
-    const pending = h.api.saveConstruction(fixture({ revision: 8, massKg: 4, bodyId: 81n }), null);
+    const pending = h.api.saveConstruction(own, fixture({ revision: 8, massKg: 4, bodyId: 81n }), 1, 20);
     pending.then(() => { settled = true; }, () => { settled = true; });
     await h.opened();
-    const putRequest = h.current.request;
-    putRequest.addEventListener('success', event => { requestSucceeded = event.target === putRequest; });
+    const { request } = h.current;
+    request.addEventListener('success', event => { requestSucceeded = event.target === request; });
     h.current.requestSuccess();
     // A request-success handler may resolve the client's nested promises. Drain their
     // microtasks before the next event-loop turn, without using a wall-clock delay.
     await setImmediate();
-    assert.equal(requestSucceeded, true, 'the put request dispatched its success event');
+    assert.equal(requestSucceeded, true, 'the request dispatched its success event');
     assert.equal(settled, false, 'request success does not commit the transaction');
     assert.deepEqual(decodeFixture(h.durable), previous);
     h.current.abort(); await assert.rejects(pending, /transaction abort/);
@@ -90,25 +110,36 @@ test('request success cannot complete Save; transaction abort preserves prior va
 test('committed Save owns caller input and Load returns independent values', async () => {
     const saved = { revision: 42, massKg: 0.25, bodyId: 18446744073709551615n };
     const h = await harness(), input = fixture(saved);
-    const pending = h.api.saveConstruction(input, null); input.fill(4);
+    const pending = h.api.saveConstruction(own, input, null, 20); input.fill(4);
     await h.opened(); h.current.commit(); await pending;
     assert.deepEqual(decodeFixture(h.durable), saved);
-    const loaded = h.api.loadConstruction(null); await h.opened(); h.current.commit();
-    const result = Uint8Array.from(Buffer.from(await loaded, 'base64'));
+    const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit();
+    const [entry] = JSON.parse(await loaded) as { bytes: string }[];
+    assert.ok(entry);
+    const result = Uint8Array.from(Buffer.from(entry.bytes, 'base64'));
     assert.deepEqual(decodeFixture(result), saved);
     result.fill(5);
     assert.deepEqual(decodeFixture(h.durable), saved); assert.equal(h.closed, 2);
 });
-test('what the page keeps stands beside the own save, and what was never stored is empty', async () => {
-    const own = { revision: 3, massKg: 8, bodyId: 17n }, machines = { 'kept/one': { revision: 4, massKg: 1, bodyId: 5n }, 'kept/two': { revision: 9, massKg: 2, bodyId: 6n } };
-    const h = await harness(fixture(own));
-    const read = async (kept: string | null) => { const answer = h.api.loadConstruction(kept); await h.opened(); h.current.commit(); return answer; };
-    assert.equal(await read('kept/one'), '');
-    for (const [name, machine] of Object.entries(machines)) {
-        const written = h.api.saveConstruction(fixture(machine), name);
-        await h.opened(); h.current.commit(); await written;
-    }
-    // failure: the page writes one machine over another, and a lesson opens with the parts of another lesson.
-    for (const [name, machine] of Object.entries({ ...machines, own }))
-        assert.deepEqual(decodeFixture(Uint8Array.from(Buffer.from(await read(name === 'own' ? null : name), 'base64'))), machine);
+test('each place has its own entries, the newest first, and keeps no more than its room', async () => {
+    const h = await harness();
+    const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
+    const store = (place: string, revision: number, replaces: number | null = null, room = 2) =>
+        done(h.api.saveConstruction(place, fixture({ revision, massKg: 1, bodyId: 5n }), replaces, room));
+    const read = async (place: string, most = 20) => (JSON.parse(await done(h.api.loadConstructions(place, most))) as { id: number; time: number; bytes: string }[])
+        .map(({ bytes }) => decodeFixture(Uint8Array.from(Buffer.from(bytes, 'base64'))).revision);
+    assert.deepEqual(await read(own), []);
+    const saved = await store(own, 1);
+    await store('kept/one', 10);
+    // failure: a level opens with an older machine, or with the machine of another level.
+    const changed = await store('kept/one', 11);
+    await store('kept/two', 20);
+    assert.deepEqual([await read('kept/one'), await read('kept/one', 1), await read('kept/two')], [[11, 10], [11], [20]]);
+    // failure: every change of one machine takes a place, and the machines before it are dropped.
+    await store('kept/one', 12, changed);
+    assert.deepEqual(await read('kept/one'), [12, 10]);
+    await store('kept/one', 13);
+    assert.deepEqual([await read('kept/one'), await read(own)], [[13, 12], [1]]);
+    await done(h.api.deleteConstructions([saved]));
+    assert.deepEqual([await read(own), await read('kept/one')], [[], [13, 12]]);
 });

@@ -19,9 +19,11 @@ public partial class Workshop
         _canvas.MoveChild(_drawing, 0); // Under every panel.
     }
 
-    /// <summary>Escape gives up what still waits for its turn or looks for its place, and says so, or else goes one step back.</summary>
+    /// <summary>Escape closes the list of saves. Without it, it gives up what still waits for its turn or looks for its place, and says so, or
+    /// else goes one step back.</summary>
     private void HearEscape()
     {
+        if (_savesPanel.Visible) { CloseSaves(); return; }
         _optionsPanel.Visible = false;
         var looked = _finishing is not null;
         var dropped = GiveUpWaiting();
