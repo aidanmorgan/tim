@@ -22,7 +22,7 @@
 | Parameter | Shown as | Range | Default |
 | --- | --- | --- | --- |
 | `travel` | Height | 0.5–6 m | 2 m |
-| `speed` | Speed | 0.25–2 m/s | 1 m/s |
+| `speed` | Speed | 0.25–1.2 m/s | 1 m/s |
 | `force` | Force | 20–200 N | 120 N |
 
 | Port | Shown as | Kind |
@@ -40,7 +40,7 @@
 - One Basketball, Bowling ball, Cannonball or Soccer ball, or two small balls, fit the tray. The part's text tells this.
 - Nothing holds a ball to the tray; it is carried by contact. A ball on the open edge falls.
 - A ball under the raised tray stops it on its way down. The part's text tells this.
-- A default Battery gives 120 W. At 2 m/s that pushes with 60 N, so the lift rises with one Bowling ball (49 N with the tray) at every speed.
+- A default Battery gives 120 W. At 1.2 m/s, the greatest speed, that pushes with 100 N: enough for the tray with a Cannonball (69 N) and with two Bowling balls (88 N), the heaviest loads that the text allows. A greater speed would leave them below, whatever the Force.
 
 **Decisions.** The acceleration is fixed at 4 m/s², below gravity, so that a ball never leaves a tray that starts down; it is no setting, because a player could not see its effect. The interlock of the requirement is wiring: the two outputs feed gates at the two ends.
 
@@ -65,12 +65,16 @@ Stall guards are 30 s or less.
 | Row | Given / Then | Control and boundary | Test in `DockingLiftTests` |
 | --- | --- | --- | --- |
 | L1 | With power at Up a ball rides to the top and rolls out over the plate | Without power it stays below; the lowest, the usual and the greatest height; four kinds of ball, and one of 70 cm, the largest that the text promises | `ItCarriesABallUpAndLetsItRollOutAtTheTop` |
+| L1 | At the greatest speed, with the usual Force and one Battery, a Cannonball rises and rolls out, and so do two Bowling balls | — | `AtTheGreatestSpeedItStillLiftsTheHeaviestLoads` |
 | L2 | Power cut on the way: tray and ball stay, and go on when it returns | — | `WithoutPowerTheLoadedTrayStaysWhereItIs` |
-| L3 | A Wall across the way stops the tray, and the lamp says so | A Wall beside the way does not | `AWallInTheWayStopsTheTray` |
+| L2 | A ball that is pushed off on the way falls to the bench, and the tray goes on to the top | — | `ABallPushedOffOnTheWayFallsAndTheTrayGoesOn` |
+| L3 | A Wall across the way stops the tray, and the lamp turns ochre | A Wall beside the way does not; then the lamp is slate, cyan on the way, slate at the top | `AWallInTheWayStopsTheTray` |
+| L3 | A ball under the raised tray stops it on its way down, and the lamp turns ochre | — | `ABallUnderTheRaisedTrayStopsItOnItsWayDown` |
 | L4 | The ball stays on a tray that goes down at the fastest setting | — | `TheBallStaysOnATrayThatGoesDown` |
 | L5 | A tray that is set too weak does not lift a Bowling ball | With a greater force it does; empty, both rise | `ItLiftsOnlyWhatItsForceCanCarry` |
 | L6 | A ball on the open edge falls to the bench | One in the middle stays | `ABallOverTheOpenEdgeFalls` |
 | L7 | A gate at each output is open only while the tray stands at that end | Shut on the way and without power | `ItsOutputsOpenGatesOnlyAtTheirOwnDock` |
+| L7 | A ball waits at a gate that the lower dock's output opens, comes aboard when the tray is down, and leaves through a gate that the upper dock's output opens | While the tray is at the other end each gate keeps it back | `ABallPassesAGateAtEachDockOnlyWhenTheTrayIsThere` |
 | L7 | With both commands or neither the tray stays | — | `BothCommandsOrNeitherHoldTheTray` |
 | L8 | Two lifts in a row take two balls up, and both go down and up again in a Run of thirty seconds | — | `TwoLiftsInARowTakeTwoBallsUpForAWholeRun` |
 | L9 | Reset takes tray and ball home; a saved lift keeps settings and cords and carries again | — | `ResetAndASaveKeepTheMachine` |

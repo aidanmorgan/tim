@@ -1,6 +1,5 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
-using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using static CuriousContraptions.Tests.Machine;
 
@@ -23,7 +22,6 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     private static WorkshopGenericInstance Aboard(string ball, ulong id = Load, float x = 0f, float drop = .45f, params (string, float)[] set) => Part(ball, id, new(x, Bench + LiftY + TrayRest + drop, 0), null, set);
 
     private static float Height(Machine machine) => machine.At(Lift, 1).Y - (Bench + LiftY + TrayRest);
-    private static PrismaticDrivePhase Phase(Machine machine) => machine.Joint(Lift).Motor!.Value.Phase;
 
     /// <summary>Whether the ball is between the tray's sides and over its floor.</summary>
     private static bool IsAboard(Machine machine, ulong ball = Load)
@@ -70,6 +68,19 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
         Assert.True(IsAboard(still));
     }
 
+    // L1. One Battery's 120 W and the usual force take the heaviest loads that the text allows to the top at the greatest speed: 100 N are left at
+    // 1.2 m/s, against 69 N for tray and Cannonball and 88 N for tray and two Bowling balls (failure: a setting of 2 m/s leaves 60 N and lifts neither).
+    [Theory]
+    [InlineData("cannonball", 1)]
+    [InlineData("bowling", 2)]
+    public async Task AtTheGreatestSpeedItStillLiftsTheHeaviestLoads(string ball, int count)
+    {
+        var loads = Enumerable.Range(0, count).Select(i => Aboard(ball, Load + 10 + (ulong)i, count == 1 ? 0 : .3f - .6f * i));
+        await using var machine = await Started([.. Placed(("speed", 1.2f)), .. loads], up: true);
+        Assert.True(await machine.Until(10 * Hz, () => Height(machine) > Travel - .01f), $"the tray rose only {Height(machine)} m");
+        Assert.True(await machine.Until(10 * Hz, () => Enumerable.Range(0, count).All(i => machine.At(Load + 10 + (ulong)i).X > .9f)), "a ball stayed on the tray");
+    }
+
     // L2. When its power is cut on the way, the tray stays where it is with its ball; power again takes it on.
     [Fact]
     public async Task WithoutPowerTheLoadedTrayStaysWhereItIs()
@@ -89,7 +100,34 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
         Assert.True(await machine.Until(10 * Hz, () => Height(machine) > Travel - .01f));
     }
 
-    // L3. A Wall across the way stops the tray under it, and the lamp's phase says so. A Wall beside the way does not.
+    // L2. A ball that something pushes off half-way falls to the bench, and the empty tray goes on to the top (failure: a tray that holds its load, or
+    // that waits for it).
+    [Fact]
+    public async Task ABallPushedOffOnTheWayFallsAndTheTrayGoesOn()
+    {
+        const ulong Pusher = 20, Out = 21, Back = 22;
+        // The pusher stands behind the lift, its head level with the ball on a tray that is one metre up.
+        var pusher = Part("linear_pusher", Pusher, new(.3f, Bench + LiftY + TrayRest + 1.35f, -2f), Turn(Vector3.UnitY, -90));
+        await using var machine = await Started([.. Placed(), Aboard("ball"), pusher, Part("battery", Out, new(4, 3, -4)), Part("battery", Back, new(6, 3, -4))], up: true,
+            Feed(Main, Pusher), Feed(Out, Pusher, input: "ExtendIn"), Feed(Back, Pusher, input: "RetractIn"));
+        await machine.Enable(Out, false);
+        Assert.True(await machine.Until(10 * Hz, () => Height(machine) > .95f));
+        await machine.Enable(UpPower, false);
+        await machine.Advance(Hz);
+        Assert.True(IsAboard(machine), $"the ball is at {machine.At(Load)}");
+        await machine.Enable(Back, false);
+        await machine.Enable(Out, true);
+        Assert.True(await machine.Until(5 * Hz, () => machine.At(Load).Y < Bench + .5f), $"the ball is at {machine.At(Load)}, the pusher at {machine.At(Pusher, 1)}");
+        await machine.Enable(Out, false);
+        await machine.Enable(Back, true);
+        await machine.Advance(3 * Hz);
+        await machine.Enable(UpPower, true);
+        Assert.True(await machine.Until(5 * Hz, () => Height(machine) > Travel - .01f), $"the tray is at {Height(machine)}");
+        Assert.InRange(machine.At(Load).Y, Bench, Bench + .5f);
+    }
+
+    // L3. A Wall across the way stops the tray under it, and the lamp turns ochre. A Wall beside the way does not; then the lamp is cyan until the
+    // tray stands at the top, and slate there and before the start.
     [Theory]
     [InlineData(0f, true)]
     [InlineData(-3f, false)]
@@ -97,20 +135,44 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     {
         // The Wall is laid flat, its underside 1.2 m above the bench.
         var wall = Part("wall", Load, new(x, Bench + 1.325f, 0), null, ("width", 1.1f), ("height", .4f), ("thickness", .9f));
-        await using var machine = await Started([.. Placed(), wall], up: true);
-        var stopped = false;
-        await machine.Advance(6 * Hz, () => stopped |= Phase(machine) == PrismaticDrivePhase.Blocked);
-        output.WriteLine($"wall at {x}: tray at {Height(machine):F3} m, {Phase(machine)}");
-        Assert.Equal(blocked, stopped);
+        await using var machine = await Started([.. Placed(), wall], up: false);
+        LampColour Shown() => machine.Lamp(Lift, "Visual/Indicator");
+        await machine.Advance(Hz);
+        Assert.Equal(LampColour.Slate, Shown());
+        await machine.Enable(UpPower, true);
+        Assert.True(await machine.Until(5 * Hz, () => Height(machine) > .3f));
+        Assert.Equal(LampColour.Cyan, Shown());
+        await machine.Advance(5 * Hz);
+        output.WriteLine($"wall at {x}: tray at {Height(machine):F3} m, lamp {Shown()}");
+        Assert.Equal(blocked ? LampColour.Ochre : LampColour.Slate, Shown());
         if (blocked) Assert.InRange(Height(machine), .3f, 1.125f);
         else Assert.InRange(Height(machine), Travel - .01f, Travel + .01f);
+    }
+
+    // L3. A ball that has rolled under the raised tray stops it on its way down, as the part's text warns, and the lamp turns ochre. Up frees it.
+    [Fact]
+    public async Task ABallUnderTheRaisedTrayStopsItOnItsWayDown()
+    {
+        // The ball falls from high up, so that it comes down the slope when the tray has gone up. The lift's foot is 0.2 m high.
+        var end = new Vector3(-.63f, Bench + .22f, 0);
+        await using var machine = await Started([.. Placed(), Slope(9, end, 10, 2), Part("bowling", Load, new(-1.8f, Bench + 8f, 0))], up: true);
+        Assert.True(await machine.Until(15 * Hz, () => Height(machine) > Travel - .01f && machine.At(Load).X > .2f && machine.Velocity(Load).Length() < .05f), $"the ball is at {machine.At(Load)}");
+        await machine.Enable(UpPower, false);
+        await machine.Enable(DownPower, true);
+        await machine.Advance(5 * Hz);
+        output.WriteLine($"tray stopped at {Height(machine):F3} m by the ball at {machine.At(Load)}");
+        Assert.InRange(Height(machine), .3f, .7f); // the ball is .56 m high
+        Assert.Equal(LampColour.Ochre, machine.Lamp(Lift, "Visual/Indicator"));
+        await machine.Enable(DownPower, false);
+        await machine.Enable(UpPower, true);
+        Assert.True(await machine.Until(5 * Hz, () => Height(machine) > Travel - .01f), $"the tray is at {Height(machine)}");
     }
 
     // L4. The ball stays on the floor of a tray that goes down at the fastest setting (failure: a tray that falls away from its ball).
     [Fact]
     public async Task TheBallStaysOnATrayThatGoesDown()
     {
-        await using var machine = await Started([.. Placed(("speed", 2f)), Aboard("bowling")], up: true);
+        await using var machine = await Started([.. Placed(("speed", 1.2f)), Aboard("bowling")], up: true);
         Assert.True(await machine.Until(10 * Hz, () => Height(machine) > 1.6f));
         await machine.Enable(UpPower, false);
         await machine.Advance(Hz);
@@ -187,6 +249,40 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
         Assert.Equal((true, false), Open());
     }
 
+    // L7. A ball goes through both gates in turn. It waits at the shut inlet gate while the tray is up, comes aboard when the tray is down, and leaves
+    // through the outlet gate when the tray is up again (failure: outputs that are swapped, or that follow the command, let it through too early).
+    [Fact]
+    public async Task ABallPassesAGateAtEachDockOnlyWhenTheTrayIsThere()
+    {
+        var tilt = Turn(Vector3.UnitZ, -3);
+        // The bore of a gate has a radius of 0.65 m: its lowest line ends before the tray's open edge, so far that the tilted gate's top is clear of the
+        // rising tray, and begins just past the plate's top.
+        var inlet = new Vector3(-.8f, Bench + .45f, 0) - Vector3.Transform(new(.4f, -.65f, 0), tilt);
+        var outlet = new Vector3(.88f, Bench + 2.25f, 0) - Vector3.Transform(new(-.4f, -.65f, 0), tilt);
+        var slope = inlet + Vector3.Transform(new(-.52f, -.63f, 0), tilt);
+        await using var machine = await Started([.. Placed(), Part("powered_gate", LowGate, inlet, tilt), Part("powered_gate", HighGate, outlet, tilt), Slope(9, slope, 5, 3),
+            Part("bowling", Load, slope + new Vector3(-1.2f, 8f, 0))], up: true, Feed(Lift, LowGate, "LowerDockOut"), Feed(Lift, HighGate, "UpperDockOut"));
+        await machine.Advance(8 * Hz);
+        Assert.InRange(Height(machine), Travel - .01f, Travel + .01f);
+        Assert.InRange(machine.At(Load).X, slope.X - 1.5f, inlet.X); // on the slope or at the blade
+        await machine.Enable(UpPower, false);
+        await machine.Enable(DownPower, true);
+        Assert.True(await machine.Until(15 * Hz, () =>
+        {
+            if (machine.At(Load).X < inlet.X) return false;
+            Assert.InRange(Height(machine), -.02f, .02f);
+            return IsAboard(machine) && machine.Velocity(Load).Length() < .05f;
+        }), $"the ball is at {machine.At(Load)}");
+        await machine.Enable(DownPower, false);
+        await machine.Enable(UpPower, true);
+        Assert.True(await machine.Until(15 * Hz, () =>
+        {
+            if (machine.At(Load).X < outlet.X) return false;
+            Assert.InRange(Height(machine), Travel - .02f, Travel + .02f);
+            return machine.At(Load).X > outlet.X + .6f;
+        }), $"the ball is at {machine.At(Load)}, the tray at {Height(machine)}");
+    }
+
     // L7. With both commands or with neither the tray stays where it is.
     [Theory]
     [InlineData(false)]
@@ -236,7 +332,7 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     [Fact]
     public async Task ResetAndASaveKeepTheMachine()
     {
-        var authored = Scene([.. Placed(("travel", 1.5f), ("speed", 1.5f), ("force", 150f)), Aboard("ball")], Wires);
+        var authored = Scene([.. Placed(("travel", 1.5f), ("speed", .8f), ("force", 150f)), Aboard("ball")], Wires);
         Assert.Equal(authored, Reloaded(authored));
         await using var machine = await Start(Reloaded(authored));
         for (var run = 0; run < 2; run++)
@@ -256,7 +352,8 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     {
         foreach (var travel in new[] { .5f, 6f }) _ = Placed(("travel", travel));
         foreach (var travel in new[] { .4f, 6.1f }) RefusesValue("docking_lift", "travel", travel);
-        RefusesValue("docking_lift", "speed", 2.1f);
+        foreach (var speed in new[] { .25f, 1.2f }) _ = Placed(("speed", speed));
+        foreach (var speed in new[] { .2f, 1.3f }) RefusesValue("docking_lift", "speed", speed);
         RefusesValue("docking_lift", "force", 19f);
         RefusesConnection([.. Placed(), Part("switch", 9, new(4, 3, 0))], Signal(9, Lift, input: "UpIn"));
     }

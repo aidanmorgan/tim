@@ -92,7 +92,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 1. Place one, a Battery and an Electric motor. Connect Battery to motor with Power, and the motor's turning socket to the cam's Turning in with Belt. Run. The lobe turns and the table rises and falls: once a turn for the Single-lobe cam, twice for the Double-lobe cam. On the Rise-hold-fall cam it stays up for almost a third of each turn.
 2. Look at lobe and table at one moment: the gold mark on the lobe's tip is uppermost when the table is highest.
 3. Put a Tennis ball or a Bowling ball on the table. It rides up and down and stays aboard.
-4. Set the motor to its fastest. The table begins to jump off the lobe but stays between its guides.
+4. Set the motor to its fastest. The ball hops and the table jumps off the lobe but stays between its guides.
 5. Place the three side by side and look from the front, from behind and from both sides. The lobe's outline, the gold on the base (one knob, two knobs or a bar at each end) and the table's colour tell them apart.
 
 ### Docking lift
@@ -101,14 +101,17 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 2. Switch the second Battery off on the way. Tray and Ball stay where they are.
 3. Move the second cord to Down. The tray goes down. A ball under it stops it there, lamp ochre.
 4. Connect Power when up to a gate. It opens only when the tray is at the top.
+5. Set the speed to its greatest, 1.2 m/s, and put a Cannonball or two Bowling balls on the tray. It lifts them.
 
 **Limit:** one ball up to 70 cm across, or two small ones.
 
 ### Docking ferry
 
-1. Place it with a Ball on its deck and two Batteries, one on Power in and one on Forward. Run. The deck crosses and the Ball rolls out over the far dock.
-2. Take the second Battery off Forward and let a Ball come over the near dock while the deck is out. It falls between the rails.
-3. Set a Docking lift before the near dock so that its plate meets the dock, with the dock a few centimetres lower than the plate. The lift loads the ferry. A dock that stands higher than the plate stops the ball there.
+1. Place it with a Ball on its deck and two Batteries, one on Power in and one on Forward. Run. The deck crosses with its gate upright; at the far dock the gate folds down and the Ball rolls out over it.
+2. Set the distance to 6 m and switch the second Battery off on the way, then on again. The deck stops with the Ball behind its gate, and later delivers it.
+3. Send the deck home with a Battery on Return. The rails lift the gate again.
+4. Let a Ball come over the near dock while the deck is out. It falls between the rails.
+5. Set a Docking lift before the near dock so that its plate meets the dock, with the dock a few centimetres lower than the plate. The lift loads the ferry. A dock that stands higher than the plate stops the ball there.
 
 **Limit:** as for the lift. A ball between the rails can stop the deck on its way back.
 
@@ -121,8 +124,8 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 
 | Doubt | Result on the production engine |
 | --- | --- |
-| A table that follows a turning lobe by contact alone, inside one part | Works up to about 12 rad/s for one lobe and 6 for the others; the parts' texts tell it |
-| A load let out at the end of a stroke without a release | Works by a sloping floor and a plate (lift), and by the load's own speed (ferry) |
+| A table that follows a turning lobe by contact alone, inside one part | Works up to about 15 rad/s for one lobe, 11 for two and 8 for the hold; a ball on the table hops from 12, 9.4 and 6.5 rad/s, which the parts' texts tell |
+| A load let out at the end of a stroke without a release | Works by a sloping floor and a plate (lift), and by a hinged gate that the rails hold up as far as the far dock (ferry) |
 | A transmission from a sliding to a turning coordinate | Works in both directions, in series with a belt |
 
 ## Code Map
@@ -141,6 +144,7 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 | Slider with a supplied drive to either end and a self-lock | `PrismaticDriveDescriptor` (`MechanicalContractValues.cs`) | `LinearPusherTests`, `DirectionalPrismaticTests` |
 | Free hinge turned by a belt | `RevoluteHingeDescriptor` | `ConveyorTests` |
 | Contact between two moving bodies of one part | the general contact rule | `CamTests` is the first with a turning lobe under a slider |
+| Free hinge that stands on a slider's body (`RevoluteHingeDescriptor.Support`) | the support index | `DockingFerryTests` is the first |
 | Slider and hinge joined by a ratio | `MechanicalTransmissionDescriptor` | `WoundSpringContractTests`, `WoundSpringControlTests`, `MechanicalKindRouteTests` |
 | Endpoint contacts that feed outputs | `SupplyContactDescriptor`, `SignalThresholdDescriptor` | `LinearPusherTests` |
 | Colliders whose size and place follow a parameter | `IParameterizedGeometryElement` | the Pipe's `length` in `PackageRuntimeParityTests` |

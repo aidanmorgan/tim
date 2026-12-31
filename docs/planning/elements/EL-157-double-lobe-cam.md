@@ -24,8 +24,8 @@ As [EL-156](EL-156-single-lobe-cam.md#2-declaration), with these differences:
 ### Behaviour and numbers
 
 - Turned by the angle θ, the table stands 0.12 × |sin θ| m above its rest: 0.12 m at the top, twice a turn, in both directions.
-- Up to 6 rad/s, about one turn a second, the table keeps to the lobes. Well above that it jumps; it stays between its guides at the Motor's fastest.
-- It carries a Tennis ball and a Bowling ball at the Motor's own setting. A Motor of 0.1 N·m stops on the rise.
+- A ball on the table begins to hop at about 9.4 rad/s, one and a half turns a second; the text tells this figure. The table itself keeps to the lobes up to about 11 rad/s. Above that it jumps; it stays between its guides at the Motor's fastest.
+- It carries a Tennis ball and a Cannonball at the Motor's own setting. It needs over 1 N·m to start: a Motor of 0.45 N·m does not turn it.
 
 **Decisions.** Those of EL-156, with a lift of 0.12 m: two lobes of 0.15 m would not fit between the axle and the base.
 

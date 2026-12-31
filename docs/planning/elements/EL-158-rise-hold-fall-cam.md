@@ -25,8 +25,8 @@ As [EL-156](EL-156-single-lobe-cam.md#2-declaration), with these differences:
 
 - The table stays down for most of the turn, rises 0.122 m, is held there for 0.31 of a turn and goes down again, in both directions.
 - The hold is a share of the turn: at twice the speed it lasts half as long.
-- Up to 6 rad/s, about one turn a second, the table keeps to the lobe. Well above that it jumps; it stays between its guides at the Motor's fastest.
-- It carries a Tennis ball and a Bowling ball at the Motor's own setting. A Motor of 0.1 N·m stops on the rise.
+- A ball on the table begins to hop at about 6.5 rad/s, one turn a second; the text tells this figure. The table itself keeps to the lobe up to about 8 rad/s. Above that it jumps; it stays between its guides at the Motor's fastest.
+- It carries a Tennis ball and a Cannonball at the Motor's own setting. A Motor of 0.45 N·m turns it 1.25 rad, until the lobe meets the table, and stops there.
 
 **Decisions.** Those of EL-156. The profile is made of round solids because the engine has no solid with a free outline; the drawn lobe is the same thirteen rods.
 

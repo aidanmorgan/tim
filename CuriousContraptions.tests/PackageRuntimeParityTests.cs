@@ -233,7 +233,9 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             for (var i = 0; i < joints.Length; i++)
             {
                 var (hinge, joint, where) = (declaredHinges[i], joints[i], $"{package.Package}.Hinges[{i}]");
-                Assert.Equal(Owner, joint.BodyA);
+                // A hinge stands on the package's base (body 0) or on another of its bodies: first its sliders, then its hinges.
+                GpuBodyId[] bodies = [Owner, .. scene.Prismatics.ToArray().Select(slider => slider.BodyB), .. joints.Select(turning => turning.BodyB)];
+                Assert.Equal(bodies[hinge.Support.Value], joint.BodyA);
                 AssertFrame(where + ".BaseFrame", new(hinge.BaseFrame.Position, hinge.BaseFrame.Rotation), joint.FrameA);
                 AssertFrame(where + ".MovingFrame", new(hinge.MovingFrame.Position, hinge.MovingFrame.Rotation), joint.FrameB);
                 Assert.True(hinge.LowerLimit == joint.Lower && hinge.UpperLimit == joint.Upper,
@@ -754,7 +756,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             "docking_ferry" =>
             [
                 ("travel", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 1.6f, Generic(new PartId("docking_ferry"), "travel"), []),
-                ("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 3f, Generic(new PartId("docking_ferry"), "speed"), [])
+                ("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1.5f, Generic(new PartId("docking_ferry"), "speed"), [])
             ],
             _ => []
         };

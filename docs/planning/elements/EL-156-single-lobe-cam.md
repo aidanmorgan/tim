@@ -28,9 +28,9 @@
 ### Behaviour and numbers
 
 - Turned by the angle θ, the table stands 0.075 × (1 − cos θ) m above its rest: 0.15 m at the top, once a turn, in both directions.
-- Up to 12 rad/s, about two turns a second, the table keeps to the disc. Above that it begins to jump; it stays between its guides at the Motor's fastest.
-- It carries a Tennis ball and a Bowling ball at the Motor's own setting.
-- A Motor of 0.1 N·m stops on the rise.
+- A ball on the table begins to hop at about 12 rad/s, two turns a second; the text tells this figure. The table itself keeps to the disc up to about 15 rad/s. Above that it jumps; it stays between its guides at the Motor's fastest.
+- It carries a Tennis ball and a Cannonball, the heaviest one, at the Motor's own setting.
+- A Motor of 0.45 N·m turns it about 0.9 rad, raises the table 3 cm and stops there. With 0.1 N·m it does not turn at all.
 - It works upright and on every side. Upside down the table falls to the far end of its guides, 0.2 m from its rest, where the lobe does not reach it: only the weak spring pulls it back. The parts' texts tell this.
 
 **Decisions.** The lift is fixed at 0.15 m: no requirement asks for a size setting. The table has no socket: it acts on other parts by contact.
@@ -58,9 +58,9 @@ The same rows hold for the three cams; each test has a case for each. Stall guar
 | C2 | At every angle the table stands on the drawn outline; a shaft stopped on the rise keeps it at that height for five seconds | — | `TheTableStandsAsHighAsTheOutlineUnderIt` |
 | C2h | The hold cam is at the top for over a quarter of each turn | Twice the speed keeps the share; the single cam is there for a tenth | `TheHoldCamKeepsItsTableUpForAQuarterTurn` |
 | C3 | Without a belt nothing rises | — | `WithoutABeltItNeverLifts` |
-| C4 | The table keeps to the lobe up to the speed that the text names | At the Motor's fastest it jumps, between its guides | `ItFollowsItsLobeUpToTheSpeedItTells`, `AtTheFastestTheTableStaysBetweenItsGuides` |
-| C6 | A Motor too weak for the load stops on the rise | — | `AMotorTooWeakToLiftStopsOnTheRise` |
-| C7 | A Tennis ball and a Bowling ball go up and down with the table and stay aboard for ten seconds | — | `ItCarriesABallAtOneTurnASecond` |
+| C4 | A ball on the table hops from about the speed that the text names | At nine tenths of that speed it stays on the table. At the Motor's fastest the table jumps, between its guides | `ABallHopsFromTheSpeedThatTheTextTells`, `AtTheFastestTheTableStaysBetweenItsGuides` |
+| C6 | A Motor of 0.45 N·m is too weak. The single cam turns, raises its table and stops on the rise; the hold cam turns until its lobe meets the table and stops there; the double cam does not start, because its table lies on both lobes from the first | With 1.8 N·m each raises its table | `AMotorTooWeakToLiftStopsOnTheRise` |
+| C7 | A Tennis ball and a Cannonball go up and down with the table and stay aboard for ten seconds | — | `ItCarriesABallAtOneTurnASecond` |
 | C8 | Reset takes lobe and table home, and a saved cam keeps its belt and lifts again | — | `ResetAndASaveKeepTheMachine` |
 | C9 | A cord into the shaft is refused | — | `ACordIntoTheShaftIsRefused` |
 | C10 | The marked tip is up when the table is highest; lobe and table are drawn on their bodies; every drawn solid is solid | — | `TheMarkedTipIsUnderTheTableWhenItIsHighest`; `VisibleSolidColliderTests` rows |

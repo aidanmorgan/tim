@@ -111,19 +111,23 @@ public sealed class RackPinionTests(ITestOutputHelper output)
         Assert.InRange(raised, belted && sinks ? .1f : -.03f, belted && sinks ? .16f : .03f);
     }
 
-    // R5. Falling work pays for the turning: the ball on a sinking bar always moves slower than in free fall over the same way.
+    // R5. The load pays for the turning: the bar sinks its whole stroke, and the ball on it is clearly slower than in free fall over the same way. The
+    // gear's friction, 1.8 N m at 0.2 m, takes 9 N of the ball's 39 N, so the ball gains at most 30 J for each metre. A bar without resistance gives it
+    // 38 J, free fall 39 J; the limit of 34.7 J lies half of the friction above the right value.
     [Fact]
     public async Task TheLoadPaysForTheTurning()
     {
         await using var machine = await Start([Placed(), OnThePad("bowling", .28f, .005f), Conveyor], Driven);
-        var from = machine.At(Load).Y;
+        var (from, most) = (machine.At(Load).Y, 0f);
         await machine.Advance(4 * Hz, () =>
         {
             var fallen = from - machine.At(Load).Y;
-            var ball = machine.Velocity(Load).LengthSquared() * 4f / 2f;
-            var turning = MathF.Pow(machine.Spin(Rack, 2).Z, 2) * .00496f / 2f;
-            Assert.True(ball + turning <= 4f * 9.81f * MathF.Max(fallen, 0) + .2f, $"{ball + turning} J of movement after {fallen} m");
+            var movement = 4f / 2f * machine.Velocity(Load).LengthSquared();
+            if (fallen > .3f) most = MathF.Max(most, movement / fallen);
+            Assert.True(movement <= 34.7f * MathF.Max(fallen, 0) + .2f, $"{movement} J of movement after {fallen} m");
         });
+        output.WriteLine($"sunk {Sunk(machine):F3} m, the ball gained at most {most:F1} J for each metre of its way");
+        Assert.InRange(Sunk(machine), Stroke - .01f, Stroke + .01f);
     }
 
     // R6. A Conveyor on the gear's belt carries a Weight to its right, the way a Motor's belt would, and after its one stroke the drive stays down for the

@@ -56,7 +56,7 @@ Stall guards are 30 s or less.
 | R2 | Without a load nothing moves and nothing turns, however the part is turned | — | `WithoutALoadNothingTurns` |
 | R3 | A Basketball, a Bowling ball and a ball 1 m across take the bar to its stop | A Tennis ball and a Pool ball do not move it | `OnlyAHeavyEnoughBallMovesIt` |
 | R4 | A Basketball cannot sink against a cam that carries a Bowling ball | Without the belt it sinks; a Bowling ball on the pad lifts the other one | `WhatHoldsTheGearHoldsTheBar` |
-| R5 | A ball on a sinking bar is slower than in free fall | — | `TheLoadPaysForTheTurning` |
+| R5 | The bar sinks its whole stroke, and the ball on it is slower than in free fall by the work of the gear's friction | — | `TheLoadPaysForTheTurning` |
 | R6 | A Conveyor on its belt carries a Weight to its right, and the drive then stays down for a Run of thirty seconds | — | `ItsConveyorCarriesAWeightAndTheDriveStaysDown` |
 | R7 | Reset takes bar, gear and ball home; a saved drive keeps its belt and works again | — | `ResetAndASaveKeepTheMachine` |
 | R8 | A belt from a Motor and a cord are refused | — | `CordsAndBeltsItCannotTakeAreRefused` |

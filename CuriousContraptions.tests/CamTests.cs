@@ -15,6 +15,7 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     public static readonly TheoryData<string> Cams = [Single, Double, Hold];
     // Contact slop and settling take a few millimetres. A lobe out of its place by a tenth of a turn is 0.04 m out on every one of the flanks.
     private const float Same = .02f;
+    private const float CannonballRadius = .32f;
     private static readonly WorkshopConnection Supplied = Feed(Power, Motor), Driven = Shaft(Motor, Cam);
 
     private static WorkshopGenericInstance Placed(string cam) => Part(cam, Cam, new(0, Bench + .08f, 0));
@@ -132,18 +133,30 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
         return top / turned;
     }
 
-    // C4. The table follows its lobe up to the speed that the part's text names, and far above it jumps clear of it.
+    // C4. A ball on the table hops from about the speed that the part's text names: a tenth below it the ball stays on the table and the table on its
+    // lobe, a fifth above it the ball leaves the table once in each lift. A ball hops when the lobe falls away faster than the ball does, for which the
+    // round outlines give 11.4, 9.0 and 6.4 rad/s: 1.8, 1.4 and 1.0 turns a second. The table itself, pulled down by its spring too, jumps later
+    // (failure: a text that tells half the real speed, or twice it, fails one of the two).
     [Theory]
-    [InlineData(Single, 12f)]
-    [InlineData(Double, 6f)]
-    [InlineData(Hold, 6f)]
-    public async Task ItFollowsItsLobeUpToTheSpeedItTells(string cam, float told)
+    [InlineData(Single, 2f)]
+    [InlineData(Double, 1.5f)]
+    [InlineData(Hold, 1f)]
+    public async Task ABallHopsFromTheSpeedThatTheTextTells(string cam, float turnsASecond)
     {
-        var following = await FarthestFromTheOutline(cam, told);
-        var jumping = await FarthestFromTheOutline(cam, 20f);
-        output.WriteLine($"{cam}: {following:F3} m off the lobe at {told} rad/s, {jumping:F3} m at 20 rad/s");
-        Assert.InRange(following, 0f, Same);
-        Assert.True(jumping > 2 * Same);
+        async Task<float> Hop(float speed)
+        {
+            await using var machine = await Start([Placed(cam), .. Drive(("speed", speed)), Part("bowling", Ball, new(0, Bench + .08f + Rest(cam) + .52f + .285f, 0))], Supplied, Driven);
+            var clear = 0f;
+            await machine.Advance(2 * Hz);
+            await machine.Advance(5 * Hz, () => clear = MathF.Max(clear, machine.At(Ball).Y - machine.At(Cam, 1).Y - .52f - .28f));
+            return clear;
+        }
+        var told = turnsASecond * MathF.Tau;
+        var (below, above, table) = (await Hop(.9f * told), await Hop(1.2f * told), await FarthestFromTheOutline(cam, .9f * told));
+        output.WriteLine($"{cam}: the ball is {below:F4} m clear below the told speed and {above:F4} m above it, the table {table:F4} m off its lobe");
+        Assert.InRange(below, -.005f, .005f);
+        Assert.InRange(table, 0f, Same);
+        Assert.True(above > .01f, "the ball does not hop");
     }
 
     private static async Task<float> FarthestFromTheOutline(string cam, float speed)
@@ -158,11 +171,11 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
     // aboard for ten seconds.
     [Theory]
     [InlineData(Single, "tennis", .25f)]
-    [InlineData(Single, "bowling", .28f)]
+    [InlineData(Single, "cannonball", CannonballRadius)]
     [InlineData(Double, "tennis", .25f)]
-    [InlineData(Double, "bowling", .28f)]
+    [InlineData(Double, "cannonball", CannonballRadius)]
     [InlineData(Hold, "tennis", .25f)]
-    [InlineData(Hold, "bowling", .28f)]
+    [InlineData(Hold, "cannonball", CannonballRadius)]
     public async Task ItCarriesABallAtOneTurnASecond(string cam, string ball, float radius)
     {
         await using var machine = await Start([Placed(cam), .. Drive(), Part(ball, Ball, new(0, Bench + .08f + Rest(cam) + .52f + radius + .01f, 0))], Supplied, Driven);
@@ -221,14 +234,25 @@ public sealed class CamTests(NativeSceneFixture godot, ITestOutputHelper output)
         else Assert.True(low > Peak(cam) + Same, $"the table came down to {low} m");
     }
 
-    // C6. A Motor too weak for the load stops on the rise: the lift costs work.
+    // C6. The lift costs work. A Motor too weak for it stops where the table first weighs too much on the lobe: on the rise of the single cam; at 1.3 rad
+    // on the hold cam, where the broad lobe reaches the foot; and on the double cam, whose level lobes lift from the first moment, before it has turned.
+    // A Motor of four times the strength takes each table to the top (failure: a shaft that never turns, or a table that rises without work).
     [Theory]
-    [MemberData(nameof(Cams))]
-    public async Task AMotorTooWeakToLiftStopsOnTheRise(string cam)
+    [InlineData(Single, .3f, 2.8f, .01f)]
+    [InlineData(Hold, 1f, 1.6f, -.006f)]
+    [InlineData(Double, -.05f, .05f, -.006f)]
+    public async Task AMotorTooWeakToLiftStopsOnTheRise(string cam, float least, float most, float raised)
     {
-        await using var machine = await Start([Placed(cam), .. Drive(("torque", .1f))], Supplied, Driven);
-        await machine.Advance(20 * Hz, () => Assert.True(Lift(machine, cam) < .1f, "the weak motor lifted the table"));
+        await using var machine = await Start([Placed(cam), .. Drive(("torque", .45f))], Supplied, Driven);
+        await machine.Advance(20 * Hz, () => Assert.True(Lift(machine, cam) < Peak(cam) - Same, "the weak motor lifted the table"));
+        var (angle, lift) = (MathF.IEEERemainder(Angle(machine), MathF.Tau), Lift(machine, cam));
+        output.WriteLine($"{cam}: stopped after {angle:F3} rad with the table {lift:F3} m up");
         Assert.InRange(machine.Spin(Cam, 2).Length(), 0f, .1f);
+        Assert.InRange(angle, least, most);
+        Assert.InRange(lift, raised, Peak(cam) - Same);
+
+        await using var strong = await Start([Placed(cam), .. Drive(("torque", 1.8f))], Supplied, Driven);
+        Assert.True(await strong.Until(20 * Hz, () => Lift(strong, cam) > Peak(cam) - .01f), "the stronger motor did not lift the table");
     }
 
     // C8. Reset brings lobe and table home; a saved cam keeps its belt and lifts again.
