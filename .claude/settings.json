@@ -11,6 +11,11 @@
             "type": "command",
             "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/no-foreground-sleep.sh\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/no-hook-bypass.sh\"",
+            "timeout": 10
           }
         ]
       }
