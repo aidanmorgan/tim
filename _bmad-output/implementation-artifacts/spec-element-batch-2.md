@@ -113,6 +113,29 @@ What hindered the player, worst first. The first two are old gaps of the page, n
 5. **White parts stand out poorly on the cream bench:** the rails of the Trap door and the Reload shuttle. No words are involved; they need a darker edge or shadow.
 6. **A ball beside a Flipper takes the click meant for the Flipper.** A player sees "This part has nothing to connect." Suggested: name the part that was clicked, "Basketball has nothing to connect."
 
+**From playing all 60 parts live**, 31 December 2026, on `41eac175` (build mark 639342903722811586), in the angled view with mouse and keyboard. No part is missing or dead. What hindered the player, worst first. Pictures are in the reserved lane's `.tools/play/out/`, which is not in git.
+
+7. **The Toy cannon says nothing about a ball that does not fit.**
+   - Steps: join a Battery to a Repeating clock (2 s) and a Toy cannon, and the clock to the cannon with Signal. Pull a ball into the barrel. Run.
+   - A player sees the clock tick, the cannon charge and the ball lie in the barrel for the whole 30 s, without a word (`cannon-balls.png`).
+
+   | Ball, as placed | Width | Result |
+   | --- | --- | --- |
+   | Basketball | 0.68 m | Fires |
+   | Soccer ball, Cannonball | 0.64 m | Fire at the clock's first pulse |
+   | Bowling ball | 0.56 m | Never fires |
+   | Baseball | 0.52 m | Never fires |
+   | Tennis ball | 0.50 m | Never fires |
+   | Pool ball | 0.40 m | Never fires |
+
+   Suggested: a sentence at the press on Run, or beside the cannon: "The Tennis ball is too small for the Toy cannon." The description does not give the widths either; add "It fires balls 0.60 to 0.84 m across: Basketball, Soccer ball and Cannonball."
+8. **A click lands on another part than the one meant.** It is item 6 again on two more parts. A click on the barrel of a loaded Toy cannon meets the ball: "This part has nothing to connect." (`clicks.png`, left). A click on the middle of a Powered gate meets the pipe when one is lined up with its opening (`pipes-all1/join-refused.png`, after the refusal); a gate standing alone takes the click. Suggested: with a connection tool in hand, pass over parts that this tool cannot join.
+9. **Faded buttons take the click.** Choose Power, click a Battery's button as the start, then the middle of a small Linear pusher: the click meets one of its faded buttons and the page says "Both of these give, or both take. One has to do the other." (`signals-all2/pusher-points.png`). Suggested: only buttons that can be chosen take clicks.
+10. **The Ball scoop is very hard to make work,** and nothing says what it needs. It worked at the third try, with a ball 0.68 m across at about 5.5 m/s, on the scoop's middle line, over ramps without steps (`scoop-close6.png`). Ramps lined up with Shift stand on a 0.1 m grid; the steps of a few centimetres between them threw the ball over the cup (`scoop-close5.png`). Suggested: describe the ball, the speed and the straight run-up.
+11. **Labels of one logic gate cover its neighbours.** Put two gates about 2.4 m apart, choose Power and click one. Its labels and buttons lie over the next gate and the row in front, so the wrong gate is easily joined (`logic-all7/points-neithergate-powerout.png`). It is item 3 again.
+12. **A label runs off the right edge of the page.** Put an Exactly one gate near the right end (x 5.4, z −3.2), choose Power and click it: "Exactly one gate: Power o…" is cut off (`logic-all6/point-not-seen.png`). Suggested: turn the label to the other side of its button there.
+13. **"Fine rotate" lies below the visible part of the menu.** Only the scroll bar hints at it (`menu3.png`).
+
 ## The elements, and what a player should do and see
 
 These steps are for the live playtest. They follow the machines in each element's native tests, whose files give exact positions; the tests do not cover every step in this order. On a local web build the first machine of each part has been built and run with the mouse; the variations after it have not. A Run lasts 30 seconds. Every part's icon must show in the palette.
