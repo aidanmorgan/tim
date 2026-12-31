@@ -58,6 +58,7 @@
     <Project Path="elements/MovingBucket/MovingBucket.csproj" />
     <Project Path="elements/MovingCage/MovingCage.csproj" />
     <Project Path="elements/LoadHook/LoadHook.csproj" />
+    <Project Path="elements/ToyRevolver/ToyRevolver.csproj" />
     <Project Path="elements/Fan/Fan.csproj" />
     <Project Path="elements/Windmill/Windmill.csproj" />
     <Project Path="elements/Conveyor/Conveyor.csproj" />

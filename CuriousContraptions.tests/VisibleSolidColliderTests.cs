@@ -295,6 +295,9 @@ public sealed class VisibleSolidColliderTests
             .. Enumerable.Range(0, 3).Select(i => $"Visual/Gate/Bar{i}")], ["Visual/Eye"], [], [], []),
         // EL-065 Hook: a swivel, a shank and a bowl of six straight lengths.
         [new PartId("load_hook")] = new(["Visual/Swivel", "Visual/Neck", "Visual/Shank", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bowl{i}"), "Visual/Tip"], null, [], [], []),
+        // EL-095 Ball blaster: the trigger slides in the grip on a binding; the six dots are printed on the grip.
+        [new PartId("toy_revolver")] = new(["Visual/Breech", .. Enumerable.Range(0, 6).Select(i => $"Visual/Drum{i}"), "Visual/Grip", "Visual/Foot", "Visual/Lamp", "Visual/Socket"],
+            ["Visual/Barrel", "Visual/Muzzle"], [], ["Visual/Trigger", "Visual/Dot*"], []),
         // EL-079 Electric mixer: the paddle and its spindle turn on their own body.
         [new PartId("mixer")] = new(["Visual/Floor", .. Enumerable.Range(0, 4).Select(i => $"Visual/Side{i}"), "Visual/Sill0", "Visual/Sill1", "Visual/Column", "Visual/Head",
             "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],

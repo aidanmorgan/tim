@@ -672,6 +672,14 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "moving_cage" =>
                 [("door_opening", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new("moving_cage"), "door_opening"), [])],
+            "toy_revolver" =>
+            [
+                ("magazine", ParameterUnit.Joule, ParameterKind.Real, Lane.Single, 50f, Generic(new("toy_revolver"), "magazine"), []),
+                ("charge_power", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 16f, Generic(new("toy_revolver"), "charge_power"), []),
+                ("initial_charge", ParameterUnit.None, ParameterKind.Real, Lane.Single, 1f, Generic(new("toy_revolver"), "initial_charge"), []),
+                ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
+                    Generic(new("toy_revolver"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
             "mixer" =>
             [
                 ("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 6f, Generic(new("mixer"), "speed"), []),
