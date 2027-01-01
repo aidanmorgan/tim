@@ -31,9 +31,11 @@ public sealed class RopeRouteWorkspace
     public ReadOnlyMemory<RouteGuideState> States { get; internal set; }
 
     // One place for each point of a route: the end A, the wheels in their order, the end B.
-    internal Vector3[] Points = [], Normals = [], Slopes = [], TotalSlopes = [];
-    internal float[] Radii = [], TakenIn = [], TakenOut = [], Turning = [], Rates = [], Pieces = [];
+    internal Vector3[] Points = [], Normals = [], Slopes = [], TotalSlopes = [], ByPrevious = [], ByNext = [];
+    internal float[] Radii = [], TakenIn = [], TakenOut = [], Turning = [], Pieces = [];
     internal int[] Next = [];
+    // The wheels in their order, and as the rope lies on them: with the radius at which it does.
+    internal RouteGuide[] Wheels = [], AsLaid = [];
     // The results: one place for each wheel, and one leg more.
     internal float[] Legs = [], Sweeps = [];
     internal Vector3[] Pulls = [];
@@ -69,7 +71,9 @@ public sealed class RopeRouteWorkspace
         Points = new Vector3[capacity]; Normals = new Vector3[capacity]; Slopes = new Vector3[capacity];
         TotalSlopes = new Vector3[capacity]; Pulls = new Vector3[capacity];
         Radii = new float[capacity]; TakenIn = new float[capacity]; TakenOut = new float[capacity];
-        Turning = new float[capacity]; Rates = new float[capacity]; Pieces = new float[capacity];
+        ByPrevious = new Vector3[capacity]; ByNext = new Vector3[capacity];
+        Wheels = new RouteGuide[capacity]; AsLaid = new RouteGuide[capacity];
+        Turning = new float[capacity]; Pieces = new float[capacity];
         Legs = new float[capacity]; Sweeps = new float[capacity];
         Next = new int[capacity];
         Arcs = new RouteGuideArc[capacity];
@@ -94,9 +98,9 @@ public sealed class RopeRouteWorkspace
     }
 }
 
-/// <summary>The law of a tight rope over wheels (docs/design/constraints-drives-and-transmissions.md, rope over guides). On each wheel the rope lies in the
-/// plane through the wheel's centre and its two neighbours, whatever way the wheel's own axis points; a neighbour is an end or the centre of
-/// the next wheel that the rope lies on. The pulls are the exact derivative of the length, so the rope adds neither energy nor momentum.</summary>
+/// <summary>The law of a tight rope over wheels (docs/design/constraints-drives-and-transmissions.md, rope over guides). On each wheel the rope lies in a
+/// plane through the wheel's centre: in a groove the one in which its way is shortest, and without a groove or beside it the one that holds its
+/// two neighbours. A neighbour is an end or the centre of the next wheel that the rope lies on. The pulls are the exact derivative of the length, so the rope adds neither energy nor momentum.</summary>
 public static partial class RopeGeometry
 {
     /// <summary>The cosine of the angle between two legs, 120 degrees, up to which the way round is kept; beyond it the axis of turning is.</summary>
@@ -122,10 +126,10 @@ public static partial class RopeGeometry
             var toNext = (i == guides.Length - 1 ? terminalB : guides[i + 1].Centre) - guides[i].Centre;
             var previousFalls = i == 0 && falling.First;
             var nextFalls = i == guides.Length - 1 && falling.Last;
-            states[i] = previousFalls || nextFalls
+            states[i] = LaidInGroove(previousFalls || nextFalls
                 ? AsPlaced(Laid(guides[i], previousFalls ? Hanging(toPrevious) : toPrevious, nextFalls ? Hanging(toNext) : toNext, marks[i], true),
                     toPrevious, toNext)
-                : Laid(guides[i], toPrevious, toNext, marks[i], false);
+                : Laid(guides[i], toPrevious, toNext, marks[i], false), guides[i], toPrevious, toNext);
         }
         for (var i = 0; i + 1 < guides.Length; i++)
             if (Vector3.Dot(states[i].Normal, states[i + 1].Normal) < 0f) states[i] = states[i] with { Turn = RopeTurn.Opposite };
@@ -186,10 +190,11 @@ public static partial class RopeGeometry
         return EvaluateRoute(terminalA, terminalB, guides, workspace.Laid.AsSpan(0, guides.Length), workspace);
     }
 
-    /// <summary>What a wheel's state becomes when its neighbours have moved. Up to <see cref="KeptWay"/> between the legs the way is kept and
-    /// the plane follows; beyond it the axis of turning is kept and says which way that is. So each decides where the other is settled. On the
-    /// far way the axis is kept too, so that the rope can go a little more than the full turn round (<see cref="Turning"/>).</summary>
-    private static RouteGuideState Follow(RouteGuideState kept, Vector3 toPrevious, Vector3 toNext)
+    /// <summary>What a wheel's state becomes when its neighbours have moved and the rope lies in their plane. Up to <see cref="KeptWay"/> between
+    /// the legs the way is kept and the plane follows; beyond it the axis of turning is kept and says which way that is. So each decides where
+    /// the other is settled. On the far way the axis is kept too, so that the rope can go a little more than the full turn round
+    /// (<see cref="Turning(Vector3, Vector3, RouteGuideState)"/>).</summary>
+    private static RouteGuideState FollowPlane(RouteGuideState kept, Vector3 toPrevious, Vector3 toNext)
     {
         var cross = Vector3.Cross(Unit(toPrevious), Unit(toNext));
         var sine = cross.Length();
@@ -222,7 +227,8 @@ public static partial class RopeGeometry
         for (var i = 0; i < count; i++)
         {
             RequireGuide(guides[i]);
-            workspace.Points[i + 1] = guides[i].Centre; workspace.Radii[i + 1] = guides[i].Radius;
+            workspace.Points[i + 1] = guides[i].Centre; workspace.Wheels[i] = guides[i];
+            workspace.Radii[i + 1] = RadiusOf(guides[i], states[i].Normal);
         }
         states.CopyTo(workspace.Kept);
         Settle(workspace, count, 1, count);
@@ -401,8 +407,8 @@ public static partial class RopeGeometry
         for (var wheel = from; wheel <= to; wheel++)
         {
             var (before, after) = (Before(workspace, wheel), After(workspace, wheel, count));
-            workspace.Kept[wheel - 1] = Follow(workspace.Kept[wheel - 1], workspace.Points[before] - workspace.Points[wheel],
-                workspace.Points[after] - workspace.Points[wheel]);
+            workspace.Kept[wheel - 1] = Follow(workspace, before, wheel, after);
+            workspace.Radii[wheel] = RadiusOf(workspace.Wheels[wheel - 1], workspace.Kept[wheel - 1].Normal);
             if (workspace.Kept[wheel - 1].Touch == RopeTouch.Off) CompareTurns(workspace, count, before, wheel, after);
         }
     }
@@ -463,21 +469,24 @@ public static partial class RopeGeometry
         var sweep = workspace.Turning[wheel] - workspace.TakenIn[wheel] - workspace.TakenOut[wheel];
         workspace.Sweeps[wheel - 1] += weight * sweep;
         var after = workspace.Next[wheel];
-        var turning = workspace.Radii[wheel] * workspace.Rates[wheel];
-        var previous = -turning * Around(workspace.Points[before] - workspace.Points[wheel], workspace.Normals[wheel]);
-        var next = turning * Around(workspace.Points[after] - workspace.Points[wheel], workspace.Normals[wheel]);
+        var previous = workspace.Radii[wheel] * workspace.ByPrevious[wheel];
+        var next = workspace.Radii[wheel] * workspace.ByNext[wheel];
         workspace.Slopes[before] += previous;
         workspace.Slopes[after] += next;
         workspace.Slopes[wheel] -= previous + next;
         return workspace.Radii[wheel] * sweep;
     }
 
-    /// <summary>How the angle of an arm about an axis changes with the arm's end.</summary>
-    private static Vector3 Around(Vector3 arm, Vector3 axis)
+    /// <summary>How the angle of a neighbour about an axis changes with its place.</summary>
+    private static Vector3 Around(RouteSide side, Vector3 axis)
     {
-        var square = arm.LengthSquared();
-        return square > 0f ? Vector3.Cross(axis, arm) / square : Vector3.Zero;
+        var flat = Flat(side.To, axis);
+        var square = flat.LengthSquared();
+        return square > 0f ? Vector3.Cross(axis, flat) / square : Vector3.Zero;
     }
+
+    /// <summary>The part of an arm that lies in the plane of a normal.</summary>
+    private static Vector3 Flat(Vector3 arm, Vector3 normal) => arm - Vector3.Dot(arm, normal) * normal;
 
     /// <summary>The straight piece that begins at a point: its length and slope, and its share of each leg that it spans.</summary>
     private static float Leg(RopeRouteWorkspace workspace, int from, float weight)
@@ -520,10 +529,12 @@ public static partial class RopeGeometry
     }
 
     private static float Turning(RopeRouteWorkspace workspace, int before, int wheel, int after, RouteGuideState state) =>
-        Turning(workspace.Points[before] - workspace.Points[wheel], workspace.Points[after] - workspace.Points[wheel], state);
+        LiesInGroove(workspace.Wheels[wheel - 1], state.Normal)
+            ? TurningInGroove(Side(workspace, before, wheel), Side(workspace, after, wheel), workspace.Radii[wheel], state)
+            : Turning(workspace.Points[before] - workspace.Points[wheel], workspace.Points[after] - workspace.Points[wheel], state);
 
-    /// <summary>How far the rope turns from one neighbour of a wheel to the other. On the far way that is more than the full turn where the
-    /// next neighbour has passed the previous one the way that the rope turns.</summary>
+    /// <summary>How far the rope turns from one neighbour of a wheel to the other in their plane. On the far way that is more than the full turn
+    /// where the next neighbour has passed the previous one the way that the rope turns.</summary>
     private static float Turning(Vector3 toPrevious, Vector3 toNext, RouteGuideState state)
     {
         var cross = Vector3.Cross(toPrevious, toNext);
@@ -536,10 +547,15 @@ public static partial class RopeGeometry
     /// <summary>Lays the rope on a wheel of the path: in its plane, by its turning or held to a half turn.</summary>
     private static void Turn(RopeRouteWorkspace workspace, int before, int wheel, int after, bool half)
     {
-        var state = Follow(workspace.Kept[wheel - 1], workspace.Points[before] - workspace.Points[wheel],
-            workspace.Points[after] - workspace.Points[wheel]);
-        workspace.Normals[wheel] = state.Normal;
-        (workspace.Turning[wheel], workspace.Rates[wheel]) = half ? (MathF.PI, 0f) : (Turning(workspace, before, wheel, after, state), 1f);
+        var (previous, next) = (Side(workspace, before, wheel), Side(workspace, after, wheel));
+        // In the groove the plane was settled with the radius. Beside it the plane is that of the neighbours on this path.
+        var state = workspace.Kept[wheel - 1];
+        if (!LiesInGroove(workspace.Wheels[wheel - 1], state.Normal)) state = FollowPlane(state, previous.To, next.To);
+        var (normal, radius) = (state.Normal, workspace.Radii[wheel]);
+        workspace.Normals[wheel] = normal;
+        workspace.Turning[wheel] = half ? MathF.PI : Turning(workspace, before, wheel, after, state);
+        workspace.ByPrevious[wheel] = half ? Vector3.Zero : -Around(previous, normal) - TakenAskewBy(previous, normal, radius);
+        workspace.ByNext[wheel] = half ? Vector3.Zero : Around(next, normal) - TakenAskewBy(next, normal, radius);
     }
 
     /// <summary>The arcs' places on the path that was laid last, and their blended lengths.</summary>
@@ -551,11 +567,14 @@ public static partial class RopeGeometry
             var centre = workspace.Points[wheel];
             var normal = workspace.Normals[wheel];
             var sweep = workspace.Sweeps[wheel - 1];
+            var radius = workspace.Radii[wheel];
+            var (previous, next) = (Side(workspace, before, wheel), Side(workspace, workspace.Next[wheel], wheel));
             workspace.Arcs[wheel - 1] = new(
-                centre + workspace.Radii[wheel] * Turned(Unit(workspace.Points[before] - centre), normal, workspace.TakenIn[wheel]),
-                centre + workspace.Radii[wheel] * Turned(Unit(workspace.Points[workspace.Next[wheel]] - centre), normal, -workspace.TakenOut[wheel]),
-                normal, sweep, workspace.Radii[wheel] * sweep);
+                centre + radius * Turned(Unit(Flat(previous.To, normal)), normal, workspace.TakenIn[wheel] + TakenAskew(previous, normal, radius)),
+                centre + radius * Turned(Unit(Flat(next.To, normal)), normal, -workspace.TakenOut[wheel] - TakenAskew(next, normal, radius)),
+                normal, sweep, radius * sweep);
         }
+        for (var i = 0; i < count; i++) workspace.AsLaid[i] = workspace.Wheels[i] with { Radius = workspace.Radii[i + 1] };
         for (var from = 0; from <= count; from = workspace.Next[from])
         {
             var to = workspace.Next[from];
@@ -578,6 +597,10 @@ public static partial class RopeGeometry
     private static void RequireGuide(RouteGuide guide)
     {
         if (!float.IsFinite(guide.Radius) || guide.Radius <= 0f || !Finite(guide.Centre)) throw new ArgumentException("Invalid rope guide geometry.");
+        var groove = guide.Groove;
+        // The axle is a direction: 1e-3 separates f32 rounding from a groove that has none.
+        if (groove != default && (!(groove.Height > 0f) || !(groove.HalfWidth > 0f) || !(groove.HalfWidth <= guide.Radius) || !float.IsFinite(groove.Height) ||
+            !(MathF.Abs(groove.Axle.Length() - 1f) < 1e-3f))) throw new ArgumentException("Invalid rope guide groove.");
     }
 
     private static Vector3 Unit(Vector3 value)

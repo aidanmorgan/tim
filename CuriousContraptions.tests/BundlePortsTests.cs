@@ -124,6 +124,7 @@ public sealed class BundlePortsTests
                 Assert.Equal(expected.Body, actual.Body);
                 Assert.Equal(expected.GuideRadius, actual.GuideRadius);
                 Assert.Equal(expected.GuideOffset, actual.GuideOffset);
+                Assert.Equal(expected.GuideGroove, actual.GuideGroove);
                 Assert.Equal(expected.Availability, actual.Availability);
                 Assert.Equal(expected.Domain switch
                 {

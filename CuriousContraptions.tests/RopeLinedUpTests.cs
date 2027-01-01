@@ -8,6 +8,7 @@ namespace CuriousContraptions.Tests;
 public sealed class RopeLinedUpTests
 {
     private const int FifteenSeconds = 15 * 120;
+    private const int ThirtySeconds = 30 * 120;
     private const float WheelHeight = 3.4f;
     private const float Bench = -.46f;
     private static readonly PortId Tie = new("Tie");
@@ -80,8 +81,8 @@ public sealed class RopeLinedUpTests
         Assert.True(reads.Max(Spent) < Spent(reads[0]) + .1f, "The Weights gained energy.");
     }
 
-    /// <summary>A heavy Weight goes down and draws the light one up. The light one comes to the wheel and may knock the rope off; before
-    /// that the rope stays over the wheel. A rope that slides off by itself lets go while both Weights are still more than a metre away.</summary>
+    /// <summary>A heavy Weight goes down and draws the light one up to the wheel, where it stays with its rope. On a wheel without flanks the
+    /// light one slipped off the edge after 3 to 14 s and took the rope with it.</summary>
     [Theory]
     [InlineData(-.6f)]
     [InlineData(-.1f)]
@@ -97,7 +98,7 @@ public sealed class RopeLinedUpTests
         Assert.True(drawnUp > 0, "The light Weight never came up to the wheel.");
         var lifted = reads[drawnUp].Presentation.Ropes;
         Assert.True(lifted[^1].AttachmentB.Y < lifted[0].AttachmentA.Y, "The heavy Weight did not go down.");
-        Assert.True(LiesOver(reads[drawnUp]), "The rope was off the wheel before the light Weight came to it.");
+        Assert.True(LiesOver(reads[^1]), "The rope is off the wheel.");
         AssertClearOfTheWheel(world, reads);
     }
 
@@ -181,13 +182,69 @@ public sealed class RopeLinedUpTests
         AssertClearOfTheWheel(world, reads);
     }
 
-    public enum Crooked { PulleyTurned, DrawnUpFromTheSide, Steep, BalloonInTheWind, WeightOnARamp, TwoWheelsLevel }
+    /// <summary>A Hook from .3 m to 1.5 m over the wheel's axis, and a Weight that stands as much as 5 cm to the side of it: the rope lies
+    /// in the groove and stays. On a wheel without flanks the offset grows by itself, and the rope is off within seconds from .9 m up.</summary>
+    [Theory]
+    [InlineData(-1.2f, .3f, .05f)]
+    [InlineData(-1.2f, .9f, .05f)]
+    [InlineData(-2.4f, 1f, -.05f)]
+    [InlineData(-1.2f, 1.5f, .05f)]
+    [InlineData(-1.2f, 1f, 0f)]
+    public async Task TheGrooveHoldsTheRopeOfAHookAboveTheWheel(float hookX, float above, float aside)
+    {
+        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(
+            Part("rope_anchor", 1, hookX, WheelHeight + above), Pulley(2, 0, WheelHeight), Weight(3, 2, 1.2f, WheelHeight, aside)));
+        var reads = await world.AdvanceIncludingCurrent(ThirtySeconds);
+        Assert.True(LiesOver(reads[^1]), "The rope is off the wheel.");
+        AssertClearOfTheWheel(world, reads);
+    }
+
+    /// <summary>What a groove does not hold: a wheel that stands across its rope, and a light Weight that a heavy one flings over the wheel
+    /// and to its side.</summary>
+    public enum Thrown { WheelAcross, FlungFromTheSide }
+
+    /// <summary>The rope comes off, as from a real wheel, and nothing is thrown by it: the machine as a whole gains no energy. A rope that
+    /// snaps off its wheel throws the 1 kg Weight at 4 to 6 m/s, which is 8 J or more; half a joule lifts it by 5 cm.</summary>
+    [Theory]
+    [InlineData(Thrown.WheelAcross)]
+    [InlineData(Thrown.FlungFromTheSide)]
+    public async Task ARopeThatComesOffTheWheelThrowsNothing(Thrown kind)
+    {
+        (WorkshopGenericInstance[] Rope, (WorkshopGenericInstance, float)[] Masses) machine;
+        switch (kind)
+        {
+            case Thrown.WheelAcross:
+                var hung = Weight(3, 1, 1.5f, WheelHeight);
+                machine = ([Part("rope_anchor", 1, -2.4f, WheelHeight), Pulley(2, 0, WheelHeight, 0, Askew(46)), hung], [(hung, 1f)]);
+                break;
+            case Thrown.FlungFromTheSide:
+                var (light, heavy) = (Weight(1, 1, -.6f, 1.2f, 1.2f), Weight(3, 8, 1, 3));
+                machine = ([light, Pulley(2, 0, 4.4f), heavy], [(light, 1f), (heavy, 8f)]);
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown machine.");
+        }
+        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(machine.Rope));
+        var reads = await world.AdvanceIncludingCurrent(FifteenSeconds);
+        Assert.Contains(reads, read => LiesOver(read));
+        Assert.False(LiesOver(reads[^1]), "The rope is still on the wheel.");
+        var lowest = float.MaxValue;
+        foreach (var read in reads)
+        {
+            var energy = WheelRopes.Energy(read, machine.Masses);
+            lowest = MathF.Min(lowest, energy);
+            Assert.True(energy < lowest + .5f, $"The machine gained {energy - lowest} J.");
+        }
+        AssertClearOfTheWheel(world, reads);
+    }
+
+    private static Quaternion Askew(float degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, degrees * MathF.PI / 180f);
+
+    public enum Crooked { PulleyTurned, Steep, BalloonInTheWind, WeightOnARamp, TwoWheelsLevel }
 
     private static (WorkshopGenericInstance[] Rope, WorkshopGenericInstance[] Beside) Machine(Crooked machine) => machine switch
     {
-        Crooked.PulleyTurned => ([Part("rope_anchor", 1, -2.4f, WheelHeight), Pulley(2, 0, WheelHeight, 0, Quaternion.CreateFromAxisAngle(Vector3.UnitY, .8f)),
+        Crooked.PulleyTurned => ([Part("rope_anchor", 1, -2.4f, WheelHeight), Pulley(2, 0, WheelHeight, 0, Askew(7)),
             Weight(3, 1, 1.5f, WheelHeight)], []),
-        Crooked.DrawnUpFromTheSide => ([Weight(1, 1, -.6f, 1.2f, 1.2f), Pulley(2, 0, 4.4f), Weight(3, 8, 1, 3)], []),
         Crooked.Steep => ([Part("rope_anchor", 1, 1, 5.3f, -.6f), Pulley(2, 0, WheelHeight), Weight(3, 4, 1, .4f, .5f)], []),
         Crooked.BalloonInTheWind => ([Part("rope_anchor", 1, 3.4f, 3.4f), Pulley(2, 6.4f, 2),
             Part("balloon", 3, 3.4f, Bench + .37f, 0, null, ("mass", .5f), ("radius", .36f), ("bounce", .2f), ("buoyancy", 0), ("drag", .4f))],
@@ -203,7 +260,6 @@ public sealed class RopeLinedUpTests
     /// as the row says, keep their rope on every wheel.</summary>
     [Theory]
     [InlineData(Crooked.PulleyTurned)]
-    [InlineData(Crooked.DrawnUpFromTheSide)]
     [InlineData(Crooked.Steep)]
     [InlineData(Crooked.BalloonInTheWind)]
     [InlineData(Crooked.WeightOnARamp)]

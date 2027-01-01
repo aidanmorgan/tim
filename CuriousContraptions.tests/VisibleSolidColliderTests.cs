@@ -260,7 +260,7 @@ public sealed class VisibleSolidColliderTests
         [new PartId("rope_anchor")] = new(["Visual_Mount"], ["Visual_Eye"], [], [], []),
         // The wheel turns on a binding about its own axis: its body, and its rim as a solid of revolution, are solid (a static collider
         // follows them exactly); the spoke and the gold marker turn off the axis, so they are drawn by the binding and decorative.
-        [new PartId("pulley")] = new(["Visual/Visual_Mount", "Visual/Visual_Post", "Visual/Wheel/Visual_WheelBody"], ["Visual/Wheel/Visual_Rim"], [],
+        [new PartId("pulley")] = new(["Visual/Visual_Mount", "Visual/Visual_Post", "Visual/Wheel/Visual_WheelBody"], ["Visual/Wheel/Visual_Rim", "Visual/Wheel/Visual_FlankFront", "Visual/Wheel/Visual_FlankBack"], [],
             ["Visual/Wheel/Visual_Spoke", "Visual/Wheel/Visual_Marker"], []),
         // The blades are turned by a binding and have no collider (owner decision, 21 November 2026); the flow arrow is printed on the
         // base. The hub turns on its hinge (its own body).
@@ -1031,7 +1031,7 @@ public sealed class VisibleSolidColliderTests
     {
         LampBulb, SwitchButton, DelayHousing, DelayFace, RampSlab, BatteryTerminal, DetectorCollar, GateHousing, LogicFace, LogicLamp,
         CounterLamp, LatchIndicator, LatchSocket, ClockFace, HoldTimerFace, PlateSocket, NorFace, OrFace, XorFace, PipeShell, PipeCollar,
-        GateCollar, Bend45Collar, Bend90Collar, FunnelCollar, AnchorEye, PulleyPost, PulleyRim, FanRing, ConveyorOutputPulley,
+        GateCollar, Bend45Collar, Bend90Collar, FunnelCollar, AnchorEye, PulleyPost, PulleyFlanks, FanRing, ConveyorOutputPulley,
         ConveyorInputPulley, PusherSocket, CannonIndicator, WindmillOutput
     }
 
@@ -1101,13 +1101,15 @@ public sealed class VisibleSolidColliderTests
         // CAT-058: the Anchor on its back, the eye lying flat at the origin's height: the top of its tube (centreline radius 0.2, tube
         // 0.0275) at x 0.2. The mount's top is 0.22 under the origin plane; the opening is 0.1725 m, narrower than the ball.
         Feature.AnchorEye => (new PartId("rope_anchor"), Back, .0275, .2f, 0, 1),
-        // CAT-053: the Pulley face down: the post's back face (local z −0.19) is 0.19 above the origin plane, 0.105 m above the wheel's
-        // 0.085 face. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.53) the ball clears
-        // the mount's near edge (z 0.475, height 0.3) by √(0.325² + 0.23²) = 0.398 m, beyond its 0.34 radius.
-        Feature.PulleyPost => (new PartId("pulley"), Front, .19, 0, .15f, 1),
-        // CAT-053: the Pulley upside down, its mount under the wheel: the rim's tube (centreline radius 0.315, tube 0.035) tops out at
-        // 0.35 over the axis, 0.065 above the wheel's 0.285 radius, so without the rim the ball would stop that much lower.
-        Feature.PulleyRim => (new PartId("pulley"), new(1, 0, 0, 0), .315 + .035, 0, 0, 1),
+        // CAT-053: the Pulley face down: the post's back face (local z −0.24) is 0.24 above the origin plane, 0.125 m above the back
+        // flank's 0.115. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.58) the ball clears
+        // the mount's near edge (z 0.475, height 0.3) by √(0.325² + 0.28²) = 0.429 m, beyond its 0.34 radius.
+        Feature.PulleyPost => (new PartId("pulley"), Front, .24, 0, .15f, 1),
+        // CAT-053: the Pulley upside down, its mount under the wheel: the ball lies on both flanks of the groove (centreline radius 0.355,
+        // tube 0.035, 0.08 m to each side), so its centre stands √((0.34 + 0.035)² − 0.08²) over their centrelines. Without the flanks it
+        // would stop 3 cm lower on the rim's 0.35, and with one alone it would roll off.
+        Feature.PulleyFlanks => (new PartId("pulley"), new(1, 0, 0, 0),
+            .355 + Math.Sqrt((BallRadius + .035) * (BallRadius + .035) - .08 * .08) - BallRadius, 0, 0, 1),
         // CAT-028: the upright Fan: the top of the ring's tube (centreline radius 0.56, tube 0.07) at the origin's x and z; the
         // hub's top is 0.49 m lower. The ball is outside the Fan's stream: its cone has no radius at the source plane.
         Feature.FanRing => (new PartId("fan"), NumQuaternion.Identity, .56 + .07, 0, 0, 1),
@@ -1174,7 +1176,7 @@ public sealed class VisibleSolidColliderTests
     [InlineData(Feature.GateCollar)]
     [InlineData(Feature.AnchorEye)]
     [InlineData(Feature.PulleyPost)]
-    [InlineData(Feature.PulleyRim)]
+    [InlineData(Feature.PulleyFlanks)]
     [InlineData(Feature.FanRing)]
     public async Task ABallDroppedOntoEachSolidFeatureStopsAtItsDrawnSurfaceAndReboundsAtTheProductRestitution(Feature feature)
     {
@@ -1185,7 +1187,7 @@ public sealed class VisibleSolidColliderTests
         // A torus's top is a point apex, like a sphere's: no stable rest.
         await AssertDropOnto(element, x, z, top, staticRestitution, feature.ToString(),
             OnSphereApex(part, rotation, x, z, top) || feature is Feature.PipeCollar or Feature.Bend45Collar or Feature.Bend90Collar or Feature.FunnelCollar
-                or Feature.AnchorEye or Feature.PulleyRim or Feature.FanRing, feature == Feature.PlateSocket ? PlateFall : .5);
+                or Feature.AnchorEye or Feature.PulleyFlanks or Feature.FanRing, feature == Feature.PlateSocket ? PlateFall : .5);
     }
 
     /// <summary>The Basketball dropped 0.5 m onto a newly solid feature of a part whose static restitution is 0.05 (Conveyor) or 0

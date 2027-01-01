@@ -20,7 +20,7 @@ public static class RopeSections
             var part = Part(instances, end);
             var port = DeclaredPorts.Current.Of(part.PartId).ToArray().Single(port => port.Id == end.Socket);
             var (body, socket) = Start(part, port.Id);
-            return (Guide: new RouteGuide(body.Position + Vector3.Transform(port.GuideOffset, body.Orientation), port.GuideRadius),
+            return (Guide: new RouteGuide(body.Position + Vector3.Transform(port.GuideOffset, body.Orientation), port.GuideRadius, port.GuideGroove.Turned(body.Orientation)),
                 Mark: Vector3.Transform(socket - port.GuideOffset, body.Orientation));
         }).ToArray();
         var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));

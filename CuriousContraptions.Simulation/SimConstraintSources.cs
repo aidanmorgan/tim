@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
@@ -122,7 +123,7 @@ internal sealed class SimMechanicalTransmission
     }
 }
 
-internal readonly record struct SimTensileGuide(SimBody Body, float Radius, Vector3 Offset);
+internal readonly record struct SimTensileGuide(SimBody Body, float Radius, Vector3 Offset, GuideGroove Groove);
 
 /// <summary>L1's span route: its end bodies and anchors, guides, length bound, integrity, committed impulse and travel.</summary>
 internal sealed class SimTensileRoute
@@ -146,7 +147,8 @@ internal sealed class SimTensileRoute
     {
         var guides = _geometry.PrepareGuides(Guides.Count);
         for (var i = 0; i < guides.Length; i++)
-            guides[i] = new(Guides[i].Body.Position + Vector3.Transform(Guides[i].Offset, Guides[i].Body.Rotation), Guides[i].Radius);
+            guides[i] = new(Guides[i].Body.Position + Vector3.Transform(Guides[i].Offset, Guides[i].Body.Rotation), Guides[i].Radius,
+                Guides[i].Groove.Turned(Guides[i].Body.Rotation));
         return RopeGeometry.EvaluateRoute(PointA, PointB, guides, CollectionsMarshal.AsSpan(States), _geometry);
     }
 
