@@ -241,7 +241,7 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 
 **The fault.** With the lasting names one row of `DrivenSurfaceBindingTests` failed on the merged code: a box beside a running belt, its middle clearly over the still part, was dragged 0.28 to 0.92 m onto it. On main it stays. A box on two fixed parts can press on them in many ways that all carry it. Which one came out was chance, and friction reads how much presses on the belt.
 
-**First attempt, dropped: all redundant contacts share their load evenly.** It cured the belt, but moved load inside a single patch too, where friction reads only the sum:
+**First attempt, dropped: all redundant contacts share their load evenly.** It cured the belt, but moved load also between contacts that all press one patch, where friction reads only the sum:
 
 | Debug, million instructions a tick | Names alone | All shared |
 | --- | --- | --- |
@@ -266,6 +266,7 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 - **Ordinary machines** cost up to 2.1 % more (five loose parts), the lift over three pulleys 0.7 %, the lever 0.4 %, the heap of 40 balls 1.5 %. Eight walls behave the same tick for tick.
 - **Inside a group that presses several patches the split within a patch moves too,** because the moment has to balance.
 - **Limits:** with its middle on the edge, to about 1 cm, a box may go either way. A box across two loose parts keeps the old split.
+- **A surface without friction is left out of the sharing.** The belt test with a still side that has neither friction nor rolling resistance, one second, seven places of the middle from 13 cm beside the belt to 10 cm over it: the box travels 0.61 to 0.98 m onto the belt in every one, because the smooth side does not hold it. The two build orders differ by at most 2 cm. With a gripping still side they differ by up to 9 cm, and whether the box travels is the same in both. So the code stays, and the design names the limit.
 
 **What a stopped solve leaves, read directly.** The bridge test now solves each substep a second time and reads how far contacts and hinges are from their targets. Against the solver from before the repair of stopped solves (`470fb4bc`), in m/s:
 
@@ -282,6 +283,8 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 - **The first bound is read from 0.25 s on.** While the boxes land, today's solver breaks it in starts 0, 1, 6 and 9 as well. It keeps the loads it has reached, but stalls before they are right, and two sweeps do not finish them. That is [ENGINE-SOLVER-STALL](../deferred-work.md#engine-solver-stall), with the loads of the worst substep. No hinge opens by a millimetre, and after 2 s all are shut.
 
 **Before the hand-back.** The maintainability gate refused three methods of this slice. They are split into smaller ones with the same arithmetic, and `EmitBoxFaceContacts` left the list of exceptions. The Domino's film set-up (decision 24bf) is a Basketball that rolls down a Ramp into a row of four. In four native Runs, with the parts up to 5 cm and 1° off, all four fall within about 3 s.
+
+**After the reviews of `393672df`.** No rule changed. Two cases are new: opposite faces of a box have different contact names, and the corners of a face that all press one patch keep the split of the solve. The design names the limit for surfaces without friction. ENGINE-SOLVER-STALL, ENGINE-LOADED-KICK and ENGINE-SPIN-REST go to the next solver slice together.
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
 - **Defects left unresolved:** ENGINE-LOADED-KICK, with its seeds, in [deferred work](../deferred-work.md#engine-loaded-kick).

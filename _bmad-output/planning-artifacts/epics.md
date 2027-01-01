@@ -5736,7 +5736,7 @@ A half-open game-time window from Run start on a condition or group, refused whe
 *Depends on:* ENGINE-CAPABILITY-INSTANCES (visible-proxy refusal). *Unblocks:* every package's visible-solid row.
 
 ### Story ENGINE-SPIN-REST: A spinning ball slows and rests
-*Status: Backlog. Sprint key: `engine-spin-rest`. Order 39. Not in 3a; added 24 December 2026 (coordinator ruling under owner delegation).*
+*Status: Backlog. Sprint key: `engine-spin-rest`. Order 39. Not in 3a; added 24 December 2026 (coordinator ruling under owner delegation). Scheduled with the next solver slice, together with [ENGINE-SOLVER-STALL](../implementation-artifacts/deferred-work.md#engine-solver-stall) and [ENGINE-LOADED-KICK](../implementation-artifacts/deferred-work.md#engine-loaded-kick) (coordinator, 2 January 2027).*
 
 *Outcome:* a ball spinning about the vertical slows down, comes to rest and sleeps.
 

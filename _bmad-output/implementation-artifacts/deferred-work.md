@@ -1530,7 +1530,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `Solver.attempt1.clean`, `Solver.attempt2` with `FinalFace.attempt2`: whole files of attempts 1 and 2.
   - `attempt3.patch`: attempt 3 without trace code, with its design text, but with an early finish of the refinement that does badly in the heaps (74 missed rows in 12).
   - `Solver.trace4` with `Ascent.trace3`: all modes behind a switch. `LI_RANK=2 LI_REFINE=6 LI_STOP=1` is attempt 3 as measured.
-- **owner:** open, for the coordinator to assign.
+- **owner:** ENGINE-SOLVER-STALL, scheduled with the next solver slice, together with [ENGINE-LOADED-KICK](#engine-loaded-kick) and [ENGINE-SPIN-REST](../planning-artifacts/epics.md).
 - **status:** open.
 
 <a id="heap-stays-awake"></a>

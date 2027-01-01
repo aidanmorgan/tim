@@ -3,8 +3,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// <summary>Equal sharing of redundant loads (Solver Annex, Rank, shared loads). The touching unilateral rows that act on the same bodies
 /// can often carry one load in many ways, and the ascent ends with the one its path led to. Where the rows press different friction
 /// patches, that choice decides which patch holds how much, so there the rows take, of all these loads, the ones with the least sum of
-/// squares. They give every body the same impulse, so no velocity changes. Rows of one patch bound it by their sum, which is the same
-/// for every choice: they keep the one they have.</summary>
+/// squares. They give every body the same impulse, so no velocity changes. Rows that all press one patch keep the split they have: the
+/// patch's bound is their sum, which every split shares. A row without a patch of its own, as a contact without friction, is left out.</summary>
 internal sealed partial class ExactRowSolver
 {
     /// <summary>The rows by their lowest body, and the group at work.</summary>

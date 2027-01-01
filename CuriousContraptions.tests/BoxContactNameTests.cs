@@ -79,4 +79,31 @@ public sealed class BoxContactNameTests(ITestOutputHelper output)
         Assert.Equal(4, lying.Count);
         Assert.Empty(standing.Intersect(lying));
     }
+
+    // A box of 0.2 × 0.1 × 0.3 m lies on a larger floor, once on its bottom and once turned by 180° about a horizontal axis, on its top.
+    // Each contact is a corner, where a left or right side crosses a front or back one, and both faces have the same four such pairs.
+    // Expected: four contacts each time, and no name in both. Failure excluded: names made of the crossing sides alone, which are the same
+    // four for the two faces, so that the top takes over the marks of the bottom.
+    [Fact]
+    public void OppositeFacesOfABoxHaveDifferentContacts()
+    {
+        var onBottom = NamesAtRest(Quaternion.Identity);
+        var onTop = NamesAtRest(Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI));
+        output.WriteLine($"on its bottom {string.Join(' ', onBottom)}; on its top {string.Join(' ', onTop)}");
+        Assert.Equal((4, 4), (onBottom.Count, onTop.Count));
+        Assert.Empty(onBottom.Intersect(onTop));
+    }
+
+    private static HashSet<int> NamesAtRest(Quaternion rotation)
+    {
+        const float halfHeight = .05f;
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, .5f, 0f), new(2f, .5f, 2f), material: Dead);
+        scene.Box(new(0f, 1f + halfHeight, 0f), new(Reach, halfHeight, .15f), 1f, Dead, rotation);
+        var world = scene.Admit();
+        var names = new HashSet<int>();
+        world.Step(world.TicksPerSecond / 4, (_, _) => { }, prepare: engine => engine.RowAssembled = (_, _, _) =>
+            names.UnionWith(engine.CapturedSources.Contacts.Select(contact => contact.Feature)));
+        return names;
+    }
 }

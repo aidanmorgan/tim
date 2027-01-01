@@ -49,6 +49,23 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
         }
     }
 
+    // The same box, pushed 0.02 m towards each corner, with all four corners on one friction patch. The patch's bound reads only their sum,
+    // so they keep the split of the solve: three corners fix the box, and the fourth, which depends on them, carries nothing. Failure
+    // excluded: contacts of one patch are shared as well, which gives every corner at least 0.15 N·s. Correct: 0; the bound is a third of
+    // the failure. That the other three carry the push and its moment follows from the box standing still.
+    [Fact]
+    public void TheCornersOfAFaceOnOnePatchKeepTheSplitOfTheSolve()
+    {
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var solver = Box((corner & 1) == 0 ? -.02f : .02f, (corner & 2) == 0 ? -.02f : .02f, onePatch: true);
+            Assert.Equal(ExactSolveEnd.Converged, solver.Solve());
+            output.WriteLine($"push towards corner {corner}: corners {solver.Lambda[0]:F3} {solver.Lambda[1]:F3} {solver.Lambda[2]:F3} {solver.Lambda[3]:F3}");
+            Assert.All(solver.Velocity.Take(6), v => Assert.InRange(v, -2e-4f, 2e-4f));
+            Assert.InRange(solver.Lambda.Take(4).Min(), 0f, .05f);
+        }
+    }
+
     // Stacks of four boxes, each pushed down with 1 N·s, on four contacts each whose normals lean by 1e-5 to 1e-3. That is where the rank
     // decision turns (2^-14 = 6e-5): a contact can be redundant beside one choice of the others and independent beside another. Outcomes:
     // - no solve spends its work cap. Failure excluded: a solve that takes and drops such a contact without end.
@@ -239,7 +256,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     private static float CornerX(int r) => (r & 1) == 0 ? -HalfSide : HalfSide;
     private static float CornerZ(int r) => (r & 2) == 0 ? -HalfSide : HalfSide;
 
-    private static ExactRowSolver Box(float x, float z)
+    /// <summary>A box on its four corners, which press one friction patch or, each on a tile of its own, four.</summary>
+    private static ExactRowSolver Box(float x, float z, bool onePatch = false)
     {
         var solver = new ExactRowSolver();
         solver.Begin(1, 4);
@@ -249,8 +267,7 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
             solver.BeginRow(r);
             Contact(solver, 0, new(CornerX(r), 0f, CornerZ(r)), Vector3.UnitY);
             solver.RowKind[r] = ExactRowKind.Unilateral; solver.RowActive[r] = true; solver.RowTarget[r] = 0f;
-            // Each corner on a tile of its own, with friction of its own.
-            solver.RowPatch[r] = r;
+            solver.RowPatch[r] = onePatch ? 0 : r;
         }
         solver.EndRows();
         return solver;
