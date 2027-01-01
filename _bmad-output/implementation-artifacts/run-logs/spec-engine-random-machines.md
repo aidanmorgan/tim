@@ -130,6 +130,37 @@ Cost of the best variant in instructions, order A B B A: drives6 +13.6 %, wheel 
 - **Two tests of `StoppedSolveTests` would have to change with it.** The loaded bridge (seed 3) and the captured view of the energy certificate have no stopped solve any more.
 - **Friction memory goes with it.** `45f80d48` is what brings seed 3 into the poses that stall, so it is reverted on this branch. Solver and friction memory become one later slice, [ENGINE-SOLVER-STALL](../deferred-work.md#engine-solver-stall), which also says where the patches are.
 
+## R12 After the revert: the final code measured
+
+`45f80d48` is taken back in `5b94e20c`. Main came in with `e83b7724`, `79bf418b`, `6342a2bb` and `d88a8ff7`, and the thinner Domino with `594d2c55`. The comparison below is this branch's C# against the live engine `79bf418b`. Both read this branch's part data, with the thin Domino, except where "thick" is written. None of the later merges changes the engine.
+
+**Eight walls of thirty Dominoes, 30 s:**
+
+| | Live game, thick Domino | Live engine, thin Domino | This branch, thin | This branch with `45f80d48`, thin |
+| --- | --- | --- | --- | --- |
+| Walls that stand | none, first Domino down at tick 316 to 388 | 8 | 8 | 8 |
+| Most out of the plane | the wall falls | 2.42 mm | 2.30 mm | 0.63 mm |
+
+**What one wall costs,** Debug, million instructions a tick. The first two rows are one wall from two starts. The others are averages over all eight walls, two starts each, the worst tick too:
+
+| | Thick, live | Thin, live engine | Thin, this branch |
+| --- | --- | --- | --- |
+| The first 180 ticks, while both stand: mean of each start | 47 and 48 | 1,274 and 1,269 | 993 and 1,317 |
+| The same: worst tick of both starts | 176 | 3,182 | 2,965 |
+| 30 s: mean | 30 | 145 | 166 |
+| 30 s: worst tick | 401 | 2,581 | 2,696 |
+| 30 s: part of the ticks awake | 47 % | 12 % | 13 % |
+
+The 30 s rows compare a standing wall with scattered bricks, so the first two rows are the fair ones: the thin wall costs 20 to 28 times as much while it is awake, which is 2 to 7 s of the 30. The cause is not traced. The engine before this slice costs the same with the thin Domino, so it is not the repairs.
+
+**48 heaps of 40 balls in a tray, 20 s:** 15 sleep on the live engine, 15 here, 23 with `45f80d48`. From the 10th to the 20th second no ball moves more than 1.73 mm, except in start 17: 9.5 mm here, where one ball spins at 0.39 rad/s.
+
+**An awake heap against a sleeping one,** 16 starts, 15th to 20th second: 12 are awake and cost 38 to 63 million instructions a tick, 4 sleep and cost 1.0.
+
+**The test of that heap is changed.** It asked one start to sleep, and that start slept by chance. It now takes the first four starts of the series and asks that every ball stays in the tray and moves less than a pixel. Start 17 would break that limit.
+
+**First wrong, then repeated:** in the first run of the wall columns all four builds read the part data of the last build. The tables above are the repeat.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).

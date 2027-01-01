@@ -47,57 +47,64 @@ In ticks with a kick, 3 of the 1,320 scenes gained more than the kickers paid, 6
 
 220 seeds of each mix of the new machines, 5 s each: before the repair 28, 14, 0 and 24 of them gained energy; after it none.
 
-"Before" in this table is the engine of `8885b2cd`; "after" is the final code.
+"Before" in this table is the engine of `8885b2cd`.
 
-Everything below compares the final code with the same code without this slice's repairs (`72383da6`). Both hold the two other repairs merged here, of the reach of cylinders (`4e220e71`) and of remembered friction (`45f80d48`).
+**Which code the figures come from.** The branch held a third repair for a while, friction remembered as one direction in space (`45f80d48`). It is taken back, because it kept a loaded bridge awake (see [What stays open](#what-stays-open)). The 400 scenes without kickers, rest and grip, the bridge, the walls, the heaps and the whole Cost section are measured on the final code. Measured with `45f80d48` still in it, and not repeated: the 1,320 scenes with kickers, the 220 seeds of each mix, the 400 struck stacks, the bounces, and the 360 directions of a standing Weight. The fixed 161 machines of the test run on the final code.
 
-**Rest and grip**, ten neighbouring starts each, movement from 2 s to 10 s:
+**Rest and grip** on the final code, ten neighbouring starts each, movement from 2 s to 10 s:
 
-| Scene | Before | After |
-| --- | --- | --- |
-| Belt | Load 0.02 mm behind | The same |
-| Slope, wall, pyramid, brake | No movement | The same |
-| Box on a rope | 0.7 to 4.6 mm | The same |
-| Light plates under a heavy one on a slope | 4 starts of 10 move 4 mm or more, at most 16.4 mm; all sleep | One start moves 16.4 mm before it sleeps at 2.6 s, the others at most 0.5 mm; all sleep |
-| Loaded bridge of hinged planks | 9 of 10 sleep, the other moves 10 mm | 10 of 10 sleep, at most 0.03 mm |
-| Heap of 18 | Up to 170 mm; 4 of 10 sleep | Up to 174 mm; 4 of 10 sleep |
+| Scene | Result |
+| --- | --- |
+| Belt | Load 0.02 mm behind |
+| Slope, wall, pyramid, brake | No movement |
+| Box on a rope | 0.7 to 4.6 mm |
+| Light plates under a heavy one on a slope | At most 0.9 mm; all sleep |
+| Loaded bridge of hinged planks | At most 0.03 mm; all sleep, as on the live engine, one of them at tick 202 for 145 |
+| Heap of 18 | Up to 162 mm; 4 of 10 sleep |
 
-The first form of repair 2 kept the bridge of `StoppedSolveTests` awake, because it took the kept friction from Relax too ([run log](run-logs/spec-engine-random-machines.md), R6).
+**Eight walls of thirty thin Dominoes** stand and sleep, as on the live engine with the same Domino. In the first second they leave their plane by up to 2.3 mm (live engine 2.4 mm). With the thick Domino of the live game all eight fall.
 
-**The struck stack.** Of 400 random starts 20 do not sleep (before 26). In each of the 20 the ball turns on its place about the upright axis and nothing else moves, which is ENGINE-SPIN-REST.
+**A heap of 40 balls in a tray** comes to rest to the eye, but 33 of 48 starts are still awake after 20 s, on the live engine as here.
+
+**The struck stack.** Of 400 random starts 20 do not sleep (without the slice 26). In each of the 20 the ball turns on its place about the upright axis and nothing else moves, which is ENGINE-SPIN-REST.
 
 **The bounce itself.** Basketball, Tennis ball, Pool ball and Bowling ball, dropped from two heights: on the bench and on the Trampoline every height they return to is the same to 0.1 mm as before. On the Bumper, struck off its middle, the later heights differ by at most 5 mm in 4.6 m.
 
 **Changed existing tests**, for the reviewers:
 
 - `IslandSleepTests.ARolledBallWakesASleepingStackAndTopplesIt` no longer asks on which side the top box ends. Without this slice it ends on the ball's side in 10 to 15 of 61 neighbouring starts too, so the scene never settled it. It now asks that the struck box goes more than 0.1 m away from the ball, which held in all 61 starts on both engines.
-- `PrimitiveCylinderAxisReversalPreservesTheCompleteHeadingHistory` came with `45f80d48`, which raises its limit from 1.9e-6 to 0.001. It compared two headings of a drum to a count of rounding units; it now allows 1 mm in a metre of rolling, which is what a player could see (reason from that commit).
+- **`RestingIslandTests.AHeapOfBallsInATrayFallsAsleep` lost an assertion.** It asked that the heap sleeps, from one start that did so by chance: 33 of 48 starts do not, on the live engine as here. It is now `AHeapOfBallsStaysInItsTrayAndComesToRest`. It takes the first four starts of a series, whatever they do, and asks that every ball stays in the tray and moves less than a pixel of the nearest view, 8.9 mm, from the 10th to the 20th second. A heap that creeps as the faulty Weights did would go 20 to 60 mm. Start 17 of the series would break the limit, with 9.5 mm. No test asks a heap of balls to sleep any more; that fault is [recorded](deferred-work.md#heap-stays-awake).
+- `StandingWallTests.AWallOfDominoesStandsInItsPlaneAndFallsAsleep` came with the merged Domino work. Its limit out of the plane goes from 2 to 5 mm, the Temporary Penetration of §7, as for the other walls of that class. Nothing was behind the 2 mm, and the wall reads 1.94 mm. A wall of thick Dominoes ends 1.4 m out of the plane.
+- Three tests and one row of a fourth came with `45f80d48` and left with it ([list](deferred-work.md#engine-solver-stall)). None of them was ever on main.
 
 ## Cost
 
-Processor instructions, order A B B A, starts varied.
+Processor instructions in a Debug build, this branch against the live engine `79bf418b` with the same parts, order A B B A, starts varied.
 
-Final code against `72383da6`, except where it says otherwise.
-
-- 13 ordinary machines, two starts each: −0.2 to +1.1 %, the fan with nine balls +1.6 %.
-- **The lift over three pulleys costs 4.5 % more**, ten starts, −0.2 to +8.0 %: 2.25 for 2.16 million instructions a tick.
-- **A heap of 40 balls costs 11 % more**, twelve starts, −9 to +36 %: 34.2 for 30.9 million instructions a tick. Contacts part all the time there, so Push is solved a second time. Before the second solve started from the first one's contacts it was 21 %.
-- 150 standing parts +1 %, 33 driven ones +0.7 %, and a heap of 120 balls −9 % and +7 % (two starts), all measured before the repair of fault 3 and the two merges.
+- 13 ordinary machines, two starts each: −1.6 to +1.0 %.
+- **The lift over three pulleys costs 9 % more**, ten starts, −2.4 to +47.2 %: 2.36 for 2.16 million instructions a tick. One start is +47 %, and its worst tick is 63 million for 20. Another start has such a tick, 64 million, on both engines.
+- **A heap of 40 balls costs 11 % more**, twelve starts, −12 to +37 %: 34.9 for 31.4 million instructions a tick.
+- 150 standing parts +1 %, 33 driven ones +0.7 %, and a heap of 120 balls −9 % and +7 % (two starts). These are older: both sides are code from before the repair of fault 3 and before the merges.
 - The pile of 256 was not measured.
+- **An awake heap of 40 balls in a tray** costs 38 to 63 million instructions a tick, a sleeping one 1.0.
 
 **A pyramid of 30 Weights** set down and left for 30 s, seven starts, in million instructions, averaged over the starts:
 
 | Engine | Worst tick | Mean of a tick | Ticks until it sleeps |
 | --- | --- | --- | --- |
-| `8159c01b`, live before the slice | 1,521 | 385 | 3 of 7 within 30 s |
-| `4e220e71`, cylinder reach repaired | 861 | 10 | 92 |
-| `72383da6`, friction memory repaired too | 891 | 11 | 101 |
-| `83014abf`, with the slice's repairs | 1,752 | 24 | 141 |
-| Final, second Push from the first one's contacts | 1,334 | 18 | 125 |
+| `8159c01b`, live before the slice, the same engine as `79bf418b` | 1,521 | 385 | 3 of 7 within 30 s |
+| Final | 861 | 10 | 92 |
 
-The worst tick is the one in which it lands. Against the live engine the slice with its merges is a twentieth of the work in the mean and 12 % less in the worst tick. Against `72383da6` it is dearer, 1.6 times in the mean and 1.5 times in the worst tick; that is the price of repair 2. Single starts lie between 849 and 1,951.
+The gain comes from the merged repair of the cylinder's reach (`4e220e71`), which alone gives the same figures.
 
-In time, three starts, order new, live, new on a busy Mac and in a Debug build, so only as a guide: of 3,600 ticks 84 last longer than 8.3 ms, on the live engine 2,933.
+**A wall of thirty thin Dominoes costs 20 to 28 times a wall of thick ones**, over the first 180 ticks, while both stand, two starts, in million instructions a tick:
+
+| | Thick, live game | Thin, live engine | Thin, this branch |
+| --- | --- | --- | --- |
+| Mean of each start | 47 and 48 | 1,274 and 1,269 | 993 and 1,317 |
+| Worst tick of both | 176 | 3,182 | 2,965 |
+
+Over 30 s, averaged over eight walls with two starts each, the figures are 30, 145 and 166 in the mean and 401, 2,581 and 2,696 in the worst tick. That row compares a standing wall with scattered bricks, because the thick walls fall. Eight thin walls in one scene reach 18,000. The repairs are not the reason, as the middle column shows. **The cause is not traced** ([entry](deferred-work.md#thin-wall-cost)).
 
 ## What must hold
 
@@ -124,7 +131,9 @@ In time, three starts, order new, live, new on a busy Mac and in a Debug build, 
 ## What stays open
 
 - **Weak kicks under a load** ([ENGINE-LOADED-KICK](deferred-work.md#engine-loaded-kick)). In 11 of the 12 kicks that seemed dead the ball did not press the kicker, so nothing was due. Three scenes of the old probe and seed 35 pay a part only, because a group with a kick is solved at most twice.
-- **A standing Weight in a corner can stay awake**, where the floor ends exactly at the walls: 23 of 360 directions, on the live engine 36, on `72383da6` none. Nothing of it shows. The cause is the contact of a cylinder with a box's edge ([entry](deferred-work.md#cylinder-deep-in-a-solid)).
+- **Friction is still remembered along two directions that can change places**, and the exact solver stalls on an almost straight bridge. The cure of the first waits on the second, three attempts at which were dropped ([ENGINE-SOLVER-STALL](deferred-work.md#engine-solver-stall)).
+- **Heaps of balls often stay awake** ([entry](deferred-work.md#heap-stays-awake)), and **a wall of thin Dominoes is dear while awake** ([entry](deferred-work.md#thin-wall-cost)).
+- **A standing Weight in a corner can stay awake**, where the floor ends exactly at the walls: 23 of 360 directions (`83014abf`, with `45f80d48`), on the live engine 36. Nothing of it shows. The cause is the contact of a cylinder with a box's edge ([entry](deferred-work.md#cylinder-deep-in-a-solid)).
 - **Recorded, not repaired:** [wheels go deep into a corner](deferred-work.md#wheel-depth-in-corner), [parts on their rim stay awake in a corner](deferred-work.md#rim-in-corner-awake), [second solves that change nothing](deferred-work.md#second-push-moves-nothing).
 - **Not touched:** the burst of 120 balls, a cylinder against a box edge, the measuring of askew boxes.
 

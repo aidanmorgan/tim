@@ -1472,7 +1472,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the cost analysis of ENGINE-RANDOM-MACHINES.
 - **summary:** where a contact has let go, its kept friction leaves Push and Push is solved a second time ([design](../../docs/design/physics-core-and-soa.md#let-go)). In a settling pile that friction is mostly too small to move anything.
 - **evidence:** a pyramid of 30 Weights, seven starts of 30 s each, about 3,300 second solves a start. In 78 % the friction moves no body by more than one rounding step of its place in the substep. In another 15 % it stays below the speed at which a part counts as resting, and in 7 % it is above it.
-- **what it costs:** 15,758 of 218,508 factorisations, 7 %, since the second solve starts from the contacts the first one ended with. In the worst tick 75 of 716.
+- **seldom now:** these counts are from before `960eed6e`. Since then a contact counts as gone only when it is open as well, and in the same seven pyramids the worst tick holds no second solve. Nothing was counted again.
 - **what it could need:** a way to tell beforehand that the second solve changes nothing, without a threshold that lets a body be pulled along.
 - **owner:** none yet.
 - **status:** open, low.
@@ -1505,6 +1505,33 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `attempt3.patch`: attempt 3 without trace code, with its design text, but with an early finish of the refinement that does badly in the heaps (74 missed rows in 12).
   - `Solver.trace4` with `Ascent.trace3`: all modes behind a switch. `LI_RANK=2 LI_REFINE=6 LI_STOP=1` is attempt 3 as measured.
 - **owner:** open, for the coordinator to assign.
+- **status:** open.
+
+<a id="heap-stays-awake"></a>
+
+### A heap of balls in a tray often never sleeps (random machines, 1 January 2027)
+
+- **source:** found while the test of such a heap was examined in ENGINE-RANDOM-MACHINES ([R12](run-logs/spec-engine-random-machines.md)). Older than that slice.
+- **summary:** 40 pool balls dropped in five layers into a tray come to rest to the eye, but in two starts of three the heap is still awake after 20 s. Nothing shows, except in start 17, where one ball turns on its place.
+- **evidence:** 48 starts: 33 awake on the live engine `79bf418b`, 33 with the repairs of this slice, 25 with the friction memory of `45f80d48` too. From the 10th to the 20th second no ball moves more than 1.73 mm, except in start 17: 9.5 mm, with a ball that spins at 0.39 rad/s. That is more than the 8.9 mm the test allows; the test takes the first four starts.
+- **what it costs:** an awake heap takes 38 to 63 million instructions a tick, a sleeping one 1.0 (16 starts, Debug, 12 awake). That is about 2 to 3 ms of the 8.3 ms of a tick for as long as the game runs.
+- **no test asks for sleep now:** `RestingIslandTests.AHeapOfBallsInATrayFallsAsleep` did, from one start that slept by chance. It is now `AHeapOfBallsStaysInItsTrayAndComesToRest`. The repair brings the assertion back.
+- **to reproduce:** the starts of that test; start n sets every ball off by up to a fiftieth of its radius with `new Random(n)`.
+- **cause:** not traced as a whole. The friction memory is a part of it, as the 25 show.
+- **owner:** [ENGINE-SOLVER-STALL](#engine-solver-stall) for the friction memory, `ENGINE-HEAP-CREEP` for what creeps at rest, and [ENGINE-SPIN-REST](../planning-artifacts/epics.md) for spinning balls, whose acceptance already holds "a pile of balls sleeps".
+- **status:** open.
+
+<a id="thin-wall-cost"></a>
+
+### A wall of thin Dominoes costs 20 to 28 times a wall of thick ones while it is awake (random machines, 1 January 2027)
+
+- **source:** the closing measurement of ENGINE-RANDOM-MACHINES, with the Domino of `594d2c55` ([R12](run-logs/spec-engine-random-machines.md)).
+- **summary:** thirty thin Dominoes laid as a wall stand, and sleep after being awake for 2 to 7 s, where the thick ones fall. Until they sleep a tick takes about 1,000 to 1,300 million instructions, the worst about 3,000. Eight walls in one scene reach 18,000. A player would see the game run slowly for that time.
+- **evidence:** one wall, the first 180 ticks, two starts, while both walls stand: thick 47 and 48 million instructions a tick, thin 1,274 and 1,269 on the live engine, 993 and 1,317 with the slice's repairs.
+- **not from the repairs:** the live engine costs the same with the thin Domino.
+- **cause:** not traced. A guess: bricks that lie flat on each other have more contacts than they need.
+- **also seen:** in the first second the eight walls stand up to 2.3 mm out of their plane (live engine 2.4 mm), and 0.6 mm with the friction memory of `45f80d48`. That part belongs to [ENGINE-SOLVER-STALL](#engine-solver-stall).
+- **owner:** the coordinator; the cause is to be traced before the Domino is published.
 - **status:** open.
 
 <a id="rim-in-corner-awake"></a>
