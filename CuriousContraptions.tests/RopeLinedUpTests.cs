@@ -223,14 +223,16 @@ public sealed class RopeLinedUpTests
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown machine.");
         }
-        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(machine.Rope));
+        var roped = WheelRopes.Roped(machine.Rope);
+        var spin = WheelRopes.Spin(roped, [.. machine.Masses.Select(load => load.Item1)]);
+        await using var world = await WorkshopIntegrationHarness.Running(roped);
         var reads = await world.AdvanceIncludingCurrent(FifteenSeconds);
         Assert.Contains(reads, read => LiesOver(read));
         Assert.False(LiesOver(reads[^1]), "The rope is still on the wheel.");
         var lowest = float.MaxValue;
         foreach (var read in reads)
         {
-            var energy = WheelRopes.Energy(read, machine.Masses);
+            var energy = WheelRopes.Energy(read, machine.Masses) + spin(read);
             lowest = MathF.Min(lowest, energy);
             Assert.True(energy < lowest + .5f, $"The machine gained {energy - lowest} J.");
         }

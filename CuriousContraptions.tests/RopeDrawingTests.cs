@@ -12,6 +12,8 @@ public sealed class RopeDrawingTests
     /// <summary>2 mm at the rim of a wheel, a small part of the strand's radius.</summary>
     private const float AtTheRim = .002f;
     private const float Radius = WheelRopes.Radius;
+    /// <summary>How far the flanks of the Pulley's groove stand out from its rim. A rope that comes in askew lies on one of them.</summary>
+    private const float Flank = .04f;
     /// <summary>The radius of the drawn strand.</summary>
     private const float Strand = .05f;
     /// <summary>From one wheel of a row to the next.</summary>
@@ -39,7 +41,7 @@ public sealed class RopeDrawingTests
         {
             var distances = path.Select(point => Vector3.Distance(point, WheelRopes.Wheel + centre)).ToArray();
             Assert.True(distances.Min() > Radius - AtTheRim, $"The rope is drawn {distances.Min()} m from the centre, inside the wheel.");
-            Assert.True(distances.Count(distance => distance < Radius + AtTheRim) >= 3, "The rope is not drawn along the rim.");
+            Assert.True(distances.Count(distance => distance < Radius + Flank + AtTheRim) >= 3, "The rope is not drawn along the rim or the flank.");
         }
     }
 

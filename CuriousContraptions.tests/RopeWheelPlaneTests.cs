@@ -479,13 +479,13 @@ public sealed class RopeWheelPlaneTests
     /// <summary>A groove .16 m wide and 4 cm deep on a wheel whose axis is Z.</summary>
     private static readonly GuideGroove Groove = new(Vector3.UnitZ, .08f, .04f);
 
-    // The groove. One end is held 1 m over the wheel, and the load hangs 5 cm in front of it. The flank pulls the load back. Without a groove
+    // The groove. One end is held 1 m over the wheel, and the load hangs 5 cm in front of it, just past the line through both and the centre. The flank pulls the load back. Without a groove
     // the plane turns with the load and the rope pulls it further out: that is the fault of a wheel that lets its rope go by itself.
     [Fact]
     public void AGrooveDrawsALoadBackThatAPlainWheelLetsGo()
     {
         float Forwards(GuideGroove groove) =>
-            new Rope(new(-1.2f, 1f, 0f), new(.45f, -1.5f, .05f), new RouteGuide(Vector3.Zero, Radius, groove)).Path().PullB.Z;
+            new Rope(new(-1.2f, 1f, 0f), new(.45f, -.3f, .05f), new RouteGuide(Vector3.Zero, Radius, groove)).Path().PullB.Z;
         Assert.True(Forwards(default) > 0f, "The plain wheel draws the load back.");
         Assert.True(Forwards(Groove) < 0f, "The groove lets the load go.");
     }

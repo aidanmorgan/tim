@@ -1700,6 +1700,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **since the groove (1 January 2027):** the Pulley's groove also draws a rope that is laid a little askew back to its middle. The table above was not measured again with it.
 - **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. On a wheel next to an end that falls, the side is the one on which the rope will lie once that end hangs. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
@@ -1709,9 +1710,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 ### A Weight beside the groove takes the rope off the side (ROPE-LINED-UP, 1 January 2027)
 
-- **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
-- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
-- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
+- **source:** the implementer's measurement, [E8 and E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it. With the groove three of the nine hold for 15 s: .1 m aside from level and .3 m high, and .2 m aside from level. In the other six the rope comes off and the Weight falls. Without a groove none held.
+- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, over the flank of the groove, and the rope slides off over the side.
 - **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
 - **status:** open, no cure planned.
 
@@ -1734,9 +1735,27 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   On main the rope lies on the wheel for 245, 39 and 46 of 1801 reads (2.0, .3 and .4 s) from -.6, -.3 and -.1 m, by the informed reviewer's measurement, so these three are better than before.
 - **cause, as seen:** not the first knock, in any of the six. Within 1.5 s the light Weight lies still against the wheel's upper left, its eye .44 to .47 m from the axis, and the heavy one swings below, from .6 m to the left of the wheel to 1.5 m to the right. Then the light one begins to slide, after 2.7 s from -.6 m and after 8.5 to 13.7 s from the others. From -.6 and +.3 m it goes forwards off the rim, from the other four out over the edge to the left. It falls past the wheel, and the rope goes with it. Until it slides the rope lies over the wheel.
 - **not known:** why it lets go when it does. From -.6 m it slides on the heavy one's first long swing to the right, as that one comes to the end of it; from the other heights it holds through several such swings first.
-- **likely cure:** a stop on the rope or on the Pulley against which a load comes to rest. Nothing in the game stops a load at a wheel.
-- **owner:** unassigned.
-- **status:** open, accepted by the coordinator for this slice.
+- **status:** closed by [the groove](spec-rope-lined-up.md): all nine hold for 15 s, and the 16 lifts of 1 and 3 kg of the live list for 30 s ([E10](run-logs/spec-rope-lined-up.md)).
+
+<a id="rope-off-after-a-hit"></a>
+
+### A Weight that swings in from far out can take the rope off the wheel (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 58 keep the rope for 30 s in line, 53 with the Weight 2 cm aside and 55 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 7 to 21 s.
+- **cause, as far as traced:** in the two that are in line the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
+- **status:** a known limit, decided by the coordinator, 1 January 2027. The flanks stay solid, because what is seen is solid. The push from the two flanks has [an entry of its own](#two-equal-contacts-push-aside).
+
+<a id="two-equal-contacts-push-aside"></a>
+
+### Two equal contacts, taken in turn, push a symmetric Weight sideways (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's trace, [E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a 1 kg Weight that hangs exactly in the wheel's plane touches both flanks of the Pulley's groove in the same tick. The two impulses are .908 and .911 N·s, and it leaves with .022 m/s sideways, where a symmetric machine should give none.
+- **cause:** suspected, not shown: the contact solver takes the two contacts one after the other.
+- **how to see it:** Hook at -2.4 m and a 1 kg Weight at 1.5 m, both level with the Pulley; tick 111.
+- **likely home:** the solver slice ENGINE-SOLVER-STALL, which the lane random-machines records.
+- **status:** open.
 
 <a id="rope-way-jumps-above-the-wheel"></a>
 

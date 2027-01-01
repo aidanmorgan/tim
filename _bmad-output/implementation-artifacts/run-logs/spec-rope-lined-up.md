@@ -156,3 +156,44 @@ A piece of rope runs at most .03, .09 and .09 m into a wheel, in the machines of
 The affected classes with compiler logs: 4,790 green, 0 red, 0 skipped.
 
 **Chrome, local Release build:** a Pulley turned by 180 degrees and an upright one with the Hook .3 m above it each keep their Weight over the wheel for a 30 s Run. Then a Weight above the wheel was pulled sideways over it. To the left of the middle the rope goes from the Hook under the wheel and up its right side to the Weight, and its piece to the Weight runs through the Pulley's mount; .15 m to the right of the middle it runs straight from the Hook to the Weight. The change is sudden and clean: no broken or doubled rope. No faults, nothing in the console.
+
+## E10. The live playtest lost the rope; the groove (1 January 2027)
+
+**The fault.** With the Hook about 1 m over the axis the rope came off sideways, parts at one depth. The law laid the rope in the plane through the wheel's centre and its two neighbours. In line no such plane is given, and the wheel held the rope sideways no better than a ball.
+
+**Sizes of groove**, 30 s each, half width 8 cm unless named:
+
+| Height | 102 machines, over the wheel at the end | live list of 60, hold | `steep` at 0 and 5 cm either side |
+| :--- | :--- | :--- | :--- |
+| 1.5 cm | 94 | 60 | 3 of 3 |
+| 2 cm | 98 | 60 | 3 of 3 |
+| 3 cm | 102 | 60 | 3 of 3 |
+| 4 cm, taken | 102 | 60 | 3 of 3 |
+| 6 and 8 cm | 102 each | 60 each | 3 of 3 each |
+| 6 cm, half width 12 cm | 102 | 60 | 0 of 3 |
+
+The 102 are the playtest's twelve machines, offsets up to 5 cm, and Hooks .3 to 1.5 m over. Among the 60 are 16 lifts of 1 and 3 kg.
+
+**With 8 and 4 cm:**
+
+- The Pulley turned in its own plane by 135 degrees either way, the rope laid before or after: all hold.
+- 18 lifts hold; 1 against 3 kg holds from all nine heights for 15 s. A Weight .1 to .28 m beside the groove: 3 of 9.
+- A wheel turned across its rope, four machines: all hold at 5 to 10 degrees. From 15 degrees some come off. A 4 kg Weight 1.5 m under the wheel holds at every angle.
+- `drawnUp` comes off after 1.12 to 1.15 s, `edgeSlide` comes off too; both are intended.
+- Where the rope comes off, the energy of the whole machine, the Weight's turning counted, does not rise by more than .004 J. Without the turning the count is wrong: one machine has up to 5.5 J in it.
+- The 81 sideways drags: 18 have a jump over .05 m, the largest 3.29 m, as before.
+
+**A Weight that starts far out, level with the wheel.** 60 machines: .5 to 8 kg at 1.2 to 1.8 m, the Hook level at -2.4 or -1.2 m, 30 s. Number that keep the rope:
+
+| Weight aside | Main 4e553d76 | With the groove |
+| :--- | :--- | :--- |
+| in line | 60 | 58 |
+| 2 cm | 0 | 53 |
+| 5 cm | 0 | 55 |
+
+Neither of the two lost in line gets its first sideways push from the law of the groove; until then the Weight hangs exactly in the plane.
+
+- 8 kg at 1.8 m, Hook at -1.2 m: at tick 139 it swings up against the Hook, touches it .22 m out of the middle and leaves with .914 m/s sideways. On main the same hit has the same figures, but the rope stays on. Here it is off at 8.1 s. Why the two differ after the hit was not traced.
+- 1 kg at 1.5 m, Hook at -2.4 m: at tick 111 it touches both flanks at once, with .908 and .911 N·s, and leaves with .022 m/s sideways. The rope is off at 20.7 s. On main, which has no flanks, it got no sideways speed in the 1,000 ticks traced.
+
+The shared C# compiler wrote broken assemblies between 21:01 and 21:17. This series was measured again after that on a full rebuild without it; the other figures of E10 come from assemblies built before.
