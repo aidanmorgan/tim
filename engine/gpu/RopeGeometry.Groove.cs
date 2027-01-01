@@ -203,23 +203,6 @@ public static partial class RopeGeometry
     private static float TurningInGroove(RouteSide previous, RouteSide next, float radius, RouteGuideState state) =>
         TurningInPlane(previous.To, next.To, state) - TakenAskew(previous, state.Normal, radius) - TakenAskew(next, state.Normal, radius);
 
-    /// <summary>How far a rope turns from one neighbour to the other in its own plane. In a groove the plane need not hold the neighbours, so
-    /// the angle between them in space does not say it. The angle in the plane leaves the full turns open. The way says them: near is a half
-    /// turn at most, and far more than that; each goes on for 60 degrees past the half turn, and up to 120 degrees past the direction in which
-    /// the neighbours meet (<see cref="KeptWay"/>), so that the turning never jumps where the way changes.</summary>
-    private static float TurningInPlane(Vector3 toPrevious, Vector3 toNext, RouteGuideState state)
-    {
-        var (first, last) = (Flat(toPrevious, state.Normal), Flat(toNext, state.Normal));
-        var turning = MathF.Atan2(Vector3.Dot(Vector3.Cross(first, last), state.Normal), Vector3.Dot(first, last));
-        var middle = state.Way switch
-        {
-            RopeWay.Near => MathF.PI / 3f,
-            RopeWay.Far => 5f * MathF.PI / 3f,
-            _ => throw new ArgumentOutOfRangeException(nameof(state), state.Way, "Unknown rope way.")
-        };
-        return turning + MathF.Tau * MathF.Round((middle - turning) / MathF.Tau);
-    }
-
     /// <summary>How far the rope turns on a wheel from one neighbour to the other: in the groove in its own plane, beside it in theirs.</summary>
     private static float Turning(RouteGuide wheel, Vector3 toPrevious, Vector3 toNext, RouteGuideState state) =>
         LiesInGroove(wheel, state.Normal) ? TurningInPlane(toPrevious, toNext, state) : Turning(toPrevious, toNext, state);

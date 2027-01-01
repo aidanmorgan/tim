@@ -28,12 +28,15 @@ const onRope = (height: number, anchorHeight: number, tie = 0): SetUp => ({
         await player.connect(ConnectionTool.Rope, { ...part, at: [1.5, height + tie, 0] }, anchor);
     },
 });
-/** A Weight hangs on one side of the part, and the lighter Hook on the other. */
-const betweenLoads: SetUp = {
-    words: 'with a Weight and a Hook on the two ends of its rope', mustMove: true, mover: 'Weight',
+/** The heavier Weight sinks and draws up the lighter one, which stands nearer to the player than the wheel. The two differ by little, so
+ *  that the wheel turns slowly enough to watch. The part is placed first: between the Weights there is no room for it on the bench. */
+const betweenWeights: SetUp = {
+    words: 'with a Weight of 4 kg and, 0.3 m nearer to the player, one of 3 kg on the two ends of its rope', mustMove: true, mover: 'Weight',
     build: async (player, id) => {
-        const weight = await player.place('weight', -1.2, 2), hook = await player.place('hook', 1.2, 0.6);
-        await player.connect(ConnectionTool.Rope, weight, await player.place(id, 0, 3.5), hook);
+        const wheel = await player.place(id, 0, 3.5), heavy = await player.place('weight', -0.6, 2);
+        const light = await player.pull(await player.stand('weight', 0.6), Axis.Z, 0.3);
+        await player.setNumber(light, 'Mass', 3);
+        await player.connect(ConnectionTool.Rope, heavy, wheel, light);
     },
 };
 /** The door has room to open below it, and the ball is over its loose end. */
@@ -75,7 +78,7 @@ const setUps: ReadonlyMap<string, SetUp> = new Map([
     ['hook', onRope(1.5, 3)],
     ['hanging_bucket', onRope(0.5, 3.6, 1.585)],
     ['cage', onRope(0.9, 3.6)],
-    ['pulley', betweenLoads],
+    ['pulley', betweenWeights],
     ['trap_door', raised],
     ['ramp', tilted],
     ['passive_wheel', onSlope],

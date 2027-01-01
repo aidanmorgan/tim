@@ -533,6 +533,17 @@ export class Player implements Watched {
         await this.settleEdit(`pulling an arrow of ${placed.part.name}`);
         return { ...placed, at: along(placed.at, axis, far) };
     }
+    /** Opens a part's Settings and types a number into the field under its caption, such as "Mass (0.25 to 8 kg)". */
+    async setNumber(placed: Placed, caption: string, value: number): Promise<void> {
+        await this.select(placed);
+        await this.clickText('Settings'); await this.wait(300);
+        const words = plain(caption), { y } = await this.findText(caption, dock, line => plain(line.text).startsWith(words) && line.text.includes('('));
+        await this.click(dock.x + dock.width / 2, y + 36);
+        await this.key('ControlOrMeta+A');
+        await this.page.keyboard.type(String(value), { delay: 80 });
+        await this.key('Enter');
+        await this.settleEdit(`setting ${caption} of ${placed.part.name}`);
+    }
     /** Drags one ring's ball round by this many degrees about a bench axis; Shift snaps when the angle is a multiple of 15. */
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
         await this.select(placed);

@@ -565,6 +565,23 @@ public static partial class RopeGeometry
         return angle < 2f * MathF.PI / 3f && Vector3.Dot(cross, state.Normal) > 0f ? MathF.Tau + angle : MathF.Tau - angle;
     }
 
+    /// <summary>How far a rope turns from one neighbour to the other in its own plane. In a groove the plane need not hold the neighbours, so
+    /// the angle between them in space does not say it. The angle in the plane leaves the full turns open. The way says them: near is a half
+    /// turn at most, and far more than that; each goes on for 60 degrees past the half turn, and up to 120 degrees past the direction in which
+    /// the neighbours meet (<see cref="KeptWay"/>), so that the turning never jumps where the way changes.</summary>
+    private static float TurningInPlane(Vector3 toPrevious, Vector3 toNext, RouteGuideState state)
+    {
+        var (first, last) = (Flat(toPrevious, state.Normal), Flat(toNext, state.Normal));
+        var turning = MathF.Atan2(Vector3.Dot(Vector3.Cross(first, last), state.Normal), Vector3.Dot(first, last));
+        var middle = state.Way switch
+        {
+            RopeWay.Near => MathF.PI / 3f,
+            RopeWay.Far => 5f * MathF.PI / 3f,
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state.Way, "Unknown rope way.")
+        };
+        return turning + MathF.Tau * MathF.Round((middle - turning) / MathF.Tau);
+    }
+
     /// <summary>Lays the rope on a wheel of the path: in its plane, by its turning or held to a half turn.</summary>
     private static void Turn(RopeRouteWorkspace workspace, int before, int wheel, int after, bool half)
     {

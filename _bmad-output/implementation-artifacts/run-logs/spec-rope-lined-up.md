@@ -247,3 +247,32 @@ The coordinator refused the loose look of the rings: a real pulley's cheeks are 
 **Solid.** Each disc has a cylinder of its own size. The balls do not need it: the smallest, the Pool ball of .2 m, rests on the wheel's edge and the ring 2 mm clear of the disc. The corner of a box does reach it.
 
 **Checks.** 15 scene and rope classes with matching compiler logs and the bundle tool's 2: 1,213 passed, 0 failed, 0 skipped. The cylinders change no series: live list 60 of 60, longer list 102 of 102, level Hook 56, 51 and 52 of 60, turned wheel 42 of 60, the same as in E11. Pictures in Chrome, angled and from the side, no faults and nothing in the console: no sky between wheel and ring, and the rope runs between the cheeks.
+
+## E13. The closing repair after the two reviews of 7dd37028 (2 January 2027)
+
+The blind review gave four places where the law breaks. They were measured again in the game's code, with the two ends led there in steps of 2 mm.
+
+| Row | On 7dd37028 | Now |
+| :--- | :--- | :--- |
+| 1. Both ends pass the axle's height in front of the wheel | the rope gains a whole turn at once, 1.732 to 4.244 m and 1.543 to 4.037 m | no jump |
+| 2 and 3. An end inside the circle, in front of the hub | pull up to 12.9 times the tension if laid there, 4.8 if led there | as before, [recorded](../deferred-work.md#rope-end-before-the-hub) |
+| 4. The same | 11 cm longer in one step of 2 mm | as before, recorded with them |
+
+**Row 1.** The turning was read from the angle that the ends show in space. In the groove it is now the angle in the rope's own plane, with the full turns from the way round that it had. The new test of `RopeWheelPlaneTests` is red on the old code: two pulls of 2.05 times the tension where the gain begins.
+
+**Random steps,** 1,980,848 of 2 mm. Both ends outside .44 m: the length grows at once 2 times before and 3 times now, by at most 9 mm, and the greatest pull is 2.6 both times. With an end nearer: 140 times before, the worst 2.372 m, 27 over .3 m; now 122 times, the worst .453 m, 2 over .3 m.
+
+**Row 4, its cause and two dropped attempts.** The rope leaves the groove without counting what the end inside the circle takes off the turning. It is then laid on the circle of .44 m, where it does lie on: 1.304 m becomes 1.413 m.
+
+- Comparing the lengths before it goes over: row 4 is unchanged, and the jumps with both ends outside go from 3 to 10, the worst 12 cm.
+- Asking first whether the flank would hold it: row 4 is cured, but the worst random step becomes .870 m, and 9 are over .3 m.
+
+**The start in the groove, tried and taken back.** A rope laid more than half round with its ends' plane more than 11.5 degrees off starts over the flank; one led there stays in the groove. Starting it in the groove turned three accepted tests red, so the work stopped for a decision. The coordinator allowed the change if no series got worse. The turned wheel did, 41 against 42, so the start stays as it was ([recorded](../deferred-work.md#rope-laid-over-the-flank)).
+
+**Play.** 52 machines of 30 s with Weights before the hub, beside it, against it from above and below and drawn up to it: none is thrown, and none gains more than .08 J. The exception is one 1 kg Weight jammed between rope and wheel, which is moved 12 cm in one tick and so gains 1.49 J, the same as before the repair ([recorded](../deferred-work.md#weight-moved-at-once-in-a-jam)).
+
+**Series on the final law:** live list 60 of 60, longer list 102 of 102, level Hook 56, 51 and 52 of 60, turned wheel 42 of 60, the same as in E12.
+
+**Tests.** The same 23 classes as in E11 with matching compiler logs: on 77a17530, 1,595 passed and one failed. `WireEnumMirrorTests` refuses `RopeWay` outside the file that declares it, as in E10, so `TurningInPlane` moved to `RopeGeometry.Route.cs`, unchanged. After that 1,596 passed, 0 failed, 0 skipped. The series ran before the move. Maintainability gate after the move: 0 violations.
+
+**Film.** The Pulley's set-up in `tools/e2e/playtest-films.ts` is now a Weight of 4 kg and one of 3 kg, .3 m nearer to the player, on a rope over the wheel. In the one film run, on a local Release build, both Weights and the Pulley were placed and the lighter Weight was pulled to the front. The run then failed: the player looked for the mass without opening Settings. That is corrected but not yet run, because Chrome had to wait for another session's full round. No clip exists yet.
