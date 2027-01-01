@@ -1837,6 +1837,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the implementer of the quick commit check, in the next slice.
 - **status:** open.
 
+<a id="merge-hook-staged-files"></a>
+
+### A file staged during the merge hook goes into the merge unchecked (the quick commit check, 2 January 2027)
+
+- **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
+- **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
+- **why it may wait:** the hook is short, and the push hook runs the same quick tools again on every pushed commit.
+- **next step:** the same comparison of `git write-tree` in `pre-merge-commit`, with a test.
+- **owner:** the implementer of the quick commit check, in the next slice.
+- **status:** open.
+
 <a id="godot-exporter-crash"></a>
 
 ### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
