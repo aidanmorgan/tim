@@ -4,7 +4,9 @@ set -eu
 if [ "${CSHARP_GATE_STAGED_HOOK:-}" != "1" ]; then
     staged_hook=$(mktemp "${TMPDIR:-/tmp}/pre-commit.XXXXXX")
     git show :.githooks/pre-commit > "$staged_hook"
-    if CSHARP_GATE_STAGED_HOOK=1 sh "$staged_hook" "$@"; then status=0; else status=$?; fi
+    export CSHARP_GATE_STAGED_HOOK=1
+    # Git gives this hook no argument. The copy gets the process of the commit, so that the check ends with it.
+    if sh "$staged_hook" "$PPID"; then status=0; else status=$?; fi
     rm -f "$staged_hook"
     exit $status
 fi
@@ -26,9 +28,9 @@ git checkout-index --all --prefix="$snapshot/"
 # The snapshot is not a Git repository, so no lint tool may ask Git for its files.
 (cd "$snapshot" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2)
 # The one code check: the lint tools, then the C# static gate (Story 9R.0), with this repository's index for the staged-test check.
-# tools/lint/check-tools.ts holds every step of both.
+# tools/lint/check-tools.ts holds every step of both. It first waits until no other worktree has a commit checked.
 repository=$PWD
-(cd "$snapshot" && node tools/lint/check.ts --commit "$repository")
+(cd "$snapshot" && node tools/lint/check.ts --commit "$repository" --for "$1")
 rm -rf "$snapshot"
 trap - EXIT
 

@@ -42,7 +42,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 6. Inspect the full owned diff for needless branches, duplicate rules and unrelated churn.
 7. The affected tests, as Proportionate testing in AGENTS.md sets them, run with [`tools/TestRound` and their class names](../../docs/delivery-workflow.md#test-round): zero failures, `Skipped: 0`. A required full round runs later, once, on the final reviewed commit.
 
-Run a long command (a build, the full round) in the foreground with a timeout, or start it in the background, and wait for it with the host's blocking tool call in the same turn until it exits, waiting again whenever a timeout expires or the host moves it to the background ([waiting](bmad-loop-protocol.md#capacity-and-independence)); never end your turn while a command you started is still running or while saying work is pending.
+Run a long command (a build, the full round) in the foreground with a timeout, or start it in the background, and wait for it with the host's blocking tool call in the same turn until it exits, waiting again whenever a timeout expires or the host moves it to the background ([waiting](bmad-loop-protocol.md#capacity-and-independence)); never end your turn while a command you started is still running or while saying work is pending. Always start `git commit` in the background: its check [waits for the other lanes](bmad-loop-protocol.md#one-code-check).
 
 Report: what changed, each command with its result and raw output location, the filled table, and remaining risks.
 

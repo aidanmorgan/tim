@@ -31,7 +31,7 @@ public sealed partial class CSharpStaticGateTests
     [
         "restore SNAPSHOT/CuriousContraptions.slnx -nologo -v q --disable-parallel -noAutoResponse",
         "build SNAPSHOT/CuriousContraptions.slnx -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/solution.binlog",
-        "build SNAPSHOT/CuriousContraptions.slnx -p:PlaytestDiagnostics=true -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/playtest.binlog",
+        "build SNAPSHOT/CuriousContraptions.Playtest.slnf --no-dependencies -p:PlaytestDiagnostics=true -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/playtest.binlog",
         "restore SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -nologo -v q --disable-parallel -noAutoResponse",
         "build SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/web.binlog",
         "build SNAPSHOT/tools/anvil/CheckStagedTests.cs -nologo -v q -bl:LOGS/check-staged-tests.binlog",
@@ -67,7 +67,11 @@ public sealed partial class CSharpStaticGateTests
                 Path.Combine(programs, "ast-grep"), Path.Combine(programs, "oxlint"), Path.Combine(programs, "tsc"), Path.Combine(programs, "depcruise"),
             }) File.CreateSymbolicLink(link, Path.Combine(Root, "tools/E2eRunner.Tests/Fixtures/check-tool.sh"));
 
-            var start = new ProcessStartInfo("node", [Path.Combine(Root, "tools/lint/check.ts"), "--commit", repository]) { WorkingDirectory = snapshot };
+            // This class runs in the hook of a commit. With the hook's GIT_DIR the next line would change the real repository, and the check
+            // after it would wait for the lock of the commit that it is a part of.
+            Assert.Empty(OutsideGitHooks.Inherited());
+            Assert.Equal(0, (await FinishedProcess.RunAsync(new ProcessStartInfo("git", ["init", "-q", repository]))).ExitCode);
+            var start = new ProcessStartInfo("node", [Path.Combine(Root, "tools/lint/check.ts"), "--commit", repository, "--for", $"{Environment.ProcessId}"]) { WorkingDirectory = snapshot };
             start.Environment["PATH"] = $"{commands}:{Environment.GetEnvironmentVariable("PATH")}";
             start.Environment["STAND_IN"] = directory.FullName;
             start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
@@ -89,7 +93,7 @@ public sealed partial class CSharpStaticGateTests
     /// <summary>Whole lines, so a comment or a longer command with a way out does not count.</summary>
     [Theory]
     [InlineData("package.json", "\"lint:check\": \"node tools/lint/check.ts\"")]
-    [InlineData(".githooks/pre-commit", "(cd \"$snapshot\" && node tools/lint/check.ts --commit \"$repository\")")]
+    [InlineData(".githooks/pre-commit", "(cd \"$snapshot\" && node tools/lint/check.ts --commit \"$repository\" --for \"$1\")")]
     [InlineData(".githooks/pre-commit", "exec anvil hook pre-commit")]
     [InlineData(".githooks/pre-merge-commit", "node tools/lint/check.ts")]
     [InlineData(".githooks/pre-push", "(cd \"$snapshot\" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2 && node tools/lint/check.ts) < /dev/null")]

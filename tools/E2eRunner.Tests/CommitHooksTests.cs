@@ -1,10 +1,12 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace CuriousContraptions.E2eRunner.Tests;
 
 /// <summary>The real Git hooks in a scratch repository, installed as tools/anvil/README.md says, with stand-in tools. oxlint has a finding
 /// where a tree holds bad.ts.</summary>
-public sealed class CommitHooksTests : IDisposable
+public sealed partial class CommitHooksTests : IDisposable
 {
     private const string Finding = "\"at\":\"bad.ts:7\"";
     private readonly CheckScene scene = new();
@@ -44,6 +46,77 @@ public sealed class CommitHooksTests : IDisposable
         Assert.Equal(9, scene.Started.Count(start => start.StartsWith("repository|", StringComparison.Ordinal) && start.Contains("|dotnet ", StringComparison.Ordinal)));
         Assert.Equal("repository||anvil hook pre-commit", scene.Started[^1]);
         Assert.DoesNotContain(Directory.GetFileSystemEntries(scene.Temporary), left => left.Contains("csharp-gate", StringComparison.Ordinal));
+    }
+
+    /// <summary>Four checks at once took the computer to a load of 72. When the second commit has said that it waits, the check of the first
+    /// goes on for two more seconds and then has steps left. A check that did not wait would start its tools in that time. Two wait, so they
+    /// also compete for the lock when it is free. The file must stay: a later check would otherwise lock a new file of the same name.</summary>
+    [Fact]
+    public async Task ACommitStartsNoToolBeforeTheCheckOfAnotherWorktreeHasEnded()
+    {
+        using var first = await StartCommitThatStopsInItsCheckAsync();
+        await GitAsync("worktree", "add", "-q", Path.Combine(scene.Answers, "other-lane"));
+        using var second = StartCommit("lane");
+        using var third = StartCommit("other-lane");
+        try
+        {
+            foreach (var waiting in new[] { second, third })
+                Assert.Matches(@"waits for the one of \S*/repository \(process \d+, since \d\d:\d\d:\d\d\)\. One runs at a time\.$", await ReadWaitAsync(waiting));
+            await ReleaseAsync();
+            await AssertCommittedAsync(first);
+            await AssertCommittedAsync(second);
+            await AssertCommittedAsync(third);
+        }
+        finally { EndAll(first, second, third); }
+        // npm and Anvil's hook run outside the lock, before and after the check.
+        var folders = scene.Started.Where(start => !start.Contains("|npm ", StringComparison.Ordinal) && !start.Contains("|anvil ", StringComparison.Ordinal))
+            .Select(start => start.Split('|')[0]).ToArray();
+        // A check works in its own snapshot, then in its worktree, then in its snapshot again. With two at a time these would mix.
+        var turns = folders.Where((folder, index) => index == 0 || folder != folders[index - 1]).ToArray();
+        Assert.True(turns.Length == 9, string.Join('\n', turns));
+        Assert.Equal("repository", turns[1]);
+        Assert.Equal(["lane", "other-lane"], new[] { turns[4], turns[7] }.Order(StringComparer.Ordinal));
+        Assert.Equal(3, new[] { turns[0], turns[3], turns[6] }.Distinct().Count());
+        Assert.Equal([turns[0], turns[3], turns[6]], [turns[2], turns[5], turns[8]]);
+        Assert.Contains($"/{turns[7]} (process ", await File.ReadAllTextAsync(Path.Combine(repository, ".git", "commit-check.lock"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    /// <summary>The message names a process that is safe to end: its tools end with it. They also end when the commit itself is ended.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACommitGoesOnWhenTheCheckThatItWaitsForIsEnded(bool byTheNamedProcess)
+    {
+        using var first = await StartCommitThatStopsInItsCheckAsync();
+        using var second = StartCommit("lane");
+        try
+        {
+            var named = NamedProcess().Match(await ReadWaitAsync(second)).Value;
+            Assert.Equal(0, (await scene.RunAsync(repository, "kill", byTheNamedProcess ? named : $"{first.Id}")).ExitCode);
+            await first.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.NotEqual(0, first.ExitCode);
+            await AssertCommittedAsync(second);
+            await scene.AssertEndedAsync("stopped");
+        }
+        finally { EndAll(first, second); }
+    }
+
+    /// <summary>The output of the ended commit closes when the last process of its hook has ended, and the other check still runs then.</summary>
+    [Fact]
+    public async Task ACommitThatIsEndedWhileItWaitsIsNeverChecked()
+    {
+        using var first = await StartCommitThatStopsInItsCheckAsync();
+        using var second = StartCommit("lane");
+        try
+        {
+            await ReadWaitAsync(second);
+            second.Kill();
+            Assert.Contains($"The commit, process {second.Id}, has ended.", await second.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            await ReleaseAsync();
+            await AssertCommittedAsync(first);
+        }
+        finally { EndAll(first, second); }
+        Assert.DoesNotContain(scene.Started, start => start.StartsWith("lane|", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -231,6 +304,54 @@ public sealed class CommitHooksTests : IDisposable
         Assert.Equal(0, (await InstallAsync()).ExitCode);
         Assert.Equal(0, (await InstallAsync()).ExitCode);
     }
+
+    /// <summary>Creates a second worktree and starts a commit in the first. Its check stops in a C# step until <see cref="ReleaseAsync"/>.</summary>
+    private async Task<Process> StartCommitThatStopsInItsCheckAsync()
+    {
+        await CreateRepositoryAsync();
+        await GitAsync("worktree", "add", "-q", Path.Combine(scene.Answers, "lane"));
+        // A process that opens a fifo waits until another one opens its other end.
+        Assert.Equal(0, (await scene.RunAsync(scene.Answers, "mkfifo", "reached", "release")).ExitCode);
+        scene.Answer("staged-tests", """
+            if [ "$(basename "$PWD")" = repository ]; then
+                echo $$ > "$STAND_IN/stopped"
+                echo > "$STAND_IN/reached"
+                read -r _ < "$STAND_IN/release"
+                sleep 2
+            fi
+            """);
+        var commit = StartCommit("repository");
+        Assert.Equal(0, (await scene.RunAsync(repository, "cat", Path.Combine(scene.Answers, "reached"))).ExitCode);
+        return commit;
+    }
+
+    private Process StartCommit(string worktree) =>
+        scene.Start(worktree == "repository" ? repository : Path.Combine(scene.Answers, worktree), "git", "commit", "--allow-empty", "-m", "good");
+
+    private async Task ReleaseAsync() =>
+        Assert.Equal(0, (await scene.RunAsync(repository, "sh", "-c", "echo > \"$STAND_IN/release\"")).ExitCode);
+
+    /// <summary>The stand-in of npm writes an empty line before.</summary>
+    private static async Task<string> ReadWaitAsync(Process commit)
+    {
+        Assert.Equal("", await commit.StandardError.ReadLineAsync(TestContext.Current.CancellationToken));
+        return await commit.StandardError.ReadLineAsync(TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("The commit ended without a word.");
+    }
+
+    private static async Task AssertCommittedAsync(Process commit)
+    {
+        var error = await commit.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await commit.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(commit.ExitCode == 0, error);
+    }
+
+    private static void EndAll(params Process[] commits)
+    {
+        foreach (var commit in commits.Where(commit => !commit.HasExited)) commit.Kill(entireProcessTree: true);
+    }
+
+    [GeneratedRegex(@"(?<=\(process )\d+")]
+    private static partial Regex NamedProcess();
 
     private Task<ProcessResult> InstallAsync() => scene.RunAsync(repository, "sh", Path.Combine(TestRepository.Root, "tools", "anvil", "install-hooks.sh"));
 

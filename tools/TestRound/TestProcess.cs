@@ -52,6 +52,7 @@ internal static class TestProcess
             // Tests that start dotnet must find the one that built them, not whichever is first on the machine.
             start.Environment["DOTNET_ROOT"] = DotnetRoot;
             start.Environment["DOTNET_HOST_PATH"] = Dotnet;
+            KeepBuildsApart(start);
             using var log = new Log(logPath);
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{path} did not start.");
             var output = Task.WhenAll(
@@ -64,6 +65,14 @@ internal static class TestProcess
             return new(process.ExitCode, stopped);
         }
         finally { Remove(temporary); }
+    }
+
+    /// <summary>Lets the builds of a process share no compiler server and no MSBuild process with other builds, and leave none behind. On
+    /// 1 January 2027 a compiler server that a test had started served every worktree after its temporary folder was deleted.</summary>
+    public static void KeepBuildsApart(ProcessStartInfo start)
+    {
+        start.Environment["UseSharedCompilation"] = "false";
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
     }
 
     private static async Task PumpAsync(StreamReader reader, Action<string> take)

@@ -47,6 +47,7 @@ internal static class BuiltRound
         {
             RedirectStandardOutput = true, RedirectStandardError = true,
         };
+        TestProcess.KeepBuildsApart(start);
         using var build = Process.Start(start) ?? throw new InvalidOperationException("dotnet build did not start.");
         var text = await Task.WhenAll(build.StandardOutput.ReadToEndAsync(), build.StandardError.ReadToEndAsync()).ConfigureAwait(false);
         await build.WaitForExitAsync().ConfigureAwait(false);

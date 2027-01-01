@@ -33,6 +33,8 @@ if [ -d "$toolchain/dotnet-10.0.403" ]; then
     export DOTNET_ROOT="$toolchain/dotnet-10.0.403"
     export PATH="$DOTNET_ROOT:$toolchain/node-v26.12.1-darwin-arm64/bin:$PATH"
 fi
+# The builds of a round share no compiler server and no MSBuild process with other builds, and leave none behind.
+export UseSharedCompilation=false MSBUILDDISABLENODEREUSE=1
 if [ "$(node --version)" != v26.12.1 ] || [ "$(dotnet --version)" != 10.0.403 ]; then
     echo "full-round: Node v26.12.1 and .NET SDK 10.0.403 are required; found $(node --version) and $(dotnet --version)" >&2
     exit 2
@@ -73,8 +75,8 @@ build() {
     npm run lint:check &&
     dotnet workload list &&
     dotnet restore CuriousContraptions.slnx --nologo --disable-parallel -noAutoResponse &&
-    dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true -noAutoResponse "-bl:$logs/playtest.binlog" &&
     dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -noAutoResponse "-bl:$logs/solution.binlog" &&
+    dotnet build CuriousContraptions.Playtest.slnf --no-dependencies -c Debug --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true -noAutoResponse "-bl:$logs/playtest.binlog" &&
     dotnet restore CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --disable-parallel -noAutoResponse &&
     dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -noAutoResponse "-bl:$logs/web.binlog" &&
     dotnet build tools/anvil/CheckStagedTests.cs --nologo --no-incremental "-bl:$logs/check-staged-tests.binlog" &&
