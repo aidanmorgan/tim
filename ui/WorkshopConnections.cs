@@ -49,14 +49,15 @@ public partial class Workshop
         if (present.Any(link.Joins)) return null;
         var laid = ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength
             ? RopeSections.Leg(World.Construction.Instances, link) : link;
-        return (present.With(laid), $"Connected: {Sockets.Connected(laid)}.");
+        return (present.With(laid), () => $"Connected: {Sockets.Connected(laid)}.");
     });
     /// <summary>Takes the strand away in one change, a rope with all its legs. One that is gone already is left at that.</summary>
     private Task<bool> DisconnectAsync(ChosenStrand strand) => ReconnectAsync(present =>
         new WorkshopConnections([.. present.Where(row => !strand.Has(row))]) is var left && left.Count == present.Count ? null
-            : (left, $"Disconnected: {Sockets.Disconnected(strand.Whole)}."));
-    /// <param name="change">The connections that are to be there and the words for it; null when nothing is to be done.</param>
-    private async Task<bool> ReconnectAsync(Func<WorkshopConnections, (WorkshopConnections Next, string Said)?> change)
+            : (left, () => $"Disconnected: {Sockets.Disconnected(strand.Whole)}."));
+    /// <param name="change">The connections that are to be there and the words for it; null when nothing is to be done. The words are made
+    /// only once the connections are found valid: they name the two parts, and a refused connection may lack one.</param>
+    private async Task<bool> ReconnectAsync(Func<WorkshopConnections, (WorkshopConnections Next, Func<string> Said)?> change)
     {
         try
         {
@@ -64,7 +65,7 @@ public partial class Workshop
             if (change(previous.Connections) is not var (connections, said)) return true;
             var next = previous with { Connections = connections };
             next.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, next, said)) return false;
+            if (!await SubmitUndoableConstruction(previous, next, said())) return false;
             RefreshSettingsList(); RefreshConnectionArtwork(World.ShownRopes);
             return true;
         }

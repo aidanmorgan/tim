@@ -323,7 +323,7 @@ public sealed partial class CSharpStaticGateTests
         "[ui/WorkshopRunCommands.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(System.Func{CuriousContraptions.Gpu.WorkshopConnections,System.Nullable{System.ValueTuple{CuriousContraptions.Gpu.WorkshopConnections,System.String}}})",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(System.Func{CuriousContraptions.Gpu.WorkshopConnections,System.Nullable{System.ValueTuple{CuriousContraptions.Gpu.WorkshopConnections,System.Func{System.String}}}})",
         "[ui/WorkshopGpu.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction,CuriousContraptions.RefusedRequest)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
