@@ -1805,6 +1805,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the solver slice ENGINE-ROPE-CONTACT-SNAP.
 - **status:** open.
 
+<a id="rope-through-the-rim-of-a-cheek"></a>
+
+### A rope that swings sideways passes through the rim of the Pulley's cheek (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the film of 7a6055c0, [E13](run-logs/spec-rope-lined-up.md): a 4 kg and a 3 kg Weight over one Pulley, the lighter .3 m nearer to the player.
+- **summary:** a span that leaves the wheel goes straight to its tie. When it swings sideways, it passes through the rim of a cheek instead of bending over it.
+- **what a player sees:** a notch of about 4 pixels in the rim, at 1440 by 900, 3.5 to 3.9 s into the clip, on the first swing towards the player after the heavier Weight lands. The smaller swings after it do not show it. The rope on the wheel stays in the groove.
+- **cause:** the groove's law places only the part of the rope that lies on the wheel. Nothing holds a free span off the rim.
+- **destination:** the solver slice ENGINE-ROPE-CONTACT-SNAP.
+- **status:** a known limit, decided by the coordinator, 2 January 2027.
+
 <a id="rope-way-jumps-above-the-wheel"></a>
 
 ### The drawn rope jumps when an end is dragged sideways above the wheel (ROPE-LINED-UP, 1 January 2027)

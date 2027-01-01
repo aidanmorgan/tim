@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 
 [sub_resource type="StandardMaterial3D" id="Mat_Navy"]
@@ -12,6 +12,13 @@ albedo_color = Color(0.969, 0.796, 0.322, 1)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Wheel"]
 albedo_color = Color(0.84, 0.61, 0.28, 1)
+emission_enabled = true
+emission = Color(0.77, 0.88, 0, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Flank"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+emission_enabled = true
+emission = Color(0.63, 0.69, 0.81, 1)
 
 [sub_resource type="BoxMesh" id="Mesh_Mount"]
 material = SubResource("Mat_Navy")
@@ -36,7 +43,7 @@ rings = 32
 ring_segments = 8
 
 [sub_resource type="TorusMesh" id="Mesh_Flank"]
-material = SubResource("Mat_Cream")
+material = SubResource("Mat_Flank")
 inner_radius = 0.38
 outer_radius = 0.44
 rings = 32

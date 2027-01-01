@@ -3535,8 +3535,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     [Fact]
     public void ParameterOnlyColourAndEmissionShareAnOwnedCopyPerMesh()
     {
-        const string node = "Visual/Wheel/Visual_WheelBody";
-        const string alias = "Visual/Wheel/../Wheel/Visual_WheelBody";
+        const string node = "Visual/Wheel/Visual_Marker";
+        const string alias = "Visual/Wheel/../Wheel/Visual_Marker";
         const string tint = "tint_probe";
         const string glow = "emission_probe";
         var pulley = DeclaredPhysics.Of(new("pulley"));
@@ -3598,7 +3598,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     [Fact]
     public void OwnedEmissionCopyEnablesDisabledAuthoredMaterial()
     {
-        const string nodePath = "Visual/Wheel/Visual_WheelBody";
+        const string nodePath = "Visual/Wheel/Visual_Marker";
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var original = Assert.Single(pulley.Presentation.Bindings);
         var entry = WithBinding(pulley, 0, original with

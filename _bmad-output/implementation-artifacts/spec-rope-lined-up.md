@@ -45,6 +45,7 @@ Limits, decided by the coordinator, 1 January 2027, with figures in [E9 to E11](
 - **a.** A Weight .1 to .28 m beside the groove opposite a fixed end: 3 of 9 hold, without the groove none ([deferred](deferred-work.md#rope-off-the-side-from-beside-the-groove)).
 - **b.** When an end is dragged sideways above the wheel, the rope's way and the length shown jump, by up to 3.5 m ([deferred](deferred-work.md#rope-way-jumps-above-the-wheel)). "No drag jumps more than on main" was dropped as a condition because no rule can meet it: an end led once round the wheel must meet a place where the way changes.
 - **c.** A Weight that swings in from 1.2 to 1.8 m out, level with the wheel: 56, 51 and 52 of 60 keep the rope for 30 s, in line, 2 cm and 5 cm aside; without the groove 60, 0 and 0. With the flanks at .39 m and the law before the review it was 58, 53 and 55. Two lost in line then were traced: a contact pushed them sideways, not the groove's law ([deferred](deferred-work.md#rope-off-after-a-hit)).
+- **d.** A span that leaves the wheel goes straight to its tie, and passes through the rim of a cheek when it swings sideways ([deferred](deferred-work.md#rope-through-the-rim-of-a-cheek)). Decided 2 January 2027.
 
 ## Engine design answers
 
