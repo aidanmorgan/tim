@@ -27,7 +27,7 @@ function worker(windows = [game], store = new Map<string, Kept>(), length: Recor
         self: { registration: { scope: game }, skipWaiting: async () => { tookOver++; },
             addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
             // The starting page has no worker yet after a hard reload, so only a question about all windows finds it.
-            clients: { get: async (id: string) => id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } }, claim: async () => { claimed++; },
+            clients: { get: async (id: string) => { if (id === 'unknown') throw new TypeError('no such client'); return id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } }; }, claim: async () => { claimed++; },
                 matchAll: async (options: { includeUncontrolled?: boolean }) => options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : [] } } });
     new vm.Script(source).runInContext(context); // registered as a classic service worker
     const raise = async (name: string, event: object = {}) => {
@@ -88,6 +88,11 @@ test('the page hears that the length of a file is not known', async () => {
 // Defect: a page takes the files that the simulation of another tab asks for for its own.
 test('no page hears of a file that a worker asks for, because nobody knows whose worker it is', async () => {
     const h = worker([game, game + 'index.html']), response = await h.load(build + 'simulation/_framework/dotnet.native.wasm', 'worker');
+    assert.equal(response?.status, 200); assert.deepEqual(h.told, []);
+});
+// Defect: the browser does not say whose file it was, and the worker's failure is heard by nobody. The runner fails this test for an unseen rejection.
+test('a file whose page cannot be found is served all the same', async () => {
+    const h = worker(), response = await h.load(build + 'godot.wasm', 'unknown');
     assert.equal(response?.status, 200); assert.deepEqual(h.told, []);
 });
 // Defect: a server that does not have a new build yet says "not found", the browser keeps that answer, and the game never starts again.

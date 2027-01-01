@@ -11,7 +11,7 @@ function isTypedEnvelope(text: string) {
     if (space <= 0 || !EnvelopeName.test(text.slice(0, space))) return false;
     const rest = text.slice(space + 1);
     if (rest.startsWith('{')) {
-        try { const value = JSON.parse(rest); return value !== null && typeof value === 'object' && !Array.isArray(value); }
+        try { const value: unknown = JSON.parse(rest); return value !== null && typeof value === 'object' && !Array.isArray(value); }
         catch (error) { if (error instanceof SyntaxError) return false; throw error; }
     }
     const fields = rest.split(' ');

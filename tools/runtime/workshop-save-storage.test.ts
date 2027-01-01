@@ -5,21 +5,22 @@ import vm from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import * as eventRing from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-type Api = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
+import { realmExports } from './realm-exports.js';
+type Api = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), 'saveConstruction' | 'loadConstructions' | 'deleteConstructions'>;
 class StorageRequest extends EventTarget {
     onsuccess: ((event: Event) => void) | null = null;
     result: unknown;
     constructor(readonly work: () => unknown) { super(); }
     succeed() { this.result = this.work(); const event = new Event('success'); this.dispatchEvent(event); this.onsuccess?.(event); }
 }
-interface Entry { place: string; time: number; bytes: Uint8Array; }
+interface Entry { place: string; time: number; bytes: unknown; }
 interface Transaction { readonly request: StorageRequest; oncomplete?: () => void; onabort?: () => void; error?: Error; requestSuccess(): void; commit(): void; abort(): void; }
 /** What a browser does with the page's request to open its database. */
 interface Opening { result: unknown; error: Error | null; onupgradeneeded?: () => void; onblocked?: () => void; onerror?: () => void; onsuccess?: () => void; }
 const own = 'saved';
-async function harness(initial?: Uint8Array, open = (request: Opening) => { request.onsuccess?.(); }) {
+async function harness(initial?: unknown, open = (request: Opening) => { request.onsuccess?.(); }, time = 0) {
     const stores: string[] = [], deletedDatabases: string[] = [];
-    let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time: 0, bytes: initial }]]);
+    let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time, bytes: initial }]]);
     let current!: Transaction, closed = 0, last = durable.size;
     let opened!: () => void;
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
@@ -71,11 +72,11 @@ async function harness(initial?: Uint8Array, open = (request: Opening) => { requ
     const module = new vm.SourceTextModule(readFileSync('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8'), { context });
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing : name.includes('event-ring') ? eventRing
-            : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
+            : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
-    return { api: module.namespace as unknown as Api, stores, deletedDatabases, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },
+    return { api: realmExports<Api>(module.namespace, ['saveConstruction', 'loadConstructions', 'deleteConstructions']), stores, deletedDatabases, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },
         async opened() { await transactionOpened; transactionOpened = new Promise<void>(resolve => { opened = resolve; }); } };
 }
 // The production save codec belongs to C#. This opaque-storage fixture gives its consumer
@@ -90,10 +91,19 @@ function fixture(value: StoredFixture): Uint8Array {
     data.setBigUint64(8, value.bodyId, true);
     return bytes;
 }
-function decodeFixture(bytes: Uint8Array | undefined): StoredFixture {
-    assert.ok(bytes);
+function decodeFixture(bytes: unknown): StoredFixture {
+    assert.ok(bytes instanceof Uint8Array);
     const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return { revision: data.getUint32(0, true), massKg: data.getFloat32(4, true), bodyId: data.getBigUint64(8, true) };
+}
+/** The machines in the list that the page hands to the game, in its order. */
+function listed(text: string) {
+    const machines: unknown = JSON.parse(text);
+    assert.ok(Array.isArray(machines));
+    return machines.map((machine: unknown) => {
+        assert.ok(typeof machine === 'object' && machine !== null && 'bytes' in machine && typeof machine.bytes === 'string');
+        return Uint8Array.from(Buffer.from(machine.bytes, 'base64'));
+    });
 }
 test('request success cannot complete Save; transaction abort preserves prior values', async () => {
     const previous = { revision: 7, massKg: 2.5, bodyId: 4294967297n };
@@ -121,9 +131,8 @@ test('committed Save owns caller input and Load returns independent values', asy
     await h.opened(); h.current.commit(); await pending;
     assert.deepEqual(decodeFixture(h.durable), saved);
     const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit();
-    const [entry] = JSON.parse(await loaded) as { bytes: string }[];
-    assert.ok(entry);
-    const result = Uint8Array.from(Buffer.from(entry.bytes, 'base64'));
+    const [result] = listed(await loaded);
+    assert.ok(result);
     assert.deepEqual(decodeFixture(result), saved);
     result.fill(5);
     assert.deepEqual(decodeFixture(h.durable), saved); assert.equal(h.closed, 2);
@@ -142,6 +151,19 @@ test('a database that does not open refuses with the reason of the browser', asy
     const h = await harness(undefined, request => { request.error = new Error('controlled refusal'); request.onerror?.(); });
     await assert.rejects(h.api.loadConstructions(own, 1), /controlled refusal/);
 });
+// Defect: one damaged entry hides every save, stops Save, which reads the list first, and cannot be deleted. The game counts an entry of no
+// bytes as a save that cannot be opened, and can delete it by its number.
+for (const [name, bytes, time] of [['holds something else than a machine', 'no machine', 1], ['has no usable time', fixture({ revision: 1, massKg: 1, bodyId: 1n }), NaN]] as const)
+    test(`an entry that ${name} is handed on without bytes, beside the others, and can be deleted`, async () => {
+        const h = await harness(bytes, undefined, time);
+        const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
+        await done(h.api.saveConstruction(own, fixture({ revision: 2, massKg: 1, bodyId: 5n }), null, 20));
+        const text = await done(h.api.loadConstructions(own, 20)), [good, damaged] = listed(text);
+        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged?.length, 0);
+        assert.match(text, /\{"id":1,"time":0,"bytes":""\}\]$/, 'a number and a time that the game can read');
+        await done(h.api.deleteConstructions([1]));
+        assert.deepEqual(listed(await done(h.api.loadConstructions(own, 20))).map(machine => decodeFixture(machine).revision), [2]);
+    });
 test('the first opening makes room for the machines and deletes the database of the single save', async () => {
     const h = await harness(undefined, request => { request.onupgradeneeded?.(); request.onsuccess?.(); });
     const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit(); await loaded;
@@ -152,8 +174,7 @@ test('each place has its own entries, the newest first, and keeps no more than i
     const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
     const store = (place: string, revision: number, replaces: number | null = null, room = 2) =>
         done(h.api.saveConstruction(place, fixture({ revision, massKg: 1, bodyId: 5n }), replaces, room));
-    const read = async (place: string, most = 20) => (JSON.parse(await done(h.api.loadConstructions(place, most))) as { id: number; time: number; bytes: string }[])
-        .map(({ bytes }) => decodeFixture(Uint8Array.from(Buffer.from(bytes, 'base64'))).revision);
+    const read = async (place: string, most = 20) => listed(await done(h.api.loadConstructions(place, most))).map(bytes => decodeFixture(bytes).revision);
     assert.deepEqual(await read(own), []);
     const saved = await store(own, 1);
     await store('kept/one', 10);

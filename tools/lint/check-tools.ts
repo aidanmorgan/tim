@@ -1,7 +1,8 @@
 // The tools of the one code check, and the list of similar code for a review. start.ts compiles and runs this file.
-// The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow: the current folder is then a
-// copy of what that repository is about to commit. The one line of JSON says what was found, and names a tool's complete output only
-// where that tool found something. No option leaves a tool out.
+// The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow, and then the typed steps, which
+// read TypeScript that the C# builds write: the current folder is then a copy of what that repository is about to commit. With --built, only
+// the typed steps run, in a folder that is built: GitHub runs the quick tools before its builds. The one line of JSON says what was found,
+// and names a tool's complete output only where that tool found something. It also names what did not run.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ enum Tool {
     Suppressions = 'suppressions',
     RuleTests = 'ast-grep-tests',
     AstGrep = 'ast-grep',
-    ComplexityCanary = 'complexity-canary',
+    LintCanary = 'lint-canary',
     Oxlint = 'oxlint',
     TypeScript = 'tsc',
     StrictTypes = 'strict-types',
@@ -33,6 +34,8 @@ enum Tool {
     PolicyBuild = 'csharp-verify-policy',
     StagedTests = 'staged-tests',
     GateTests = 'csharp-gate-tests',
+    ShippedTypes = 'tsc-shipped',
+    TypedLint = 'oxlint-typed',
 }
 
 enum ExitCode { Clean = 0, Findings = 1, NotRunProperly = 2 }
@@ -55,6 +58,10 @@ interface Place { readonly folder: string; readonly reports: string; readonly en
 function field(value: unknown, name: string): unknown {
     if (typeof value !== 'object' || value === null || !(name in value)) throw new Error(`Its JSON has no '${name}'.`);
     return Reflect.get(value, name);
+}
+function entries(value: unknown): [string, unknown][] {
+    if (typeof value !== 'object' || value === null) throw new Error('Its JSON has another value where an object belongs.');
+    return Object.entries(value);
 }
 function text(value: unknown): string {
     if (typeof value !== 'string') throw new Error('Its JSON has another value where a text belongs.');
@@ -79,6 +86,15 @@ const matches = (source: string, pattern: RegExp, rule: string, message = ''): F
 /** The lines of tsc, the C# compiler and MSBuild. The place and the rule can be missing. */
 const compilerErrors = (run: Run) =>
     matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gm, 'build');
+
+/** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
+function shippedTypeFindings(run: Run) {
+    const found = compilerErrors(run);
+    if (found.some(({ rule, message }) => rule === 'TS2307' && /tools\/e2e\/\.(wire|enums)\//.test(message))) {
+        throw new Error('Generated TypeScript is missing. Build CuriousContraptions.Abstractions first.');
+    }
+    return found;
+}
 
 /** The search prints the place and the text it refuses: a tag that hides an export, or a comment that switches a rule off. */
 const suppressionFindings = (run: Run): Finding[] =>
@@ -136,7 +152,7 @@ const KNIP_ADVICE: ReadonlyMap<string, string> = new Map([
 /** One row of the report holds a file and, for each kind of issue, a list. */
 const knipFindings = (run: Run) => list(field(JSON.parse(run.stdout), 'issues')).flatMap(row => {
     const file = text(field(row, 'file'));
-    return Object.entries(Object(row)).filter(([kind]) => kind !== 'file').flatMap(([kind, found]) => list(found).map(issue => ({
+    return entries(row).filter(([kind]) => kind !== 'file').flatMap(([kind, found]) => list(found).map(issue => ({
         rule: kind,
         at: typeof issue === 'object' && issue !== null && 'line' in issue ? `${file}:${count(issue.line)}` : file,
         message: `${text(field(issue, 'name'))}: ${KNIP_ADVICE.get(kind) ?? 'Nothing outside this file uses it. Remove it, or only its export.'}`,
@@ -160,8 +176,8 @@ const TOOLS: readonly Check[] = [
     { tool: Tool.RuleTests, command: ['ast-grep', 'test', '--skip-snapshot-tests'],
         findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gm, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },
-    { tool: Tool.ComplexityCanary, command: ['tools/lint/complexity-canary.sh'],
-        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gm, 'complexity-canary') },
+    { tool: Tool.LintCanary, command: ['tools/lint/lint-canary.sh'],
+        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gm, 'lint-canary') },
     { tool: Tool.Oxlint, command: ['oxlint', '-f', 'json'], json: true, findings: oxlintFindings },
     { tool: Tool.TypeScript, command: ['tsc', '-p', 'tools/lint', '--pretty', 'false'], findings: compilerErrors },
     { tool: Tool.StrictTypes, command: ['node', 'tools/lint/strict-types.ts'], findings: run => countedFindings(run, 'strict-types') },
@@ -171,7 +187,14 @@ const TOOLS: readonly Check[] = [
 
 /** It learns the programs of the other tools, whose packages no TypeScript file imports. */
 const QUICK: readonly Check[] = [...TOOLS, { tool: Tool.UnusedCode, json: true, findings: knipFindings,
-    command: ['node', 'tools/lint/unused-code.ts', ...new Set([...TOOLS.map(({ command: [program = ''] }) => program), 'jscpd'])] }];
+    command: ['node', 'tools/lint/unused-code.ts', ...new Set([...TOOLS.map(({ command: [program = ''] }) => program), 'jscpd', 'tsgolint'])] }];
+
+/** In order: oxlint starts tsgolint, which does not say that an import leads nowhere, and the compiler does. */
+const TYPED: readonly Check[] = [
+    { tool: Tool.ShippedTypes, command: ['tsc', '-p', 'tsconfig.shipped.json', '--pretty', 'false'], findings: shippedTypeFindings },
+    { tool: Tool.TypedLint, command: ['oxlint', '--type-aware', '-c', '.oxlintrc.typed.json', '-f', 'json'], json: true, findings: oxlintFindings },
+];
+const TYPED_NAMES = TYPED.map(({ tool }) => tool).join(', ');
 
 /**
  * The C# static gate (Story 9R.0), in order: each step needs the ones before it. Everything is built from scratch, so no stale output
@@ -285,13 +308,21 @@ async function runInOrder(checks: readonly Check[], place: Place) {
     return results;
 }
 
-async function runCSharp(repository: string, reports: string, interrupted: AbortSignal) {
+interface Outcome { readonly results: readonly Result[]; readonly notRun?: string | undefined }
+
+function stepsLeft(steps: readonly Check[], results: readonly Result[]) {
+    const left = steps.slice(results.length).map(check => check.tool);
+    return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
+}
+
+/** The C# steps, and after them the typed steps. */
+async function runBuilds(repository: string, reports: string, interrupted: AbortSignal): Promise<Outcome> {
     const logs = mkdtempSync(join(reports, 'binlogs-'));
     try {
         const checks = csharpChecks(process.cwd(), logs);
         const results = await runInOrder(checks, { folder: resolve(repository), reports, environment: process.env, interrupted });
-        const left = checks.slice(results.length).map(check => check.tool);
-        return { results, notRun: left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined };
+        if (results.every(isClean)) results.push(...await runTyped(reports, interrupted));
+        return { results, notRun: stepsLeft([...checks, ...TYPED], results) };
     } finally { rmSync(logs, { recursive: true }); }
 }
 
@@ -307,16 +338,20 @@ function report(results: readonly Result[], notRun: string | undefined) {
     return ok ? ExitCode.Clean : ExitCode.Findings;
 }
 
-/** Runs the tools of node_modules in the current folder, all at once. */
-async function runTools(checks: readonly Check[], reports: string, interrupted: AbortSignal) {
+/** Gives a run the tools of node_modules, in the current folder. */
+async function withTools(reports: string, interrupted: AbortSignal, run: (place: Place) => Promise<Result[]>) {
     // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
     // compiler server has a short limit for its path.
     const temporary = mkdtempSync(join(reports, 'temporary-'));
     const environment = { ...process.env, TMPDIR: temporary, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
-    const results = await Promise.all(checks.map(tool => runCheck(tool, { folder: process.cwd(), reports, environment, interrupted })));
+    const results = await run({ folder: process.cwd(), reports, environment, interrupted });
     rmSync(temporary, { recursive: true });
     return results;
 }
+
+const runTools = (checks: readonly Check[], reports: string, interrupted: AbortSignal) =>
+    withTools(reports, interrupted, place => Promise.all(checks.map(tool => runCheck(tool, place))));
+const runTyped = (reports: string, interrupted: AbortSignal) => withTools(reports, interrupted, place => runInOrder(TYPED, place));
 
 /** The lines that this worktree adds since it left origin/main, committed or not, as [first, last] for each file. */
 function addedLines() {
@@ -365,17 +400,33 @@ export async function similar(interrupted: AbortSignal) {
     if (found.findings.length === 0) rmSync(reports, { recursive: true });
 }
 
+/** The quick tools, and for a commit everything after them. */
+async function runFromTheStart(repository: string | undefined, reports: string, interrupted: AbortSignal): Promise<Outcome> {
+    const quick = await runTools(QUICK, reports, interrupted);
+    if (repository === undefined) {
+        return { results: quick, notRun: `C# builds and gate tests: only a commit runs them; ${TYPED_NAMES}: they need the builds, so only a commit and GitHub run them` };
+    }
+    if (!quick.every(isClean)) return { results: quick, notRun: `C# builds and gate tests, ${TYPED_NAMES}: the tools before them did not pass` };
+    // The C# build installs node_modules again, so it must not start while a quick tool runs.
+    const builds = await runBuilds(repository, reports, interrupted);
+    return { ...builds, results: [...quick, ...builds.results] };
+}
+
+async function runOnBuilt(reports: string, interrupted: AbortSignal): Promise<Outcome> {
+    const results = await runTyped(reports, interrupted);
+    return { results, notRun: ['quick tools, C# builds and gate tests: --built leaves them out', stepsLeft(TYPED, results)].filter(Boolean).join('; ') };
+}
+
 /** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
 export async function check(interrupted: AbortSignal) {
-    const { commit: repository } = parseArgs({ options: { commit: { type: 'string' } } }).values;
+    const { commit: repository, built } = parseArgs({ options: { commit: { type: 'string' }, built: { type: 'boolean' } } }).values;
+    if (built && repository !== undefined) throw new Error('Give --commit or --built: a commit runs the typed steps itself.');
     // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
     const reports = realpathSync(mkdtempSync(join(tmpdir(), 'check-')));
-    const quick = await runTools(QUICK, reports, interrupted);
-    // The C# build installs node_modules again, so it must not start while a quick tool runs.
-    const waits = repository === undefined ? 'only a commit runs them' : 'the tools before them did not pass';
-    const csharp = repository !== undefined && quick.every(isClean) ? await runCSharp(repository, reports, interrupted) : { results: [], notRun: `C# builds and gate tests: ${waits}` };
+    const { results, notRun } = built ? await runOnBuilt(reports, interrupted) : await runFromTheStart(repository, reports, interrupted);
     if (interrupted.aborted) rmSync(reports, { recursive: true });
     interrupted.throwIfAborted();
-    process.exitCode = report([...quick, ...csharp.results], csharp.notRun);
-    if (process.exitCode === ExitCode.Clean) rmSync(reports, { recursive: true });
+    const exitCode = report(results, notRun);
+    process.exitCode = exitCode;
+    if (exitCode === ExitCode.Clean) rmSync(reports, { recursive: true });
 }

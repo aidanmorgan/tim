@@ -2,14 +2,22 @@
     interface PolicyMessage { data: unknown; source: { url: string } | null; ports: MessagePort[]; waitUntil(task: Promise<unknown>): void; }
     interface PolicyFetch { request: Request; clientId: string; respondWith(response: Promise<Response>): void; }
     interface PolicyLifecycle { waitUntil(task: Promise<unknown>): void; }
-    const workerScope = self as unknown as {
+    interface PolicyScope {
         registration: { scope: string }; skipWaiting(): Promise<void>;
         clients: { claim(): Promise<void>; matchAll(options: { type: 'window'; includeUncontrolled: true }): Promise<{ url: string; postMessage(message: unknown): void }[]>;
             get(id: string): Promise<{ type: string; postMessage(message: unknown): void } | undefined> };
         addEventListener(type: 'activate', callback: (event: PolicyLifecycle) => void): void;
         addEventListener(type: 'message', callback: (event: PolicyMessage) => void): void;
         addEventListener(type: 'fetch', callback: (event: PolicyFetch) => void): void;
-    };
+    }
+    const isPolicyScope = (value: unknown): value is PolicyScope => value !== null && typeof value === 'object'
+        && 'registration' in value && 'clients' in value && 'skipWaiting' in value;
+    function serviceWorkerScope() {
+        const own: unknown = self;
+        if (!isPolicyScope(own)) throw new Error('The isolation policy runs only as a service worker.');
+        return own;
+    }
+    const workerScope = serviceWorkerScope();
     // One scoped streaming policy: the isolation headers, and each file of a build from the site only once.
     const scope = new URL(workerScope.registration.scope);
     function eligible(url: URL) {
@@ -31,8 +39,10 @@
     /** Tells a page the packed size of a file that it asked for, if the site names it, and whether the browser's store has it, for its loading
      * screen. A file that a worker asked for is told to nobody: which page the worker belongs to is not known here. */
     async function announce(clientId: string, file: string, response: Response, fromStore: boolean) {
-        const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
-        if (client?.type === 'window') client.postMessage({file, bytes: length === null ? null : Number(length), fromStore });
+        try {
+            const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
+            if (client?.type === 'window') client.postMessage({ file, bytes: length === null ? null : Number(length), fromStore });
+        } catch { /* The file arrives all the same; only the loading screen says less. */ }
     }
     // A changed worker waits until a starting page asks for it; that page then loads itself again. Taking over ends the machine that
     // runs in another window, so the worker goes on waiting while there are two, and both use the present one. A page that opens during the
@@ -49,9 +59,9 @@
     }
     workerScope.addEventListener('activate', event => event.waitUntil(workerScope.clients.claim()));
     workerScope.addEventListener('message', event => event.waitUntil((async () => {
-        const port = event.ports[0];
+        const [port] = event.ports;
         try {
-            if (event.ports.length !== 1 || (event.data === null || typeof event.data !== 'object' || !('policyRequest' in event.data) || event.data.policyRequest !== true) ||
+            if (!port || event.ports.length !== 1 || (event.data === null || typeof event.data !== 'object' || !('policyRequest' in event.data) || event.data.policyRequest !== true) ||
                 !event.source || !eligible(new URL(event.source.url))) return;
             port.postMessage({ policyReady: true, takesOver: await takeOver() });
         } finally { for (const owned of event.ports) owned.close(); }
