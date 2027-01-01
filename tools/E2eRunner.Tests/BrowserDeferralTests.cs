@@ -40,19 +40,19 @@ public sealed class BrowserDeferralTests
     }
 
     [Fact]
-    public void EveryDeferredFileEntryNamesTrackedFiles()
+    public async Task EveryDeferredFileEntryNamesTrackedFiles()
     {
-        var files = TestRepository.ListFiles("tools");
+        var files = await TestRepository.ListFilesAsync("tools");
         Assert.All(BrowserDeferral.Tests.Where(test => test.Runner != DeferredRunner.E2eRunnerTests),
             test => Assert.Contains(files, path => Matches(test.Test, path)));
     }
 
     [Fact]
-    public void ARoundLeavesOutExactlyTheListedMethodsOfThisProgram()
+    public async Task ARoundLeavesOutExactlyTheListedMethodsOfThisProgram()
     {
         // The list that this built program itself gives to a round.
         var program = Path.Combine(AppContext.BaseDirectory, BrowserDeferral.RunnerTestsProgram);
-        var run = Processes.Run(program, TestListing.Arguments, TestRepository.Root);
+        var run = await Processes.RunAsync(program, TestListing.Arguments, TestRepository.Root);
         var listing = TestListing.Read(BrowserDeferral.RunnerTestsProgram, run.Output);
         Assert.Empty(listing.Faults);
         var selection = CaseSelection.Of(listing.Cases, [], new Deferral(BrowserDeferral.RunnerTestsProgram, BrowserDeferral.RunnerTestMethods));
@@ -74,10 +74,10 @@ public sealed class BrowserDeferralTests
     /// <summary>Every test file of the game system outside the C# test projects is a node harness for game runtime code
     /// (`tools/*.test.mjs`, run by NodeHarnessTests) or a deferred browser test on the list.</summary>
     [Fact]
-    public void EveryOtherTestFileOfTheSystemRunsOrIsDeferred()
+    public async Task EveryOtherTestFileOfTheSystemRunsOrIsDeferred()
     {
         string[] suffixes = [".test.mjs", ".test.ts", ".test.js"];
-        string[] unaccounted = [.. TestRepository.ListFiles(".")
+        string[] unaccounted = [.. (await TestRepository.ListFilesAsync("."))
             .Where(path => suffixes.Any(suffix => path.EndsWith(suffix, StringComparison.Ordinal))
                 || Path.GetFileName(path).StartsWith("test_", StringComparison.Ordinal) && path.EndsWith(".py", StringComparison.Ordinal))
             .Where(path => !OutsideTheSystemProof.Any(scope => path.StartsWith(scope, StringComparison.Ordinal)))

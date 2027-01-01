@@ -25,7 +25,7 @@ public sealed class AnimationControlDeferralTests
         deferral.Hold([1], AnimationDeferralCause.Preparation);
         Assert.Contains("capacity exceeded", Assert.Throws<InvalidOperationException>(() => deferral.Hold([2], AnimationDeferralCause.Preparation)).Message);
         Assert.Equal(new byte[] { 1 }, deferral.Release());
-        Assert.Throws<ArgumentOutOfRangeException>(() => deferral.Hold([3], (AnimationDeferralCause)0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => deferral.Hold([3], 0));
         Assert.Throws<ArgumentNullException>(() => deferral.Hold(null!, AnimationDeferralCause.Preparation));
         Assert.Equal(1UL, deferral.Deferrals);
     }

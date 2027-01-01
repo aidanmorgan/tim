@@ -161,7 +161,7 @@ public sealed class DriveLedgerGrantTests
         var samples = new List<(float Angle, float Work)>();
         rig.World.Step(guard + settle + window, (_, state) => samples.Add((rig.Angle(state.World), rig.State(state.World).Work)), supplied: true);
 
-        bool Held((float Angle, float Work) sample) => MathF.Abs(sample.Angle - stop) <= held;
+        static bool Held((float Angle, float Work) sample) => MathF.Abs(sample.Angle - stop) <= held;
         var start = Enumerable.Range(0, guard).FirstOrDefault(t => samples.Skip(t).Take(settle + window + 1).All(Held), -1);
         Assert.True(start >= 0, $"The rotor did not stay within {held} rad of its stop from any tick of the 2 s guard");
         var windowed = samples.Skip(start + settle).Take(window + 1).ToArray();

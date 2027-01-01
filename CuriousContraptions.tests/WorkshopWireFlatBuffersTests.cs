@@ -158,9 +158,9 @@ public sealed class WorkshopWireFlatBuffersTests
         Assert.Equal(cmd.Sequence, decoded.Sequence);
         Assert.Equal(cmd.Kind, decoded.Kind);
         Assert.NotNull(decoded.Scene);
-        Assert.Equal(construction.Revision, decoded.Scene!.Revision);
-        Assert.Equal(construction.Instances.Count, decoded.Scene!.Owners.Length);
-        Assert.Equal(ball.Id, decoded.Scene!.Owners[0]);
+        Assert.Equal(construction.Revision, decoded.Scene.Revision);
+        Assert.Equal(construction.Instances.Count, decoded.Scene.Owners.Length);
+        Assert.Equal(ball.Id, decoded.Scene.Owners[0]);
     }
 
     private static byte[] EncodeConstruction(WorkshopConstruction construction)
@@ -354,7 +354,7 @@ public sealed class WorkshopWireFlatBuffersTests
     public void Response_RetiredRejectionsAreUndefined(byte retired, byte reason, bool admitted)
     {
         // The encoder refuses an undefined reason, so the wire byte is found by encoding the retired value's defined neighbours.
-        byte[] Encoded(WorkshopRejection rejection) => WorkshopWireFlatBuffers.EncodeResponse(new WorkshopResponse(new(10),
+        static byte[] Encoded(WorkshopRejection rejection) => WorkshopWireFlatBuffers.EncodeResponse(new WorkshopResponse(new(10),
             WorkshopResponseKind.Acknowledgement, new(WorkshopCommandOutcome.Rejected, rejection), WorkshopSimulationPhase.Building,
             default, Session: Session));
         var below = Encoded((WorkshopRejection)(retired - 1));

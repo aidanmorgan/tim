@@ -210,7 +210,7 @@ public sealed class SupplyLogicNodeTests
         Assert.Empty(SupplyBundleValidation.Validate(Entry(LogicGateOperation.And, 256)));
         Assert.Contains(SupplyBundleValidation.Validate(Entry(LogicGateOperation.And, 257)),
             error => error.Detail.Contains("Logic.Inputs", StringComparison.Ordinal));
-        SupplyNodeDeclaration Node(int count) =>
+        static SupplyNodeDeclaration Node(int count) =>
             new(new(1), new(1), SupplyNodeKind.LogicGate, Operation: LogicGateOperation.And, InputCount: count);
         _ = new SupplyTopology([Node(256)], []);
         Assert.Equal(SupplyTopologyRefusal.LogicInputsExceeded,
@@ -470,7 +470,7 @@ public sealed class SupplyLogicNodeTests
             ([], 3),
             ([(new GpuBodyId(PowerBattery), RunControlValue.Of(ElectricalEnable.Enabled))], 3),
             ([(new GpuBodyId(PowerBattery), RunControlValue.Of(ElectricalEnable.Disabled))], 3));
-        bool Lamp(WorkshopRead read) => read.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == Consumer).SupplyClosed;
+        static bool Lamp(WorkshopRead read) => read.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == Consumer).SupplyClosed;
         Assert.Equal((false, true, false), (Lamp(phases[0][^1]), Lamp(phases[1][^1]), Lamp(phases[2][^1])));
         Assert.Empty(phases[2][^1].Presentation.Logic.ToArray());
     }

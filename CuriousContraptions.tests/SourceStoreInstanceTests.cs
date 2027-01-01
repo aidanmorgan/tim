@@ -170,7 +170,7 @@ public sealed class SourceStoreInstanceTests
     public void ASyntheticStoreCompilesItsOwnKeysAndValues()
     {
         var store = new SupplySourceStoreDescriptor(new("q"), new("p"), new("f"), new("on"));
-        InstanceParameterCollection Values(float on) => new([new(new("q"), 777.5f), new(new("p"), 33.25f), new(new("f"), .375f), new(new("on"), on)]);
+        static InstanceParameterCollection Values(float on) => new([new(new("q"), 777.5f), new(new("p"), 33.25f), new(new("f"), .375f), new(new("on"), on)]);
         var off = WorkshopPhysicsCompiler.ElectricalSourceFor(new(10), new(9), store, Values(0f), []);
         Assert.Equal((new GpuBodyId(9), 777.5f, 33.25f, .375f, ElectricalEnable.Disabled),
             (off.Owner, off.Capacity.Value, off.MaximumPower.Value, off.InitialFraction, off.Enabled));

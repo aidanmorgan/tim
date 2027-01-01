@@ -410,7 +410,7 @@ public sealed class SceneGeometryExtractorTests
     [Fact]
     public void ASceneLocatorWithoutItsDeclarationIsRefused()
     {
-        BundleErrorCode Refused(IPuzzleElementDeclaration declaration, string scene) => Assert.Single(Generate(declaration, scene).Errors).Code;
+        static BundleErrorCode Refused(IPuzzleElementDeclaration declaration, string scene) => Assert.Single(Generate(declaration, scene).Errors).Code;
         Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Socket_spout")));
         Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Immersed_spout")));
         Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Socket_a", parent: "Visual")));

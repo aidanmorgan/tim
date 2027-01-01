@@ -18,25 +18,25 @@ internal sealed partial record Toolchain(string TsxLoader, string TsxVersion, st
     private const string GeneratedWireEntry = GeneratedWireNamespace + "wire.ts";
 
     /// <summary>Resolve the browser tools and the admitted wire paths. Report unreadable inputs as a typed toolchain refusal.</summary>
-    public static Toolchain Resolve(string home, string root)
+    public static async Task<Toolchain> ResolveAsync(string home, string root)
     {
-        try { return ResolveParts(home, root); }
+        try { return await ResolvePartsAsync(home, root).ConfigureAwait(false); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             throw Missing($"A toolchain input cannot be read ({exception.Message}); a build of the solution (or of CuriousContraptions.Abstractions) regenerates the generated files, and any other path that cannot be read must be restored, made readable or, where something else occupies a generated path, removed.");
         }
     }
 
-    private static Toolchain ResolveParts(string home, string root)
+    private static async Task<Toolchain> ResolvePartsAsync(string home, string root)
     {
         var tsx = ResolveTsxLoader(home);
-        var admittedWireSources = AdmitRuntimeTypeScriptArtifacts(root);
+        var admittedWireSources = await AdmitRuntimeTypeScriptArtifactsAsync(root).ConfigureAwait(false);
         var playwright = PackageVersion(Path.Combine(PlaywrightMcp, "node_modules", "playwright", "package.json"))
             ?? throw new RunnerException(RunnerError.ToolchainMissing, $"Playwright is not installed under {PlaywrightMcp} (npm install -g @playwright/mcp).");
-        var node = Processes.Run("node", ["--version"]);
+        var node = await Processes.RunAsync("node", ["--version"]).ConfigureAwait(false);
         if (node.ExitCode != 0) throw new RunnerException(RunnerError.ToolchainMissing, "node --version failed.");
         if (!File.Exists(ChromeBinary)) throw new RunnerException(RunnerError.ToolchainMissing, $"Google Chrome is not installed at {ChromeBinary}.");
-        var chrome = Processes.Run(ChromeBinary, ["--version"]);
+        var chrome = await Processes.RunAsync(ChromeBinary, ["--version"]).ConfigureAwait(false);
         if (chrome.ExitCode != 0) throw new RunnerException(RunnerError.ToolchainMissing, "Google Chrome --version failed.");
         return new Toolchain(tsx, TsxVersionRequired, playwright, node.Output.Trim(), chrome.Output.Trim(), admittedWireSources);
     }
@@ -56,13 +56,13 @@ internal sealed partial record Toolchain(string TsxLoader, string TsxVersion, st
     }
 
     /// <summary>Read-only admission through the same Abstractions targets the build uses before tsc.</summary>
-    public static IReadOnlyList<string> AdmitRuntimeTypeScriptArtifacts(string root)
+    public static async Task<IReadOnlyList<string>> AdmitRuntimeTypeScriptArtifactsAsync(string root)
     {
         try
         {
-            var result = Processes.Run("dotnet",
+            var result = await Processes.RunAsync("dotnet",
                 ["msbuild", AbstractionsProject, "-getTargetResult:" + AdmissionTarget,
-                    "-getProperty:" + AdmittedSourceCountProperty, "-nologo", "-noAutoResponse", "-v:q"], root);
+                    "-getProperty:" + AdmittedSourceCountProperty, "-nologo", "-noAutoResponse", "-v:q"], root).ConfigureAwait(false);
             if (result.ExitCode != 0)
                 throw Missing($"Runtime TypeScript admission failed: {result.Error.Trim()} {result.Output.Trim()}".TrimEnd());
             return ReadAdmittedWireSources(result.Output);

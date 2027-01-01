@@ -324,7 +324,7 @@ public static class BundleValidator
             PresentationReference references, SignalNodeKind? kind)
         {
             if (kind is { } required && PresentationDescriptors.TryGetValue(required, out var descriptor) &&
-                signal?.Nodes?.Any(node => descriptor.Matches(node) && node!.Id == binding.SignalNode) != true)
+                signal?.Nodes?.Any(node => descriptor.Matches(node) && node.Id == binding.SignalNode) != true)
                 OutOfRange(descriptor.Diagnostic);
             if (references.HasFlag(PresentationReference.Surface) && mechanical?.CompliantSurface is null)
                 OutOfRange("Presentation.CompliantSurface");

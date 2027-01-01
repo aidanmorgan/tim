@@ -150,7 +150,7 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
 
         // 20 pipe_bend_90: validates cleanly
         var twentyBends = new WorkshopInstances(
-            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_90"), new GpuBodyId((ulong)i), (float)(i * 2), 3, 0, 0, 0, 0, 1)).ToArray());
+            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_90"), new GpuBodyId((ulong)i), i * 2, 3, 0, 0, 0, 0, 1)).ToArray());
         new WorkshopInstances([.. twentyBends]).Validate(RuntimeTestServices.Bundle);
     }
 

@@ -16,7 +16,7 @@ public sealed class EventRingConsumerTests
 {
     private static GpuEventSourceId EventSource(WorkshopConstruction bench, GpuBodyId owner, SimulationEventKind kind) =>
         new(SimulationEvents.SignalSource(kind) ? bench.Instances.Identities[owner].Signals[new("signal")].Node.Value : owner.Value);
-    private static readonly double Floor = (double)WorkshopConstruction.WorkbenchSurface.Value;
+    private static readonly double Floor = WorkshopConstruction.WorkbenchSurface.Value;
     private static readonly double Half45 = Math.Sqrt(.5);
     private const uint Substeps = 4; // the default 120 Hz cadence: four 480 Hz physical steps per tick
 
@@ -454,7 +454,7 @@ public sealed class EventRingConsumerTests
         Assert.Equal(3.25 / WorkshopCadenceSettings.PhysicalFrequency,
             Animation.At(record) - Animation.At(record with { Ordinal = checked((uint)(tick * Substeps)), Phase = 0f }), 12);
         var timestamp = WorkshopDeclaredPresentation.EventTime(record);
-        Assert.Equal((ulong)record.Ordinal, timestamp.Ordinal);
+        Assert.Equal(record.Ordinal, timestamp.Ordinal);
         Assert.Equal(1024f, timestamp.Phase);
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [record]), run.World);
         var duration = (double)Duration(part);
@@ -686,7 +686,7 @@ public sealed class EventRingConsumerTests
         var bench = Scenario("capture").Bench;
         var goal = CaptureGoal(new(1), new(2));
         var wake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)), bench.Instances.Identities, new(1));
-        SimulationEventRecord Record(ulong sequence, ulong tick, ulong source) =>
+        static SimulationEventRecord Record(ulong sequence, ulong tick, ulong source) =>
             new(sequence, tick, SimulationEventKind.Impact, new(source), 1, checked((uint)(tick * Substeps)), 0f, 0f, 1, 0);
         wake.Observe(new(1, 0, [Record(1, 10, 9)]), new(9));
         Assert.False(wake.Due(new(50))); // a record from another owner never wakes the goal
@@ -855,18 +855,16 @@ public sealed class EventRingConsumerTests
 
 
     /// <summary>Each ring copied into a SharedArrayBuffer and read once by the shipped reader, for its own epoch.</summary>
-    private static JsonElement[] RunReader(byte[][] rings)
+    private static async Task<JsonElement[]> RunReaderAsync(byte[][] rings)
     {
-        var path = Path.Combine(twodog.Engine.ResolveProjectDir(), ".runtime-build/tools/runtime/event-roundtrip.js");
-        var start = new ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = twodog.Engine.ResolveProjectDir() };
-        start.ArgumentList.Add("--experimental-vm-modules"); start.ArgumentList.Add("--no-warnings"); start.ArgumentList.Add(path);
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node could not be started; the reader comparison needs it.");
-        node.StandardInput.Write(JsonSerializer.Serialize(new { rings = rings.Select(Convert.ToHexString) }));
-        node.StandardInput.Close();
-        var stdout = node.StandardOutput.ReadToEndAsync(); var stderr = node.StandardError.ReadToEndAsync();
-        Assert.True(node.WaitForExit(30_000), "The reader script did not finish within 30 s.");
-        Assert.True(node.ExitCode == 0, $"The reader script failed ({node.ExitCode}): {stderr.Result}");
-        return JsonDocument.Parse(stdout.Result).RootElement.EnumerateArray().ToArray();
+        var project = twodog.Engine.ResolveProjectDir();
+        var start = new ProcessStartInfo("node", ["--experimental-vm-modules", "--no-warnings", Path.Combine(project, ".runtime-build/tools/runtime/event-roundtrip.js")])
+        {
+            WorkingDirectory = project,
+        };
+        var reader = await FinishedProcess.RunAsync(start, JsonSerializer.Serialize(new { rings = rings.Select(Convert.ToHexString) }), TimeSpan.FromSeconds(30));
+        Assert.True(reader.ExitCode == 0, $"The reader script failed ({reader.ExitCode}): {reader.Errors}");
+        return JsonDocument.Parse(reader.Output).RootElement.EnumerateArray().ToArray();
     }
 
     [Fact]
@@ -879,7 +877,7 @@ public sealed class EventRingConsumerTests
         var lapped = EventRingBuffer.Append(null, EventRingBuffer.Batch(new(4, 64, 77, 4), published.AsSpan(0, 4)));
         lapped = EventRingBuffer.Append(lapped, EventRingBuffer.Batch(new(4, 64, 77, 6), published.AsSpan(4)));
         EventRingMemory[] rings = [ring.Shared!, lapped];
-        var results = RunReader(rings.Select(shared => shared.Snapshot()).ToArray());
+        var results = await RunReaderAsync(rings.Select(shared => shared.Snapshot()).ToArray());
         for (var i = 0; i < rings.Length; i++)
         {
             var consumer = new EventRingConsumer();

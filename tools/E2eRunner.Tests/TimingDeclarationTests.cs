@@ -17,9 +17,9 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CatalogueAndSuiteFilesAreABijection()
+    public async Task CatalogueAndSuiteFilesAreABijection()
     {
-        var files = TestRepository.ListFiles("tools/e2e").Where(SuiteCatalogue.IsSuitePath).ToArray();
+        var files = (await TestRepository.ListFilesAsync("tools/e2e")).Where(SuiteCatalogue.IsSuitePath).ToArray();
         var declared = SuiteCatalogue.All.Select(declaration => SuiteCatalogue.RelativePath(declaration.Id)).ToArray();
         AssertNone(files.Except(declared).Select(file => $"{file}: undeclared suite (add a SuiteId and a catalogue entry)")
             .Concat(declared.Except(files).Select(file => $"{file}: declared but missing"))
@@ -163,7 +163,7 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     public void ElementPackagesMatchDirectoriesAndBundle()
     {
         var directories = Directory.EnumerateDirectories(Path.Combine(TestRepository.Root, "elements")).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal);
-        var context = new ImpactContext(TestRepository.Root, _ => null);
+        var context = new ImpactContext(TestRepository.Root, _ => Task.FromResult<string?>(null));
         Assert.NotNull(context.Packages);
         Assert.Equal(directories, context.Packages.Keys.Order(StringComparer.Ordinal));
         var bundle = ImpactContext.BundleElements(TestRepository.Read(ImpactContext.BundlePath));

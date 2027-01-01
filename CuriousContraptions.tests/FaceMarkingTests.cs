@@ -53,7 +53,7 @@ public sealed class FaceMarkingTests(NativeSceneFixture godot)
                     Assert.Equal(1f, material.AlbedoColor.A);
                     Assert.Null(material.AlbedoTexture);
                     Assert.Equal(BaseMaterial3D.TransparencyEnum.Disabled, material.Transparency);
-                    var vertices = mesh.Mesh!.GetFaces().Select(p => mesh.GlobalTransform * p).ToArray();
+                    var vertices = mesh.Mesh.GetFaces().Select(p => mesh.GlobalTransform * p).ToArray();
                     Assert.NotEmpty(vertices);
                     var depths = vertices.Select(p => (p - surface).Dot(normal)).ToArray();
                     // The visual contract allows 0.5 mm anti-z-fighting separation, never a buried label.
@@ -74,7 +74,7 @@ public sealed class FaceMarkingTests(NativeSceneFixture godot)
                 // Positive control: an actual solid lamp still stands proud, and is checked against its collider separately.
                 var lamp = part.GetNode<MeshInstance3D>(id == new PartId("latch") ? "Visual/IndicatorLamp" :
                     id == new PartId("hold_timer") ? "Visual/Indicator" : "Visual/OutputLamp");
-                Assert.True(lamp.Mesh!.GetFaces().Max(v => (lamp.GlobalTransform * v - surface).Dot(normal)) > .05f);
+                Assert.True(lamp.Mesh.GetFaces().Max(v => (lamp.GlobalTransform * v - surface).Dot(normal)) > .05f);
             }
         }
         finally { part.Free(); }
@@ -87,7 +87,7 @@ public sealed class FaceMarkingTests(NativeSceneFixture godot)
         var meshes = node is MeshInstance3D single ? new[] { single } : Meshes(node).ToArray();
         foreach (var mesh in meshes)
         {
-            var vertices = mesh.Mesh!.GetFaces().Select(v => part.GlobalTransform.AffineInverse() * mesh.GlobalTransform * v).ToArray();
+            var vertices = mesh.Mesh.GetFaces().Select(v => part.GlobalTransform.AffineInverse() * mesh.GlobalTransform * v).ToArray();
             for (var i = 0; i < vertices.Length; i += 3)
             {
                 var a = new Vector2(vertices[i].X, vertices[i].Y);

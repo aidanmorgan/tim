@@ -136,7 +136,7 @@ public sealed class BundlePortsTests
                 }, actual.Domain);
                 Assert.Equal(expected.Signal switch
                 {
-                    null => (WorkshopSignalKind?)null,
+                    null => null,
                     PortSignalKind.Pulse => WorkshopSignalKind.Pulse,
                     PortSignalKind.Level => WorkshopSignalKind.Level,
                     _ => throw new InvalidOperationException("Unsupported declared signal kind.")

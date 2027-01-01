@@ -683,7 +683,7 @@ public sealed class DrivenSurfaceBindingTests
         var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([ParameterBedEntry(), CargoEntry()]));
         using var physics = DeclaredPhysics.Scoped(entries);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(entry => (new PartId(entry.Metadata.Id), entry.Ports))));
-        async Task<float> Run(WorkshopIntegrationHarness harness, float travel)
+        static async Task<float> Run(WorkshopIntegrationHarness harness, float travel)
         {
             var construction = Construction();
             var bed = (WorkshopGenericInstance)construction.Instances.Single(instance => instance.Id == new GpuBodyId(2));

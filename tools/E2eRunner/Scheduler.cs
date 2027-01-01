@@ -65,12 +65,12 @@ internal static class Scheduler
             while (!stop.IsCancellationRequested && queue.TryDequeue(out var file))
                 await Execute(file, RunPhase.Parallel, worker).ConfigureAwait(false);
         })).ConfigureAwait(false);
-        failure.ThrowIfRecorded();
+        await failure.RethrowAsync().ConfigureAwait(false);
         return [.. results];
     }
 
     /// <summary>The run's failure (a failed file's task): the first in time, replaced by a later ProcessNotStopped when the first is
-    /// not one, and joined with it into one ProcessNotStopped naming each when it is. Rethrowing it rethrows that exception.</summary>
+    /// not one, and joined with it into one ProcessNotStopped naming each when it is. Awaiting it rethrows that exception.</summary>
     private sealed class FirstFailure
     {
         private readonly Lock _gate = new();
@@ -87,11 +87,10 @@ internal static class Scheduler
             }
         }
 
-        public void ThrowIfRecorded()
+        /// <summary>The recorded task, or a completed one when no file failed.</summary>
+        public Task RethrowAsync()
         {
-            Task? first;
-            lock (_gate) first = _first;
-            first?.GetAwaiter().GetResult();
+            lock (_gate) return _first ?? Task.CompletedTask;
         }
 
         private static RunnerException? NotStopped(Task failed) =>

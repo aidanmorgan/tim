@@ -154,18 +154,18 @@ public sealed class ChecksTests : IDisposable
     }
 
     [Fact]
-    public void AMissingAotObjectIsACheckEFinding()
+    public async Task AMissingAotObjectIsACheckEFinding()
     {
         var tool = Write("llvm-nm", [0]);
         var assembly = Write("engine.dll", [0]);
 
-        var result = Checks.Compiled(tool, [(assembly, Path.Combine(_directory, "absent.o"))]);
+        var result = await Checks.CompiledAsync(tool, [(assembly, Path.Combine(_directory, "absent.o"))]);
 
         Assert.Equal([$"WorkerAot (e): {assembly} or its AOT object {Path.Combine(_directory, "absent.o")} is missing."], result.Findings);
     }
 
     [Fact]
-    public void NoAssemblyToCheckForCompiledMethodsIsAFinding() => Assert.False(Checks.Compiled(Write("llvm-nm", [0]), []).Passed);
+    public async Task NoAssemblyToCheckForCompiledMethodsIsAFinding() => Assert.False((await Checks.CompiledAsync(Write("llvm-nm", [0]), [])).Passed);
 
     private static readonly string[] Disassembly =
     [
@@ -208,11 +208,11 @@ public sealed class ChecksTests : IDisposable
     }
 
     [Fact]
-    public void AMissingObjdumpIsACheckDFinding()
+    public async Task AMissingObjdumpIsACheckDFinding()
     {
         var objectFile = Write("engine.dll.o", [0]);
 
-        var result = Checks.Simd(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["IslandKernel"]);
+        var result = await Checks.SimdAsync(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["IslandKernel"]);
 
         Assert.StartsWith("WorkerAot (d): llvm-objdump is missing", Assert.Single(result.Findings), StringComparison.Ordinal);
     }

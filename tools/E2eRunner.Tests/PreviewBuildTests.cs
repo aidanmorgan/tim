@@ -24,8 +24,10 @@ public sealed class PreviewBuildTests
         finally { scratch.Delete(true); }
     }
 
+    private static Task PutAsync(string path, string text) => File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
+
     [Fact]
-    public void IncrementalRunnerBuildCopiesChangedPreviewDependency()
+    public async Task IncrementalRunnerBuildCopiesChangedPreviewDependency()
     {
         var scratch = Directory.CreateTempSubdirectory("preview-build-");
         try
@@ -37,16 +39,16 @@ public sealed class PreviewBuildTests
             var project = TestRepository.Read("tools/E2eRunner/E2eRunner.csproj").Replace(
                 "    <ProjectReference Include=\"../../CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj\" />",
                 "", StringComparison.Ordinal);
-            File.WriteAllText(Path.Combine(runner, "E2eRunner.csproj"), project);
-            File.WriteAllText(Path.Combine(runner, "Program.cs"), "System.Console.WriteLine(\"build fixture\");");
-            File.WriteAllText(Path.Combine(preview, "Preview.csproj"), TestRepository.Read("tools/Preview/Preview.csproj"));
-            File.WriteAllText(Path.Combine(preview, "Program.cs"), "System.Console.WriteLine(\"Preview dependency fixture\");");
+            await PutAsync(Path.Combine(runner, "E2eRunner.csproj"), project);
+            await PutAsync(Path.Combine(runner, "Program.cs"), "System.Console.WriteLine(\"build fixture\");");
+            await PutAsync(Path.Combine(preview, "Preview.csproj"), TestRepository.Read("tools/Preview/Preview.csproj"));
+            await PutAsync(Path.Combine(preview, "Program.cs"), "System.Console.WriteLine(\"Preview dependency fixture\");");
             var input = Path.Combine(preview, "Version.cs");
             var copied = Path.Combine(runner, "bin", "Debug", "net10.0", "Preview.dll");
             foreach (var version in new[] { "1.0.0.0", "2.0.0.0" })
             {
-                File.WriteAllText(input, $"[assembly: System.Reflection.AssemblyVersion(\"{version}\")]");
-                var build = Processes.Run("dotnet", ["build", Path.Combine(runner, "E2eRunner.csproj"), "--nologo", "-noAutoResponse",
+                await PutAsync(input, $"[assembly: System.Reflection.AssemblyVersion(\"{version}\")]");
+                var build = await Processes.RunAsync("dotnet", ["build", Path.Combine(runner, "E2eRunner.csproj"), "--nologo", "-noAutoResponse",
                     "-p:GenerateAssemblyVersionAttribute=false"], scratch.FullName);
                 Assert.True(build.ExitCode == 0, build.Output + build.Error);
                 Assert.Equal(Version.Parse(version), AssemblyName.GetAssemblyName(copied).Version);

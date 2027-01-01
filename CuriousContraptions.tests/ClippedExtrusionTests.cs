@@ -205,7 +205,7 @@ public sealed class ClippedExtrusionTests(ITestOutputHelper output)
         var world = new LawWorld(scene, admitted, SimulationCadence.Hz120);
         WorkshopPhysicsEngine engine = null!;
         const float cargoMass = .25f, carrierMass = .5f, g = 9.81f, launch = .49f;
-        double Energy(LawBody c, LawBody m) => .5 * cargoMass * c.Speed * c.Speed + .5 * (.4 * cargoMass * .1 * .1) * c.Spin * c.Spin +
+        static double Energy(LawBody c, LawBody m) => .5 * cargoMass * c.Speed * c.Speed + .5 * (.4 * cargoMass * .1 * .1) * c.Spin * c.Spin +
             cargoMass * g * (double)c.Position.Y + .5 * carrierMass * m.Speed * m.Speed + .5 * (carrierMass * .2 * .2 / 6) * m.Spin * m.Spin;
         var energy = new List<IslandEnergyEnvelope.Sample>
             { new(Energy(world.Initial(cargo), world.Initial(moving)), 0, 0, false) };

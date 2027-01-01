@@ -7,7 +7,7 @@ namespace CuriousContraptions.E2eRunner.Tests;
 
 /// <summary>A class that passed runs again unless nothing that a test can read has changed since. Every test works in a real Git repository
 /// with one test project, whose program passes on to tools/TestRound.StandIn and notes which classes it was asked for.</summary>
-public sealed partial class RecordOfPassesTests : IDisposable
+public sealed partial class RecordOfPassesTests : IAsyncLifetime
 {
     private const string Project = "Sample";
     private const string SliceRecord = "_bmad-output/implementation-artifacts/spec-one.md";
@@ -47,20 +47,28 @@ public sealed partial class RecordOfPassesTests : IDisposable
     {
         repository = folder.CreateSubdirectory("repository").FullName;
         program = Path.Combine(folder.CreateSubdirectory("program").FullName, Project);
-        File.WriteAllText(program, $"#!/bin/sh\ncase \"$*\" in *-method*) . '{During}' ;; esac\nexec '{TestRoundTests.StandInPath}' \"$@\"\n");
-        Assert.Equal(0, Processes.Run("chmod", ["+x", program]).ExitCode);
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        await File.WriteAllTextAsync(program, $"#!/bin/sh\ncase \"$*\" in *-method*) . '{During}' ;; esac\nexec '{TestRoundTests.StandInPath}' \"$@\"\n", TestContext.Current.CancellationToken);
+        Assert.Equal(0, (await Processes.RunAsync("chmod", ["+x", program])).ExitCode);
         File.CreateSymbolicLink($"{program}.dll", $"{TestRoundTests.StandInPath}.dll");
-        File.WriteAllText(During, "");
-        Processes.Git(repository, "init", "-q", "-b", "main");
-        Processes.Git(repository, "config", "user.name", "Tester");
-        Processes.Git(repository, "config", "user.email", "tester@example.invalid");
+        await DuringAsync("");
+        await Processes.GitAsync(repository, "init", "-q", "-b", "main");
+        await Processes.GitAsync(repository, "config", "user.name", "Tester");
+        await Processes.GitAsync(repository, "config", "user.email", "tester@example.invalid");
         WriteProject("");
         Write("docs/guide.md", "a guide that a test may read");
         Write(SliceRecord, "a slice record");
-        Commit();
+        await CommitAsync();
     }
 
-    public void Dispose() => folder.Delete(true);
+    public ValueTask DisposeAsync()
+    {
+        folder.Delete(true);
+        return ValueTask.CompletedTask;
+    }
 
     [Theory]
     [InlineData("_bmad-output/implementation-artifacts/spec-one.md", true)]
@@ -72,9 +80,9 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [InlineData("unknown", false)]
     public async Task APassIsReusedOnlyWhenNothingButSliceRecordsChanged(string path, bool reused)
     {
-        var (source, passed) = (Head(), await RunAsync(Both));
+        var (source, passed) = (await HeadAsync(), await RunAsync(Both));
         Write(path, "changed");
-        Commit();
+        await CommitAsync();
 
         var next = await RunAsync(Both);
         Assert.True(next.Passed, next.Said);
@@ -93,8 +101,8 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task ARenameAcrossTheEdgeOfTheSliceRecordsRunsTheClassAgain(string from, string to)
     {
         await RunAsync(First);
-        Processes.Git(repository, "mv", from, to);
-        Commit();
+        await Processes.GitAsync(repository, "mv", from, to);
+        await CommitAsync();
         Assert.Equal(First, (await RunAsync(First)).Ran);
     }
 
@@ -115,14 +123,14 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [Fact]
     public async Task APassOfACommitThatGitNoLongerHasIsNamedAndNotUsed()
     {
-        var kept = Head();
+        var kept = await HeadAsync();
         Write(SliceRecord, "changed");
-        Commit();
-        var lost = Head();
+        await CommitAsync();
+        var lost = await HeadAsync();
         await RunAsync(First);
-        Processes.Git(repository, "reset", "-q", "--hard", kept);
-        Processes.Git(repository, "reflog", "expire", "--expire=now", "--all");
-        Processes.Git(repository, "gc", "-q", "--prune=now");
+        await Processes.GitAsync(repository, "reset", "-q", "--hard", kept);
+        await Processes.GitAsync(repository, "reflog", "expire", "--expire=now", "--all");
+        await Processes.GitAsync(repository, "gc", "-q", "--prune=now");
 
         var next = await RunAsync(First);
         Assert.Equal(First, next.Ran);
@@ -165,10 +173,10 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [InlineData($"git mv docs/guide.md {SliceRecord}.md", false, true, false)]
     public async Task APassIsRecordedOnlyFromACleanWorktreeAndAFailureOnlyFromTheCodeOfItsCommit(string change, bool during, bool fails, bool recorded)
     {
-        var source = Head();
+        var source = await HeadAsync();
         await RunAsync(First, setup: OtherNode);
         var command = $"(cd '{repository}' && {change})";
-        if (!during) Assert.Equal(0, Processes.Run("/bin/sh", ["-c", command]).ExitCode);
+        if (!during) Assert.Equal(0, (await Processes.RunAsync("/bin/sh", ["-c", command])).ExitCode);
         await DuringAsync((during ? command + "\n" : "") + (fails ? Failing : ""));
         var changed = await RunAsync(First);
         Assert.Equal(fails, !changed.Passed);
@@ -176,8 +184,8 @@ public sealed partial class RecordOfPassesTests : IDisposable
         Assert.NotEqual(recorded, changed.Said.Contains("nothing is recorded: the worktree was not clean", StringComparison.Ordinal));
 
         await DuringAsync("");
-        Processes.Git(repository, "reset", "-q", "--hard", source);
-        Processes.Git(repository, "clean", "-q", "-f", "-d");
+        await Processes.GitAsync(repository, "reset", "-q", "--hard", source);
+        await Processes.GitAsync(repository, "clean", "-q", "-f", "-d");
         Assert.Equal(recorded ? First : [], (await RunAsync(First, setup: OtherNode)).Ran);
     }
 
@@ -198,7 +206,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task ABuildThatChangesTheWorktreeRecordsNothing(string step, bool recorded)
     {
         WriteProject(step);
-        Commit();
+        await CommitAsync();
         var (passed, said) = await BuildAndRunAsync();
         Assert.True(passed, said);
         Assert.Equal(recorded, Directory.Exists(Runs));
@@ -214,7 +222,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
     {
         var broken = Path.Combine(folder.FullName, "broken");
         WriteProject($"""<Error Condition="Exists('{broken}')" Text="the sample does not build" />""");
-        Commit();
+        await CommitAsync();
         var pass = await RunAsync(Both);
         await File.WriteAllTextAsync(broken, "", TestContext.Current.CancellationToken);
         if (uncommitted.Length > 0) Write(uncommitted, "changed");
@@ -222,7 +230,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
         Assert.False(passed);
         Assert.Contains("BuildFailed", said, StringComparison.Ordinal);
 
-        Processes.Git(repository, "reset", "-q", "--hard");
+        await Processes.GitAsync(repository, "reset", "-q", "--hard");
         var next = await RunAsync(Both);
         Assert.Equal(voided ? First : [], next.Ran);
         Assert.Equal(voided, next.Said.Contains($"First passed in run {pass.Run} but was asked for again after that", StringComparison.Ordinal));
@@ -235,15 +243,15 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task ARepeatedFullRoundThatBreaksOffVoidsTheEarlierPassesOnTheSameCode()
     {
         await RunFullRoundAsync();
-        var passed = Head();
+        var passed = await HeadAsync();
         Write(SliceRecord, "changed");
-        Commit();
-        Assert.False(AlreadyPassed(Usual, "--again", "a new machine"));
+        await CommitAsync();
+        Assert.False(await AlreadyPassedAsync(Usual, "--again", "a new machine"));
 
-        Processes.Git(repository, "reset", "-q", "--hard", passed);
-        Assert.False(AlreadyPassed(Usual));
+        await Processes.GitAsync(repository, "reset", "-q", "--hard", passed);
+        Assert.False(await AlreadyPassedAsync(Usual));
         Assert.Equal(Both, (await RunFullRoundAsync()).Ran);
-        Assert.True(AlreadyPassed(Usual));
+        Assert.True(await AlreadyPassedAsync(Usual));
     }
 
     /// <summary>A class that passes and fails on the same code is flaky: its earlier pass is void until it passes again.</summary>
@@ -320,7 +328,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task AFullRoundUsesOnlyPassesOfFullRoundsAndAScopedRunUsesBoth()
     {
         Assert.Contains("(3 cases in 1 classes)", (await RunAsync(First)).Said, StringComparison.Ordinal);
-        Assert.False(AlreadyPassed(Usual));
+        Assert.False(await AlreadyPassedAsync(Usual));
         var full = await RunFullRoundAsync();
         Assert.True(full.Passed, full.Said);
         Assert.Equal(Both, full.Ran);
@@ -335,42 +343,43 @@ public sealed partial class RecordOfPassesTests : IDisposable
     public async Task ACommitHasAlreadyPassedUntilTheSetupTheCommitOrAResultChanges()
     {
         await RunFullRoundAsync();
-        Assert.True(AlreadyPassed(Usual));
-        Assert.False(AlreadyPassed(OtherNode));
-        var passed = Head();
+        Assert.True(await AlreadyPassedAsync(Usual));
+        Assert.False(await AlreadyPassedAsync(OtherNode));
+        var passed = await HeadAsync();
         Write(SliceRecord, "changed");
-        Commit();
-        Assert.False(AlreadyPassed(Usual));
-        Processes.Git(repository, "reset", "-q", "--hard", passed);
-        Assert.True(AlreadyPassed(Usual));
+        await CommitAsync();
+        Assert.False(await AlreadyPassedAsync(Usual));
+        await Processes.GitAsync(repository, "reset", "-q", "--hard", passed);
+        Assert.True(await AlreadyPassedAsync(Usual));
 
         await DuringAsync(Failing);
         await RunAsync(First, setup: OtherNode);
-        Assert.False(AlreadyPassed(Usual));
+        Assert.False(await AlreadyPassedAsync(Usual));
     }
 
     /// <summary>The full-round script builds on the answer no only. A tool that cannot say must not look like one that says no.</summary>
     [Fact]
     public async Task TheAnswerThatACommitHasNotPassedIsNotAFault()
     {
-        string[] question = ["--full-round", Head(), "--passed", Path.Combine(repository, Project)];
+        string[] question = ["--full-round", await HeadAsync(), "--passed", Path.Combine(repository, Project)];
         Assert.Equal(3, await TestRound.Program.Main(question));
         Directory.Move(Path.Combine(repository, ".git"), Path.Combine(repository, "gone"));
         Assert.Equal(1, await TestRound.Program.Main(question));
     }
 
     [Fact]
-    public void AFullRoundOfAnotherCommitThanItsBuildIsRefused()
+    public async Task AFullRoundOfAnotherCommitThanItsBuildIsRefused()
     {
         var options = RoundOptions.Parse(["--full-round", new string('0', 40), Path.Combine(repository, Project)]);
-        Assert.Equal(RefusalReason.CommitMoved, Assert.Throws<RoundRefusedException>(() => PassRecord.Open(options, _ => Usual, TextWriter.Null)).Reason);
+        var refusal = await Assert.ThrowsAsync<RoundRefusedException>(() => PassRecord.OpenAsync(options, _ => Task.FromResult(Usual), TextWriter.Null));
+        Assert.Equal(RefusalReason.CommitMoved, refusal.Reason);
     }
 
     /// <summary>Two worktrees share one record. Each test program waits until the other has started, so the two runs overlap.</summary>
     [Fact]
     public async Task TwoRunsThatOverlapInDifferentWorktreesBothStayInTheRecord()
     {
-        var other = AddWorktree();
+        var other = await AddWorktreeAsync();
         var started = Path.Combine(folder.FullName, "started");
         await DuringAsync($"echo >> '{started}'; until [ \"$(grep -c '' '{started}')\" -ge 2 ]; do sleep 0.05; done");
         var both = await Task.WhenAll(RunAsync(First), RunAsync(["Second"], at: other));
@@ -385,7 +394,7 @@ public sealed partial class RecordOfPassesTests : IDisposable
     [Fact]
     public async Task AScopedPassCountsInItsOwnWorktreeAndAFailureOrAFullRoundInAll()
     {
-        var other = AddWorktree();
+        var other = await AddWorktreeAsync();
         await RunAsync(First);
         var elsewhere = await RunAsync(First, at: other, setup: Usual);
         Assert.Equal(First, elsewhere.Ran);
@@ -457,11 +466,11 @@ public sealed partial class RecordOfPassesTests : IDisposable
         RunAsync(classes, at ?? repository, setup ?? Usual, deferral ?? Nothing, []);
 
     /// <summary>The healthy classes are First and Second; a full round names no class, so the others are deferred.</summary>
-    private Task<Told> RunFullRoundAsync()
+    private async Task<Told> RunFullRoundAsync()
     {
-        var listed = TestListing.Read(Project, Processes.Run(TestRoundTests.StandInPath, ["-list"]).Output).Cases;
+        var listed = TestListing.Read(Project, (await Processes.RunAsync(TestRoundTests.StandInPath, ["-list"])).Output).Cases;
         var others = listed.Where(test => !Both.Contains(test.Class.Split('.')[1])).Select(test => test.FullMethod);
-        return RunAsync([], repository, Usual, new(Project, [.. others]), ["--full-round", Head()]);
+        return await RunAsync([], repository, Usual, new(Project, [.. others]), ["--full-round", await HeadAsync()]);
     }
 
     private async Task<Told> RunAsync(string[] classes, string at, RunSetup setup, Deferral deferral, string[] arguments)
@@ -469,15 +478,16 @@ public sealed partial class RecordOfPassesTests : IDisposable
         using var output = new StringWriter();
         var logs = Path.Combine(folder.FullName, $"logs-{Interlocked.Increment(ref rounds)}");
         var options = RoundOptions.Parse(["--logs", logs, .. classes.SelectMany(name => new[] { "--class", name }), .. arguments, Path.Combine(at, Project)]);
-        var passes = PassRecord.Open(options, _ => setup, output);
+        var passes = await PassRecord.OpenAsync(options, _ => Task.FromResult(setup), output);
         var result = await new Round(options, [program], deferral, TestRoundTests.Generous, output, passes).RunAsync();
         return new(result.Passed, output.ToString(), RunName().Match(output.ToString()).Groups[1].Value, logs, ClassesIn(logs));
     }
 
-    private bool AlreadyPassed(RunSetup setup, params string[] arguments)
+    private async Task<bool> AlreadyPassedAsync(RunSetup setup, params string[] arguments)
     {
-        var options = RoundOptions.Parse(["--full-round", Head(), "--passed", .. arguments, Path.Combine(repository, Project)]);
-        return PassRecord.Open(options, _ => setup, TextWriter.Null)!.AlreadyPassed();
+        var options = RoundOptions.Parse(["--full-round", await HeadAsync(), "--passed", .. arguments, Path.Combine(repository, Project)]);
+        var passes = await PassRecord.OpenAsync(options, _ => Task.FromResult(setup), TextWriter.Null);
+        return await passes!.AlreadyPassedAsync();
     }
 
     /// <summary>A scoped run of First with the build before it.</summary>
@@ -485,16 +495,16 @@ public sealed partial class RecordOfPassesTests : IDisposable
     {
         using var output = new StringWriter();
         var options = RoundOptions.Parse(["--logs", Path.Combine(folder.FullName, "logs"), "--class", "First", .. arguments, Path.Combine(repository, Project)]);
-        var result = await BuiltRound.RunAsync(options, _ => Usual, Nothing, TestRoundTests.Generous, output);
+        var result = await BuiltRound.RunAsync(options, _ => Task.FromResult(Usual), Nothing, TestRoundTests.Generous, output);
         return (result.Passed, output.ToString());
     }
 
     private Task DuringAsync(string script) => File.WriteAllTextAsync(During, script, TestContext.Current.CancellationToken);
 
-    private string AddWorktree()
+    private async Task<string> AddWorktreeAsync()
     {
         var other = Path.Combine(folder.FullName, "other");
-        Processes.Git(repository, "worktree", "add", "-q", "--detach", other);
+        await Processes.GitAsync(repository, "worktree", "add", "-q", "--detach", other);
         return other;
     }
 
@@ -514,13 +524,13 @@ public sealed partial class RecordOfPassesTests : IDisposable
     private void WriteProject(string step) => Write($"{Project}/{Project}.csproj",
         $"""<Project><PropertyGroup><TargetPath>{program}.dll</TargetPath></PropertyGroup><Target Name="Restore" /><Target Name="Build">{step}</Target></Project>""");
 
-    private void Commit()
+    private async Task CommitAsync()
     {
-        Processes.Git(repository, "add", "-A");
-        Processes.Git(repository, "commit", "-q", "--allow-empty", "-m", "change");
+        await Processes.GitAsync(repository, "add", "-A");
+        await Processes.GitAsync(repository, "commit", "-q", "--allow-empty", "-m", "change");
     }
 
-    private string Head() => Processes.Git(repository, "rev-parse", "HEAD").Trim();
+    private async Task<string> HeadAsync() => (await Processes.GitAsync(repository, "rev-parse", "HEAD")).Trim();
 
     [GeneratedRegex(@"^recorded as run (\S+)$", RegexOptions.Multiline)]
     private static partial Regex RunName();

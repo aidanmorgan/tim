@@ -34,8 +34,9 @@ internal sealed record RunSetup(string DotNet, string Node, IReadOnlyDictionary<
     };
 
     /// <summary>The setup of this process, for a project in this folder.</summary>
-    public static RunSetup Read(string folder) =>
-        new(Version(TestProcess.Dotnet, folder), Version("node", folder), SettingsIn(Environment.GetEnvironmentVariables()));
+    public static async Task<RunSetup> ReadAsync(string folder) =>
+        new(await VersionAsync(TestProcess.Dotnet, folder).ConfigureAwait(false), await VersionAsync("node", folder).ConfigureAwait(false),
+            SettingsIn(Environment.GetEnvironmentVariables()));
 
     /// <summary>The settings among these environment variables. An empty variable is the same as none.</summary>
     public static IReadOnlyDictionary<OutsideSetting, string> SettingsIn(IDictionary variables)
@@ -58,9 +59,9 @@ internal sealed record RunSetup(string DotNet, string Node, IReadOnlyDictionary<
                 yield return name;
     }
 
-    private static string Version(string program, string folder)
+    private static async Task<string> VersionAsync(string program, string folder)
     {
-        var result = Processes.Run(program, ["--version"], folder);
+        var result = await Processes.RunAsync(program, ["--version"], folder).ConfigureAwait(false);
         return result.ExitCode == 0 ? result.Output.Trim()
             : throw new RunnerException(RunnerError.ToolchainMissing, $"{program} --version ended with code {result.ExitCode}: {result.Error.Trim()}");
     }

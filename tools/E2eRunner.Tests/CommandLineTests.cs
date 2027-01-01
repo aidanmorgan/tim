@@ -70,7 +70,7 @@ public sealed class CommandLineTests
     [Fact]
     public void JudgeKeepsContendedFailuresAndNeedsACleanPass()
     {
-        Assert.Equal((Verdict.Pass, (IncompleteReason?)null), RunSummary.Judge([Result("a", FileOutcome.Pass)], ["a"]));
+        Assert.Equal((Verdict.Pass, null), RunSummary.Judge([Result("a", FileOutcome.Pass)], ["a"]));
         Assert.Equal(Verdict.Fail, RunSummary.Judge([Result("a", FileOutcome.Fail, Observation.Contended), Result("a", FileOutcome.Pass)], ["a"]).Verdict);
         Assert.Equal((Verdict.Incomplete, (IncompleteReason?)IncompleteReason.Contended),
             RunSummary.Judge([Result("a", FileOutcome.Pass, Observation.Contended), Result("a", FileOutcome.Pass, Observation.Contended)], ["a"]));

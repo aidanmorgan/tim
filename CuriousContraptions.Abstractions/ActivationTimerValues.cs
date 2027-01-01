@@ -95,7 +95,7 @@ public readonly record struct ActivationTime(uint Ordinal, float Phase) : ICompa
     {
         Validate(); ValidateSubsteps(substeps);
         var tick = Ordinal / substeps;
-        return checked((ulong)tick + (Ordinal % substeps != 0 || Phase > 0f ? 1UL : 0UL));
+        return checked(tick + (Ordinal % substeps != 0 || Phase > 0f ? 1UL : 0UL));
     }
     public static ActivationTime Boundary(SimulationTick tick, uint substeps)
     {

@@ -93,7 +93,7 @@ public sealed class BenchEdgeTests
     [Fact]
     public void ABallThatMeetsAStudIsTurnedAside()
     {
-        float Aside(float line)
+        static float Aside(float line)
         {
             var spin = new Vector3(0, 0, -1.5f / Radius);
             return Ball(new(7, OnDeck, line), new(1.5f, 0, 0), spin).Step(PlayRun.Hz)[new(1)].Position.Z - line;

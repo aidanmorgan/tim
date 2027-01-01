@@ -297,7 +297,7 @@ public sealed class ElectricalNandTests
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
         var row=Logic(phases[0][^1],4);
-        WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
+        static WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
         // An And-shaped row (00 supplied but inactive) contradicts the declared Nand law and is refused at admission.
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(phases[0][^1],row with {Active=false}),CompiledSceneFixture.Compile(construction)));
     }
@@ -330,7 +330,7 @@ public sealed class ElectricalNandPresentationTests(NativeSceneFixture godot)
             var dots=face.GetChildren().OfType<MeshInstance3D>().Where(mesh=>mesh.Name.ToString().StartsWith("TruthDot",StringComparison.Ordinal)).ToArray();
             Assert.Equal(new[]{-.21f,-.07f,.07f},dots.Select(dot=>dot.Position.X).ToArray());
             Assert.All(dots,dot=>{Assert.Equal(-.4f,dot.Position.Y);
-                Assert.Equal(.07f,dot.Mesh!.GetAabb().Size.X,4);
+                Assert.Equal(.07f,dot.Mesh.GetAabb().Size.X,4);
                 Assert.Equal(new Color(.91f,.718f,.392f),Assert.IsType<StandardMaterial3D>(dot.GetActiveMaterial(0)).AlbedoColor);});
             var strokes=part.GetNode<Node3D>("Visual/Pictogram").GetChildren().OfType<MeshInstance3D>().ToArray();
             Assert.Equal(13,strokes.Length); // two input stubs, back, top, bottom, six arc segments, bubble, output stub

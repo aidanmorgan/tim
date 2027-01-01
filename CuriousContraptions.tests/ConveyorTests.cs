@@ -549,7 +549,7 @@ public sealed class ConveyorTests
     {
         var joined = Driven(ConveyorPart(3, 10f, 4f), 20f);
         var loose = joined with { Connections = new([joined.Connections[0]]) };
-        async Task<float> Spin(WorkshopConstruction construction, Action<WorkshopIntegrationHarness> seen)
+        static async Task<float> Spin(WorkshopConstruction construction, Action<WorkshopIntegrationHarness> seen)
         {
             await using var harness = await WorkshopIntegrationHarness.Running(construction);
             await harness.Advance(TicksPerSecond);

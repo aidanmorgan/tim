@@ -1086,10 +1086,10 @@ public sealed class WireSchemaGuards
             .ToDictionary(method => (method.Name, method.Parameters.Length), method => method.Parameters[0].Name!);
 
     [Fact]
-    public void NoHandSchemaRestatementRemains()
+    public async Task NoHandSchemaRestatementRemains()
     {
-        var (paths, violations) = ScanSchemaSources(CSharpStaticGateTests.RepositoryFiles().Order(StringComparer.Ordinal),
-            path => File.ReadAllText(Path.Combine(Root, path)));
+        var (paths, violations) = await ScanSchemaSourcesAsync(CSharpStaticGateTests.RepositoryFiles().Order(StringComparer.Ordinal),
+            path => File.ReadAllTextAsync(Path.Combine(Root, path), TestContext.Current.CancellationToken));
         Assert.Contains(FrameAdapter, paths);
         Assert.Contains(SaveRejections, paths);
         foreach (var path in HistoricalCounts.Keys) Assert.Contains(path, paths);
@@ -1097,7 +1097,7 @@ public sealed class WireSchemaGuards
     }
 
     [Fact]
-    public void SchemaRestatementGuardRefusesTheClosedFormsAndChecksHistoricalRegions()
+    public async Task SchemaRestatementGuardRefusesTheClosedFormsAndChecksHistoricalRegions()
     {
         const string cs = "Probe.cs";
         foreach (var word in RemovedSchemaNames.Concat(RootIdentifiers))
@@ -1119,7 +1119,7 @@ public sealed class WireSchemaGuards
             "vtable + 4 + 2 * slot", "vtable + (4 + slot * 2)", "vtable + slot * 2 + 4" })
             Assert.Equal([$"{cs}:2: hand FlatBuffers vtable offset"], RestatementViolations(cs, $"\nbytes.AsSpan({expression});"));
 
-        AssertTypeScriptCalls();
+        await AssertTypeScriptCallsAsync();
 
         Assert.Empty(RestatementViolations(cs, "builder.AddInt(10); builder.AddOffset(3); builder.StartTable(fieldCount); bytes.AsSpan(4 + width);"));
         foreach (var call in new[]
@@ -1145,7 +1145,7 @@ public sealed class WireSchemaGuards
         Assert.Contains($"{cs}:1: historical layout marker outside a named fixture", RestatementViolations(cs, retired));
     }
 
-    private static void AssertTypeScriptCalls()
+    private static async Task AssertTypeScriptCallsAsync()
     {
         string[] literals = ["12", "( (12) )", "0x1_2", "0B1_0", "0o1_2", "1_2", "(-0b10)", "12.0", "1.2e1"];
         var refusals = literals.SelectMany(literal => new[]
@@ -1220,16 +1220,17 @@ public sealed class WireSchemaGuards
                 $"{handwritten}:{slotLine}: literal FlatBuffers table slot or size",
                 $"{FrameAdapter}:{slotLine}: literal FlatBuffers table slot or size"
             ]);
-        var (_, violations) = ScanSchemaSources(sources.Keys, path => sources[path]);
+        var (_, violations) = await ScanSchemaSourcesAsync(sources.Keys, path => Task.FromResult(sources[path]));
         Assert.Equal(expected.Order(StringComparer.Ordinal), violations.Order(StringComparer.Ordinal));
     }
 
-    private static (string[] Paths, string[] Violations) ScanSchemaSources(IEnumerable<string> paths, Func<string, string> readSource)
+    private static async Task<(string[] Paths, string[] Violations)> ScanSchemaSourcesAsync(IEnumerable<string> paths, Func<string, Task<string>> readSource)
     {
         var selected = paths.Where(ScansSchemaSource).ToArray();
-        var sources = selected.Select(path => (Path: path, Text: readSource(path))).ToArray();
+        var sources = new List<(string Path, string Text)>();
+        foreach (var path in selected) sources.Add((path, await readSource(path)));
         var violations = sources.SelectMany(source => RestatementViolations(source.Path, source.Text))
-            .Concat(WireConformanceTests.RunWireSourceGuard(sources.Where(source => source.Path.EndsWith(".ts", StringComparison.Ordinal)), FrameAdapter))
+            .Concat(await WireConformanceTests.RunWireSourceGuardAsync(sources.Where(source => source.Path.EndsWith(".ts", StringComparison.Ordinal)), FrameAdapter))
             .ToArray();
         return (selected, violations);
     }

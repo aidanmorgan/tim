@@ -303,7 +303,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
 public static class DeclaredPorts
 {
     private static ElementPortCatalogue? _current;
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
 
     public static ElementPortCatalogue Current =>
         Volatile.Read(ref _current) ?? throw new InvalidOperationException("No element bundle's ports are installed in this process.");

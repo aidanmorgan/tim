@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 /// declared pulse schedule, never from the records themselves.</summary>
 public sealed class MemoryGuardTests
 {
-    private static readonly double Floor = (double)WorkshopConstruction.WorkbenchSurface.Value;
+    private static readonly double Floor = WorkshopConstruction.WorkbenchSurface.Value;
     private static readonly double Half45 = Math.Sqrt(.5);
 
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>

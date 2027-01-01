@@ -216,7 +216,7 @@ public sealed partial class TestRoundTests : IDisposable
     {
         var step = builds ? "" : """<Error Text="the sample does not build" />""";
         var program = await WriteProjectAsync("Sample", SampleProject("bin/Debug/net10.0/Sample.dll", step), LeavesAMark);
-        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Setup, Nothing, Generous, output);
+        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Task.FromResult(Setup), Nothing, Generous, output);
         var saved = await File.ReadAllTextAsync(Path.Combine(folder.FullName, "logs", "faults.txt"), TestContext.Current.CancellationToken);
         Assert.Equal(!builds, saved.Contains("BuildFailed: Sample", StringComparison.Ordinal));
 
@@ -235,7 +235,7 @@ public sealed partial class TestRoundTests : IDisposable
     {
         var old = await WriteProjectAsync("Sample", SampleProject(target, ""), LeavesAMark);
         var current = await WriteProgramAsync(Path.Combine(folder.FullName, "Sample", "elsewhere", "Renamed"), LeavesAMark);
-        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Setup, Nothing, Generous, output);
+        var result = await BuiltRound.RunAsync(Options([Path.Combine(folder.FullName, "Sample")]), _ => Task.FromResult(Setup), Nothing, Generous, output);
 
         Assert.Equal((false, there), (File.Exists($"{old}.started"), File.Exists($"{current}.started")));
         Assert.Equal(!there, result.Faults.Any(fault => fault is { Kind: FaultKind.BuildFailed, Subject: "Sample" }));
@@ -273,9 +273,9 @@ public sealed partial class TestRoundTests : IDisposable
     /// <summary>A round compares the listing with the public test methods only, so every test method must be public. No xunit analyzer asks
     /// for that: xUnit1000 is about test classes.</summary>
     [Fact]
-    public void EveryTestMethodOfTheTestProjectsIsPublic()
+    public async Task EveryTestMethodOfTheTestProjectsIsPublic()
     {
-        var sources = TestRepository.ListFiles(TestProjects()).Where(path => path.EndsWith(".cs", StringComparison.Ordinal)).ToArray();
+        var sources = (await TestRepository.ListFilesAsync(TestProjects())).Where(path => path.EndsWith(".cs", StringComparison.Ordinal)).ToArray();
         Assert.Contains("tools/E2eRunner.Tests/TestRoundTests.cs", sources);
         Assert.Empty(sources.SelectMany(path => HiddenTests(TestRepository.Read(path)).Select(method => $"{path}: {method}")));
     }
@@ -436,7 +436,7 @@ public sealed partial class TestRoundTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(program)!);
         await File.WriteAllTextAsync(program, script, TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync($"{program}.dll", "", TestContext.Current.CancellationToken);
-        Assert.Equal(0, Processes.Run("chmod", ["+x", program]).ExitCode);
+        Assert.Equal(0, (await Processes.RunAsync("chmod", ["+x", program])).ExitCode);
         return program;
     }
 }
