@@ -20,7 +20,7 @@ public sealed class OutsideGitHooksTests : IDisposable
         var before = await ReadAsync(repository);
 
         // The class makes a repository of its own, sets its user, and commits in it.
-        var start = new ProcessStartInfo("dotnet", [typeof(OutsideGitHooksTests).Assembly.Location, "-noColor", "-class", typeof(ArtifactTests).FullName!])
+        var start = new ProcessStartInfo(TestRepository.Dotnet, [typeof(OutsideGitHooksTests).Assembly.Location, "-noColor", "-class", typeof(ArtifactTests).FullName!])
         {
             RedirectStandardOutput = true, RedirectStandardError = true,
         };

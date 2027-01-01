@@ -17,9 +17,10 @@ import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { hasConnection, instanceAt, member, parameter, savedConstruction } from './workshop-wire.ts';
 import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKindNames } from './.enums/schema-tables.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -46,40 +47,29 @@ async function click(driver: WorkshopDriver, x: number, y: number): Promise<void
 }
 
 function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, lampSlot: number, battSlot: number, detSlot: number, counterSlot: number): void {
-    const saved = decodeSavedConstruction(bytes);
-    const construction = saved.construction()!;
+    const construction = savedConstruction(bytes);
     const count = construction.connectionsLength();
     assert.equal(count, 4, `Expected 4 connections in save, got ${count}`);
-    const gateId = construction.instances(gateSlot)!.id();
-    const lampId = construction.instances(lampSlot)!.id();
-    const battId = construction.instances(battSlot)!.id();
-    const detId = construction.instances(detSlot)!.id();
-    const counterId = construction.instances(counterSlot)!.id();
+    const gateId = instanceAt(construction, gateSlot).id();
+    const lampId = instanceAt(construction, lampSlot).id();
+    const battId = instanceAt(construction, battSlot).id();
+    const detId = instanceAt(construction, detSlot).id();
+    const counterId = instanceAt(construction, counterSlot).id();
 
-    // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
-        const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
-        for (let i = 0; i < count; i++) {
-            const edge = construction.connections(i)!;
-            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === fromSocket && edge.toSocket() === toSocket) return true;
-        }
-        return false;
-    };
-    assert.ok(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
-    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert.ok(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
+    assert.ok(hasConnection(construction, counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
+    assert.ok(hasConnection(construction, counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasConnection(construction, battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasConnection(construction, detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
     // Counter assertions expose only the Counter configuration; threshold belongs to other generic record uses.
-    const counterInst: Pick<InstanceRecord, 'partId' | 'parametersLength' | 'parameters'> = construction.instances(counterSlot)!;
+    const counterInst = instanceAt(construction, counterSlot);
     assert.equal(counterInst.partId(), 'counter');
     // C-Memory: the Counter target is its declared target_count parameter (the record's target_count field and the f32 threshold
     // coercion are both deleted).
-    const counterTarget = Array.from({length: counterInst.parametersLength()}, (_, i) => counterInst.parameters(i)!).find(p => p.key() === 'target_count');
-    assert.equal(counterTarget?.value(), 3);
+    assert.equal(parameter(counterInst, 'target_count'), 3);
 }
 
 function counterRow(snapshot: RunResetSnapshot): Readonly<ActivationMemoryRecordT> {
-    const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.PulseCount);
+    const rows = snapshot.activationMemory.filter(row => member(ActivationNodeKindNames, row.kind, 'node kind') === ActivationNodeKind.PulseCount);
     assert.equal(rows.length, 1, `Expected one committed counter row, got ${rows.length}`);
     return rows[0];
 }
@@ -117,7 +107,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Gate, upstream ball, lamp, battery, detector (tilt -90 deg) and counter, wired through the connection buttons, then one
@@ -190,7 +180,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
         let previousSeq = -1n;
         while (Date.now() - started < windowMs) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 const blade = slot.bodies.find(b => b.id === BLADE_BODY_ID);

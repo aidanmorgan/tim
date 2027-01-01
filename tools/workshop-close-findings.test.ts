@@ -80,7 +80,9 @@ test('no Chrome suite closes its driver with close() in a suite after hook', () 
         'after(async () => { if (driver) { await driver.close(); } });']) {
         assert.equal(closesInHook(form), true, form);
     }
-    assert.equal(closesInHook('after(async () => { await driver?.closeAfterSuite(); });'), false);
+    for (const form of ['after(async () => { await driver.closeAfterSuite(); });', 'after(async () => { await WorkshopDriver.closeAfterSuite(driver); });']) {
+        assert.equal(closesInHook(form), false, form);
+    }
 });
 
 test('a clean close passes (control), and a finding is raised once, not again for later tests', () => {

@@ -131,8 +131,8 @@ internal static class SuiteCatalogue
     public static readonly IReadOnlyList<SuiteDeclaration> All =
     [
         Serial(SuiteId.Cat017,
-            [new(TimingReason.MeasuresWallTime, "Records each blade sample's wall-clock age (Date.now() - started).", 189),
-             new(TimingReason.AssertsWallClockRate, "Asserts at least 20/30 distinct pose publications over a wall-clock window.", 196),
+            [new(TimingReason.MeasuresWallTime, "Records each blade sample's wall-clock age (Date.now() - started).", 176),
+             new(TimingReason.AssertsWallClockRate, "Asserts at least 20/30 distinct pose publications over a wall-clock window.", 183),
              Owner("Owner decision, 19 Oct 2026: the System Clock suite runs alone.", 1)],
             new PartId("clock"), Set(new PartId("ball"), new PartId("battery"), new PartId("clock"), new PartId("counter"), new PartId("powered_gate")), [],
             Set(Signal, Electrical), Set(Gizmo, Guide, Wire, Config)),
@@ -141,7 +141,7 @@ internal static class SuiteCatalogue
             new PartId("domino"), Set(new PartId("domino"), new PartId("lamp")), Set(DominoEffect), Set(Signal),
             Set(Gizmo, Guide, Wire, Levels, Present)),
         Serial(SuiteId.Cat037,
-            [new(TimingReason.MeasuresWallTime, "Stamps samples with Date.now() - started and asserts s.t < 2200 and s.t < 400.", 169)],
+            [new(TimingReason.MeasuresWallTime, "Stamps samples with Date.now() - started and asserts s.t < 2200 and s.t < 400.", 164)],
             new PartId("latch"), Set(new PartId("ball"), new PartId("battery"), new PartId("delay"), new PartId("lamp"), new PartId("latch"), new PartId("powered_gate"),
                 new PartId("switch")), [], Set(Signal, Electrical), Set(Gizmo, Wire, Config, Present)),
         Serial(SuiteId.Cat014,

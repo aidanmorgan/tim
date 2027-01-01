@@ -3,7 +3,7 @@ import { Builder } from 'flatbuffers';
 import { AnimationDeferralCause, CommandKind, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../e2e/.enums/mirrored.js';
-import { present } from './present.js';
+import { present } from '../present.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
 import type { ManagedHost, ManagedImports } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.

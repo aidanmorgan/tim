@@ -48,9 +48,62 @@ public sealed partial class CommitHooksTests : IDisposable
         Assert.DoesNotContain(Directory.GetFileSystemEntries(scene.Temporary), left => left.Contains("csharp-gate", StringComparison.Ordinal));
     }
 
+    /// <summary>Git commits what is staged when the hook ends. Anvil's hook is its last program, so a file staged then was seen by no check.</summary>
+    [Fact]
+    public async Task ACommitWhoseStagedFilesChangeDuringItsCheckIsRefused()
+    {
+        await CreateRepositoryAsync();
+        var head = await GitAsync("rev-parse", "HEAD");
+        scene.Answer("anvil", "touch late.ts; git add late.ts");
+        var refused = await scene.RunAsync(repository, "git", "commit", "--allow-empty", "-m", "good");
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains("the staged files changed while this commit was checked", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(head, await GitAsync("rev-parse", "HEAD"));
+    }
+
+    /// <summary>Git gives the hook another index file for these two, which holds what this commit takes.</summary>
+    [Theory]
+    [InlineData("-a")]
+    [InlineData("package.ts")]
+    public async Task ACommitThatStagesItsFilesItselfIsMade(string files)
+    {
+        await CreateRepositoryAsync();
+        var file = Path.Combine(repository, "package.ts");
+        await File.WriteAllTextAsync(file, "", TestContext.Current.CancellationToken);
+        await GitAsync("add", "package.ts");
+        await GitAsync("commit", "--no-verify", "-m", "a file");
+        await File.WriteAllTextAsync(file, "// changed", TestContext.Current.CancellationToken);
+        await GitAsync("commit", "-m", "good", files);
+        Assert.Equal("// changed", await GitAsync("show", "HEAD:package.ts"));
+    }
+
+    /// <summary>A name from an ended check, or the short try of another waiting one, once named a process that had nothing to do with the wait,
+    /// and the rules say to end the named process when a check hangs.</summary>
+    [Fact]
+    public async Task ACommitNamesNoProcessWhenTheHolderHasNotWrittenItsName()
+    {
+        await CreateRepositoryAsync();
+        var file = Path.Combine(repository, ".git", "commit-check.lock");
+        var ended = (await scene.RunAsync(repository, "sh", "-c", "echo $$")).Output.Trim();
+        await File.WriteAllTextAsync(file, $"/old (process {ended}, since 01:02:03)\n", TestContext.Current.CancellationToken);
+        Assert.Equal(0, (await scene.RunAsync(scene.Answers, "mkfifo", "reached", "release")).ExitCode);
+        using var holder = scene.Start(repository, "lockf", "-k", file, "sh", "-c", "echo > \"$STAND_IN/reached\"; read -r _ < \"$STAND_IN/release\"");
+        Assert.Equal(0, (await scene.RunAsync(repository, "cat", Path.Combine(scene.Answers, "reached"))).ExitCode);
+        using var commit = StartCommit("repository");
+        try
+        {
+            var said = await ReadWaitAsync(commit);
+            Assert.Contains("whose process is not known yet", said, StringComparison.Ordinal);
+            Assert.DoesNotContain(ended, said, StringComparison.Ordinal);
+            await ReleaseAsync();
+            await AssertCommittedAsync(commit);
+        }
+        finally { EndAll(holder, commit); }
+    }
+
     /// <summary>Four checks at once took the computer to a load of 72. When the second commit has said that it waits, the check of the first
     /// goes on for two more seconds and then has steps left. A check that did not wait would start its tools in that time. Two wait, so they
-    /// also compete for the lock when it is free. The file must stay: a later check would otherwise lock a new file of the same name.</summary>
+    /// also compete for the lock when it is free. The file must stay, without a name: a later check would otherwise lock a new file of the same name.</summary>
     [Fact]
     public async Task ACommitStartsNoToolBeforeTheCheckOfAnotherWorktreeHasEnded()
     {
@@ -78,7 +131,7 @@ public sealed partial class CommitHooksTests : IDisposable
         Assert.Equal(["lane", "other-lane"], new[] { turns[4], turns[7] }.Order(StringComparer.Ordinal));
         Assert.Equal(3, new[] { turns[0], turns[3], turns[6] }.Distinct().Count());
         Assert.Equal([turns[0], turns[3], turns[6]], [turns[2], turns[5], turns[8]]);
-        Assert.Contains($"/{turns[7]} (process ", await File.ReadAllTextAsync(Path.Combine(repository, ".git", "commit-check.lock"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("", await File.ReadAllTextAsync(Path.Combine(repository, ".git", "commit-check.lock"), TestContext.Current.CancellationToken));
     }
 
     /// <summary>The message names a process that is safe to end: its tools end with it. They also end when the commit itself is ended.</summary>

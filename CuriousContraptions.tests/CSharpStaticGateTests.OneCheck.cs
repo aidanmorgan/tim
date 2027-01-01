@@ -94,7 +94,7 @@ public sealed partial class CSharpStaticGateTests
     [Theory]
     [InlineData("package.json", "\"lint:check\": \"node tools/lint/check.ts\"")]
     [InlineData(".githooks/pre-commit", "(cd \"$snapshot\" && node tools/lint/check.ts --commit \"$repository\" --for \"$1\")")]
-    [InlineData(".githooks/pre-commit", "exec anvil hook pre-commit")]
+    [InlineData(".githooks/pre-commit", "anvil hook pre-commit")]
     [InlineData(".githooks/pre-merge-commit", "node tools/lint/check.ts")]
     [InlineData(".githooks/pre-push", "(cd \"$snapshot\" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2 && node tools/lint/check.ts) < /dev/null")]
     [InlineData(".claude/skills/full-round/full-round.sh", "npm run lint:check &&")]

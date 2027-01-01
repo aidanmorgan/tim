@@ -1837,6 +1837,29 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the implementer of the quick commit check, in the next slice.
 - **status:** open.
 
+<a id="godot-exporter-crash"></a>
+
+### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
+
+- **source:** the first attempt to commit `ae889124`, 23:16:51, about 14 s after the exporter started, load average about 80.
+- **summary:** the step that packs the web game (`2dog.import --export-pack Web`) ended with code 139, so the hook refused the commit. The same staged files passed at the second attempt.
+- **evidence:** `EXC_BAD_ACCESS` at address 0x0 on a thread of Godot's own: `libgodot-editor.dylib+30017404`, called from `+21491420`. Report: `dotnet-2027-01-01-231653.ips` in `~/Library/Logs/DiagnosticReports`.
+- **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
+- **cause:** not known. The commit changed no scene, asset or C# of the game.
+- **if it comes again:** compare the two offsets first.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="arch-9a-row-count"></a>
+
+### `arch-9a-catalogue` expects 22 rows in the parts list (1 January 2027)
+
+- **source:** the review of `ae889124`; older than that slice.
+- **summary:** `tools/e2e/arch-9a-catalogue.test.ts:117` expects 22 rows, and the bundle gives 78, so the suite fails when it is run. The row positions in that file (`LAST_UNSCROLLED_ROW`, `LAST_ROW_Y_SCROLLED`) are for the same 22 rows.
+- **destination:** the browser phase, when the suite is switched on again.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet

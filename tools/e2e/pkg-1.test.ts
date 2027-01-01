@@ -9,7 +9,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { decodeSavedConstruction, instancesOf } from './workshop-wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -37,7 +37,7 @@ describe('PKG-1: Receiver, Bowling ball and Springboard element packages E2E', (
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Bowling ball lifted above the bench point, the Springboard under it, and the Receiver to the left; then the S0 snapshot.
@@ -59,7 +59,7 @@ describe('PKG-1: Receiver, Bowling ball and Springboard element packages E2E', (
     function savedPartIds(slot: Uint8Array): string[] {
         const construction = decodeSavedConstruction(slot).construction();
         assert.ok(construction, 'the saved slot holds a construction');
-        return Array.from({ length: construction.instancesLength() }, (_, i) => construction.instances(i)!.partId() ?? '');
+        return instancesOf(construction).map(instance => instance.partId() ?? '');
     }
 
     async function runResetCycle(s0: RunResetSnapshot, label: string): Promise<void> {

@@ -20,7 +20,7 @@ describe('ENGINE-CORE-2b2: Certificate & Directed Rounding Removal (Pure TGS Sof
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Real-time ball drop and Workbench resting contact without certificate/directed rounding overhead', { timeout: 120000 }, async () => {

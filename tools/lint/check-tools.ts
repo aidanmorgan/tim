@@ -359,6 +359,19 @@ async function waitForLock(file: string, interrupted: AbortSignal): Promise<void
 }
 
 /**
+ * Whom a check waits for. Only the holder writes its name, and it has the lock until it ends, so a name counts while its process runs. There
+ * is none while the holder has not written it yet, or when another waiting check has only just tried the lock.
+ */
+function readHolder(file: string): string {
+    const name = readFileSync(file, 'utf8').trim();
+    const unknown = `another one, whose process is not known yet; ${file} names it as soon as it is`;
+    const id = /\(process (?<id>\d+),/u.exec(name)?.groups?.['id'];
+    if (id === undefined) return unknown;
+    try { process.kill(Number(id), 0); } catch { return unknown; } // It has ended.
+    return `the one of ${name}`;
+}
+
+/**
  * Waits until no other worktree of the repository has its commit checked: one check alone can keep the whole computer busy. lockf locks the
  * open file, which only this process keeps, so the system frees the lock when the check ends, in whatever way, and not before. A slow check
  * is no failed check, so the wait has no limit. The file names the holder: this process, which ends everything that it started when it is ended.
@@ -367,11 +380,12 @@ async function takeTurn(repository: string, interrupted: AbortSignal): Promise<v
     const folder = execFileSync('git', ['-C', repository, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
     const file = path.join(folder, 'commit-check.lock');
     const lock = openSync(file, 'a+');
-    if (!takeLock(lock)) {
-        console.error(`This commit check waits for the one of ${readFileSync(file, 'utf8').trim()}. One runs at a time.`);
-        // Of several that wait, one gets the lock. The others wait again.
-        do await waitForLock(file, interrupted); while (!takeLock(lock));
+    // Of several that wait, one gets the lock. The others say for whom they wait now, and wait again.
+    while (!takeLock(lock)) {
+        console.error(`This commit check waits for ${readHolder(file)}. One runs at a time.`);
+        await waitForLock(file, interrupted);
     }
+    process.on('exit', () => { ftruncateSync(lock); });
     ftruncateSync(lock);
     writeSync(lock, `${repository} (process ${process.pid}, since ${new Date().toLocaleTimeString('en-GB')})\n`);
 }

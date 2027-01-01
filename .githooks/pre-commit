@@ -11,6 +11,9 @@ if [ "${CSHARP_GATE_STAGED_HOOK:-}" != "1" ]; then
     exit $status
 fi
 
+# Git reads the index again after this hook, and a `git add` during the check can still change it. What is checked must be what is committed.
+checked=$(git write-tree)
+
 # No committed file may sit in a build output directory: the snapshot's file walk skips them, and the guard exempts
 # the SDK's generated sources there (CSharpStaticGateTests refuses them in a local git checkout).
 if git ls-files --cached | grep -E '(^|/)(bin|obj|\.godot)/'; then
@@ -34,4 +37,10 @@ repository=$PWD
 rm -rf "$snapshot"
 trap - EXIT
 
-exec anvil hook pre-commit
+anvil hook pre-commit
+
+if [ "$(git write-tree)" != "$checked" ]; then
+    echo "pre-commit: the staged files changed while this commit was checked, so nothing is committed." >&2
+    echo "Look at what is staged now (git status), then commit again. Stage nothing while a commit is being checked." >&2
+    exit 1
+fi

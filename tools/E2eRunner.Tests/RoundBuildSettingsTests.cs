@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CuriousContraptions.TestRound;
 using Xunit;
 
@@ -48,6 +49,35 @@ public sealed class RoundBuildSettingsTests : IDisposable
         }
         foreach (var said in new[] { "build.txt", "Sample.txt" })
             Assert.Equal("false 1", (await File.ReadAllTextAsync(Path.Combine(project, said), TestContext.Current.CancellationToken)).Trim());
+    }
+
+    /// <summary>An ordinary project, one with another SDK, and one below a Directory.Build.props of its own. A build that names a server of its
+    /// own, as the commit check does, may have it.</summary>
+    [Theory]
+    [InlineData("CuriousContraptions.tests")]
+    [InlineData("CuriousContraptions.web")]
+    [InlineData("CuriousContraptions.FlatBuffers")]
+    public async Task NoProjectUsesTheCompilerServerThatAllBuildsShare(string project)
+    {
+        Assert.Equal("false", await ReadSharedCompilationAsync(project, null));
+        Assert.NotEqual("false", await ReadSharedCompilationAsync(project, "own"));
+    }
+
+    private static async Task<string> ReadSharedCompilationAsync(string project, string? server)
+    {
+        var start = new ProcessStartInfo(TestRepository.Dotnet, ["msbuild", Path.Combine(TestRepository.Root, project, $"{project}.csproj"), "-getProperty:UseSharedCompilation", "-nologo", "-noAutoResponse"])
+        {
+            RedirectStandardOutput = true,
+        };
+        // A round hands its own settings down; here the project alone must decide.
+        start.Environment.Remove("UseSharedCompilation");
+        start.Environment.Remove("SharedCompilationId");
+        if (server is not null) start.Environment["SharedCompilationId"] = server;
+        using var query = Process.Start(start)!;
+        var said = await query.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await query.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(query.ExitCode == 0, said);
+        return said.Trim();
     }
 
     public void Dispose() => folder.Delete(recursive: true);

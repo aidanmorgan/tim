@@ -12,10 +12,11 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
+import { present } from '../present.ts';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
+import { authoredState, connectionAt, declaredSocket, instanceAt, instancesOf, parameter, savedConstruction } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -45,10 +46,10 @@ const BENCH = { bodies: 3 };
 
 /** The saved Supply → PowerIn links as `source→target` instance ids, and every plate's saved minimum_mass. */
 function savedCircuits(bytes: Uint8Array): { links: string[]; minimums: number[] } {
-    const construction = decodeSavedConstruction(bytes).construction()!;
+    const construction = savedConstruction(bytes);
     const links: string[] = [];
     for (let i = 0; i < construction.connectionsLength(); i++) {
-        const edge = construction.connections(i)!;
+        const edge = connectionAt(construction, i);
         assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical, 'every saved link is electrical');
         assert.equal(edge.fromSocket(), declaredSocket(construction, edge.source(), PortRole.Supply), 'every saved link leaves Supply');
         assert.equal(edge.toSocket(), declaredSocket(construction, edge.target(), PortRole.PowerIn), 'every saved link enters PowerIn');
@@ -56,7 +57,7 @@ function savedCircuits(bytes: Uint8Array): { links: string[]; minimums: number[]
     }
     const minimums: number[] = [];
     for (let i = 0; i < construction.instancesLength(); i++) {
-        const instance = construction.instances(i)!;
+        const instance = instanceAt(construction, i);
         if (instance.partId() === 'pressure_plate') minimums.push(parameter(instance, 'minimum_mass'));
     }
     return { links: links.toSorted(), minimums };
@@ -76,7 +77,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     async function wire(source: Point, target: Point): Promise<void> {
@@ -117,23 +118,23 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         let previousSeq = -1n;
         while (Date.now() - started < windowMs) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 for (const id of BLADES) {
                     const blade = slot.bodies.find(b => b.id === id);
-                    if (blade) blades.get(id)!.push(blade);
+                    if (blade) present(blades.get(id), `samples of blade ${id}`).push(blade);
                 }
             }
             await driver.page.waitForTimeout(25);
         }
         await driver.expectRunAdvanced(s0);
-        for (const id of BLADES) assert.ok(blades.get(id)!.length > 20, `Expected >20 poses of blade ${id}, got ${blades.get(id)!.length}`);
+        for (const id of BLADES) assert.ok(present(blades.get(id), `samples of blade ${id}`).length > 20, `Expected >20 poses of blade ${id}, got ${present(blades.get(id), `samples of blade ${id}`).length}`);
         return blades;
     }
 
     function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string): void {
         for (const id of BLADES) {
-            const highest = Math.max(...blades.get(id)!.map(b => b.py));
+            const highest = Math.max(...present(blades.get(id), `samples of blade ${id}`).map(b => b.py));
             if (id === open) {
                 assert.ok(highest > OPEN_MIN_PY, `${label}: the loaded plate's gate (blade ${id}) opens, max py=${highest}`);
             } else {
@@ -180,8 +181,8 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         }
         const s0 = await driver.captureSnapshot(BENCH);
         const bytes = await driver.readNewestSave();
-        const construction = decodeSavedConstruction(bytes).construction()!;
-        const kinds = Array.from({ length: construction.instancesLength() }, (_, i) => construction.instances(i)!.partId());
+        const construction = savedConstruction(bytes);
+        const kinds = instancesOf(construction).map(instance => instance.partId());
         assert.equal(kinds.length, 29, `all 29 parts are on the bench, got ${kinds.length}`);
         assert.equal(kinds.filter(k => k === 'pressure_plate').length, 9, '9 plates');
         for (const kind of ['counter', 'clock', 'latch']) assert.equal(kinds.filter(k => k === kind).length, 5, `5 ${kind}s`);

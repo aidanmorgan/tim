@@ -15,7 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { connectionAt, declaredSocket, decodeSavedConstruction, instanceAt } from './workshop-wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -48,7 +48,7 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     /** The source's only remaining Connect row (its last row) to the target's single text socket choice. */
@@ -89,10 +89,10 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
         const construction = decodeSavedConstruction(slot).construction();
         assert.ok(construction, 'the saved slot holds a construction');
         const parts = Array.from({ length: construction.instancesLength() }, (_, i) =>
-            [construction.instances(i)!.id(), construction.instances(i)!.partId() ?? ''] as const);
+            [instanceAt(construction, i).id(), instanceAt(construction, i).partId() ?? ''] as const);
         assert.deepEqual(parts, [[1n, 'ball'], [2n, 'switch'], [3n, 'delay'], [4n, 'lamp']], 'the packaged parts save with their identities');
         const links = Array.from({ length: construction.connectionsLength() }, (_, i) => {
-            const link = construction.connections(i)!;
+            const link = connectionAt(construction, i);
             return [link.source(), link.fromSocket(), link.target(), link.toSocket(), link.domain()] as const;
         });
         // Each saved socket is the endpoint part's declared-port index for the role the link joins.
