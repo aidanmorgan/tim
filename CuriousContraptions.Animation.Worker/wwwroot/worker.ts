@@ -29,8 +29,6 @@ interface AnimationHost {
 interface BrowserMessage { bootstrap?: unknown; masterPort?: unknown; animationControl?: unknown; dispose?: unknown }
 interface MasterPortMessage { scheduleControl?: unknown; tickRing?: unknown; eventRing?: unknown }
 interface AnimationExports { CuriousContraptions: { Animation: { Worker: { Program: AnimationHost } } } }
-interface AnimationImports { observation(bytes: Uint8Array): void; now(): number; reply(bytes: Uint8Array): void; batch(bytes: Uint8Array): void; }
-let host: AnimationHost;
 let port: MessagePort | undefined;
 let service: ReturnType<typeof setInterval> | undefined;
 let disposed = false, bootstrapped = false;
@@ -77,14 +75,14 @@ function turn() {
         }
     host.Service();
 }
-runtime.setModuleImports<AnimationImports>('workshopAnimation', {
+runtime.setModuleImports('workshopAnimation', {
     observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
     now: () => performance.now(),
     reply(bytes) { post('animationOutput', bytes); },
     batch(bytes) { post('animationBatch', bytes); }
 });
 const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
-host = exports.CuriousContraptions.Animation.Worker.Program;
+const host = exports.CuriousContraptions.Animation.Worker.Program;
 function browserMessage({ data, ports }: MessageEvent<unknown>) {
     if (data === null || typeof data !== 'object') throw new Error('Unsupported Animation browser envelope.');
     const message: BrowserMessage = data, boot = message.bootstrap instanceof Uint8Array;

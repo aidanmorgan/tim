@@ -69,7 +69,7 @@ function afterHooks(source: string) {
     }
     return hooks;
 }
-const closesInHook = (source: string) => afterHooks(source).some(hook => /\.close\(\)/.test(hook));
+const closesInHook = (source: string) => afterHooks(source).some(hook => hook.includes('.close()'));
 test('no Chrome suite closes its driver with close() in a suite after hook', () => {
     const directory = new URL('../../tools/e2e/', import.meta.url);
     const offenders = readdirSync(directory).filter(name => name.endsWith('.test.ts'))

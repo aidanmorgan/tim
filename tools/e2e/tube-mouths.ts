@@ -14,7 +14,7 @@ const MOUTHS: Readonly<Record<TubePart, Readonly<Record<MouthEnd, { at: Vec3; ou
     pipe: { start: { at: [-1.89, 0, 0], out: [-1, 0, 0] }, end: { at: [1.89, 0, 0], out: [1, 0, 0] } },
     pipe_bend_45: {
         start: { at: [-1.00844, 0.182689, 0], out: [-1, 0, 0] },
-        end: { at: [0.842256, -0.583894, 0], out: [0.707107, -0.707107, 0] },
+        end: { at: [0.842256, -0.583894, 0], out: [Math.SQRT1_2, -Math.SQRT1_2, 0] },
     },
     pipe_bend_90: {
         start: { at: [-1.787056, 0.702944, 0], out: [-1, 0, 0] },
@@ -30,7 +30,7 @@ export function screen(x: number, y: number, z: number): { x: number; y: number 
 
 function numberAt(snapshot: RunResetSnapshot, path: string): number {
     const value = snapshotValue(snapshot, path);
-    if (typeof value !== 'number') throw new Error(`expected a decoded number at ${path}`);
+    if (typeof value !== 'number') throw new TypeError(`expected a decoded number at ${path}`);
     return value;
 }
 
@@ -48,7 +48,7 @@ export function pose(snapshot: RunResetSnapshot, id: number): { position: Vec3; 
     const axis = (a: 'x' | 'y' | 'z') => (numberAt(snapshot, `${prefix}.cell.${a}`) + numberAt(snapshot, `${prefix}.local.${a}`)) / 16;
     const q = (c: 'x' | 'y' | 'z' | 'w') => numberAt(snapshot, `${prefix}.rotation.${c}`);
     const part = snapshotValue(snapshot, `${prefix}.partId`);
-    if (typeof part !== 'string') throw new Error(`instance ${id} has no part ID`);
+    if (typeof part !== 'string') throw new TypeError(`instance ${id} has no part ID`);
     return { position: [axis('x'), axis('y'), axis('z')], rotation: [q('x'), q('y'), q('z'), q('w')], part };
 }
 

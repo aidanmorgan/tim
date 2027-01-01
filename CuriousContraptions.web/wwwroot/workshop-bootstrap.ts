@@ -1,35 +1,36 @@
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, serviceWorkers, startupMilliseconds, FileError, MemoryError, LoadingStage } from './workshop-isolation.js';
+// The game asks for these two itself later. Named here, they are missed at once and by the page's first script, as every start script is.
+import './workshop-client.js';
+import './workshop-observation.js';
 interface EngineConfiguration { args: string[]; canvasResizePolicy: number; ensureCrossOriginIsolationHeaders: boolean; executable: string; experimentalVK: boolean; focusCanvas: boolean; gdextensionLibs: string[]; fileSizes?: Record<string, number>; onProgress?: (current: number, total: number) => void; }
 interface GameEngine { requestQuit(): void; init(executable: string): Promise<void>; preloadFile(source: string, destination: string): Promise<void>; start(options: { args: string[] }): Promise<void>; }
 declare const Engine: { new(config: EngineConfiguration): GameEngine; getMissingFeatures(options: { threads: boolean }): string[]; unload(): void; };
 enum StatusMode { Initial, Hidden, Progress, Notice }
 export enum BootstrapFailureReason { ManifestUnavailable = 1, ManifestInvalid }
-export class BootstrapFailure extends FileFailure {
-    constructor(readonly reason: BootstrapFailureReason, message: string, cause?: unknown) {
-        super(message, cause); this.name = 'BootstrapFailure';
+export class BootstrapError extends FileError {
+    readonly reason: BootstrapFailureReason;
+    constructor(reason: BootstrapFailureReason, message: string, cause?: unknown) {
+        super(message, cause); this.name = 'BootstrapError'; this.reason = reason;
     }
 }
 async function loadManifest(): Promise<Record<string, number>> {
     let response: Response;
     try { response = await fetch('twodog.sizes.json'); }
-    catch (cause) { throw new BootstrapFailure(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.', cause); }
-    if (!response.ok) throw new BootstrapFailure(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.');
+    catch (cause) { throw new BootstrapError(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.', cause); }
+    if (!response.ok) throw new BootstrapError(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.');
     let value: unknown;
     try { value = await response.json(); }
-    catch (cause) { throw new BootstrapFailure(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.', cause); }
+    catch (cause) { throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.', cause); }
     if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0)
-        throw new BootstrapFailure(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
+        throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
     const sizes: Record<string, number> = {};
     for (const [name, size] of Object.entries(value)) {
         if (name.length === 0 || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
-            throw new BootstrapFailure(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
+            throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
         sizes[name] = size;
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
-// The game asks for these two itself later. Named here, they are missed at once and by the page's first script, as every start script is.
-import './workshop-client.js';
-import './workshop-observation.js';
 const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.Preparing]: 'Preparing your browser',
     [LoadingStage.PreparingWithReload]: 'Preparing your browser (the page reloads once)',
@@ -115,7 +116,7 @@ function reportTimings(downloadsDone: boolean) {
     const rows = performance.getEntriesByType('resource')
         .filter((entry) => entry instanceof PerformanceResourceTiming)
         .filter((entry) => entry.transferSize > 100000)
-        .sort((a, b) => b.transferSize - a.transferSize)
+        .toSorted((a, b) => b.transferSize - a.transferSize)
         .map((entry) => ({
             file: entry.name.replace(/.*\//, ''),
             'wire kB': Math.round(entry.transferSize / 1000),
@@ -138,14 +139,14 @@ function startFailure(value: unknown): Error | undefined {
         return new Error('The engine stopped: ' + ('message' in value ? String(value.message) : 'no reason given'), { cause: value });
     if (!(value instanceof Error)) return undefined;
     const stack = value.stack ?? '';
-    return /-extension:\/\//.test(stack) && !stack.includes(site) ? undefined : value;
+    return stack.includes('-extension://') && !stack.includes(site) ? undefined : value;
 }
 /** What failed while the engine's loader worked. It loads the files and reserves the memory of the program. So a file is the cause, unless the
  * browser refused the memory, which it says with a RangeError, or the program has itself stopped. */
 function loaderFailure(value: unknown) {
     const failure = startFailure(value);
     if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
-    return failure instanceof RangeError ? new MemoryFailure(failure) : new FileFailure(failure.message, failure);
+    return failure instanceof RangeError ? new MemoryError(failure) : new FileError(failure.message, failure);
 }
 /** The page has one progress bar, that of the loading screen. */
 function progressBar() {
@@ -235,7 +236,7 @@ function progressBar() {
         noAnswer = largeFiles().some(({ file }) => !arrivals.has(file));
         showExplanations();
     }
-    navigator.serviceWorker?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+    serviceWorkers()?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
         if (!isArrival(data)) return;
         arrivals.set(data.file, data);
         if (noAnswer) explainNoAnswer();
@@ -268,7 +269,7 @@ function progressBar() {
         endDownload();
         try { retiring?.requestQuit(); } catch (cleanupError) { console.error(cleanupError); }
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
-        const starting = statusOverlay.isConnected, fileFailure = error instanceof FileFailure;
+        const starting = statusOverlay.isConnected, fileFailure = error instanceof FileError;
         displayFailureNotice(error);
         if (starting) void workshopStart.recover(reasonOf(error), fileFailure, fileFailure ? workshopStart.notArrived : '');
         else void nameNewBuild();
@@ -315,9 +316,9 @@ function progressBar() {
             reportTimings(downloadsDone);
             setStatusMode(StatusMode.Hidden);
         })
-        .catch(error => stopIsolation(startFailure(error) ?? error));
+        .catch((error: unknown) => stopIsolation(startFailure(error) ?? error));
 }()).catch((error: unknown) => {
     // The start broke before anything listened for its failures.
     console.error(error);
-    return workshopStart.recover(reasonOf(error), error instanceof FileFailure);
+    return workshopStart.recover(reasonOf(error), error instanceof FileError);
 });

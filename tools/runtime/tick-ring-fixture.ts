@@ -4,6 +4,7 @@ export function payload(record: number, length: number) {
     for (let index = 0; index < length; index++) bytes[index] = record * 7 + index & 0xff;
     return bytes;
 }
-export function whole(bytes: Uint8Array, record: number) {
-    return bytes.length > 0 && bytes.every((value, index) => value === (record * 7 + index & 0xff));
+/** Whether the record is there, and every byte of it is its own. */
+export function whole(bytes: Uint8Array | undefined, record: number) {
+    return bytes !== undefined && bytes.length > 0 && bytes.every((value, index) => value === (record * 7 + index & 0xff));
 }

@@ -17,7 +17,7 @@ try {
         send({ kind: StressMessage.Ring, ring: worker.posted[0] });
         while (Atomics.load(state, 0) < data.readers) Atomics.wait(state, 0, Atomics.load(state, 0), 5);
         let random = data.seed >>> 0, written = 0n;
-        const next = () => random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+        const next = () => { random = (Math.imul(random, 1664525) + 1013904223) >>> 0; return random; };
         while (written < BigInt(data.total)) {
             const size = BigInt(1 + next() % data.capacity);
             const to = written + size > BigInt(data.total) ? BigInt(data.total) : written + size;

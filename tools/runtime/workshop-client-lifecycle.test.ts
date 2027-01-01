@@ -4,9 +4,9 @@ import type { TestContext } from 'node:test';
 const clientExports = ['create', 'activate', 'status', 'dispose', 'send', 'now', 'acknowledgement', 'completeAcknowledgement', 'animationControl',
     'animationReady', 'eventBytes', 'newestTick', 'readTick'] as const;
 type ClientApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), typeof clientExports[number]>;
-interface Timer { callback(): void; delay: number; }
+interface Timer { callback: () => void; delay: number; }
 interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
-interface HarnessWorker { terminated: boolean; onmessage(event: { data: unknown }): void; onerror(event: { message: string }): void; onmessageerror(event: unknown): void; }
+interface HarnessWorker { terminated: boolean; onmessage: (event: { data: unknown }) => void; onerror: (event: { message: string }) => void; onmessageerror: (event: unknown) => void; }
 type Harness = Awaited<ReturnType<typeof clientHarness>>;
 // Deterministic controls for the actual JS client at its clock, Worker, timer and managed-delegate boundaries. No browser/GPU qualification is claimed.
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import nodeTest from 'node:test';
 // Every case is bounded: a harness that can never settle (a creation that fails before its workers exist, a leaked port or timer)
 // fails here within the bound instead of hanging the run.
 const TestBoundMilliseconds = 10_000;
-const test = (name: string, body: (context: TestContext) => void | Promise<void>) => nodeTest(name, { timeout: TestBoundMilliseconds }, body);
+const test = (name: string, body: (context: TestContext) => void | Promise<void>) => { nodeTest(name, { timeout: TestBoundMilliseconds }, body); };
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
@@ -23,8 +23,8 @@ import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { realmExports } from './realm-exports.js';
 /** These two stand for the page's own classes: their module needs a page to load. */
-class FileFailure extends Error {}
-class MemoryFailure extends Error { constructor(cause?: unknown) { super('not enough memory', { cause }); } }
+class FileError extends Error { override name = 'FileError'; }
+class MemoryError extends Error { override name = 'MemoryError'; constructor(cause?: unknown) { super('not enough memory', { cause }); } }
 
 const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js');
 const source = readFileSync(path, 'utf8');
@@ -77,7 +77,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+            : { FileError, MemoryError, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
@@ -85,8 +85,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const session = new Uint8Array(16); session[0] = 1;
     const creation = api.create(session, captureMode, false,
         () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), () => observationCallback?.(),
-        detail => errors.push(['observation', detail]), detail => { errors.push(['retired', detail]); retiredCallback?.(); },
-        detail => errors.push(['animationRetired', detail]));
+        detail => { errors.push(['observation', detail]); }, detail => { errors.push(['retired', detail]); retiredCallback?.(); },
+        detail => { errors.push(['animationRetired', detail]); });
     creation.catch(() => {});
     // A creation that rejects before constructing its workers (e.g. a missing module binding) fails the harness with its own error;
     // waiting only for the first Worker left the test pending forever with an idle event loop.
@@ -112,10 +112,10 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         clock: (value: number) => { milliseconds = value; },
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
         notice, hide: (hidden: boolean) => { page.hidden = hidden; },
-        ready: async () => {
+        ready: () => {
             ticks.attach({ postMessage: message => workers[0].onmessage({ data: message }) });
             workers[0].onmessage({ data: { ready: true, captureMode } });
-            return await creation;
+            return creation;
         },
         /** One turn of the page's service. A running Simulation has given its sign of work before it; a hung one gives none. */
         tick: () => {
@@ -209,19 +209,19 @@ for (const index of [0, 1]) for (const fileFailure of [true, false]) test(`worke
     const h = await clientHarness(false);
     h.workers[index].onmessage({ data: { failure: true, fileFailure, detail: 'The runtime could not load. Error: download failed' } });
     await assert.rejects(h.creation, /could not load.*download failed/);
-    assert.equal(h.stops[0] instanceof FileFailure, fileFailure);
+    assert.equal(h.stops[0] instanceof FileError, fileFailure);
     assert.ok(h.workers.every(worker => worker.terminated));
 });
 for (const index of [0, 1]) test(`worker ${index} that gets no memory rejects the start for that reason and not for a missing file`, async () => {
     const h = await clientHarness(false);
     h.workers[index].onmessage({ data: { failure: true, memoryFailure: true, detail: 'The runtime could not load. RangeError: Out of memory' } });
     await assert.rejects(h.creation, /not enough memory/);
-    assert.ok(h.stops[0] instanceof MemoryFailure);
+    assert.ok(h.stops[0] instanceof MemoryError);
 });
 for (const index of [0, 1]) for (const [message, fileFailure] of [['', true], ['A line of the worker threw.', false]] as const)
     test(`worker ${index} whose error ${fileFailure ? 'has no message did not arrive' : 'has a message is no missing file'}`, async () => {
         const h = await clientHarness(false); h.workers[index].onerror({ message });
-        await assert.rejects(h.creation, fileFailure ? /worker could not be loaded/ : /A line of the worker threw/); assert.equal(h.stops[0] instanceof FileFailure, fileFailure);
+        await assert.rejects(h.creation, fileFailure ? /worker could not be loaded/ : /A line of the worker threw/); assert.equal(h.stops[0] instanceof FileError, fileFailure);
     });
 
 test('worker failure rejects activation without invoking managed service', async () => {
@@ -322,7 +322,7 @@ test('a worker that dies ends the session at once and takes the notice with it',
 
 
 for (const order of [[0, 1], [1, 0]]) {
-    test(`both runtimes must be ready before the one bootstrap (${order})`, async () => {
+    test(`both runtimes must be ready before the one bootstrap (${order.join(',')})`, async () => {
         const h = await clientHarness(false);
         h.clock(12000); h.runtimeReady(order[0]);
         assert.equal(h.messages.length, 0);
@@ -563,8 +563,9 @@ test('a duplicate refused ACK retires two charged seats and prevents a third sen
     const first = commandIdentity(21n), second = commandIdentity(22n), third = commandIdentity(23n);
     const handler = h.workers[0].onmessage;
     let arrivals = 0;
+    const arrived = () => { arrivals++; };
     for (const identity of [first, second]) {
-        const sent = h.api.send(id, identity, identity, () => { arrivals++; });
+        const sent = h.api.send(id, identity, identity, arrived);
         handler({ data: { acknowledgement: identity, sequence: identity } });
         await sent;
         h.api.acknowledgement(id, identity);
@@ -742,7 +743,7 @@ test('every batch of Animation channels reaches managed admission whole and in o
     const h = await clientHarness(), id = await h.ready();
     startAnimation(h);
     const sent = h.messages.length, admitted: number[][] = [];
-    h.onBatch(() => admitted.push([...h.api.eventBytes(id)]));
+    h.onBatch(() => { admitted.push([...h.api.eventBytes(id)]); });
     const batches = [[1, 2, 3], [4], [5, 6, 7, 8, 9]];
     for (const batch of batches) h.workers[1].onmessage({ data: { animationBatch: Uint8Array.from(batch) } });
     assert.deepEqual(admitted, batches);

@@ -3,6 +3,7 @@ import { Builder } from 'flatbuffers';
 import { AnimationDeferralCause, CommandKind, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../e2e/.enums/mirrored.js';
+import { present } from './present.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
 import type { ManagedHost, ManagedImports } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.
@@ -50,7 +51,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
     const ready = new Promise<void>(resolve => { signalReady = resolve; });
     const runtime = {
         setModuleImports: (_: string, methods: ManagedImports) => { imports = methods; },
-        getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: host } } }),
+        getAssemblyExports: () => Promise.resolve({ CuriousContraptions: { Simulation: { Program: host } } }),
         getConfig: () => ({ mainAssemblyName: 'BoundaryControl' })
     };
     const self: { onmessage(event: Required<WorkerEvent>): void; postMessage(message: Posted, transfer?: Transferable[]): void; close(): void } = {
@@ -62,7 +63,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, queueMicrotask, Promise, Error, URL, SharedArrayBuffer, Atomics, performance,
         // The worker's one interval never fires by itself, so the harness process can exit.
         setInterval: () => 1, clearInterval: () => {}, ...additionalGlobals });
-    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: async () => runtime };
+    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: () => Promise.resolve(runtime) };
     const dotnet = new vm.SyntheticModule(['dotnet'], function () { this.setExport('dotnet', builder); }, { context });
     const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
@@ -70,7 +71,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () { for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === './_framework/dotnet.js') return dotnet;
         if (name === '../event-ring-cursor.js') return eventRing;
-        throw Error('Unexpected worker import');
+        throw new Error('Unexpected worker import');
     });
     await module.evaluate();
     /** The worker gets the message at once, and gives nothing back; the promise ends when it has settled. */
@@ -81,7 +82,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
     /** The worker's ring of ticks, as the page finds it. */
     const ticks = () => {
         const reader = new tickRing.TickRingReader();
-        reader.attach(messages.flatMap(message => message.tickRing ?? []).at(-1)!);
+        reader.attach(present(messages.flatMap(message => message.tickRing ?? []).at(-1)));
         return reader;
     };
     return { ticks, self: { ...self, onmessage: ingress }, messages, ready, get closed() { return closed; }, get imports() { assert.ok(imports); return imports; } };
@@ -107,7 +108,7 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
         Bootstrap: () => { assert.equal(initialized, true); bootstrapped = true; },
         PrepareGpu: () => { preparations++; return new Promise<void>(resolve => { releasePreparation = resolve; }); },
         Dispatch: () => new Promise<string>(resolve => { release = resolve; }),
-        FlushObservation: () => { flushes++; if (throwOutput) throw Error('Output unavailable'); },
+        FlushObservation: () => { flushes++; if (throwOutput) throw new Error('Output unavailable'); },
         ReportObservationFailure: (detail: string) => logged.push(detail)
     };
     const recordingConsole = { ...console, error: (...items: unknown[]) => { logged.push(items.map(String).join(' ')); } };
@@ -156,7 +157,7 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     assert.equal(flushes, 3);
     release('1');
     await settled();
-    assert.equal(messages.at(-1)!.sequence!.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
+    assert.equal(messages.at(-1)?.sequence?.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
     assert.equal(flushes, 4, 'the trace of a run that a command ended follows its answer');
     void self.onmessage({ data: { bytes: new Uint8Array(72) } });
     release('');
@@ -167,10 +168,10 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     // refused by name through the typed rejection; nothing reaches the dispatcher or a stall setter.
     for (const [data, detail] of [[{ reliableStalled: true }, 'reliableStalled'], [{ reliableStalled: false }, 'reliableStalled'],
         [{ memoryRequest: new Uint8Array(64) }, 'memoryRequest'], [{ memoryResult: new Uint8Array(128) }, 'memoryResult'],
-        [{ readAcknowledged: new Uint8Array(24) }, 'readAcknowledged']]) {
+        [{ readAcknowledged: new Uint8Array(24) }, 'readAcknowledged']] as const) {
         await self.onmessage({ data });
-        assert.equal(messages.at(-1)!.rejected, true);
-        assert.equal(messages.at(-1)!.detail, 'Unsupported worker envelope: ' + detail);
+        assert.equal(messages.at(-1)?.rejected, true);
+        assert.equal(messages.at(-1)?.detail, 'Unsupported worker envelope: ' + detail);
     }
     imports.dispose();
     assert.equal(rejectedEnvelopes.filter(item => item !== 'saturated').length, 5, 'one typed rejection per unknown envelope');
@@ -209,10 +210,10 @@ test('host provider refusal closes owned startup channels without registering ha
     assert.equal(initialized, 1);
     assert.equal(bootstrapped, 0);
     assert.equal(boundary.closed, 1);
-    assert.deepEqual(turns.closed.sort(), ['port1', 'port2']);
-    assert.equal(boundary.messages.filter(message => message.awaitingBootstrap || message.ready).length, 0);
+    assert.deepEqual(turns.closed.toSorted(), ['port1', 'port2']);
+    assert.equal(boundary.messages.filter(message => [message.awaitingBootstrap, message.ready].some(Boolean)).length, 0);
     assert.equal(boundary.messages.filter(message => message.failure).length, 1);
-    assert.match(boundary.messages.find(message => message.failure)!.detail!, /Core: ProviderUnavailable/);
+    assert.match(present(boundary.messages.find(message => message.failure)?.detail), /Core: ProviderUnavailable/);
     await assert.rejects(boundary.self.onmessage({ data: {} }), /Worker has not installed its message handler/);
 });
 
@@ -228,7 +229,7 @@ test('capture metadata mismatch refuses before session bootstrap', async () => {
     assert.equal(captures, 1);
     assert.equal(bootstrapped, 0);
     assert.equal(boundary.messages.filter(message => message.ready).length, 0);
-    assert.match(boundary.messages.find(message => message.failure)!.detail!, /capture modes differ/);
+    assert.match(present(boundary.messages.find(message => message.failure)?.detail), /capture modes differ/);
 });
 
 // Defect: a worker whose clock stands still, or runs hours apart from the page's, never becomes ready. Correct: a start asks no clock.
@@ -249,13 +250,13 @@ test(`a Simulation whose clock ${name} is ready as soon as its session is known`
 
 enum TerminalRoute { DuplicatePort, Good }
 
-for (const route of Object.values(TerminalRoute).filter(route => typeof route === 'number')) {
+for (const route of Object.values(TerminalRoute).filter(member => typeof member === 'number')) {
     test('one worker terminal action for ' + TerminalRoute[route], async () => {
         let commandCalls = 0;
         const worker = await loadWorker({
             InitializeHost: () => {},
             ...envelopeRejections([]),
-            Dispatch: async () => { commandCalls++; return ''; }
+            Dispatch: () => { commandCalls++; return Promise.resolve(''); }
         });
         const channel = new MessageChannel();
         const attached = structuredClone({ animationPort: channel.port1 }, { transfer: [channel.port1] });
@@ -312,7 +313,7 @@ function nextScheduleControl(port: MessagePort) {
             port.off('message', listener); resolve(value.scheduleControl);
         };
         port.on('message', listener);
-        timeout.addEventListener('abort', () => { port.off('message', listener); reject(timeout.reason); }, { once: true });
+        timeout.addEventListener('abort', () => { port.off('message', listener); const reason: unknown = timeout.reason; reject(reason); }, { once: true });
     });
 }
 
@@ -393,13 +394,13 @@ test('the memory query travels the command transport and a third outstanding com
     void self.onmessage({ data: { bytes: other } });
     await self.onmessage({ data: { bytes: new Uint8Array([9]) } });
     assert.deepEqual(dispatched, [{ length: 4, first: 0x51 }, { length: 3, first: 1 }], 'the query buffer reaches the managed decoder unchanged');
-    assert.equal(messages.at(-1)!.detail, 'The Workshop command transport already holds its two outstanding commands.');
+    assert.equal(messages.at(-1)?.detail, 'The Workshop command transport already holds its two outstanding commands.');
     assert.deepEqual(rejected, ['saturated']);
     const sequence = new Uint8Array(8); sequence[0] = 1;
     imports.reserveAcknowledgement(new Uint8Array(16), sequence, false);
     releases[0]('1');
     await settled();
-    assert.equal(new DataView(messages.at(-1)!.sequence!.buffer).getBigUint64(0, true), 1n, 'its acknowledgement carries its sequence');
+    assert.equal(new DataView(present(messages.at(-1)?.sequence).buffer).getBigUint64(0, true), 1n, 'its acknowledgement carries its sequence');
     releases[1]('');
     await settled();
     console.log(JSON.stringify({ memoryQueryOnCommandTransport: true }));
@@ -426,12 +427,12 @@ test('messages keep their order, wait for no reader, and every tick names the la
     publish(4);
     void self.onmessage({ data: { bytes: new Uint8Array([2]) } });
     imports.reserveAcknowledgement(new Uint8Array([13]), new Uint8Array([2, 0, 0, 0, 0, 0, 0, 0]), false);
-    ready.get(2)!('2');
+    present(ready.get(2))('2');
     await settled();
     imports.failedAttempt(new Uint8Array([14]));
     publish(5);
     assert.deepEqual(seen(), [], 'nothing passes an answer that is not ready');
-    ready.get(1)!('1');
+    present(ready.get(1))('1');
     await settled();
     assert.deepEqual(seen(), ['answer 11', 'control 12', 'answer 13', 'failed attempt 14']);
     const ring = ticks();
@@ -453,17 +454,17 @@ test('command acknowledgements keep their producing schedule', async () => {
     const sequence = (command: number) => new Uint8Array([command, 0, 0, 0, 0, 0, 0, 0]);
     const reserve = (command: number, owner: number) => imports.reserveAcknowledgement(new Uint8Array([owner]), sequence(command), false);
     const delivery = () => messages.flatMap(message => message.acknowledgement
-        ? [{ command: message.sequence![0], owner: message.acknowledgement[0] }]
+        ? [{ command: message.sequence?.[0], owner: message.acknowledgement[0] }]
         : message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : []);
     void dispatch(1);
     reserve(1, 10);
     void dispatch(2);
     imports.scheduleControl(new Uint8Array([20]), WorkshopRuntimeRole.Browser);
     await dispatch(3);
-    assert.equal(messages.at(-1)!.rejected, true);
+    assert.equal(messages.at(-1)?.rejected, true);
     assert.deepEqual(delivery(), []);
 
-    releases.get(1)!('1');
+    present(releases.get(1))('1');
     await settled();
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }]);
     void dispatch(3);
@@ -472,16 +473,16 @@ test('command acknowledgements keep their producing schedule', async () => {
     imports.scheduleControl(new Uint8Array([30]), WorkshopRuntimeRole.Browser);
     reserve(3, 30);
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }]);
-    releases.get(3)!('3');
+    present(releases.get(3))('3');
     await settled();
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }, { command: 3, owner: 30 }]);
-    releases.get(2)!('');
+    present(releases.get(2))('');
     await settled();
     const before = delivery();
     void dispatch(4);
     reserve(4, 40);
     imports.dispose();
-    releases.get(4)!('4');
+    present(releases.get(4))('4');
     await settled();
     assert.deepEqual(delivery(), before, 'retirement discards the reservation before its delivery');
     assert.equal(messages.filter(message => message.failure).length, 0);
@@ -528,10 +529,10 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
         return [{ key, sequence: response.sequence(), outcome: response.outcome(), phase: response.phase(), projection: response.projection() }];
     });
     if (order === ReservationOrder.Fifo) {
-        ready.get(2)!(b.toString());
+        present(ready.get(2))(b.toString());
         await settled();
         assert.deepEqual(delivered(), []);
-        ready.get(1)!(a.toString());
+        present(ready.get(1))(a.toString());
         await settled();
         assert.deepEqual(delivered(), [
             { key: a, sequence: a, outcome: CommandOutcome.Applied, phase: SimulationPhase.Running, projection: 3n },
@@ -540,16 +541,16 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
     } else {
         // Managed dispatch returns no reservation for the Step retired by Dispose.
         if (order === ReservationOrder.RetirementBeforeDispose) {
-            ready.get(1)!('');
+            present(ready.get(1))('');
             await settled();
             assert.deepEqual(delivered(), []);
         }
-        ready.get(2)!(b.toString());
+        present(ready.get(2))(b.toString());
         await settled();
         const disposed = { key: b, sequence: b, outcome: CommandOutcome.Applied, phase: SimulationPhase.Disposed, projection: 3n };
         assert.deepEqual(delivered(), [disposed], 'the exact Dispose ACK posts while the Step dispatch can still be held');
         if (order === ReservationOrder.DisposeBeforeRetirement) {
-            ready.get(1)!('');
+            present(ready.get(1))('');
             await settled();
         }
         assert.deepEqual(delivered(), [disposed]);
@@ -563,7 +564,7 @@ test('incumbent publication retirement wins over its draining dispatch failure',
     let failPause!: (error: Error) => void;
     const { self, messages, imports } = await loadWorker({
         InitializeHost: () => {}, ...envelopeRejections([]),
-        Dispatch: () => new Promise<string>((_, reject) => { failPause = reject; })
+        Dispatch: () => new Promise<string>((_resolve, reject) => { failPause = reject; })
     });
     void self.onmessage({ data: { bytes: new Uint8Array([1]) } });
     imports.retire('incumbent publication failed');
@@ -572,17 +573,17 @@ test('incumbent publication retirement wins over its draining dispatch failure',
     const failure = messages.filter(message => message.failure);
     assert.equal(failure.length, 1);
     assert.equal(failure[0].detail, 'incumbent publication failed');
-    assert.equal(messages.filter(message => message.acknowledgement || message.scheduleControl).length, 0);
+    assert.equal(messages.filter(message => message.acknowledgement ?? message.scheduleControl).length, 0);
 });
 
 test('a genuine managed dispatcher failure still retires the worker', async () => {
     const { self, messages } = await loadWorker({
         InitializeHost: () => {}, ...envelopeRejections([]),
-        Dispatch: async () => { throw new Error('Managed execution failed'); }
+        Dispatch: () => Promise.reject(new Error('Managed execution failed'))
     });
     await self.onmessage({ data: { bytes: new Uint8Array([1]) } });
     assert.equal(messages.filter(message => message.acknowledgement).length, 0);
-    assert.match(messages.find(message => message.failure)!.detail!, /Managed execution failed/);
+    assert.match(present(messages.find(message => message.failure)?.detail), /Managed execution failed/);
 });
 
 // The worker owns no WebGPU device since the pure C# WASM engine (Story 9.2b), so startup has only preparation
@@ -593,20 +594,20 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
     const host = {
         InitializeHost: () => {},
         CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => {},
-        PrepareGpu: () => new Promise<void>((_, reject) => { rejectPreparation = reject; })
+        PrepareGpu: () => new Promise<void>((_resolve, reject) => { rejectPreparation = reject; })
     };
     const boundary = await loadWorker(host);
     void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     await boundary.ready;
     assert.equal(boundary.messages.filter(item => item.ready).length, 1);
     if (control === StartupControl.DisposeThenReject) boundary.imports.dispose();
-    rejectPreparation(Error('fixture preparation rejection'));
+    rejectPreparation(new Error('fixture preparation rejection'));
     await settled();
     const expected = control === StartupControl.Reject ? 1 : 0;
     assert.equal(boundary.closed, expected);
     assert.equal(boundary.messages.filter(item => item.failure).length, expected);
     assertLateWorkerOutputIsClosed(boundary);
-    assert.equal(boundary.messages.filter(item => item.acknowledgement || item.failedAttempt).length, 0);
+    assert.equal(boundary.messages.filter(item => item.acknowledgement ?? item.failedAttempt).length, 0);
     console.log(JSON.stringify({ startupControl: control, passed: true }));
 });
 
@@ -614,7 +615,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
 // refuses its exact framed shape; only a non-buffer envelope is the transport's own rejection.
 test('every byte buffer reaches the one managed decoder', async () => {
     let dispatched = 0;
-    const host = { InitializeHost: () => {}, ...envelopeRejections([]), Dispatch: async () => { dispatched++; return ''; } };
+    const host = { InitializeHost: () => {}, ...envelopeRejections([]), Dispatch: () => { dispatched++; return Promise.resolve(''); } };
     const { self, messages } = await loadWorker(host);
     for (const width of [0, 7, 72, 70000]) await self.onmessage({ data: { bytes: new Uint8Array(width) } });
     assert.equal(dispatched, 4);
@@ -654,7 +655,7 @@ function manualTurns() {
         pump() {
             for (let delivered = 0; deliveries.length; delivered++) {
                 assert.ok(delivered < QuiescenceLimit, 'the turn channel quiesces: deliveries keep posting turns');
-                const data = deliveries.shift()!;
+                const data = present(deliveries.shift());
                 if (receiving && handler) handler({ data });
             }
         },
@@ -664,7 +665,7 @@ function manualTurns() {
             this.pump();
             for (let fired = 0; timers.size; fired++) {
                 assert.ok(fired < QuiescenceLimit, 'the turn timers quiesce: firing keeps arming timers');
-                const [id, timer] = [...timers].sort((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
+                const [id, timer] = [...timers].toSorted((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
                 timers.delete(id); now = timer.due; timer.callback(); this.pump();
             }
         }
@@ -710,7 +711,7 @@ test('disposal cancels the timed and the queued scheduler turn', async () => {
     assert.deepEqual(resumed, [1], 'disposal cancels the timed and the queued turn');
     assert.equal(timed.length, 1);
     assert.ok(turns.cleared.has(timed[0]), 'disposal clears the timed turn instead of leaving it to fire');
-    assert.deepEqual(turns.closed.sort(), ['port1', 'port2'], 'disposal closes both ends of the turn channel');
+    assert.deepEqual(turns.closed.toSorted(), ['port1', 'port2'], 'disposal closes both ends of the turn channel');
     console.log(JSON.stringify({ disposalCancelsSchedulerTurns: true }));
 });
 
@@ -719,7 +720,7 @@ test('a mixed envelope is rejected atomically', async () => {
     let dispatches = 0;
     const host = {
         InitializeHost: () => {}, ...envelopeRejections([]),
-        Dispatch: async () => { dispatches++; return ''; }
+        Dispatch: () => { dispatches++; return Promise.resolve(''); }
     };
     const { self, messages } = await loadWorker(host);
     for (const data of [
@@ -728,8 +729,8 @@ test('a mixed envelope is rejected atomically', async () => {
         { scheduleControl: new Uint8Array(8) }
     ]) {
         await self.onmessage({ data });
-        assert.equal(messages.at(-1)!.rejected, true);
-        assert.match(messages.at(-1)!.detail!, /Unsupported worker envelope: (memoryRequest|reliableStalled|scheduleControl)$/);
+        assert.equal(messages.at(-1)?.rejected, true);
+        assert.match(present(messages.at(-1)?.detail), /Unsupported worker envelope: (memoryRequest|reliableStalled|scheduleControl)$/);
     }
     assert.equal(dispatches, 0, 'mixed envelopes and the retired inbound schedule control mutate no managed state');
     console.log(JSON.stringify({ mixedEnvelopesRejectedAtomically: true }));
@@ -752,19 +753,19 @@ test('the observation facade freezes every nested result and exposes no command 
         () => ({ refusal: WorkshopObservationRefusal.None, value: { epoch: '2', skipped: '0', records: [] } }),
         () => ({ refusal: WorkshopObservationRefusal.None }),
         () => ({ refusal: WorkshopObservationRefusal.None }));
-    const port = discoverObservation()!;
+    const port = present(discoverObservation());
     assert.equal(Object.isFrozen(port), true);
     assert.equal('execute' in port, false);
     const before = port.query();
-    const value = before.value!;
+    const value = present(before.value);
     assert.throws(() => { Object.defineProperty(value.bodies[0].local, 'x', { value: 99 }); }, TypeError);
     assert.throws(() => { Object.defineProperty(value.bodies, '0', { value: {} }); }, TypeError);
     tick = '5';
     assert.equal(value.tick, '4');
-    assert.equal(port.query().value!.tick, '5');
-    assert.equal(port.query().value!.bodies[0].local.x, 1);
+    assert.equal(port.query().value?.tick, '5');
+    assert.equal(port.query().value?.bodies[0].local.x, 1);
     assert.equal(Object.isFrozen(port.receipts().value), true);
-    const diagnostic = port.diagnostics().value![0];
+    const diagnostic = present(port.diagnostics().value)[0];
     assert.equal(diagnostic.ordinal, '9007199254740993');
     const record = diagnostic.record;
     if (record.category !== WorkshopDiagnosticCategory.AnimationControlDeferred) throw new Error('Expected a typed deferral.');
@@ -784,13 +785,13 @@ test('client observation event exports keep two observers independent from UI th
     };
     try {
         const fast = client.api.openObservationEvents(client.id), slow = client.api.openObservationEvents(client.id);
-        publish(worker.imports, publication(5n, 2, 0n, 2n)); client.deliverEvents(worker.posted.at(-1)!);
+        publish(worker.imports, publication(5n, 2, 0n, 2n)); client.deliverEvents(present(worker.posted.at(-1)));
         assert.deepEqual(delivery(client.api.readObservationEvents(client.id, fast, '5')).sequences, [1n, 2n]);
-        publish(worker.imports, publication(5n, 4, 2n, 4n)); client.deliverEvents(worker.posted.at(-1)!);
+        publish(worker.imports, publication(5n, 4, 2n, 4n)); client.deliverEvents(present(worker.posted.at(-1)));
         assert.deepEqual(delivery(client.api.readObservationEvents(client.id, fast, '5')).sequences, [3n, 4n]);
         assert.deepEqual(delivery(client.api.readEvents(client.id, '5')).sequences, [1n, 2n, 3n, 4n]);
         assert.deepEqual(delivery(client.api.readObservationEvents(client.id, slow, '5')).sequences, [1n, 2n, 3n, 4n]);
-        publish(worker.imports, publication(6n, 2, 0n, 2n)); client.deliverEvents(worker.posted.at(-1)!);
+        publish(worker.imports, publication(6n, 2, 0n, 2n)); client.deliverEvents(present(worker.posted.at(-1)));
         assert.deepEqual(delivery(client.api.readObservationEvents(client.id, fast, '6')).sequences, [1n, 2n]);
         assert.deepEqual(delivery(client.api.readEvents(client.id, '6')).sequences, [1n, 2n]);
         assert.deepEqual(delivery(client.api.readObservationEvents(client.id, slow, '6')).sequences, [1n, 2n]);
@@ -803,15 +804,15 @@ test('client observation event exports keep two observers independent from UI th
 
 test('discovery retains the same startup port and exposes its terminal failure before a replacement session', async () => {
     const { registerObservation, discoverObservation } = await import('../../CuriousContraptions.web/wwwroot/workshop-observation.js');
-    let detail: string | undefined;
-    registerObservation('startup', () => ({ refusal: detail ? WorkshopObservationRefusal.Retired : WorkshopObservationRefusal.NotCommitted }),
+    const startup: { detail?: string } = {};
+    registerObservation('startup', () => ({ refusal: startup.detail ? WorkshopObservationRefusal.Retired : WorkshopObservationRefusal.NotCommitted }),
         () => ({ refusal: WorkshopObservationRefusal.None, value: [] }), () => ({ refusal: WorkshopObservationRefusal.None, value: [] }),
         () => ({ refusal: WorkshopObservationRefusal.NotCommitted }), () => ({ refusal: WorkshopObservationRefusal.NotCommitted }),
-        () => ({ refusal: WorkshopObservationRefusal.ClosedCursor }), () => ({ refusal: WorkshopObservationRefusal.None, value: detail }));
-    const before = discoverObservation()!;
+        () => ({ refusal: WorkshopObservationRefusal.ClosedCursor }), () => ({ refusal: WorkshopObservationRefusal.None, value: startup.detail }));
+    const before = present(discoverObservation());
     assert.equal(before.query().refusal, WorkshopObservationRefusal.NotCommitted);
-    detail = 'bundle resource unavailable';
+    startup.detail = 'bundle resource unavailable';
     assert.equal(discoverObservation(), before);
     assert.equal(before.query().refusal, WorkshopObservationRefusal.Retired);
-    assert.equal(before.terminal().value, detail);
+    assert.equal(before.terminal().value, 'bundle resource unavailable');
 });

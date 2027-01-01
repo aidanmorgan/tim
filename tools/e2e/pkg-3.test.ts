@@ -99,7 +99,7 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
             target, declaredSocket(construction, target, PortRole.ActivationIn), WorkshopConnectionDomain.Activation] as const;
         const expected: (readonly [bigint, number, bigint, number, number])[] = [activationLink(3n, 4n)];
         if (switchWired) expected.push(activationLink(2n, 3n));
-        assert.deepEqual([...links].sort((a, b) => Number(a[0] - b[0])), [...expected].sort((a, b) => Number(a[0] - b[0])),
+        assert.deepEqual([...links].toSorted((a, b) => Number(a[0] - b[0])), [...expected].toSorted((a, b) => Number(a[0] - b[0])),
             'exactly the authored typed activation links are saved');
     }
 

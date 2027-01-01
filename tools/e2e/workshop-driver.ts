@@ -160,7 +160,7 @@ const OWN_SAVES = 'saved';
 
 async function bounded<T>(work: Promise<T>, timeoutMs: number, message: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); });
+    const expired = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); });
     try {
         return await Promise.race([work, expired]);
     } finally {
@@ -512,7 +512,7 @@ export class WorkshopDriver {
             // Anonymous callbacks remain self-contained when serialized by Playwright,
             // including when the TypeScript runner preserves function names.
             for (let frame = 0; frame < n; frame++)
-                await new Promise<number>(resolve => requestAnimationFrame(resolve));
+                await new Promise<number>(resolve => { requestAnimationFrame(resolve); });
         }, count);
         await bounded(rendered, FRAME_TIMEOUT_MS, `${count} animation frames did not render within ${FRAME_TIMEOUT_MS} ms`);
     }
@@ -774,8 +774,8 @@ export class WorkshopDriver {
         await this.closeMenu();
     }
 
-    async readCaptured(): Promise<number> {
-        return this.capturedCount;
+    readCaptured(): Promise<number> {
+        return Promise.resolve(this.capturedCount);
     }
 
     // Resolves as soon as CCGOAL_SOLVED prints after this call (then lets the UI and animation outputs of that solve land for a few

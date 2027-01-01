@@ -16,7 +16,7 @@ const lostFile = new Error('dotnet.native.wasm could not be downloaded');
 async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     const posted: Posted[] = [];
     let closed = 0;
-    const step = async (current: LoadStep) => { if (current === failing) throw cause; };
+    const step = (current: LoadStep) => current === failing ? Promise.reject(cause) : Promise.resolve();
     const runtime = {
         setModuleImports() {}, getConfig: () => ({ mainAssemblyName: 'WorkerLoad' }),
         getAssemblyExports: () => step(LoadStep.Exports)

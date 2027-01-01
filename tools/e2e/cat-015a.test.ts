@@ -92,7 +92,7 @@ async function scenario(kind: 'basketball' | 'bowling', duration: number) {
             assert.equal(effect, 0, 'Later empty contact is passive');
             const firstBoost = samples.findIndex(value => value.vy > 3.5);
             const firstFall = samples.findIndex((value, index) => index > firstBoost && value.vy < -.1);
-            assert.ok(firstBoost >= 0 && firstFall > firstBoost, 'Paid launch must rise and then fall before the empty return');
+            assert.ok(firstBoost !== -1 && firstFall > firstBoost, 'Paid launch must rise and then fall before the empty return');
             const returns = samples.slice(firstFall).filter(value => value.vy > .05);
             assert.ok(returns.length > 0 && Math.max(...returns.map(value => value.vy)) < 2, 'Empty contact retains a small ordinary bounce');
             const pulses = history.reduce((total, value, index) => total + (value.value > .5 && (index === 0 || history[index - 1].value <= .5) ? 1 : 0), 0);

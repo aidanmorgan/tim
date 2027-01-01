@@ -98,7 +98,7 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
 const Depth = 4, InstalledWorld = 1, NoTick = -1;
 function simulationTicks() {
     const posted: SharedArrayBuffer[] = [], writer = new TickRingWriter(Depth);
-    writer.attach({ postMessage: message => posted.push(message.tickRing) });
+    writer.attach({ postMessage: message => { posted.push(message.tickRing); } });
     return { ring: posted[0], write: (tick: number, world: number) =>
         writer.write(new Uint8Array([world, tick]), { world, tick, message: 0, depth: Depth }) };
 }

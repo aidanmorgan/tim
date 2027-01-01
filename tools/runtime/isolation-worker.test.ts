@@ -8,44 +8,46 @@ const source = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation-
 const game = 'https://example.test/tim/', build = game + 'build-1/';
 interface Kept { status: number; }
 
+const namedLength = { 'Content-Length': '22451753' };
 /** The worker, the windows of the site that are open, what the browser's own store holds, and what an answer says of its length. */
-function worker(windows = [game], store = new Map<string, Kept>(), length: Record<string, string> = { 'Content-Length': '22451753' }) {
+function worker(windows = [game], store = new Map<string, Kept>(), length: Record<string, string> = namedLength) {
     const handlers = new Map<string, (event: unknown) => void>(), requested: { address: string; cache?: RequestCache }[] = [], told: unknown[] = [];
     let tookOver = 0, claimed = 0;
     const context = vm.createContext({ URL, Headers, Response, Error,
-        fetch: async (address: unknown, options: RequestInit) => {
+        fetch: (address: unknown, options: RequestInit) => {
             // Chrome may answer the page's own request object with a copy from its cache, so only an address reaches the site.
             assert.ok(typeof address === 'string');
             const kept = store.get(address), fromStore = options.cache === 'only-if-cached';
             if (fromStore) assert.equal(options.mode, 'same-origin', 'a browser refuses the question in any other mode');
             else requested.push({ address, cache: options.cache });
-            if (fromStore && !kept) throw new TypeError('Failed to fetch');
+            if (fromStore && !kept) return Promise.reject(new TypeError('Failed to fetch'));
             const response = new Response('body', { status: fromStore ? kept?.status : 200, headers: { 'Cache-Control': 'max-age=600', ...length } });
             Object.defineProperty(response, 'url', { value: address });
-            return response;
+            return Promise.resolve(response);
         },
-        self: { registration: { scope: game }, skipWaiting: async () => { tookOver++; },
+        self: { registration: { scope: game }, skipWaiting: () => { tookOver++; return Promise.resolve(); },
             addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
             // The starting page has no worker yet after a hard reload, so only a question about all windows finds it.
-            clients: { get: async (id: string) => id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } }, claim: async () => { claimed++; },
-                matchAll: async (options: { includeUncontrolled?: boolean }) => options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : [] } } });
+            clients: { get: (id: string) => Promise.resolve(id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } }),
+                claim: () => { claimed++; return Promise.resolve(); },
+                matchAll: (options: { includeUncontrolled?: boolean }) => Promise.resolve(options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : []) } } });
     new vm.Script(source).runInContext(context); // registered as a classic service worker
     const raise = async (name: string, event: object = {}) => {
         let task: Promise<unknown> = Promise.resolve();
         handlers.get(name)?.({ ...event, waitUntil: (promise: Promise<unknown>) => { task = promise; } });
         await task;
     };
-    return { raise, requested, get told() { return JSON.parse(JSON.stringify(told)) as unknown; }, get tookOver() { return tookOver; }, get claimed() { return claimed; },
+    return { raise, requested, get told() { return structuredClone(told); }, get tookOver() { return tookOver; }, get claimed() { return claimed; },
         async ask(data: unknown, url = game + 'index.html') {
             const replies: unknown[] = [];
             await raise('message', { data, source: { url }, ports: [{ postMessage: (reply: unknown) => replies.push(reply), close() {} }] });
-            return JSON.parse(JSON.stringify(replies)) as unknown; // the replies were built in the worker's realm
+            return structuredClone(replies); // the replies were built in the worker's realm
         },
         async load(url: string, clientId = 'page') {
             let answer: Promise<Response> | undefined;
             handlers.get('fetch')?.({ clientId, request: { url, method: 'GET' }, respondWith: (response: Promise<Response>) => { answer = response; } });
             const response = await answer;
-            await new Promise(resolve => setImmediate(resolve)); // the page has been told of the file
+            await new Promise(resolve => { setImmediate(resolve); }); // the page has been told of the file
             return response;
         } };
 }

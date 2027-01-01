@@ -15,7 +15,7 @@ class ShellReader {
     private word: Word | undefined;
     private isRedirectTarget = false;
     /** The end lines of the here-documents whose text starts on the next line, and the operator of the one whose end word comes next. */
-    private hereDocuments: { readonly end: string; readonly dropsTabs: boolean }[] = [];
+    private readonly hereDocuments: { readonly end: string; readonly dropsTabs: boolean }[] = [];
     private hereOperator: string | undefined;
 
     constructor(source: string) { this.source = source; }
@@ -150,8 +150,9 @@ function skipsWithOption(subcommand: string, words: readonly string[]) {
         if (/^--no-veri(?:fy?)?$/.test(word)) return true;
         if (values.long.includes(word)) index++;
         else if (/^-\w/.test(word)) {
-            const value = [...word].findIndex(letter => values.letters.includes(letter));
-            if (subcommand === 'commit' && word.slice(0, value === -1 ? undefined : value).includes('n')) return true;
+            let value = 0;
+            while (value < word.length && !values.letters.includes(word.charAt(value))) value++;
+            if (subcommand === 'commit' && word.slice(0, value).includes('n')) return true;
             if (value === word.length - 1 && !ATTACHED_ONLY.includes(word.charAt(value))) index++;
         }
     }

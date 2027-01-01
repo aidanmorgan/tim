@@ -64,15 +64,15 @@ function entries(value: unknown): [string, unknown][] {
     return Object.entries(value);
 }
 function text(value: unknown): string {
-    if (typeof value !== 'string') throw new Error('Its JSON has another value where a text belongs.');
+    if (typeof value !== 'string') throw new TypeError('Its JSON has another value where a text belongs.');
     return value;
 }
 function count(value: unknown): number {
-    if (typeof value !== 'number') throw new Error('Its JSON has another value where a number belongs.');
+    if (typeof value !== 'number') throw new TypeError('Its JSON has another value where a number belongs.');
     return value;
 }
 function list(value: unknown): unknown[] {
-    if (!Array.isArray(value)) throw new Error('Its JSON has another value where a list belongs.');
+    if (!Array.isArray(value)) throw new TypeError('Its JSON has another value where a list belongs.');
     return value;
 }
 
@@ -117,9 +117,9 @@ function countedFindings(run: Run, rule: string) {
 const oxlintRule = (found: unknown) => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
 
 function oxlintFindings(run: Run) {
-    const report: unknown = JSON.parse(run.stdout);
-    if (count(field(report, 'number_of_files')) === 0) throw new Error('It checked no file.');
-    return list(field(report, 'diagnostics')).map(found => {
+    const output: unknown = JSON.parse(run.stdout);
+    if (count(field(output, 'number_of_files')) === 0) throw new Error('It checked no file.');
+    return list(field(output, 'diagnostics')).map(found => {
         const lines = list(field(found, 'labels')).map(label => count(field(field(label, 'span'), 'line')));
         return { rule: oxlintRule(found), at: [text(field(found, 'filename')), ...lines.slice(0, 1)].join(':'), message: text(field(found, 'message')) };
     });
@@ -252,14 +252,14 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
         }
     };
     place.interrupted.addEventListener('abort', end);
-    return new Promise((fulfil, reject) => {
-        child.on('error', reject);
-        child.on('exit', (code, signal) => {
-            place.interrupted.removeEventListener('abort', end);
-            if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
-            else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
-        });
+    const { promise, resolve: fulfil, reject } = Promise.withResolvers<Run>();
+    child.on('error', reject);
+    child.on('exit', (code, signal) => {
+        place.interrupted.removeEventListener('abort', end);
+        if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
+        else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
     });
+    return promise;
 }
 
 function takeText(file: string) {
@@ -280,15 +280,15 @@ function tidy(findings: readonly Finding[], root: string): Finding[] {
 }
 
 /** Runs one tool. One that cannot start, fails without a finding or writes something else than its findings did not run properly: it never counts as clean. */
-async function runCheck(check: Check, place: Place): Promise<Result> {
-    const { tool } = check;
+async function runCheck(step: Check, place: Place): Promise<Result> {
+    const { tool } = step;
     const raw = join(place.reports, `${tool}.json`);
     let run: Run | undefined;
     try {
-        run = await execute(check, place, raw);
-        const findings = tidy(check.findings(run), process.cwd());
+        run = await execute(step, place, raw);
+        const findings = tidy(step.findings(run), process.cwd());
         if (run.exitCode !== 0 && findings.length === 0) throw new Error('It failed without a finding.');
-        writeFileSync(raw, check.json ? run.stdout : JSON.stringify(run));
+        writeFileSync(raw, step.json? run.stdout : JSON.stringify(run));
         return { tool, raw, findings };
     } catch (error) {
         const fault = shorten(`${String(error)} ${run ? `Exit code ${run.exitCode}. ${run.stderr.trim() || run.stdout}` : ''}`);
@@ -297,13 +297,13 @@ async function runCheck(check: Check, place: Place): Promise<Result> {
     }
 }
 
-const isClean = ({ findings, fault }: Result) => findings.length === 0 && fault === undefined;
+const allClean = (results: readonly Result[]) => results.every(({ findings, fault }) => findings.length === 0 && fault === undefined);
 
-async function runInOrder(checks: readonly Check[], place: Place) {
+async function runInOrder(steps: readonly Check[], place: Place) {
     const results: Result[] = [];
-    for (const check of checks) {
-        results.push(await runCheck(check, place));
-        if (!results.every(isClean)) break;
+    for (const step of steps) {
+        results.push(await runCheck(step, place));
+        if (!allClean(results)) break;
     }
     return results;
 }
@@ -311,7 +311,7 @@ async function runInOrder(checks: readonly Check[], place: Place) {
 interface Outcome { readonly results: readonly Result[]; readonly notRun?: string | undefined }
 
 function stepsLeft(steps: readonly Check[], results: readonly Result[]) {
-    const left = steps.slice(results.length).map(check => check.tool);
+    const left = steps.slice(results.length).map(({ tool }) => tool);
     return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
 }
 
@@ -321,7 +321,7 @@ async function runBuilds(repository: string, reports: string, interrupted: Abort
     try {
         const checks = csharpChecks(process.cwd(), logs);
         const results = await runInOrder(checks, { folder: resolve(repository), reports, environment: process.env, interrupted });
-        if (results.every(isClean)) results.push(...await runTyped(reports, interrupted));
+        if (allClean(results)) results.push(...await runTyped(reports, interrupted));
         return { results, notRun: stepsLeft([...checks, ...TYPED], results) };
     } finally { rmSync(logs, { recursive: true }); }
 }
@@ -332,7 +332,7 @@ const firstFindings = ({ findings, raw }: Result) =>
 function report(results: readonly Result[], notRun: string | undefined) {
     const faults = results.flatMap(({ tool, fault, raw }) => (fault === undefined ? [] : [{ tool, reason: fault, raw }]));
     const issues = results.filter(({ findings }) => findings.length > 0).map(result => ({ tool: result.tool, ...firstFindings(result) }));
-    const ok = results.every(isClean);
+    const ok = allClean(results);
     console.log(JSON.stringify({ ok, ...(faults.length > 0 && { faults }), ...(issues.length > 0 && { issues }), ...(notRun !== undefined && { notRun }) }));
     if (faults.length > 0) return ExitCode.NotRunProperly;
     return ok ? ExitCode.Clean : ExitCode.Findings;
@@ -376,8 +376,8 @@ function similarFindings(reportFile: string, added: ReturnType<typeof addedLines
         const file = text(field(side, 'name')), start = count(field(side, 'start')), end = count(field(side, 'end'));
         const covered = (added.get(file) ?? []).map(([first, last]) => Math.max(0, Math.min(last, end) - Math.max(first, start) + 1));
         return { place: `${file}:${start}-${end}`, length: end - start + 1, share: covered.reduce((sum, lines) => sum + lines, 0) / (end - start + 1) };
-    }).sort((one, other) => other.share - one.share));
-    return sides.filter(([one]) => one.share >= 0.5).sort(([one], [other]) => other.length - one.length)
+    }).toSorted((one, other) => other.share - one.share));
+    return sides.filter(([one]) => one.share >= 0.5).toSorted(([one], [other]) => other.length - one.length)
         .map(([one, other]) => ({ rule: 'similar', at: one.place, message: `Similar to ${other.place}.` }));
 }
 
@@ -406,7 +406,7 @@ async function runFromTheStart(repository: string | undefined, reports: string, 
     if (repository === undefined) {
         return { results: quick, notRun: `C# builds and gate tests: only a commit runs them; ${TYPED_NAMES}: they need the builds, so only a commit and GitHub run them` };
     }
-    if (!quick.every(isClean)) return { results: quick, notRun: `C# builds and gate tests, ${TYPED_NAMES}: the tools before them did not pass` };
+    if (!allClean(quick)) return { results: quick, notRun: `C# builds and gate tests, ${TYPED_NAMES}: the tools before them did not pass` };
     // The C# build installs node_modules again, so it must not start while a quick tool runs.
     const builds = await runBuilds(repository, reports, interrupted);
     return { ...builds, results: [...quick, ...builds.results] };

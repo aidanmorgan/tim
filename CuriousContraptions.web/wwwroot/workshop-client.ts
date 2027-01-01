@@ -3,11 +3,11 @@ import { OrderedTickReader } from './tick-ring.js';
 interface Silence { readonly notice: HTMLElement; beats: number; milliseconds: number; seen: number; }
 interface Client {
     id: number; worker: Worker; animation?: Worker | undefined;
-    pending: Map<bigint, { resolve(): void; reject(error: unknown): void; arrived(): void; started: number }>;
+    pending: Map<bigint, { resolve: () => void; reject: (error: unknown) => void; arrived: () => void; started: number }>;
     acknowledgements: Map<bigint, { bytes: Uint8Array; started: number; taken: boolean }>;
     failure: unknown; state: WorkshopTransportState;
-    observationCallback(): void; observationUnavailableCallback(detail: string): void;
-    retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
+    observationCallback: () => void; observationUnavailableCallback: (detail: string) => void;
+    retiredCallback: (detail: string) => void; animationRetiredCallback: (detail: string) => void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; retirement?: ReturnType<typeof setTimeout>;
     events?: EventRingCursor | undefined;
     ticks: OrderedTickReader;
@@ -30,7 +30,7 @@ function envelope(value: unknown): WorkerMessage {
     return value;
 }
 
-import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileError, MemoryError, LoadingStage } from './workshop-isolation.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
@@ -43,6 +43,7 @@ function owner(id: number) {
     if (!client) throw new Error('Workshop worker client is disposed.');
     return client;
 }
+function hasFailed(client: Client) { return Boolean(client.failure); }
 // A command's receipt key: the 8-byte little-endian sequence C# hands over with the command and the worker returns with its
 // acknowledgement (Story 9A.2: no script parses a FlatBuffers buffer).
 function sequence(bytes: unknown) {
@@ -76,7 +77,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     client.worker.onmessage = null;
     client.worker.onerror = null;
     client.worker.terminate();
-    if (client.animation) { client.animation.onmessage = client.animation.onerror = null; client.animation.terminate(); }
+    if (client.animation) { client.animation.onmessage = null; client.animation.onerror = null; client.animation.terminate(); }
     client.pendingObservations.length = 0;
     client.events?.close(); client.events = undefined;
     client.eventObservers.clear();
@@ -93,14 +94,14 @@ function fail(client: Client, error: unknown, retiring = false) {
     }
 }
 /** A worker's own error has a message. A worker whose script did not arrive raises an event without one. */
-function workerError(event: ErrorEvent, notLoaded: string) {
-    return event.message?.trim() ? new Error(event.message) : new FileFailure(notLoaded);
+function workerError(event: { readonly message?: string }, notLoaded: string) {
+    return event.message?.trim() ? new Error(event.message) : new FileError(notLoaded);
 }
 /** The failure that a worker reports of itself. Only the worker knows whether a file or the memory for its program was the cause. */
 function reportedFailure(message: WorkerMessage, unnamed: string) {
     const detail = typeof message.detail === 'string' ? message.detail : unnamed;
-    if (message.memoryFailure === true) return new MemoryFailure(detail);
-    return message.fileFailure === true ? new FileFailure(detail) : new Error(detail);
+    if (message.memoryFailure === true) return new MemoryError(detail);
+    return message.fileFailure === true ? new FileError(detail) : new Error(detail);
 }
 // ENGINE-ONE-WAY-INSTALL D7: once ready, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -109,7 +110,8 @@ function failAnimation(client: Client, error: unknown) {
     if (!client.animationReady) { fail(client, error); return; }
     const animation = client.animation;
     if (!animation || client.failure) return;
-    animation.onmessage = animation.onerror = null;
+    animation.onmessage = null;
+    animation.onerror = null;
     animation.terminate();
     client.animation = undefined; client.hintPending = false;
     client.animationRetiredCallback(failureDetail(error));
@@ -139,8 +141,8 @@ function receiveAcknowledgement(client: Client, message: WorkerMessage) {
 }
 
 // No time limit: a hidden tab draws no frames, so the measurement waits until the player looks at the page.
-async function admitDisplayRate() {
-    return await new Promise<[number, number]>((resolve, reject) => {
+function admitDisplayRate() {
+    return new Promise<[number, number]>((resolve, reject) => {
         const intervals: number[] = [];
         let previous: number | undefined;
         const sample = (timestamp: number) => {
@@ -148,8 +150,8 @@ async function admitDisplayRate() {
             previous = timestamp;
             if (intervals.length < 20) { requestAnimationFrame(sample); return; }
             intervals.sort((a, b) => a - b);
-            const [low = NaN, high = NaN] = intervals.slice(9, 11), milliseconds = (low + high) / 2;
-            let numerator = Math.round(1000000 / milliseconds), denominator = 1000;
+            const [low = Number.NaN, high = Number.NaN] = intervals.slice(9, 11), milliseconds = (low + high) / 2;
+            const numerator = Math.round(1000000 / milliseconds), denominator = 1000;
             if (!Number.isFinite(milliseconds) || milliseconds <= 0 || numerator < 30000 || numerator > 240000) {
                 reject(new Error('Unsupported display cadence.')); return;
             }
@@ -168,20 +170,19 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: unknown, a
     try {
         if (captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) throw new Error('Unknown Workshop capture mode.');
         requireIsolation();
-        if (typeof admitDisplay !== 'boolean') throw new Error('Invalid display admission selection.');
-        const displayRate = admitDisplay ? await admitDisplayRate() : undefined;
+        if (typeof admitDisplay !== 'boolean') throw new TypeError('Invalid display admission selection.');
+        const admittedRate = admitDisplay ? await admitDisplayRate() : undefined;
         const session = new Uint8Array(bootstrapBytes);
         if (session.length !== 16 || !session.some(value => value !== 0)) throw new Error('Unsupported session bootstrap.');
         id = nextClient++;
         const worker = new Worker(new URL('./simulation/worker.js', document.baseURI), { type: 'module' });
-        const client: Client = { id, displayRate, worker, pending: new Map(), acknowledgements: new Map(),
+        const client: Client = { id, displayRate: admittedRate, worker, pending: new Map(), acknowledgements: new Map(),
             failure: null,
             observationCallback: observation, observationUnavailableCallback: observationUnavailable,
             retiredCallback: retired, animationRetiredCallback: animationRetired, pendingObservations: [],
             state: WorkshopTransportState.Ready,
             ticks: new OrderedTickReader(),
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
-        client.worker = worker;
         clients.set(id, client);
         client.unwatchIsolation = watchIsolation(error => fail(client, error));
         await new Promise<void>((resolve, reject) => {
@@ -287,14 +288,14 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: unknown, a
 export function animationReady(id: number) { return owner(id).animationReady === true; }
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
-    if (client.failure) throw client.failure;
+    if (hasFailed(client)) throw client.failure;
     const { animation } = client;
     if (client.animationReady && !animation) return; // D7: a retired Animation consumer takes no controls.
     if (!animation || !client.animationReady || client.hintPending) throw new Error('Animation control is unavailable or pending.');
-    const animationControl = new Uint8Array(bytes);
-    if (animationControl.length !== 96) throw new Error('Invalid animation command.');
+    const control = new Uint8Array(bytes);
+    if (control.length !== 96) throw new Error('Invalid animation command.');
     client.hintPending = true;
-    animation.postMessage({ animationControl }, [animationControl.buffer]);
+    animation.postMessage({ animationControl: control }, [control.buffer]);
 }
 // Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation counts a sign of work in the
 // tick ring before each tick and once a second besides. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
@@ -319,7 +320,7 @@ function receiveObservation(client: Client, bytes: Uint8Array) {
 const WatchMilliseconds = 100;
 export function activate(id: number) {
     const client = owner(id);
-    if (client.failure) throw client.failure;
+    if (hasFailed(client)) throw client.failure;
     if (!client.ready || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
     const notice = document.getElementById('silence-notice');
@@ -362,7 +363,7 @@ export function status(id: number) { return owner(id).state; }
 
 export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
-    if (client.failure) return Promise.reject(client.failure);
+    if (hasFailed(client)) return Promise.reject(client.failure);
     const key = sequence(new Uint8Array(sequenceBytes));
     if (client.pending.size + client.acknowledgements.size >= 2 || client.pending.has(key) || client.acknowledgements.has(key))
         return Promise.reject(new Error('Workshop transport capacity or identity violation.'));
@@ -374,7 +375,7 @@ export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, a
 }
 export function acknowledgement(id: number, identity: Uint8Array) {
     const client = owner(id), key = sequence(identity);
-    if (client.failure) throw client.failure;
+    if (hasFailed(client)) throw client.failure;
     const receipt = client.acknowledgements.get(key);
     if (!receipt || receipt.taken) throw new Error('The command acknowledgement is not available.');
     receipt.taken = true;
@@ -382,7 +383,7 @@ export function acknowledgement(id: number, identity: Uint8Array) {
 }
 export function completeAcknowledgement(id: number, identity: Uint8Array) {
     const client = owner(id), key = sequence(identity);
-    if (client.failure) throw client.failure;
+    if (hasFailed(client)) throw client.failure;
     const receipt = client.acknowledgements.get(key);
     if (!receipt?.taken) throw new Error('The command acknowledgement is not leased.');
     // C# has validated the complete response and its command/session identity.
@@ -457,7 +458,7 @@ export async function loadConstructions(place: string, most: number) {
     });
     return JSON.stringify(entries.map(({ id, value }) => {
         if (!isStoredConstruction(value)) throw new Error(`The browser's storage holds something else than a machine as entry ${id}.`);
-        return { id, time: value.time, bytes: btoa(Array.from(value.bytes, byte => String.fromCharCode(byte)).join('')) };
+        return { id, time: value.time, bytes: btoa(Array.from(value.bytes, byte => String.fromCodePoint(byte)).join('')) };
     }));
 }
 export function deleteConstructions(entries: number[]) {

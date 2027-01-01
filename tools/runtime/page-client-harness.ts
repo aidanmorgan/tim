@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { HarnessPort } from './harness-port.js';
+import { present } from './present.js';
 import { realmExports } from './realm-exports.js';
 import { WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
@@ -41,10 +42,10 @@ export async function pageClient(connection?: PlatformConnection) {
         document: { baseURI: 'https://example.test/', hidden: false }, performance, setTimeout, clearTimeout, setInterval, clearInterval });
     const source = await fs.readFile('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8');
     const module = new vm.SourceTextModule(source, { context });
-    await module.link(async specifier => {
+    await module.link(specifier => {
         const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
-            : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+            : { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
                 stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
@@ -55,7 +56,7 @@ export async function pageClient(connection?: PlatformConnection) {
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1),
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
-    const simulation = workers.find(worker => !worker.animation)!;
+    const simulation = present(workers.find(worker => !worker.animation));
     return { api, id, deliver(data: unknown) { simulation.emit(data); },
         deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },
         dispose() { api.dispose(id); } };

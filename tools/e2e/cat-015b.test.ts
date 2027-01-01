@@ -50,8 +50,8 @@ async function difficultyControls(d:WorkshopDriver){
         assert.ok(Math.abs(savedFb.construction()!.puzzle()!.precision()-value)<.001);
         const rx = savedFb.construction()!.instances(1)!;
         const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
-            const parameter = rx.parameters(index)!;
-            return [parameter.key()!, parameter.value()] as const;
+            const entry = rx.parameters(index)!;
+            return [entry.key()!, entry.value()] as const;
         }));
         assert.ok(Math.abs(parameters.get("capture_margin")!-margin)<.002, 'Receiver setting at precision '+value+' margin');
         assert.ok(Math.abs(parameters.get("capture_speed_limit")!-speed)<.002, 'Receiver setting at precision '+value+' speed');
@@ -100,8 +100,8 @@ test('CAT015b lesson '+lesson+' route '+route+' real UI and exact lifecycle',asy
                 for(let a=0;a<3;a++)assert.ok(Math.abs(position(initial,3,a)-[-1,4,0][a])<.001);
                 const wallInst=initial.construction()!.instances(3)!;
                 const parameters = new Map(Array.from({length: wallInst.parametersLength()}, (_, i) => {
-                    const parameter = wallInst.parameters(i)!;
-                    return [parameter.key(), parameter.value()] as const;
+                    const entry = wallInst.parameters(i)!;
+                    return [entry.key(), entry.value()] as const;
                 }));
                 const dims = ['width', 'height', 'thickness'].map(key => parameters.get(key)!);
                 for(let a=0;a<3;a++)assert.ok(Math.abs(dims[a]-[.4,6,1.5][a])<.001);
