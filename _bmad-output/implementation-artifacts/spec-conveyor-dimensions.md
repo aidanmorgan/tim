@@ -2,7 +2,7 @@
 title: 'conveyor-dimensions: Length and Width change the whole Conveyor, through one list of geometry bindings'
 type: 'feature'
 created: '2027-01-01'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '1a60888eeedaf03611f0195339ecfba19b5065e9'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -54,7 +54,7 @@ deferred:
 
 ## State
 
-In progress. Records: [run log](run-logs/conveyor-dimensions.md).
+Built and checked locally; review, the full local round, publication and the live playtest are still to come. Records: [run log](run-logs/conveyor-dimensions.md).
 
 ## Doubts settled
 

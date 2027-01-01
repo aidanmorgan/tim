@@ -19,3 +19,19 @@ Append-only. Contract: [spec-conveyor-dimensions](../spec-conveyor-dimensions.md
 |---|---|---|
 | `tools/BundleElements.Tests`: BundleValidatorTests, BundleRoundTripTests, SceneGeometryExtractorTests, PortLocatorTests | worktree on 1a60888e | Failed 0, Passed 314, Skipped 0, Total 314 |
 | PalettePlacementTests, RopeTests, PlacementPoseTests, ConveyorTests, ConveyorArtTests, before the Conveyor's own bindings | worktree on 1a60888e | Red as expected: Failed 14, Passed 1305, Skipped 0, Total 1319. All 14 are the new or extended Conveyor tests |
+
+## E3 The Conveyor's dimensions, checks and Chrome
+
+- The mechanism with all its users is 2cb0b13a; the Conveyor's own bindings and tests are 7ecdc158.
+- First round with the bindings: 3 of 472 failed, all in the tests. Two scenes put the Motor inside the longer belt, and the parity test did not apply a setting to a moving body's collider. Both corrected.
+- The maintainability gate found `PlacementPose.Rest` one branch worse; the height scan is now a function of its own. `BundleValidator.EntryCheck.Port` and `CompileBodies` came below the limits and left the complexity list.
+- On the rope test in E2: that its failure came from another test's save under load is a reading of the message, not proven.
+- Chrome: the session has no Playwright connector, so the repository's own player (`tools/e2e/playtest-player.ts`, installed Chrome, pointer and keyboard only) played the local web publish of 7ecdc158 in the angled view. Battery, Motor by belt, Conveyor and ball at 3 x 1.2, 10 x 4 and 1 x 0.6 m, typed in the settings: the part, its outline and the Motor's belt follow on the bench, the ball is carried off the end in each Run, and Back to building restores the 10 x 4 m machine. No console, page or network problem. Pictures: `.tools/conveyor/pictures/` (local). Not tried in Chrome: the Resize handles and Save and Load.
+
+| Check | Commit | Result |
+|---|---|---|
+| Registration check with the Conveyor, Weight, placement and scene-geometry classes, compiler logs of the same commit | 7ecdc158 | Failed 0, Passed 3071, Skipped 0, Total 3071 (game 2447, bundle 408, runner 96, coverage 92, worker guard 28) |
+| Classes that read the list of bindings, rope-start classes, other catalogue walkers, parts that are driven with a Conveyor | 7ecdc158 | Failed 0, Passed 1986, Skipped 0, Total 1986; 10 further classes taken from the row above |
+| `npm run lint:check` | worktree before 2cb0b13a | ok |
+| `VerifyPolicy.cs --maintainability` | worktree before 2cb0b13a | PASS, 127 listed, 0 violations |
+| Commit hook | 2cb0b13a, 7ecdc158 | passed |
