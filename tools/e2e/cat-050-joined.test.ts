@@ -12,12 +12,14 @@
 // 5. Default length (Precise): a 3.6 m pipe snapped to the bend puts its upper mouth off the drop line; the ball misses the bore.
 // 6. Boundaries: the handle commits exactly 1 m and 8 m at the limits; one Undo restores the prior length; Escape cancels a drag.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
+import { present } from '../present.ts';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import { fieldIn, listIn, listOf, numberIn, numbersOf, readJson, textIn } from './json-fields.ts';
 import { HeldKey, Precision, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { lastOf } from './last-of.ts';
+import { puzzleOf, savedConstruction } from './workshop-wire.ts';
 import type { AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, snapshotEntries, snapshotValue } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -44,11 +46,23 @@ const SOLUTION: readonly [number, number] = [-0.5373, 6.031442]; // content solu
 const UNSNAPPED: readonly [number, number] = [-1.3, 6];
 const DEFAULT_SNAP: readonly [number, number] = [-1.103, 6.597]; // a 3.6 m pipe's centre when its lower mouth meets the bend
 
-type Knots = Readonly<Record<string, number>>;
-const CONTENT = (JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as
-    { id: string; inventory: Record<string, number>; parts: { id: string; kind: string; locked: boolean; position: number[];
-        orientation: number[]; difficulty: Knots[] }[]; solution: { kind: string; difficulty: Knots[]; properties: { length: number } }[] }[])
-    .find(level => level.id === 'joined_pipe')!;
+interface AuthoredInstance { part: string; locked: boolean; position: Vec3; rotation: Parameters<typeof rotate>[0]; assistance: number[][]; parameters: unknown }
+
+/** One instance as content/puzzles.json places it: a cell of 1/16 m with the offset inside it, and a quaternion. */
+function authoredInstance(holder: unknown): AuthoredInstance {
+    const instance = fieldIn(holder, 'instance');
+    const cell = numbersOf(fieldIn(instance, 'cell'), 'cell'), local = numbersOf(fieldIn(instance, 'local'), 'local');
+    const [x, y, z, w] = numbersOf(fieldIn(instance, 'rotation'), 'rotation');
+    return {
+        part: textIn(instance, 'part'), locked: fieldIn(instance, 'locked') === true,
+        position: [(cell[0] + local[0]) / 16, (cell[1] + local[1]) / 16, (cell[2] + local[2]) / 16], rotation: [x, y, z, w],
+        assistance: knotsIn(instance), parameters: fieldIn(instance, 'parameters'),
+    };
+}
+function knotsIn(holder: unknown): number[][] {
+    return listIn(holder, 'assistance').map(knot => numbersOf(knot, 'assistance'));
+}
+const LEVEL = present(listOf(readJson('../../content/puzzles.json'), 'puzzles').find(level => textIn(level, 'id') === 'joined_pipe'), 'the joined_pipe level');
 const KNOT_FIELDS = ['precision', 'position_window', 'rotation_window', 'max_position_correction', 'max_rotation_correction',
     'blend_seconds', 'capture_margin', 'capture_speed', 'capture_dwell', 'guide_acceleration', 'trigger_threshold'];
 
@@ -72,7 +86,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     function noErrors(): void {
@@ -182,34 +196,37 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
     test('1. The level: fixtures, knots and inventory equal the content; a second pipe issues no command', { timeout: 150000 }, async () => {
         await openLevel();
         const s0 = await driver.captureSnapshot(BENCH);
-        const parts = Object.fromEntries(CONTENT.parts.map(part => [part.id, part]));
-        for (const [id, name, kind] of [[BALL, 'ball', 'ball'], [BEND, 'bend', 'pipe_bend_90'], [RECEIVER, 'receiver', 'basket']] as const) {
+        const [ball, bend, receiver] = listIn(LEVEL, 'placements').map(holder => authoredInstance(holder));
+        for (const [id, authored, kind] of [[BALL, ball, 'ball'], [BEND, bend, 'pipe_bend_90'], [RECEIVER, receiver, 'basket']] as const) {
             const { position, rotation, part } = pose(s0, id);
             assert.equal(part, kind);
-            assert.equal(parts[name].kind, kind);
-            assert.equal(snapshotValue(s0, `saved.construction.instances[id=${id}].locked`), true, `${name} is locked`);
-            assert.ok(length(sub(position, parts[name].position as unknown as Vec3)) < 1e-4, `${name} at ${position.join(', ')}`);
-            // The content orientation is column-major: its first column is the image of local +X.
-            const [cx, cy, cz] = parts[name].orientation;
-            assert.ok(length(sub(rotate(rotation, [1, 0, 0]), [cx, cy, cz])) < 1e-4, `${name} orientation`);
+            assert.equal(authored.part, kind);
+            assert.equal(authored.locked, true, `the level locks the ${kind}`);
+            assert.equal(snapshotValue(s0, `saved.construction.instances[id=${id}].locked`), true, `${kind} is locked`);
+            assert.ok(length(sub(position, authored.position)) < 1e-4, `${kind} at ${position.join(', ')}`);
+            assert.ok(length(sub(rotate(rotation, [1, 0, 0]), rotate(authored.rotation, [1, 0, 0]))) < 1e-4, `${kind} orientation`);
         }
         assert.equal(snapshotEntries(s0, 'saved.construction.instances').filter(([path]) => path.endsWith('.partId')).length, 3);
         const { slot } = await driver.save();
-        const puzzle = decodeSavedConstruction(slot).construction()!.puzzle()!;
-        assert.deepEqual(CONTENT.inventory, { pipe: 1 });
+        const puzzle = puzzleOf(savedConstruction(slot));
+        assert.deepEqual(listIn(LEVEL, 'inventory').map(grant => [textIn(grant, 'part'), numberIn(grant, 'count')]), [['pipe', 1]]);
         assert.equal(puzzle.inventoryLength(), 1);
-        assert.equal(puzzle.inventory(0)!.part(), 'pipe');
-        assert.equal(puzzle.inventory(0)!.count(), 1);
+        const grant = present(puzzle.inventory(0), 'the granted part of the saved puzzle');
+        assert.equal(grant.part(), 'pipe');
+        assert.equal(grant.count(), 1);
         // Three profiles (ball, receiver, pipe) of three f32 knots each, the saved assistance records (Story 9A.44).
         assert.equal(puzzle.assistanceLength(), 9);
-        const profiles = [parts.ball.difficulty, parts.receiver.difficulty, CONTENT.solution[0].difficulty];
-        assert.deepEqual(parts.bend.difficulty, parts.ball.difficulty, 'the bend repeats the ball knots');
-        assert.equal(CONTENT.solution[0].properties.length, 2);
+        const solution = listIn(LEVEL, 'solution').map(holder => authoredInstance(holder));
+        const profiles = [ball.assistance, receiver.assistance, solution[0].assistance];
+        assert.deepEqual(bend.assistance, ball.assistance, 'the bend repeats the ball knots');
+        assert.equal(numberIn(solution[0].parameters, 'length'), 2);
         for (const [p, profile] of profiles.entries()) {
+            assert.equal(profile.length, 3, `profile ${p} has three knots`);
             for (const [k, knot] of profile.entries()) {
-                const lanes = knotLanes(puzzle.assistance(p * 3 + k)!);
+                const lanes = knotLanes(present(puzzle.assistance(p * 3 + k), `knot ${k} of profile ${p}`));
+                assert.equal(knot.length, KNOT_FIELDS.length, `profile ${p} knot ${k} holds every field`);
                 for (const [f, field] of KNOT_FIELDS.entries()) {
-                    assert.equal(lanes[f], Math.fround(knot[field]), `profile ${p} knot ${k} ${field}: ${lanes[f]} ≠ ${knot[field]}`);
+                    assert.equal(lanes[f], Math.fround(knot[f]), `profile ${p} knot ${k} ${field}: ${lanes[f]} ≠ ${knot[f]}`);
                 }
             }
         }
@@ -273,7 +290,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         assert.ok(samples.length > 50, `${samples.length} pose samples`);
         assert.ok(!samples.some(p => inPipeBore(s0, p)), 'the ball never entered the pipe bore');
         assert.ok(!samples.some(p => inBendMouth(s0, p)), 'the ball never entered the bend');
-        const last = samples.at(-1)!;
+        const last = lastOf(samples);
         assert.ok(!(Math.abs(last[0] - -0.2) < 0.7 && last[1] < 1.2), `the ball is not in the Receiver, at ${last.join(', ')}`);
         noErrors();
     });

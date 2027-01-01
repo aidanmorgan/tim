@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { decodeSavedConstruction, instanceAt } from './workshop-wire.ts';
 
 // Free palette rows in order (engine/gpu/WorkshopInventory.cs). `partId` is the saved-construction wire identity. Springboard has no
 // driver tool, so its row is pressed directly at its palette row centre, exactly as cat-062 selects it.
@@ -59,7 +59,7 @@ function savedPartIds(slot: Uint8Array): string[] {
     const construction = decodeSavedConstruction(slot).construction();
     assert.ok(construction, 'The saved slot must hold a construction');
     const ids: string[] = [];
-    for (let i = 0; i < construction.instancesLength(); i++) ids.push(construction.instances(i)!.partId() ?? '');
+    for (let i = 0; i < construction.instancesLength(); i++) ids.push(instanceAt(construction, i).partId() ?? '');
     return ids;
 }
 
@@ -81,7 +81,7 @@ describe('Story 9R.0c: every Free palette part places on the bench; undelivered 
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Place the selected palette row on the bench (one Applied Construct), Save through the menu, and return the saved part ids.

@@ -19,7 +19,7 @@ import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { connectionAt, instancesOf, savedConstruction } from './workshop-wire.ts';
 
 interface Point { x: number; y: number }
 // Free-workshop camera (workshop-driver.ts FREE_VIEW_PX_PER_M): a point (x, 3, z) on the placement plane projects to the screen
@@ -57,7 +57,7 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     /** Thirty-nine switches, a Basketball lifted above the fortieth cell, the last switch under it, then the lamp; optionally the
@@ -92,13 +92,13 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
             await driver.page.waitForTimeout(150);
         }
         const s0 = await driver.captureSnapshot({ bodies: 1 });
-        const saved = decodeSavedConstruction((await driver.save()).slot).construction()!;
-        const kinds = Array.from({ length: saved.instancesLength() }, (_, i) => saved.instances(i)!.partId() ?? '');
+        const saved = savedConstruction((await driver.save()).slot);
+        const kinds = instancesOf(saved).map(instance => instance.partId() ?? '');
         assert.equal(kinds.length, PART_COUNT, `The bench holds ${PART_COUNT} parts (Build refused the 33rd before Story 9R.5b)`);
         assert.equal(kinds.filter(kind => kind === 'switch').length, SWITCHES, 'Forty Impact Switches (Build refused the ninth trigger)');
         assert.equal(saved.connectionsLength(), wired ? 1 : 0, wired ? 'The last switch is wired to the lamp' : 'No wire');
         if (wired) {
-            const link = saved.connections(0)!;
+            const link = connectionAt(saved, 0);
             assert.deepEqual([link.source(), link.target()], [41n, 42n], 'The wire joins the last switch (41) to the lamp (42)');
         }
         return s0;
@@ -157,7 +157,7 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
             await driver.run(1500);
             const pose = await driver.readLatestPose();
             assert.equal(pose?.bodies.length, MOVING, `${cycle} run: the pose ring publishes every moving body (${pose?.bodies.length})`);
-            assert.deepEqual(pose!.bodies.map(body => body.id).toSorted((a, b) => Number(a) - Number(b)),
+            assert.deepEqual(pose.bodies.map(body => body.id).toSorted((a, b) => Number(a) - Number(b)),
                 Array.from({ length: MOVING }, (_, i) => String(i + 1)), `${cycle} run: each ball keeps its identity`);
             await driver.expectRunAdvanced(s0);
             await driver.reset();

@@ -31,7 +31,7 @@ describe('CAT-049: 45-Degree Pipe Bend Hollow Torus Segment & Level Gentle Bend 
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     async function openLevel(): Promise<void> {
@@ -87,7 +87,7 @@ describe('CAT-049: 45-Degree Pipe Bend Hollow Torus Segment & Level Gentle Bend 
             const slot = await driver.readLatestPose();
             const ball = slot?.bodies.find(b => b.id === '1');
             assert.ok(ball && ball.py < 0.5, `${cycle} run: ball must have fallen towards workbench floor, got py=${ball?.py}`);
-            assert.ok(ball && Math.abs(ball.px - 0.1827) < 0.2, `${cycle} run: ball fell straight down near px=0.1827, got px=${ball?.px}`);
+            assert.ok(Math.abs(ball.px - 0.1827) < 0.2, `${cycle} run: ball fell straight down near px=0.1827, got px=${ball.px}`);
             await resetMatches(s0);
         }
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);

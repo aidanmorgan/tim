@@ -15,7 +15,7 @@ import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, declaredSocket } from './workshop-wire.ts';
+import { authoredState, connectionAt, declaredSocket, instanceAt, savedConstruction } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, snapshotEntries } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -35,13 +35,12 @@ async function click(driver: WorkshopDriver, x: number, y: number): Promise<void
 
 
 function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot: number): void {
-    const saved = decodeSavedConstruction(bytes);
-    const construction = saved.construction()!;
+    const construction = savedConstruction(bytes);
     const count = construction.connectionsLength();
     assert.equal(count, 1, `Expected 1 connection in save, got ${count}`);
-    const sourceId = construction.instances(sourceSlot)!.id();
-    const targetId = construction.instances(targetSlot)!.id();
-    const edge = construction.connections(0)!;
+    const sourceId = instanceAt(construction, sourceSlot).id();
+    const targetId = instanceAt(construction, targetSlot).id();
+    const edge = connectionAt(construction, 0);
     assert.equal(edge.source(), sourceId, 'Link source should match battery body ID');
     assert.equal(edge.target(), targetId, 'Link target should match gate body ID');
     assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical, 'Domain should be Electrical');
@@ -67,7 +66,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Powered gate at the canvas centre (0, 3, 0) tilted -15 deg (3 fine-rotate steps), a basketball upstream in the mouth.
@@ -103,7 +102,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
         let previousSeq = -1n;
         while (Date.now() - started < 1800) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 const blade = slot.bodies.find(b => b.id === BLADE_BODY_ID);
@@ -190,7 +189,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
 
         // The saved slot records 0 connections
         const s0 = await driver.captureSnapshot(BENCH);
-        assert.equal(decodeSavedConstruction(await driver.readNewestSave()).construction()!.connectionsLength(), 0, 'Connections count should be 0 after disconnect');
+        assert.equal(savedConstruction(await driver.readNewestSave()).connectionsLength(), 0, 'Connections count should be 0 after disconnect');
 
         // Run unpowered: gate should remain closed and ball stopped upstream
         assertBlocked(await runAndSample(s0), 'disconnected run');
