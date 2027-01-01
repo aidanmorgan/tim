@@ -59,6 +59,12 @@ The repaired behaviour stands in each function that both sides had changed: the 
 
 # Checks
 
-- On the clean commit `68710fdd`, which holds main at `b1b121d7`: five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 224 passed, 0 failed, 0 skipped (140 in `CuriousContraptions.tests`, 84 in `E2eRunner.Tests`). Recorded as run `20270101T051117.9293740Z-0ea84222`. Logs: `/private/tmp/claude-501/s/627390078414/scratchpad/lint/logs-merge`, the tests' in its folder `tests`.
-- The Node harnesses by themselves, on the merged tree before the commit: 338 passed, 0 failed, 0 skipped.
-- Chrome, on a local publish of `da503e55`, before the merge: 5 of 5 checks passed. It was not repeated on the merged code.
+The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
+
+- On the clean commit `cff4db9b`, which holds main at `e83b7724` (the Conveyor's dimensions): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped (141 in `CuriousContraptions.tests`, 84 in `E2eRunner.Tests`). Recorded as run `20270101T060738.2217720Z-852e5fd5`. Logs: `logs-conveyor`. The same classes had passed on `b49d1ed0`, before that merge (`logs-repairs`); they were repeated because `CSharpStaticGateTests` reads every C# source. The new C# has no finding of `no-async-void`.
+- On the clean commit `b49d1ed0`, which holds main at `52f10d87`:
+  - The Node harnesses by themselves: 338 passed, 0 failed, 0 skipped. Log: `logs-repairs/harnesses.tap`.
+  - Chrome, on a local publish, the whole of `playtest.ts`: 28 of 28 checks passed, among them the first start, Run and Reset, Save, reload and Load, and the saved machine on a second visit. Report: `logs-repairs/playtest/report.md`.
+  - Chrome, on the same publish, a refused start: without the list of file sizes the page gave the reason and offered Reload, and the reload started the game. Log: `logs-repairs/refused.log`.
+- The harnesses and Chrome were not repeated on `cff4db9b`: that merge changed no TypeScript, page, wire schema or harness file. Its own C# was tested in its own slice.
+- The guard of the lint settings, in copies of the real settings (`faults`), through `lint-canary.sh`: unchanged, it passes. Without the plugin `promise`, it names the 11 rules of that plugin as not in force. With `no-alert` switched off, it names that rule. With `typescript/no-deprecated` switched off for `tools/**`, it names the rule and the folder.
