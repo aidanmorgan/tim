@@ -1041,7 +1041,7 @@ public sealed class RopeTests
     public void AnEditThatLeavesHardlyAnyWayKeepsTheShortestRope()
     {
         var before = Hanging();
-        WorkshopConstruction LoweredBy(WorkshopConstruction machine, float way) => RopeLengths.Follow(RuntimeTestServices.Core.Geometry, machine,
+        static WorkshopConstruction LoweredBy(WorkshopConstruction machine, float way) => RopeLengths.Follow(RuntimeTestServices.Core.Geometry, machine,
             machine with { Instances = machine.Instances.With(WeightTests.Placed(2, 0, 6 - .57710344f - way, 0, 4f)) }).Construction;
 
         var close = LoweredBy(before, .03f);
@@ -1091,7 +1091,7 @@ public sealed class RopeTests
         Assert.True(forward.Committed.Bodies.TryGet(a.Id, out var pulled));
         Assert.True(control.Committed.Bodies.TryGet(a.Id, out var resting));
         Assert.True(reverse.Committed.Bodies.TryGet(a.Id, out var reversed));
-        float X(PhysicsBodyRead body) => (body.Body.Cell.X + body.Body.Local.X) / 16f;
+        static float X(PhysicsBodyRead body) => (body.Body.Cell.X + body.Body.Local.X) / 16f;
         Assert.True(X(pulled) > X(resting) + .2f, "The falling heavy load must pull the light load off its shelf.");
         Assert.InRange(MathF.Abs(X(pulled) - X(reversed)), 0f, .02f);
     }

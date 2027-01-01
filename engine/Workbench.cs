@@ -19,7 +19,8 @@ public static class Workbench
             {
                 ColliderShapeKind.Box => WorkshopArtwork.Box(stage, Vector(solid.HalfExtents) * 2, colour, at),
                 ColliderShapeKind.Sphere => WorkshopArtwork.Sphere(stage, solid.Radius.Value, colour, at),
-                _ => throw new InvalidOperationException($"The bench has no picture for a {solid.Kind}.")
+                ColliderShapeKind.Plane or ColliderShapeKind.Cylinder or ColliderShapeKind.Tube or ColliderShapeKind.Torus or
+                    ColliderShapeKind.Frustum or _ => throw new InvalidOperationException($"The bench has no picture for a {solid.Kind}.")
             };
         }
     }
@@ -34,6 +35,11 @@ public static class Workbench
     /// <summary>Whether a point lies over the bench top.</summary>
     public static bool Over(Vector3 point) => MathF.Abs(point.X) <= WorkbenchSolids.Deck.HalfExtents.X &&
         MathF.Abs(point.Z) <= WorkbenchSolids.Deck.HalfExtents.Z;
+
+    /// <summary>A way along the bench from its middle, no longer than to its edge. So far can the camera go, and some of the bench stays on the
+    /// page.</summary>
+    public static Vector3 Within(Vector3 way) => new(Mathf.Clamp(way.X, -WorkbenchSolids.Deck.HalfExtents.X, WorkbenchSolids.Deck.HalfExtents.X), 0,
+        Mathf.Clamp(way.Z, -WorkbenchSolids.Deck.HalfExtents.Z, WorkbenchSolids.Deck.HalfExtents.Z));
 
     private static Vector3 Vector(MetreVector value) => new(value.X, value.Y, value.Z);
 

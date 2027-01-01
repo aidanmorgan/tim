@@ -72,7 +72,7 @@
   "ignorePatterns": [
     "_bmad/**",
     "_bmad-output/**",
-    // The browser suites, which no required run compiles before the browser phase, and the files that the builds write there.
+    // The browser suites, which do not meet these rules yet, and the files that the builds write there. The compiler checks both (tsc-e2e).
     "tools/e2e/**",
     // Suites that are wrong on purpose.
     "tools/E2eRunner.Tests/Fixtures/**",

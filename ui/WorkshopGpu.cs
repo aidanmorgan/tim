@@ -36,6 +36,7 @@ public partial class Workshop
         // A change on its way keeps the way out on, which answers. So does any overdue command: the worker is then asked to cancel it.
         _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
         _run.Disabled = !CanResetAuthority || (!Builds && !(IsMachineShown && TakesReset));
+        _picker.Disabled = !CanResetAuthority; // Another level is a way out too, as long as there is one.
         _undoButton.Disabled = !TakesUndo;
         _startAgain.Disabled = !BuildsUnasked || (_line.IsEmpty && StandsAsAtFirst);
         RefreshPlayback();
@@ -127,7 +128,7 @@ public partial class Workshop
         try
         {
             CancelPosePreview();
-            _gpuPending = true;
+            GpuPending = true;
             _state.Text = OneMoment;
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
@@ -166,7 +167,7 @@ public partial class Workshop
             }
             return new(false, error is WorkshopTransportException ? null : failure);
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the
@@ -235,8 +236,9 @@ public partial class Workshop
                 if (part.Locked)
                     throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, WorkshopRejectionWords.FixedPart);
                 var snap = dock ? MoveSnap(part) : null;
-                proposed = previous.WithInstance(_bundle, World.CaptureInstance(part.PartId, part.AuthoredId,
-                    snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions));
+                var changed = World.CaptureInstance(part.PartId, part.AuthoredId,
+                    snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions);
+                proposed = previous.WithInstance(_bundle, StandAsBefore(previous.Instances.Single(placed => placed.Id == part.AuthoredId), changed));
             }
             finally { restorePreview(); }
 

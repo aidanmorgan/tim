@@ -395,7 +395,7 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
         }
         logic.Sort(static (left, right) => left.Node.Value.CompareTo(right.Node.Value));
         return new(driveSources,driveStores,_storageRoutes.Select(slot => powered[slot]).ToArray(),logic.ToArray(),
-            new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i], Input(i, SupplyTerminal.PowerIn))).ToArray()),
+            new SupplyOutputRead(_nodes.Select((node, i) => new SupplyOutput(node.Id, powered[i])).ToArray()),
             closedTransmissions, _commands.Select(command => new PrismaticCommandInput(command.Joint,
                 Command(powered[command.Positive], powered[command.Negative]))).ToArray(),
             _standingDrawRoutes.Select(slot => powered[slot]).ToArray());

@@ -57,10 +57,6 @@ public static partial class PhysicsGpuAbi
     public static GasEnvelopeState ReadPreparedGas(ReadOnlySpan<byte> row) =>
         new(RF(row, GasReferenceOffset), RF(row, GasPreparedVolumeOffset), RF(row, GasPreparedEnergyOffset));
 
-    public static GasMaterial ReadGasMaterial(ReadOnlySpan<byte> row) => new(
-        RF(row, GasMaterialOffset), RF(row, GasMaterialOffset + 4), RF(row, GasMaterialOffset + 8),
-        RF(row, GasMaterialOffset + 12), RF(row, GasMaterialOffset + 16), RF(row, GasMaterialOffset + 20));
-
     public static GasEnvelopeState ReadGasState(ReadOnlySpan<byte> row, int offset) =>
         new(RF(row, offset), RF(row, offset + sizeof(float)), RF(row, offset + 2 * sizeof(float)));
 

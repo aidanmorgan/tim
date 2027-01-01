@@ -24,7 +24,7 @@ public partial class Workshop : Node3D
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
     private StatusLine _status = null!;
-    private Label _title = null!, _task = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private Label _title = null!, _task = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _paused = null!, _hint = null!, _slowRun = null!;
     private readonly WorkshopSpeedWatch _speed = new();
     /// <summary>The wall time of a display frame.</summary>
     internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
@@ -53,7 +53,7 @@ public partial class Workshop : Node3D
     private readonly List<WorkshopConstruction> _undo = new(16);
     /// <summary>The number of the last request, so that a late answer to a Cancel knows whether its request still waits.</summary>
     private int _request;
-    private bool _gpuPending
+    private bool GpuPending
     {
         get;
         set
@@ -67,7 +67,7 @@ public partial class Workshop : Node3D
     /// <see cref="CanEdit"/>: what is asked for in the meantime waits its turn (<see cref="Ask"/>).</summary>
     private bool Builds => !_inRun &&
         World.WorkshopPhase is WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Resetting;
-    private bool CanEdit => Builds && World.WorkshopPhase == WorkshopSimulationPhase.Building && !_gpuPending && _finishing is null;
+    private bool CanEdit => Builds && World.WorkshopPhase == WorkshopSimulationPhase.Building && !GpuPending && _finishing is null;
     /// <summary>Whether the last change is on its way: from the search for the place of a click or a release until the machine's answer.</summary>
     private bool Checks => Builds && !CanEdit;
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
@@ -180,21 +180,17 @@ public partial class Workshop : Node3D
             World.Registry.LoadFile(BundleResourcePath); DeclaredPorts.Install(World.Registry.Ports); DeclaredPhysics.Install(_bundle, World.Registry.Physics);
             unavailable = "PUZZLES UNAVAILABLE";
             PuzzleCatalogue.Install(core, bundle);
-            var authoredChoices = PuzzleCatalogue.Playable;
-            var choices = new List<PuzzleId>(authoredChoices);
-            choices.Insert(Math.Min(1, choices.Count), default);
-            _puzzleChoices = choices.ToArray();
-            foreach (var choice in _puzzleChoices) _picker.AddItem(TitleOf(choice));
+            FillLevels();
             PresentMode();
-            _picker.Select(Array.IndexOf(_puzzleChoices, default(PuzzleId)));
             unavailable = "GPU UNAVAILABLE";
             await World.InitializeWorkshop(ClientFactory);
             if (_workshopUiRemoved) return;
-            _gpuPending = false;
+            GpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
             await AskToBuild(OpenLastAsync);
             if (_workshopUiRemoved) return;
+            Ticking = UnwaitedAsync(FetchTicksAsync);
             // Only a built interface is a started game: until here a failure still replaces the loading screen.
             await CompleteStartup();
         }
@@ -205,8 +201,8 @@ public partial class Workshop : Node3D
             _observation?.Retire(error.ToString());
             if (_workshopUiRemoved) return;
             // The labels do not exist yet when making the interface is what failed.
-            if (_status is not null) _status.Text = error.Message;
-            if (_state is not null) _state.Text = unavailable;
+            _status?.Text = error.Message;
+            _state?.Text = unavailable;
             throw;
         }
     }
@@ -341,7 +337,7 @@ public partial class Workshop : Node3D
             FocusMode = Control.FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         _picker.AddThemeFontSizeOverride("font_size", 16);
         ListLook.Dress(_picker);
-        _picker.ItemSelected += index => SelectModeFromPicker((int)index);
+        _picker.ItemSelected += index => ChooseLevel(_puzzleChoices[_picker.GetItemId((int)index)]);
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
         _state.Name = "WorkshopState";
@@ -408,10 +404,8 @@ public partial class Workshop : Node3D
         _undoButton = WordButton("↺ Undo", Undo);
         _undoButton.AddThemeStyleboxOverride("normal", Style(new("#fff8e9eb"), new("#c5bca8")));
         _mainActions.AddChild(SwitchedOff.Dress(_undoButton));
-        _time = Text("00.00 s", 14, Navy);
-        _time.AddThemeStyleboxOverride("normal", HintGround());
-        _time.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; // Its ground is no taller than its words.
-        _mainActions.AddChild(_time);
+        _mainActions.AddChild(_time = BesideRun("00.00 s"));
+        _mainActions.AddChild(_paused = BesideRun("Paused"));
         _statusBox = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         _statusBox.AddThemeStyleboxOverride("panel", HintGround());
         (_status, _buttonWords) = (HintLine<StatusLine>("WorkshopStatus"), HintLine<Label>("ButtonWords"));
@@ -424,9 +418,7 @@ public partial class Workshop : Node3D
         _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
         _slowRun.Visible = false;
         _canvas.AddChild(_slowRun);
-        _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
-        (_success.HorizontalAlignment, _success.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-        _canvas.AddChild(_success);
+        MakeSolved();
         // Secondary actions live in one scrollable menu, closed by default.
         _optionsContents = new VBoxContainer();
         _optionsContents.AddThemeConstantOverride("separation", 10);
@@ -447,7 +439,7 @@ public partial class Workshop : Node3D
         _precision = new HSlider { MinValue = 0, MaxValue = 100, Value = 45 };
         HearPrecision();
         _optionsContents.AddChild(_precision);
-        _optionsContents.AddChild(Text("Forgiving                         Precise", 13, Muted));
+        _optionsContents.AddChild(DifficultyEnds());
         _depthText = Text("", 13, Muted);
         _depthText.Visible = false;
         _optionsContents.AddChild(_depthText);
@@ -475,13 +467,12 @@ public partial class Workshop : Node3D
     {
         EndGizmo(false);
         if (part?.AuthoredId != _selected?.AuthoredId) _rotationGizmo.Show(PartHandles.None); // The handles belong to the part they were chosen for.
-        if (GodotObject.IsInstanceValid(_selected)) _selected!.SetSelected(false);
         _selected = part;
+        ShowRing();
         RefreshConnectionChoices();
         SayPart(part);
         if (part == null) return;
         _openingWords = null;
-        part.SetSelected(true);
         if (!_inRun) SetLayer(part.Position.Z);
     }
     public override void _UnhandledInput(InputEvent @event)
@@ -549,10 +540,8 @@ public partial class Workshop : Node3D
         }
     }
 
-    private static bool IsUndoShortcut(InputEventKey key) => key.Keycode == Key.Z && (key.CtrlPressed || key.MetaPressed);
-
     private bool AllowsBenchInput(InputEvent input) => _rotationGizmo is not { Dragging: true } ||
-        input is InputEventKey key && (IsUndoShortcut(key) || key.Keycode is Key.Delete or Key.Backspace or Key.Pageup or Key.Pagedown);
+        input is InputEventKey key && (IsUndoShortcut(key) || EditOf(key) is not null);
 
     /// <summary>Space runs the machine and ends the run. Godot lets it also press the button that has the keyboard, which would choose a part or
     /// press Run a second time. Enter presses that button.</summary>
@@ -561,27 +550,6 @@ public partial class Workshop : Node3D
         const string PressesButton = "ui_accept";
         foreach (var press in InputMap.ActionGetEvents(PressesButton).OfType<InputEventKey>().Where(key => key.Keycode == Key.Space))
             InputMap.ActionEraseEvent(PressesButton, press);
-    }
-
-    private void HandleShortcut(InputEventKey key)
-    {
-        if (TakesToolKey(key)) return;
-        if (key.Keycode == Key.Space) ToggleRun();
-        else if (key.Keycode == Key.Escape) HearEscape();
-        else if (IsUndoShortcut(key))
-        {
-            if (BuildsUnasked) Undo();
-            else if (!_runWishes.Has(WorkshopCommandKind.Reset)) ShowBuildActionRefusal(ReturnToBuilding);
-        }
-        else if (!_inRun)
-        {
-            switch (key.Keycode)
-            {
-                case Key.Delete: case Key.Backspace: DeleteSelected(); break;
-                case Key.Pageup: AskToBuild(() => ChangeDepth(.5f)); break;
-                case Key.Pagedown: AskToBuild(() => ChangeDepth(-.5f)); break;
-            }
-        }
     }
 
     /// <summary>The point under the pointer on the front view's upright plane at one depth.</summary>
@@ -609,7 +577,8 @@ public partial class Workshop : Node3D
             {
                 PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
                 PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
-                _ => "Drag to turn. Shift snaps; Escape cancels."
+                PartHandles.Turn => "Drag to turn. Shift snaps; Escape cancels.",
+                PartHandles.None or _ => throw new System.Diagnostics.UnreachableException($"Handles of the kind {_rotationGizmo.Shown} cannot be dragged.")
             };
             return true;
         }
@@ -741,11 +710,6 @@ public partial class Workshop : Node3D
         return await SubmitUndoableConstruction(previous, previous.WithoutInstance(id));
     }
 
-    private void PushUndo(WorkshopConstruction construction)
-    {
-        _undo.Add(construction);
-        if (_undo.Count > 40) _undo.RemoveAt(0);
-    }
     /// <summary>Whether the player is building and has not asked for a Run either.</summary>
     private bool BuildsUnasked => Builds && !IsMachineShown;
     /// <summary>Whether Undo has something to take back, or may have it once what is under way is done.</summary>
@@ -759,7 +723,7 @@ public partial class Workshop : Node3D
     private async Task<bool> UndoLastAsync()
     {
         CancelPosePreview();
-        if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
+        if (_undo.Count == 0) { _status.Text = NothingToUndo; return true; }
         Select(null);
         var (undone, step) = (World.Construction, _undo[^1]);
         var exchange = _exchanges.TryGetValue(step.Revision, out var exchanged) ? exchanged : (Exchange?)null;
@@ -778,7 +742,7 @@ public partial class Workshop : Node3D
     }
     private async Task<bool> SendRunAsync()
     {
-        _gpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        GpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         string? refusal = null;
         try
         {
@@ -797,7 +761,7 @@ public partial class Workshop : Node3D
             if (World.WorkshopPhase == WorkshopSimulationPhase.Building) _runWishes.Close();
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; ShowCommittedUi(refusal); } }
     }
 
     /// <summary>The page after an answered Run or Reset. The words of a refusal come last, so that the committed state does not
@@ -818,7 +782,7 @@ public partial class Workshop : Node3D
         if (_cancelPending) return;
         _cancelPending = true;
         var overdue = _request;
-        bool StillWaits() => !_workshopUiRemoved && _gpuPending && _request == overdue && !_runWishes.Has(WorkshopCommandKind.Reset);
+        bool StillWaits() => !_workshopUiRemoved && GpuPending && _request == overdue && !_runWishes.Has(WorkshopCommandKind.Reset);
         try
         {
             var cancelled = await World.CancelPendingWorkshop();
@@ -829,7 +793,7 @@ public partial class Workshop : Node3D
     }
     private async Task<bool> SendResetAsync(string? afterwards)
     {
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        GpuPending = true; RefreshPalette(); RefreshLayers();
         var words = afterwards;
         try
         {
@@ -842,7 +806,7 @@ public partial class Workshop : Node3D
             return true;
         }
         catch (Exception error) { words = WorkshopUiFailure.Report(error, Diagnostics); return false; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(words); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; ShowCommittedUi(words); } }
     }
 
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>
@@ -872,24 +836,32 @@ public partial class Workshop : Node3D
             WorkshopSimulationPhase.Paused => "MACHINE PAUSED",
             WorkshopSimulationPhase.Completed => "TIME TO TINKER",
             WorkshopSimulationPhase.Faulted => "THE MACHINE STOPPED",
-            _ => "MACHINE RUNNING"
+            WorkshopSimulationPhase.Running => "MACHINE RUNNING",
+            WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Building or
+                WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or
+                WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
         };
         _status.Text = RunWords(phase);
     }
+
+    private const string NoMachineRuns = "No machine runs in this phase.";
 
     private string RunWords(WorkshopSimulationPhase phase) => phase switch
     {
         WorkshopSimulationPhase.Paused => "Paused. Resume goes on. Step goes on by a moment.",
         WorkshopSimulationPhase.Completed => $"The Run is over after {World.Construction.Settings.RunLength.Seconds:0.##} s. Press Back to building to change the machine.",
         WorkshopSimulationPhase.Faulted => WorkshopRejectionWords.Stopped(World.AuthorityFault),
-        _ => RunningWords
+        WorkshopSimulationPhase.Running => RunningWords,
+        WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Building or
+            WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or
+            WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
     };
 
     private void SetBuildUi()
     {
         ShowRunButton();
         RefreshRecoveryControls();
-        _state.Text = _gpuPending ? OneMoment : "BUILD MODE";
+        _state.Text = GpuPending ? OneMoment : "BUILD MODE";
         _precision.Editable = true;
         SayWhatCanBeDone();
     }
@@ -926,14 +898,14 @@ public partial class Workshop : Node3D
         // Reconcile on the committed transition. Words written since the page began to wait are an answer, and stay.
         var phase = World.WorkshopPhase;
         var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
-        if (!_gpuPending && (settled || _waiting is not null))
+        if (!GpuPending && (settled || _waiting is not null))
         {
             var answer = settled || _status.Said == _waiting?.Said ? null : _status.Text;
             _waiting = null;
             ShowCommittedUi(answer);
         }
         // A phase on the way, such as Starting, is shown once and not in every frame until it ends.
-        else if (!_gpuPending && phase != _listedPhase) { RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); }
+        else if (!GpuPending && phase != _listedPhase) { RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); }
         KeepRefusalReadable();
         if (!_runWishes.IsEmpty) return;
         _refusal = null;
@@ -976,7 +948,7 @@ public partial class Workshop : Node3D
     /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>
     private async Task<bool> NoteSaveAsync()
     {
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        GpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.AcknowledgeConstructionSave();
@@ -991,7 +963,7 @@ public partial class Workshop : Node3D
     private void FinishFileEdit()
     {
         if (_workshopUiRemoved) return;
-        _gpuPending = false;
+        GpuPending = false;
         if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
         RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }

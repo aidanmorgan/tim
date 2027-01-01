@@ -156,9 +156,7 @@ public static partial class PhysicsGpuAbi
     public const int MechanicalTransmissionPositiveWorkOffset = 124;
     public const int MechanicalTransmissionWindowImpulseOffset = 132;
     public const int MechanicalTransmissionWindowDrivenAVelocityOffset = 136;
-    public const int MechanicalTransmissionWindowDrivenAAngularOffset = 148;
     public const int MechanicalTransmissionWindowDrivenBVelocityOffset = 160;
-    public const int MechanicalTransmissionWindowDrivenBAngularOffset = 172;
     public const int MechanicalTransmissionWindowContactTranslationalImpulseOffset = 184;
     public const int MechanicalTransmissionWindowContactAngularOffset = 196;
     public const int CompliantSurfaceTensionOffset = 32;

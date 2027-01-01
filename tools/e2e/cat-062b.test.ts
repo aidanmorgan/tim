@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
 import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
@@ -89,8 +89,6 @@ function boardCentre(route: Route): [number, number] {
     return route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
 }
 function renderedRestoration(before: Buffer, after: Buffer, route: Route): void {
-    const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-    const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
     const a=PNG.sync.read(before),b=PNG.sync.read(after);
     const [cx,cy]=boardCentre(route);
     let changed=0;

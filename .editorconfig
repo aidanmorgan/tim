@@ -83,6 +83,10 @@ dotnet_diagnostic.IDE0051.severity = warning
 dotnet_diagnostic.IDE0052.severity = warning
 dotnet_diagnostic.IDE0059.severity = warning
 dotnet_diagnostic.IDE0060.severity = warning
+# Internal classes that nothing creates. Without the option, the rule passes over every assembly that shows its internals to a test
+# project.
+dotnet_diagnostic.CA1812.severity = warning
+dotnet_code_quality.CA1812.ignore_internalsvisibleto = true
 
 # Design, reliability, performance and usage rules that Microsoft leaves off by default.
 dotnet_diagnostic.CA1012.severity = warning
@@ -175,6 +179,7 @@ dotnet_diagnostic.IDE0026.severity = warning
 dotnet_diagnostic.IDE0027.severity = warning
 dotnet_diagnostic.IDE0029.severity = warning
 dotnet_diagnostic.IDE0030.severity = warning
+dotnet_diagnostic.IDE0031.severity = warning
 dotnet_diagnostic.IDE0033.severity = warning
 dotnet_diagnostic.IDE0036.severity = warning
 dotnet_diagnostic.IDE0040.severity = warning
@@ -216,6 +221,7 @@ dotnet_diagnostic.IDE0360.severity = warning
 dotnet_diagnostic.IDE0380.severity = warning
 dotnet_diagnostic.IDE0390.severity = warning
 dotnet_diagnostic.IDE1005.severity = warning
+dotnet_diagnostic.IDE1006.severity = warning
 dotnet_diagnostic.IDE2004.severity = warning
 dotnet_diagnostic.IDE2005.severity = warning
 
@@ -261,7 +267,7 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Worksho
 [ui/MachineKeeper.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.MachineKeeper.FailureOf(System.Threading.Tasks.Task,System.Boolean)
 [ui/WorkshopPuzzle.cs]
-dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
+dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(CuriousContraptions.Gpu.PuzzleId)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
 
 # Test synchronization context that records every exception that a press or an input lets escape, so a test can assert
 # that none did (an escape ends the .NET runtime in the browser). Recording all of them is its only purpose.

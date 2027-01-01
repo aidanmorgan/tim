@@ -61,9 +61,7 @@ public partial class Workshop
         _optionsContents.AddChild(WordButton("Reset camera", () => SetBuildView(false)));
         _buildHelp = Paragraph("Right-drag to look around. Scroll to zoom.", 13, Muted, new(330, 32));
         _optionsContents.AddChild(_buildHelp);
-        var advanced = new VBoxContainer { Visible = false };
-        _optionsContents.AddChild(WordButton("Fine rotate", () => advanced.Visible = !advanced.Visible));
-        _optionsContents.AddChild(advanced);
+        var advanced = MakeFineControls();
         AddRotationRow(advanced, "Tip", Vector3.Right);
         AddRotationRow(advanced, "Turn", Vector3.Up);
         AddRotationRow(advanced, "Tilt", Vector3.Back);
@@ -84,18 +82,15 @@ public partial class Workshop
         _layers = ListLook.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
         _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
-        var (row, depth) = (new HBoxContainer(), Text("Depth", 14));
-        row.AddChild(depth);
-        _layerDepth = AddNumber("LayerDepth", 0, new(-4, 4, .1f), depth, "Depth (m)");
-        _layerDepth.Stepped += TakeLayerDepth;
-        _layerDepth.Ended += TakeLayerDepth;
-        row.AddChild(_layerDepth);
+        var row = new HBoxContainer();
+        _layerDepth = MakeDepth(row);
         advanced.AddChild(row);
         _moveToLayer = WordButton("Move selected here", () => AskToBuild(MoveSelectedToLayer));
         advanced.AddChild(_moveToLayer);
 
         var contextual = new VBoxContainer();
         _partDockContents.AddChild(contextual);
+        _partDockContents.MoveChild(contextual, _connectionChoices.GetIndex()); // What opens below pushes these buttons nowhere.
         _partTools = contextual;
         _partTools.Name = "PartTools";
         _partTools.Visible = false;
@@ -162,12 +157,6 @@ public partial class Workshop
     }
 
     // Selecting a layer never silently moves the selected part.
-    private void TakeLayerDepth()
-    {
-        SetLayer(_layerDepth.Value);
-        _layerDepth.Show((float)_depth.Value);
-    }
-
     private void SetLayer(float depth)
     {
         if (!Builds) return;
@@ -185,7 +174,7 @@ public partial class Workshop
     {
         if (_layers == null) return;
         var editable = Builds;
-        _picker.Disabled = _layers.Disabled = _moveToLayer.Disabled = !editable;
+        _layers.Disabled = _moveToLayer.Disabled = !editable;
         _layerDepth.Editable = editable;
         _layers.Clear();
         var depths = World.Parts.Select(p => Mathf.Snapped(p.Position.Z, .1f)).Append(0).Append((float)_depth.Value)
@@ -208,7 +197,7 @@ public partial class Workshop
         { Refuse(WorkshopRejectionWords.ChooseMovable); return true; }
         CancelPosePreview();
         if (Mathf.IsEqualApprox(part.Position.Z, (float)_depth.Value)) { Refuse("The part is already at this depth. Choose another depth first."); return true; }
-        var moved = CommitSelectedPosition(part, part.Position with { Z = (float)_depth.Value });
+        var moved = CommitSelectedPosition(part, part.Position with { Z = _depth.Value });
         RefreshLayers();
         RefreshLayerAppearance();
         return await moved;
@@ -220,11 +209,8 @@ public partial class Workshop
         _workGrid.Visible = false;
         _buildHelp.Text = _inRun ? "Watch your machine work" :
             _buildView ? "Front view · drag up/down or sideways" : "Drag to slide a part · WASD and Q/E move the view";
-        foreach (var part in World.Parts)
-        {
-            part.SetOpacity(OpacityOf(part));
-            part.SetSelected(part == _selected);
-        }
+        foreach (var part in World.Parts) part.SetOpacity(OpacityOf(part));
+        ShowRing();
     }
 
     /// <summary>A new part in hand is seen through; one that goes with the pointer before its place is judged is much paler. In the front
@@ -387,7 +373,7 @@ public partial class Workshop
     /// <summary>A gold ring around the opening the preview or drag would snap to; presentation only, never a World part.</summary>
     private void ShowSnap(SnapJoin? snap)
     {
-        if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
+        if (snap is not { } joined) { _snapMarker?.Visible = false; return; }
         var radius = joined.Bore + SnapRingClearance;
         _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
@@ -498,7 +484,8 @@ public partial class Workshop
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
         ShowPartWords();
-        _time.Visible = _inRun;
+        (_time.Visible, _paused.Visible) = (_inRun, _inRun && World.WorkshopPhase == WorkshopSimulationPhase.Paused);
+        ShowSolved();
         _resizeModeButton.Visible = _preview == null && _selected is IResizablePart resizable && resizable.ResizableAxes != ResizeAxes.None && !_selected.Locked;
         _resizeModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Resize;
         _moveModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Move;
@@ -610,7 +597,7 @@ public partial class Workshop
     {
         _workshopUiRemoved = true;
         _observation?.Retire("Workshop scene removed.");
-        _gpuPending = true;
+        GpuPending = true;
         RemoveUiAnimations();
         ClearCameraMotion();
         if (_cameraFocusWindow is { } window)
@@ -646,7 +633,7 @@ public partial class Workshop
         var forward = new Vector3(-Mathf.Sin(_azimuth), 0, -Mathf.Cos(_azimuth));
         direction = direction.Normalized(); // Diagonals must not move faster.
         var offset = (right * direction.X + forward * direction.Y) * (_zoom * .4f * step);
-        _cameraPan = (_cameraPan + offset).Clamp(Vector3.One * -12, Vector3.One * 12);
+        _cameraPan = Workbench.Within(_cameraPan + offset);
         UpdateCamera();
     }
 

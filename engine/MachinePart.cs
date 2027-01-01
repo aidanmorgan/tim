@@ -67,7 +67,6 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
     public PartDefinition Definition { get; private set; } = null!;
     public PartId PartId => Definition?.PartId ?? default;
-    public string Uid => Name;
     public GpuBodyId AuthoredId { get; internal set; }
     public bool Locked { get; internal set; }
     internal Node3D Visual { get; private set; } = null!;
@@ -105,7 +104,8 @@ public sealed partial class MachinePart : Node3D, IResizablePart
             var input = parameter.Axis switch
             {
                 PresentationAxes.X => dimensions.X, PresentationAxes.Y => dimensions.Y, PresentationAxes.Z => dimensions.Z,
-                _ => throw new ArgumentException("A resize parameter must select one axis.")
+                PresentationAxes.None or PresentationAxes.XZ or PresentationAxes.All or _ =>
+                    throw new ArgumentException($"A resize parameter must select one axis, not {parameter.Axis}.")
             };
             // A graphical drag has no discrete text entry. Midpoints round away from zero before clipping to authored bounds.
             if (descriptor.Kind == ParameterKind.WholeNumber) input = MathF.Round(input, MidpointRounding.AwayFromZero);
@@ -207,7 +207,10 @@ public sealed partial class MachinePart : Node3D, IResizablePart
                 case PresentationAxes.X: dimensions.X = value; break;
                 case PresentationAxes.Y: dimensions.Y = value; break;
                 case PresentationAxes.Z: dimensions.Z = value; break;
-                default: throw new ArgumentException("Undefined resize axis.");
+                case PresentationAxes.None:
+                case PresentationAxes.XZ:
+                case PresentationAxes.All:
+                default: throw new ArgumentException($"A resize parameter must select one axis, not {parameter.Axis}.");
             }
         }
         var vector = new Vector3(size.RadiusScale.X, size.RadiusScale.Y, size.RadiusScale.Z) * dimensions +

@@ -72,25 +72,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         _observation = observation;
     }
 
-    public static async Task<BrowserWorkshopClient> Create(ICoreServices core, IBundleServices bundle, IWorkshopDiagnostics? diagnostics = null)
-    {
-        var journal = diagnostics ?? core.CreateDiagnostics();
-        var observation = WorkshopObservation.Begin(core, journal);
-        try
-        {
-            if (!OperatingSystem.IsBrowser())
-                throw new PlatformNotSupportedException("This Workshop requires a browser environment.");
-            await BrowserWorkshopObservation.Start(core.Presentation, observation);
-            return await Create(core, bundle, observation, journal);
-        }
-        catch (Exception error)
-        {
-            journal.Fault(FaultSite.Startup, error);
-            observation.Retire(error.ToString());
-            throw;
-        }
-    }
-
     internal static async Task<BrowserWorkshopClient> Create(ICoreServices core, IBundleServices bundle, WorkshopObservation observation, IWorkshopDiagnostics diagnostics)
     {
         try

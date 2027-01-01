@@ -28,7 +28,25 @@ internal static class NumberStep
 }
 
 /// <summary>The numbers that a row can take, and its finest step.</summary>
-public readonly record struct NumberRange(float Minimum, float Maximum, float Finest, bool WholeOnly = false);
+public readonly record struct NumberRange(float Minimum, float Maximum, float Finest, bool WholeOnly = false)
+{
+    public bool Takes(float value) => value >= Minimum && value <= Maximum && (!WholeOnly || value == MathF.Truncate(value));
+}
+
+/// <summary>What the page calls a number. The unit is empty for a plain number.</summary>
+public readonly record struct NumberName(string Name, string Unit)
+{
+    public string Words => Unit.Length > 0 ? $"{Name} ({Unit})" : Name;
+
+    /// <summary>Said of what cannot be read as a number, and of a number that is refused.</summary>
+    public string Between(NumberRange range) =>
+        $"{Name} must be {(range.WholeOnly ? "a whole number " : "")}between {Workshop.Limit(range.Minimum)} and {Workshop.Limit(range.Maximum)}{After}.";
+
+    /// <summary>Said of a typed number beyond a limit, for which the limit is taken.</summary>
+    public string Taken(float typed, float limit) => $"{Name} can be at {(typed > limit ? "most" : "least")} {Workshop.Limit(limit)}{After}, so it is set to that.";
+
+    private string After => Unit.Length > 0 ? " " + Unit : "";
+}
 
 /// <summary>The one control for a number: − and + for a finger or a mouse, and the number between them for typing. It shows every step at
 /// once and says when a hold, a tap or the typing has ended with a new number.</summary>
@@ -67,6 +85,8 @@ public partial class NumberRow : HBoxContainer
         _field.FocusExited += () => Left?.Invoke();
         _field.GuiInput += input =>
         {
+            // A Mac sends the letter along with Ctrl or Command. The field would write it. Alt with Ctrl types on other keyboards.
+            if (input is InputEventKey { AltPressed: false } key && (key.CtrlPressed || key.MetaPressed)) key.Unicode = 0;
             if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
             _field.AcceptEvent(); // The field would open the keyboard for it.
             if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
@@ -266,21 +286,21 @@ public partial class Workshop
     /// <summary>The number whose typing ends with the present press.</summary>
     private NumberRow? _leaving;
 
-    private NumberRow AddNumber(string name, float value, NumberRange range, Control label, string words)
+    private NumberRow AddNumber(string name, float value, NumberRange range, Control label, NumberName words)
     {
-        var row = NumberRow.Of(name, value, range, (label, words));
-        row.Unreadable += () => { _numberRefused = true; SayOutsideRange(); };
+        var row = NumberRow.Of(name, value, range, (label, words.Words));
+        row.Unreadable += () => { _numberRefused = true; SayOfANumber(words.Between(range)); };
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
     }
 
     /// <summary>Says it now, and again when what is under way has written its own words.</summary>
-    private void SayOutsideRange()
+    private void SayOfANumber(string words)
     {
         if (_workshopUiRemoved) return;
-        SayNotDone(WorkshopRejectionWords.OutsideRange);
-        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { SayNotDone(WorkshopRejectionWords.OutsideRange); return Task.FromResult(true); }));
+        SayNotDone(words);
+        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { SayNotDone(words); return Task.FromResult(true); }));
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>

@@ -17,8 +17,8 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 |---|---|
 | First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
 | Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
-| Third, this slice (`csharp-rules-2`) | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); the free switches over enums (IDE0010, IDE0072); the free findings of IDE1006, CA1802 and IDE0004; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
-| When the held files are free, with one full round | the held findings; VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on, each in the commit that brings it to zero |
+| Third, this slice (`csharp-rules-2`) | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); IDE0031 and IDE1006 on; the free switches over enums (IDE0010, IDE0072); the free findings of CA1802, IDE0004 and IDE0062; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
+| When the held files are free, with one full round | the findings under "What still holds a rule off"; VSTHRD110, IDE0004, IDE0010, IDE0044, IDE0062, IDE0072 and CA1802 go on, each in the commit that brings it to zero |
 
 Three parts are slices of their own. None of them has started:
 
@@ -30,15 +30,21 @@ Three parts are slices of their own. None of them has started:
 
 The rules that stay off have their reasons beside them in `.editorconfig`. IDE0370 stays off for good: it calls the `!` in `private PhysicsTickInputs _rowInputs = null!;` (`WorkshopPhysicsEngine.RowCapture.cs` 27) needless, and without it the compiler refuses the line (CS8625).
 
-# IDE0004 is NOT enforced
+# What still holds a rule off
 
-The second part repairs needless casts in the free files, but the rule stays off: a new needless cast passes the build. Measured on the merge with main `a733a16c`, 100 findings wait in 14 files:
+Until a rule is on, a new finding of it passes the build. Measured on the merge of `efb064f8` (unused-csharp) into `csharp-rules-2`. These are all findings that are left, except those of the later slices above:
 
-| Waits for | Findings, by file |
-|---|---|
-| `random-machines` and `cylinder-extent`, which both change these files: 76 | `PlacementPoseTests` 23, `CompoundMassAndRollingTests` 12, `VisibleSolidColliderTests` 11, `WeightTests` 8, `EventRingProducerTests` 6, `OrientationSensorTests` 5, `PressurePlateTests` 4, `WorkshopPhysicsEngineTests` 3, `DominoGuardTests` 2, `TrampolineTests` 2 |
-| `play-next`: 6 | `WorkshopHintTests` 4, `WorkshopIntegrationHarnessTests` 1, `ui/WorkshopGuidance.cs` 1 |
-| No lane: 18 | `WorkshopPhysicsLawTests` 18, repaired in the third part |
+| Rule | Places | Waits for |
+|---|---|---|
+| IDE0010, 2 | `Simulation/Rows/`: `BudgetResolver` 257, `FiniteWorkAdmission` 42 | the lanes that work in `Simulation/Rows/` |
+| IDE0072, 9 | `Simulation/Rows/`: `DriveLedger` 52, `ExactRowSolver.Ascent` 122, `ExactRowSolver` 706, 850, 988, `IslandKernel` 385, `RowTable` 188, 200; `ui/WorkshopStrands.cs` 358 | the same, and the strand lanes |
+| IDE0004, 76 | `PlacementPoseTests` 23, `CompoundMassAndRollingTests` 12, `VisibleSolidColliderTests` 11, `WeightTests` 8, `EventRingProducerTests` 6, `OrientationSensorTests` 5, `PressurePlateTests` 4, `WorkshopPhysicsEngineTests` 3, `DominoGuardTests` 2, `TrampolineTests` 2 | `random-machines` |
+| IDE0044, 1 | `WorkshopPhysicsEngine.Airflow.cs` 54 | `random-machines` |
+| IDE0062, 4 | `OrientationSensorTests` 321, `TrampolineTests` 865, `WeightTests` 170, `WorkshopPhysicsEngineTests` 19 | `random-machines` |
+| CA1802, 2 | `TrampolineTests` 2114, `WeightTests` 304 | `random-machines` |
+| VSTHRD110, 30 | 28 in `ui/`, 2 in `PalettePlacementTests` | a slice on who keeps the tasks of the page |
+
+IDE0010 and IDE0072 go on for the game and the tools only (owner): the test projects get `none` in their own sections.
 
 # Blocking waits, second part
 

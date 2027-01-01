@@ -11,7 +11,7 @@ public sealed class WorkshopIntegrationHarnessTests
     public async Task FailedFactoryAcquisitionReleasesItsWorkerAndPreservesTheRefusal()
     {
         WorkshopIntegrationHarness? acquired = null;
-        var invalid = WorkshopCadenceSettings.Default() with { Simulation = (SimulationCadence)0 };
+        var invalid = WorkshopCadenceSettings.Default() with { Simulation = 0 };
         await Assert.ThrowsAnyAsync<ArgumentException>(() => WorkshopIntegrationHarness.Initialized(invalid, value => acquired = value));
         var partial = Assert.IsType<WorkshopIntegrationHarness>(acquired);
         Assert.Throws<InvalidOperationException>(() => partial.Simulation);
@@ -696,7 +696,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var consumer = harness.Presentation;
             parameters[new("capacity")] = float.NaN;
             await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
-            Assert.True(HasLabel(scene, "This number is outside the range shown."));
+            Assert.True(HasLabel(scene, "Shot energy must be between 1 and 200 J."));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
             Assert.Equal(before.Connections, scene.World.Construction.Connections);
