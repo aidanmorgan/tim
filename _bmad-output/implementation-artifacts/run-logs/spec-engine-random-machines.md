@@ -39,6 +39,21 @@ The cylinder repair `4e220e71` was merged in `7b4ca585`. The affected round of c
 - **`TheShippedSolverNamesNoElement`** refused the variable name `bend`, which is also a part. It is renamed.
 - 11 static gates had failed for want of their compiler logs.
 
+## R7 The struck stack (commit `b158cddc`)
+
+The affected round of commit `c8f9c79e` passed 8,134 of 8,135 tests, none skipped. `IslandSleepTests.ARolledBallWakesASleepingStackAndTopplesIt` failed: the top box ended 0.131 m on the ball's side, and the test wanted the far side.
+
+| Starts | | Engine before the slice | `c8f9c79e` |
+| --- | --- | --- | --- |
+| 61 neighbouring ones | Top box ends on the ball's side | 15 | 20 |
+| | Struck bottom box ends at x | 0.494 to 0.976 m | 0.488 to 0.979 m |
+| 400 random ones | Top box ends on the ball's side | 111 | 117 |
+| | Not all asleep after 8 s, and the same after 16 s | 32 | 33 |
+
+The scene does not settle the side. With the coordinator's consent the assertion on it was deleted, and the test now asks that the struck box goes more than 0.1 m away from the ball, which momentum does settle. No other bound changed, and the whole test passes. Sleep is no different from before. That about 8 % of the starts never sleep, with no speed left that shows at 0.01 mm/s, was so before and was not traced.
+
+Main `8159c01b` (element batch 4) was merged in `e76c8f88`. The random machines are drawn from bodies and joints, not from catalogue parts, so its five parts are not among them.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
