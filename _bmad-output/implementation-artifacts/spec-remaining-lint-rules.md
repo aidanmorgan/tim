@@ -28,7 +28,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does: its types come from the Playwright of this Mac, which GitHub does not have.
+No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does ([the types of the browser suites](#the-types-of-the-browser-suites)).
 
 The last 20 rules had findings in those six files only, checked beforehand with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, repaired earlier. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
@@ -63,6 +63,20 @@ The informed review of `8a60f638` found closed sets in `tools/e2e` that were uni
 They are seven lines in `workshop-wire.ts` and `cat-020.test.ts`, and each names properties of a generated record for `Pick` or `Omit`. Those are keys of a type, no set of values. The callers need no search: `tsc -p tools/e2e` refuses a text where an enum is expected. Two things stay texts. IDs of saved parts, such as `powered_gate` in a saved construction, are compared with decoded data. `signalLampTarget` in `cat-037` gives an animation target, which is an ID like `LATCH_TARGET`, so its type is `string` in place of `'9' | '8'`.
 
 `LiteralPlacementsAndLevelsAreDeclared` in `TimingDeclarationTests` looked for texts in the calls that place a part or choose a level. It now looks for the members of the driver's enums and reads their texts from the driver, so it compares the same names with the catalogue as before. It also fails when a call is given a text, when a member does not exist, and when it finds no placement or no level at all.
+
+# The types of the browser suites
+
+The one code check compiles `tools/e2e` too, after the builds, as the step `tsc-e2e`. Before, only two tests did, and those waited for the browser phase, so a type error in the playtest came out only when somebody played. `package.json` pins `playwright` (the owner approved the package). Installs start no scripts, so no browser is downloaded.
+
+The suites and the playtest also run with that pinned package. Before, eight files loaded the Playwright of the Homebrew MCP by its path, so the types and the run could come from two versions (the review of `62174d1d`). Six of them read only Playwright's picture reader, which is part of `playwright-core`; it is pinned by name too, and the few types they need are in `playwright-pictures.d.ts`. The lint rule `no-second-playwright-ts` refuses a path to another installation.
+
+Deleted: `TypeCheck.cs`, a second compiler (6.0.3) with its own type packages from the npx cache, that nothing but tests started, and `TypeCheckTests` with its two deferred tests. The step `tsc-e2e` covers the first, that every suite compiles. `TheCompilerRefusesAMemberThatPlaywrightDoesNotHave` covers the second, that the real compiler refuses a member that is not there; it runs in every round. Two tests in `TypeCheckBoundaryTests` go with that compiler; they refused when it was missing. 13 tests of the runner stay deferred.
+
+A file elsewhere that only `tools/e2e` imports counts as checked now, so `strict-types.ts` needs no folder for each project any more.
+
+`LiteralPlacementsAndLevelsAreDeclared` also refuses a suite that imports one of the two enums under another name, because it would find nothing to compare in that suite (the blind re-review of `ea4a1035`).
+
+The typed lint rules still leave `tools/e2e` out: they have 784 findings there, 574 of them `no-non-null-assertion`.
 
 # The merge of `f9a543e9`
 

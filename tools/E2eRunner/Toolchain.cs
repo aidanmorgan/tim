@@ -8,7 +8,6 @@ namespace CuriousContraptions.E2eRunner;
 internal sealed partial record Toolchain(string TsxLoader, string TsxVersion, string PlaywrightVersion, string NodeVersion, string ChromeVersion, IReadOnlyList<string> AdmittedWireSources)
 {
     public const string TsxVersionRequired = "4.23.15";
-    public const string PlaywrightMcp = "/opt/homebrew/lib/node_modules/@playwright/mcp";
     public const string ChromeBinary = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
     private const string AbstractionsProject = "CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj";
@@ -31,8 +30,8 @@ internal sealed partial record Toolchain(string TsxLoader, string TsxVersion, st
     {
         var tsx = ResolveTsxLoader(home);
         var admittedWireSources = AdmitRuntimeTypeScriptArtifacts(root);
-        var playwright = PackageVersion(Path.Combine(PlaywrightMcp, "node_modules", "playwright", "package.json"))
-            ?? throw new RunnerException(RunnerError.ToolchainMissing, $"Playwright is not installed under {PlaywrightMcp} (npm install -g @playwright/mcp).");
+        var playwright = PackageVersion(Path.Combine(root, "node_modules", "playwright", "package.json"))
+            ?? throw new RunnerException(RunnerError.ToolchainMissing, $"Playwright is not installed in {root}. Run npm ci there.");
         var node = Processes.Run("node", ["--version"]);
         if (node.ExitCode != 0) throw new RunnerException(RunnerError.ToolchainMissing, "node --version failed.");
         if (!File.Exists(ChromeBinary)) throw new RunnerException(RunnerError.ToolchainMissing, $"Google Chrome is not installed at {ChromeBinary}.");

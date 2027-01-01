@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, decodeWorkshopResponse, authoredState, parameter } from './workshop-wire.ts';
@@ -97,9 +98,6 @@ test('Springboard actual Step shows compressed plate/coil and Reset restores ren
         const compressed=await driver.page.screenshot({path:`${evidence}/visual-compressed.png`});
         await driver.reset();await driver.save();
         const reset=await driver.page.screenshot({path:`${evidence}/visual-reset.png`});
-        const {createRequire}=await import('node:module');
-        const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-        const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
         const a=PNG.sync.read(before),b=PNG.sync.read(compressed),c=PNG.sync.read(reset);
         let changed=0,restored=0;
         for(let y=440;y<540;y++) {

@@ -1,0 +1,11 @@
+id: no-second-playwright-ts
+valid:
+  - 'import { chromium } from ''playwright'';'
+  - 'import { PNG } from ''playwright-core/lib/utilsBundle'';'
+  - 'const report = ''.tools/playtest'';'
+invalid:
+  - 'import { chromium } from ''/opt/homebrew/lib/node_modules/playwright/index.mjs'';'
+  - 'const load = createRequire(''/opt/homebrew/lib/node_modules/@playwright/mcp/package.json'');'
+  - 'const { chromium } = await import(''file:///opt/homebrew/lib/node_modules/playwright/index.mjs'');'
+  - 'const { chromium } = await import(`${home}/node_modules/playwright/index.mjs`);'
+  - 'const modules = ''/opt/homebrew/lib/node_modules'';'

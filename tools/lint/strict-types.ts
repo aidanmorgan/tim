@@ -9,23 +9,18 @@ import { sourceFiles } from './source-files.ts';
 /** The file that holds the strict options. Every project extends it. */
 const STRICT_OPTIONS = 'tools/strict-options.json';
 
-/**
- * A project, with what checks it and the folder of the files it answers for: '' is every file that it holds, also by an import.
- * 'alsoOn' are options that it must have beside those of every project.
- */
-interface Project { readonly checkedBy: string; readonly folder: string; readonly alsoOn: readonly string[] }
+/** A project, with what checks it. 'alsoOn' are options that it must have beside those of every project. */
+interface Project { readonly checkedBy: string; readonly alsoOn: readonly string[] }
 
 const RUNTIME = 'tsconfig.runtime.json';
 /** What the player gets: every file outside tools/. The build's own project also holds the harnesses, which do not meet these options. */
 const SHIPPED = 'tsconfig.shipped.json';
-/** Every project. No required run compiles tools/e2e, so a file elsewhere that only tools/e2e imports is not checked. */
+const TYPED_STEPS = 'the typed steps of tools/lint/check-tools.ts';
 const PROJECTS: ReadonlyMap<string, Project> = new Map([
-    [RUNTIME, { checkedBy: 'the build (tools/runtime/RuntimeTypeScript.targets)', folder: '', alsoOn: [] }],
-    [SHIPPED, { checkedBy: 'the typed steps of tools/lint/check-tools.ts', folder: '',
-        alsoOn: ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature', 'exactOptionalPropertyTypes'] }],
-    ['tools/lint/tsconfig.json', { checkedBy: 'npm run lint:check', folder: '', alsoOn: [] }],
-    ['tools/e2e/tsconfig.json',
-        { checkedBy: 'TypeCheckTests, which tools/E2eRunner/BrowserDeferral.cs defers to the browser phase', folder: 'tools/e2e/', alsoOn: [] }],
+    [RUNTIME, { checkedBy: 'the build (tools/runtime/RuntimeTypeScript.targets)', alsoOn: [] }],
+    [SHIPPED, { checkedBy: TYPED_STEPS, alsoOn: ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature', 'exactOptionalPropertyTypes'] }],
+    ['tools/lint/tsconfig.json', { checkedBy: 'npm run lint:check', alsoOn: [] }],
+    ['tools/e2e/tsconfig.json', { checkedBy: TYPED_STEPS, alsoOn: [] }],
 ]);
 /** The typed lint finds a project only by this name. It holds no file, and leads to the projects that do. */
 const SIGNPOST = 'tsconfig.json';
@@ -90,11 +85,11 @@ function exceptionFindings(root: string, checked: ReadonlySet<string>): string[]
 
 function findings(root: string, environment: NodeJS.ProcessEnv): string[] {
     const sources = sourceFiles(root, environment);
-    const projects = [...PROJECTS].map(([name, { folder, alsoOn }]) => {
+    const projects = [...PROJECTS].map(([name, { alsoOn }]) => {
         const { options, files, problems } = readProject(root, name);
-        return { name, folder, alsoOn, options, files, problems };
+        return { name, alsoOn, options, files, problems };
     });
-    const checked = new Set(projects.flatMap(project => project.files.filter(file => file.startsWith(project.folder))));
+    const checked = new Set(projects.flatMap(project => project.files));
     const shipped = new Set(projects.filter(project => project.name === SHIPPED).flatMap(project => project.files));
     return [
         ...projects.flatMap(({ name, problems }) => problems.map(problem => `${name}: ${problem}`)),
@@ -172,7 +167,7 @@ function checkItself(): void {
         { change: write => { write('.gitconfig', '[core]\n\texcludesFile = ~/personal-ignore\n'); write('personal-ignore', 'stray.js\n'); write('tools/stray.js', ''); },
             expected: ['tools/stray.js: write TypeScript'] },
         { change: write => { write('tools/other/shared.ts', 'export const shared = 1;\n'); write('tools/e2e/sound.ts', "import '../other/shared';\n"); },
-            expected: ['tools/other/shared.ts: no project'] },
+            expected: [] },
         { change: (_, remove) => { remove(exception); }, expected: [`${exception}: this file is gone`] },
     ];
     const wrong = faults.flatMap(({ change, expected }) => {
