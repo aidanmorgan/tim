@@ -239,12 +239,15 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         command: ['dotnet', 'build', path.join(snapshot, 'tools/anvil', file), '-nologo', '-v', 'q', `-bl:${logs}/${log}.binlog`] });
     return [
         restore(Tool.SolutionRestore, solution),
+        // It also lets Godot import the game's files. The gate tests need that: every class of their project first starts the Workshop, which
+        // loads imported icons.
         build(Tool.SolutionBuild, 'solution', solution),
         // The projects that the browser preview compiles with other switches, against the references that the solution build has just made.
         build(Tool.PlaytestBuild, 'playtest', path.join(snapshot, 'CuriousContraptions.Playtest.slnf'), '--no-dependencies', '-p:PlaytestDiagnostics=true'),
-        // The solution leaves the web host's browser build to the publish. This compiles its sources, without an app bundle or an import.
+        // The solution leaves the web host's browser build to the publish. This compiles its sources, without an app bundle, an import or the
+        // export of the game's files. Godot runs for that export, compiles nothing, and can crash on sound code; publish-slice checks the pack.
         restore(Tool.WebRestore, web),
-        build(Tool.WebBuild, 'web', web, '-p:WasmBuildOnlyAfterPublish=true', '-p:TwoDogAutoImport=false'),
+        build(Tool.WebBuild, 'web', web, '-p:WasmBuildOnlyAfterPublish=true', '-p:TwoDogAutoImport=false', '-p:TwoDogExportPack=false'),
         app(Tool.StagedTestsBuild, 'check-staged-tests', 'CheckStagedTests.cs'),
         app(Tool.PolicyBuild, 'verify-policy', 'VerifyPolicy.cs'),
         // It reads the index of the repository, the folder that it runs in.
