@@ -260,7 +260,8 @@ public sealed class VisibleSolidColliderTests
         [new PartId("rope_anchor")] = new(["Visual_Mount"], ["Visual_Eye"], [], [], []),
         // The wheel turns on a binding about its own axis: its body, and its rim as a solid of revolution, are solid (a static collider
         // follows them exactly); the spoke and the gold marker turn off the axis, so they are drawn by the binding and decorative.
-        [new PartId("pulley")] = new(["Visual/Visual_Mount", "Visual/Visual_Post", "Visual/Wheel/Visual_WheelBody"], ["Visual/Wheel/Visual_Rim", "Visual/Wheel/Visual_FlankFront", "Visual/Wheel/Visual_FlankBack"], [],
+        [new PartId("pulley")] = new(["Visual/Visual_Mount", "Visual/Visual_Post", "Visual/Wheel/Visual_WheelBody",
+            "Visual/Wheel/Visual_CheekFront", "Visual/Wheel/Visual_CheekBack"], ["Visual/Wheel/Visual_Rim", "Visual/Wheel/Visual_FlankFront", "Visual/Wheel/Visual_FlankBack"], [],
             ["Visual/Wheel/Visual_Spoke", "Visual/Wheel/Visual_Marker"], []),
         // The blades are turned by a binding and have no collider (owner decision, 21 November 2026); the flow arrow is printed on the
         // base. The hub turns on its hinge (its own body).

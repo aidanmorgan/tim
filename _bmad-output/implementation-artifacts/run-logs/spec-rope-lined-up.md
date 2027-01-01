@@ -239,3 +239,11 @@ The one lost at 10 degrees is 1 kg level with its Hook, after 7.7 s. In line tha
 **Pictures in Chrome**, local Release build, no faults and nothing in the console. Two Weights over the Pulley: in the angled view the near ring now stands in front of the rope, where in E10 the rope looked laid round the wheel's edge; from the side the rope runs between the two rings. The rings no longer touch the rim: sky is seen through the 3 cm between them, so they look a little like hoops of their own. The Pulley turned by 30 degrees on the bench: the rope lies over the flanks and its top reaches .49 m, where the mount's underside is at .475 m. By these sizes it goes 1.5 cm into the mount; in the pictures it meets the mount's underside, and no gap or broken end is seen.
 
 **`pulley_depth`**, measured with its Switch and its Weight .2 m lower: the rope stays on both wheels for 30 s ([deferred](../deferred-work.md#pulley-lesson-weight-start)). A first run without the Switch lost it, in one plane too, and so said nothing about the lesson.
+
+## E12. Cheeks between the wheel and its rings (2 January 2027)
+
+The coordinator refused the loose look of the rings: a real pulley's cheeks are one piece with its wheel. Two cream discs, radius .41 m and 2.8 cm thick at z = ±.068, now run from the wheel into the rings. They lie 3 mm behind the wheel's faces, so the yellow face, the bar and the marker stay in front of them, and 4 mm outside the rope in the groove. The Pulley is drawn with 10 pieces, before 8.
+
+**Solid.** Each disc has a cylinder of its own size. The balls do not need it: the smallest, the Pool ball of .2 m, rests on the wheel's edge and the ring 2 mm clear of the disc. The corner of a box does reach it.
+
+**Checks.** 15 scene and rope classes with matching compiler logs and the bundle tool's 2: 1,213 passed, 0 failed, 0 skipped. The cylinders change no series: live list 60 of 60, longer list 102 of 102, level Hook 56, 51 and 52 of 60, turned wheel 42 of 60, the same as in E11. Pictures in Chrome, angled and from the side, no faults and nothing in the console: no sky between wheel and ring, and the rope runs between the cheeks.
