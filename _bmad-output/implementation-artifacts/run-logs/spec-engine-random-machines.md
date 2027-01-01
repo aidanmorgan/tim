@@ -161,6 +161,27 @@ The 30 s rows compare a standing wall with scattered bricks, so the first two ro
 
 **First wrong, then repeated:** in the first run of the wall columns all four builds read the part data of the last build. The tables above are the repeat.
 
+## R13 The affected tests on the merged code
+
+Main came in twice more. `eb5abbc0` merges `166a20c4`, the rope repair, which does change shared engine code. The costs in R12 were measured before it and are not repeated.
+
+**The affected round ran on `eb5abbc0` and passed** in 25:17 (run `20270101T101237.3247600Z-9db96693`), with the rope classes in it:
+
+| Test project | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| CuriousContraptions.tests | 9,501 | 0 | 0 |
+| E2eRunner.Tests | 399 | 0 | 0 |
+| BundleElements.Tests | 292 | 0 | 0 |
+| Coverage.Tests | 92 | 0 | 0 |
+| WorkerAotGuard.Tests | 28 | 0 | 0 |
+| Together | 10,312 | 0 | 0 |
+
+The 15 deferred browser tests are left out. A first start, on `e2292c35`, ran no test: the command missed the name of a test project.
+
+`69da238c` merges `a733a16c` on top. It changes an agent hook with its own tests in `E2eRunner.Tests` and some rule texts, and no game code. No run was made after it, so that new test class, `AgentHooksTests`, has not run in this lane.
+
+The full round is still to come, on the final reviewed commit.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
