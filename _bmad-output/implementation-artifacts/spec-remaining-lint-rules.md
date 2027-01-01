@@ -76,7 +76,19 @@ A file elsewhere that only `tools/e2e` imports counts as checked now, so `strict
 
 `LiteralPlacementsAndLevelsAreDeclared` also refuses a suite that imports one of the two enums under another name, because it would find nothing to compare in that suite (the blind re-review of `ea4a1035`).
 
-The typed lint rules still leave `tools/e2e` out: they have 784 findings there, 574 of them `no-non-null-assertion`.
+# The type-aware rules in the browser suites
+
+The type-aware rules had 784 findings in `tools/e2e`, 574 of them `no-non-null-assertion`. 120 are left, all in the files that other lanes are changing: `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp`, `playtest.ts` and `playtest-player.ts`. Until these are repaired too, `.oxlintrc.typed.json` still leaves the folder out, so **the rules are on for no file of `tools/e2e` yet**.
+
+- A missing value now fails where it is read, with its name. `present` has moved from `tools/runtime` to `tools/present.ts`, for both folders, and takes the name of what is missing. `workshop-wire.ts` has the readers that the suites share (`savedConstruction`, `instanceAt`, `positionOf`, `workStore` and others) in place of a copy in each suite.
+- `json-fields.ts` reads the element bundle and the puzzles and checks each field.
+- `member` decodes an enum field of a generated record, which the generator types as a plain number. That it takes only the table of its own enum is now a case in `run-reset-snapshot.test.ts`.
+- A suite whose launch failed closes with `WorkshopDriver.closeAfterSuite(driver)`, which accepts that there is no driver.
+- The first test of `cat-050-joined` could not pass before: it read `parts`, `difficulty` and `properties`, which `content/puzzles.json` no longer has. It now reads the present format and asserts the same facts. The cast had hidden that from the compiler.
+
+`noUncheckedIndexedAccess` is not part of this. It has 361 errors in 40 files of `tools/e2e`, mostly arithmetic on vectors and samples taken by index.
+
+Both reviews of `ae889124` passed (1 January 2027). The commit after it repairs the layout of two C# lines and adds two entries to the deferred work: [the exporter's crash](deferred-work.md#godot-exporter-crash) and [the row count of `arch-9a-catalogue`](deferred-work.md#arch-9a-row-count). `cat-023b` still has a `bodyState` of its own, which goes when that file is repaired.
 
 # The merge of `f9a543e9`
 
@@ -109,6 +121,7 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- The typed repairs of the browser suites, on main at `fb5a8f9c`, before their commit, which adds only this entry: five new compiler logs with 0 warnings; `lint:check` and `check.ts --built` passed; 41 classes, among them all that name a `.ts` or `.js` file: 598 passed in `E2eRunner.Tests` and 910 in `CuriousContraptions.tests`, 0 failed, 0 skipped; 13 deferred browser tests are left out. `workshop-close-findings.test.js`: 8 passed; `run-reset-snapshot.test.ts`: 27 passed. Logs: `logs-typed-e2e-2`. The repaired Chrome suites were compiled and not run: they wait for the browser phase.
 - On the clean commit `6f01a9c9`, which changes only the rule `no-second-playwright-ts` and its cases: the hook and `lint:check` passed; `CSharpStaticGateTests` and `CheckCommandTests`: 141 and 57 passed, 0 failed, 0 skipped. Run `20270101T123456.8972140Z-0f0a8807`. Logs: `logs-playwright-rule`. The run before it, `20270101T123440.8224990Z-aa435e78`, failed: 11 tests of `CSharpStaticGateTests` refused to start because `CSHARP_STATIC_GATE_BINLOGS` was not set. The run that passed used the compiler logs of `73751ff4`; no C# lies between the two commits.
 - On the clean commit `73751ff4`, the types of the browser suites: five new compiler logs with 0 warnings; `check.ts --built` passed, with `tsc-e2e` in it; 25 classes: 589 passed in `E2eRunner.Tests` and 362 in `CuriousContraptions.tests`, 0 failed, 0 skipped; 5 deferred browser tests are left out. Run `20270101T121145.2554470Z-17b51f56`. Logs: `logs-e2e-types-3`. `playtest.ts --smoke` on the live page: 5 of 5, in the installed Google Chrome; no browser was downloaded. Report: `playtest-73751ff4/report.md`.
 - On the clean commit `48d5491f`, which holds main at `6342a2bb` (the asynchronous rules for C#): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `EventRingConsumerTests` and `ElementIsolationTests`: 263 passed, 0 failed, 0 skipped. Run `20270101T081359.3834480Z-0da14347`. Logs: `logs-style-merge-2`. The results below stand for it: between `528e1907` and `48d5491f` no `.ts` or `.json` file changed. The merge did change C#, `.editorconfig`, `Directory.Build.props` and `Directory.Build.targets`, and `WorkshopWireBuildTests` and `TypeCheckBoundaryTests` build with copies of some of these. Main's own runs cover that part: 910 and 378 passed on `6342a2bb`, and the Chrome start on `7b909676`, after which only texts and the ring guard changed.

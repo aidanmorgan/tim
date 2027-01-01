@@ -10,8 +10,9 @@ import {
     SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
     ConstructionRecordT,
 } from '../.wire/curious-contraptions/wire.ts';
-import type { WorkshopResponseT } from '../.wire/curious-contraptions/wire.ts';
-import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse } from '../workshop-wire.ts';
+import type { WorkshopRejection, WorkshopResponseT } from '../.wire/curious-contraptions/wire.ts';
+import { CommandOutcomeNames } from '../.enums/schema-tables.ts';
+import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse, member } from '../workshop-wire.ts';
 import type { MockResponseParams } from '../workshop-wire.ts';
 import { assertLoadRestores, assertRunAdvanced, assertSnapshotEqual, committedEnable, readSnapshot, snapshotFrom, snapshotValue } from '../run-reset-snapshot.ts';
 import type { RunResetSnapshot } from '../run-reset-snapshot.ts';
@@ -216,6 +217,13 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
         assert.throws(() => assertLoadRestores(original, missing), /saved\.construction\.revision is in S0 only/u);
     });
 
+    test('a name table decodes only its own enum and refuses a value that the enum lacks', () => {
+        // @ts-expect-error CommandOutcome's table decodes a CommandOutcome, not a WorkshopRejection.
+        const reasonByOutcomes = (value: number): WorkshopRejection => member<WorkshopRejection>(CommandOutcomeNames, value, 'reason');
+        assert.equal(member(CommandOutcomeNames, CommandOutcome.Applied, 'outcome'), CommandOutcome.Applied);
+        assert.throws(() => reasonByOutcomes(200), /unknown reason 200/u);
+    });
+
     test('the save decoder and authored projection require current construction settings', () => {
         const fixture = new URL('../../../CuriousContraptions.tests/Fixtures/pre-versionless/retired-versioned-construction.save.base64', import.meta.url);
         const retired = Buffer.from(readFileSync(fixture, 'utf8'), 'base64');
@@ -232,7 +240,7 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
         assert.deepEqual(original, authoredState(saved({ revision: 3n })));
         assert.equal(original.nextBodyId, BALL + 1n);
         assert.equal(original.construction.puzzle?.id, 'snapshot-fixture');
-        assert.equal(original.construction.puzzle?.assistance[0]?.blend, .25);
+        assert.equal(original.construction.puzzle.assistance[0].blend, .25);
         assert.equal(original.construction.settings?.physical, PhysicalStepProfile.Canonical480Hz);
         assert.equal(original.construction.atmosphere, AtmospherePreset.Vacuum);
         for (const change of [{ length: 4 }, { physical: PhysicalStepProfile.Canonical480Hz + 1 }, { atmosphere: AtmospherePreset.Standard },

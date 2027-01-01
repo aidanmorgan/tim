@@ -40,7 +40,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     function noErrors(): void {
@@ -68,7 +68,8 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         return driver.page.evaluate(async (data: string) => {
             const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
             const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-            const context = canvas.getContext('2d')!;
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('This browser gives no 2d context to read the picture with.');
             context.drawImage(bitmap, 0, 0);
             const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
             let count = 0;

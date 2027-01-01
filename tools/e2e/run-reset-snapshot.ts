@@ -32,8 +32,8 @@ function under(path: string, prefix: string): boolean {
 /** A generated row's first field determines whether its vector has identity or positional indexing. */
 function rowKey(row: unknown, index: number): string {
     if (row !== null && typeof row === 'object') {
-        const first = Object.entries(row)[0];
-        if (first?.[0] === 'id' && typeof first[1] === 'bigint') return `id=${first[1]}`;
+        const [name] = Object.keys(row);
+        if (name === 'id' && 'id' in row && typeof row.id === 'bigint') return `id=${row.id}`;
     }
     return String(index);
 }

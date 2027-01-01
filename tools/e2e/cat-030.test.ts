@@ -42,7 +42,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // A basketball at x = ballX lifted liftPx, then a funnel at the centre tilted -90 deg and lifted 80 px, and a receiver beneath.
@@ -80,7 +80,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         let prevSeq = -1n;
         while (Date.now() - started < 3500) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== prevSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== prevSeq) {
                 prevSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === ballId);
                 if (ball) samples.push({ ball });

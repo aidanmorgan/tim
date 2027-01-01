@@ -9,7 +9,7 @@ import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { HarnessPort } from './harness-port.js';
-import { present } from './present.js';
+import { present } from '../present.js';
 import { openFrame } from './wire-frame.js';
 
 class HarnessMessageChannel {
