@@ -317,7 +317,7 @@ public sealed partial class CSharpStaticGateTests
         "[ui/Workshop.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.StartAsync|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.NoteSaveAsync",
         "[ui/WorkshopConfiguration.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection,CuriousContraptions.NumberRow)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopPresses.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync",
         "[ui/WorkshopRunCommands.cs]",
