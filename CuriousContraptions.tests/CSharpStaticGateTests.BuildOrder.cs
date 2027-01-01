@@ -107,12 +107,16 @@ public sealed partial class CSharpStaticGateTests
     public void EveryOutputFolderIsWrittenInAnOrderTheBuildFixes()
     {
         var violations = new List<string>();
-        foreach (var name in new[] { "solution.binlog", "playtest.binlog", "web.binlog" })
+        // A project that each build must hold proves that the replay read this build's requests. The PLAYTEST build leaves the references out.
+        foreach (var (name, project) in new[]
+        {
+            ("solution.binlog", "CuriousContraptions.Abstractions"), ("playtest.binlog", "CuriousContraptions.Animation.Worker"),
+            ("web.binlog", "CuriousContraptions.Abstractions"),
+        })
         {
             var requests = ReplayFolderRequests(Path.Combine(BinlogDirectory, name));
-            // The project every other one references proves that the replay read this build's requests.
-            if (!requests.Any(request => request.Work.HasFlag(FolderWork.Build) && request.Folder.Contains("/CuriousContraptions.Abstractions/obj/", StringComparison.Ordinal)))
-                violations.Add($"{name}: no build request for CuriousContraptions.Abstractions was read");
+            if (!requests.Any(request => request.Work.HasFlag(FolderWork.Build) && request.Folder.Contains($"/{project}/obj/", StringComparison.Ordinal)))
+                violations.Add($"{name}: no build request for {project} was read");
             violations.AddRange(BuildOrderViolations(requests).Distinct(StringComparer.Ordinal).Select(violation => $"{name}: {violation}"));
         }
         AssertNone(violations);

@@ -1962,6 +1962,41 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="shared-compiler-wrote-broken-programs"></a>
+
+### A shared compiler server wrote broken programs (the quick commit check, 1 January 2027)
+
+- **source:** five commit checks of several lanes that failed between 21:14 and 21:17, their logs, and the crash reports of macOS.
+- **summary:** the C# compiler server that all worktrees shared wrote programs that .NET could not load (`TypeLoadException`, exit code 134). The builds then reported up to 2,692 errors about missing types. The same sources gave working, identical programs without a server and with a new server of its own.
+- **cause:** unknown, and no attempt was made to repeat the fault, because every lane waited for this slice. What is known: at 21:11 a second server started on the same pipe name as the first, with another `TMPDIR`. The `TMPDIR` of the first, a folder of a test round, had been deleted by then. No fault of this kind is known from before 21:11. That is timing, not proof.
+- **effect:** none on a build of this repository since this slice: `Directory.Build.props` gives no build the shared server, and the commit check has a server of its own. A lane has this once it has merged the slice. A project outside the repository's folders, such as one that a test writes, still may use the shared server; `tools/TestRound` switches it off for those.
+- **next step:** on a pipe name of its own, delete the `TMPDIR` of a running server, start a second server on the same name, and compare the programs with those of a build without a server.
+- **to win the time back:** an incremental build takes 7 to 36 s longer without a server ([measured](spec-quick-commit-check.md)). A server for each worktree, named through `SharedCompilationId`, can be tried when the cause is known, or what such servers cost in memory: the one of a commit check took up to 2.9 GB.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="preview-crashes-on-a-used-port"></a>
+
+### Preview crashes when its port is in use (the quick commit check, 1 January 2027)
+
+- **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
+- **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
+- **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
+- **next step:** Preview names the used port on its error stream and ends with an exit code of its own; the two tests stay as they are.
+- **owner:** the implementer of the quick commit check, in the next slice.
+- **status:** open.
+
+<a id="merge-hook-staged-files"></a>
+
+### A file staged during the merge hook goes into the merge unchecked (the quick commit check, 2 January 2027)
+
+- **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
+- **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
+- **why it may wait:** the hook is short, and the push hook runs the same quick tools again on every pushed commit.
+- **next step:** the same comparison of `git write-tree` in `pre-merge-commit`, with a test.
+- **owner:** the implementer of the quick commit check, in the next slice.
+- **status:** open.
+
 <a id="godot-exporter-crash"></a>
 
 ### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
