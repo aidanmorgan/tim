@@ -96,3 +96,15 @@ None of these was a fault of the game; each shows where a player has to look.
 - **Ball blaster.** Two balls in the barrel answer "ambiguous" to every signal and neither moves; while the second still bounces at the mouth the answer is "obstructed". Only taking one out while building frees the barrel. With 8 J it shoots once.
 - **Hook.** The spec said that a load comes free when it is set down. It does not. In eight cases (1 and 4 kg, the hook facing either way, the belt started at once or after 3 s) the belt took the hook along in the ring. The spec, the scope correction and the description now say so, and H11 tests it.
 - **Ball diverter.** Two lost spaces in its scene file are back.
+
+The repair is `83dab536`. The checks ran on `2f9fd60a`, its merge with main `8159c01b` (element batch 4):
+
+| Check | Result |
+|---|---|
+| Registration, catalogue, guard and touched classes of the five test projects | 3,176 of 3,176, 0 skipped (run `20270101T010044.2426450Z-7bd77e69`) |
+| Compiler logs | five logs, 0 warnings |
+| `npm run lint:check` | clean |
+| Maintainability | 0 violations |
+| Chrome, local Release web build, angled 3D view | no fault, no console message; Back to building restored each picture |
+
+In Chrome a Basketball left the Airlift's top with a holding Brake on the same Battery. The Airlift, the Ball blaster and the machine of eight played again, each with Save, Load and 30 s. With the slower Airlift the Tennis ball still lands in the mixer's bowl at about 4.5 s and is thrown out at about 4.9 s. The panels of the Airlift, Electric mixer, Ball blaster and Hook show the new texts.
