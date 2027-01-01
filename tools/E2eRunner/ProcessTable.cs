@@ -126,6 +126,10 @@ internal sealed class ProcessSampler : IAsyncDisposable
         _timer = new Timer(_ => SampleOnTick(), null, interval, interval);
     }
 
+    /// <summary>The sampler of a real run: this machine's process table, every 2 seconds.</summary>
+    public static ProcessSampler StartOnThisMachine() =>
+        new(new ProcessTable(ChildProcess.Start, ProcessTable.SnapshotLimit), TimeSpan.FromSeconds(2));
+
     public long PeakRssBytes { get { lock (_gate) return _peakRssBytes; } }
     public int SkippedSamples { get { lock (_gate) return _skipped; } }
     public string? FirstSkipReason { get { lock (_gate) return _firstSkipReason; } }
