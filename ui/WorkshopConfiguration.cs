@@ -132,9 +132,10 @@ public partial class Workshop
             site.Row?.Minimum ?? site.Parameter.Minimum, site.Row?.Maximum ?? site.Parameter.Maximum), value, NameOf(site.Parameter));
         control.AddChild(number);
         if (site.Row is not { } row) { number.Editable = false; return; }
-        open.Numbers.Add(number);
+        var key = new ParameterId(site.Parameter.Key);
+        open.Numbers.Add(key, number);
         open.Refreshes.Add(() => number.Refresh(RunControlIntent(site).Scalar));
-        open.Answers[new(site.Parameter.Key)] = number.Answer;
+        open.Answers[key] = number.Answer;
         number.Ended += () => AskScalar(site, row, number);
     }
 
@@ -153,13 +154,14 @@ public partial class Workshop
         }
         _numberRefused = true;
         number.Show(RunControlIntent(site).Scalar);
-        RefuseNumber(NameOf(parameter).Between(number.Range));
+        SayOfATypedNumber(OutOfRange(NameOf(parameter).Between(number.Range), number));
     }
 
-    private void RefuseNumber(string limits)
+    /// <summary>Notes the refusal of a number in the log, and gives the words for it.</summary>
+    private NumberWords OutOfRange(string limits, NumberRow? number)
     {
         _ = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, limits), Diagnostics);
-        if (!_workshopUiRemoved) Refuse(limits);
+        return new(limits, number, UntilTyped: true);
     }
 
     /// <summary>The number row of a control hears what the machine has now, unless the player has asked for another value since.</summary>
@@ -215,8 +217,9 @@ public partial class Workshop
         return (new(values), limit);
     }
 
-    /// <summary>True when the part has these parameters now, also when it had them already.</summary>
-    internal async Task<bool> ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)
+    /// <summary>True when the part has these parameters now, also when it had them already. What is said of a limit is said of the number in
+    /// <paramref name="asked"/>, where the player set it.</summary>
+    internal async Task<bool> ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters, NumberRow? asked = null)
     {
         if (!CanEdit) return false;
         try
@@ -226,18 +229,19 @@ public partial class Workshop
             var (taken, limit) = WithinLimits(current.PartId, parameters);
             if (taken is null)
             {
-                RefuseNumber(limit!);
+                SayOfANumber(OutOfRange(limit!, asked));
                 return false;
             }
-            if (current.Parameters.Equals(taken))
+            if (!current.Parameters.Equals(taken))
             {
-                if (limit is not null) _status.Text = limit;
-                return true;
+                var (previous, changed) = (World.Construction, current with { Parameters = taken });
+                var proposed = previous.WithInstance(_bundle, StandAsBefore(current, changed));
+                proposed.Validate(_core.Supply, _bundle);
+                if (!await SubmitUndoableConstruction(previous, proposed, "Settings changed.")) return false;
+                if (_ropeGrew) return true; // The line tells of the rope instead.
             }
-            var (previous, changed) = (World.Construction, current with { Parameters = taken });
-            var proposed = previous.WithInstance(_bundle, StandAsBefore(current, changed));
-            proposed.Validate(_core.Supply, _bundle);
-            return await SubmitUndoableConstruction(previous, proposed, limit ?? "Settings changed.");
+            if (limit is not null) SayOfANumber(new(limit, asked, UntilTyped: false));
+            return true;
         }
         catch (Exception error)
         {

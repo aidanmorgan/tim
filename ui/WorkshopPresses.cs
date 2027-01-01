@@ -107,7 +107,7 @@ public partial class Workshop
         _numberRefused |= press.Number is not null;
         if (!_workshopUiRemoved) press.PutBack?.Invoke();
         var dropped = DropWaiting(_ => true);
-        if (dropped && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        if (dropped && !_workshopUiRemoved) SayWaitingDropped();
         return dropped;
     }
 

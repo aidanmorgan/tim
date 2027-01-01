@@ -16,7 +16,7 @@ Code: `210df8e2`, `37dad6a2`, `8e05c05b` and `a0aac02a`, with main merged up to 
 | N10 | `ForgivingAndPreciseStandAtTheEndsOfTheSlider` | Both words at their ends |
 | N11 | none: only a player can show it | Open. The implementer knows the game, so this needs someone who does not |
 | N18 | Cases of `PageTests` at 853 × 533 and 720 × 450 | The same two sizes and 1280 × 720 |
-| N19 | `ANumberBeyondALimitSaysWhichLimitItTook`, `TheDepthSaysHowFarItGoes`, `NumberRowTests` | A radius beyond its limits, and letters |
+| N19 | `ANumberBeyondALimitSaysWhichLimitItTook`, `TheDepthSaysHowFarItGoes`, `ARefusedNumberIsForgottenOnceOneIsTyped`, `TheWordsAboutANumberGoWithItsRow`, `ARefusedSettingIsNamedAgainOnlyUntilANumberIsTyped`, `TheKeysOnThePageTakeTheNumberThatItHad`, `ARefusedNumberIsForgottenWithWhatWaitedBehindIt`, `TheLimitsOfANumberTakeNoPlaceOnTheBench`, `NumberRowTests` | A Wall's height, a Cage's gate, a motor's speed in a Run and the depth: beyond the limits, letters, then the same number |
 | N20 | `FineRotateOpensInSight` | Fine rotate at 1440 × 900 |
 | N21 | `UndoSaysWhenItGoesBackNoFurther` | none |
 | N22 | `AKeyThatBuildsSaysWhyItRestsInARun` | One key in a Run |

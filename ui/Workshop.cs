@@ -846,15 +846,17 @@ public partial class Workshop : Node3D
 
     private const string NoMachineRuns = "No machine runs in this phase.";
 
+    /// <summary>What the line says of a Run in this phase. The player uses a Run from the press on, so a machine that is still on its way into
+    /// or out of it has the words of one that runs.</summary>
     private string RunWords(WorkshopSimulationPhase phase) => phase switch
     {
         WorkshopSimulationPhase.Paused => "Paused. Resume goes on. Step goes on by a moment.",
         WorkshopSimulationPhase.Completed => $"The Run is over after {World.Construction.Settings.RunLength.Seconds:0.##} s. Press Back to building to change the machine.",
         WorkshopSimulationPhase.Faulted => WorkshopRejectionWords.Stopped(World.AuthorityFault),
-        WorkshopSimulationPhase.Running => RunningWords,
-        WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Building or
-            WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or
-            WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
+        WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or
+            WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or
+            WorkshopSimulationPhase.Resetting or WorkshopSimulationPhase.Disposed => RunningWords,
+        _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null)
     };
 
     private void SetBuildUi()
