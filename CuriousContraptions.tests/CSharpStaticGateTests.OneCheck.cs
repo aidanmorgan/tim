@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Enumeration;
 using System.Text.RegularExpressions;
 
 namespace CuriousContraptions.Tests;
@@ -110,6 +111,22 @@ public sealed partial class CSharpStaticGateTests
             workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal), workflow.IndexOf("dotnet publish", StringComparison.Ordinal));
         Assert.DoesNotContain("continue-on-error", workflow, StringComparison.Ordinal);
     }
+
+    /// <summary>Defect: Godot exports every .json file as a resource, so a new settings file in the repository's own folder is packed with the
+    /// game, and GitHub refuses the finished bundle. Correct: every preset leaves each of them out. Godot never packs a name that starts with a dot.</summary>
+    [Fact]
+    public void NoExportPacksTheSettingsFilesOfTheRepository()
+    {
+        var settings = Directory.GetFiles(Root, "*.json").Select(path => Path.GetFileName(path)).Where(file => file[0] != '.').ToArray();
+        Assert.Contains("tsconfig.json", settings);
+        var excludes = ExcludeFilter().Matches(Read("export_presets.cfg")).Select(match => match.Groups[1].Value).ToArray();
+        Assert.NotEmpty(excludes);
+        Assert.All(excludes, filter => Assert.Equal([], settings.Where(file =>
+            !filter.Split(',').Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, file)))));
+    }
+
+    [GeneratedRegex("^exclude_filter=\"([^\"]*)\"", RegexOptions.Multiline)]
+    private static partial Regex ExcludeFilter();
 
     [GeneratedRegex("[^ :=]*/snapshot\\b")]
     private static partial Regex SnapshotFolder();
