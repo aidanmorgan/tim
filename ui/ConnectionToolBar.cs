@@ -20,7 +20,7 @@ internal partial class ConnectionToolBar : HBoxContainer
 
     private sealed record Tool(WorkshopButton Button, KindPicture Picture, Label Word, PanelContainer Key, Label Number);
     private readonly Dictionary<WorkshopConnectionDomain, Tool> _tools = new(ConnectionKinds.InToolOrder.Length);
-    private (ImmutableArray<WorkshopConnectionDomain>, WorkshopConnectionDomain?, bool, bool)? _showing;
+    private (ImmutableArray<WorkshopConnectionDomain>, WorkshopConnectionDomain?, bool, bool, bool)? _showing;
 
     public ConnectionToolBar(Action<WorkshopConnectionDomain> choose)
     {
@@ -52,16 +52,16 @@ internal partial class ConnectionToolBar : HBoxContainer
     }
 
     /// <summary>Shows these tools and no other. <paramref name="on"/> says whether they can be taken now.</summary>
-    public void Show(ImmutableArray<WorkshopConnectionDomain> shown, WorkshopConnectionDomain? taken, bool on, bool keys)
+    public void Show(ImmutableArray<WorkshopConnectionDomain> shown, WorkshopConnectionDomain? taken, bool on, bool words, bool keys)
     {
-        if (_showing == (shown, taken, on, keys)) return;
-        _showing = (shown, taken, on, keys);
+        if (_showing == (shown, taken, on, words, keys)) return;
+        _showing = (shown, taken, on, words, keys);
         foreach (var (domain, tool) in _tools)
         {
             var (button, isTaken, ink) = (tool.Button, taken == domain, on ? Ink : SwitchedOff.Ink);
             button.Visible = shown.Contains(domain);
             button.Disabled = !on;
-            tool.Key.Visible = keys;
+            (tool.Word.Visible, tool.Key.Visible) = (words, keys);
             tool.Picture.Ink = ink;
             tool.Word.AddThemeColorOverride("font_color", ink);
             tool.Number.AddThemeColorOverride("font_color", ink);

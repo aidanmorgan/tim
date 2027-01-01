@@ -153,9 +153,13 @@ public partial class Workshop
         }
         _numberRefused = true;
         number.Show(RunControlIntent(site).Scalar);
-        var limits = $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}.";
+        RefuseNumber(NameOf(parameter).Between(number.Range));
+    }
+
+    private void RefuseNumber(string limits)
+    {
         _ = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, limits), Diagnostics);
-        Refuse(limits);
+        if (!_workshopUiRemoved) Refuse(limits);
     }
 
     /// <summary>The number row of a control hears what the machine has now, unless the player has asked for another value since.</summary>
@@ -194,6 +198,23 @@ public partial class Workshop
         return accepted;
     }
 
+    /// <summary>The settings that the part takes, or null when it refuses one, and what the page says of a number beyond its limits.</summary>
+    private (InstanceParameterCollection? Taken, string? Limit) WithinLimits(PartId part, InstanceParameterCollection asked)
+    {
+        var (values, limit, declared) = (asked.ToDictionary(), (string?)null, World.Registry.Definitions[part].Parameters);
+        if (values.Count != declared.Count) return (null, WorkshopRejectionWords.OutsideRange);
+        foreach (var descriptor in declared)
+        {
+            var key = new ParameterId(descriptor.Key);
+            if (!values.TryGetValue(key, out var value)) return (null, WorkshopRejectionWords.OutsideRange);
+            var (range, name) = (RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum), NameOf(descriptor));
+            var taken = values[key] = EditorValue(descriptor, value);
+            if (!range.Takes(taken)) return (null, name.Between(range));
+            if (taken != value) limit = name.Taken(value, taken);
+        }
+        return (new(values), limit);
+    }
+
     /// <summary>True when the part has these parameters now, also when it had them already.</summary>
     internal async Task<bool> ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)
     {
@@ -202,26 +223,21 @@ public partial class Workshop
         {
             if (World.Construction.Instances.Single(instance => instance.Id == owner) is not WorkshopGenericInstance current || current.Locked)
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.NotConfigurable, WorkshopRejectionWords.NothingToSet);
-            var values = parameters.ToDictionary();
-            foreach (var descriptor in World.Registry.Definitions[current.PartId].Parameters)
+            var (taken, limit) = WithinLimits(current.PartId, parameters);
+            if (taken is null)
             {
-                var key = new ParameterId(descriptor.Key);
-                if (values.TryGetValue(key, out var value))
-                    values[key] = EditorValue(descriptor, value);
-            }
-            parameters = new(values);
-            try { parameters.Validate(current.PartId); }
-            catch (ArgumentException)
-            {
-                var failure = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, WorkshopRejectionWords.OutsideRange), Diagnostics);
-                if (!_workshopUiRemoved) Refuse(failure);
+                RefuseNumber(limit!);
                 return false;
             }
-            if (current.Parameters.Equals(parameters)) return true;
-            var previous = World.Construction;
-            var proposed = previous.WithInstance(_bundle, current with { Parameters = parameters });
+            if (current.Parameters.Equals(taken))
+            {
+                if (limit is not null) _status.Text = limit;
+                return true;
+            }
+            var (previous, changed) = (World.Construction, current with { Parameters = taken });
+            var proposed = previous.WithInstance(_bundle, StandAsBefore(current, changed));
             proposed.Validate(_core.Supply, _bundle);
-            return await SubmitUndoableConstruction(previous, proposed, "Settings changed.");
+            return await SubmitUndoableConstruction(previous, proposed, limit ?? "Settings changed.");
         }
         catch (Exception error)
         {

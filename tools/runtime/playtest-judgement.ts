@@ -11,8 +11,9 @@ export const nearly = (read: string, wanted: string) =>
 /** What the status line says of a Run. Unknown is every other text, an unread line included: only a known sentence proves that the Run goes on. */
 export enum RunWords { GoesOn, Over, Unknown }
 
-// ui/Workshop.cs (RunWords) and ui/WorkshopFallenParts.cs write these. A stopped Run replaces each of them.
-const goesOn = ['restores the starting arrangement', 'fell off the bench'].map(plain), over = plain('The Run is over after');
+// ui/Workshop.cs (RunWords), ui/WorkshopFallenParts.cs, ui/WorkshopReasons.cs and ui/WorkshopLevels.cs write these. A stopped Run replaces
+// each of them. What the line says of a goal can stay when the Run is over.
+const goesOn = ['restores the starting arrangement', 'fell off the bench', 'Not solved yet', 'Solved. Go on to the next lesson', 'Solved. That was the last lesson'].map(plain), over = plain('The Run is over after');
 export function runWords(line: string): RunWords {
     const read = plain(line);
     if (saysFault(line)) return RunWords.Unknown;
@@ -22,7 +23,7 @@ export function runWords(line: string): RunWords {
 
 // The refusals and defects of ui/WorkshopRejectionWords.cs, for the many sentences that are right while the player builds. A lesson's
 // task stands on the same line, so a word that a task may use, such as "stopped", is not among them.
-const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|no more of these|no memory|keep up|damaged|reload the page|exception|error/i;
+const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|must be (a whole number )?between|no more of these|no memory|keep up|damaged|reload the page|exception|error/i;
 export const saysFault = (line: string) => faultWords.test(line);
 
 /** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */

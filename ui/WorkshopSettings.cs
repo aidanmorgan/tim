@@ -151,8 +151,7 @@ public partial class Workshop
     /// <summary>A limit as a player reads it. What is refused is still the limit itself.</summary>
     internal static string Limit(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string NameOf(ParameterDescriptor descriptor) =>
-        ParameterUnitLabels.Of(descriptor.Unit) is { Length: > 0 } units ? $"{descriptor.Label} ({units})" : descriptor.Label;
+    private static NumberName NameOf(ParameterDescriptor descriptor) => new(descriptor.Label, ParameterUnitLabels.Of(descriptor.Unit));
 
     /// <summary>Changes one setting of the part as it is when its turn comes. The panel may be closed by then; the number still counts while
     /// the part is there.</summary>

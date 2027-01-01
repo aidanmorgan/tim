@@ -202,8 +202,7 @@ public sealed partial class PalettePlacementTests
             case Asked.Load: LoadRow(scene, RowsShown(scene, kept: false)[0]); break;
             case Asked.Lesson:
                 var picker = LevelPicker(scene);
-                Pick(picker, Enumerable.Range(0, picker.ItemCount)
-                    .Single(i => picker.GetItemText(i) == PuzzleCatalogue.Presentation(new("first_principles")).Title));
+                Pick(picker, LevelList.Item(picker, new("first_principles")));
                 break;
             case Asked.Run:
                 if (scene.World.WorkshopPhase != WorkshopSimulationPhase.Running) RunButton(scene).EmitSignal(Button.SignalName.Pressed);

@@ -50,7 +50,7 @@ public partial class Workshop
         foreach (var (kind, playback) in _playbackControls)
             if (playback == button) return WhyPlaybackIsOff(kind);
         if (!Builds) return "press Back to building first";
-        if (button == _undoButton) return "there is nothing to take back";
+        if (button == _undoButton) return WhyUndoIsOff;
         if (button == _startAgain) return "nothing has been changed yet";
         if (_paletteRows.Exists(row => row.Button == button)) return "all of these are on the bench";
         return button is StepButton ? "this part is fixed" : "this cannot be used now";

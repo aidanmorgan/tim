@@ -1,0 +1,362 @@
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Gpu;
+using Godot;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>What stopped a player without a word (player-experience.md, rules 1, 10 and 12): numbers, sizes, Undo, keys in a Run, the camera and
+/// the Menu.</summary>
+public sealed partial class PalettePlacementTests
+{
+    /// <summary>A number beyond a limit takes the limit and says so. failure: "Settings changed." for 1000000, which became 14400 without a
+    /// word.</summary>
+    [Fact]
+    public void ANumberBeyondALimitSaysWhichLimitItTook()
+    {
+        var (scene, _) = BenchScene(new("battery"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            foreach (var (typed, taken, words) in new[]
+            {
+                ("1000000", 14400f, "Capacity can be at most 14400 J, so it is set to that."),
+                ("2000000", 14400f, "Capacity can be at most 14400 J, so it is set to that."), // It had the limit already.
+                ("-50", 60f, "Capacity can be at least 60 J, so it is set to that."),
+                ("900", 900f, "Settings changed.") // control
+            })
+            {
+                OpenSettings(scene);
+                RowOf(scene, "capacity").Typed = typed;
+                EndTyping(scene);
+                Assert.Equal((taken, words), (Setting(scene, "capacity"), Status(scene)));
+            }
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
+    /// so.</summary>
+    [Fact]
+    public void TheDepthSaysHowFarItGoes() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        Assert.Contains(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Depth (-4 to 4 m)");
+        var depth = DepthRow(scene);
+        depth.Typed = "2";
+        depth.End();
+        Assert.Equal(2f, depth.Value);
+        Assert.DoesNotContain("set to that", Status(scene), StringComparison.Ordinal); // control
+        foreach (var (typed, taken, words) in new[] { ("9", 4f, "Depth can be at most 4 m, so it is set to that."), ("-9", -4f, "Depth can be at least -4 m, so it is set to that.") })
+        {
+            depth.Typed = typed;
+            depth.End();
+            Assert.Equal((taken, words), (depth.Value, Status(scene)));
+        }
+    });
+
+    /// <summary>Fine rotate shows what it opens, and closes it again. failure: at 1440 × 900 the controls open below the menu's lower edge and
+    /// the press seems to do nothing.</summary>
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(1280, 720)]
+    public void FineRotateOpensInSight(int width, int height) => OnPage(width, height, 1, (scene, _) =>
+    {
+        Press(scene, Middle(ActionButton(scene, "Menu")));
+        var list = Assert.Single(Descendants<ScrollContainer>(Named(scene, "WorkshopMenu")));
+        var fine = MenuButton(list, "Fine rotate");
+        for (var turn = 0; turn < 60 && !Shows(list, fine); turn++) Wheel(scene, Middle(list), MouseButton.WheelDown);
+        Press(scene, Middle(fine));
+        for (var frame = 0; frame < 3; frame++) Frame(scene);
+        Assert.True(Shows(list, fine), "the button went out of sight");
+        Assert.Contains(Descendants<NumberRow>(Named(scene, "FineControls")), row => Shows(list, row));
+        Assert.True(Shows(list, DepthRow(scene)), $"the depth stands at {On(DepthRow(scene))} in {On(list)}");
+        Press(scene, Middle(fine));
+        Assert.False(DepthRow(scene).IsVisibleInTree());
+    });
+
+    /// <summary>Undo that has given back all it keeps says so. failure: after 40 steps it says that there is nothing to undo, although the
+    /// player has made more changes. Control: a machine with few changes.</summary>
+    [Theory]
+    [InlineData(43, true)]
+    [InlineData(3, false)]
+    public void UndoSaysWhenItGoesBackNoFurther(int changes, bool gone) => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        PlaceAt(scene, new("battery"), new(0, 3, 0));
+        for (var change = 0; change < changes; change++)
+            Set(scene, "capacity", 1000 + change);
+        for (var step = 0; step < Math.Min(changes + 1, 40); step++) Assert.Empty(Undo(scene));
+        Assert.Equal(gone, scene.World.Construction.Instances.Count == 1);
+        var left = scene.World.Construction.Instances;
+
+        Assert.Empty(Undo(scene));
+        Assert.Equal(left, scene.World.Construction.Instances);
+        Assert.Equal(gone ? "Undo goes back no further: it keeps the last 40 changes." : "There is nothing to undo.", Status(scene));
+        Point(scene, EmptyBench(scene));
+        Point(scene, Middle(ActionButton(scene, "↺ Undo")));
+        Assert.Equal(gone ? "Undo: it keeps only the last 40 changes, and they are all taken back." : "Undo: there is nothing to take back.", Shown(scene).Text);
+    });
+
+    /// <summary>A key that builds says during a Run what to press first, and changes nothing. failure: Delete, a tool's key and Page Up do
+    /// nothing and say nothing. Control: a key that builds nothing leaves the line alone.</summary>
+    [Fact]
+    public void AKeyThatBuildsSaysWhyItRestsInARun() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        Lay(scene, ("battery", -2, 3));
+        Press(scene, BodyAt(scene, 1));
+        var built = scene.World.Construction.Instances;
+        Press(scene, Middle(RunButton(scene)));
+        foreach (var (key, control) in new[] { (Key.Delete, false), (Key.Backspace, false), (Key.Pageup, false), (Key.Pagedown, false), (Key.Key2, false), (Key.Z, true) })
+        {
+            StatusLabel(scene).Text = "";
+            Strike(scene, key, key, control);
+            Assert.True(Status(scene) == "Press Back to building first.", $"{key}: '{Status(scene)}'");
+        }
+        StatusLabel(scene).Text = "";
+        Strike(scene, Key.B, Key.B);
+        Assert.NotEqual("Press Back to building first.", Status(scene));
+        Assert.Equal((WorkshopSimulationPhase.Running, built), (scene.World.WorkshopPhase, scene.World.Construction.Instances));
+    });
+
+    /// <summary>The camera stays over the bench. failure: a player who holds W and then A looks at an empty page and has lost the bench.
+    /// Control: W moves the view at all.</summary>
+    [Fact]
+    public void HeldCameraKeysKeepTheBenchOnThePage() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        var (camera, free) = (Assert.Single(Descendants<Camera3D>(scene)), new Rect2(On(Named(scene, "PartsPanel")).End.X, 60, 0, 0).Expand(EmptyBench(scene)).Expand(new(1430, 700)));
+        foreach (var (first, second) in new[] { (Key.W, Key.A), (Key.W, Key.D), (Key.S, Key.A), (Key.S, Key.D) })
+        {
+            var start = camera.UnprojectPosition(BenchMiddle);
+            foreach (var held in new[] { first, second })
+            {
+                CameraKey(scene, held, true);
+                for (var frame = 0; frame < 600; frame++) scene._Process(.016);
+                CameraKey(scene, held, false);
+            }
+            Assert.True(camera.UnprojectPosition(BenchMiddle).DistanceTo(start) > 50, $"{first} and {second} move the view");
+            // A place on the bench for each half metre, of which the page shows enough to go on building.
+            var places = Enumerable.Range(-24, 49).SelectMany(x => Enumerable.Range(-24, 49).Select(z => new Vector3(x * .5f, BenchMiddle.Y, z * .5f))).Where(Workbench.Over).ToArray();
+            Assert.True(places.Count(place => free.HasPoint(camera.UnprojectPosition(place))) > places.Length / 20, $"{first}, then {second}: the bench is off the page");
+        }
+    });
+
+    /// <summary>The words of the difficulty stand at the ends of its slider. failure: "Precise" stands near the middle, so the player does not
+    /// know which way is harder.</summary>
+    [Fact]
+    public void ForgivingAndPreciseStandAtTheEndsOfTheSlider() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        Press(scene, Middle(ActionButton(scene, "Menu")));
+        var (slider, ends) = (On(Assert.Single(Descendants<HSlider>(Named(scene, "WorkshopMenu")))), Named(scene, "DifficultyEnds"));
+        Label Word(string word) => Assert.Single(Descendants<Label>(ends), label => label.Text == word);
+        Assert.True(MathF.Abs(On(Word("Forgiving")).Position.X - slider.Position.X) < 8, "Forgiving stands at the left end");
+        Assert.True(MathF.Abs(On(Word("Precise")).End.X - slider.End.X) < 8, "Precise stands at the right end");
+        Press(scene, new Vector2(slider.End.X - 2, slider.GetCenter().Y));
+        Assert.Contains(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Precise" && label.GetParent() != ends);
+    });
+
+    /// <summary>Settings opens below the buttons of the part. failure: Move, Turn, Resize and Remove jump away from the pointer.</summary>
+    [Fact]
+    public void SettingsLeavesTheButtonsOfThePartWhereTheyAre() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        Lay(scene, ("ramp", -2, 3));
+        Press(scene, BodyAt(scene, 1));
+        string[] buttons = ["Move mode", "Rotate mode", "Resize mode", "Remove"];
+        Rect2[] Places() => [.. buttons.Select(button => On(ActionButton(scene, button)))];
+        Assert.All(buttons, button => Assert.True(ActionButton(scene, button).IsVisibleInTree(), button));
+        var before = Places();
+        OpenSettings(scene);
+        Frame(scene);
+        Assert.NotEmpty(Descendants<NumberRow>(Choices(scene)));
+        Assert.Equal(before, Places());
+        Assert.All(Descendants<NumberRow>(Choices(scene)), row => Assert.All(before, button => Assert.True(On(row).Position.Y >= button.End.Y)));
+    });
+
+    /// <summary>N3. The list says which lesson comes first and which is open, and the free workshop stands apart from them. failure: a new player
+    /// does not know where to begin.</summary>
+    [Fact]
+    public void TheLessonsAreNumberedAndTheFreeWorkshopStandsApart() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        var picker = LevelPicker(scene);
+        for (var number = 1; number <= PuzzleCatalogue.Playable.Count; number++)
+        {
+            var lesson = PuzzleCatalogue.Playable[number - 1];
+            Assert.Equal($"{number}. {PuzzleCatalogue.Presentation(lesson).Title}", picker.GetItemText(LevelList.Item(picker, lesson)));
+            Assert.Null(picker.GetItemIcon(LevelList.Item(picker, lesson))); // None is solved yet.
+        }
+        var free = LevelList.Item(picker, default);
+        Assert.Equal((picker.ItemCount - 1, true), (free, picker.IsItemSeparator(free - 1)));
+        Assert.Equal(Workshop.FreeWorkshopTitle, picker.Text);
+        Open(scene, PuzzleCatalogue.Playable[1]);
+        Assert.Equal($"2. {PuzzleCatalogue.Presentation(PuzzleCatalogue.Playable[1]).Title}", picker.Text);
+    });
+
+    /// <summary>N3. A level that is chosen during a Run opens: the Run ends first, also one that still waits for what was asked before it. failure: the list is dead while a machine runs. Control: when the machine refuses to stop, it runs on and the list shows its level.</summary>
+    [Fact]
+    public void ALevelChosenDuringARunEndsItFirst() => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        var (picker, lesson) = (LevelPicker(scene), PuzzleCatalogue.Playable[0]);
+        foreach (var phase in new[] { WorkshopSimulationPhase.Running, WorkshopSimulationPhase.Paused })
+        {
+            Open(scene, default);
+            Phase(scene, WorkshopSimulationPhase.Running);
+            if (phase == WorkshopSimulationPhase.Paused) Phase(scene, phase);
+            Assert.False(picker.Disabled);
+            Open(scene, lesson);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+        }
+
+        client.HoldNextCompletion = true;
+        PlaceAtOnceAnswered(new("ramp"));
+        RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed);
+        picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, default));
+        client.Complete();
+        Frame(scene);
+        Assert.Equal((default(PuzzleId), WorkshopSimulationPhase.Building), (scene.World.Construction.Puzzle.Id, scene.World.WorkshopPhase));
+
+        Phase(scene, WorkshopSimulationPhase.Running);
+        client.RefusesNextFor = WorkshopRejection.Transport;
+        picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, lesson));
+        Frame(scene);
+        Assert.Equal((default(PuzzleId), LevelList.Item(picker, default)), (scene.World.Construction.Puzzle.Id, picker.Selected));
+
+        // A machine that a fault has stopped is left in the same way.
+        Phase(scene, WorkshopSimulationPhase.Building);
+        client.Answer = PlacementAnswer.Faulted;
+        picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, lesson));
+        Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+        client.Answer = PlacementAnswer.Applied;
+        Open(scene, lesson);
+        Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+        godot.Errors.Drain();
+
+        void PlaceAtOnceAnswered(PartId part)
+        {
+            Choose(scene, part);
+            Click(scene, BenchPlace(scene));
+        }
+    }));
+
+    /// <summary>N9. failure: the line has gone on to other words, the Menu is shut, and nothing says why the machine stands still.</summary>
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(720, 450)]
+    public void PausedStandsBesideTheClock(int width, int height) => OnPage(width, height, 1, (scene, _) =>
+    {
+        var paused = Assert.Single(Descendants<Label>(scene), label => label.Text == "Paused");
+        Assert.False(paused.IsVisibleInTree());
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Assert.False(paused.IsVisibleInTree());
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        StatusLabel(scene).Text = "Other words.";
+        Frame(scene);
+        Assert.False(Named(scene, "WorkshopMenu").IsVisibleInTree());
+        Assert.True(paused.IsVisibleInTree());
+        Assert.True(scene.GetViewport().GetVisibleRect().Encloses(On(paused)), $"Paused at {On(paused)}");
+        Action(scene, "Resume");
+        Frame(scene);
+        Assert.False(paused.IsVisibleInTree());
+    });
+
+    /// <summary>A browser on a Mac sends the letter along with Ctrl or Command. failure: a shortcut writes its letter into the number.
+    /// Control: a digit that is typed afterwards arrives.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AShortcutWritesNoLetterIntoANumber(bool control) => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        TypeByMouse(scene, field, "1");
+        foreach (var letter in "gqj") Strike(letter, true); // The field itself has no use for these.
+        Assert.Equal("1", field.Text);
+        Strike('2', false);
+        Assert.Equal("12", field.Text);
+
+        void Strike(char letter, bool held)
+        {
+            using var key = new InputEventKey
+            {
+                Keycode = (Key)char.ToUpperInvariant(letter), Unicode = letter, Pressed = true, CtrlPressed = held && control, MetaPressed = held && !control
+            };
+            Send(key);
+        }
+    });
+
+    /// <summary>Gives the one part on the bench another value of one setting.</summary>
+    private static WorkshopGenericInstance Set(Workshop scene, string setting, float value)
+    {
+        var part = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+        var parameters = part.Parameters.ToDictionary();
+        parameters[new(setting)] = value;
+        Assert.Empty(Apply(scene, part.Id, new(parameters)));
+        return Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+    }
+
+    /// <summary>A part that stands on the bench stands on it at every size, larger or smaller, and Undo gives it its place back. failure: the
+    /// part grows around its middle into the bench, which pushes it up in a Run, or it hangs in the air.</summary>
+    [Fact]
+    public void APartStandsOnTheBenchAtEverySize() => InTurn(() =>
+    {
+        var (sizes, registry) = (0, new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle));
+        registry.Load();
+        foreach (var part in registry.Definitions.Values.Where(part => part.Parameters.Any(row => row.Unit == ParameterUnit.Metre)))
+        {
+            var (scene, _) = BenchScene(new(part.Id), PlacementAnswer.Applied);
+            try
+            {
+                Assert.Empty(ClickBench(scene));
+                var placed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+                foreach (var size in part.Parameters.Where(row => row.Unit == ParameterUnit.Metre))
+                    foreach (var value in new[] { size.Minimum, MathF.Min(size.Maximum, 2 * size.Default) })
+                    {
+                        var now = Set(scene, size.Key, value);
+                        var (at, turn) = SnapSockets.Pose(now);
+                        var foot = scene.World.Placement.Footing(new(now.PartId, now.Id, false, now.Parameters), turn);
+                        // The smallest change of a radius here moves the foot by 4 cm. A player does not see a gap of 1 cm.
+                        Assert.True(MathF.Abs(at.Y - foot) < .01f, $"{part.Id} with {size.Key} {value} stands at {at.Y}, not at {foot}");
+                        if (now != placed) Assert.Empty(Undo(scene));
+                        Assert.Equal(placed, Assert.Single(scene.World.Construction.Instances));
+                        sizes++;
+                    }
+            }
+            finally { Release(scene); }
+        }
+        Assert.True(sizes > 0);
+    });
+
+    /// <summary>A ball that hangs in the air keeps its middle, and one that grows down into the bench is lifted onto it. failure: a part that the
+    /// player put at a height falls to the bench when its size changes.</summary>
+    [Fact]
+    public void APartInTheAirKeepsItsHeightWhenItsSizeChanges() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        PlaceAt(scene, new("tennis"), new(0, 3, 0));
+        float Resized(float radius) => SnapSockets.Pose(Set(scene, "radius", radius)).Position.Y;
+        Assert.Equal(3f, Resized(.5f), .01f);
+        Assert.Equal(3f, Resized(.1f), .01f);
+        Assert.True(Resized(6f) > 5f, "a ball of 6 m does not reach into the bench");
+    });
+
+    /// <summary>The handle does the same as the number. failure: a wall that is pulled higher goes down through the bench.</summary>
+    [Fact]
+    public void AWallPulledHigherStaysOnTheBench()
+    {
+        var (scene, _) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var (part, camera, gizmo) = (Assert.Single(scene.World.Parts), Assert.Single(Descendants<Camera3D>(scene)), Assert.Single(Descendants<RotationGizmo>(scene)));
+            var (foot, height) = (part.GlobalPosition.Y - part.Dimensions.Y / 2, part.Dimensions.Y);
+            gizmo.Show(PartHandles.Resize);
+            gizmo.Follow(part, true, camera);
+            var handle = camera.UnprojectPosition(gizmo.HandlePosition(1));
+            Assert.Empty(Click(scene, handle));
+            Assert.True(gizmo.Drag(camera, handle + camera.UnprojectPosition(part.GlobalPosition + part.GlobalBasis.Y) - camera.UnprojectPosition(part.GlobalPosition), true));
+            Assert.Empty(EndGesture(scene, false));
+            part = Assert.Single(scene.World.Parts);
+            Assert.True(part.Dimensions.Y > height);
+            Assert.Equal(foot, part.GlobalPosition.Y - part.Dimensions.Y / 2, .01f);
+        }
+        finally { Release(scene); }
+    }
+}
