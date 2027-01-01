@@ -33,11 +33,8 @@ export function fetchingMachine() { reportStage(LoadingStage.FetchingMachine); }
 /** The time since the player opened the page, including the part before the planned reload. */
 export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;
-let navigationToUsableMilliseconds: number | undefined;
-let resolveQualified!: () => void, rejectQualified!: (error: unknown) => void, rejectFailure!: (error: unknown) => void;
-const qualification = new Promise<void>((resolve, reject) => { resolveQualified = resolve; rejectQualified = reject; });
-const failure = new Promise<never>((_, reject) => { rejectFailure = reject; });
-qualification.catch(() => {}); failure.catch(() => {});
+const qualification = Promise.withResolvers<undefined>(), failure = Promise.withResolvers<never>();
+qualification.promise.catch(() => {}); failure.promise.catch(() => {});
 function navigationTime() {
     const value = performance.timeOrigin + performance.now();
     if (!Number.isFinite(value) || value <= 0 || value < lastNavigation)
@@ -51,7 +48,7 @@ export function stopIsolation(error: unknown) {
     navigator.serviceWorker?.removeEventListener('controllerchange', changedController);
     const cleanup = pendingCleanup; pendingCleanup = undefined; cleanup?.(error);
     workshopStart.forget();
-    rejectFailure(error); rejectQualified(error);
+    failure.reject(error); qualification.reject(error);
     const callback = retire; retire = undefined;
     // The player sees the reason even if the transport's own cleanup throws.
     try { callback?.(error); } finally { showFailure?.(error); }
@@ -63,17 +60,20 @@ function changedController() {
     if (phase !== Phase.waiting && navigator.serviceWorker.controller !== controller)
         stopIsolation(new Error('Workshop isolation controller changed; reload is required.'));
 }
-function bounded<T>(operation: Promise<T>) { return Promise.race([operation, failure]); }
+function bounded<T>(operation: Promise<T>) { return Promise.race([operation, failure.promise]); }
 function waitForController() {
-    if (navigator.serviceWorker.controller) return Promise.resolve(navigator.serviceWorker.controller!);
+    const present = navigator.serviceWorker.controller;
+    if (present) return Promise.resolve(present);
     return new Promise<ServiceWorker>((resolve, reject) => {
-        const finish = (error?: unknown) => {
+        const stop = () => {
             navigator.serviceWorker.removeEventListener('controllerchange', changed);
             pendingCleanup = undefined;
-            if (error) reject(error); else resolve(navigator.serviceWorker.controller!);
         };
-        const changed = () => { if (navigator.serviceWorker.controller) finish(); };
-        pendingCleanup = finish;
+        const changed = () => {
+            const arrived = navigator.serviceWorker.controller;
+            if (arrived) { stop(); resolve(arrived); }
+        };
+        pendingCleanup = error => { stop(); reject(error); };
         navigator.serviceWorker.addEventListener('controllerchange', changed);
         changed();
     });
@@ -238,13 +238,7 @@ export function watchIsolation(callback: (error: unknown) => void) {
 }
 export function isolationQualified() {
     requireIsolation();
-    navigationToUsableMilliseconds ??= startupMilliseconds();
     phase = Phase.qualified;
-    resolveQualified();
+    qualification.resolve(undefined);
 }
-export function waitForQualification() { return qualification; }
-export function isolationEvidence() {
-    return { phase, isolated: globalThis.crossOriginIsolated === true,
-        controlled: navigator.serviceWorker.controller === controller, scope: scope.href,
-        navigationToUsableMilliseconds };
-}
+export function waitForQualification() { return qualification.promise; }

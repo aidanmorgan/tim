@@ -112,7 +112,8 @@ function reportTimings(downloadsDone: boolean) {
     if (!new URLSearchParams(location.search).has('2dog-timing')) {
         return;
     }
-    const rows = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    const rows = performance.getEntriesByType('resource')
+        .filter((entry) => entry instanceof PerformanceResourceTiming)
         .filter((entry) => entry.transferSize > 100000)
         .sort((a, b) => b.transferSize - a.transferSize)
         .map((entry) => ({
@@ -146,29 +147,36 @@ function loaderFailure(value: unknown) {
     if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
     return failure instanceof RangeError ? new MemoryFailure(failure) : new FileFailure(failure.message, failure);
 }
+/** The page has one progress bar, that of the loading screen. */
+function progressBar() {
+    const bar = document.querySelector('progress');
+    if (!bar) throw new Error('The page has no progress bar.');
+    return bar;
+}
 (async function () {
     performance.mark('2dog:boot');
 
-    const statusOverlay = document.getElementById('status')!;
-    const statusSplash = document.getElementById('status-splash')!;
-    const statusProgress = document.getElementById('status-progress') as HTMLProgressElement;
-    const statusNotice = document.getElementById('status-notice')!;
-    const statusReload = document.getElementById('status-reload')!;
-    const statusText = document.getElementById('status-text')!;
-    const statusStage = document.getElementById('status-stage')!;
-    const statusAmount = document.getElementById('status-amount')!;
-    const statusSlow = document.getElementById('status-slow')!;
+    const statusOverlay = workshopStart.element('status');
+    const statusSplash = workshopStart.element('status-splash');
+    const statusProgress = progressBar();
+    const statusNotice = workshopStart.element('status-notice');
+    const statusReload = workshopStart.element('status-reload');
+    const statusText = workshopStart.element('status-text');
+    const statusStage = workshopStart.element('status-stage');
+    const statusAmount = workshopStart.element('status-amount');
+    const statusSlow = workshopStart.element('status-slow');
 
     let initializing = true;
     let statusMode = StatusMode.Initial;
     let slowStart: ReturnType<typeof setTimeout> | undefined;
     let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false, waitsForPlayer = false;
     // The tab that downloads a build holds a lock of the browser with its name. It holds nobody up: the other tabs only learn of the download.
-    let otherTabDownloads = true, endDownload!: () => void;
-    const downloadEnd = new Promise<void>(resolve => { endDownload = resolve; });
+    let otherTabDownloads = true;
+    const download = Promise.withResolvers<undefined>();
+    function endDownload() { download.resolve(undefined); }
     function noOtherTabDownloads() { otherTabDownloads = false; showExplanations(); }
     function nameDownload() {
-        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return downloadEnd; })
+        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return download.promise; })
             .catch(noOtherTabDownloads); // The browser does not tell, so the page says nothing of other tabs.
     }
     /** The lines below the stage. They only explain; nothing stops. */
@@ -308,4 +316,8 @@ function loaderFailure(value: unknown) {
             setStatusMode(StatusMode.Hidden);
         })
         .catch(error => stopIsolation(startFailure(error) ?? error));
-}());
+}()).catch((error: unknown) => {
+    // The start broke before anything listened for its failures.
+    console.error(error);
+    return workshopStart.recover(reasonOf(error), error instanceof FileFailure);
+});

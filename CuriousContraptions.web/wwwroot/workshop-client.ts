@@ -1,24 +1,33 @@
 import { OrderedTickReader } from './tick-ring.js';
+/** The page's watch over the Simulation: where it says that nothing has been heard for long, and the sign of work that it saw last. */
+interface Silence { readonly notice: HTMLElement; beats: number; milliseconds: number; seen: number; }
 interface Client {
-    id: number; worker: Worker; animation?: Worker;
+    id: number; worker: Worker; animation?: Worker | undefined;
     pending: Map<bigint, { resolve(): void; reject(error: unknown): void; arrived(): void; started: number }>;
     acknowledgements: Map<bigint, { bytes: Uint8Array; started: number; taken: boolean }>;
     failure: unknown; state: WorkshopTransportState;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; retirement?: ReturnType<typeof setTimeout>;
-    captureMode: number; events?: EventRingCursor;
+    events?: EventRingCursor | undefined;
     ticks: OrderedTickReader;
     eventObservers: Map<number, EventRingCursor>; nextEventObserver: number;
-    displayRate?: [number, number]; unwatchIsolation?: () => void;
+    displayRate: [number, number] | undefined; unwatchIsolation?: (() => void) | undefined;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean;
     hintPending?: boolean;
-    ready?: boolean; silence?: { beats: number; milliseconds: number; seen: number };
-    eventBytes?: Uint8Array;
+    ready?: boolean; silence?: Silence;
+    eventBytes?: Uint8Array | undefined;
 }
-function envelope(value: unknown): Record<string, unknown> {
+/** What a worker may send. Nothing is known of a value until the page has looked at it. */
+interface WorkerMessage {
+    acknowledgement?: unknown; sequence?: unknown; scheduleControl?: unknown; failedAttempt?: unknown;
+    filesLoaded?: unknown; awaitingBootstrap?: unknown; ready?: unknown; captureMode?: unknown;
+    tickRing?: unknown; eventRing?: unknown; observation?: unknown; animationBatch?: unknown; animationOutput?: unknown;
+    failure?: unknown; rejected?: unknown; detail?: unknown; memoryFailure?: unknown; fileFailure?: unknown;
+}
+function envelope(value: unknown): WorkerMessage {
     if (value === null || typeof value !== 'object') throw new Error('Worker envelope must be an object.');
-    return value as Record<string, unknown>;
+    return value;
 }
 
 import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
@@ -63,7 +72,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
-    if (client.silence) showSilenceNotice(false);
+    if (client.silence) showSilenceNotice(client.silence.notice, false);
     client.worker.onmessage = null;
     client.worker.onerror = null;
     client.worker.terminate();
@@ -88,7 +97,7 @@ function workerError(event: ErrorEvent, notLoaded: string) {
     return event.message?.trim() ? new Error(event.message) : new FileFailure(notLoaded);
 }
 /** The failure that a worker reports of itself. Only the worker knows whether a file or the memory for its program was the cause. */
-function reportedFailure(message: Record<string, unknown>, unnamed: string) {
+function reportedFailure(message: WorkerMessage, unnamed: string) {
     const detail = typeof message.detail === 'string' ? message.detail : unnamed;
     if (message.memoryFailure === true) return new MemoryFailure(detail);
     return message.fileFailure === true ? new FileFailure(detail) : new Error(detail);
@@ -111,7 +120,13 @@ function deliver(client: Client, bytes: Uint8Array, callback: () => void) {
     try { callback(); }
     finally { client.eventBytes = undefined; }
 }
-function receiveAcknowledgement(client: Client, message: Record<string, unknown>) {
+// Story 9A.23: the session's event ring for an admitted epoch, read by the main thread's own cursor.
+function attachEventRing(client: Client, ring: SharedArrayBuffer) {
+    if (!client.ready) throw new Error('An event ring arrived before the session was ready.');
+    if (!client.events) throw new Error('The event ring reader is retired.');
+    client.events.attach(ring);
+}
+function receiveAcknowledgement(client: Client, message: WorkerMessage) {
     if (Object.keys(message).length !== 2 || !(message.acknowledgement instanceof Uint8Array)) throw new Error('Invalid Workshop response envelope.');
     const key = sequence(message.sequence);
     const pending = client.pending.get(key);
@@ -133,7 +148,7 @@ async function admitDisplayRate() {
             previous = timestamp;
             if (intervals.length < 20) { requestAnimationFrame(sample); return; }
             intervals.sort((a, b) => a - b);
-            const milliseconds = (intervals[9] + intervals[10]) / 2;
+            const [low = NaN, high = NaN] = intervals.slice(9, 11), milliseconds = (low + high) / 2;
             let numerator = Math.round(1000000 / milliseconds), denominator = 1000;
             if (!Number.isFinite(milliseconds) || milliseconds <= 0 || numerator < 30000 || numerator > 240000) {
                 reject(new Error('Unsupported display cadence.')); return;
@@ -146,7 +161,7 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(bootstrapBytes: Uint8Array, captureMode: number, admitDisplay: boolean, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
+export async function create(bootstrapBytes: Uint8Array, captureMode: unknown, admitDisplay: boolean, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
@@ -163,7 +178,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
             failure: null,
             observationCallback: observation, observationUnavailableCallback: observationUnavailable,
             retiredCallback: retired, animationRetiredCallback: animationRetired, pendingObservations: [],
-            state: WorkshopTransportState.Ready, captureMode,
+            state: WorkshopTransportState.Ready,
             ticks: new OrderedTickReader(),
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
         client.worker = worker;
@@ -251,9 +266,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                     } else if (message.observation instanceof Uint8Array) {
                         receiveObservation(client, message.observation);
                     } else if (message.eventRing instanceof SharedArrayBuffer) {
-                        // Story 9A.23: the session's event ring for an admitted epoch, read by the main thread's own cursor.
-                        if (!client.ready) throw new Error('An event ring arrived before the session was ready.');
-                        client.events!.attach(message.eventRing);
+                        attachEventRing(client, message.eventRing);
                     } else if (message.scheduleControl instanceof Uint8Array) {
                         deliver(client, message.scheduleControl, scheduleControl);
                     } else if (message.failure || message.rejected) {
@@ -275,26 +288,26 @@ export function animationReady(id: number) { return owner(id).animationReady ===
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
-    if (client.animationReady && !client.animation) return; // D7: a retired Animation consumer takes no controls.
-    if (!client.animationReady || client.hintPending) throw new Error('Animation control is unavailable or pending.');
+    const { animation } = client;
+    if (client.animationReady && !animation) return; // D7: a retired Animation consumer takes no controls.
+    if (!animation || !client.animationReady || client.hintPending) throw new Error('Animation control is unavailable or pending.');
     const animationControl = new Uint8Array(bytes);
     if (animationControl.length !== 96) throw new Error('Invalid animation command.');
     client.hintPending = true;
-    client.animation!.postMessage({ animationControl }, [animationControl.buffer]);
+    animation.postMessage({ animationControl }, [animationControl.buffer]);
 }
 // Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation counts a sign of work in the
 // tick ring before each tick and once a second besides. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
 // notice away. One look counts for a second at most, so the time in which the page itself slept does not count as silence.
 const SilenceNoticeMilliseconds = 10000, LongestLookMilliseconds = 1000;
-function watchSimulation(client: Client, current: number) {
-    const silence = client.silence!, beats = client.ticks.ring.beats;
+function watchSimulation(client: Client, silence: Silence, current: number) {
+    const beats = client.ticks.ring.beats;
     if (beats !== silence.beats) { silence.beats = beats; silence.milliseconds = 0; }
     else if (!document.hidden) silence.milliseconds += Math.min(current - silence.seen, LongestLookMilliseconds);
     silence.seen = current;
-    showSilenceNotice(silence.milliseconds >= SilenceNoticeMilliseconds);
+    showSilenceNotice(silence.notice, silence.milliseconds >= SilenceNoticeMilliseconds);
 }
-function showSilenceNotice(shown: boolean) {
-    const notice = document.getElementById('silence-notice')!;
+function showSilenceNotice(notice: HTMLElement, shown: boolean) {
     if (notice.hidden === shown) notice.hidden = !shown;
 }
 function receiveObservation(client: Client, bytes: Uint8Array) {
@@ -309,12 +322,15 @@ export function activate(id: number) {
     if (client.failure) throw client.failure;
     if (!client.ready || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
-    client.silence = { beats: client.ticks.ring.beats, milliseconds: 0, seen: now() };
+    const notice = document.getElementById('silence-notice');
+    if (!notice) throw new Error('The page has no element silence-notice.');
+    const silence: Silence = { notice, beats: client.ticks.ring.beats, milliseconds: 0, seen: now() };
+    client.silence = silence;
     client.service = setInterval(() => {
         if (client.failure) return;
         try {
             const current = now();
-            watchSimulation(client, current);
+            watchSimulation(client, silence, current);
             // Words for the player only: neither state ends or refuses anything.
             const oldest = oldestCommandAge(client, current);
             client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
@@ -343,7 +359,6 @@ export function now() {
     }
 }
 export function status(id: number) { return owner(id).state; }
-export function captureMode(id: number) { return owner(id).captureMode; }
 
 export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
@@ -386,6 +401,8 @@ export function dispose(id: number) {
 // The player's saves and what the page keeps by itself. An entry is never changed, and a higher number is newer.
 // Completion is the transaction boundary, not request success.
 interface StoredConstruction { place: string; time: number; bytes: Uint8Array; }
+const isStoredConstruction = (value: unknown): value is StoredConstruction => value !== null && typeof value === 'object' && 'place' in value
+    && typeof value.place === 'string' && 'time' in value && typeof value.time === 'number' && 'bytes' in value && value.bytes instanceof Uint8Array;
 const constructionDatabase = 'curious-contraptions-machines';
 const constructionStore = 'machines';
 const constructionPlace = 'place';
@@ -426,19 +443,22 @@ export function saveConstruction(place: string, bytes: Uint8Array, replaces: num
     });
 }
 /** The newest entries of the place as JSON, the newest one first. */
-export function loadConstructions(place: string, most: number) {
-    return withConstructions('readonly', machines => {
-        const found: { id: number; time: number; bytes: string }[] = [];
+export async function loadConstructions(place: string, most: number) {
+    const entries = await withConstructions('readonly', machines => {
+        const found: { id: number; value: unknown }[] = [];
         const request = machines.index(constructionPlace).openCursor(place, 'prev');
         request.onsuccess = () => {
             const cursor = request.result;
             if (!cursor) return;
-            const { time, bytes } = cursor.value as StoredConstruction;
-            found.push({ id: Number(cursor.primaryKey), time, bytes: btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')) });
+            found.push({ id: Number(cursor.primaryKey), value: cursor.value });
             if (found.length < most) cursor.continue();
         };
-        return () => JSON.stringify(found);
+        return () => found;
     });
+    return JSON.stringify(entries.map(({ id, value }) => {
+        if (!isStoredConstruction(value)) throw new Error(`The browser's storage holds something else than a machine as entry ${id}.`);
+        return { id, time: value.time, bytes: btoa(Array.from(value.bytes, byte => String.fromCharCode(byte)).join('')) };
+    }));
 }
 export function deleteConstructions(entries: number[]) {
     return withConstructions('readwrite', machines => {

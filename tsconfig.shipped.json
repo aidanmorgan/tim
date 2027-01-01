@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.runtime.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "exactOptionalPropertyTypes": true
+  },
+  "include": [
+    "CuriousContraptions.*/wwwroot/*.ts",
+    "tools/runtime/external-runtime.d.ts"
+  ]
+}

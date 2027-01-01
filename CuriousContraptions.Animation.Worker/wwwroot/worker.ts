@@ -25,6 +25,9 @@ interface AnimationHost {
     Service(): void;
     AnimationControl(bytes: Uint8Array): void;
 }
+/** What the page may send, and what the Simulation may send over the master port. Nothing is known of a value until this worker has looked at it. */
+interface BrowserMessage { bootstrap?: unknown; masterPort?: unknown; animationControl?: unknown; dispose?: unknown }
+interface MasterPortMessage { scheduleControl?: unknown; tickRing?: unknown; eventRing?: unknown }
 interface AnimationExports { CuriousContraptions: { Animation: { Worker: { Program: AnimationHost } } } }
 interface AnimationImports { observation(bytes: Uint8Array): void; now(): number; reply(bytes: Uint8Array): void; batch(bytes: Uint8Array): void; }
 let host: AnimationHost;
@@ -82,14 +85,22 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
 });
 const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
 host = exports.CuriousContraptions.Animation.Worker.Program;
+function browserMessage({ data, ports }: MessageEvent<unknown>) {
+    if (data === null || typeof data !== 'object') throw new Error('Unsupported Animation browser envelope.');
+    const message: BrowserMessage = data, boot = message.bootstrap instanceof Uint8Array;
+    if (Object.keys(message).length !== (boot ? 2 : 1) || ports.length !== (boot ? 1 : 0))
+        throw new Error('Unsupported Animation browser envelope.');
+    return message;
+}
+function masterPortMessage({ data, ports }: MessageEvent<unknown>): MasterPortMessage {
+    if (ports.length || data === null || typeof data !== 'object' || Object.keys(data).length !== 1)
+        throw new Error('Unsupported Animation master-port envelope.');
+    return data;
+}
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }
     try {
-        const message = event.data as Record<string, unknown> | null;
-        const boot = message?.bootstrap instanceof Uint8Array;
-        if (!message || typeof message !== 'object' || Object.keys(message).length !== (boot ? 2 : 1) ||
-            event.ports.length !== (boot ? 1 : 0))
-            throw new Error('Unsupported Animation browser envelope.');
+        const message = browserMessage(event);
         if (message.bootstrap instanceof Uint8Array) {
             const incomingPort = message.masterPort;
             if (!(incomingPort instanceof MessagePort) || event.ports[0] !== incomingPort)
@@ -100,9 +111,7 @@ self.onmessage = event => {
             port.onmessage = incoming => {
                 if (disposed) { closeUnownedPorts(incoming.ports); return; }
                 try {
-                    const envelope = incoming.data as Record<string, unknown>;
-                    if (incoming.ports.length || !envelope || typeof envelope !== 'object' || Object.keys(envelope).length !== 1)
-                        throw new Error('Unsupported Animation master-port envelope.');
+                    const envelope = masterPortMessage(incoming);
                     if (envelope.scheduleControl instanceof Uint8Array) {
                         // The ticks up to a Pause or the end of a Run are in the ring before the message that tells of it. They come first.
                         turn();

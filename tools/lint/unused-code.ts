@@ -31,10 +31,12 @@ function copySources(folder: string) {
  */
 function nameTools(file: string, programs: readonly string[]) {
     const text = readFileSync(file, 'utf8');
-    const project: { scripts?: object } = JSON.parse(text);
+    const project: unknown = JSON.parse(text);
+    if (typeof project !== 'object' || project === null) throw new Error('package.json holds no object.');
     const hiding = Object.keys(project).find(key => HIDING_KEYS.has(key));
     if (hiding) throw new Error(`package.json must not have '${hiding}': it hides unused code. Configure knip in tools/lint/knip.jsonc.`);
-    const scripts = JSON.stringify({ ...project.scripts, 'code-checks': programs.join(' && ') });
+    const own = 'scripts' in project && typeof project.scripts === 'object' ? project.scripts : {};
+    const scripts = JSON.stringify({ ...own, 'code-checks': programs.join(' && ') });
     writeFileSync(file, `${text.slice(0, text.lastIndexOf('}'))}, "scripts": ${scripts}}`);
 }
 

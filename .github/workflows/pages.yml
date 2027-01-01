@@ -51,6 +51,9 @@ jobs:
           dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false $GATE -bl:$GATE_LOGS/web.binlog
           dotnet build tools/anvil/CheckStagedTests.cs --nologo -bl:$GATE_LOGS/check-staged-tests.binlog
           dotnet build tools/anvil/VerifyPolicy.cs --nologo -bl:$GATE_LOGS/verify-policy.binlog
+      # The part of the one code check that reads TypeScript which the builds above have written.
+      - name: Check the types of the built sources
+        run: node tools/lint/check.ts --built
       - name: Publish production browser bundle
         run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false
       - name: Check static deployment

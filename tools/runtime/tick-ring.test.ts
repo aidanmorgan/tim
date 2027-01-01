@@ -151,7 +151,9 @@ test('a reader on another thread never gets a torn record', { timeout: 120000 },
     const records = 60000;
     const thread = new Worker(new URL('./tick-ring-thread.js', import.meta.url), { workerData: { records, depth: 3, length: 4000 } });
     try {
-        const [message] = await once(thread, 'message') as [{ tickRing: SharedArrayBuffer }];
+        const received: unknown[] = await once(thread, 'message');
+        const [message] = received;
+        assert.ok(typeof message === 'object' && message !== null && 'tickRing' in message && message.tickRing instanceof SharedArrayBuffer);
         const reader = new TickRingReader();
         reader.attach(message.tickRing);
         thread.postMessage(null);

@@ -1,7 +1,9 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { pathToFileURL } from 'node:url';
 import type { TestContext } from 'node:test';
-type ClientApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
+const clientExports = ['create', 'activate', 'status', 'dispose', 'send', 'now', 'acknowledgement', 'completeAcknowledgement', 'animationControl',
+    'animationReady', 'eventBytes', 'newestTick', 'readTick'] as const;
+type ClientApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), typeof clientExports[number]>;
 interface Timer { callback(): void; delay: number; }
 interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
 interface HarnessWorker { terminated: boolean; onmessage(event: { data: unknown }): void; onerror(event: { message: string }): void; onmessageerror(event: unknown): void; }
@@ -19,6 +21,7 @@ import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/ww
 import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
+import { realmExports } from './realm-exports.js';
 /** These two stand for the page's own classes: their module needs a page to load. */
 class FileFailure extends Error {}
 class MemoryFailure extends Error { constructor(cause?: unknown) { super('not enough memory', { cause }); } }
@@ -48,7 +51,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         // The harness clock moves only when a test moves it.
         performance: { now: () => { clockReads++; return milliseconds; } },
         requireIsolation: () => { if (isolationFailure) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
-        isolationEvidence: () => ({}), stopIsolation: (error: unknown) => { stops.push(error); },
+        stopIsolation: (error: unknown) => { stops.push(error); },
         console: { error: (...args: unknown[]) => errors.push(args) },
         setInterval: (callback: () => void, delay: number) => {
             const id = ++timerId; intervals.set(id, { callback, delay }); return id;
@@ -74,11 +77,11 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
-    const api = module.namespace as unknown as ClientApi;
+    const api = realmExports<ClientApi>(module.namespace, clientExports);
     const session = new Uint8Array(16); session[0] = 1;
     const creation = api.create(session, captureMode, false,
         () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), () => observationCallback?.(),

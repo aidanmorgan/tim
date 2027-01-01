@@ -4,6 +4,10 @@
 
 /** The start that a page belongs to, kept across its reloads. Each kind of reload can be spent once; a new start has them all. */
 interface StartAttempt { startedAt: number; lastNavigation: number; isolationReload: boolean; workerReload: boolean; workerChange: boolean; newBuildRestart: boolean; }
+const isStartAttempt = (value: unknown): value is StartAttempt => value !== null && typeof value === 'object'
+    && 'startedAt' in value && typeof value.startedAt === 'number' && 'lastNavigation' in value && typeof value.lastNavigation === 'number'
+    && 'isolationReload' in value && typeof value.isolationReload === 'boolean' && 'workerReload' in value && typeof value.workerReload === 'boolean'
+    && 'workerChange' in value && typeof value.workerChange === 'boolean' && 'newBuildRestart' in value && typeof value.newBuildRestart === 'boolean';
 
 const workshopStart = (() => {
     const site = new URL('./', location.href), markerKey = 'workshop-start:' + site.pathname;
@@ -25,10 +29,10 @@ const workshopStart = (() => {
     function readAttempt(): StartAttempt {
         const fresh = { startedAt: performance.timeOrigin, lastNavigation: performance.timeOrigin, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: false };
         try {
-            const saved = JSON.parse(sessionStorage.getItem(markerKey) ?? 'null') as StartAttempt | null;
+            const saved: unknown = JSON.parse(sessionStorage.getItem(markerKey) ?? 'null');
             // A planned reload opens the next page at once. An older marker is of a start that has ended: after a hard reload Chrome can still
             // give the page one that the isolated page, in another process, has removed.
-            return saved !== null && performance.timeOrigin - saved.lastNavigation <= 3000 ? { ...fresh, ...saved } : fresh;
+            return isStartAttempt(saved) && performance.timeOrigin - saved.lastNavigation <= 3000 ? saved : fresh;
         } catch { return fresh; } // The browser refuses the storage, or something else wrote there.
     }
     const attempt = readAttempt();
@@ -93,7 +97,7 @@ const workshopStart = (() => {
         if (event.error instanceof SyntaxError && event.filename.startsWith(site.href))
             fail('Its files do not fit together: ' + event.message + '.', ' Reload the page.');
     });
-    return { attempt, remember, forget, recover, newBuildPublished, loadingNewBuild, reloadForNewBuild, notArrived,
+    return { element, attempt, remember, forget, recover, newBuildPublished, loadingNewBuild, reloadForNewBuild, notArrived,
         /** A start script did not arrive. */
         missing(file: string) { fail(file + ' could not be loaded.', notArrived); } };
 })();

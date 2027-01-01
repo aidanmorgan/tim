@@ -4,8 +4,8 @@ import { describe, after, test } from 'node:test';
 import { recordCloseFinding, raiseCloseFindings } from '../workshop-close-findings.js';
 const close = (message: string) => recordCloseFinding(new Error(message));
 const closeAfterSuite = (message: string) => raiseCloseFindings([new Error(message)], 'after the suite');
-const scenario: CloseFindingScenario = Number(process.env.CLOSE_FINDING_SCENARIO);
-if (!Object.values(CloseFindingScenario).includes(scenario)) throw Error('Unknown close-findings fixture scenario');
+const scenario = Object.values(CloseFindingScenario).filter(value => typeof value === 'number')
+    .find(value => String(value) === process.env.CLOSE_FINDING_SCENARIO);
 switch (scenario) {
 case CloseFindingScenario.Finding: { test('passes', () => { try { /* the test itself passes */ } finally { close('the browser did not close'); } }); break; }
 case CloseFindingScenario.PrimaryFailure: { test('fails', () => { try { assert.equal(1, 2, 'the primary failure'); } finally { close('the browser did not close'); } }); break; }

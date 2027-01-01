@@ -1,0 +1,45 @@
+// The rules that need types. tools/lint/check-tools.ts runs them after the builds, which write a part of the sources.
+// .oxlintrc.json has the rules that need none: without --type-aware, oxlint leaves the rules of this file out and says nothing.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/no-unsafe-enum-assignment": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-non-null-assertion": "error"
+  },
+  "overrides": [
+    {
+      // Everything outside tools/ is shipped to the player, and keeps all rules.
+      "files": ["tools/**"],
+      "rules": {
+        "typescript/no-floating-promises": "off",
+        "typescript/no-misused-promises": "off",
+        "typescript/await-thenable": "off",
+        "typescript/switch-exhaustiveness-check": "off",
+        "typescript/no-non-null-assertion": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "_bmad/**",
+    "_bmad-output/**",
+    // The browser suites, which no required run compiles before the browser phase, and the files that the builds write there.
+    "tools/e2e/**",
+    // Suites that are wrong on purpose.
+    "tools/E2eRunner.Tests/Fixtures/**",
+    // Built from the TypeScript. tools/lint/strict-types.ts refuses a source in JavaScript.
+    "**/*.js"
+  ]
+}

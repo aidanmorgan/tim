@@ -1,6 +1,7 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
@@ -22,7 +23,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
     const egress: OrderedMessage[] = [];
     let imports: ManagedImports | undefined;
     const scope: {
-        onmessage: ((event: { data: unknown; ports: readonly HarnessPort[] }) => Promise<void>) | null;
+        onmessage: ((event: { data: unknown; ports: readonly HarnessPort[] }) => void) | null;
         postMessage(message: unknown): void;
         close(): void;
     } = {
@@ -52,6 +53,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
         } } } }),
         getConfig: () => ({ mainAssemblyName: 'EventRingControl' })
     };
+    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: async () => runtime };
     const source = await fs.readFile(path.join(process.cwd(), 'CuriousContraptions.Simulation/wwwroot/worker.js'), 'utf8');
     const worker = new vm.SourceTextModule(source, { context });
     await worker.link(async name => {
@@ -60,19 +62,18 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
         if (name === '../event-ring-cursor.js')
             return new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
         assert.ok(name.includes('dotnet'), 'Unexpected worker import ' + name);
-        return new vm.SyntheticModule(['dotnet'], function () {
-            this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
-        }, { context });
+        return new vm.SyntheticModule(['dotnet'], function () { this.setExport('dotnet', builder); }, { context });
     });
     await worker.evaluate();
     assert.ok(imports);
-    return { imports, posted, egress, async deliverCommand(identity: Uint8Array) {
+    /** The worker gets the message at once, and gives nothing back; the promise ends when it has done what it can. */
+    const deliver = async (data: unknown, ports: readonly HarnessPort[]) => {
         assert.ok(scope.onmessage);
-        await scope.onmessage({ data: { bytes: identity }, ports: [] });
-    }, async seatAnimationPort(port: HarnessPort) {
-        assert.ok(scope.onmessage);
-        await scope.onmessage({ data: { animationPort: port }, ports: [port] });
-    } };
+        scope.onmessage({ data, ports });
+        await setImmediate();
+    };
+    return { imports, posted, egress, deliverCommand: (identity: Uint8Array) => deliver({ bytes: identity }, []),
+        seatAnimationPort: (port: HarnessPort) => deliver({ animationPort: port }, [port]) };
 }
 
 /** The worker's present ring of ticks. It is one ring for the page and the Animation worker, so the Animation port shows it. */

@@ -17,7 +17,7 @@ public sealed partial class CSharpStaticGateTests
         "no-suppressions.sh ",
         "node tools/lint/maintainability.ts",
         "node tools/lint/strict-types.ts",
-        "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/complexity-canary.sh oxlint tsc node depcruise jscpd",
+        "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/complexity-canary.sh oxlint tsc node depcruise jscpd tsgolint",
         "oxlint -f json",
         "tsc -p tools/lint --pretty false",
     ];
@@ -38,6 +38,13 @@ public sealed partial class CSharpStaticGateTests
     ];
 
     private const string GateTestStep = "test SNAPSHOT/CuriousContraptions.tests/CuriousContraptions.tests.csproj -nologo --no-build --filter FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests -noAutoResponse -- RunConfiguration.TreatNoTestsAsError=true";
+
+    // After the builds, because these read TypeScript that the builds write.
+    private static readonly string[] TypedSteps =
+    [
+        "tsc -p tsconfig.shipped.json --pretty false",
+        "oxlint --type-aware -c .oxlintrc.typed.json -f json",
+    ];
 
     /// <summary>What the programs receive, from stand-ins that write down their folder, their CSHARP_STATIC_GATE_BINLOGS and their arguments.</summary>
     [Fact]
@@ -68,7 +75,7 @@ public sealed partial class CSharpStaticGateTests
 
             var started = File.ReadAllLines(Path.Combine(directory.FullName, "started"));
             Assert.Equal(QuickTools.Select(tool => $"snapshot||{tool}"), started.Take(QuickTools.Length).Order(StringComparer.Ordinal));
-            Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS|dotnet {GateTestStep}"],
+            Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS|dotnet {GateTestStep}", .. TypedSteps.Select(step => $"snapshot||{step}")],
                 started.Skip(QuickTools.Length).Select(step => LogFolder().Replace(SnapshotFolder().Replace(step, "SNAPSHOT"), "LOGS")));
         }
         finally
@@ -86,17 +93,20 @@ public sealed partial class CSharpStaticGateTests
     [InlineData(".githooks/pre-push", "(cd \"$snapshot\" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >&2 && node tools/lint/check.ts) < /dev/null")]
     [InlineData(".claude/skills/full-round/full-round.sh", "npm run lint:check &&")]
     [InlineData(".github/workflows/pages.yml", "run: npm ci --ignore-scripts --no-audit --no-fund && npm run lint:check")]
+    [InlineData(".github/workflows/pages.yml", "run: node tools/lint/check.ts --built")]
     [InlineData(".claude/settings.json", "\"command\": \"sh \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/no-hook-bypass.sh\\\"\",")]
     public void EveryCallerStillRunsTheOneCheck(string file, string line) =>
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
-    /// <summary>GitHub checks the code before it spends a build on it, and before anything is published.</summary>
+    /// <summary>GitHub checks the code before it spends a build on it, and before anything is published. The typed steps need the builds.</summary>
     [Fact]
     public void GitHubRunsTheOneCheckBeforeItBuildsAndPublishes()
     {
         var workflow = Read(".github/workflows/pages.yml");
         var check = workflow.IndexOf("npm run lint:check", StringComparison.Ordinal);
         Assert.InRange(check, 0, workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal));
+        Assert.InRange(workflow.IndexOf("check.ts --built", StringComparison.Ordinal),
+            workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal), workflow.IndexOf("dotnet publish", StringComparison.Ordinal));
         Assert.DoesNotContain("continue-on-error", workflow, StringComparison.Ordinal);
     }
 
