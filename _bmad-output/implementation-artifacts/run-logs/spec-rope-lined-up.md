@@ -283,8 +283,21 @@ The film of 7a6055c0 showed broken brown lines where the cheek meets its ring, a
 
 **Cause.** Not a seam and not two faces at one depth: with every mesh in a flat colour of its own the surfaces are closed and the lines are gone, and they are there without a rope. They are real faces, narrower than a pixel and in shade: the ring's steep inner wall, and the wheel's side wall, which stands 3 mm out of the cheek. In the light the cream is drawn white and the wheel yellow; in shade both are brown. A brown face narrower than a pixel shows as dots.
 
-**Repair.** The materials of the ring and of the wheel now give light of their own, just enough that a shaded face is drawn in the colour of a lit one. No mesh, place or collider changes, so what is seen is still what is solid. The price: the rings no longer show a shaded side. The cheeks keep their shade, and with it the inside of the groove, so the groove still reads as a hollow. The same light on the cheeks too, and a weaker one, were tried: with the first the groove was lost, and with the second the lines stayed.
+**First repair, 2a1216a3, replaced by E15.** The materials of the ring and of the wheel gave light of their own, just enough that a shaded face is drawn in the colour of a lit one. No mesh, place or collider changes, so what is seen is still what is solid. The price: the rings no longer show a shaded side. The cheeks keep their shade, and with it the inside of the groove, so the groove still reads as a hollow. The same light on the cheeks too, and a weaker one, were tried: with the first the groove was lost, and with the second the lines stayed.
 
 **Seen** in a small Godot scene with the game's camera and lights: angled, near, with the wheel turned, from the front, from the left and from low. On the front of the wheel the lines and the dashes are gone in all six. Inside the groove a thin dotted edge is left where only a sliver of the shaded cheek shows, in the view from the left.
 
-**Tests.** The seven classes that read the scene (`VisibleSolidColliderTests`, `PalettePlacementTests`, `DeclaredPresentationTests`, `PresentationRouteTests`, `RopeArtworkTests`, `ElementIsolationTests`, `CatalogueIntegrationTests`): 1,772 passed, 2 failed, 0 skipped. The two, in `PresentationRouteTests`, took the wheel's disc as their mesh whose material gives no light. They take the marker on the same wheel now, with every assertion as it was. That class again: passed, 0 failed, 0 skipped.
+**Tests.** The seven classes that read the scene (`VisibleSolidColliderTests`, `PalettePlacementTests`, `DeclaredPresentationTests`, `PresentationRouteTests`, `RopeArtworkTests`, `ElementIsolationTests`, `CatalogueIntegrationTests`): 1,772 passed, 2 failed, 0 skipped. The two, in `PresentationRouteTests`, took the wheel's disc as their mesh whose material gives no light. They took the marker on the same wheel then, with every assertion as it was. That class again: 244 passed, 0 failed, 0 skipped.
+
+## E15. Blue cheeks (2 January 2027)
+
+In Chrome the lines of E14 were gone, but the white ring could hardly be told from the lit bench, and from the left not at all. The coordinator asked for another colour: slate blue or brick red.
+
+**Tried** in the same small scene, now with a rope over the wheel, before the sky and before the lit bench, in the six views:
+
+- One colour for cheek and ring: clear of the bench, but dots came back where the two meet, and the red was glaring in the light.
+- The ring darker than the cheek, as its edge: both colours read well. The navy ring has a contrast of 5.5 to 7.3 with the bench and 3.2 to 4.2 with the sky, the dark red one 7.1 to 9.3 and 4.1 to 5.4, at four places of the front ring in five views. From the left two of the four gave less, down to 2.2 and 1.3 for navy. Their colours are paler than the ring is anywhere in the picture, so they are read as pixels of its outer edge, mixed with the ground; the outline is clear there to the eye.
+
+**Chosen: slate blue `#334a73` cheeks with navy rings.** Both read as a pulley. The blue belongs to the part, sets the brown rope off better than the red, and does not look like a warning. It needs no light of its own: beside blue the disc's shaded edge does not show as dashes, so the light of E14 is gone from the ring and the disc, and the two tests are as they were before E14. Left over: a few single dark pixels at the lower right of the ring, when near.
+
+**Tests.** The seven classes of E14 on this state: 0 failed, 0 skipped.

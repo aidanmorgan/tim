@@ -12,13 +12,9 @@ albedo_color = Color(0.969, 0.796, 0.322, 1)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Wheel"]
 albedo_color = Color(0.84, 0.61, 0.28, 1)
-emission_enabled = true
-emission = Color(0.77, 0.88, 0, 1)
 
-[sub_resource type="StandardMaterial3D" id="Mat_Flank"]
-albedo_color = Color(1, 0.973, 0.914, 1)
-emission_enabled = true
-emission = Color(0.63, 0.69, 0.81, 1)
+[sub_resource type="StandardMaterial3D" id="Mat_Cheek"]
+albedo_color = Color(0.2, 0.29, 0.45, 1)
 
 [sub_resource type="BoxMesh" id="Mesh_Mount"]
 material = SubResource("Mat_Navy")
@@ -43,14 +39,14 @@ rings = 32
 ring_segments = 8
 
 [sub_resource type="TorusMesh" id="Mesh_Flank"]
-material = SubResource("Mat_Flank")
+material = SubResource("Mat_Navy")
 inner_radius = 0.38
 outer_radius = 0.44
 rings = 32
 ring_segments = 8
 
 [sub_resource type="CylinderMesh" id="Mesh_Cheek"]
-material = SubResource("Mat_Cream")
+material = SubResource("Mat_Cheek")
 top_radius = 0.41
 bottom_radius = 0.41
 height = 0.028
