@@ -9,6 +9,7 @@ import type { ManagedImports } from './worker-contracts.js';
 import { CommandKind, CommandOutcome, SimulationPhase, WireRootIdentifier, WorkshopCommand,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { HarnessPort } from './harness-port.js';
+import { present } from './present.js';
 import { openFrame } from './wire-frame.js';
 
 class HarnessMessageChannel {
@@ -16,8 +17,8 @@ class HarnessMessageChannel {
     port2 = new HarnessPort();
 }
 type OrderedMessage = { scheduleControl: Uint8Array } | { failedAttempt: Uint8Array } | { acknowledgement: Uint8Array; sequence: Uint8Array };
-export async function eventWorker(dispatch = async (identity: Uint8Array) =>
-    new DataView(identity.buffer, identity.byteOffset, 8).getBigUint64(0, true).toString()) {
+export async function eventWorker(dispatch = (identity: Uint8Array) =>
+    Promise.resolve(new DataView(identity.buffer, identity.byteOffset, 8).getBigUint64(0, true).toString())) {
     const posted: SharedArrayBuffer[] = [];
     // What the page must learn in order, as the worker posts it.
     const egress: OrderedMessage[] = [];
@@ -48,15 +49,15 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
         MessagePort: HarnessPort, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask });
     const runtime = {
         setModuleImports(_name: string, value: ManagedImports) { imports = value; },
-        getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: {
+        getAssemblyExports: () => Promise.resolve({ CuriousContraptions: { Simulation: { Program: {
             InitializeHost: () => {}, Dispatch: dispatch
         } } } }),
         getConfig: () => ({ mainAssemblyName: 'EventRingControl' })
     };
-    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: async () => runtime };
+    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: () => Promise.resolve(runtime) };
     const source = await fs.readFile(path.join(process.cwd(), 'CuriousContraptions.Simulation/wwwroot/worker.js'), 'utf8');
     const worker = new vm.SourceTextModule(source, { context });
-    await worker.link(async name => {
+    await worker.link(name => {
         if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () {
             for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === '../event-ring-cursor.js')
@@ -80,8 +81,8 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
 async function presentTickRing(worker: Awaited<ReturnType<typeof eventWorker>>) {
     const port = new HarnessPort();
     await worker.seatAnimationPort(port);
-    return () => port.messages.flatMap(message => message !== null && typeof message === 'object' && 'tickRing' in message &&
-        message.tickRing instanceof SharedArrayBuffer ? [message.tickRing] : []).at(-1)!;
+    return () => present(port.messages.flatMap(message => message !== null && typeof message === 'object' && 'tickRing' in message &&
+        message.tickRing instanceof SharedArrayBuffer ? [message.tickRing] : []).at(-1));
 }
 
 const bytes = (hex: string) => new Uint8Array(Buffer.from(hex, 'hex'));
@@ -99,7 +100,7 @@ export interface EgressItem {
 export async function replayManagedEgress(input: { world: number; rows: readonly EgressItem[] }) {
     const worker = await eventWorker(), ring = await presentTickRing(worker);
     for (const row of input.rows) {
-        if (row.tick !== undefined) worker.imports.publish(bytes(row.tick), row.world!, row.number!, row.depth!);
+        if (row.tick !== undefined) worker.imports.publish(bytes(row.tick), present(row.world), present(row.number), present(row.depth));
         else if (row.failedAttempt !== undefined) worker.imports.failedAttempt(bytes(row.failedAttempt));
         else if (row.control !== undefined) worker.imports.scheduleControl(bytes(row.control), WorkshopRuntimeRole.Browser);
         else {
@@ -114,7 +115,7 @@ export async function replayManagedEgress(input: { world: number; rows: readonly
     let shown: number | undefined;
     const look = () => {
         const newest = page.newestTick(input.world);
-        if (newest !== undefined && newest !== shown) heard.push({ tick: hex(page.ring.readTick(input.world, newest)!) });
+        if (newest !== undefined && newest !== shown) heard.push({ tick: hex(present(page.ring.readTick(input.world, newest))) });
         shown = newest;
     };
     look();
@@ -142,9 +143,9 @@ export async function replayManagedPauseEgress(input: {
         return [view.getBigUint64(0, true), view.getBigUint64(8, true)];
     };
     const sent = bytes(input.command), sequence = bytes(input.sequence);
-    const expected = decodeCommand(sent), bootstrap = expected.sessionArray()!.slice();
+    const expected = decodeCommand(sent), bootstrap = present(expected.sessionArray()).slice();
     assert.equal(input.controls.length, 2);
-    const worker: Awaited<ReturnType<typeof eventWorker>> = await eventWorker(async command => {
+    const worker: Awaited<ReturnType<typeof eventWorker>> = await eventWorker(command => {
         const actual = decodeCommand(command);
         assert.equal(actual.kind(), CommandKind.Pause);
         assert.equal(actual.sequence(), expected.sequence());
@@ -157,7 +158,7 @@ export async function replayManagedPauseEgress(input: {
         worker.imports.publish(bytes(input.tick), input.world, input.number, input.depth);
         for (const control of input.controls) worker.imports.scheduleControl(bytes(control), WorkshopRuntimeRole.Browser);
         worker.imports.reserveAcknowledgement(bytes(input.acknowledgement), sequence, false);
-        return input.ready;
+        return Promise.resolve(input.ready);
     });
     const ring = await presentTickRing(worker);
     const assertPaused = (response: WorkshopResponse) => {

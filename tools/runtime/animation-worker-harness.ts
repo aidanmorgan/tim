@@ -6,8 +6,8 @@ import vm from 'node:vm';
 import type { MessagePort } from 'node:worker_threads';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
+import type { AnimationImports } from './worker-contracts.js';
 
-export interface AnimationImports { reply(bytes: Uint8Array): void; batch(bytes: Uint8Array): void; }
 interface Posted { failure?: boolean; animationOutput?: Uint8Array; animationBatch?: Uint8Array; }
 interface WorkerEvent { data: unknown; ports: readonly Pick<MessagePort, 'close'>[]; }
 interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: WorkerEvent): void; }
@@ -46,20 +46,20 @@ export async function animationWorker() {
     };
     const runtime = {
         setModuleImports: (_: string, value: AnimationImports) => { imports = value; },
-        getAssemblyExports: async () => ({ CuriousContraptions: { Animation: { Worker: { Program: host } } } }),
+        getAssemblyExports: () => Promise.resolve({ CuriousContraptions: { Animation: { Worker: { Program: host } } } }),
         getConfig: () => ({ mainAssemblyName: 'AnimationControl' })
     };
-    const self: WorkerSelf = { onmessage: () => {}, postMessage: (value, transfer = []) => messages.push(structuredClone(value, { transfer })), close: () => { closed++; } };
+    const self: WorkerSelf = { onmessage: () => {}, postMessage: (value, transfer = []) => { messages.push(structuredClone(value, { transfer })); }, close: () => { closed++; } };
     const context = vm.createContext({ self, Uint8Array, DataView, ArrayBuffer, MessagePort: ControlledPort, SharedArrayBuffer,
         Number, Error, Map, BigInt, console, setInterval: (callback: () => void) => { service = callback; return 1; }, clearInterval: () => {} });
     const module = new vm.SourceTextModule(source, { context });
     const synthetic = (values: Record<string, unknown>) => new vm.SyntheticModule(Object.keys(values),
         function () { for (const [name, value] of Object.entries(values)) this.setExport(name, value); }, { context });
     await module.link(name => {
-        if (name === './_framework/dotnet.js') return synthetic({ dotnet: { withModuleConfig() { return this; }, create: async () => runtime } });
+        if (name === './_framework/dotnet.js') return synthetic({ dotnet: { withModuleConfig() { return this; }, create: () => Promise.resolve(runtime) } });
         if (name === '../event-ring-cursor.js') return synthetic({ ...eventRingCursor, EventRingCursor: ObservedCursor });
         if (name === '../tick-ring.js') return synthetic({ ...tickRing });
-        throw Error('Unexpected import ' + name);
+        throw new Error('Unexpected import ' + name);
     });
     await module.evaluate();
     self.onmessage({ data: { bootstrap: new Uint8Array(16), masterPort: channel.port1 }, ports: [channel.port1] });

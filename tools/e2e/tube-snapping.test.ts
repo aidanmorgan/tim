@@ -97,7 +97,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
 
     test('1. Snap: an offset, turned pipe previews the gold joint without a command, joins exactly, and one Undo removes only it', { timeout: 150000 }, async () => {
         await bench('pipe');
-        const before = await driver.captureSnapshot(BENCH);
+        const s0 = await driver.captureSnapshot(BENCH);
         // Far from any mouth the preview shows no ring; near the free end mouth (0.12 m off, turned 5°) it does.
         await driver.selectTool('pipe');
         await driver.adjustPreview({ tilt: 1 });
@@ -114,7 +114,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         const undone = await driver.captureSnapshot(BENCH);
         assert.equal(instanceCount(undone), 2);
         assert.ok(!hasInstance(undone, 3), 'Undo removed the new pipe');
-        assert.deepEqual(snapshotEntries(undone, 'saved.construction.instances'), snapshotEntries(before, 'saved.construction.instances'),
+        assert.deepEqual(snapshotEntries(undone, 'saved.construction.instances'), snapshotEntries(s0, 'saved.construction.instances'),
             'Undo restored the authored instance fields before the placement');
         noErrors();
     });
@@ -195,8 +195,8 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         await attempt('Paused');
         await driver.reset();
         await driver.expectResetMatches(s0);
-        const after = await offer('pipe', [3.9, 3, 0], true, JOINT);
-        assertJoined(after, { id: 2, end: 'end' }, { id: 3, end: 'start' }, 'after Reset');
+        const joined = await offer('pipe', [3.9, 3, 0], true, JOINT);
+        assertJoined(joined, { id: 2, end: 'end' }, { id: 3, end: 'start' }, 'after Reset');
         noErrors();
     });
 
@@ -291,7 +291,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         const progress = (p: Vec3) => dot(sub(p, entry), chord);
         const entered = samples.findIndex(s => progress(s.p) > 0);
         const left = samples.findIndex(s => dot(sub(s.p, exit.at), exit.out) > 0.4);
-        assert.ok(entered >= 0, `${label}: the ball never entered the first mouth (${samples.length} samples)`);
+        assert.ok(entered !== -1, `${label}: the ball never entered the first mouth (${samples.length} samples)`);
         assert.ok(left > entered, `${label}: the ball never left the far mouth; last at ${samples.at(-1)?.p.join(', ')}`);
         let furthest = progress(samples[entered].p);
         for (let i = entered; i <= left; i++) {

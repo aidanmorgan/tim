@@ -6,14 +6,15 @@ export const plain = (text: string) => text.toLowerCase().replaceAll(/[^a-z0-9]/
 
 /** Whether a long label was read with one wrong letter, such as "Contigure". */
 export const nearly = (read: string, wanted: string) =>
-    wanted.length >= 8 && read.length === wanted.length && [...read].filter((letter, index) => letter !== wanted[index]).length === 1;
+    wanted.length >= 8 && read.length === wanted.length &&
+    Array.from({ length: read.length }, (_, index) => read[index] !== wanted[index]).filter(Boolean).length === 1;
 
 /** What the status line says of a Run. Unknown is every other text, an unread line included: only a known sentence proves that the Run goes on. */
 export enum RunWords { GoesOn, Over, Unknown }
 
 // ui/Workshop.cs (RunWords), ui/WorkshopFallenParts.cs, ui/WorkshopReasons.cs and ui/WorkshopLevels.cs write these. A stopped Run replaces
 // each of them. What the line says of a goal can stay when the Run is over.
-const goesOn = ['restores the starting arrangement', 'fell off the bench', 'Not solved yet', 'Solved. Go on to the next lesson', 'Solved. That was the last lesson'].map(plain), over = plain('The Run is over after');
+const goesOn = ['restores the starting arrangement', 'fell off the bench', 'Not solved yet', 'Solved. Go on to the next lesson', 'Solved. That was the last lesson'].map(words => plain(words)), over = plain('The Run is over after');
 export function runWords(line: string): RunWords {
     const read = plain(line);
     if (saysFault(line)) return RunWords.Unknown;
@@ -38,7 +39,7 @@ function nameOn(row: string, names: readonly string[]): string | undefined {
 }
 /** The names that no row shows. A row stands for one name only, so "Neither gate" does not stand for "Either gate" too. */
 export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
-    const known = names.map(plain), shown = new Set(rows.map(row => nameOn(plain(row), known)));
+    const known = names.map(name => plain(name)), shown = new Set(rows.map(row => nameOn(plain(row), known)));
     return names.filter(name => !shown.has(plain(name)));
 }
 

@@ -102,7 +102,7 @@ function savedSupplies(bytes: Uint8Array): string[] {
         assert.equal(edge.toSocket(), declaredSocket(construction, edge.target(), PortRole.PowerIn), 'every saved link enters PowerIn');
         links.push(`${edge.source()}→${edge.target()}`);
     }
-    return links.sort();
+    return links.toSorted();
 }
 
 function savedBatteryEnables(bytes: Uint8Array): number[] {
@@ -131,8 +131,8 @@ async function sample(driver: WorkshopDriver, ms: number, blades: string[], tag:
         }
         await driver.page.waitForTimeout(25);
     }
-    console.log(`[9R.3 ${tag}] ${JSON.stringify(samples.filter((_, i) => i % 4 === 0).map(s => [s.sequence,
-        ...blades.map(id => Number((s.blades.get(id)?.py ?? NaN).toFixed(3))),
+    console.log(`[9R.3 ${tag}] ${JSON.stringify(Array.from(samples.filter((_, i) => i % 4 === 0), s => [s.sequence,
+        ...blades.map(id => Number((s.blades.get(id)?.py ?? Number.NaN).toFixed(3))),
         ...(s.ball ? [Number(s.ball.px.toFixed(3)), Number(s.ball.py.toFixed(3)), Number(s.ball.pz.toFixed(3))] : [])]))}`);
     assert.ok(samples.length > 10, `${tag}: expected > 10 distinct pose publications, got ${samples.length}`);
     return samples;
@@ -306,9 +306,9 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
         await driver.run();
         assertClosed(await sample(driver, 1000, [BLADE_1], 'unpowered'), BLADE_1, 'unpowered');
         await toggleSupply(driver, BATTERY_1, 'enable-unwired');
-        const after = await sample(driver, 2000, [BLADE_1], 'unwired battery enabled');
-        assertClosed(after, BLADE_1, 'unwired battery enabled');
-        assertBallBlocked(after, 'unwired battery enabled');
+        const unwired = await sample(driver, 2000, [BLADE_1], 'unwired battery enabled');
+        assertClosed(unwired, BLADE_1, 'unwired battery enabled');
+        assertBallBlocked(unwired, 'unwired battery enabled');
         // The toggle did reach the battery: only the gate's missing supply keeps it closed.
         assert.equal(committedEnable(await driver.expectRunAdvanced(s0), 3n), ElectricalEnable.Enabled, 'the unwired battery committed Enabled');
         await resetMatches(s0, [BLADE_1]);

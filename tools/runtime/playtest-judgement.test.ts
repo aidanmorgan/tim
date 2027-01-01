@@ -53,15 +53,15 @@ class FedPlayer implements Watched {
     private readonly duringReset: string | undefined;
     constructor(duringReset?: string) { this.duringReset = duringReset; }
     async shot(): Promise<void> { /* no picture is needed */ }
-    async isBuilding(): Promise<boolean> { return this.building; }
-    async reset(): Promise<void> { this.building = true; if (this.duringReset !== undefined) this.consoleProblems.push(this.duringReset); }
+    isBuilding(): Promise<boolean> { return Promise.resolve(this.building); }
+    reset(): Promise<void> { this.building = true; if (this.duringReset !== undefined) this.consoleProblems.push(this.duringReset); return Promise.resolve(); }
 }
-const passes = async () => 'as it should';
+const passes = () => Promise.resolve('as it should');
 const results = (list: CheckList) => list.checks.map(({ name, passed }) => [name, passed]);
 
 test('a problem that arrives while the bench is put back fails the next check', async () => {
     const player = new FedPlayer('late'), list = new CheckList();
-    await list.check(player, 'first', async () => { player.building = false; return 'left running'; });
+    await list.check(player, 'first', () => { player.building = false; return Promise.resolve('left running'); });
     await list.check(player, 'second', passes);
     list.finish([player]);
     assert.deepEqual(results(list), [['first', true], ['second', false]]);
@@ -75,7 +75,7 @@ test('a problem that arrives after the last check still fails the report', async
 });
 test('a problem fails one check and not the ones after it', async () => {
     const player = new FedPlayer(), list = new CheckList();
-    await list.check(player, 'first', async () => { player.consoleProblems.push('at once'); return 'done'; });
+    await list.check(player, 'first', () => { player.consoleProblems.push('at once'); return Promise.resolve('done'); });
     await list.check(player, 'second', passes);
     list.finish([player]);
     assert.deepEqual(results(list), [['first', false], ['second', true]]);

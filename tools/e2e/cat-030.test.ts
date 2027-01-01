@@ -232,10 +232,10 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         // While inside funnel and pipe bore (py >= 2.1m), ball stays within bore
         for (const s of samples) {
             if (s.ball.py >= 2.1 && s.ball.py <= 3.9) {
-                const r = Math.sqrt(s.ball.px * s.ball.px + s.ball.pz * s.ball.pz);
+                const r = Math.hypot(s.ball.px, s.ball.pz);
                 assert.ok(r < 0.75, `Radial position r=${r} must stay inside pipe bore during descent`);
             } else if (s.ball.py > 3.9 && s.ball.py <= 6.0) {
-                const r = Math.sqrt(s.ball.px * s.ball.px + s.ball.pz * s.ball.pz);
+                const r = Math.hypot(s.ball.px, s.ball.pz);
                 assert.ok(r < 1.40, `Radial position r=${r} must stay inside funnel bore during descent`);
             }
         }

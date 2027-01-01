@@ -215,7 +215,7 @@ export function declaredPorts(construction: ConstructionRecord, instance: bigint
 export function declaredSocket(construction: ConstructionRecord, instance: bigint, role: PortRole): number {
     const roles = declaredPorts(construction, instance);
     const socket = roles.indexOf(role);
-    if (socket < 0 || roles.lastIndexOf(role) !== socket)
+    if (socket === -1 || roles.lastIndexOf(role) !== socket)
         throw new Error(`Saved instance ${instance} does not declare exactly one ${PortRoleNames[role]} port.`);
     return socket;
 }
