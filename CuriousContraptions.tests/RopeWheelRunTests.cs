@@ -58,14 +58,14 @@ public sealed class RopeWheelRunTests
     }
 
     /// <summary>An anchor stands above the left rim and the Weight swings under the wheel: to the right its rope lies on the wheel, to the left
-    /// it hangs free. It comes off and lies on again more than once, always at the left for the whole Run, and nothing jerks the Weight. A
+    /// it hangs free, as it does at the start. It comes off and lies on again more than once, always at the left for the whole Run, and nothing jerks the Weight. A
     /// pendulum at the end of its rope is never pulled by more than its weight and what its swing adds, here below three times its weight.
     /// failure: a length that jumps as the rope comes off or lies on, which is a blow of many times that in one tick.</summary>
     [Fact]
     public async Task ARopeLeavesAWheelAndLiesOnItAgainWithoutAJerk()
     {
-        const float angle = 50 * MathF.PI / 180;
-        var weight = WheelRopes.Weight(3, new(2.5f * MathF.Sin(angle) - WheelRopes.Radius, -2.5f * MathF.Cos(angle), 0), 4);
+        const float angle = 37 * MathF.PI / 180;
+        var weight = WheelRopes.Weight(3, new(-4.5f * MathF.Sin(angle) - WheelRopes.Radius, 2 - 4.5f * MathF.Cos(angle), 0), 4);
         await using var world = await WorkshopIntegrationHarness.Running(
             WheelRopes.Roped(WheelRopes.Anchor(1, new(-WheelRopes.Radius, 2, 0)), WheelRopes.Pulley(2, default), weight));
         var reads = await world.Advance(WholeRun);

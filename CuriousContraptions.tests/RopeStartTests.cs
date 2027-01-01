@@ -19,11 +19,14 @@ public sealed class RopeStartTests
     private static WorkshopGenericInstance Weight(ulong body, Vector3 at, float mass) => WeightTests.Placed(body, at.X, at.Y, at.Z, mass);
     private static Vector3 Eye(WorkshopGenericInstance part, Vector3 at) => at + DeclaredPorts.Current.LocalPosition(part, Tie);
 
+    /// <summary>5 cm, the least that a player's leg of rope is stored with.</summary>
+    private const float ShortestLeg = .05f;
+
     /// <summary>One rope through the parts in their order, stored with <paramref name="share"/> of its way.</summary>
     private static WorkshopConstruction Roped(float share, params WorkshopGenericInstance[] parts)
     {
         var machine = WheelRopes.Roped(parts);
-        return machine with { Connections = new(machine.Connections.Select(link => link with { RopeLength = share * link.RopeLength }).ToArray()) };
+        return machine with { Connections = new(machine.Connections.Select(link => link with { RopeLength = MathF.Max(ShortestLeg, share * link.RopeLength!.Value) }).ToArray()) };
     }
 
     private static Vector3 LastEye(WorkshopRead read) => read.Presentation.Ropes.ToArray()[^1].AttachmentB;

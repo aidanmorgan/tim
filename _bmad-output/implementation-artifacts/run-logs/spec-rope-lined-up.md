@@ -106,3 +106,9 @@ The coordinator lifted the limits of the ramp and the groove, and took B for the
 **Why the ramp loses it.** In that scene Hook and Weight stand both on one side of the wheel, more than 2.5 m away from it. The rope is now laid straight from one to the other, 1.4 m long, and never meets the wheel. Before, it was laid round the wheel's far side and so had the length to reach it. Being out of the plane is not the cause: with the Hook and the wheel moved into the Weight's plane it is the same, and the Weight comes to rest on the slope on its short rope. With the wheel over the upper end of the slope, between Hook and Weight, the rope stays over it. The test has that ramp now.
 
 `RopeLinedUpTests`, 30 cases: with the old rule 6 red (the two higher Hooks, the two drags against a fixed end, the bench against a Hook and a Balloon), with the new one all green.
+
+**Two older tests changed with the rule.** The affected classes on main e83b7724 had 3 red, 4,769 green, 0 skipped.
+
+- `RopeWheelRunTests.ARopeLeavesAWheelAndLiesOnItAgainWithoutAJerk`: the Weight began to the lower right of an anchor 2 m above the wheel's left rim. That is a higher Hook: the rope now goes straight down on the right, so all of its lies were on the right. The Weight now begins on the left at the same height, where the rope hangs free. The side, the counts and the limit on the jerk are as they were.
+- `RopeStartTests.AWeightThatNothingPullsStaysOnTheBench(1, .5, wheel)`: laid straight, the rope has a leg that the test's halving took below 5 cm, which the game refuses. The test's builder now stops at 5 cm, as the bench does. In this row the rope no longer lies on the wheel.
+- `WireEnumMirrorTests`: `RopeLoads`, new in this slice, had no wire role. It has one now: no record carries it.
