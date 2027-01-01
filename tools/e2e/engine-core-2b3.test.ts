@@ -20,7 +20,7 @@ describe('ENGINE-CORE-2b3: Analytic CCD & Interval Library Removal (Pure Specula
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. [ENGINE-CORE-2a4, ENGINE-CORE-2b3] High-speed ball impact against thin wall resolves via speculative contacts CCD with 0 tunneling across 20 iterations (high-speed impact across 20 iterations never tunnels through thin Wall)', { timeout: 150000 }, async () => {

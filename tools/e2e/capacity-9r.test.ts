@@ -13,7 +13,7 @@ import type { InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { assertLoadRestores, assertSnapshotEqual } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { componentsOf, decodeSavedConstruction, instancesOf, rotationOf } from './workshop-wire.ts';
 
 // Free-workshop camera (workshop-driver.ts FREE_VIEW_PX_PER_M): a point (x, 3, z) on the placement plane projects to the screen
 // offset (53.8 x - 36.8 z, 17.0 x + 24.8 z) from (720, 485).
@@ -45,7 +45,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     async function placeBends(points: readonly { x: number; y: number }[]): Promise<void> {
@@ -59,7 +59,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         const { slot } = await driver.save();
         const construction = decodeSavedConstruction(slot).construction();
         assert.ok(construction, 'The saved slot must hold a construction');
-        return Array.from({ length: construction.instancesLength() }, (_, i) => construction.instances(i)!);
+        return instancesOf(construction);
     }
 
     // Runs for a window, then pauses through the menu: a session that faulted while running rejects the Pause (WrongPhase).
@@ -95,8 +95,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         assertLoadRestores(s0, loaded);
         for (let i = 0; i < 32; i++) {
             const a = original[i]; const b = restored[i];
-            assert.deepEqual([b.id(), b.cell()!.x(), b.cell()!.y(), b.cell()!.z(), b.rotation()!.z(), b.rotation()!.w()],
-                [a.id(), a.cell()!.x(), a.cell()!.y(), a.cell()!.z(), a.rotation()!.z(), a.rotation()!.w()], `Load restores bend ${i}`);
+            assert.deepEqual([b.id(), componentsOf(b.cell()), rotationOf(b)], [a.id(), componentsOf(a.cell()), rotationOf(a)], `Load restores bend ${i}`);
         }
         await runFor('loaded run', 2000);
         await driver.reset();
@@ -122,7 +121,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         await driver.run(2500);
         const pose = await driver.readLatestPose();
         assert.equal(pose?.bodies.length, 1, `${label}: the Basketball is the one committed body`);
-        return pose!.bodies[0].py;
+        return pose.bodies[0].py;
     }
 
     test('2. Thirty bends, a cradle bend and a Basketball (2,234 colliders): the ball rests in the cradle; Run/Reset and Save/Load are exact', { timeout: 600000 }, async () => {

@@ -212,7 +212,8 @@ public sealed class SelectionTests
     {
         ["tools/e2e/workshop-driver.ts"] = FullReason.SharedDriverInfrastructure,
         ["tools/e2e/workshop-wire.ts"] = FullReason.SharedDriverInfrastructure,
-        ["tools/workshop-close-findings.ts"] = FullReason.SharedDriverInfrastructure,
+        ["tools/present.ts"] = FullReason.SharedDriverInfrastructure,
+        ["tools/workshop-close-findings.ts"] =FullReason.SharedDriverInfrastructure,
         ["engine/gpu/WorkshopSimulation.cs"] = FullReason.MaterialEngine,
         ["engine/gpu/NewSolverStage.cs"] = FullReason.MaterialEngine,
         ["CuriousContraptions.Simulation/Program.cs"] = FullReason.SharedRuntime,

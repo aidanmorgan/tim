@@ -61,7 +61,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Capture halo and goal label animate through declared bindings; Reset retires them and Save/Load re-animates', { timeout: 150000 }, async () => {
@@ -86,7 +86,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
 
         const solved = await waitFor(async () => (await driver.readLastAnimationSample(GOAL_TARGET))?.value === 1, 5000);
         assert.ok(solved, 'Goal UI target sample must reach 1');
-        assert.equal((await driver.readLastAnimationSample(GOAL_TARGET))!.property, OPACITY, 'Goal samples are Opacity channels');
+        assert.equal((await driver.readLastAnimationSample(GOAL_TARGET))?.property, OPACITY, 'Goal samples are Opacity channels');
         await driver.page.waitForTimeout(800);
         assert.equal(await driver.readCaptured(), 1, 'Exactly one CCGOAL_SOLVED per solved world');
         // Negative control: an unpressed hint only ever holds its declared neutral (the Hide registration at level select).
