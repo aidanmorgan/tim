@@ -1472,7 +1472,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. The state handed back leaves contacts closing at up to 18 mm/s. A player would see the bridge stay awake and, close up, tremble.
 - **evidence:** 30 bridges, 8 s each: 26.2 stalls in 1,000 solves, and 1,497 of the 2,019 stopped solves leave a row missed by more than 1 mm/s. Seed 3 does not sleep in 8 s. In the other scenes stalls are rare: 0.1 in 1,000 in a heap of 40 balls, none in the pyramid or in the random machines.
 - **cause, traced:** in such a line one hinge row is almost dependent on the others. Eliminating by it makes the running magnitude of the contact rows behind it about 4,000 times larger than the rows. The rank decision measures by that magnitude, and a front looks only at the part of a row on its own body. It throws away parts of up to 4 % of a row that is independent as a whole. The face is then solved wrongly, the loads go downhill, and a face from before comes back. It is no tie, and the friction memory of `45f80d48` gives no inconsistent row; it only brings seed 3 into such poses.
-- **tried, all three dropped** (figures in R10 and R11):
+- **friction memory, open again:** the friction of a contact is kept from one substep to the next as two numbers along two directions. The directions are chosen anew from the normal in each substep, and a tilt of less than a degree makes them change places. What held a body along x then pushes it along z. Seen before `45f80d48`:
+  - a box pushed along x on a level box gets 6 mm/s along z at once;
+  - a cube on a box, on a 15° ramp that faces a corner of the room, slips 6 mm in a minute;
+  - a ball held on a loose plate on a 2° ramp is turned across the ramp;
+  - walls of thirty Dominoes stand 5 to 36 mm out of their plane a second after they land, and a wall of flat boxes 2.4 mm. Another 0.75 mm of the flat boxes came from the landing itself and stayed with the repair.
+  - The tests for these came with `45f80d48` and left with it; the patch holds them. They are `ABoxPushedAlongXGetsNoSpeedAlongZ`, the 135° row of `AStackOnARampWithinItsFrictionAngleDoesNotCreep`, `ABallHeldByItsRollingResistanceOnALoosePlateIsNotTurnedAcrossTheRamp` and `AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands`.
+- **tried in the solver, all three dropped** (figures in R10 and R11):
   - *Attempt 1:* never drop such a part. Bridges: 3.4 stalls in 1,000, and seed 3 sleeps at tick 188.
   - *Attempt 2:* the same, and rank measured by the row's own norm. Bridges: none, and all 30 sleep.
   - Both break `RedundantContactTests`. Of 1,000 leaning stacks only 3 end early, where the solver as it is ends 178. But in one of the 3 two boxes are left approaching at 0.15 m/s instead of 8.8 mm/s at most, and a stack gains 43 mJ in the next second instead of 0.1 mJ. Traced: the face is right there and its loads are inaccurate.
@@ -1786,12 +1792,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** none yet; a Weight seldom stands above its own Pulley with a loose rope.
 - **owner:** the rope lane.
 - **status:** open, deferred.
-
-### Flat boxes slip up to 0.75 mm sideways while a wall of them lands (friction memory, 1 January 2027)
-
-- **source:** the trace of a wall of thirty Domino-sized boxes without pips, set down 0.4 m apart in height.
-- **summary:** the boxes leave their plane by 0.75 mm in three ticks, when the upper courses land at 1.8 m/s; afterwards none moves and all sleep. Friction kept along the wrong direction was the larger part, 2.4 mm, and is repaired. Why the landing itself is not the same in front and behind was not examined; nobody sees it in play.
-- **status:** open, low.
 
 <a id="idle-parts-keep-their-share"></a>
 

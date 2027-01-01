@@ -5,9 +5,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// <summary>What a row's slot keeps from one substep's commit to the next substep's warm application (Physics Core §5.5 row laws; L5
 /// writes warm{λ, rowState}): whether anything was kept; an exact row's activity and bound side after Relax, those after Push, and its
 /// committed impulse λ (X), which a sleeping island's row commits again each substep; and, on the head of a <c>Coulomb</c> block, the
-/// block's committed impulse as one vector in space, the sum of its rows' impulses along their directions
-/// (<see cref="RowTable.Direction"/>), the committed normal total its bound was measured at, its patch normal and its place in the
-/// canonical order.</summary>
+/// committed impulses of the block's rows by their row index, the committed normal total its bound was measured at, its patch normal
+/// and its place in the canonical order.</summary>
 internal readonly record struct RowWarm(bool Kept, bool Active, BoxSide Side, Vector3 Impulse, float NormalTotal, Vector3 Normal, int Place)
 {
     public bool PushActive { get; init; }

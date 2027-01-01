@@ -318,10 +318,10 @@ internal sealed class ContactRowAssembly
         for (var k = 0; k < 3; k++)
         {
             if (k == 2 && !(radius > 0f)) break;
-            var tangent = k == 0 ? t1 : t2;
-            CoulombRow(table, RowFamily.FrictionPatch, pair, patch, k, friction, block, normal, k < 2 ? tangent : normal);
+            CoulombRow(table, RowFamily.FrictionPatch, pair, patch, k, friction, block, normal);
             if (k < 2)
             {
+                var tangent = k == 0 ? t1 : t2;
                 BodyEntries.Add(table, first.A, tangent, Vector3.Cross(centroidA, tangent));
                 BodyEntries.Add(table, first.B, -tangent, -Vector3.Cross(centroidB, tangent));
                 SurfaceEntries(table, surfaceA, tangent, 1f);
@@ -390,17 +390,16 @@ internal sealed class ContactRowAssembly
     private void RollingRow(RowTable table, ContactPoint first, ulong pair, int patch, int index, Vector3 axis, float coefficient,
         int block, Vector3 patchNormal)
     {
-        CoulombRow(table, RowFamily.RollingRow, pair, patch, index, coefficient, block, patchNormal, axis);
+        CoulombRow(table, RowFamily.RollingRow, pair, patch, index, coefficient, block, patchNormal);
         BodyEntries.Add(table, first.A, Vector3.Zero, axis);
         BodyEntries.Add(table, first.B, Vector3.Zero, -axis);
     }
 
     /// <summary>A <c>Coulomb</c> row. Its order key holds its patch index; its warm key does not: a friction patch or rolling row is
     /// warm-started by its collider pair and a previous patch whose normal agrees with <paramref name="patchNormal"/> (§5.6 item 3), so
-    /// a change of clipped feature membership, which can renumber the pair's patches, does not break the key. Its
-    /// <paramref name="direction"/> carries the remembered impulse over from one substep's rows to the next one's.</summary>
+    /// a change of clipped feature membership, which can renumber the pair's patches, does not break the key.</summary>
     private void CoulombRow(RowTable table, RowFamily family, ulong pair, int patch, int index, float coefficient, int block,
-        Vector3 patchNormal, Vector3 direction)
+        Vector3 patchNormal)
     {
         var r = table.Add(new(family, RowSourceTable.ContactPairs, 0, pair, index, (uint)patch),
             new(RowSourceTable.ContactPairs, 0, pair, index + (family == RowFamily.RollingRow ? 3 : 0), 0),
@@ -408,7 +407,6 @@ internal sealed class ContactRowAssembly
         table.Coefficient[r] = coefficient;
         table.CoulombBlock[r] = block;
         table.PatchNormal[r] = patchNormal;
-        table.Direction[r] = direction;
         // A patch's points join the same two bodies, so a release covering one covers all of them; each is named once, with the
         // weight the Kick pass's admission sets to this patch's share of the kick.
         foreach (var i in _patchRows) table.AddNormalRow(_normalRow[i], 1f);
