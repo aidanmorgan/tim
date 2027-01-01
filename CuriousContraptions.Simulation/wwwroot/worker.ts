@@ -2,6 +2,7 @@ import { TickRingWriter } from '../tick-ring.js';
 import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
 import { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
@@ -184,7 +185,7 @@ function readyAcknowledgement(key: string) {
 
 // The trace flush is diagnostic output: its failure never stops the session, its failure is a typed managed diagnostic.
 function flushObservation() {
-    if (disposed || !observationPending || activeRequests !== 0 || egress.length !== 0) return;
+    if (disposed || !observationPending || activeRequests !== 0 || egress.length > 0) return;
     observationPending = false;
     try { host.FlushObservation(); }
     catch (error) { host.ReportObservationFailure(String(error)); }
@@ -330,8 +331,8 @@ async function receive(event: MessageEvent<unknown>) {
     const exactTransfer = transferredPort
         ? event.ports.length === 1 && event.ports[0] === transferredPort
         : event.ports.length === 0;
-    if (unsupported.length || !exactTransfer) {
-        rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
+    if (unsupported.length > 0 || !exactTransfer) {
+        rejectEnvelope(unsupported.length > 0 ? unsupported : keys, event.ports);
         return;
     }
     if (data.bootstrap instanceof Uint8Array) {

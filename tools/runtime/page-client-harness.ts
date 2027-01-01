@@ -11,11 +11,11 @@ import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/worksh
 
 const clientExports = ['create', 'dispose', 'status', 'readEvents', 'openObservationEvents', 'readObservationEvents', 'closeObservationEvents',
     'eventBytes', 'newestTick', 'readTick', 'send', 'acknowledgement', 'completeAcknowledgement'] as const;
-type PlatformConnection = {
+interface PlatformConnection {
     bootstrap: Uint8Array;
     toWorker(data: object): void;
     schedule(control: Uint8Array): void;
-};
+}
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
 export async function pageClient(connection?: PlatformConnection) {
     const workers: PlatformWorker[] = [];

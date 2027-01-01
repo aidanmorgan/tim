@@ -37,7 +37,7 @@ export class EventRingMemory {
 
     // A fresh ring for one epoch and capacity: its fixed header words (capacity and slot size, then epoch) are stored before it is posted.
     static allocate(capacity: number, epoch: bigint) {
-        if (!Number.isInteger(capacity) || capacity <= 0 || capacity > 0xffffffff || typeof epoch !== 'bigint' || epoch === 0n)
+        if (!Number.isInteger(capacity) || capacity <= 0 || capacity > 0xFFFFFFFF || typeof epoch !== 'bigint' || epoch === 0n)
             throw new Error('Unsupported event ring layout.');
         const ring = new EventRingMemory(new SharedArrayBuffer(EVENT_HEADER_BYTES + capacity * EVENT_SLOT_BYTES));
         ring.#capacity = capacity; ring.#epoch = epoch;
@@ -50,8 +50,8 @@ export class EventRingMemory {
     static attach(buffer: SharedArrayBuffer) {
         const ring = new EventRingMemory(buffer);
         const layout = Atomics.load(ring.#words, EVENT_CAPACITY_OFFSET / 8), epoch = Atomics.load(ring.#words, EVENT_EPOCH_OFFSET / 8);
-        const capacity = Number(layout & 0xffffffffn), slotBytes = Number(layout >> BigInt(8 * EVENT_SLOT_BYTES_OFFSET));
-        if (capacity === 0 || capacity > 0xffffffff || slotBytes !== EVENT_SLOT_BYTES ||
+        const capacity = Number(layout & 0xFFFFFFFFn), slotBytes = Number(layout >> BigInt(8 * EVENT_SLOT_BYTES_OFFSET));
+        if (capacity === 0 || capacity > 0xFFFFFFFF || slotBytes !== EVENT_SLOT_BYTES ||
             buffer.byteLength !== EVENT_HEADER_BYTES + capacity * EVENT_SLOT_BYTES || epoch === 0n)
             throw new Error('Unsupported event ring layout.');
         for (let word = 3; word < EVENT_HEADER_BYTES / 8; word++)

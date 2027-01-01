@@ -18,9 +18,11 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { type AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, snapshotEntries, snapshotValue, type RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub, type Vec3 } from './tube-mouths.ts';
+import type { AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores, snapshotEntries, snapshotValue } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub } from './tube-mouths.ts';
+import type { Vec3 } from './tube-mouths.ts';
 
 // The locked ball is the only dynamic body; the bend, the Receiver and the pipe are static.
 const BENCH = { bodies: 1 } as const;
@@ -42,7 +44,7 @@ const SOLUTION: readonly [number, number] = [-0.5373, 6.031442]; // content solu
 const UNSNAPPED: readonly [number, number] = [-1.3, 6];
 const DEFAULT_SNAP: readonly [number, number] = [-1.103, 6.597]; // a 3.6 m pipe's centre when its lower mouth meets the bend
 
-interface Knots { readonly [field: string]: number }
+type Knots = Readonly<Record<string, number>>;
 const CONTENT = (JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as
     { id: string; inventory: Record<string, number>; parts: { id: string; kind: string; locked: boolean; position: number[];
         orientation: number[]; difficulty: Knots[] }[]; solution: { kind: string; difficulty: Knots[]; properties: { length: number } }[] }[])

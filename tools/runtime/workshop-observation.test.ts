@@ -91,7 +91,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
 // Story 9A.3: the worker refuses every envelope no handler owns through the managed typed rejection, which names its keys
 // (WorkerEnvelopeRejectedException); these stand-ins return the same detail the managed one does.
 const envelopeRejections = (record: (string[] | string)[]) => ({
-    RejectUnknownEnvelope: (keys: string[]) => { record.push(Array.from(keys)); return 'Unsupported worker envelope: ' + (keys.length ? Array.from(keys).join(', ') : '(no keys)'); },
+    RejectUnknownEnvelope: (keys: string[]) => { record.push(Array.from(keys)); return 'Unsupported worker envelope: ' + (keys.length > 0 ? Array.from(keys).join(', ') : '(no keys)'); },
     RejectSaturatedCommand: () => { record.push('saturated'); return 'The Workshop command transport already holds its two outstanding commands.'; }
 });
 
@@ -389,7 +389,7 @@ test('the memory query travels the command transport and a third outstanding com
         }
     };
     const { self, messages, imports } = await loadWorker(host);
-    const query = new Uint8Array([0x51, 0x4d, 0x0c, 0x00]), other = new Uint8Array([1, 2, 3]);
+    const query = new Uint8Array([0x51, 0x4D, 0x0C, 0x00]), other = new Uint8Array([1, 2, 3]);
     void self.onmessage({ data: { bytes: query } });
     void self.onmessage({ data: { bytes: other } });
     await self.onmessage({ data: { bytes: new Uint8Array([9]) } });
@@ -653,7 +653,7 @@ function manualTurns() {
         },
         /** Every turn message posted so far is delivered in order, including any a delivery posts. */
         pump() {
-            for (let delivered = 0; deliveries.length; delivered++) {
+            for (let delivered = 0; deliveries.length > 0; delivered++) {
                 assert.ok(delivered < QuiescenceLimit, 'the turn channel quiesces: deliveries keep posting turns');
                 const data = present(deliveries.shift());
                 if (receiving && handler) handler({ data });
@@ -663,7 +663,7 @@ function manualTurns() {
          * virtual clock advancing to each), pumping after each. */
         quiesce() {
             this.pump();
-            for (let fired = 0; timers.size; fired++) {
+            for (let fired = 0; timers.size > 0; fired++) {
                 assert.ok(fired < QuiescenceLimit, 'the turn timers quiesce: firing keeps arming timers');
                 const [id, timer] = [...timers].toSorted((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
                 timers.delete(id); now = timer.due; timer.callback(); this.pump();

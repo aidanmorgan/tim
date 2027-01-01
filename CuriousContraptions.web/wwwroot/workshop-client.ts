@@ -63,8 +63,8 @@ function failureDetail(error: unknown, seen = new Set<unknown>()): string {
     if (!(error instanceof Error)) return String(error);
     seen.add(error);
     const heading = error.name + ': ' + error.message;
-    const detail = error.stack ? heading + '\\n' + error.stack : heading;
-    return error.cause === undefined ? detail : detail + '\\nCaused by: ' + failureDetail(error.cause, seen);
+    const detail = error.stack ? heading + String.raw`\n` + error.stack : heading;
+    return error.cause === undefined ? detail : detail + String.raw`\nCaused by: ` + failureDetail(error.cause, seen);
 }
 function fail(client: Client, error: unknown, retiring = false) {
     if (client.failure) return;
@@ -164,7 +164,7 @@ function admitDisplayRate() {
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
 export async function create(bootstrapBytes: Uint8Array, captureMode: unknown, admitDisplay: boolean, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
-    if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
+    if (clients.size > 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
     try {

@@ -8,7 +8,8 @@ import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'play
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
 import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
-import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { chromium } = requireMcp('playwright') as typeof import('playwright');
@@ -922,7 +923,7 @@ export class WorkshopDriver {
             await this.page.keyboard.press('Escape');
         } finally { this.page.off('console', listener); }
         if (rejections.length !== 1) throw new Error(`loadRefused: expected one UI rejection, got ${rejections.length}`);
-        if (acknowledgements.length !== 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);
+        if (acknowledgements.length > 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);
         return rejections[0]!;
     }
 

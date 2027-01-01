@@ -335,6 +335,13 @@
     "unicorn/prefer-structured-clone": "error",
     "unicorn/prefer-type-error": "error",
     "unicorn/throw-new-error": "error",
+    "import/newline-after-import": "error",
+    "typescript/consistent-indexed-object-style": "error",
+    "unicorn/number-literal-case": "error",
+    "unicorn/explicit-length-check": "error",
+    "unicorn/catch-error-name": "error",
+    "unicorn/prefer-string-raw": "error",
+    "unicorn/prefer-dom-node-append": "error",
     "typescript/explicit-member-accessibility": [
       "error",
       {

@@ -18,8 +18,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertAt, assertJoined, assertNotJoined, dot, hasInstance, instanceCount, length, mouth, screen, sub, type Vec3 } from './tube-mouths.ts';
+import { assertLoadRestores, snapshotEntries } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertAt, assertJoined, assertNotJoined, dot, hasInstance, instanceCount, length, mouth, screen, sub } from './tube-mouths.ts';
+import type { Vec3 } from './tube-mouths.ts';
 
 // Every bench carries one basketball, so each snapshot's committed read has one (dynamic) body; tubes are static.
 const BENCH = { bodies: 1 } as const;

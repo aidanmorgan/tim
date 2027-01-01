@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { parentPort, workerData } from 'node:worker_threads';
 import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { payload } from './tick-ring-fixture.js';
+
 assert.ok(parentPort);
 const given: unknown = workerData;
 assert.ok(typeof given === 'object' && given !== null && 'records' in given && 'depth' in given && 'length' in given);

@@ -16,9 +16,10 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 const SWITCH: Point = { x: 450, y: 485 };
 const DELAY: Point = { x: 600, y: 420 };
 const LAMP: Point = { x: 1000, y: 610 };

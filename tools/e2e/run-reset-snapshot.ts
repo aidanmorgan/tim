@@ -1,5 +1,6 @@
 // Story 9R.1: compare an Applied Save acknowledgement and its authored construction after Run, Reset and Load.
-import { CommandOutcome, ElectricalEnable, type ActivationMemoryRecordT, type ActivationRecordT } from './.wire/curious-contraptions/wire.ts';
+import { CommandOutcome, ElectricalEnable } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, ActivationRecordT } from './.wire/curious-contraptions/wire.ts';
 import { decodeSavedConstruction, decodeWorkshopResponse } from './workshop-wire.ts';
 
 // Only these exact top-level response fields are excluded. Motion is an opaque encoded pose vector.

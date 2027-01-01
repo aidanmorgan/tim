@@ -10,7 +10,8 @@ import {
     SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
     WorkshopResponseT, ConstructionRecordT,
 } from '../.wire/curious-contraptions/wire.ts';
-import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse, type MockResponseParams } from '../workshop-wire.ts';
+import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse } from '../workshop-wire.ts';
+import type { MockResponseParams } from '../workshop-wire.ts';
 import { assertLoadRestores, assertRunAdvanced, assertSnapshotEqual, committedEnable, readSnapshot, snapshotFrom, snapshotValue } from '../run-reset-snapshot.ts';
 import { pipeLength } from '../tube-mouths.ts';
 import { rootIdentifier } from '../../runtime/wire-frame.ts';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, authoredState, decodeSavedConstruction, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
-import { type BodyRead, type WorkshopResponse, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import type { BodyRead, WorkshopResponse, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 
 
 function bodyState(b: BodyRead) {
@@ -69,7 +69,7 @@ async function scenario(kind: 'basketball' | 'bowling', duration: number) {
         const paid = observations[observations.length - 1];
         // Story 9A.23 D9: the last hit's debit from the owner's stores (the occurrence rows are device-private).
         const hits = contactHits(observations);
-        assert.ok(paid.contactWorksLength() >= 1 && hits.length >= 1);
+        assert.ok(paid.contactWorksLength() >= 1 && hits.length > 0);
         const remaining = storedEnergy(energyStore(paid, paid.contactWorks(0)!.store()));
         const debit = hits[hits.length - 1].debit;
         const effect = debit > 0 ? 1 : 0;

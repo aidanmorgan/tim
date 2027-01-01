@@ -1,4 +1,5 @@
 import type { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+
 export interface ManagedHost {
     InitializeHost(): void;
     FlushObservation(): void;

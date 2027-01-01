@@ -4,6 +4,7 @@ import { EventRingCursor } from '../../CuriousContraptions.web/wwwroot/event-rin
 import { eventWorker } from './event-worker-harness.js';
 import { StressRole, StressMessage, isStressData, publication, publish, hasExpectedFields, sequences } from './event-ring-fixture.js';
 import type { StressReply } from './event-ring-fixture.js';
+
 assert.ok(parentPort);
 const port = parentPort;
 const data: unknown = workerData;

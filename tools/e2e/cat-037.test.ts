@@ -56,7 +56,7 @@ type ResetWiring = 'none' | 'delay' | 'same-source';
 interface BladeSample { t: number; py: number }
 interface Rgb { r: number; g: number; b: number }
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 const TEXT_CHOICE: Point = { x: 133, y: CHOICE_LAST };
 
 async function connect(driver: WorkshopDriver, source: Point, row: number, target: Point, choice: Point, verify?: () => Promise<void>) {

@@ -2,7 +2,8 @@
 // The mouth table restates each scene's declared Loc_Socket_* locator (position, outward local +X) as the expected data;
 // the committed pose of an instance is (cell + local) / 16 with its decoded f32 rotation.
 import assert from 'node:assert/strict';
-import { snapshotValue, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { snapshotValue } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 export type Vec3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];

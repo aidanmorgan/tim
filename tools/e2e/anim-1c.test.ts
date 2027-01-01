@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver, type AnimationSampleRecord } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { AnimationSampleRecord } from './workshop-driver.ts';
 
 const HINT_TARGET = '1';                        // fixed UI target (UiCurves.Hint)
 const GOAL_TARGET = '2';                        // fixed UI target (AnimationTargets.Goal)

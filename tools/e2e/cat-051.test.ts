@@ -12,10 +12,12 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores, snapshotEntries } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const screen = (x: number, z: number) => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),

@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { realmExports } from './realm-exports.js';
+
 type Isolation = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js'), 'FileError' | 'isolationQualified' | 'reportStage' | 'stopIsolation'>;
 type Bootstrap = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js'), 'BootstrapError' | 'BootstrapFailureReason'>;
 const isolationSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation.js', 'utf8');

@@ -4,7 +4,8 @@ import {mkdirSync} from 'node:fs';
 import {resolve,sep,join} from 'node:path';
 import {WorkshopDriver} from './workshop-driver.ts';
 import {decodeWorkshopResponse, energyStore, decodeSavedConstruction, authoredState, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
-import { CaptureLatchPhase, type BodyRead, type WorkshopResponse, type SavedConstruction } from './.wire/curious-contraptions/wire.ts';
+import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
+import type { BodyRead, WorkshopResponse, SavedConstruction } from './.wire/curious-contraptions/wire.ts';
 
 // Closed numeric sets; external level names are converted only at the driver boundary.
 enum Lesson { Depth=5, Wall=6 }
@@ -152,7 +153,7 @@ test('CAT015b lesson '+lesson+' route '+route+' real UI and exact lifecycle',asy
         await d.reset();assert.deepEqual(authoredState((await d.save()).slot),authoredState(initialBytes));assert.deepEqual(errors,[]);
         console.log(JSON.stringify({lesson,route,solved,paid:paid.length,remaining:after.contactWorksLength()>0?storedEnergy(energyStore(after, after.contactWorks(0)!.store())):0,
             bumper:[0,1,2].map(a=>position(initial,2,a)),samples}));
-    }catch(e){console.error(JSON.stringify({lesson,route,errors}));
-        await d.page.screenshot({path:join(evidence,lesson+'-'+route+'-failure.png')});throw e;}
+    }catch(error){console.error(JSON.stringify({lesson,route,errors}));
+        await d.page.screenshot({path:join(evidence,lesson+'-'+route+'-failure.png')});throw error;}
     finally{await d.close();}
 });

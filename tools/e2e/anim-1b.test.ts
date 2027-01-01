@@ -7,7 +7,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver, type AnimationSampleRecord } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { AnimationSampleRecord } from './workshop-driver.ts';
 
 // delayed_signal authored identities: ball 1, switch 2, lamp 3; the placed Delay receives 4.
 const SWITCH_TARGET = '4';            // activation node 2 + 2

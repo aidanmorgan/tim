@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
 import { decodeWorkshopResponse } from './workshop-wire.ts';
-import { type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
 const evidence = process.env.SPRING_EVIDENCE_DIR ?? '.anvil/springboard-ui-' + Date.now();

@@ -5,7 +5,8 @@ import { resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
-import { CaptureLatchPhase, type BodyRead, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
+import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
 enum Route { Passive, Charged, Zero, Away, Ready, MissingReceiver }

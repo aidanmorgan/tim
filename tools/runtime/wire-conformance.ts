@@ -219,8 +219,8 @@ function runOp(req: ConformanceOp): unknown {
     let bb: flatbuffers.ByteBuffer;
     try {
         bb = openFrame(bytes, rootId);
-    } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
 
     const decoded = decode(bb);

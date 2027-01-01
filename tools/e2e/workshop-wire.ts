@@ -4,13 +4,8 @@
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
 import { readFileSync } from 'node:fs';
-import {
-    ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable,
-    ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, PortRole,
-    Quat4fT, Vec3fT, Vec3iT,
-    SavedConstruction, WireRootIdentifier, WorkshopResponse,
-    type ConstructionRecord, type EnergyStoreReadRecord, type InstanceRecord, type WorkshopResponseT,
-} from './.wire/curious-contraptions/wire.ts';
+import { ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable, ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, PortRole, Quat4fT, Vec3fT, Vec3iT, SavedConstruction, WireRootIdentifier, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import type { ConstructionRecord, EnergyStoreReadRecord, InstanceRecord, WorkshopResponseT } from './.wire/curious-contraptions/wire.ts';
 import { PortRoleNames, PortRoleValues } from './.enums/schema-tables.ts';
 import { openFrame, rootIdentifier } from '../runtime/wire-frame.ts';
 
@@ -136,7 +131,7 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
         WorkshopResponse.startElectricalVector);
     const contactWorkRows = params.contactWorks?.map(row =>
         withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n as bigint | null }), row)) ?? [];
-    const contactWorks = contactWorkRows.length
+    const contactWorks = contactWorkRows.length > 0
         ? WorkshopResponse.createContactWorksVector(builder, builder.createObjectOffsetList(contactWorkRows)) : 0;
     const energyStores = structVector(builder, params.energyStores?.map(row =>
         withMockFields(Object.assign(new EnergyStoreReadRecordT(), { id: 1n, owner: 1n }), row)), WorkshopResponse.startEnergyStoresVector);

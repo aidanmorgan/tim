@@ -14,16 +14,18 @@ import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, committedEnable, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores, committedEnable, snapshotEntries } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 // World (x, z) on the bench to its screen pixel (the cat-051 projection).
 const screen = (x: number, z: number): Point => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),

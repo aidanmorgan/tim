@@ -1,6 +1,7 @@
 import type { EventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import type { ManagedImports } from './worker-contracts.js';
 import { EventPublicationPreparation, SimulationDomain, SimulationEventKind } from '../e2e/.wire/curious-contraptions/wire.js';
+
 export function publication(epoch: bigint, capacity: number, from: bigint, to: bigint) {
     const count = Number(to - from), bytes = new Uint8Array(64 + count * 64), view = new DataView(bytes.buffer);
     view.setUint32(0, capacity, true); view.setUint32(4, 64, true);

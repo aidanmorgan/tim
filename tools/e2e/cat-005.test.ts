@@ -2,11 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
+
 const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy, declaredSocket } from './workshop-wire.ts';
-import { ElectricalEnable, PortRole, WorkshopConnectionDomain, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+
 function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]) {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;

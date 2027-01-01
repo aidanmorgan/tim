@@ -65,7 +65,7 @@ function turn() {
     const world = host.EventEpoch(), epoch = Number(world);
     const newest = ticks.newestTick(epoch);
     const read = events.read(BigInt(world));
-    if (read.records.length !== 0 || read.skipped !== 0n) host.EventRecords(eventDelivery(read));
+    if (read.records.length > 0 || read.skipped !== 0n) host.EventRecords(eventDelivery(read));
     if (newest !== undefined)
         for (let tick = host.WantedTick(newest); tick >= 0; tick = host.WantedTick(newest)) {
             const bytes = ticks.readTick(epoch, tick);
@@ -91,7 +91,7 @@ function browserMessage({ data, ports }: MessageEvent<unknown>) {
     return message;
 }
 function masterPortMessage({ data, ports }: MessageEvent<unknown>): MasterPortMessage {
-    if (ports.length || data === null || typeof data !== 'object' || Object.keys(data).length !== 1)
+    if (ports.length > 0 || data === null || typeof data !== 'object' || Object.keys(data).length !== 1)
         throw new Error('Unsupported Animation master-port envelope.');
     return data;
 }

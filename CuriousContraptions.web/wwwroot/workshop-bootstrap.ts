@@ -2,6 +2,7 @@ import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation
 // The game asks for these two itself later. Named here, they are missed at once and by the page's first script, as every start script is.
 import './workshop-client.js';
 import './workshop-observation.js';
+
 interface EngineConfiguration { args: string[]; canvasResizePolicy: number; ensureCrossOriginIsolationHeaders: boolean; executable: string; experimentalVK: boolean; focusCanvas: boolean; gdextensionLibs: string[]; fileSizes?: Record<string, number>; onProgress?: (current: number, total: number) => void; }
 interface GameEngine { requestQuit(): void; init(executable: string): Promise<void>; preloadFile(source: string, destination: string): Promise<void>; start(options: { args: string[] }): Promise<void>; }
 declare const Engine: { new(config: EngineConfiguration): GameEngine; getMissingFeatures(options: { threads: boolean }): string[]; unload(): void; };
@@ -16,11 +17,11 @@ export class BootstrapError extends FileError {
 async function loadManifest(): Promise<Record<string, number>> {
     let response: Response;
     try { response = await fetch('twodog.sizes.json'); }
-    catch (cause) { throw new BootstrapError(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.', cause); }
+    catch (error) { throw new BootstrapError(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.', error); }
     if (!response.ok) throw new BootstrapError(BootstrapFailureReason.ManifestUnavailable, 'StartupFailed: download manifest is unavailable.');
     let value: unknown;
     try { value = await response.json(); }
-    catch (cause) { throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.', cause); }
+    catch (error) { throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.', error); }
     if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0)
         throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
     const sizes: Record<string, number> = {};
@@ -122,7 +123,7 @@ function reportTimings(downloadsDone: boolean) {
         'wire kB': Math.round(entry.transferSize / 1000),
         ms: Math.round(entry.duration),
     }));
-    if (rows.length) console.table(rows);
+    if (rows.length > 0) console.table(rows);
 }
 function reasonOf(err: unknown) {
     const description = err instanceof Error ? err.message : String(err);
@@ -220,7 +221,7 @@ function progressBar() {
         console.error(err);
         // The loading screen leaves only when the game has started, so a failure under it is a failed start.
         const starting = statusOverlay.isConnected;
-        if (!starting) document.body.appendChild(statusOverlay);
+        if (!starting) document.body.append(statusOverlay);
         initializing = true;
         statusMode = StatusMode.Initial;
         const reason = reasonOf(err);
@@ -256,7 +257,7 @@ function progressBar() {
         threads: GODOT_THREADS_ENABLED,
     });
 
-    if (missing.length !== 0) {
+    if (missing.length > 0) {
         const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
         displayFailureNotice(missingMsg + missing.join('\n'));
         return;

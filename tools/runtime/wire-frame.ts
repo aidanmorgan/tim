@@ -4,7 +4,7 @@ import type { WireRootIdentifier } from '../e2e/.wire/curious-contraptions/wire.
 /** Converts a schema WireRootIdentifier value (its four little-endian bytes) to its four-character identifier.
  * Total over uint32: any value converts. */
 export function rootIdentifier(root: number): string {
-    return String.fromCodePoint(root & 0xff, (root >>> 8) & 0xff, (root >>> 16) & 0xff, (root >>> 24) & 0xff);
+    return String.fromCodePoint(root & 0xFF, (root >>> 8) & 0xFF, (root >>> 16) & 0xFF, (root >>> 24) & 0xFF);
 }
 
 /** The one TypeScript frame check: the size prefix must cover the buffer exactly, then the identifier must match the
