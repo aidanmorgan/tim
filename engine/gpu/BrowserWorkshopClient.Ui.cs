@@ -87,7 +87,7 @@ public sealed partial class BrowserWorkshopClient
         {
             WorkshopUiFeedback.Control => (target == WorkshopUiTarget.Hint && !_uiControlHidden, _hintGeneration),
             WorkshopUiFeedback.Goal => (ShowsTheGoal(physical), Epoch.Value),
-            _ => throw new ArgumentException("Unknown UI feedback.")
+            WorkshopUiFeedback.None or _ => throw new ArgumentException($"Unknown UI feedback {declaration.Feedback}.")
         };
         opacity = default;
         if (!due) return false;

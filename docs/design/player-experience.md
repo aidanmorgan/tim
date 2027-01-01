@@ -42,7 +42,7 @@ This document says how a player connects parts, sees what is connected, changes 
 4. On the part a strand started from, only a point takes it, never the body. The point is judged like any other. A second press on the starting point changes nothing. After a press on that body or point the status line says that the strand begins there.
 5. A cord or a belt ends at its second point. The tool stays taken, so the next strand can begin at once.
 6. A press on empty bench puts the strand in hand away, as `Escape` does, and the status line says so: "The rope is put away. Choose where a new one starts." Without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
-7. Each finished strand is one step of Undo, and the status line says what was joined, removed or taken back. Where a part declares more than one socket of the same kind and direction, the words name the one that was taken: "Connected: Battery to Flipper, Strike." So do the rows of the panel, with the socket of the panel's own part in brackets: "Remove power from Battery (Strike)". A part with one such socket is named alone. Run, Undo, Remove and Save first put away a strand that has no second point yet.
+7. Each finished strand is one step of Undo, and the status line says what was joined, removed or taken back. Where a part declares more than one socket of the same kind and direction, the words name the one that was taken: "Connected: Battery to Flipper, Strike." So does the panel of a [chosen strand](#strands). A rope over several parts is named by its two ends. A part with one such socket is named alone. Run, Undo, Remove and Save first put away a strand that has no second point yet.
 
 <a id="ropes"></a>
 ### 3. A rope across several parts
@@ -56,13 +56,17 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="strands"></a>
 ### 4. Editing a strand
 
-1. With its tool taken, a click on a strand chooses that section: its ends and guides show, with its names, its [length](#length) and Remove. The sections tied to it show their length. `Delete` removes too. Remove takes this section with all its legs and leaves the others.
+1. **A click on a strand chooses it, without a tool, as a click chooses a part** (owner, 1 January 2027: "we need a way to easily remove the rope, belts, wires etc. as well as easily connect them - they should be selectable and able to be removed"). Under the pointer it has a light band, and the hint line names it: "Power wire: Battery to Flipper, Strike. Click to choose it." Chosen, it has an edge and a ring at both ends, and the panel shows its kind, its two ends and Remove. Of a rope the whole section is chosen, with all its legs over its guides. `Delete` and `Backspace` do the same as Remove: they take this section and leave the others, as one step of Undo. A part and a strand are never chosen at once. `Escape`, a press on the empty bench and Run let go of it. A section also shows its [length](#length), and the sections tied to it show theirs.
 2. **Move an end:** drag it to another lit point, or click it and then the point. An end put back on its own point changes nothing. If the new place does not fit, the strand stays as it was.
 3. **Add a part:** pull the rope from its middle onto a lit point. At a guide the rope runs over it. At a tie it is tied there and becomes two sections.
 4. **Take a part out:** a chosen section shows "Take out" at the guide under the pointer; the rope then runs straight on. At a knot of exactly two sections the same button joins them into one.
 5. Each of these is one step of Undo.
-6. A strand is taken within 22 layout units of its line. Where strands cross, the nearest is taken, and a further click on the same place takes the next.
-7. During Run a click on a rope offers Cut there. It cuts the leg that was clicked, also where two ropes run between the same two parts.
+6. A strand is taken within 22 layout units of its line, and over a part only on the line itself: half its drawn width and 5 units more. Where strands cross, the nearest is taken, and a further click on the same place takes the next, and after the last strand the part under it.
+7. During Run a click on a rope chooses the leg that was clicked, and the panel offers "Cut rope" for it, also where two ropes run between the same two parts. A click on a wire or a belt names it and says: "Press Back to building to remove it." `Delete` cuts nothing.
+8. **Hidden strands.** Without a tool a strand is not taken where a part hides it; the player turns the view. With its tool taken, the strands of a kind are drawn in front of the parts and can be taken there. In the front view strands are drawn whole and can be chosen at every depth, whichever layer is chosen; pale parts do not hide them.
+9. **With a tool taken** a click takes strands of its kind, and the tool stays. One of another kind is not chosen: the press takes what lies under it, and on the empty bench the line says "This is a power wire. Put the Rope tool away to choose it." A press on a point that has no room for a further strand gives the reason and chooses the one that ends there.
+10. **A connection that belongs to the puzzle** is chosen and named like any other, without Remove: "This power wire belongs to the puzzle and stays as it is." No lesson has one yet (`PLAY-PREPARED`). What the player has connected to a fixed part he can remove.
+11. There is no list of connections in a part's panel and no other way to remove one, except that a removed part takes its connections with it.
 
 <a id="length"></a>
 #### How long a strand is
@@ -79,7 +83,9 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="press-order"></a>
 ### 5. What a press takes
 
-The first of these that lies under the press. With a tool: a panel or button; an end of the chosen strand; a lit point; a strand of the kind; a part; the empty bench. Without a tool: a panel or button; a handle of Move or Turn; a part; the empty bench. A strand is not taken without its tool, except for Cut during Run.
+The first of these that lies under the press. With a tool: a panel or button; an end of the chosen strand; a lit point; a strand of the kind; a part; the empty bench. Without a tool: a panel or button; a handle of Move, Turn or Resize; a strand; a part; the empty bench. During Run: a panel or button; a strand; a part; the empty bench. With a strand in hand no laid strand is taken.
+
+**A part stays as easy to drag as if no strand ran in front of it.** Where a strand lies in front of a part, a press that moves on drags the part, and one that is let go without moving chooses the strand. A further click there chooses the part.
 
 <a id="refusals"></a>
 ### 6. Why it does not fit
@@ -184,7 +190,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 ### 14. What a part does
 
 1. Every part says what it does, in its own `Description`. While the mouse rests on its row in the parts list, or the keyboard has the row, the status line says it: "Battery: Gives power through a power wire. A machine that uses a lot can empty it." On a grey row the reason comes first: "Battery: press Back to building first." and then the description.
-2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole and take at most half of the panel, so that its first controls are in sight without scrolling.
+2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole, and the panel's first controls are in sight without scrolling.
 3. A description says what the part does when something happens to it, what it needs for that, and what surprises. It consists of whole plain sentences, follows the rules for the player's words, names sockets as they are named on the bench, and fits the status line of the smallest window.
 
 <a id="lessons"></a>
@@ -240,7 +246,8 @@ The slices of the tools give a player the most. The table lists all slices of co
 | `PLAY-CONNECT-1a` A sound phone page with plain names ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md)) | The words of a part's tools in 1.6, plain names | Identifiers as names and in prompts; "click" in the page's and the lessons' words; the engine's own popup lists; the second scaling of the page |
 | `PLAY-NUMBERS` Numbers by touch ([spec](../../_bmad-output/implementation-artifacts/spec-play-numbers.md)) | 10 | The engine's number field; "Apply parameters", "Set" and the settings' "Cancel" |
 | `PLAY-TOOLS` The tool bar ([spec](../../_bmad-output/implementation-artifacts/spec-play-tools.md)) | 1, 2, 5, the kinds' marks and colours, a page that fills the window | "Connect", "A to B" and the connecting "Cancel" in the parts panel with their code; rings on selection; the pictures of single sockets; one colour for power and belts; the black bars |
-| `PLAY-STRANDS` Editing, several parts, knots ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md)) | 3, 4 without the length, the kinds' strands | "Disconnect" and "Cut rope" in the panel; finding a rope by its two parts; the rule that a tie holds one rope |
+| `PLAY-STRANDS` part 1, Choose and remove ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md#part-1)) | 4.1 and 4.6 to 4.9 and 4.11, 5; a rope is one section, because a tie still holds one rope | The rows "Remove …" and "Cut rope" in a part's panel; the rule that a strand is not taken without its tool |
+| `PLAY-STRANDS` part 2, Connect easily ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md#part-2)) | 3, 4.2 to 4.5, the kinds' strands | The rule that a tie holds one rope; a change and a step of Undo for each leg |
 | `PLAY-LENGTHS` Lengths of ropes, then of cords ([spec](../../_bmad-output/implementation-artifacts/spec-play-lengths.md)) | How long a strand is. Built with the [rope repair](../../_bmad-output/implementation-artifacts/spec-play-move-pulley.md): the way of a rope, and a rope that follows every edit | The names `RopeLength` and `has_rope_length` |
 | `PLAY-CHAIN` A hanging chain ([spec](../../_bmad-output/implementation-artifacts/spec-play-chain.md)) | A fifth tool, Chain `5` | The rope without a material |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
@@ -250,7 +257,7 @@ The slices of the tools give a player the most. The table lists all slices of co
 
 Each slice of the tools can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
 
-The order after `PLAY-TOOLS` (30 December 2026): `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-PARTS`, `PLAY-NEXT`, `PLAY-CONTRAST`, `PLAY-STRANDS`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. First the page can be read and its strands can be seen; then comes what the owner asked for in so many words, strands over several parts and their lengths.
+The order after `PLAY-TOOLS` (1 January 2027): `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-PARTS`, `PLAY-NEXT` part A, `PLAY-STRANDS` part 1, `PLAY-STRANDS` part 2, then two repairs, then `PLAY-NEXT` part B, `PLAY-CONTRAST`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. Choosing and removing connections, and connecting them easily, come first among what is open, because the owner asked for it on 1 January 2027. The two repairs, in this order: every strand follows its part while the part is dragged, turned or resized, where it stays behind today and jumps on release; and a rope that is cut at a Pulley in a Run comes free on both sides, where it stays tied to the wheel on one side today.
 
 Nine of them are small slices for what a new player stumbles over ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)):
 

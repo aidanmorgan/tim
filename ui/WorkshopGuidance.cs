@@ -90,7 +90,7 @@ public partial class Workshop
 
         var contextual = new VBoxContainer();
         _partDockContents.AddChild(contextual);
-        _partDockContents.MoveChild(contextual, _connectionChoices.GetIndex()); // What opens below pushes these buttons nowhere.
+        _partDockContents.MoveChild(contextual, _settingsList.GetIndex()); // What opens below pushes these buttons nowhere.
         _partTools = contextual;
         _partTools.Name = "PartTools";
         _partTools.Visible = false;
@@ -197,7 +197,7 @@ public partial class Workshop
         { Refuse(WorkshopRejectionWords.ChooseMovable); return true; }
         CancelPosePreview();
         if (Mathf.IsEqualApprox(part.Position.Z, (float)_depth.Value)) { Refuse("The part is already at this depth. Choose another depth first."); return true; }
-        var moved = CommitSelectedPosition(part, part.Position with { Z = (float)_depth.Value });
+        var moved = CommitSelectedPosition(part, part.Position with { Z = _depth.Value });
         RefreshLayers();
         RefreshLayerAppearance();
         return await moved;
@@ -373,7 +373,7 @@ public partial class Workshop
     /// <summary>A gold ring around the opening the preview or drag would snap to; presentation only, never a World part.</summary>
     private void ShowSnap(SnapJoin? snap)
     {
-        if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
+        if (snap is not { } joined) { _snapMarker?.Visible = false; return; }
         var radius = joined.Bore + SnapRingClearance;
         _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
@@ -394,19 +394,6 @@ public partial class Workshop
         _preview.Free();
         _preview = null;
         EndFinishing(false); // Last, because what waits for it goes on at once.
-    }
-
-    internal void CancelTool()
-    {
-        _tool = null;
-        _tools.PutAway();
-        _reason = null;
-        GiveUpPose();
-        _orbiting = false;
-        ClearPreview();
-        Select(null);
-        RefreshLayerAppearance();
-        if (_status != null && CanEdit) SayWhatCanBeDone();
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -431,6 +418,7 @@ public partial class Workshop
         RefreshPlacementPreview();
         RefreshToolVisibility();
         RefreshToolBar();
+        RefreshChosenStrand();
         ShowButtonWords();
         FitPanels();
         RefreshStrands();
@@ -475,12 +463,10 @@ public partial class Workshop
     {
         _cancelButton.Visible = !_inRun && _tool is not null;
         RefreshWayOut();
-        _connectionChoices.Visible = (Builds && _selected is not null) ||
-            (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
-                World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
-                MachineTakesCommands);
-        _removeButton.Visible = _preview == null && _selected is { Locked: false };
-        _partTools.Visible = !_inRun && _preview is null && _selected is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible && !_savesPanel.Visible;
+        _settingsList.Visible = _drawnPanelForm == PanelForm && _settingsList.GetChildCount() > 0;
+        _removeButton.Visible = _preview is null && (_strand is not null || _selected is { Locked: false });
+        _moveModeButton.Visible = _rotateModeButton.Visible = _strand is null;
+        _partTools.Visible = !_inRun && _removeButton.Visible && !_rotationGizmo.Dragging && !_optionsPanel.Visible && !_savesPanel.Visible;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
         ShowPartWords();
@@ -597,7 +583,7 @@ public partial class Workshop
     {
         _workshopUiRemoved = true;
         _observation?.Retire("Workshop scene removed.");
-        _gpuPending = true;
+        GpuPending = true;
         RemoveUiAnimations();
         ClearCameraMotion();
         if (_cameraFocusWindow is { } window)
@@ -673,6 +659,7 @@ public partial class Workshop
     {
         if (MovedPointerTarget() is { } part) part.Transform = _pointerStart;
         _dragging = _lifting = false;
+        _openPress = null;
         if (_rotationGizmo.Dragging) EndGizmo(true);
         ShowSnap(null);
         if (_preview is not null) return;
@@ -759,6 +746,7 @@ public partial class Workshop
         NumbersHear(@event);
         if (@event is InputEventMouse pointer) _pointer = pointer.Position;
         HearWhereAsked(@event);
+        OpenPressHears(@event);
         SavesHear(@event);
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);

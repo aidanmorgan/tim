@@ -68,7 +68,9 @@ internal sealed class WorkshopScheduleInstallation(Func<MonotonicNanoseconds> no
             WorkshopSimulationPhase.Running => WorldPlayback.Running,
             WorkshopSimulationPhase.Paused => WorldPlayback.Paused,
             WorkshopSimulationPhase.Completed => WorldPlayback.Completed,
-            _ => throw new ArgumentException("Unsupported installed phase.")
+            WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Admitting or
+                WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or WorkshopSimulationPhase.Faulted or
+                WorkshopSimulationPhase.Disposed or _ => throw new ArgumentException($"Unsupported installed phase {endpoint.Phase}.")
         };
         var schedule = new WorkshopSchedule(settings, endpoint.Cadence,
             new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, playback));

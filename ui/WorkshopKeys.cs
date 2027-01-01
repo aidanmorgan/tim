@@ -27,13 +27,13 @@ public partial class Workshop
     private static bool IsUndoShortcut(InputEventKey key) => key.Keycode == Key.Z && (key.CtrlPressed || key.MetaPressed);
 
     /// <summary>What a key changes on the bench; null for a key that changes nothing there.</summary>
-    private Action? EditOf(InputEventKey key) => key.Keycode switch
+    private Action? EditOf(InputEventKey key)
     {
-        Key.Delete or Key.Backspace => DeleteSelected,
-        Key.Pageup => () => AskToBuild(() => ChangeDepth(.5f)),
-        Key.Pagedown => () => AskToBuild(() => ChangeDepth(-.5f)),
-        _ => null
-    };
+        if (key.Keycode is Key.Delete or Key.Backspace) return DeleteSelected;
+        if (key.Keycode == Key.Pageup) return () => AskToBuild(() => ChangeDepth(.5f));
+        if (key.Keycode == Key.Pagedown) return () => AskToBuild(() => ChangeDepth(-.5f));
+        return null;
+    }
 
     /// <summary>On the way back to building the player has pressed it already.</summary>
     private void SayBuildFirst()

@@ -201,9 +201,6 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
     private static ElementPortRejectedException Refused(ElementPortRejection reason, PartId element, int index, string detail) =>
         new(reason, $"'{element}'.Ports[{index}] {detail}.");
 
-    /// <summary>Whether the bundle declares this element (with or without ports).</summary>
-    public bool Declares(PartId element) => _ports.ContainsKey(element);
-
     /// <summary>The element's declared ports in declaration order.</summary>
     public ReadOnlySpan<WorkshopPort> Of(PartId element) =>
         _ports.TryGetValue(element, out var ports) ? ports.AsSpan()
@@ -216,17 +213,6 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         if (!_ports.TryGetValue(element, out var ports)) return false;
         foreach (var port in ports)
             if (port.Id == portId && port.Domain == domain && port.Direction == direction) return true;
-        return false;
-    }
-
-    /// <summary>Whether the element declares a port a rope attaches to: admission gives a port an attachment role exactly when its
-    /// domain carries rope attachment (<see cref="SimulationDomains.CarriesRopeAttachment"/>). An element the bundle does not
-    /// declare owns no port.</summary>
-    public bool HasRopeAttachment(PartId element)
-    {
-        if (!_ports.TryGetValue(element, out var ports)) return false;
-        foreach (var port in ports)
-            if (port.AttachmentRole != RopeAttachmentRole.None) return true;
         return false;
     }
 

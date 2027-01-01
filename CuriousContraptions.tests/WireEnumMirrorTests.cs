@@ -173,5 +173,5 @@ public sealed partial class WireEnumMirrorTests
 
     private static Dictionary<string, decimal> MemberValues(Type type) =>
         Enum.GetNames(type).ToDictionary(name => name,
-            name => Convert.ToDecimal(Enum.Parse(type, name), System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+            name => Convert.ToDecimal(type.GetField(name)!.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
 }

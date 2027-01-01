@@ -29,7 +29,8 @@ internal struct SensorColliderSelection
         {
             ActivationSensor.Orientation => !Found || orientationSlot < _orientationSlot,
             ActivationSensor.Passage => participation != CollisionParticipation.Disabled && (!Found || id.Value < Collider.Value),
-            _ => throw new InvalidOperationException("Unsupported sensor collider selection.")
+            ActivationSensor.None or ActivationSensor.Contact or ActivationSensor.Integrity or _ =>
+                throw new InvalidOperationException($"Unsupported sensor collider selection {_sensor}.")
         };
         if (!preferred) return;
         Collider = id;

@@ -27,10 +27,12 @@ public partial class RotationGizmo : Node3D
     private Action? _restoreResize;
     private bool _previewedResize;
     private Vector3 Direction(int axis) => ResizeMode && _target != null ? _target.GlobalBasis * Axes[axis] : Axes[axis];
+    /// <summary>Chooses the handles. They show, and can be taken, once <see cref="Follow"/> has put them around the part chosen now.</summary>
     public void Show(PartHandles handles)
     {
         End(true);
         Shown = handles;
+        Visible = false;
     }
     private Quaternion _start;
     private Vector2 _lastMouse;
@@ -131,12 +133,13 @@ public partial class RotationGizmo : Node3D
         && (part.ResizableAxes & (ResizeAxes)(1 << axis)) != ResizeAxes.None;
     public Vector3 HandlePosition(int axis) => GlobalPosition + (MoveMode || ResizeMode ? Direction(axis) : Circle(axis, _angles[axis])) * _radius;
 
-    private float _lowest;
-    /// <summary>Takes hold of the handle at a screen point. An arrow moves the part no lower than <paramref name="lowest"/>.</summary>
-    public bool Begin(Camera3D camera, Vector2 screen, float lowest)
+    /// <summary>Whether a press at this screen point takes hold of a handle.</summary>
+    public bool HasHandleAt(Camera3D camera, Vector2 screen) => HandleAt(camera, screen) is not null;
+
+    /// <summary>The handle at a screen point, and where on its ring that is.</summary>
+    private (int Axis, float Angle)? HandleAt(Camera3D camera, Vector2 screen)
     {
-        if (!Visible || _target is not { Locked: false }) return false;
-        _lowest = lowest;
+        if (!Visible || _target is not { Locked: false }) return null;
         var best = 18f;
         var picked = -1;
         var angle = 0f;
@@ -160,9 +163,17 @@ public partial class RotationGizmo : Node3D
                     best = distance; picked = axis; angle = at;
                 }
         }
-        if (picked < 0) return false;
+        return picked < 0 ? null : (picked, angle);
+    }
+
+    private float _lowest;
+    /// <summary>Takes hold of the handle at a screen point. An arrow moves the part no lower than <paramref name="lowest"/>.</summary>
+    public bool Begin(Camera3D camera, Vector2 screen, float lowest)
+    {
+        if (HandleAt(camera, screen) is not var (picked, angle)) return false;
+        _lowest = lowest;
         ActiveAxis = picked;
-        _start = _target.Quaternion;
+        _start = _target!.Quaternion;
         _startPosition = _target.Position;
         if (ResizeMode)
         {

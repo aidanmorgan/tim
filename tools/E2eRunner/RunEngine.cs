@@ -29,6 +29,10 @@ internal sealed class RunDependencies
     /// <summary>The run's HTTP timeout: each request of the preview's readiness wait, and the one shared deadline of each served
     /// check.</summary>
     public TimeSpan HttpTimeout { get; init; } = TimeSpan.FromMinutes(2);
+    /// <summary>Starts the sampler once the preview answers. The run disposes it.</summary>
+    public Func<ProcessSampler> StartSampler { get; init; } = ProcessSampler.StartOnThisMachine;
+    /// <summary>Takes what a run that fails, and so writes no header, still has to say.</summary>
+    public TextWriter Errors { get; init; } = Console.Error;
 }
 
 internal static class RunEngine
@@ -90,7 +94,7 @@ internal static class RunEngine
                 : new RunnerException(RunnerError.PreviewUnavailable, "the preview start was cancelled by the run's caller", cancelled);
         }
         var table = new ProcessTable(launcher, ProcessTable.SnapshotLimit);
-        var sampler = new ProcessSampler(table, TimeSpan.FromSeconds(2));
+        var sampler = dependencies.StartSampler();
         await using var sampling = sampler.ConfigureAwait(false);
         try
         {
@@ -159,7 +163,7 @@ internal static class RunEngine
         {
             // The paths that leave early write no header, so a sampler failure goes to the error output and this failure stays the run's.
             await sampler.DisposeAsync().ConfigureAwait(false);
-            await ReportSamplingFailureAsync(sampler, Console.Error).ConfigureAwait(false);
+            await ReportSamplingFailureAsync(sampler, dependencies.Errors).ConfigureAwait(false);
             // They stop the preview too (nothing once it is stopped); see PreviewHost.StopAfterFailureAsync.
             await preview.StopAfterFailureAsync(failure).ConfigureAwait(false);
             throw;

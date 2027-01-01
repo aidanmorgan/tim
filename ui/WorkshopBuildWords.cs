@@ -9,8 +9,9 @@ public partial class Workshop
     /// stands there again.</summary>
     private string? _openingWords;
 
-    /// <summary>What the player can do next while building: with a part in hand, with a tool or a strand, with a part selected, or with none.</summary>
+    /// <summary>What the player can do next while building: with a part in hand, with a strand or a part chosen, with a tool, or with none.</summary>
     private string BuildStatus => _tool is not null ? "Choose a place on the bench."
+        : _strand is { } strand ? ChosenWords(strand)
         : _tools.Taken is { } domain ? _tools.Held is { } held ? HeldWords(held, domain) : StartWords(domain)
         : _selected is { } part ? part.Locked ? WorkshopRejectionWords.FixedPart : "Drag the part to slide it, or choose Move or Turn."
         : _openingWords ?? RestingWords;
@@ -20,6 +21,7 @@ public partial class Workshop
     {
         _status.Text = BuildStatus;
         _startSaid = _tools is { Taken: not null, Held: null } ? _status.Said : null;
+        _toldOfStrand = _strand is not null ? _status.Said : null;
     }
 
     /// <summary>Says what stands on the line when nothing newer has happened, while building or in a Run.</summary>

@@ -18,7 +18,6 @@ internal sealed partial class WorkshopPhysicsEngine
         retained.Id = new(id);
         retained.Joint = joint;
         retained.Transmission = transmission;
-        joint.Retention = retained;
         retained.Mode = (RetentionMode)ReadU32(span, offset + PhysicsGpuAbi.MechanicalTransmissionRetentionModeOffset);
         retained.Phase = (RetentionPhase)ReadU32(span, offset + PhysicsGpuAbi.MechanicalTransmissionRetentionPhaseOffset);
         retained.Bound = ReadF32(span, offset + PhysicsGpuAbi.MechanicalTransmissionRetentionBoundOffset);

@@ -224,19 +224,6 @@ public sealed class BundlePortsTests
         Assert.False(TestBundle.Ports.Has(new PartId("kite"), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, In));
     }
 
-    /// <summary>The Run-time rope guidance asks whether a part has a port a rope attaches to. The answer follows the port's domain,
-    /// not its id or count: the anchor's one tie and the lever's two ties count; a part with only signal ports does not, and an
-    /// element the bundle does not declare owns no port.</summary>
-    [Fact]
-    public void APartHasARopeAttachmentExactlyWhenItDeclaresARopeDomainPort()
-    {
-        Assert.True(TestBundle.Ports.HasRopeAttachment(new PartId("rope_anchor")));
-        Assert.True(TestBundle.Ports.HasRopeAttachment(new PartId("impact_lever")));
-        Assert.NotEmpty(TestBundle.Ports.Of(new PartId("clock")).ToArray());
-        Assert.False(TestBundle.Ports.HasRopeAttachment(new PartId("clock")));
-        Assert.False(TestBundle.Ports.HasRopeAttachment(new PartId("kite")));
-    }
-
     /// <summary>The bundle read is the typing boundary: a role is written by its exact name, and an unknown name or a number is
     /// refused structurally before any port is admitted.</summary>
     [Theory]

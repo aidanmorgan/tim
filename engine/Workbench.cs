@@ -19,7 +19,8 @@ public static class Workbench
             {
                 ColliderShapeKind.Box => WorkshopArtwork.Box(stage, Vector(solid.HalfExtents) * 2, colour, at),
                 ColliderShapeKind.Sphere => WorkshopArtwork.Sphere(stage, solid.Radius.Value, colour, at),
-                _ => throw new InvalidOperationException($"The bench has no picture for a {solid.Kind}.")
+                ColliderShapeKind.Plane or ColliderShapeKind.Cylinder or ColliderShapeKind.Tube or ColliderShapeKind.Torus or
+                    ColliderShapeKind.Frustum or _ => throw new InvalidOperationException($"The bench has no picture for a {solid.Kind}.")
             };
         }
     }

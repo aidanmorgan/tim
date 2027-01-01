@@ -135,8 +135,6 @@ internal static class ConnectionCauses
         (WorkshopEditRejection.StoreRouteTarget, "A part further along this wire cannot run on stored power."),
     ];
 
-    public static bool Has(WorkshopEditRejection cause) => Ordered.Any(row => row.Cause == cause);
-
     public static int Place(WorkshopEditRejection cause)
     {
         for (var i = 0; i < Ordered.Length; i++) if (Ordered[i].Cause == cause) return i;

@@ -35,7 +35,6 @@ internal sealed class SimJoint
     public float Stiffness;
     /// <summary>The joint's declared axial damping (N·s/m): with <see cref="Stiffness"/>, its <c>Declared(k, c, 0)</c> row (L4).</summary>
     public float Damping;
-    public SimPrismaticRetention? Retention;
     public uint Collision;
     /// <summary>Refreshed each tick from the tick inputs: closed while at least one source's route to the drive is closed.</summary>
     public bool SupplyClosed;

@@ -61,7 +61,8 @@ public sealed class SignalAdmission
             {
                 SignalTopologyRejection.InvalidDelivery => "Invalid or duplicate signal delivery.",
                 SignalTopologyRejection.InstantaneousCycle => "Instantaneous signal cycle.",
-                _ => "A level input takes exactly one source.",
+                SignalTopologyRejection.LevelFanIn or SignalTopologyRejection.LevelOntoPulses => "A level input takes exactly one source.",
+                _ => throw new InvalidOperationException($"Undefined signal topology rejection {refusal.Reason}."),
             });
         _edges.Add(edge);
         ListOf(_inputs, (edge.TargetSlot, edge.Input, edge.InputOrdinal)).Add(edge);
