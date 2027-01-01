@@ -434,7 +434,8 @@ public sealed class WireSchemaGuards
     private const string AbstractionsProject = "CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj";
     private const string VendoredProject = "CuriousContraptions.FlatBuffers/CuriousContraptions.FlatBuffers.csproj";
     private const string CompilerTargets = "tools/runtime/FlatcCompiler.targets";
-    private static readonly string[] GraphLogs = ["playtest.binlog", "solution.binlog", "web.binlog"];
+    /// <summary>The builds that hold the whole graph. The PLAYTEST build leaves the references out, and with them every generator.</summary>
+    private static readonly string[] GraphLogs = ["solution.binlog", "web.binlog"];
 
     [Fact]
     public void EveryCompilerRunReadsOnlyTheOneSchemaAndTypeScriptGeneratesOncePerGraph()
@@ -449,6 +450,7 @@ public sealed class WireSchemaGuards
             Assert.True(File.Exists(path), $"{log}: missing (every gate build's binary log is required)");
             Assert.Empty(CompilerGraphViolations(log, ReadCompilerRuns(path), schema));
         }
+        Assert.Empty(ReadCompilerRuns(Path.Combine(directory, "playtest.binlog")).Invocations);
 
         var checkout = Path.Combine(Path.GetTempPath(), "checkout's with $space");
         var canonical = Path.Combine(checkout, "schemas", OneSchema);

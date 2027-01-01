@@ -1,9 +1,14 @@
+using System.Runtime.InteropServices;
+
 namespace CuriousContraptions.E2eRunner.Tests;
 
 /// <summary>The repository the tests run in (the directory holding CuriousContraptions.slnx above the test output).</summary>
 internal static class TestRepository
 {
     public static readonly string Root = FindRoot();
+
+    /// <summary>The dotnet that runs these tests. Another one may come first on the PATH.</summary>
+    public static readonly string Dotnet = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet"));
 
     private static string FindRoot()
     {
