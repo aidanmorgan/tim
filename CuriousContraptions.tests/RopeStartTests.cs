@@ -40,21 +40,25 @@ public sealed class RopeStartTests
 
     /// <summary>A Weight on the bench, roped over a pulley to an anchor beside it, for a whole Run. With the straight measure of its legs
     /// the rope was 0.17 to 1.4 m short here and drew the Weight in by that. The share is that of the stored length in the way: too short,
-    /// as short as fits, loose. The last row is the control without a pulley.</summary>
+    /// as short as fits, loose. The Weight stands beside the anchor in front of the pulley, or on the pulley's other side; the rope lies on the
+    /// wheel in each. The last row is the control without a pulley.</summary>
     [Theory]
-    [InlineData(.5f, .5f, true)]
-    [InlineData(.5f, 1f, true)]
-    [InlineData(.5f, 1.2f, true)]
-    [InlineData(1f, .5f, true)]
-    [InlineData(-.5f, .5f, true)]
-    [InlineData(0f, .5f, true)]
-    [InlineData(.5f, .5f, false)]
-    public async Task AWeightThatNothingPullsStaysOnTheBench(float x, float share, bool wheel)
+    [InlineData(.5f, 1.3f, .5f, true)]
+    [InlineData(.5f, 1.3f, 1f, true)]
+    [InlineData(.5f, 1.3f, 1.2f, true)]
+    [InlineData(1f, 1.3f, .5f, true)]
+    [InlineData(-1.5f, .3f, .5f, true)]
+    [InlineData(-2.5f, 0f, .5f, true)]
+    [InlineData(.5f, 1.3f, .5f, false)]
+    public async Task AWeightThatNothingPullsStaysOnTheBench(float x, float z, float share, bool wheel)
     {
         var anchor = Part("rope_anchor", 1, new(3, Bench + .4f, 0));
-        var at = new Vector3(x, Bench, 1.3f);
+        var at = new Vector3(x, Bench, z);
         var weight = Weight(3, at, 4);
-        await AssertStill(wheel ? Roped(share, anchor, Part("pulley", 2, new(0, Bench + .45f, 0)), weight) : Roped(share, anchor, weight), Eye(weight, at));
+        var machine = wheel ? Roped(share, anchor, Part("pulley", 2, new(0, Bench + .45f, 0)), weight) : Roped(share, anchor, weight);
+        await using (var bench = await WorkshopIntegrationHarness.Building(machine))
+            Assert.Equal(wheel, bench.Committed.Presentation.Ropes[0].Lay.Sweep > 0f);
+        await AssertStill(machine, Eye(weight, at));
     }
 
     /// <summary>A Weight that hangs from the side of a pulley, its rope tied to an anchor lower down. It was lifted by 0.25 m.</summary>

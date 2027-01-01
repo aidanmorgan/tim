@@ -14,5 +14,5 @@ public sealed class CoreGeometry : ICoreGeometry
     public float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward) => HollowContactQuery.SurfaceDistance(partner, point, out surface, out outward);
     public Vector3[] DrawRope(RopeSpanRead span) => RopeGeometry.Draw(span);
     public EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks,
-        RopeLoads loads) => RopeGeometry.Lay(from, destination, guides, marks, loads, new RopeRouteWorkspace());
+        FallingEnds falling) => RopeGeometry.Lay(from, destination, guides, marks, falling, new RopeRouteWorkspace());
 }

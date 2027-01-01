@@ -1676,7 +1676,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
-- **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. Where both ends fall, the side is judged as if they hung. The rest stands.
+- **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. On a wheel next to an end that falls, the side is the one on which the rope will lie once that end hangs. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
@@ -1688,9 +1688,33 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
 - **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
 - **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
-- **also:** a wheel that is not between the two ends, as in the old ramp scene, where the Hook and the Weight stood more than 2.5 m to one side of it: the rope is laid straight from one to the other and never meets the wheel. In line with the wheel it is the same.
 - **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
 - **status:** open, no cure planned.
+
+<a id="light-load-slips-off-the-wheel"></a>
+
+### A light Weight that is drawn up to the wheel slips off it and takes the rope along (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** 1 against 3 kg, 1.2 m to each side: in 3 of 9 heights the rope is still over the wheel after 15 s, as many as on main, but not the same ones. Level with the wheel it comes off after 11.4 s, put down .3 m above it after 13.7 s.
+- **cause, as seen:** not the first knock. Within 1.5 s the light Weight lies still against the wheel's upper left, its eye .47 m from the axis, and the heavy one swings below, from .6 m to the left of the wheel to 1.5 m to the right. After ten seconds and more the light one begins to slide: level with the wheel out over the edge to the left, from .3 m above forwards off the rim. It falls past the wheel, and the rope goes with it. Until it slides the rope lies over the wheel.
+- **likely cure:** a stop on the rope or on the Pulley against which a load comes to rest. Nothing in the game stops a load at a wheel.
+- **owner:** unassigned.
+- **status:** open, accepted by the coordinator for this slice.
+
+<a id="rope-way-jumps-above-the-wheel"></a>
+
+### The drawn rope jumps when an end is dragged sideways above the wheel (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** the rope changes at once between lying over the wheel and going the long way round it, and the length shown changes with it. A step of 2 mm makes up to 3.5 m.
+- **where:** with the wheel's radius of .4 m and the other end to the left of it:
+  - A Weight that is dragged .5 m or more above the axis: as it passes over the middle of the wheel. Up to .41 m above the axis there is no jump.
+  - A Hook against a Weight, from .2 to .3 m above the axis on: as it passes over the wheel's left side and its right side (.34 to .49 m from the middle, farther out on the right the higher it is), and from .5 m on once more within .08 m of the middle. Between the two sides the rope hangs down the side of the wheel on which the Hook stands.
+  - Nowhere up or down beside the wheel, and nowhere sideways under it.
+- **cause:** while both ends are on one side, the rope goes round the wheel, as it will once the falling end hangs; with an end on each side it passes over the wheel. An end led once round the wheel must meet such a place under any rule (reasoned). On main the jumps are fewer and smaller, up to .8 m in the same drags, but the rope is then laid past the wheel in machines that should hang over it.
+- **effect on a Run:** none: the bench draws the way with which the Run begins.
+- **status:** open, accepted by the coordinator; no cure planned.
 
 <a id="rope-sag-sideways"></a>
 
@@ -1736,8 +1760,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the owner, for the law; the engine lane, for the work.
 - **status:** open.
 
-<a id="break-it-not-tried"></a>
-
 <a id="rope-through-a-wheel-passed"></a>
 
 ### A tight rope runs through a wheel that it passes between two others (ROPE-LINED-UP, 1 January 2027)
@@ -1749,6 +1771,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **cure:** a rope that rests on a wheel it was not laid over, which is a new general capability.
 - **owner:** unassigned.
 - **status:** open.
+
+<a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet
 

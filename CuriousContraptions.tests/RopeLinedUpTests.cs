@@ -121,6 +121,66 @@ public sealed class RopeLinedUpTests
         AssertClearOfTheWheel(world, reads);
     }
 
+    /// <summary>The player turns the Pulley: the Weight still hangs from the Hook over its wheel, for a wheel is round. A rope that takes its
+    /// side from where the turned Pulley has its socket goes straight past under the wheel and falls off it with the Weight.</summary>
+    [Theory]
+    [InlineData(180f, .5f, 1f)]
+    [InlineData(180f, 0f, 0f)]
+    [InlineData(180f, 0f, .5f)]
+    [InlineData(180f, -.5f, 1f)]
+    [InlineData(135f, 0f, .5f)]
+    [InlineData(-135f, 0f, .5f)]
+    [InlineData(90f, 0f, 1f)]
+    [InlineData(-90f, 0f, .5f)]
+    public async Task AWeightHangsFromAHookOverATurnedPulley(float degrees, float hookLower, float weightLower)
+    {
+        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, degrees * MathF.PI / 180);
+        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(
+            Part("rope_anchor", 1, -2.4f, WheelHeight - hookLower), Pulley(2, 0, WheelHeight, 0, turned), Weight(3, 4, 1.5f, WheelHeight - weightLower)));
+        var reads = await world.AdvanceIncludingCurrent(FifteenSeconds);
+        Assert.True(LiesOver(reads[^1]), "The rope is off the wheel.");
+        AssertClearOfTheWheel(world, reads);
+    }
+
+    /// <summary>Two equal Weights, both under the wheel and on the same side of it, or one under the other, hang over it, whichever was tied
+    /// first and on either side. A rope that takes the short way between them lies against the wheel's side or misses it, and falls.</summary>
+    [Theory]
+    [InlineData(.1f, -1f, .2f, -2.5f)]
+    [InlineData(-.1f, -1f, -.2f, -2.5f)]
+    [InlineData(.1f, -1f, .1f, -2.5f)]
+    [InlineData(-.1f, -1f, -.1f, -2.5f)]
+    public async Task TwoWeightsOnOneSideHangOverThePulleyInEitherOrder(float upperX, float upperY, float lowerX, float lowerY)
+    {
+        var (upper, lower) = (new Vector3(upperX, upperY, 0), new Vector3(lowerX, lowerY, 0));
+        foreach (var (first, last) in new[] { (upper, lower), (lower, upper) })
+        {
+            await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(
+                WheelRopes.Weight(1, first, 2), WheelRopes.Pulley(2, default), WheelRopes.Weight(3, last, 2)));
+            var reads = await world.AdvanceIncludingCurrent(FifteenSeconds);
+            Assert.True(LiesOver(reads[0]), $"Tied first at {first}: the rope is not laid over the wheel.");
+            Assert.True(LiesOver(reads[^1]), $"Tied first at {first}: the rope is off the wheel.");
+            AssertClearOfTheWheel(world, reads);
+        }
+    }
+
+    /// <summary>The Hook stands straight above the Pulley and the Weight straight under it, so the rope goes down the side of the wheel.
+    /// The Weight swings beside the wheel, sinks no more than the rope is longer for going round it, and gains no energy. Laid the long way,
+    /// over the wheel and round it, the rope would be more than a metre longer and would let the Weight down by that.</summary>
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(3f)]
+    public async Task AWeightHangsBesideAWheelThatStandsInTheWayOfItsRope(float hookHeight)
+    {
+        var weight = WheelRopes.Weight(3, new(0, -1.5f, 0), 4);
+        await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(
+            WheelRopes.Anchor(1, new(0, hookHeight, 0)), WheelRopes.Pulley(2, default), weight));
+        var reads = await world.AdvanceIncludingCurrent(FifteenSeconds);
+        Assert.True(reads[0].Presentation.Ropes[0].Lay.Sweep > 0f, "The rope is not laid against the wheel.");
+        Assert.True(reads.Min(read => WheelRopes.LastEye(read).Y) > -1.6f, "The Weight fell.");
+        Assert.True(reads.Max(read => WheelRopes.Worth(read, weight)) < WheelRopes.Worth(reads[0], weight) + .01f, "The Weight gained energy.");
+        AssertClearOfTheWheel(world, reads);
+    }
+
     public enum Crooked { PulleyTurned, DrawnUpFromTheSide, Steep, BalloonInTheWind, WeightOnARamp, TwoWheelsLevel }
 
     private static (WorkshopGenericInstance[] Rope, WorkshopGenericInstance[] Beside) Machine(Crooked machine) => machine switch
@@ -139,8 +199,8 @@ public sealed class RopeLinedUpTests
         _ => throw new ArgumentOutOfRangeException(nameof(machine), machine, "Unknown machine.")
     };
 
-    /// <summary>Machines that differ from a Weight hanging straight down in one way each keep their rope on every wheel, as they did before
-    /// the parts were lined up; two level wheels lost it then.</summary>
+    /// <summary>Machines that differ from a Weight hanging straight down in one way each, their parts put down at one depth or as crooked
+    /// as the row says, keep their rope on every wheel.</summary>
     [Theory]
     [InlineData(Crooked.PulleyTurned)]
     [InlineData(Crooked.DrawnUpFromTheSide)]
@@ -229,17 +289,56 @@ public sealed class RopeLinedUpTests
     [InlineData(Drag.HookAgainstAWeight)]
     public async Task TheRopeDoesNotJumpWhileAnEndIsDraggedPastTheHeightOfTheWheel(Drag drag)
     {
-        float? before = null;
-        for (var above = -.6f; above <= 1f; above += .01f)
-        {
-            var length = Dragged(drag, above).Connections.Sum(leg => leg.RopeLength!.Value);
-            // The end moves .01 m, so the rope can be no more than that longer or shorter.
-            if (before is { } last) Assert.True(MathF.Abs(length - last) < .02f, $"{above} m over the wheel the rope went from {last} to {length} m.");
-            before = length;
-        }
+        AssertNoJump(above => Dragged(drag, above), -.6f, 1f);
         // Without a jump it stays on the side where it is when the end is level with the wheel.
         await using var world = await WorkshopIntegrationHarness.Building(Dragged(drag, 0f));
         Assert.True(LiesOver(world.Committed), "The rope is not drawn over the wheel.");
+    }
+
+    private static void AssertNoJump(Func<float, WorkshopConstruction> machineAt, float from, float to)
+    {
+        float? before = null;
+        for (var at = from; at <= to; at += .01f)
+        {
+            var length = machineAt(at).Connections.Sum(leg => leg.RopeLength!.Value);
+            // The end moves .01 m, so the rope can be no more than that longer or shorter.
+            if (before is { } last) Assert.True(MathF.Abs(length - last) < .02f, $"At {at} m the rope went from {last} to {length} m.");
+            before = length;
+        }
+    }
+
+    /// <summary>What the player drags while both ends of the rope are on the same side of the wheel.</summary>
+    public enum SameSide { WeightUpPastAHook, HookUpPastAWeight, WeightUpPastAWeight, WeightSidewaysPastAWeight }
+
+    private static WorkshopConstruction DraggedBeside(SameSide drag, float at)
+    {
+        var (other, dragged) = drag switch
+        {
+            SameSide.WeightUpPastAHook => (Part("rope_anchor", 1, -2.4f, WheelHeight), Weight(3, 4, -1.2f, WheelHeight + at)),
+            SameSide.HookUpPastAWeight => (Weight(1, 4, -1.2f, WheelHeight - .6f), Part("rope_anchor", 3, -2.4f, WheelHeight + at)),
+            SameSide.WeightUpPastAWeight => (Weight(1, 2, -1.2f, WheelHeight), Weight(3, 2, -1.3f, WheelHeight + at)),
+            SameSide.WeightSidewaysPastAWeight => (Weight(1, 2, -1.2f, WheelHeight), Weight(3, 2, -1.2f + at, WheelHeight - 1)),
+            _ => throw new ArgumentOutOfRangeException(nameof(drag), drag, "Unknown drag.")
+        };
+        return WheelRopes.Roped(other, Pulley(2, 0, WheelHeight), dragged);
+    }
+
+    /// <summary>One end is dragged past the other, both on the same side of the wheel. The rope stays round the wheel and no step of a
+    /// centimetre changes its length by more than the step. It jumped by 2.7 to 3.9 m, from round the wheel to straight between the ends,
+    /// as one end came in front of the other.</summary>
+    [Theory]
+    [InlineData(SameSide.WeightUpPastAHook)]
+    [InlineData(SameSide.HookUpPastAWeight)]
+    [InlineData(SameSide.WeightUpPastAWeight)]
+    [InlineData(SameSide.WeightSidewaysPastAWeight)]
+    public async Task TheRopeStaysRoundTheWheelWhileOneEndIsDraggedPastTheOther(SameSide drag)
+    {
+        AssertNoJump(at => DraggedBeside(drag, at), -1f, 1f);
+        foreach (var at in new[] { -1f, 1f })
+        {
+            await using var world = await WorkshopIntegrationHarness.Building(DraggedBeside(drag, at));
+            Assert.True(world.Committed.Presentation.Ropes[0].Lay.Sweep > 0f, $"At {at} m the rope passes the wheel.");
+        }
     }
 
     /// <summary>The line of the rope stays out of every wheel: nowhere is it nearer to the axis than the wheel's own radius while it is

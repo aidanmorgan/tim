@@ -25,7 +25,7 @@ public static class RopeSections
         }).ToArray();
         var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));
         var laid = geometry.EvaluateRopeRoute(from, to, [.. guides.Select(guide => guide.Guide)], [.. guides.Select(guide => guide.Mark)],
-            route.Complete ? RopeLoad.Of(Falls(construction, route.Attachments[0]), Falls(construction, route.Attachments[^1])) : RopeLoads.Held);
+            route.Complete ? new(Falls(construction, route.Attachments[0]), Falls(construction, route.Attachments[^1])) : default);
         var legs = laid.Legs.Span;
         var arcs = laid.Arcs.Span;
         var ways = new float[route.Spans.Length];
@@ -40,7 +40,7 @@ public static class RopeSections
         if (DeclaredPhysics.Of(part.PartId).Mechanical is not { KinematicMode: KinematicMode.Dynamic } mechanical) return false;
         var values = DeclaredPhysics.Parameters(part).ToDictionary(pair => new ParameterId(pair.Key), pair => pair.Value);
         var air = AtmosphereBoundary.For(construction.Atmosphere).RelativePressure;
-        return RopeLoad.Falls(mechanical.MassFrame.Gravity.Evaluate(values).Y,
+        return FallingEnds.Falls(mechanical.MassFrame.Gravity.Evaluate(values).Y,
             mechanical.AmbientLoads.Where(load => load.Body.Value == 0).Sum(load => load.Acceleration.Evaluate(values).Y * air));
     }
 

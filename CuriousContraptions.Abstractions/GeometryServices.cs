@@ -23,22 +23,12 @@ public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float
 /// <summary>A wheel that a rope runs over: its centre in the world and the radius at which the rope lies.</summary>
 public readonly record struct RouteGuide(Vector3 Centre, float Radius);
 
-/// <summary>Which ends of a rope are loads that will hang from it as the machine starts: none, both, only the first or only the last.</summary>
-public enum RopeLoads : uint { Held = 1, Hang = 2, FirstHangs = 3, LastHangs = 4 }
-
-/// <summary>What makes an end of a rope a load. The start of a Run and the length of a rope on the bench share it.</summary>
-public static class RopeLoad
+/// <summary>For each end of a rope, whether it is tied to something that falls when the machine starts.</summary>
+public readonly record struct FallingEnds(bool First, bool Last)
 {
-    /// <summary>Whether a free body falls, from its upward accelerations by gravity and by the air.</summary>
+    /// <summary>Whether a free body falls, from its upward accelerations by gravity and by the air. The start of a Run and the length of a
+    /// rope on the bench share it.</summary>
     public static bool Falls(float gravity, float lift) => gravity + lift < 0f;
-
-    public static RopeLoads Of(bool firstFalls, bool lastFalls) => (firstFalls, lastFalls) switch
-    {
-        (true, true) => RopeLoads.Hang,
-        (true, false) => RopeLoads.FirstHangs,
-        (false, true) => RopeLoads.LastHangs,
-        (false, false) => RopeLoads.Held
-    };
 }
 
 /// <summary>The rope on one wheel: it turns by <see cref="Sweep"/> about <see cref="Normal"/> from the entry to the exit. A wheel that the
@@ -73,9 +63,9 @@ public interface ICoreGeometry
     float SurfaceDistance(HollowPartner partner, Vector3 point, out Vector3 surface, out Vector3 outward);
     /// <summary>The points through which a span is drawn: its piece, straight or hanging, and the arc on the wheel after it.</summary>
     Vector3[] DrawRope(RopeSpanRead span);
-    /// <summary>The path of a tight rope over its guides, in their order, as it is laid when the machine starts: on the side of each guide
-    /// where its mark lies, or, where both ends are loads, on the side from which they will hang. Beside a single load it is straight where
-    /// it passes the guide on the side of the mark without touching it. A mark is a direction from the guide's centre.</summary>
+    /// <summary>The path of a tight rope over its guides, in their order, as it is laid when the machine starts: next to an end that falls,
+    /// on the side of the guide where the rope lies once that end hangs; elsewhere on the side of its mark, a direction from the guide's
+    /// centre.</summary>
     EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks,
-        RopeLoads loads);
+        FallingEnds falling);
 }
