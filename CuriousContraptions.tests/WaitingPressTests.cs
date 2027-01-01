@@ -56,7 +56,7 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("cannon"), new(0, 3, 0));
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
-            Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+            Ended(scene.LayStrand(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical)));
             Action(scene, "Save");
             Frame(scene);
             Assert.Equal(SavedWords, Status(scene));
@@ -247,8 +247,7 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
             PlaceAt(scene, new("cannon"), new(4, 3, 0));
             var battery = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
-            Ended(scene.ChangeConnectionAsync(new(battery.Id, new("Supply"), scene.World.Construction.Instances[1].Id, new("PowerIn"),
-                WorkshopConnectionDomain.Electrical), true));
+            Ended(scene.LayStrand(new(battery.Id, new("Supply"), scene.World.Construction.Instances[1].Id, new("PowerIn"), WorkshopConnectionDomain.Electrical)));
             if (ofWire) Assert.True(ChooseWire(scene));
             else Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
             Frame(scene);

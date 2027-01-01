@@ -40,8 +40,8 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(before.Connections.Select(Ends), after.Connections.Select(Ends));
             Assert.Equal(LaidAgain(scene), Length(after), ReadLength);
 
-            // Each leg was taken off and laid again; the last step takes back the edit.
-            for (var step = 0; step < 2 * before.Connections.Count + 1; step++) Assert.Empty(Undo(scene));
+            // The rope was taken off in one step and laid again leg by leg; the last step takes back the edit.
+            for (var step = 0; step < before.Connections.Count + 2; step++) Assert.Empty(Undo(scene));
             AssertBuiltAs(before, scene);
         }
     });
@@ -86,9 +86,9 @@ public sealed partial class PalettePlacementTests
         var alone = Assert.Single(scene.World.Construction.Connections);
         Assert.NotEqual(legs[0], alone);
 
-        Ended(scene.ChangeConnectionAsync(legs[0], true));
+        Ended(scene.LayStrand(legs[0]));
         Assert.Equal(alone, Assert.Single(scene.World.Construction.Connections));
-        Ended(scene.ChangeConnectionAsync(legs[0], false));
+        Ended(scene.TakeStrandAway());
         Assert.Empty(scene.World.Construction.Connections);
     });
 
@@ -141,7 +141,11 @@ public sealed partial class PalettePlacementTests
         var legs = scene.World.Construction.Connections.ToArray();
         var kept = change == RopeChange.WeightRopeJoined ? legs[2] : legs[0];
         var changed = joined ? legs[1] : legs[^1];
-        if (change != RopeChange.WeightRemoved) Ended(scene.ChangeConnectionAsync(changed, false));
+        if (change != RopeChange.WeightRemoved)
+        {
+            Ended(scene.TakeStrandAway());
+            foreach (var leg in legs.Where(leg => leg != changed)) Ended(scene.LayStrand(leg));
+        }
         if (loose)
         {
             var tight = scene.World.Construction;
@@ -153,7 +157,7 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Select(scene, PartOf(scene, 3)));
             Action(scene, "Remove");
         }
-        else Ended(scene.ChangeConnectionAsync(changed, true));
+        else Ended(scene.LayStrand(changed));
 
         var after = scene.World.Construction.Connections.ToArray();
         Assert.Equal(change == RopeChange.WeightRemoved ? 1 : legs.Length, after.Length);
@@ -170,7 +174,7 @@ public sealed partial class PalettePlacementTests
     public Task AStoredRopeThatIsTooShortChangesOnlyWithItsOwnWay() => OnTheRealMachine(scene =>
     {
         LayRope(scene, RopeBench.OverTwoPulleys);
-        Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections[^1], false)); // The Weight, part 4, is free now.
+        Assert.Empty(Undo(scene)); // The Weight, part 4, is free now.
         var tight = scene.World.Construction;
         var stored = Install(scene, tight with { Connections = new([.. tight.Connections.Select(leg => leg with { RopeLength = leg.RopeLength - .3f })]) });
 
@@ -195,11 +199,11 @@ public sealed partial class PalettePlacementTests
     public Task ThePlayerIsToldThatARopeGrew(GrowingEdit edit) => OnTheRealMachine(scene =>
     {
         LayRope(scene, edit == GrowingEdit.AddedLeg ? RopeBench.OverTwoPulleys : RopeBench.AnchorToWeight);
-        var next = scene.World.Construction.Connections[^1];
-        if (edit == GrowingEdit.AddedLeg) // The leg between the two Pulleys stays.
+        var legs = scene.World.Construction.Connections.ToArray();
+        if (edit == GrowingEdit.AddedLeg) // First there is only the leg between the two Pulleys.
         {
-            Ended(scene.ChangeConnectionAsync(next, false));
-            Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections[0], false));
+            Ended(scene.TakeStrandAway());
+            Ended(scene.LayStrand(legs[1]));
         }
         var tight = scene.World.Construction;
         var leg = Assert.Single(tight.Connections);
@@ -208,7 +212,7 @@ public sealed partial class PalettePlacementTests
         switch (edit)
         {
             case GrowingEdit.FinishedDrag: Edit(scene, PartOf(scene, 2), PartEdit.Slide); break;
-            case GrowingEdit.AddedLeg: Ended(scene.ChangeConnectionAsync(next, true)); break;
+            case GrowingEdit.AddedLeg: Ended(scene.LayStrand(legs[^1])); break;
             default:
                 var weight = Assert.IsType<WorkshopGenericInstance>(tight.Instances.Single(part => part.Id == new GpuBodyId(2)));
                 Ended(scene.Ask(_ => scene.ApplyDeclaredParametersAsync(weight.Id,
@@ -267,7 +271,7 @@ public sealed partial class PalettePlacementTests
     public Task AStepThatDoesNotFitLeavesThePartAndItsRope() => OnTheRealMachine(scene =>
     {
         Lay(scene, ("rope_anchor", 0, 6), ("weight", 0, 3));
-        Ended(scene.ChangeConnectionAsync(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope), true));
+        Ended(scene.LayStrand(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope)));
         Assert.Empty(Select(scene, PartOf(scene, 2)));
         var before = scene.World.Construction;
         var raised = before;
@@ -304,7 +308,7 @@ public sealed partial class PalettePlacementTests
             _ => ("switch", "ActivationOut", "lamp", "ActivationIn", WorkshopConnectionDomain.Activation)
         };
         Lay(scene, (source, -3, 4), (target, 3, 4));
-        Ended(scene.ChangeConnectionAsync(new(new(1), new(output), new(2), new(input), domain), true));
+        Ended(scene.LayStrand(new(new(1), new(output), new(2), new(input), domain)));
         var before = scene.World.Construction;
         Assert.Single(before.Connections);
 
@@ -383,10 +387,9 @@ public sealed partial class PalettePlacementTests
     private static float LaidAgain(Workshop scene)
     {
         var legs = scene.World.Construction.Connections.ToArray();
-        // What is left of a rope is measured again, so each leg is asked for as it is now.
-        while (scene.World.Construction.Connections.Count > 0)
-            Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections[0], false));
-        foreach (var leg in legs) Ended(scene.ChangeConnectionAsync(leg, true));
+        Ended(scene.TakeStrandAway());
+        Assert.Empty(scene.World.Construction.Connections);
+        foreach (var leg in legs) Ended(scene.LayStrand(leg));
         Assert.Equal(legs.Length, scene.World.Construction.Connections.Count);
         return Length(scene.World.Construction);
     }

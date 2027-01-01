@@ -51,7 +51,7 @@ public sealed partial class PalettePlacementTests
     public void ARestingPageIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("weight", 4, 3), ("rope_anchor", 4, 6));
-        Ended(scene.ChangeConnectionAsync(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+        Ended(scene.LayStrand(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical)));
         MoveTo(scene, EmptyBench(scene));
         Settle(scene);
         if (moment is RestingMoment.ToolTaken or RestingMoment.PointerOnAPoint or RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint
@@ -107,8 +107,8 @@ public sealed partial class PalettePlacementTests
         OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
         {
             Lay(scene, ("rope_anchor", 4, 6), ("weight", 4, 3), ("motor", -4, 3), ("conveyor", 0, 3));
-            Ended(scene.ChangeConnectionAsync(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope), true));
-            Ended(scene.ChangeConnectionAsync(new(new(3), new("Drive"), new(4), new("DriveIn"), WorkshopConnectionDomain.Mechanical), true));
+            Ended(scene.LayStrand(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope)));
+            Ended(scene.LayStrand(new(new(3), new("Drive"), new(4), new("DriveIn"), WorkshopConnectionDomain.Mechanical)));
             Assert.Equal(2, scene.World.Construction.Connections.Count);
             Rests(solid: true);
             TakeTool(scene, "Power");

@@ -64,8 +64,8 @@ public sealed partial class PalettePlacementTests
     {
         var (giver, taker) = PartsOf(tool);
         Lay(scene, (giver, -3, 5.5f), (taker, 3, 5.5f), (giver, -3, 2), (taker, 3, 2));
-        Ended(scene.ChangeConnectionAsync(Link(tool, 1, 2), true));
-        Ended(scene.ChangeConnectionAsync(Link(tool, 3, 4), true));
+        Ended(scene.LayStrand(Link(tool, 1, 2)));
+        Ended(scene.LayStrand(Link(tool, 3, 4)));
         if (tool == "Rope")
         {
             var tight = scene.World.Construction;
@@ -108,6 +108,31 @@ public sealed partial class PalettePlacementTests
         Press(scene, OnPage(scene, places.Where(at => Math.Abs(at.X) < .2f).MaxBy(at => at.Y)) + Vector2.Up * 40); // Control: beside it.
         Assert.Empty(Bands(scene));
         Assert.Null(PanelWords(scene));
+    });
+
+    /// <summary>R1 and R7 at the end of a strand: from the giver outwards, the first place where the strand shows lies still over the giver. A
+    /// click there takes the strand and a further one the giver. failure: near its ends a strand gives way to the part and cannot be
+    /// clicked where it is most easily seen.</summary>
+    [Theory]
+    [InlineData("Power", "Supply", "Battery to Electric motor")]
+    [InlineData("Belt", "Drive", "Electric motor to Conveyor belt")]
+    [InlineData("Signal", "ActivationOut", "Impact switch to Signal lamp")]
+    [InlineData("Rope", "Tie", "Rope anchor to Weight")]
+    public Task AStrandIsChosenOverThePartThatItBeginsAt(string tool, string socket, string ends) => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, tool);
+        var giver = SocketAt(scene, 3, socket);
+        var outwards = StrandPlaces(scene, above: 0).Where(at => at.Y < 3.75f).Select(at => OnPage(scene, at)).OrderBy(at => at.DistanceTo(giver));
+
+        var first = outwards.First(at =>
+        {
+            Press(scene, EmptyBench(scene));
+            Press(scene, at);
+            return PanelWords(scene) == ends;
+        });
+
+        Press(scene, first);
+        Assert.Equal(DescriptionOf(PartsOf(tool).Giver), PanelWords(scene));
     });
 
     /// <summary>R2. Before the click the page shows which strand it would take. failure: the player clicks on trust, or a strand stays marked
@@ -174,8 +199,8 @@ public sealed partial class PalettePlacementTests
     public Task FurtherClicksGoOnToTheOtherStrand() => OnTheRealMachine(scene =>
     {
         Lay(scene, ("battery", -3, 5), ("motor", 3, 3), ("switch", -3, 3), ("lamp", 3, 5));
-        Ended(scene.ChangeConnectionAsync(Link("Power", 1, 2), true));
-        Ended(scene.ChangeConnectionAsync(Link("Signal", 3, 4), true));
+        Ended(scene.LayStrand(Link("Power", 1, 2)));
+        Ended(scene.LayStrand(Link("Signal", 3, 4)));
         Frame(scene);
         var (from, to) = (SocketAt(scene, 1, "Supply"), SocketAt(scene, 2, "PowerIn"));
         var (across, over) = (SocketAt(scene, 3, "ActivationOut"), SocketAt(scene, 4, "ActivationIn"));
@@ -200,7 +225,7 @@ public sealed partial class PalettePlacementTests
     private Vector3 WireWith(Workshop scene, string part, Func<Vector3, Vector3> there)
     {
         Lay(scene, ("battery", -3, 5.5f), ("motor", 3, 5.5f));
-        Ended(scene.ChangeConnectionAsync(Link("Power", 1, 2), true));
+        Ended(scene.LayStrand(Link("Power", 1, 2)));
         Frame(scene);
         var middle = StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X));
         var (built, at) = (scene.World.Construction, there(middle));
@@ -237,6 +262,75 @@ public sealed partial class PalettePlacementTests
             Press(scene, there);
             return PanelWords(scene) ?? "nothing";
         })];
+    });
+
+    /// <summary>R7 beside a part: the wire runs behind a wall, close under its upper edge. failure: a click on the empty bench above the wall
+    /// takes, or the pointer there marks, a wire that nobody sees.</summary>
+    [Fact]
+    public Task AStrandHiddenByAPartIsNotTakenBesideThePart() => OnTheRealMachine(scene =>
+    {
+        var wall = DescriptionOf("wall");
+        var at = OnPage(scene, WireWith(scene, "wall", middle => middle - Away(scene) * 1.5f + Vector3.Down * .9f)); // The wall is 2 m high.
+
+        var beside = TakenAbove();
+        Assert.Contains(wall, beside);
+        Assert.Contains("nothing", beside);
+        Assert.DoesNotContain("Battery to Electric motor", beside);
+
+        Install(scene, scene.World.Construction with { Instances = new([.. scene.World.Construction.Instances.Take(2)]) });
+        Assert.All(TakenAbove(), taken => Assert.Equal("Battery to Electric motor", taken)); // Control: nothing hides the wire.
+
+        // The places up to 18 units above the wire, all within the reach of a click and below the tools at the top of the page.
+        string[] TakenAbove() => [.. Enumerable.Range(0, 7).Select(step =>
+        {
+            Press(scene, EmptyBench(scene));
+            MoveTo(scene, at + Vector2.Up * step * 3);
+            var marked = Bands(scene).Length;
+            Press(scene, at + Vector2.Up * step * 3);
+            Assert.Equal(marked, Bands(scene).Length); // The mark and the click go by one rule.
+            return PanelWords(scene) ?? "nothing";
+        })];
+    });
+
+    /// <summary>player-experience.md, 4.8, in the front view: a part at another depth is pale, takes no press and hides nothing. failure: the
+    /// player sees a wire through a pale wall and cannot choose it.</summary>
+    [Fact]
+    public Task AStrandBehindAPalePartIsChosenInTheFrontView() => OnTheRealMachine(scene =>
+    {
+        var at = WireWith(scene, "wall", middle => middle with { Z = 1.5f });
+        Action(scene, "Front view");
+        Frame(scene);
+        Press(scene, OnPage(scene, at));
+        Assert.Equal("Battery to Electric motor", PanelWords(scene));
+
+        Strike(scene, Key.Escape, Key.Escape);
+        for (var step = 0; step < 3; step++) Strike(scene, Key.Pageup, Key.Pageup);
+        Press(scene, OnPage(scene, at));
+        Assert.Equal(DescriptionOf("wall"), PanelWords(scene)); // Control: at the wall's own depth it is solid.
+    });
+
+    /// <summary>A strand in front of a locked part, as a lesson has it: a click takes the strand and a further one the part, and a drag moves
+    /// nothing. failure: a wire before a fixed wall cannot be chosen, or a drag begun on it moves the wall of the lesson.</summary>
+    [Fact]
+    public Task AStrandBeforeALockedPartIsChosenAndADragMovesNothing() => OnTheRealMachine(scene =>
+    {
+        var at = OnPage(scene, WireWith(scene, "wall", middle => middle + Away(scene) * 1.5f));
+        var built = scene.World.Construction;
+        built = Install(scene, built with
+        {
+            Instances = new([.. built.Instances.Select(part => part is WorkshopGenericInstance { Id.Value: 3 } wall ? wall with { Locked = true } : part)])
+        });
+        Frame(scene);
+
+        Press(scene, at);
+        Assert.Equal("Battery to Electric motor", PanelWords(scene));
+        Press(scene, at);
+        Assert.Equal(DescriptionOf("wall"), PanelWords(scene));
+        Press(scene, EmptyBench(scene));
+
+        Drag(scene, at, at + new Vector2(-80, 30));
+        AssertBuiltAs(built, scene);
+        Assert.Equal(DescriptionOf("wall"), PanelWords(scene));
     });
 
     /// <summary>R8. A part is dragged by every place of it, also where a strand lies in front, and nothing shows as chosen before the player has
@@ -384,7 +478,7 @@ public sealed partial class PalettePlacementTests
     public Task AToolNamesAStrandOfAnotherKind() => OnTheRealMachine(scene =>
     {
         Lay(scene, ("battery", -3, 5.5f), ("motor", 3, 5.5f), ("rope_anchor", -3, 2), ("weight", 3, 2));
-        Ended(scene.ChangeConnectionAsync(Link("Power", 1, 2), true));
+        Ended(scene.LayStrand(Link("Power", 1, 2)));
         Frame(scene);
         var at = OnPage(scene, StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X)));
         TakeTool(scene, "Rope");
@@ -445,6 +539,42 @@ public sealed partial class PalettePlacementTests
         AssertBuiltAs(built, scene);
     });
 
+    /// <summary>R10, a rope of two legs in a Run that stands still: once its cut is asked for, the panel and the line say so, on that leg and on
+    /// the other one, and once it is cut they say that. failure: the page offers "Press Cut rope to cut it.", and the press does nothing.</summary>
+    [Fact]
+    public Task ARopeIsOfferedItsCutOnce() => OnTheRealMachine(scene =>
+    {
+        LayRope(scene, RopeBench.OverAPulley);
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        const string First = "Rope: Rope anchor to Pulley. ", Second = "Rope: Pulley to Weight. ";
+
+        ChooseLeg(-1);
+        Assert.Equal((First + "Press Cut rope to cut it.", "Cut rope"), (Status(scene), Cut()));
+        Assert.Single(Descendants<Button>(scene), button => button.IsVisibleInTree() && button.Text == "Cut rope").EmitSignal(BaseButton.SignalName.Pressed);
+        Frame(scene);
+        Assert.Equal(("The rope is cut when the machine goes on.", "Cut when the machine goes on"), (Status(scene), Cut()));
+
+        Press(scene, EmptyBench(scene));
+        ChooseLeg(-1);
+        Assert.Equal((First + "It is cut when the machine goes on.", "Cut when the machine goes on"), (Status(scene), Cut()));
+        ChooseLeg(1);
+        Assert.Equal((Second + "It is cut when the machine goes on.", "Cut when the machine goes on"), (Status(scene), Cut()));
+
+        Ended(scene.World.PlaybackWorkshop(WorkshopCommandKind.Step));
+        Frame(scene);
+        Assert.Equal(("Rope cut.", "Rope cut"), (Status(scene), Cut()));
+        Press(scene, EmptyBench(scene));
+        ChooseLeg(1);
+        Assert.Equal((Second + "It is cut. Press Back to building to bring it back.", "Rope cut"), (Status(scene), Cut()));
+
+        void ChooseLeg(int side) => Press(scene, OnPage(scene, StrandPlaces(scene, above: 3.5f).Where(at => at.Y < 4.5f && at.X * side > 0).MinBy(at => at.Y)));
+
+        // What the panel says of the cut: the button, or the words in its place.
+        string Cut() => Assert.Single(Descendants<Control>(Named(scene, "PartSettings")).Where(control => control.IsVisibleInTree())
+            .Select(control => control switch { Button button => button.Text, Label label => label.Text, _ => "" }), words => words.StartsWith("Cut", StringComparison.Ordinal) || words == "Rope cut");
+    });
+
     /// <summary>Every connection that two parts of the list admit is drawn, so that it can be clicked. failure: a part declares a wheel without
     /// its rim, its belt is not drawn, and the player can no longer take it away.</summary>
     [Theory]
@@ -477,7 +607,7 @@ public sealed partial class PalettePlacementTests
         bool Admits((PartId Part, WorkshopPort Port) gives, (PartId Part, WorkshopPort Port) takes)
         {
             Lay(scene, (gives.Part.Value, -2.5f, 5), (takes.Part.Value, 2.5f, 5));
-            Ended(scene.ChangeConnectionAsync(new(new(1), gives.Port.Id, new(2), takes.Port.Id, domain), true));
+            Ended(scene.LayStrand(new(new(1), gives.Port.Id, new(2), takes.Port.Id, domain)));
             return scene.World.Construction.Connections.Count == 1;
         }
     });

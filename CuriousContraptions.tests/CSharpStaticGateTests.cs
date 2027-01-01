@@ -1211,7 +1211,7 @@ public sealed partial class CSharpStaticGateTests
         ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
         ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
         ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
-        ("ui/WorkshopConnections.cs", "Workshop.ChangeConnection"),
+        ("ui/WorkshopConnections.cs", "Workshop.ReconnectAsync"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
         ("ui/WorkshopLevels.cs", "Workshop.ChooseLevel"),("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),

@@ -193,8 +193,9 @@ public sealed partial class FallenPartTests
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         var clock = new StoppedClock();
         page.Scene.KeepingClock = clock;
-        var asked = page.Scene.ChangeConnectionAsync(Rope(201, 202, 2), false);
-        await page.Until(() => asked.IsCompleted && page.Status == cut);
+        page.PressAt(new(-4, 3, 0));
+        page.Press("Cut rope");
+        await page.Until(() => page.Status == cut);
         var began = page.Scene.World.DisplaySimulationTime;
         await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 5);
         Assert.Equal(cut, page.Status);

@@ -35,4 +35,14 @@ The contract is [PLAY-STRANDS](../spec-play-strands.md), part 1.
 - In `TheWordsLeaveTheControlsInSight` the bound "the words take at most half of the panel" went. Without the rows the panel of a Hook is shorter than twice its words, and still shows all of itself. That Remove and the handles are in sight is asserted directly.
 - `TheRunControlToggle…` expected a switched-off "Settings" button in a Run. It was never shown; now it is not made.
 
+## Entry 2: the closing repair after the reviews of b8ed50a7 (2 January 2027, implementation owner)
+
+Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByAPartIsNotTakenBesideThePart`, `AStrandBehindAPalePartIsChosenInTheFrontView`; R8 `AStrandBeforeALockedPartIsChosenAndADragMovesNothing`; R10 `ARopeIsOfferedItsCutOnce`.
+
+- **The cut has one state** (`RopeCut`): offered, asked for, done. The button, the words in its place and the status line read it. So the panel again says "Rope cut", which entry 1 had taken away: the other leg of a cut rope is still drawn and can be chosen.
+- **A strand hidden at its nearest place** is neither marked nor taken, also over the free bench beside the part.
+- **See-through by surface.** Every drawn mesh of all 80 delivered kinds has one surface, so judging the first judges the whole mesh. No change.
+- **Removing one leg of a rope** was possible for tests only and is gone. Tests that took one leg off now take the rope off whole and lay the legs that they need; what they prove about the remaining legs is unchanged.
+- **Cost of one look for the strand**, Debug, 320 parts and 60 strands at 1440 x 900, with the pointer on a strand: median 0.07 ms, 90 % below 0.09. When every part is drawn anew before each look: median 0.55 ms, 90 % below 0.74, worst 2.8. Before the repair, with only the outlines drawn anew, the median was 4.8 ms.
+
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.

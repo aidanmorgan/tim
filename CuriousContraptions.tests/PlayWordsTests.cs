@@ -428,7 +428,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 3, "Tie"));
         Assert.Equal("Weight already has a rope.", Status(scene));
 
-        void Rope(ulong from, ulong to) => Ended(scene.ChangeConnectionAsync(new(new(from), new("Tie"), new(to), new("Tie"), WorkshopConnectionDomain.Rope), true));
+        void Rope(ulong from, ulong to) => Ended(scene.LayStrand(new(new(from), new("Tie"), new(to), new("Tie"), WorkshopConnectionDomain.Rope)));
     });
 
     /// <summary>W9 for strands with two ends. failure: a motor that has its power says "Nothing on the bench fits here yet.", and the player
@@ -720,7 +720,7 @@ public sealed partial class PalettePlacementTests
     public Task ARopeThatGrewOverAPulleySaysSoFirst() => OnTheRealMachine(scene =>
     {
         Lay(scene, ("pulley", -3, 3), ("pulley", 0, 5), ("pulley", 3, 3));
-        Ended(scene.ChangeConnectionAsync(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope), true));
+        Ended(scene.LayStrand(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope)));
         var tight = scene.World.Construction;
         Install(scene, tight with { Connections = new([.. tight.Connections.Select(leg => leg with { RopeLength = leg.RopeLength + .01f })]) });
         TakeTool(scene, "Rope");

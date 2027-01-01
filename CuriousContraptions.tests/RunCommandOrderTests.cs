@@ -551,7 +551,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(),
                 new([Part("impact_lever", Lever, 0, 6), Part("impact_lever", OtherLever, 0, 3), Part("motor", Motor, 5, 4)])));
             foreach (var tie in new[] { TieB, TieA })
-                await scene.ChangeConnectionAsync(new(Lever, tie, OtherLever, tie, WorkshopConnectionDomain.Rope), true);
+                await scene.LayStrand(new(Lever, tie, OtherLever, tie, WorkshopConnectionDomain.Rope));
             Assert.Equal(2, scene.World.Construction.Connections.Count);
             await play(new(godot, scene, transport));
             Assert.Equal(workerIsLost, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Any());

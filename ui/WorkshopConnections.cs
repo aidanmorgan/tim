@@ -30,10 +30,6 @@ public partial class Workshop
     }
     private bool IsCut(RopeSpanId rope) =>
         Observed(rope, World.WorkshopRead.Presentation.Ropes) is { Integrity: RopeIntegrity.Cut };
-    private void ChangeConnection(WorkshopConnection link, bool add) => ChangeConnectionAsync(link, add);
-    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && link.Domain == WorkshopConnectionDomain.Rope && MachineTakesCommands
-        ? AskMachine(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span))
-        : AskToBuild(() => add ? ConnectAsync(link) : DisconnectAsync(new(link, [link])), ofThisMachine: true);
     /// <summary>An accepted cut counts as queued until a read shows the rope cut. The answer counts also when a newer read came before it,
     /// as it nearly always does while the machine runs. True when the machine took it.</summary>
     private async Task<bool> SendCutAsync(RopeSpanId span)
@@ -48,7 +44,7 @@ public partial class Workshop
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); }
         return false;
     }
-    private Task<bool> ConnectAsync(WorkshopConnection link) => ReconnectAsync(present =>
+    internal Task<bool> ConnectAsync(WorkshopConnection link) => ReconnectAsync(present =>
     {
         if (present.Any(link.Joins)) return null;
         var laid = ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength

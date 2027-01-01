@@ -273,7 +273,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     private static async Task Build(Workshop scene, IWorkshopInstance[] parts, params WorkshopConnection[] ropes)
     {
         await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(parts)));
-        foreach (var rope in ropes) await scene.ChangeConnectionAsync(rope, true);
+        foreach (var rope in ropes) await scene.LayStrand(rope);
         Assert.Equal(ropes.Length, scene.World.Construction.Connections.Count);
         Frame(scene);
     }

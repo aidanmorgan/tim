@@ -224,7 +224,7 @@ public sealed partial class PalettePlacementTests
             Choice(supplied);
             Assert.Equal(supplied, Fan().Parameters[power.Availability!.Value.Parameter]);
             Shows(connected: false);
-            Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), fan, power.Id, WorkshopConnectionDomain.Electrical), true));
+            Ended(scene.LayStrand(new(battery, new("Supply"), fan, power.Id, WorkshopConnectionDomain.Electrical)));
             Shows(connected: true);
             Choice(supplied == 0 ? 1 : 0);
             Shows(connected: scene.World.Construction.Connections.Count == 1);

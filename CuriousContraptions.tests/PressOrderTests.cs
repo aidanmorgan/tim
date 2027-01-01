@@ -151,7 +151,7 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("cannon"), new(0, 3, 0));
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
-            Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+            Ended(scene.LayStrand(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical)));
             Action(scene, "Save");
             goOn();
             Action(scene, "Load");
@@ -401,7 +401,7 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
             PlaceAt(scene, new("cannon"), new(4, 3, 0));
             var (battery, cannon) = (scene.World.Parts[0], scene.World.Parts[1]);
-            Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+            Ended(scene.LayStrand(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical)));
             Assert.True(ChooseWire(scene));
             var edits = client.EditCount;
             Twice(() => Action(scene, "Remove"));

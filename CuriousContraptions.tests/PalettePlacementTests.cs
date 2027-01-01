@@ -4897,7 +4897,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Action(scene, "Remove");
                 break;
             case CappedEditorAction.Connect:
-                _ = scene.ChangeConnectionAsync(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical), true); // The answer may come later.
+                _ = scene.LayStrand(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical)); // The answer may come later.
                 break;
             case CappedEditorAction.Atmosphere:
                 SelectVacuum(scene);

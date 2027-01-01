@@ -101,7 +101,7 @@ The first of these that lies under the press.
 1. Parts stay as easy to take hold of as today. Wherever a press takes a part today, a press that moves on by 6 units or more (`PartDragThresholdPixels`) drags that part, from the place of the press, whatever strand runs in front of it.
 2. Over a part a strand is taken only on its line: half its drawn width and 5 units more. Over the free bench it is taken within 22 units. "Over a part" is wherever today's rule (`BenchPoints.Press`) finds one. Points 2, 4 and 5 count in a Run too, where nothing is dragged and every press chooses at once.
 3. If the button is let go before those 6 units, it was a click, and the strand is chosen. Nothing is shown as chosen until then. Everywhere else a press chooses at once, as today.
-4. A strand that the part hides at that place is not taken there; the part is, as today.
+4. A strand that the part hides at that place is not taken there; the part is, as today. The same holds over the free bench beside the part: a strand whose nearest place is hidden is neither marked nor taken.
 5. **A further click on the same place goes on** to the next that lies there: the other strands, nearest first, then the part, then the first strand again. "The same place" is within 6 units of the last click, with the same picture.
 
 **With a tool**

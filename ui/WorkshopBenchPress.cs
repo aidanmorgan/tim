@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -34,9 +35,9 @@ public partial class Workshop
     private TakenPlace TakenAt(BenchAim aim, ReadOnlySpan<Vector2> marks)
     {
         if (MarkAt(aim.At, marks) is { } mark) return mark;
-        var shown = ShapesFor(aim);
-        var press = BenchPoints.Press(aim.At, [], shown.Shapes.AsSpan());
-        return new(press.Target, press.Index, press.Target == BenchTarget.Part ? shown.Parts[press.Index] : null);
+        var near = PartsNear(aim);
+        var press = BenchPoints.Press(aim.At, [], near.Shapes.AsSpan());
+        return new(press.Target, press.Index, press.Target == BenchTarget.Part ? near.Parts[press.Index] : null);
     }
 
     private static TakenPlace? MarkAt(Vector2 at, ReadOnlySpan<Vector2> marks) =>
@@ -45,19 +46,47 @@ public partial class Workshop
     /// <summary>What the outline of a part on the page depends on, besides the view.</summary>
     private readonly record struct DrawnPart(MachinePart Part, Transform3D Pose, ulong ArtworkChanges);
 
-    /// <summary>The parts of one picture of the bench front to back, with their shapes, and what they were worked out from.</summary>
-    private sealed record PartShapes(BenchView View, BenchPage Page, ImmutableArray<DrawnPart> Drawn, ImmutableArray<MachinePart> Parts, ImmutableArray<BenchShape> Shapes);
+    /// <summary>The parts near an aim front to back, with their shapes.</summary>
+    private readonly record struct NearParts(ImmutableArray<MachinePart> Parts, ImmutableArray<BenchShape> Shapes);
+
+    /// <summary>The shapes of parts in one view of one page, each with what it was worked out from.</summary>
+    private sealed record PartShapes(BenchView View, BenchPage Page, Dictionary<MachinePart, (DrawnPart Drawn, BenchShape Shape)> Of);
 
     private PartShapes? _partShapes;
+    /// <summary>How far the artwork of a part reaches from the part's own place, and the state of the artwork for which that holds.</summary>
+    private readonly Dictionary<MachinePart, (ulong ArtworkChanges, float Reach)> _partReach = [];
+    private InstalledParts? _shapesOf;
 
-    /// <summary>The shapes that this aim finds. They are worked out once for a picture of the bench, because the pointer asks at each of its moves.</summary>
-    private PartShapes ShapesFor(BenchAim aim)
+    /// <summary>The parts that a press here can take or that can hide a strand there. In a Run many parts move in each frame, so only these few
+    /// get a shape, and they get a new one only when they are drawn in another way.</summary>
+    private NearParts PartsNear(BenchAim aim)
     {
-        var drawn = World.Parts.Where(part => part.Visible && InLayer(part, aim.Layer)).Select(part => new DrawnPart(part, part.GlobalTransform, part.ArtworkChanges));
-        if (_partShapes is { } kept && kept.View == aim.View && kept.Page.IsSameAs(aim.Page) && drawn.SequenceEqual(kept.Drawn)) return kept;
-        ImmutableArray<DrawnPart> now = [.. drawn];
-        ImmutableArray<MachinePart> parts = [.. now.OrderBy(row => aim.View.Depth(row.Pose.Origin)).Select(row => row.Part)];
-        return _partShapes = new(aim.View, aim.Page, now, parts, [.. parts.Select(part => BenchPoints.Shape(aim.Page, Outline(part, aim.View)))]);
+        if (_shapesOf != World.InstalledParts)
+        {
+            (_shapesOf, _partShapes) = (World.InstalledParts, null);
+            _partReach.Clear();
+        }
+        if (_partShapes is not { } kept || kept.View != aim.View || !kept.Page.IsSameAs(aim.Page)) _partShapes = kept = new(aim.View, aim.Page, []);
+        var near = new List<(MachinePart Part, BenchShape Shape, float Depth)>();
+        foreach (var part in World.Parts)
+        {
+            if (!part.Visible || !InLayer(part, aim.Layer)) continue;
+            var now = new DrawnPart(part, part.GlobalTransform, part.ArtworkChanges);
+            if (aim.View.On(now.Pose.Origin).DistanceTo(aim.At) > ReachOf(now) * aim.View.Scale + BenchPoints.Reach) continue;
+            if (!kept.Of.TryGetValue(part, out var known) || known.Drawn != now)
+                kept.Of[part] = known = (now, BenchPoints.Shape(aim.Page, Outline(part, aim.View)));
+            near.Add((part, known.Shape, aim.View.Depth(now.Pose.Origin)));
+        }
+        var ordered = near.OrderBy(row => row.Depth).ToArray();
+        return new([.. ordered.Select(row => row.Part)], [.. ordered.Select(row => row.Shape)]);
+    }
+
+    private float ReachOf(DrawnPart drawn)
+    {
+        if (_partReach.TryGetValue(drawn.Part, out var known) && known.ArtworkChanges == drawn.ArtworkChanges) return known.Reach;
+        var reach = Corners(drawn.Part).Select(drawn.Pose.Origin.DistanceTo).DefaultIfEmpty().Max();
+        _partReach[drawn.Part] = (drawn.ArtworkChanges, reach);
+        return reach;
     }
 
     private MachinePart? PartAt(BenchAim aim) => TakenAt(aim, []).Part;
@@ -65,17 +94,17 @@ public partial class Workshop
     /// <summary>A place in front of everything on the bench lies this far towards the player.</summary>
     private const float InFrontOfAll = 100;
 
-    /// <summary>Whether a part hides this place of the bench from the player. One that is seen through does not.</summary>
+    /// <summary>Whether a part hides this place near the aim from the player. One that is seen through does not.</summary>
     private bool IsHidden(Vector3 place, BenchAim aim)
     {
-        var (at, shown, player) = (aim.View.On(place), ShapesFor(aim), place - aim.View.Forward * InFrontOfAll);
-        for (var i = 0; i < shown.Parts.Length; i++)
-            if (BenchPoints.Contains(shown.Shapes[i].Outline, at) && OpacityOf(shown.Parts[i]) >= 1f && StandsBetween(shown.Parts[i], place, player)) return true;
+        var (at, near, player) = (aim.View.On(place), PartsNear(aim), place - aim.View.Forward * InFrontOfAll);
+        for (var i = 0; i < near.Parts.Length; i++)
+            if (BenchPoints.Contains(near.Shapes[i].Outline, at) && OpacityOf(near.Parts[i]) >= 1f && StandsBetween(near.Parts[i], place, player)) return true;
         return false;
     }
 
     /// <summary>Whether something solid of this part is drawn between the two places. The outline cannot tell: it covers empty space too, as
-    /// that under a handle.</summary>
+    /// that under a handle. Each mesh of the delivered parts has one surface.</summary>
     private static bool StandsBetween(MachinePart part, Vector3 from, Vector3 to)
     {
         foreach (var drawn in part.AuthoredRenderMeshes)

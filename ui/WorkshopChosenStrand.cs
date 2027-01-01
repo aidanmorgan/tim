@@ -69,7 +69,7 @@ public partial class Workshop
         foreach (var near in StrandPicking.Near(pieces.OnPage, aim.At, StrandPicking.Reach))
         {
             var link = _drawnStrands[near.Strand].Link;
-            if ((ToolInUse is { } tool && link.Domain != tool) || (part is not null && !IsSeenThere(near, pieces.OnBench[near.Piece], aim))) continue;
+            if ((ToolInUse is { } tool && link.Domain != tool) || (part is not null && !LiesUnder(near, aim)) || !IsSeenThere(near, aim)) continue;
             var strand = new Choosable(StrandOf(link), null);
             if (!there.Contains(strand)) there.Add(strand);
         }
@@ -77,19 +77,23 @@ public partial class Workshop
         return there;
     }
 
-    /// <summary>Whether this strand, over a part, lies right under the aim and the part does not hide it there.</summary>
-    private bool IsSeenThere(StrandNear near, ShownSegment piece, BenchAim aim)
+    /// <summary>Whether the aim is on the line of this strand, so that a click there does not mean the part behind it.</summary>
+    private bool LiesUnder(StrandNear near, BenchAim aim) =>
+        near.Distance <= PiecesIn(aim.View).OnBench[near.Piece].Look.Radius * aim.View.Scale + StrandPicking.ReachOverPart;
+
+    /// <summary>Whether no part hides this strand where it is nearest to the aim. What the player does not see there is neither marked nor
+    /// taken, also over the free bench beside the part.</summary>
+    private bool IsSeenThere(StrandNear near, BenchAim aim)
     {
-        var look = piece.Look;
-        return near.Distance <= look.Radius * aim.View.Scale + StrandPicking.ReachOverPart &&
-            (look.InFront || !IsHidden(piece.Start.Lerp(piece.End, near.Along) - aim.View.Forward * look.Radius, aim)); // Its side towards the player.
+        var (start, end, look) = PiecesIn(aim.View).OnBench[near.Piece];
+        return look.InFront || !IsHidden(start.Lerp(end, near.Along) - aim.View.Forward * look.Radius, aim); // Its side towards the player.
     }
 
     /// <summary>The strand of another kind than the taken tool's that lies here over the free bench.</summary>
     private WorkshopConnection? OtherKindAt(BenchAim aim, WorkshopConnectionDomain domain)
     {
         foreach (var near in StrandPicking.Near(PiecesIn(aim.View).OnPage, aim.At, StrandPicking.Reach))
-            if (_drawnStrands[near.Strand].Link is var link && link.Domain != domain) return link;
+            if (_drawnStrands[near.Strand].Link is var link && link.Domain != domain && IsSeenThere(near, aim)) return link;
         return null;
     }
 
@@ -147,8 +151,7 @@ public partial class Workshop
         SayChosen();
         _chosenInRun = _inRun;
         if (!_inRun) { SayWhatCanBeDone(); return; }
-        _status.Text = ChosenWords(strand);
-        _toldOfStrand = _status.Said;
+        TellOfStrandInRun(strand);
         RefreshCut();
     }
 
@@ -180,7 +183,7 @@ public partial class Workshop
         _tools.LetGo();
         var atOnce = _line.IsEmpty;
         // Clicks wait in the same line, so what is chosen at its turn is what was clicked before the press and not what was clicked after it.
-        AskToBuild(() => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce));
+        AskToBuild(() => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce), ofThisMachine: true);
     }
 
     /// <summary>The strand stays chosen until the machine has taken the change.</summary>
@@ -208,8 +211,18 @@ public partial class Workshop
     /// <summary>"Power wire: Battery to Lamp".</summary>
     private string NameOf(ChosenStrand strand) => $"{ConnectionKinds.Of(strand.Whole.Domain).Title}: {Sockets.Connected(strand.Whole)}";
 
-    private string ChosenWords(ChosenStrand strand) => $"{NameOf(strand)}. " + (!_inRun ? "Delete or Remove takes it away."
-        : RopeToCut is null ? "Press Back to building to remove it." : "Press Cut rope to cut it.");
+    private string ChosenWords(ChosenStrand strand) => $"{NameOf(strand)}. " + (!_inRun ? "Delete or Remove takes it away." : CutOfChosen().State switch
+    {
+        RopeCut.None => "Press Back to building to remove it.",
+        RopeCut.Offered => "Press Cut rope to cut it.",
+        RopeCut.Asked => StandsStill ? "It is cut when the machine goes on." : "It is cut in a moment.",
+        RopeCut.Done => "It is cut. Press Back to building to bring it back.",
+        var state => throw new ArgumentOutOfRangeException(nameof(strand), state, null)
+    });
+
+    /// <summary>How far the cut of the chosen rope is in a Run. A cut anywhere parts the whole rope, so all its legs have one answer.
+    /// <see cref="None"/> is for a wire or a belt, and for a rope of a machine that takes nothing any more.</summary>
+    private enum RopeCut { None, Offered, Asked, Done }
 
     private WorkshopButton _cutButton = null!;
     private Label _cutState = null!;
@@ -217,24 +230,50 @@ public partial class Workshop
     /// <summary>The one button that a chosen rope has in a Run, and the words that take its place.</summary>
     private void MakeCut()
     {
-        _cutButton = SignalButton("Cut rope", () => { if (_strand is { } rope) ChangeConnection(rope.Whole, false); });
+        _cutButton = SignalButton("Cut rope", () => { if (CutOfChosen() is (RopeCut.Offered, { } rope)) AskMachine(new(WorkshopCommandKind.CutRope, Rope: rope)); });
         _cutState = Text("", 14, Muted);
         _partDockContents.AddChild(_cutButton);
         _partDockContents.AddChild(_cutState);
     }
 
-    /// <summary>The chosen rope, as long as the machine can still cut it.</summary>
-    private RopeSpanId? RopeToCut => _strand is { } strand && MachineTakesCommands
-        ? DrawnConnections().FirstOrDefault(drawn => strand.Has(drawn.Link)).Rope?.Span : null;
+    /// <summary>The one answer for the button, the words in its place and the status line.</summary>
+    private (RopeCut State, RopeSpanId? Rope) CutOfChosen()
+    {
+        if (!_inRun || _strand is not { } strand || DrawnConnections().FirstOrDefault(drawn => strand.Has(drawn.Link)).Rope?.Span is not { } span) return (RopeCut.None, null);
+        var read = World.WorkshopRead;
+        if (Observed(span, read.Presentation.Ropes) is not { } chosen) return (RopeCut.None, span);
+        if (chosen.Integrity == RopeIntegrity.Cut) return (RopeCut.Done, span);
+        if (!MachineTakesCommands) return (RopeCut.None, span);
+        foreach (var leg in read.Presentation.Ropes)
+            if (leg.Route == chosen.Route && (_runWishes.HasCut(leg.Id) || _queuedCuts.Contains((read.Epoch, leg.Id)))) return (RopeCut.Asked, span);
+        return (RopeCut.Offered, span);
+    }
 
     /// <summary>The chosen rope offers its cut. Once that is asked for, words say how far it is: only what can be pressed is a button.</summary>
     private void RefreshCut()
     {
-        var rope = RopeToCut;
-        var asked = rope is { } span && (_runWishes.HasCut(span) || _queuedCuts.Contains((World.WorkshopRead.Epoch, span)));
-        var words = StandsStill ? "Cut when the machine goes on" : "Cut in a moment";
-        if (asked && _cutState.Text != words) _cutState.Text = words;
-        (_cutButton.Visible, _cutState.Visible) = (rope is not null && !asked, asked);
+        var state = CutOfChosen().State;
+        var words = state switch
+        {
+            RopeCut.None or RopeCut.Offered => "",
+            RopeCut.Asked => StandsStill ? "Cut when the machine goes on" : "Cut in a moment",
+            RopeCut.Done => "Rope cut",
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state, null)
+        };
+        if (_cutState.Text != words) _cutState.Text = words;
+        (_cutButton.Visible, _cutState.Visible) = (state == RopeCut.Offered, words.Length > 0);
+        var cut = (state, StandsStill);
+        if (cut != _cutTold && _inRun && _strand is { } strand && _toldOfStrand == _status.Said) TellOfStrandInRun(strand);
+        _cutTold = cut;
+    }
+
+    /// <summary>The state of the cut that the panel and the line last told of.</summary>
+    private (RopeCut State, bool StandsStill) _cutTold;
+
+    private void TellOfStrandInRun(ChosenStrand strand)
+    {
+        _status.Text = ChosenWords(strand);
+        _toldOfStrand = _status.Said;
     }
 
     /// <summary>Follows in each frame the strand under the pointer and the chosen one, before the hint line speaks of them.</summary>
