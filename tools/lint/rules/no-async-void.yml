@@ -1,8 +1,12 @@
 id: no-async-void
 language: csharp
 severity: error
-message: 'No async void, not even in an override, a signal handler or a local function. Start a Task that catches its own failure, and keep it where its owner can await it.'
-note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(). An async lambda or anonymous method given to an Action is async void too; that needs types and is not read here.'
+message: 'No async void, not even in an override, a signal handler, a local function or a lambda for an event or an Action. Start a Task that catches its own failure, and keep it where its owner can await it.'
+note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(), and button.Pressed += () => Opening = OpenAsync(). An async lambda is read where the syntax shows that nobody gets its Task: behind +=, and where Action or EventHandler is written. An async lambda passed as an argument, or assigned to an Action that is declared elsewhere, is the same fault; that needs types and is not read here.'
+utils:
+  hands-no-task-back:
+    any: [{ kind: identifier }, { kind: qualified_name }, { kind: generic_name }, { kind: nullable_type }]
+    regex: '^(global::)?(System\.)?(Action|EventHandler)\s*(<[^>].*>)?\s*\??$'
 rule:
   any:
     - kind: method_declaration
@@ -13,3 +17,18 @@ rule:
       all:
         - has: { kind: modifier, regex: ^async$ }
         - has: { field: type, regex: ^void$ }
+    - all:
+        - any: [{ kind: lambda_expression }, { kind: anonymous_method_expression }]
+        - has: { kind: modifier, regex: ^async$ }
+        - inside:
+            any:
+              - kind: assignment_expression
+                has: { regex: '^\+=$' }
+              - any: [{ kind: variable_declaration }, { kind: property_declaration }, { kind: object_creation_expression }, { kind: cast_expression }, { kind: local_function_statement }]
+                has: { field: type, matches: hands-no-task-back }
+              - kind: method_declaration
+                has: { field: returns, matches: hands-no-task-back }
+            # Only through what hands the lambda on unchanged.
+            stopBy:
+              not:
+                any: [{ kind: parenthesized_expression }, { kind: conditional_expression }, { kind: argument }, { kind: argument_list }, { kind: variable_declarator }, { kind: arrow_expression_clause }]
