@@ -1528,7 +1528,7 @@ internal static partial class MaintainabilityGate
             .. Isolated(work, "playtest")], Coupling: true);
         yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", .. Isolated(work, "solution")], Coupling: true);
         yield return new("web", ["build", "CuriousContraptions.web/CuriousContraptions.web.csproj", "-noAutoResponse",
-            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", .. Isolated(work, "web")], Coupling: true);
+            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", "-p:TwoDogExportPack=false", .. Isolated(work, "web")], Coupling: true);
         // File-based apps reject MSBuild-only switches; a separate artifacts path never overwrites a running app.
         // They have no project references, so coupling reads only the three project builds above.
         foreach (var app in await FileBasedAppsAsync(root))

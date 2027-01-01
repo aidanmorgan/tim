@@ -1850,16 +1850,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 <a id="godot-exporter-crash"></a>
 
-### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
+### Godot's exporter sometimes crashes (first seen in the commit hook's web build, 1 January 2027)
 
 - **source:** the first attempt to commit `ae889124`, 23:16:51, about 14 s after the exporter started, load average about 80.
 - **summary:** the step that packs the web game (`2dog.import --export-pack Web`) ended with code 139, so the hook refused the commit. The same staged files passed at the second attempt.
 - **evidence:** `EXC_BAD_ACCESS` at address 0x0 on a thread of Godot's own: `libgodot-editor.dylib+30017404`, called from `+21491420`. Report: `dotnet-2027-01-01-231653.ips` in `~/Library/Logs/DiagnosticReports`.
 - **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
-- **cause:** not known. The commit changed no scene, asset or C# of the game.
-- **if it comes again:** compare the two offsets first.
+- **again:** 2 January 2027, 00:32:36, load about 64, in the commit check of a change to documents only. Again code 139 and address 0x0, but at `libgodot-editor.dylib+70557628`, called from `+75743632` (`dotnet-2027-01-02-003242.ips`). The same files passed at the next attempt. A third report in the same library, `dotnet-2027-01-01-234553.ips` (`+14274932`, `+70280284`), is of an unknown lane.
+- **cause:** not known. The offsets differ each time, and neither commit changed a scene, asset or C# of the game.
+- **what stops it from refusing sound commits:** the commit check, the full round and the maintainability gate no longer run the export ([record](spec-commit-check-2.md)). It still runs in the pack check of `publish-slice` and on GitHub, where a crash can still come.
+- **if it comes again:** compare the offsets first.
 - **owner:** unassigned.
-- **status:** open.
+- **status:** open for the cause.
 
 <a id="arch-9a-row-count"></a>
 

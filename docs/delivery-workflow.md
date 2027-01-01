@@ -48,7 +48,7 @@ dotnet restore CuriousContraptions.slnx --nologo --disable-parallel -noAutoRespo
 dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -noAutoResponse "-bl:$local_gate_logs/solution.binlog"
 dotnet build CuriousContraptions.Playtest.slnf --no-dependencies -c Debug --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true -noAutoResponse "-bl:$local_gate_logs/playtest.binlog"
 dotnet restore CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --disable-parallel -noAutoResponse
-dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -noAutoResponse "-bl:$local_gate_logs/web.binlog"
+dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -noAutoResponse "-bl:$local_gate_logs/web.binlog"
 dotnet build tools/anvil/CheckStagedTests.cs --nologo --no-incremental "-bl:$local_gate_logs/check-staged-tests.binlog"
 dotnet build tools/anvil/VerifyPolicy.cs --nologo --no-incremental "-bl:$local_gate_logs/verify-policy.binlog"
 ```

@@ -33,7 +33,7 @@ public sealed partial class CSharpStaticGateTests
         "build SNAPSHOT/CuriousContraptions.slnx -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/solution.binlog",
         "build SNAPSHOT/CuriousContraptions.Playtest.slnf --no-dependencies -p:PlaytestDiagnostics=true -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/playtest.binlog",
         "restore SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -nologo -v q --disable-parallel -noAutoResponse",
-        "build SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/web.binlog",
+        "build SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/web.binlog",
         "build SNAPSHOT/tools/anvil/CheckStagedTests.cs -nologo -v q -bl:LOGS/check-staged-tests.binlog",
         "build SNAPSHOT/tools/anvil/VerifyPolicy.cs -nologo -v q -bl:LOGS/verify-policy.binlog",
         "run --file SNAPSHOT/tools/anvil/CheckStagedTests.cs",
@@ -102,6 +102,14 @@ public sealed partial class CSharpStaticGateTests
     [InlineData(".github/workflows/pages.yml", "run: node tools/lint/check.ts --built")]
     [InlineData(".claude/settings.json", "\"command\": \"sh \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/no-hook-bypass.sh\\\"\",")]
     public void EveryCallerStillRunsTheOneCheck(string file, string line) =>
+        Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
+
+    /// <summary>Defect: these builds want only the compiler, but without the last property they also run Godot's exporter, which can crash and
+    /// then fails a sound full round or maintainability gate. The commit check's own build is in <see cref="CSharpSteps"/>.</summary>
+    [Theory]
+    [InlineData(".claude/skills/full-round/full-round.sh", "dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -noAutoResponse \"-bl:$logs/web.binlog\" &&")]
+    [InlineData("tools/anvil/VerifyPolicy.cs", "\"-p:WasmBuildOnlyAfterPublish=true\", \"-p:TwoDogAutoImport=false\", \"-p:TwoDogExportPack=false\", .. Isolated(work, \"web\")], Coupling: true);")]
+    public void TheWebBuildsOfTheRoundAndTheGateRunNoExport(string file, string line) =>
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
     /// <summary>GitHub checks the code before it spends a build on it, and before anything is published. The typed steps need the builds.</summary>
