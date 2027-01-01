@@ -7,6 +7,7 @@ using CuriousContraptions.Gpu;
 using Godot;
 using ColliderDescriptor = CuriousContraptions.Abstractions.ColliderDescriptor;
 using CollisionParticipation = CuriousContraptions.Abstractions.CollisionParticipation;
+using GeometryPositions = CuriousContraptions.Abstractions.GeometryPositions;
 
 namespace CuriousContraptions;
 
@@ -967,8 +968,9 @@ public sealed partial class PlacementPose
         if (mechanical.CompliantSurface is { } bed)
             found.Add(new(geometry, BoxRow, position + rotation * new Vector3(0f, bed.RestHeight - BedHalfThickness, 0f), rotation * Vector3.Right,
                 rotation * Vector3.Up, rotation * Vector3.Back, new(bed.HalfExtents.X, BedHalfThickness, bed.HalfExtents.Y), 0f));
+        var values = bundle.Parameters(entry, parameters);
         var bodies = WorkshopPhysicsCompiler.AssembleInitialBodies(WorkshopPhysicsCompiler.InitialPose.Capture(Numeric(position),
-            new(rotation.X, rotation.Y, rotation.Z, rotation.W)), bundle.Parameters(entry, parameters), mechanical.Sliders, mechanical.Hinges).Slots;
+            new(rotation.X, rotation.Y, rotation.Z, rotation.W)), values, mechanical.Sliders, GeometryPositions.Hinges(entry, values)).Slots;
         for (var i = 1; i < bodies.Length; i++)
         {
             var turn = bodies[i].Orientation;

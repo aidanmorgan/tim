@@ -175,13 +175,9 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
         if (!DeclaredPhysics.Contains(candidate.Part)) return (at, PlacementRefusal.None);
         var entry = DeclaredPhysics.Of(candidate.Part);
         if (entry.Mechanical?.KinematicMode != KinematicMode.Dynamic) return (at, PlacementRefusal.None);
-        var shapes = Pose(bundle.Colliders(entry), at, rotation);
-        float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
-        foreach (var shape in shapes)
-        {
-            bottom = MathF.Min(bottom, shape.Centre.Y - shape.SupportDistance(Vector3.Down));
-            top = MathF.Max(top, shape.Centre.Y + shape.Height);
-        }
+        var solids = bundle.Colliders(entry, candidate.Parameters?.ToBundleValues());
+        var shapes = Pose(solids, at, rotation);
+        var (bottom, top) = Heights(shapes);
         var statics = Statics(placed, candidate.Body);
         float? rest = null;
         var owner = default(GpuBodyId);
@@ -205,12 +201,24 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
                 foreach (var shape in shapes)
                     lift = RestAbove(shape, item.Shape, lift, intervals);
         var lifted = at with { Y = at.Y + lift };
-        var raised = Pose(bundle.Colliders(entry), lifted, rotation);
+        var raised = Pose(solids, lifted, rotation);
         if (!Within(raised)) return (lifted, PlacementRefusal.RestOutsideBench);
         foreach (var other in statics)
             if (!other.Shape.Row.Hollow && Array.Exists(raised, shape => Overlaps(shape, other.Shape, ContactSlop)))
                 return (lifted, PlacementRefusal.IntoPart);
         return (lifted, PlacementRefusal.None);
+    }
+
+    /// <summary>The lowest and the highest point of a part's posed shapes.</summary>
+    private static (float Bottom, float Top) Heights(Posed[] shapes)
+    {
+        float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+        foreach (var shape in shapes)
+        {
+            bottom = MathF.Min(bottom, shape.Centre.Y - shape.SupportDistance(Vector3.Down));
+            top = MathF.Max(top, shape.Centre.Y + shape.Height);
+        }
+        return (bottom, top);
     }
 
     /// <summary>The posed fixed colliders of the placed Static parts other than the candidate: what a part rests on.</summary>

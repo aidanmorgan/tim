@@ -38,7 +38,7 @@ Closest delivered shape: the Clear pipe (`elements/Pipe/PipeElementDeclaration.c
 - **Body.** One static body, mass 0. Axis local X; origin at the centre. L is `length`.
 - **Collider (one).** Tube: bore 0.10, outer radius 0.14, length L; its half-length is bound to `length` (multiplier 0.5), as the Clear pipe's shell (`PipeElementDeclaration.cs:52`).
 - **Liquid node.** One fitting, zero volume, no seat.
-- **Mouths.** `Start` at (−L/2, 0, 0), normal −X; `End` at (+L/2, 0, 0), normal +X; pipe bore, Bidirectional; positions bound to `length` (`SocketParameterBinding`, as `PipeElementDeclaration.cs:46`). Either end may be upstream.
+- **Mouths.** `Start` at (−L/2, 0, 0), normal −X; `End` at (+L/2, 0, 0), normal +X; pipe bore, Bidirectional; positions bound to `length` (`GeometryParameterBinding`, as in `PipeElementDeclaration.cs`). Either end may be upstream.
 
 | Parameter | Type | Unit | Default | Min | Max | Editor policy |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -32,7 +32,7 @@ public sealed class ComposedPhysicalObservationTests
             Metadata = template.Metadata with { Id = "composed_actuators" },
             Footprint = new(3, 2, 2, 0),
             Colliders = [shape with { Offset = new(0, -2, 0) }],
-            ColliderBindings = [], SnapSockets = null,
+            GeometryBindings = [], SnapSockets = null,
             Mechanical = template.Mechanical! with { Sliders = reverse ? sliders.Reverse().ToArray() : sliders, MovingBodyColliders = [[shape], [shape]] },
             Electrical = template.Electrical! with
             {
@@ -70,7 +70,7 @@ public sealed class ComposedPhysicalObservationTests
         var anchor = TestBundle.Entry(new("rope_anchor"));
         var obstacle = anchor with { Metadata = anchor.Metadata with { Id = "actuator_obstacle" },
             Colliders = [new(CuriousContraptions.Abstractions.ColliderShapeKind.Box, new(.4f, .1f, .4f),
-                Vector3.Zero, Quaternion.Identity, new(0, 0, 0, .1f), 0)], ColliderBindings = [] };
+                Vector3.Zero, Quaternion.Identity, new(0, 0, 0, .1f), 0)], GeometryBindings = [] };
         Assert.Empty(BundleValidator.Validate([new("obstacle", obstacle)]));
         using var physics = DeclaredPhysics.Scoped([entry, obstacle]);
         PartId part = new(entry.Metadata.Id);

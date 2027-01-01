@@ -128,10 +128,28 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     {
         var parameters = StageParameters(Definition, _presentation, _writers, values, _activeDeclaredBindings);
         var transforms = StageParameterTransforms(parameters.Writes);
-        _physicalSpans.Stage(transforms.ToDictionary(pair => pair.Key, pair => pair.Value.Frame), collapsedBases: collapsedBases);
+        var (live, rest) = StageMovedBodies(parameters.Values);
+        foreach (var (target, transform) in transforms) live.Add(target, transform.Frame);
+        _physicalSpans.Stage(live, collapsedBases: collapsedBases);
+        ApplyTransforms(rest);
         ApplyParameterTransforms(transforms);
         ApplyParameters(parameters);
         _physicalSpans.Apply();
+    }
+
+    /// <summary>The bodies that start elsewhere at these settings than at the drawn ones. Every other body keeps the pose its machine gave it.</summary>
+    private (Dictionary<Node3D, Transform3D> Live, Dictionary<Node3D, Transform3D> Authored) StageMovedBodies(IReadOnlyDictionary<string, float> values)
+    {
+        var artwork = _artwork ?? throw new InvalidOperationException("The part has no artwork to resize yet.");
+        var drawn = StageBodies(this, Definition, artwork, _presentationParameters).Live;
+        var (live, rest, _) = StageBodies(this, Definition, artwork, values);
+        foreach (var (target, pose) in drawn)
+        {
+            if (live[target] != pose) continue;
+            live.Remove(target);
+            rest.Remove(target);
+        }
+        return (live, rest);
     }
 
     private sealed record ParameterPlan(FrozenDictionary<string, float> Values, Vector3 Dimensions, float Radius,
@@ -237,7 +255,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         if (Definition is null) throw new InvalidOperationException("Part requires an admitted definition.");
         var artwork = ResolveArtwork(this, Definition);
         var parameters = StageParameters(Definition, _presentation, artwork.Writers, DefaultParameters(Definition), NoActiveWriters);
-        var (live, rest, parentFrame) = StageDefaultBodies(this, Definition, artwork);
+        var (live, rest, parentFrame) = StageBodies(this, Definition, artwork, parameters.Values);
         PreparePresentation(artwork, parameters, rest, [], live, parentFrame)();
     }
 
@@ -301,9 +319,11 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         compiled.TryGetValue(id, out var body) && body.Id == id && body.Owner == owner ? body :
             throw new ArgumentException("Compiled body is absent from its native presentation owner.");
 
-    private static (Dictionary<Node3D, Transform3D> Live, Dictionary<Node3D, Transform3D> Authored, Transform3D ParentFrame) StageDefaultBodies(
-        Node3D root, PartDefinition definition, NativeArtwork artwork)
+    /// <summary>The part's moving bodies as they stand on the bench at these settings.</summary>
+    private static (Dictionary<Node3D, Transform3D> Live, Dictionary<Node3D, Transform3D> Authored, Transform3D ParentFrame) StageBodies(
+        Node3D root, PartDefinition definition, NativeArtwork artwork, IReadOnlyDictionary<string, float> values)
     {
+        var poses = definition.BodyPoses(values);
         var parent = root.GetParent() as Node3D;
         var rootParent = parent is null ? Transform3D.Identity : WorkshopPhysicalPresentation.ProspectiveFrame(parent, null);
         var ownerFrame = WorkshopPhysicalPresentation.ProspectiveFrame(root, null);
@@ -311,7 +331,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         var rest = new Dictionary<Node3D, Transform3D>(artwork.Bodies.Length);
         foreach (var (slot, body) in artwork.Bodies)
         {
-            var pose = definition.DefaultBodyPoses[slot.Value];
+            var pose = poses[slot.Value];
             var desired = ownerFrame * WorkshopPhysicalPresentation.BodyTransform(pose.Cell, pose.Local, pose.Rotation);
             StageBody(body, desired, root, rootParent, live, Vector3.Zero);
             StageBody(body, desired, root, rootParent, rest, body.RestOffset);
@@ -575,7 +595,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
             if (artwork is not Node3D root) throw new ArgumentException("Declared scene requires a Node3D root.");
             var prepared = ResolveArtwork(root, definition);
             var parameters = StageParameters(definition, services, prepared.Writers, DefaultParameters(definition), NoActiveWriters);
-            var (live, rest, parentFrame) = StageDefaultBodies(root, definition, prepared);
+            var (live, rest, parentFrame) = StageBodies(root, definition, prepared, parameters.Values);
             _ = StageInitialSpans(prepared, parameters, rest, live, root, parentFrame);
         }
         finally { artwork.Free(); }

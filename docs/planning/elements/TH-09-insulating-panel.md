@@ -32,7 +32,7 @@ Follows the delivered Wall for parameter-bound colliders and art on one static b
   | `col_lower` | (0, −t ÷ 4, 0) | (0.50, t ÷ 4, 0.40) | lower layer; thermal face of node `lower` |
   | `col_upper` | (0, +t ÷ 4, 0) | (0.50, t ÷ 4, 0.40) | upper layer; thermal face of node `upper` |
 
-  Four `ColliderParameterBinding` rows: `HalfExtentY` = 0.25 × t and `OffsetY` = ∓0.25 × t for each (`GeometryComponent`, `CuriousContraptions.Abstractions/SceneGeometry.cs:24`). Two colliders because a face is a collider (T2) and the two sides must be different nodes.
+  Four `GeometryParameterBinding` rows: `HalfExtentY` = 0.25 × t and `OffsetY` = ∓0.25 × t for each (`GeometryComponent`, `CuriousContraptions.Abstractions/GeometryBindings.cs`). Two colliders because a face is a collider (T2) and the two sides must be different nodes.
 - **Material (f32).** Friction 0.6, restitution 0.05, rolling resistance 0. Like every collider it blocks light and sound.
 - **Thermal nodes.** `lower` and `upper`: heat capacity 5 J/K each (light fibre board, declared); ambient conductance 0.2 W/K each (edges and uncovered margin, declared); face conductance 16 W/K (ceramic).
 - **Internal link.** `lower` ↔ `upper`, a slab (TH-08 C3): conductivity 0.05 W/(m·K), area 0.8 m², length `thickness`, so G = 0.04 ÷ t: 0.8 W/K at 0.05 m, 0.4 W/K at 0.10 m, 0.2 W/K at 0.20 m.

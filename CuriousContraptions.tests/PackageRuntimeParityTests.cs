@@ -91,7 +91,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             Assert.True(new ElementFootprint(bodies.Length, bodies.Count(body => body.Motion != RigidMotionKind.Static), scene.Prismatics.Length, scene.Revolutes.Length) ==
                 declaration.Footprint, $"{package.Package}: footprint {declaration.Footprint} declared.");
             var colliders = scene.Colliders.ToArray().Where(collider => collider.Body == Owner).ToArray();
-            AssertColliders(package.Package, ExpectedColliders(TestBundle.Entry(id)), colliders.Select(collider => (collider.Shape, collider.Pose, collider.Radius.Value,
+            AssertColliders(package.Package, ExpectedColliders(TestBundle.Entry(id), TestBundle.Entry(id).Colliders, body: 0), colliders.Select(collider => (collider.Shape, collider.Pose, collider.Radius.Value,
                 collider.HalfExtents)).ToArray());
             AssertMaterials(package.Package, TestBundle.Entry(id).Colliders, colliders, scene.Materials.ToArray());
 
@@ -253,7 +253,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 var colliders = scene.Colliders.ToArray().Where(collider => collider.Body == joint.BodyB).ToArray();
                 var mechanical = TestBundle.Entry(id).Mechanical!;
                 var baked = mechanical.MovingBodyColliders[mechanical.Sliders.Count + i];
-                AssertColliders(where + ".MovingBody", baked, colliders.Select(collider => (collider.Shape, collider.Pose,
+                AssertColliders(where + ".MovingBody", ExpectedColliders(TestBundle.Entry(id), baked, mechanical.Sliders.Count + i + 1), colliders.Select(collider => (collider.Shape, collider.Pose,
                     collider.Radius.Value, collider.HalfExtents)).ToArray());
                 AssertMaterials(where + ".MovingBody", baked, colliders, scene.Materials.ToArray());
             }
@@ -846,16 +846,16 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
     // Baked art is unscaled. Parameter bindings apply even at their default;
     // Weight's authored default scale is .136734*4+.453070 = 1.000006.
     // Evaluate the declared affine contract here, independently of BundleGeometry.
-    private static ColliderDescriptor[] ExpectedColliders(CuriousContraptions.Bundle.BundleEntry entry)
+    private static ColliderDescriptor[] ExpectedColliders(CuriousContraptions.Bundle.BundleEntry entry, IReadOnlyList<ColliderDescriptor> baked, int body)
     {
-        return entry.Colliders.Select((shape, index) =>
+        return baked.Select((shape, index) =>
         {
             float Value(GeometryComponent component, float unbound)
             {
-                var bindings = entry.ColliderBindings.Where(b => b.Collider == index && b.Component == component).ToArray();
+                var bindings = entry.GeometryBindings.Where(b => b.Target == GeometryTarget.ForCollider(index, body) && b.Component == component).ToArray();
                 if (bindings.Length == 0) return unbound;
                 var binding = Assert.Single(bindings);
-                var parameter = Assert.Single(entry.Metadata.Parameters, p => p.Key == binding.Parameter);
+                var parameter = Assert.Single(entry.Metadata.Parameters, p => p.Key == binding.Parameter.Value);
                 return binding.Multiplier * parameter.Default + binding.Offset;
             }
             return shape with

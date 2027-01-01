@@ -125,13 +125,13 @@ public sealed class ComposedPhysicalSignalTests
         var original = TestBundle.Entry(new("pressure_plate"));
         var sensor = Assert.IsType<SignalThresholdDescriptor>(Assert.Single(original.Signal!.Nodes));
         var load = Assert.IsType<ContactLoadObservation>(sensor.Observation);
-        var geometry = BundleGeometry.Colliders(original).ToArray();
+        var geometry = RuntimeTestServices.Bundle.Colliders(original).ToArray();
         var entry = original with
         {
             Metadata = original.Metadata with { Id = part.Value },
             Colliders = [.. geometry.Select(collider => collider with { Offset = collider.Offset - new Vector3(2, 0, 0) }),
                 .. geometry.Select(collider => collider with { Offset = collider.Offset + new Vector3(2, 0, 0) })],
-            ColliderBindings = [],
+            GeometryBindings = [],
             Ports = original.Ports.Where(port => port.Domain == SimulationDomain.Electrical).ToArray(),
             Electrical = original.Electrical! with { SupplyGraph = original.Electrical!.SupplyGraph! with
                 { Nodes = [.. original.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new("left"), SignalContactState.Asserted) } : node)] } },
@@ -353,8 +353,8 @@ public sealed class ComposedPhysicalSignalTests
         {
             Metadata = original.Metadata with { Id = part.Value,
                 Parameters = [new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 2, [])] },
-            Colliders = BundleGeometry.Colliders(original).Select(c => c with { Offset = c.Offset + new Vector3(0, 5, 0) }).ToArray(),
-            ColliderBindings = [],
+            Colliders = RuntimeTestServices.Bundle.Colliders(original).Select(c => c with { Offset = c.Offset + new Vector3(0, 5, 0) }).ToArray(),
+            GeometryBindings = [],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes, Edges = [Edge("signal", "count")] },
             Events = [new(SimulationEventKind.Passage, new("signal")), new(SimulationEventKind.ThresholdReached, new("count"))],
             Presentation = original.Presentation with { Bindings = [] }

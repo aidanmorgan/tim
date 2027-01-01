@@ -67,7 +67,7 @@ Colours: body ochre `#d99e32` (approved palette, `DESIGN.md:80`); seams and nail
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15`, `:161` |
+| Static box from scene geometry with parameter-bound extents | *present* | `GeometryParameterBinding` `GeometryBindings.cs`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15`, `:161` |
 | A rotated static box blocks a moving ball; absent, it does not | *present* | — | `WorkshopWallTests.cs:88` |
 | Per-package static contact material: product restitution | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:860`, `:725` |
 | Per-collider friction under the geometric-mean law | *present* | `MaterialProperties` `ColliderDescriptor.cs:23` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:83`, `:19` |

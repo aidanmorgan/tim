@@ -321,7 +321,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     private static float WeightSize(CuriousContraptions.Abstractions.GeometryComponent component)
     {
-        var binding = WeightPackage.ColliderBindings.Single(binding => binding.Collider == 0 && binding.Component == component);
+        var binding = WeightPackage.GeometryBindings.Single(binding =>
+            binding.Target == CuriousContraptions.Abstractions.GeometryTarget.ForCollider(0) && binding.Component == component);
         return binding.Multiplier * WeightMass + binding.Offset;
     }
 

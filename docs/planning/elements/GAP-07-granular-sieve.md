@@ -68,7 +68,7 @@ Icon: six bars in a frame with small dots below and large dots on top. The selec
 | --- | --- | --- | --- |
 | Static colliders from package art, visible = solid, checked over parameter sets | present | `ISceneGeometryElement`, `CuriousContraptions.Abstractions/SceneGeometry.cs:10` | `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` |
 | Sphere contact with static box colliders | present | `ColliderShapeKind.Box`, `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12` | `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` (balls on the Receiver's five static boxes) |
-| A collider component bound to a declared parameter | narrower: a Real parameter only, by multiplier and offset | `ColliderParameterBinding`, `CuriousContraptions.Abstractions/SceneGeometry.cs:24-27` | `TennisBallTests.ConfiguredRadiusChangesContactSpinAtFixedMass`; owner `ENGINE-PARAMETER-BOUND-FRAMES` |
+| A collider component bound to a declared parameter | narrower: a Real parameter only, by multiplier and offset | `GeometryParameterBinding`, `CuriousContraptions.Abstractions/GeometryBindings.cs` | `TennisBallTests.ConfiguredRadiusChangesContactSpinAtFixedMass`; owner `ENGINE-PARAMETER-BOUND-FRAMES` |
 | A Choice selecting one declared value per option for a collider component and a descriptor value | **missing** | none | none; owner `ENGINE-PARAMETER-BOUND-FRAMES` |
 | A granular store receiving material that falls into its interior | **missing** | none | none; owner `ENGINE-GRANULAR` |
 | An aperture whose passage depends on declared grain diameter against its clear width | **missing** | none | none; owner `ENGINE-GRANULAR` |
