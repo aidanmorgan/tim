@@ -12,10 +12,9 @@ namespace CuriousContraptions.Simulation.Rows;
 /// the rows that carry load; each <c>Coulomb</c> block (friction patches and rolling rows, by their pair and a matching patch normal) is warm-applied
 /// with its accumulated impulses clamped to its coefficient times the previous substep's committed normal total, into the velocity
 /// both Push and Relax start from.</item>
-/// <item>Push solves each island from that velocity; where a <c>Coulomb</c> block's contact presses nothing in it, the contact has let go,
-/// the block's impulses leave Push's start velocity, and Push is solved again from there, its exact rows from the activity and side
-/// the first solve ended with. Its velocities only move positions (L7
-/// integrates them) and are then discarded.</item>
+/// <item>Push solves each island from that velocity; where a <c>Coulomb</c> block's contact presses nothing in it and is open when the
+/// substep ends, the contact has let go, the block's impulses leave Push's start velocity, and Push is solved again from there. Its
+/// velocities only move positions (L7 integrates them) and are then discarded.</item>
 /// <item>Relax solves each island's totals from the substep-start velocity after the loads, re-applying the same warm impulses, so
 /// Push's impulses are never counted again.</item>
 /// <item>A contact normal row bounces when it carried a positive Relax impulse, its pair restitution is positive and its approach speed
@@ -108,11 +107,7 @@ internal sealed class SubstepPasses
             var view = Islands.ViewOf(island);
             Islands.BuildView(table, bodies, bodySet, rowSet, SolverPass.Push, step, view, _state);
             var result = _kernel.Solve(view, SolverPass.Push);
-            if (!result.Discarded && LetGo(view, result))
-            {
-                view.WarmFrom(result);
-                result = _kernel.Solve(view, SolverPass.Push);
-            }
+            if (!result.Discarded && LetGo(view, result)) result = _kernel.Solve(view, SolverPass.Push);
             diagnostics.RecordSolve(SolverPass.Push, view, result);
             for (var k = 0; k < rowSet.Length; k++) (_pushActive[rowSet[k]], _pushSide[rowSet[k]]) = (result.FinalActive[k], result.FinalSide[k]);
             for (var k = 0; k < bodySet.Length; k++)
@@ -124,16 +119,17 @@ internal sealed class SubstepPasses
         }
     }
 
-    /// <summary>Takes the warm impulse of every <c>Coulomb</c> block out of Push's start whose contact presses nothing in Push: a contact
-    /// that has let go does not rub. Push solves no <c>Coulomb</c> row, so nothing else would take the impulse back before it moved the
+    /// <summary>Takes the warm impulse of every <c>Coulomb</c> block out of Push's start whose contact presses nothing in Push and is open
+    /// when the substep ends: a contact that has let go does not rub. Push solves no <c>Coulomb</c> row, so nothing else would take the impulse back before it moved the
     /// bodies. Only the view changes: a contact that Push lifts may press in Relax, whose sweep bounds the impulse by that load. Says
     /// whether there was one, and Push then starts again.</summary>
-    private static bool LetGo(RowView view, KernelResult push)
+    private bool LetGo(RowView view, KernelResult push)
     {
         var letGo = false;
+        for (var b = 0; b < view.BodyCount; b++) (_v[b], _w[b]) = (view.Velocity[b] + push.DeltaVelocity[b], view.Spin[b] + push.DeltaSpin[b]);
         for (var k = 0; k < view.RowCount; k++)
         {
-            if (view.Bound[k] != RowBoundKind.Coulomb || view.StartImpulse[k] == 0f || Presses(view, push, k)) continue;
+            if (view.Bound[k] != RowBoundKind.Coulomb || view.StartImpulse[k] == 0f || Touches(view, push, k)) continue;
             IslandKernel.Apply(view, k, -view.StartImpulse[k], view.Velocity, view.Spin);
             view.StartImpulse[k] = 0f;
             letGo = true;
@@ -141,11 +137,15 @@ internal sealed class SubstepPasses
         return letGo;
     }
 
-    /// <summary>Whether a normal row that bounds <c>Coulomb</c> row <paramref name="k"/> carries an impulse in this solution.</summary>
-    private static bool Presses(RowView view, KernelResult solved, int k)
+    /// <summary>Whether a normal row that bounds <c>Coulomb</c> row <paramref name="k"/> carries an impulse in Push or is not open when
+    /// the substep ends. In a heap with more contacts than it needs, some carry nothing although they lie closed.</summary>
+    private bool Touches(RowView view, KernelResult push, int k)
     {
         for (var i = view.NormalStart[k]; i < view.NormalStart[k] + view.NormalCount[k]; i++)
-            if (solved.Lambda[view.NormalRows[i]] > 0f) return true;
+        {
+            var normal = view.NormalRows[i];
+            if (push.Lambda[normal] > 0f || view.Error[normal] + view.Step * view.RowVelocity(normal, _v, _w) <= 0f) return true;
+        }
         return false;
     }
 
