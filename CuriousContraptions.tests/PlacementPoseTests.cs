@@ -140,7 +140,7 @@ public sealed class PlacementPoseTests
         return WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(id), (float)(position.X), (float)(position.Y), (float)(position.Z), (float)(q.X), (float)(q.Y), (float)(q.Z), (float)(q.W), parameters);
     }
 
-    // A Domino dropped into the plate (its centre at the plate origin height, straddling the face) rests with its foot on the face:
+    // A Domino dropped into the plate (its centre at the plate origin height, beside the ring, which reaches .318 m from the plate's middle) rests with its foot on the face:
     // its centre rises to the face top + 0.55 m; x, z and the rotation are the grid's. So does a Basketball (0.34 m) and a Bowling
     // ball (0.28 m). The highest qualifying top wins: the base slab's top (0.1 m lower) is also overlapped.
     public static TheoryData<PartId, float> DynamicParts() => new() { { new PartId("domino"), .55f }, { new PartId("ball"), .34f }, { new PartId("bowling"), .28f } };
@@ -155,7 +155,7 @@ public sealed class PlacementPoseTests
         var (position, rotation) = Composed(definitions, placed, new(part, new(2), false), at, Quaternion.Identity);
         var grid = at.Snapped(Vector3.One * .1f);
         Assert.Equal((grid.X, grid.Z, Quaternion.Identity), (position.X, position.Z, rotation));
-        Assert.True(MathF.Abs(position.Y - ((part == new PartId("domino") ? RingTop : FaceTop) + halfHeight)) < 1e-5f, $"{part} rests at {position.Y}, face top {FaceTop}");
+        Assert.True(MathF.Abs(position.Y - (FaceTop + halfHeight)) < 1e-5f, $"{part} rests at {position.Y}, face top {FaceTop}");
     }
 
     // Story 10.2a: the Weight is the first dynamic cylinder in the palette. Its origin is its base centre, so dropped upright into a
@@ -186,8 +186,8 @@ public sealed class PlacementPoseTests
         Assert.Equal(above.Snapped(Vector3.One * .1f), Composed(definitions, placed, weight, above, Quaternion.Identity).Position);
     }
 
-    // F-1 through the real path: two Dominoes composed onto a 0.5 kg plate stand on its face and sum to 0.8 kg, so the plate loads and
-    // its gate opens; one Domino is the Underweight control (0.4 kg).
+    // F-1 through the real path: two Dominoes composed onto a 0.5 kg plate stand on its face and sum to 0.6 kg, so the plate loads and
+    // its gate opens; one Domino is the Underweight control (0.3 kg).
     [Theory]
     [InlineData(2, true)]
     [InlineData(1, false)]
@@ -198,7 +198,7 @@ public sealed class PlacementPoseTests
         var battery = PlacedParts.Battery(new(2), 3, 3, 0);
         var plate = PlacedParts.Plate(new(3), -4, (float)(PlateY), 0, .5f);
         var placed = new List<IWorkshopInstance> { gate, battery, plate };
-        // Centres±.6 keep the .125m half-width outside the ring's .318m outer reach;
+        // Centres±.6 keep the .08m half-width outside the ring's .318m outer reach;
         // the .325m half-depth is clear of studs at z±.62. The single centre control rests on the ring.
         foreach (var x in dominoes == 2 ? new[] { -4.6f, -3.4f } : [-4f])
         {
@@ -372,9 +372,9 @@ public sealed class PlacementPoseTests
 
     // 10.2a F3 for every placement path: an unlifted (grid) pose is bounded by the part's world-space extent too, not its point. With no
     // part on the bench, at x = 0 a Weight (base origin, top 2h ≈ 0.56 m up), a Basketball (r 0.34) and a Domino (a box, centre origin,
-    // half 0.125 × 0.55 × 0.325) are admitted at 1 m. At 8.5 m the Weight's top (9.06) and the Domino's (9.05) are above 9 m and refused,
-    // while the ball's (8.84) is admitted; at 8.9 m all are refused, although the point itself is below 9 m. At x = 6.9 m each
-    // body crosses x = 7 (Weight 7.25, ball 7.24, Domino 7.025) and is refused; at 6.6 m each is inside and admitted.
+    // half 0.08 × 0.55 × 0.325) are admitted at 1 m. At 8.5 m the Weight's top (9.06) and the Domino's (9.05) are above 9 m and refused,
+    // while the ball's (8.84) is admitted; at 8.9 m all are refused, although the point itself is below 9 m. At x = 6.95 m each
+    // body crosses x = 7 (Weight 7.30, ball 7.29, Domino 7.03) and is refused; at 6.6 m each is inside and admitted.
     [Fact]
     public void AGridPlacementIsBoundedByTheBodyNotItsPoint()
     {
@@ -384,7 +384,7 @@ public sealed class PlacementPoseTests
             (new Vector3(0, 1, 0), PlacementRefusal.None, PlacementRefusal.None, PlacementRefusal.None),
             (new Vector3(0, 8.5f, 0), PlacementRefusal.OutsideBench, PlacementRefusal.None, PlacementRefusal.OutsideBench),
             (new Vector3(0, 8.9f, 0), PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench),
-            (new Vector3(6.9f, 1, 0), PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench),
+            (new Vector3(6.95f, 1, 0), PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench, PlacementRefusal.OutsideBench),
             (new Vector3(6.6f, 1, 0), PlacementRefusal.None, PlacementRefusal.None, PlacementRefusal.None)
         })
         {

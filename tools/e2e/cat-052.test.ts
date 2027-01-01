@@ -11,7 +11,7 @@
 // 5. State persistence: Save / reload / Load preserves gate, battery, pressure plate, and electrical
 //    connections bit-identically; replay traverses.
 // Story 9R.4 (each plate evaluates its own compiled contact-load row):
-// 6. Sum: two 0.4 kg dominoes standing on the plate sum to 0.8 kg >= 0.5 kg, so the gate opens and the ball passes.
+// 6. Sum: two 0.3 kg dominoes standing on the plate sum to 0.6 kg >= 0.5 kg, so the gate opens and the ball passes.
 // 7. Removal: on a plate tilted 30° (six fine-rotate steps) the bowling ball lands, loads the plate (the blade rises), then rolls
 //    off; the contact opens 0.1 s (12 ticks) after its last qualifying tick (Story 9R.5's release hold), so the blade returns closed. Reset matches the snapshot (plate Empty, gate closed).
 // Story 9R.1: every test reloads and builds its own bench, and every Reset is followed by the exact snapshot assertion
@@ -262,7 +262,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
-    test('6. Sum: two dominoes (0.8 kg) on the plate close its contact, the gate opens and the ball passes', { timeout: 150000 }, async () => {
+    test('6. Sum: two dominoes (0.6 kg) on the plate close its contact, the gate opens and the ball passes', { timeout: 150000 }, async () => {
         const s0 = await buildPlateBench('dominoes');
         const plate = decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(2)!;
         assert.equal(parameter(plate, 'minimum_mass'), 0.5, 'the plate keeps its 0.5 kg minimum');

@@ -225,11 +225,11 @@ public sealed class EventRingProducerTests
 
     [Theory]
     [InlineData(30, true)]
-    [InlineData(10, false)]
+    [InlineData(5, false)]
     public async Task AWiredDominoTopplingPublishesOneTriggerAndARockingTileNothing(int degrees, bool topples)
     {
         var radians = degrees * Math.PI / 180;
-        var tile = PlacedParts.Domino(new(1), 0, (float)(Floor + .55 * Math.Cos(radians) + .125 * Math.Sin(radians) + .005), 0,
+        var tile = PlacedParts.Domino(new(1), 0, (float)(Floor + .55 * Math.Cos(radians) + .08 * Math.Sin(radians) + .005), 0,
             0, 0, (float)(Math.Sin(radians / 2)), (float)(Math.Cos(radians / 2)));
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([tile, PlacedParts.Lamp(new(2), 3, 1, 0, 0, 0, 0, 1)], [Signal(new(1), new(2))]));
         await ring.Advance(480);

@@ -826,7 +826,7 @@ So that chain-reaction contraptions can solve the `domino_effect` level.
 - **When** the first domino is struck,
 - **Then** all dominoes topple in sequence and the lamp lights once.
 - **And** an incomplete chain of three dominoes fails to light the lamp (negative control).
-- **And** a small 10° nudge does NOT trigger the orientation sensor.
+- **And** a small 5° nudge does NOT trigger the orientation sensor.
 - **And** `parts/DominoPart.cs` ad-hoc physics logic is deleted in favor of generic rigid body and orientation sensor declarations.
 - **And** `tools/e2e/cat-023b.test.ts` passes 100% in Chrome serially.
 
@@ -846,7 +846,7 @@ So that different mass and density properties enable varied physical puzzles.
 **Acceptance Criteria:**
 - **Given** a Bowling Ball placed alongside a Basketball,
 - **When** both strike identical domino targets,
-- **Then** the heavier Bowling Ball topples targets that resist the Basketball.
+- **Then** both topple their Domino (owner decision 24bc), and the heavier Bowling Ball flings a lever's load higher than the Basketball does.
 - **And** Bowling Ball is implemented purely via material declaration data without bespoke solver branches.
 - **And** `tools/e2e/cat-014.test.ts` passes 100% in Chrome serially.
 
@@ -1820,7 +1820,7 @@ So that two plates switch two gates independently.
   - Proven by a bench at the palette maximum of plates combined with counters, clocks and latches. It must compile, step, Reset exactly and survive Save/Load. In it, the last plate opens its own gate.
 - **Given** Pressure Plates built through real UI, **When** Run compiles the construction, **Then** each plate emits its own compiled contact-load row (owner body, region, normal, alignment, and `minimum_mass` from that instance; CAT-052 §2). `ContactLoadSensorTracker` evaluates those rows at runtime, so its native tests now prove the live path.
 - **And** each plate's supplied contact is a switch in the compiled switched-supply route table (Battery → plate contact → gate).
-- **And** a domino (0.4 kg) leaves the plate Underweight and the gate closed; a basketball (1 kg) closes it; mass exactly at the minimum closes it (inclusive ≥, CAT-052 §2); two bodies sum.
+- **And** a domino (0.3 kg) leaves the plate Underweight and the gate closed; a basketball (1 kg) closes it; mass exactly at the minimum closes it (inclusive ≥, CAT-052 §2); two bodies sum.
 - **And** removing the body opens the contact on the next tick.
   - Story 9R.5 adds the 0.1 s (12-tick) release hold for both the contact and the plate's ActivationOut level.
   - Coordinator decision, 20 Oct 2026: the hold is delivered once, in 9R.5, and not split across two stories.

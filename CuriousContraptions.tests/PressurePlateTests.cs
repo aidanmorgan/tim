@@ -200,7 +200,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     [Fact]
     public void ContactLoadSensorTracker_CountsEachBodyOnceAndSumsBodies()
     {
-        var domino = .4f;
+        var domino = .3f;
         Assert.Equal(0f, Measure(Row()));
         Assert.Equal(domino, Measure(Row(), On(20, domino, -.2f, -.3f), On(20, domino, .2f, -.3f), On(20, domino, .2f, .3f), On(20, domino, -.2f, .3f)));
         Assert.Equal(ContactLoadPhase.Underweight, Row().PhaseOf(Measure(Row(), On(20, domino, -.2f), On(20, domino, .2f))));
@@ -372,9 +372,9 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         PlacedParts.Plate(new(id), (float)(x), (float)(PlateY), (float)(z), (float)(minimum));
     private static WorkshopGenericInstance BallOn(ulong id, double x, double z) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(id), (float)(x), (float)(Face + .35), (float)(z), 0, 0, 0, 1);
     private static IWorkshopInstance StandingOn(ulong id, double x, double z) => PlacedParts.Domino(new(id), (float)(x), (float)(Face + .574), (float)(z), 0, 0, 0, 1);
-    /// <summary>A Domino lying on its broad face (1.1 m along x, 0.65 m along z, 0.25 m tall) with its underside at <paramref name="under"/>.</summary>
+    /// <summary>A Domino lying on its broad face (1.1 m along x, 0.65 m along z, 0.16 m tall) with its underside at <paramref name="under"/>.</summary>
     private static IWorkshopInstance FlatOn(ulong id, double x, double under, double z) =>
-        PlacedParts.Domino(new(id), (float)(x), (float)(under + .15), (float)(z), 0, 0, (float)(Math.Sqrt(.5)), (float)(Math.Sqrt(.5)));
+        PlacedParts.Domino(new(id), (float)(x), (float)(under + .105), (float)(z), 0, 0, (float)(Math.Sqrt(.5)), (float)(Math.Sqrt(.5)));
     private static WorkshopConnection[] Circuit(WorkshopGenericInstance battery, IWorkshopInstance plate, WorkshopGenericInstance gate) =>
         [Supply(battery.Id, plate.Id), Supply(plate.Id, gate.Id)];
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, params WorkshopConnection[] connections) =>
@@ -451,7 +451,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     // Matrix rows Underweight and Sum: a resting Domino counts (the region is the face's upward normal and the contact gap,
-    // not a y band a resting box straddles); one 0.4 kg Domino is Underweight at 0.5 kg, two sum to Loaded.
+    // not a y band a resting box straddles); one 0.3 kg Domino is Underweight at 0.5 kg, two sum to Loaded.
     [Theory]
     [InlineData(1, false)]
     [InlineData(2, true)]
@@ -464,12 +464,12 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         else AssertGateClosedThroughout(reads, plate, gate, $"{dominoes} domino(es)");
     }
 
-    // Matrix row Stacked: only a body in direct contact with the face counts. Two 0.4 kg Dominoes stacked flat read 0.4 kg.
+    // Matrix row Stacked: only a body in direct contact with the face counts. Two 0.3 kg Dominoes stacked flat read 0.3 kg.
     [Fact]
     public async Task OnlyDirectContactCountsForAStack()
     {
         var gate = Gate(1, 0); var battery = Battery(2, 0); var plate = Plate(3, -4, 0, .5f);
-        var reads = await RunBench(Bench([gate, battery, plate, FlatOn(4, -4, Face, 0), FlatOn(5, -4, Face + .25, 0)],
+        var reads = await RunBench(Bench([gate, battery, plate, FlatOn(4, -4, Face, 0), FlatOn(5, -4, Face + .16, 0)],
             Circuit(battery, plate, gate)));
         AssertGateClosedThroughout(reads, plate, gate, "two stacked dominoes");
     }
@@ -487,7 +487,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     // Matrix row Bridge: one flat Domino resting across two adjacent plates is in direct contact with both faces, so each plate
-    // counts its full 0.4 kg against its own 0.1 kg minimum and both gates open.
+    // counts its full 0.3 kg against its own 0.1 kg minimum and both gates open.
     [Fact]
     public async Task ABoxBridgingTwoPlatesLoadsBoth()
     {
@@ -888,7 +888,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     // Matrix rows Rest and Underweight through the real compile and Advance path: a resting Basketball lights the lamp on the plate's
-    // first Loaded tick; a 0.4 kg Domino leaves both dark.
+    // first Loaded tick; a 0.3 kg Domino leaves both dark.
     [Fact]
     public async Task ABasketballRestingOnThePlateLightsItsLampOnItsFirstLoadedTick()
     {

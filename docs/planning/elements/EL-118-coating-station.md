@@ -35,7 +35,7 @@ Follows the delivered Receiver shape (a static multi-box part with one declared 
   | `col_post_a`, `col_post_b` | (0, 0.56, ±0.525) | (0.075, 0.50, 0.075) | arch posts |
   | `col_lintel` | (0, 1.135, 0) | (0.075, 0.075, 0.60) | arch lintel |
 
-  Clear opening under the arch: 0.90 m wide (1.05 − 0.15) by 1.00 m high. A Basketball (0.68 m across, `elements/Ball/BallElementDeclaration.cs:30`), a Bowling ball (0.56 m) and a Domino lying flat (0.65 m wide, 0.25 m high, `elements/Domino/domino.tscn:12`) pass. Six boxes against the Receiver's five: the arch is the family silhouette the requirement's visual style names, and the lips stop a sliding box leaving sideways.
+  Clear opening under the arch: 0.90 m wide (1.05 − 0.15) by 1.00 m high. A Basketball (0.68 m across, `elements/Ball/BallElementDeclaration.cs:30`), a Bowling ball (0.56 m) and a Domino lying flat (0.65 m wide, 0.16 m high, `elements/Domino/domino.tscn:12`) pass. Six boxes against the Receiver's five: the arch is the family silhouette the requirement's visual style names, and the lips stop a sliding box leaving sideways.
 - **Material (f32).** Restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s on every collider: the friction of the delivered Ramp (`elements/Ramp/RampElementDeclaration.cs:56`), so a tilted station behaves as a Ramp until the treatment acts.
 - **Treatment region (the engine story's descriptor).** Applicator collider `col_floor`; target selector `TargetSelector.AllDynamic` (`CuriousContraptions.Abstractions/TargetSelector.cs:18`); dwell 0.5 s of cumulative contact with the applicator; effect: set contact friction of every collider of the treated body to 0.05; declared local treatment id `coated`; store: `doses`; cost: one dose per treated body. Each treatment publishes the story's committed first-occurrence `Treated` observation (treated body, `coated`, occurrence).
 - **Store.** `doses`, a finite whole-number store, capacity and initial value from `supply`.
@@ -99,7 +99,7 @@ Point of truth: [element-118](../requirements.md#element-118) and [sequence-task
 - **The tilted-station fixture.** The station is tilted 15° about Z with a 15° Ramp continuing its floor downhill. A flat Domino (long 1.1 m side along the slope, 0.65 m across, under the 0.90 m arch) is placed at the upper end.
   - Untreated it rests, because 15° is below 23.0°.
   - After 0.5 s of contact it is treated and accelerates at 9.81 × (sin 15° − 0.122 cos 15°) = 9.81 × (0.2588 − 0.1183) = 1.38 m/s², covering 0.5 m in √(2 × 0.5 / 1.38) = 0.85 s, so it has moved 0.5 m about 1.4 s into the Run and runs on down the Ramp.
-- **Why the box lies flat.** Broad 1.1 × 0.65 m face down, 0.25 m thick. Upright it would tip once tan θ > 0.125 / 0.55 = 0.227 (12.8°), before 15°.
+- **Why the box lies flat.** Broad 1.1 × 0.65 m face down, 0.16 m thick. Upright it would tip once tan θ > 0.08 / 0.55 = 0.145 (8.3°), before 15°.
 - **Missed contact.** On a 30° Ramp beside the station an untreated Domino slides at 9.81 × (0.5 − 0.424 × 0.866) = 1.30 m/s² and never touches the floor.
 - **Contact shorter than the dwell.** A Basketball rolled at a level station first climbs the 0.06 m floor. Rolling, its speed after the climb is at most √(v² − (10/7) × 9.81 × 0.06) = √(v² − 0.84), and the edge strike can cost up to the rolling-step factor 1 − (5/7)(0.06 / 0.34) = 0.874 first.
   - At 5 m/s: between √(19.1 − 0.84) = 4.27 and √(25 − 0.84) = 4.92 m/s, so 1.6 m of floor gives 0.33 to 0.37 s of contact: under the dwell.

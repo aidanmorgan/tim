@@ -17,7 +17,7 @@ public sealed class WorkshopDominoTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Construction(), new(1, 2));
         var body = Assert.Single(scene.Bodies.ToArray(), b => b.Id == new GpuBodyId(2));
         Assert.Equal(RigidMotionKind.Dynamic, body.Motion);
-        Assert.Equal(new Kilograms(.4f), body.Mass);
+        Assert.Equal(new Kilograms(.3f), body.Mass);
         Assert.Equal(new AccelerationVector(0f, -9.81f, 0f), body.Gravity);
         Assert.Equal(new InverseSeconds(0f), body.LinearDrag);
         Assert.True(body.Velocity.IsPositiveZero);
@@ -25,7 +25,7 @@ public sealed class WorkshopDominoTests
         var box = Assert.Single(scene.Colliders.ToArray(), c => c.Body == body.Id && c.Shape == ColliderShapeKind.Box);
         Assert.Equal(ColliderShapeKind.Box, box.Shape);
         Assert.Equal(RigidLocalPose.Identity, box.Pose);
-        Assert.Equal(new MetreVector(.125f, .55f, .325f), box.HalfExtents);
+        Assert.Equal(new MetreVector(.08f,.55f, .325f), box.HalfExtents);
         var material = Assert.Single(scene.Materials.ToArray(), m => m.Id == box.Material);
         Assert.Equal(new Restitution(.05f), material.Restitution);
         Assert.Equal(new LinearSpeed(.1f), material.BounceThreshold);
@@ -45,7 +45,7 @@ public sealed class WorkshopDominoTests
         Assert.Equal(default, properties.LocalCentreOfMass);
         Assert.Equal(CanonicalRotation.Identity, properties.PrincipalFrame);
         // The exact moments of the declared f32 inputs, within the five f32 roundings of the closed form (6 · 2^-24 relative).
-        double mass = .4f, hx = .125f, hy = .55f, hz = .325f;
+        double mass = .3f, hx = .08f, hy = .55f, hz = .325f;
         Near(properties.X, mass * (hy * hy + hz * hz) / 3);
         Near(properties.Y, mass * (hx * hx + hz * hz) / 3);
         Near(properties.Z, mass * (hx * hx + hy * hy) / 3);
