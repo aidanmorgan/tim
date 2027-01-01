@@ -96,7 +96,7 @@ public sealed class SwitchElectricalTests
         if(cycle) links.Add(Power(6,2));
         if(reverse)
         {
-            GpuBodyId Reidentify(GpuBodyId id)=>id.Value switch {2=>new(6),6=>new(2),_=>id};
+            static GpuBodyId Reidentify(GpuBodyId id)=>id.Value switch {2=>new(6),6=>new(2),_=>id};
             parts=parts.Select(part=>part is WorkshopGenericInstance generic && generic.PartId==new PartId("switch")
                 ? (generic with { Id = Reidentify(generic.Id) }) : part).ToArray();
             links=links.Select(link=>link with {Source=Reidentify(link.Source),Target=Reidentify(link.Target)}).ToList();

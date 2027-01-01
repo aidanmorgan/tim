@@ -222,7 +222,7 @@ internal sealed class Machine : IAsyncDisposable
             {
                 var mark = node.GetNode<MeshInstance3D>(path);
                 var toPart = node.GlobalTransform.AffineInverse() * mark.GlobalTransform;
-                var corners = mark.Mesh!.GetFaces().Select(v => toPart * v).Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray();
+                var corners = mark.Mesh.GetFaces().Select(v => toPart * v).Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray();
                 // Ten micrometres covers transform rounding at metre scale.
                 Assert.All(corners, v => Assert.InRange(Vector3.Dot(v - face, normal), -.00001f, .0005f + .00001f));
                 var seen = 0f;

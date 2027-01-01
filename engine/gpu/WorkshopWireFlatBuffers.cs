@@ -480,7 +480,7 @@ public static partial class WorkshopWireFlatBuffers
             var logic = read.Presentation.Logic[i];
             // The read's own immutable words, read in place: the builder copies them and never writes the array.
             var powered = ElectricalLogicReadRecord.CreatePoweredVector(builder,
-                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(logic.Powered)!);
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(logic.Powered));
             ElectricalLogicReadRecord.StartElectricalLogicReadRecord(builder);
             ElectricalLogicReadRecord.AddNode(builder, logic.Node.Value);
             ElectricalLogicReadRecord.AddOwner(builder, logic.Owner.Value);

@@ -288,7 +288,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
             Assert.Equal(secondColor, secondMaterial.AlbedoColor);
             Assert.Equal(id, second.PartId);
             AssertNoNativeErrors("live reload and refused reload");
-            return [new(originalDefinition.Scene!), new(replacementDefinition.Scene!), new(firstMesh),
+            return [new(originalDefinition.Scene), new(replacementDefinition.Scene), new(firstMesh),
                 new(secondMesh), new(firstMaterial), new(secondMaterial)];
         }
         finally

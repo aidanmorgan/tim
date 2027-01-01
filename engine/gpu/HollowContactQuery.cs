@@ -38,7 +38,7 @@ public static class HollowContactQuery
         /// <summary>The smallest gap of every hollow-pair surface witness the search found, whatever its normal: how deep the two
         /// solids interpenetrate (Hollow SDF Geometry §3).</summary>
         public float DeepestWitness { get; set; }
-        public ref HollowContact this[int index] => ref data[index];
+        public readonly ref HollowContact this[int index] => ref data[index];
         public void Add(HollowContact contact) { data[Count++] = contact; }
     }
 

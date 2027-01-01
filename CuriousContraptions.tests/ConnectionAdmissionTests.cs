@@ -193,7 +193,7 @@ public sealed class ConnectionAdmissionTests
     [Fact]
     public void ASignalLoopNamesItsParts()
     {
-        ConnectionAnswer Close(string second) => Question(Joined(Row("counter", second),
+        static ConnectionAnswer Close(string second) => Question(Joined(Row("counter", second),
             (At(1, "ActivationOut"), At(2, "ActivationIn")))).Ask(new ConnectionPair(At(2, "ActivationOut"), At(1, "ActivationIn")));
         var refusal = Assert.IsType<ConnectionRefusal>(Close("counter").Refusal);
         Assert.Equal(WorkshopEditRejection.NonmonotoneFeedback, refusal.Cause);

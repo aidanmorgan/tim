@@ -189,7 +189,7 @@ public static class RevisionTwoOracles
 
     private static void CheckLeaseAccounting(Action<RevisionTwoCase, Action> Check)
     {
-        Edge Full()
+        static Edge Full()
         {
             var edge=new Edge();
             for(ulong i=1;i<=7;i++)edge.Allocate(new(i),65536,LeaseCategory.Data);

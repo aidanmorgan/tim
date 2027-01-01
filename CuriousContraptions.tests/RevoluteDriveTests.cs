@@ -324,7 +324,7 @@ public sealed class RevoluteDriveTests
         var (scene, rotor) = Rotor(travel: RevoluteTravel.Limited, lower: -stop, upper: stop);
         var samples = await Run(scene, rotor, guard + settle + window, _ => true);
 
-        bool Held(Sample sample) => MathF.Abs(sample.Angle - stop) <= held;
+        static bool Held(Sample sample) => MathF.Abs(sample.Angle - stop) <= held;
         var start = Enumerable.Range(0, guard).FirstOrDefault(t => samples.Skip(t).Take(settle + window + 1).All(Held), -1);
         Assert.True(start >= 0, $"The rotor did not stay within {held} rad of its stop from any tick of the {guard}-tick guard");
         var windowed = samples.Skip(start + settle).Take(window + 1).ToArray();

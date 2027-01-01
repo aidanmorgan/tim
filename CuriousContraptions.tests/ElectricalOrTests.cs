@@ -353,7 +353,7 @@ public sealed class ElectricalOrTests
         Assert.Equal((GateConditions.Neither,false,false),(Logic(built,4).Conditions(),Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
-        WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
+        static WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
         // Rows contradicting the declared Or law are refused at admission: a supplied 01 left off (an And-shaped row) and a supplied
         // 00 passed on (a Nand- or Nor-shaped row).
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(phases[2][^1],Logic(phases[2][^1],4) with {Active=false}),CompiledSceneFixture.Compile(construction)));
@@ -383,7 +383,7 @@ public sealed class ElectricalOrPresentationTests(NativeSceneFixture godot)
             Assert.Equal(TruthDots,dots.Select(dot=>dot.Name.ToString()).ToArray());
             Assert.Equal(new[]{-.07f,.07f,.21f},dots.Select(dot=>dot.Position.X).ToArray());
             Assert.All(dots,dot=>{Assert.Equal(-.4f,dot.Position.Y);
-                Assert.Equal(.07f,dot.Mesh!.GetAabb().Size.X,4);
+                Assert.Equal(.07f,dot.Mesh.GetAabb().Size.X,4);
                 Assert.Equal(new Color(.91f,.718f,.392f),Assert.IsType<StandardMaterial3D>(dot.GetActiveMaterial(0)).AlbedoColor);});
             var strokes=part.GetNode<Node3D>("Visual/Pictogram").GetChildren().OfType<MeshInstance3D>().ToArray();
             // Counted from electrical_or.tscn: two input stubs, four upper-curve, four lower-curve and four concave-back segments and

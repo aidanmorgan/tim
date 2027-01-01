@@ -1956,7 +1956,7 @@ public sealed class WorkshopPhysicsLawTests
         // plane normal is+Y, while the curved cylinder axis has a .15 Y component.
         // With zero ordinary friction, normal contact cannot change Y spin;
         // rolling must project the cylinder axis into the tangent plane as well.
-        LawBody Observe(float rolling)
+        static LawBody Observe(float rolling)
         {
             var scene = new LawScene();
             var tilt = MathF.Asin(.15f);

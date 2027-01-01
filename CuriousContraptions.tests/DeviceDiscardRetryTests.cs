@@ -260,7 +260,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             ? [(harness.Simulation.Scene.RunControls.Single(row => row.Owner == battery && row.Lane == RunControlLane.SourceEnable),
                 RunControlValue.Of(ElectricalEnable.Enabled))]
             : [];
-        WorkshopRead first = default!;
+        WorkshopRead first = default;
         for (var attempt = 0; attempt < discards; attempt++)
         {
             var controls = TickControlComposition.For(before.Electrical, before.DriveTargets, held);

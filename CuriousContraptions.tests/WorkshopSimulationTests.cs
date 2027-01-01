@@ -1165,7 +1165,7 @@ public sealed class WorkshopSimulationTests
         var before = simulation.Committed; var commits = device.Commits;
         // The read carries the owner's stores alone (Story 9A.23 D9: the hit's occurrence row is the device's private ledger): a paid
         // hit releasing 12 J of the default Bumper's 32 J preload (CAT-015 §8, ½ · 1 kg · (8 m/s)²) leaves 20 J, an accountable advance.
-        WorkshopRead Paid(WorkshopRead read) => read with {
+        static WorkshopRead Paid(WorkshopRead read) => read with {
             ContactWorks = new(new[] { read.ContactWorks[0] with { OccurrenceCount=1 } }),
             EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(20, 0f), Released=new(12), CommitReleased=new(12), Transactions=1 } }) };
         installation.HoldNext = true;

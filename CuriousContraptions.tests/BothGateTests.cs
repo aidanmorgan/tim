@@ -104,7 +104,7 @@ public sealed class BothGateTests
         if(cycle) links.AddRange([Link(6,4,GatePorts.First),Link(6,4,GatePorts.Second),Link(6,4)]);
         if(reverse)
         {
-            GpuBodyId Id(GpuBodyId value)=>value.Value switch {4=>new(6),6=>new(4),_=>value};
+            static GpuBodyId Id(GpuBodyId value)=>value.Value switch {4=>new(6),6=>new(4),_=>value};
             parts=parts.Select(part=>part is WorkshopGenericInstance generic && generic.PartId==Kind
                 ? (generic with { Id = Id(generic.Id) }) : part).ToArray();
             links=links.Select(link=>link with {Source=Id(link.Source),Target=Id(link.Target)}).Reverse().ToList();

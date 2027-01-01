@@ -3880,7 +3880,7 @@ public sealed class WorkshopObservationTests
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
-        WorkshopConstruction SceneWithWork(ulong revision, ulong owner) =>
+        static WorkshopConstruction SceneWithWork(ulong revision, ulong owner) =>
             new(new(revision), WorkshopCadenceSettings.Default(),
                 new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
                     PlacedParts.Bumper(new(owner), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),

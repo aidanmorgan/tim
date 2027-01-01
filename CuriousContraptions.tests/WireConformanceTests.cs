@@ -1173,21 +1173,21 @@ public sealed class WireConformanceTests
     }
 
     private static double ReadJsNumber(JsonElement number) =>
-        BitConverter.UInt64BitsToDouble(Convert.ToUInt64(number.GetProperty("f64Hex").GetString()!, 16));
+        BitConverter.UInt64BitsToDouble(Convert.ToUInt64(number.GetProperty("f64Hex").GetString(), 16));
 
     private static void ExpectUInt64(List<string> errs, string field, ulong expected, JsonElement obj) =>
         ExpectInteger(errs, field, expected.ToString(CultureInfo.InvariantCulture), obj);
 
     private static void ExpectInteger(List<string> errs, string field, string expected, JsonElement obj)
     {
-        var actual = obj.GetProperty(field).GetProperty("i64").GetString()!;
+        var actual = obj.GetProperty(field).GetProperty("i64").GetString();
         if (actual != expected) errs.Add($"{field}: expected {expected}, got {actual}");
     }
 
     private static void ExpectF32(List<string> errs, string field, float expected, JsonElement obj)
     {
         var expectedHex = BitConverter.DoubleToUInt64Bits(expected).ToString("x16", CultureInfo.InvariantCulture);
-        var actualHex = obj.GetProperty(field).GetProperty("f64Hex").GetString()!;
+        var actualHex = obj.GetProperty(field).GetProperty("f64Hex").GetString();
         if (actualHex != expectedHex) errs.Add($"{field}: expected f64Hex {expectedHex}, got {actualHex}");
     }
 

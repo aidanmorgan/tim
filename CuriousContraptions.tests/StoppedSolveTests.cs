@@ -52,7 +52,7 @@ public sealed class StoppedSolveTests(ITestOutputHelper output)
         var intoLane = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, .12f);
         // A body's lowest height in a frame turned by `into` from the world (identity for the floor's): a sphere's centre less its
         // radius, a box's lowest of its eight turned corners.
-        float Lowest(LawBody body, bool isSphere, Vector3 origin, Quaternion into)
+        static float Lowest(LawBody body, bool isSphere, Vector3 origin, Quaternion into)
         {
             var centre = Vector3.Transform(body.Position - origin, into);
             if (isSphere) return centre.Y - half;

@@ -131,7 +131,7 @@ public sealed class ComposableSignalNodesTests
     public void InvalidLocalReferencesAndInstantaneousCyclesAreRefused()
     {
         var entry = Entry();
-        void Refused(BundleEntry invalid) => Assert.NotEmpty(BundleValidator.Validate([new("composed", invalid)]));
+        static void Refused(BundleEntry invalid) => Assert.NotEmpty(BundleValidator.Validate([new("composed", invalid)]));
         Refused(entry with { Signal = entry.Signal! with { Nodes = [.. entry.Signal!.Nodes, entry.Signal.Nodes[0]] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("missing", "count")] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("count", "count")] } });
@@ -401,7 +401,7 @@ public sealed class ComposableSignalNodesTests
     private static BundleEntry PublicMemoryEntry()
     {
         var entry = Entry();
-        PortDescriptor Port(string id, PortDirection direction, PortRole role) =>
+        static PortDescriptor Port(string id, PortDirection direction, PortRole role) =>
             new(new(id), SimulationDomain.Signal, direction, role, new(id), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY);
         return entry with
         {

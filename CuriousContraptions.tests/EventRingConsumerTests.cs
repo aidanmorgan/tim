@@ -686,7 +686,7 @@ public sealed class EventRingConsumerTests
         var bench = Scenario("capture").Bench;
         var goal = CaptureGoal(new(1), new(2));
         var wake = new WorkshopGoalWake(goal, WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)), bench.Instances.Identities, new(1));
-        SimulationEventRecord Record(ulong sequence, ulong tick, ulong source) =>
+        static SimulationEventRecord Record(ulong sequence, ulong tick, ulong source) =>
             new(sequence, tick, SimulationEventKind.Impact, new(source), 1, checked((uint)(tick * Substeps)), 0f, 0f, 1, 0);
         wake.Observe(new(1, 0, [Record(1, 10, 9)]), new(9));
         Assert.False(wake.Due(new(50))); // a record from another owner never wakes the goal

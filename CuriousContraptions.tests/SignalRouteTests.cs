@@ -1621,7 +1621,7 @@ public sealed class SignalRouteTests
     public async Task ShorterTimerWinsRetainedInputWithoutBlockingLaterRequest()
     {
         GpuBodyId button = new(41), shorter = new(42), longer = new(43), receiver = new(44), request = new(45), ball = new(46);
-        WorkshopGenericInstance Delay(GpuBodyId owner, float x, float seconds) =>
+        static WorkshopGenericInstance Delay(GpuBodyId owner, float x, float seconds) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("delay"), owner, x, 3, 0, 0, 0, 0, 1,
                 new([new(new ParameterId("delay_seconds"), seconds)]));
         var bench = Bench([Part("switch", button, 0), Delay(shorter, -4, .1f), Delay(longer, -8, .2f),
@@ -3382,12 +3382,12 @@ public sealed class SignalRouteTests
             Events = [new(SimulationEventKind.TriggerActivated, fast), new(SimulationEventKind.TriggerActivated, slow), new(SimulationEventKind.MemoryChanged, memory)],
             Presentation = original.Presentation with { Bindings = [] }
         };
-        var mixed = fixture with { Signal = fixture.Signal! with { Edges = [Edge(fast), Edge(memory)] } };
+        var mixed = fixture with { Signal = fixture.Signal with { Edges = [Edge(fast), Edge(memory)] } };
         Assert.Contains(BundleValidator.Validate([new(part.Value, mixed)]),
             error => error.Detail.EndsWith(".Signal.Topology", StringComparison.Ordinal));
 
         ActivationNodeId? fastId = null;
-        foreach (var entry in new[] { fixture, fixture with { Signal = fixture.Signal! with { Nodes = nodes.Reverse().ToArray(),
+        foreach (var entry in new[] { fixture, fixture with { Signal = fixture.Signal with { Nodes = nodes.Reverse().ToArray(),
                      Edges = [Edge(slow), Edge(fast)] } } })
         {
             Assert.Empty(BundleValidator.Validate([new(part.Value, entry)]));

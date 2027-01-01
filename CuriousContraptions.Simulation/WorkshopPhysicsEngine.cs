@@ -24,15 +24,15 @@ internal sealed partial class WorkshopPhysicsEngine
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
     // scratch, so ContactLoadSensorTracker allocates nothing per substep).
-    private List<ContactPointRecord> _loadRowContacts = new(64);
+    private readonly List<ContactPointRecord> _loadRowContacts = new(64);
     private GpuBodyId[] _loadCounted = new GpuBodyId[64];
 
-    private List<SimBody> _staticBodies = new(16);
-    private List<SimBody> _dynamicBodies = new(16);
-    private Dictionary<int, SimBody> _allBodies = new(16);
-    private List<SimCollider> _colliders = new(32);
-    private List<SimJoint> _joints = new(4);
-    private List<SimRevoluteJoint> _revoluteJoints = new(4);
+    private readonly List<SimBody> _staticBodies = new(16);
+    private readonly List<SimBody> _dynamicBodies = new(16);
+    private readonly Dictionary<int, SimBody> _allBodies = new(16);
+    private readonly List<SimCollider> _colliders = new(32);
+    private readonly List<SimJoint> _joints = new(4);
+    private readonly List<SimRevoluteJoint> _revoluteJoints = new(4);
     private readonly List<SimMechanicalTransmission> _transmissions = [];
     private readonly List<SimMechanicalTransmission> _couplingPool = new(4);
     private bool _surfacesResolved;
@@ -40,8 +40,8 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly List<SimTensileRoute> _tensile = new(4);
     private readonly List<SimTensileRoute> _tensilePool = new(4);
     private readonly Dictionary<RopeRouteId, List<(int Index, TensileSpanDeclaration Declared, int Offset)>> _tensileRouteSpans = new(4);
-    private List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
-    private List<ContactPoint> _contacts = new(64);
+    private readonly List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
+    private readonly List<ContactPoint> _contacts = new(64);
     /// <summary>The contacts of the last committed tick's last substep, which a shape change at the next one's start reads
     /// (<see cref="WakeAround"/>).</summary>
     private readonly List<ContactPoint> _committedContacts = new(64);
@@ -50,11 +50,11 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly WakeRequests _wakes = new();
     private readonly SleepRowWatch _sleepRows = new();
     // Scratch for the speculative sphere-contact touch probe (WorkshopCollisionKernels.AdvanceSpeculativeSphereContact).
-    private SimCollider _probeCollider = new();
+    private readonly SimCollider _probeCollider = new();
     private readonly List<ContactPoint> _probeContacts = new(4);
-    private List<ContactManifold> _manifolds = new(16);
+    private readonly List<ContactManifold> _manifolds = new(16);
     private readonly ManifoldNeighbours _manifoldNeighbours = new();
-    private List<int> _storeIndices = new(4);
+    private readonly List<int> _storeIndices = new(4);
     // Story 9R.5b: per-tick working rows sized from the world's own populations, grown only when a world needs more (per Run).
     private ContactLoadSensorDeclaration[] _loadDeclarations = new ContactLoadSensorDeclaration[4];
     private int[] _loadFrames = new int[4];
@@ -75,13 +75,13 @@ internal sealed partial class WorkshopPhysicsEngine
         return span;
     }
 
-    private List<SimBody> _bodyPool = new(16);
+    private readonly List<SimBody> _bodyPool = new(16);
     /// <summary>The world's target class region (D13), decoded once a tick with the bodies for the one membership rule.</summary>
     private readonly TargetClassRegion _targetClasses = new();
-    private List<SimCollider> _colliderPool = new(32);
-    private List<SimJoint> _jointPool = new(4);
-    private List<SimRevoluteJoint> _revoluteJointPool = new(4);
-    private List<ContactManifold> _manifoldPool = new(16);
+    private readonly List<SimCollider> _colliderPool = new(32);
+    private readonly List<SimJoint> _jointPool = new(4);
+    private readonly List<SimRevoluteJoint> _revoluteJointPool = new(4);
+    private readonly List<ContactManifold> _manifoldPool = new(16);
 
     /// <summary>One f32 lane of a world record at its named offset (Story 9A.44: every game value in the world is f32).</summary>
     private static float ReadF32(ReadOnlySpan<byte> span, int offset) => BinaryPrimitives.ReadSingleLittleEndian(span.Slice(offset, 4));

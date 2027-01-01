@@ -356,7 +356,7 @@ public sealed class WorkshopWireTests
     public void AnAnswerToRunThatComesAfterARunsOwnResultIsNotApplied(WorkshopSimulationPhase result)
     {
         var cursor = new WorkshopClientCursor(Session);
-        WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision, WorkshopSimulationPhase phase, ulong publication = 0) =>
+        static WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision, WorkshopSimulationPhase phase, ulong publication = 0) =>
             new(new(sequence), kind, new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                 phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None), phase,
                 Stamped(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10, 0), default, default)), new(revision))),

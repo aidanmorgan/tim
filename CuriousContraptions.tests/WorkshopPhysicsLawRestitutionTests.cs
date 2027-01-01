@@ -595,7 +595,7 @@ public sealed class WorkshopPhysicsLawRestitutionTests
             last = b;
         });
         Assert.True(before is not null && after is not null, "the ball bounces");
-        var impulse = 1f * (after!.Value.Velocity.Y - before!.Value.Velocity.Y + G * (float)T);
+        var impulse = 1f * (after.Value.Velocity.Y - before.Value.Velocity.Y + G * (float)T);
         float r = .1f, inertia = .4f * r * r, rolling = .05f * r;
         var expected = rolling * impulse / inertia;
         Assert.InRange(before.Value.Angular.Z - after.Value.Angular.Z, .97f * expected, 1.03f * expected);
@@ -677,7 +677,7 @@ public sealed class WorkshopPhysicsLawRestitutionTests
         var authoredBench = new LawBody(At(0, BenchY), Quaternion.Identity, Vector3.Zero, Vector3.Zero, bench.Cell, bench.Local);
         GpuBodyId[] dynamicIds = [ball, box, cylinder];
 
-        void SameState(LawBody expected, LawBody actual, string context)
+        static void SameState(LawBody expected, LawBody actual, string context)
         {
             Assert.True(expected.Cell == actual.Cell, $"{context}: cell {actual.Cell}, expected {expected.Cell}");
             Assert.True(expected.Local == actual.Local, $"{context}: local {actual.Local}, expected {expected.Local}");

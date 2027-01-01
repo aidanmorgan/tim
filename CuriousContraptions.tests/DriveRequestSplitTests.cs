@@ -204,7 +204,7 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task TwoPoweredGatesOnOneBatteryEachHoldAtHalfForce(bool reversed)
     {
-        IWorkshopInstance Gate(ulong id, float x) =>
+        static IWorkshopInstance Gate(ulong id, float x) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(id), x, 3, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(SharedBattery), -6, 3, 0);
         IWorkshopInstance[] shared = [battery, Gate(FirstGate, 0), Gate(SecondGate, 4)];

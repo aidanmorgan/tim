@@ -657,7 +657,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             response = default;
             if (NextRead is null) return false;
             if (!_readAdmitted) AdmitPendingRead();
-            response = NextRead!.Value; NextRead = null; _readAdmitted = false;
+            response = NextRead.Value; NextRead = null; _readAdmitted = false;
             return true;
         }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }

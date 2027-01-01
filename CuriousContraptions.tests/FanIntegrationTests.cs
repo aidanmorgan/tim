@@ -618,7 +618,7 @@ public sealed class FanIntegrationTests
     [Fact]
     public async Task ABallBehindAnotherGetsLessOfTheFansWind()
     {
-        async Task<float> Speed(params IWorkshopInstance[] others)
+        static async Task<float> Speed(params IWorkshopInstance[] others)
         {
             await using var run = await PlayRun.Running([OnTheBench(), Resting("tennis", 2f), .. others]);
             await run.Advance(12);
