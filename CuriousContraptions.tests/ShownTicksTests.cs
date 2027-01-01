@@ -14,7 +14,7 @@ public sealed class ShownTicksTests
     private static async Task<WorkshopActivationAnimationTests.NativeClient> Swinging()
     {
         var session = new WorkshopActivationAnimationTests.NativeClient();
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var rope = new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         await session.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, WeightTests.Placed(2, 2, 5f, 0, 4f)), Connections: new(rope)));
         Assert.True((await session.Client.Execute(WorkshopCommandKind.Run)).Applicable);

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
@@ -11,8 +12,9 @@ public static class RopeSections
 {
     /// <summary>The way of each leg of a rope in metres, in the order of its spans; together they are the way of the rope. The arc on a
     /// guide belongs half to the leg on each side of it. A rope that ends at a guide goes straight to its socket.</summary>
-    public static float[] Ways(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route)
+    public static float[] Ways(ICoreGeometry geometry, WorkshopConstruction construction, RopeTopology.Route route)
     {
+        var instances = construction.Instances;
         var guides = route.Attachments[1..^1].Select(end =>
         {
             var part = Part(instances, end);
@@ -22,7 +24,8 @@ public static class RopeSections
                 Mark: Vector3.Transform(socket - port.GuideOffset, body.Orientation));
         }).ToArray();
         var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));
-        var laid = geometry.EvaluateRopeRoute(from, to, [.. guides.Select(guide => guide.Guide)], [.. guides.Select(guide => guide.Mark)]);
+        var laid = geometry.EvaluateRopeRoute(from, to, [.. guides.Select(guide => guide.Guide)], [.. guides.Select(guide => guide.Mark)],
+            route.Complete ? new(Falls(construction, route.Attachments[0]), Falls(construction, route.Attachments[^1])) : default);
         var legs = laid.Legs.Span;
         var arcs = laid.Arcs.Span;
         var ways = new float[route.Spans.Length];
@@ -31,20 +34,30 @@ public static class RopeSections
         return ways;
     }
 
+    private static bool Falls(WorkshopConstruction construction, RopeTopology.Endpoint end)
+    {
+        var part = Part(construction.Instances, end);
+        if (DeclaredPhysics.Of(part.PartId).Mechanical is not { KinematicMode: KinematicMode.Dynamic } mechanical) return false;
+        var values = DeclaredPhysics.Parameters(part).ToDictionary(pair => new ParameterId(pair.Key), pair => pair.Value);
+        var air = AtmosphereBoundary.For(construction.Atmosphere).RelativePressure;
+        return FallingEnds.Falls(mechanical.MassFrame.Gravity.Evaluate(values).Y,
+            mechanical.AmbientLoads.Where(load => load.Body.Value == 0).Sum(load => load.Acceleration.Evaluate(values).Y * air));
+    }
+
     /// <summary>The length of each leg as the machine starts. A rope between two ends is never shorter than its way: where the stored
     /// lengths are together shorter, each leg gets its way, within the limits of a leg. What is stored does not change. A rope with an
     /// open end holds nothing and keeps its lengths.</summary>
-    internal static float[] StartLengths(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route)
+    internal static float[] StartLengths(ICoreGeometry geometry, WorkshopConstruction construction, RopeTopology.Route route)
     {
         var stored = route.Spans.Select(span => span.RopeLength!.Value).ToArray();
         if (!route.Complete) return stored;
-        var ways = AsShortAsFits(geometry, instances, route);
+        var ways = AsShortAsFits(geometry, construction, route);
         return stored.Sum() < ways.Sum() ? ways : stored;
     }
 
     /// <summary>The way of each leg within the limits of a leg: the shortest lengths that this rope can have.</summary>
-    internal static float[] AsShortAsFits(ICoreGeometry geometry, WorkshopInstances instances, RopeTopology.Route route) =>
-        [.. Ways(geometry, instances, route).Select(way => Math.Clamp(way, RopeTopology.Admission.Shortest, RopeTopology.Admission.Longest))];
+    internal static float[] AsShortAsFits(ICoreGeometry geometry, WorkshopConstruction construction, RopeTopology.Route route) =>
+        [.. Ways(geometry, construction, route).Select(way => Math.Clamp(way, RopeTopology.Admission.Shortest, RopeTopology.Admission.Longest))];
 
     /// <summary>A rope of one leg on its own, as long as its way, which is straight: no wheel lies between its two points. It says nothing
     /// of whether the rope fits.</summary>

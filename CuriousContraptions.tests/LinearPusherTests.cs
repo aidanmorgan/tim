@@ -270,7 +270,7 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
                 4.1f, 2.5f, 0f, 0, 0, 0, 1,
                 new([new(new("width"), 6f), new(new("height"), .4f), new(new("thickness"), 2f)]));
             var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(8),
-                cargoX - 4f, tieY, -.18f, 0, 0, 0, 1);
+                cargoX - 4f, tieY, 0f, 0, 0, 0, 1);
             var instances = machine.Instances.Select(part => part.Id == Pusher ? pusher : part)
                 .Append(cargo).Append(bench).Append(anchor).ToArray();
             if (reversed) Array.Reverse(instances); // §7 Order & Replay: the outcome must not depend on declaration order.

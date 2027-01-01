@@ -137,7 +137,7 @@ public sealed class BalloonTests
     public async Task TautTieRestrainsLiftWhileSlackAndDisconnectedControlsRise()
     {
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2),
-            0, 1, -.18f, 0, 0, 0, 1);
+            0, 1, 0, 0, 0, 0, 1);
         var scene = TennisBallTests.Scene(Balloon(), anchor);
         WorkshopConstruction Tether(float length) => scene with { Connections = new(new WorkshopConnection(
             new(2), new PortId("Tie"), new(1), new PortId("Tie"), WorkshopConnectionDomain.Rope, length)) };
@@ -163,7 +163,7 @@ public sealed class BalloonTests
         // Balloon's declared (full) radius: the emptied carrier's collider shrinks with its gas, so it is a loose upper bound.
         const float eyeY = 1, eyeRadius = .2f, eyeTube = .0275f, carrierRadius = .36f;
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2),
-            0, eyeY, -.18f, 0, 0, 0, 1);
+            0, eyeY, 0, 0, 0, 0, 1);
         var ceiling = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), 0, 5, 0, 0, 0, 0, 1,
             new([new(new("width"), 3), new(new("height"), .4f), new(new("thickness"), 2)]));
         var scene = TennisBallTests.Scene(Balloon(mass: 2, radius: carrierRadius, buoyancy: 16), anchor, ceiling) with
