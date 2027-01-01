@@ -1,5 +1,6 @@
 // Short clips of single parts for the playtest report: each part is built with what makes it move, seen from nearer, and filmed in a Run.
-import type { Shown } from '../runtime/playtest-judgement.ts';
+import { LinkEnd } from '../runtime/playtest-judgement.ts';
+import type { MeantEnd, Shown } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
 import { ConnectionTool, MenuButton } from './playtest-player.ts';
 import type { Clip, Placed, Player, ShippedPart } from './playtest-player.ts';
@@ -49,8 +50,8 @@ const onSlope: SetUp = {
     words: 'above a tilted Ramp', mustMove: true,
     build: async (player, id) => { await player.place(id, -0.8, 2); await player.turn(await player.place('ramp', 0, 1), Axis.Z, -20); },
 };
-/** The cup catches the ball and lifts it, and the ball falls back. To stay on the perch it must come in as in ImpactScoopTests, from Ramps
- *  that stand within a centimetre or so; this player places them only to 0.1 m. */
+/** The cup catches the ball and lifts it, and the ball falls back. On the run-up of ImpactScoopTests it stays on the perch. How far a run-up
+ *  may differ from that one is not measured. */
 const runUp: SetUp = {
     words: 'at the end of two tilted Ramps and a level one, with a Basketball above them that it lifts but does not keep', mustMove: true, mover: 'Basketball',
     build: async (player, id) => {
@@ -68,9 +69,15 @@ const drive = async (player: Player, x: number): Promise<{ readonly battery: Pla
     await player.connect(ConnectionTool.Power, battery, motor);
     return { battery, motor };
 };
-/** The place of a part's own point, so many metres from its middle. A press on the part takes its point only where one alone fits. */
-const point = (placed: Placed, right: number, up: number, front: number): Placed =>
-    ({ ...placed, at: [placed.at[0] + right, placed.at[1] + up, placed.at[2] + front] });
+const pressedAt = (placed: Placed, right: number, up: number, front: number, meant: MeantEnd): Placed =>
+    ({ ...placed, at: [placed.at[0] + right, placed.at[1] + up, placed.at[2] + front], meant });
+/** The place of a part's own point that takes something, so many metres from its middle, and the name that the game must then say. A press
+ *  on the part takes its point only where one alone fits. */
+const point = (placed: Placed, name: string, right: number, up: number, front: number): Placed =>
+    pressedAt(placed, right, up, front, { end: LinkEnd.Takes, words: `${placed.part.name}, ${name}` });
+/** The place of a part's one point that turns a belt. The game does not name it, but names the part first. */
+const turningOut = (placed: Placed, right: number, up: number, front: number): Placed =>
+    pressedAt(placed, right, up, front, { end: LinkEnd.Gives, words: placed.part.name });
 
 const driven: SetUp = {
     words: 'on a belt from an Electric motor', mustMove: true, mover: 'Electric motor',
@@ -91,7 +98,7 @@ const clutched: SetUp = {
         const { battery, motor } = await drive(player, -4.5), part = await player.stand(id, -0.7), belt = await player.stand('conveyor', 2.2);
         await player.connect(ConnectionTool.Power, battery, part);
         await player.connect(ConnectionTool.Belt, motor, part);
-        await player.connect(ConnectionTool.Belt, point(part, 0.65, 0, 0.55), belt);
+        await player.connect(ConnectionTool.Belt, turningOut(part, 0.65, 0, 0.55), belt);
     },
 };
 /** The same motor without the part carries a ball to the right. */
@@ -101,7 +108,7 @@ const reversing: SetUp = {
         await player.place('ball', 2.6, 1.3);
         const { motor } = await drive(player, -4.8), part = await player.stand(id, -1.2), belt = await player.stand('conveyor', 1.8);
         await player.connect(ConnectionTool.Belt, motor, part);
-        await player.connect(ConnectionTool.Belt, point(part, 0.36, 0, 0.4), belt);
+        await player.connect(ConnectionTool.Belt, turningOut(part, 0.36, 0, 0.4), belt);
     },
 };
 /** The slide shows when the shaft turns. The ball on the switch makes the timer give the part power for two seconds, and the slide waits. */
@@ -117,7 +124,7 @@ const stopping: SetUp = {
         await player.connect(ConnectionTool.Signal, trigger, timer);
         await player.connect(ConnectionTool.Belt, motor, part);
         // The marks of the part's two belt points stand close together. A press on its housing, clear of them, takes the one that fits.
-        await player.connect(ConnectionTool.Belt, slide, point(part, 0.2, 0.35, -0.1));
+        await player.connect(ConnectionTool.Belt, slide, turningOut(part, 0.2, 0.35, -0.1));
     },
 };
 const generating: SetUp = {
@@ -163,10 +170,10 @@ const gated = (firstOn: boolean): SetUp => ({
         const part = await player.stand(id, 0.6), mixer = await player.stand('mixer', 3.6);
         await player.connect(ConnectionTool.Signal, trigger, timer);
         await player.connect(ConnectionTool.Power, battery, timer);
-        await player.connect(ConnectionTool.Power, battery, point(part, 0, -0.75, 0.55));
-        if (firstOn) await player.connect(ConnectionTool.Power, battery, point(part, -0.94, 0.35, 0));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', 0, -0.75, 0.55));
+        if (firstOn) await player.connect(ConnectionTool.Power, battery, point(part, 'First', -0.94, 0.35, 0));
         // The mark of Second is moved away from First, to the left and down.
-        await player.connect(ConnectionTool.Power, point(part, -1.29, -0.8, 0), timer);
+        await player.connect(ConnectionTool.Power, point(part, 'Second', -1.29, -0.8, 0), timer);
         await player.connect(ConnectionTool.Power, mixer, part);
     },
 });
@@ -196,9 +203,9 @@ const latching: SetUp = {
     build: async (player, id) => {
         const trigger = await struck(player, -5.8), delay = await player.stand('delay', -3.6), battery = await player.stand('battery', -1.6);
         const part = await player.stand(id, 0.6), mixer = await player.stand('mixer', 3.6);
-        await player.connect(ConnectionTool.Signal, trigger, point(part, -0.45, 0.72, 0));
+        await player.connect(ConnectionTool.Signal, trigger, point(part, 'Set', -0.45, 0.72, 0));
         await player.connect(ConnectionTool.Signal, trigger, delay);
-        await player.connect(ConnectionTool.Signal, point(part, 0.45, 0.72, 0), delay);
+        await player.connect(ConnectionTool.Signal, point(part, 'Reset', 0.45, 0.72, 0), delay);
         await player.connect(ConnectionTool.Power, battery, part);
         await player.connect(ConnectionTool.Power, mixer, part);
     },
@@ -251,8 +258,8 @@ const pushing: SetUp = {
     build: async (player, id) => {
         await player.stand('ball', 0.7);
         const battery = await player.stand('battery', -3.4), part = await player.stand(id, -1);
-        await player.connect(ConnectionTool.Power, battery, point(part, -0.45, -0.4, 0.5));
-        await player.connect(ConnectionTool.Power, battery, point(part, 0.65, -0.4, 0.5));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', -0.45, -0.4, 0.5));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Push out', 0.65, -0.4, 0.5));
     },
 };
 const cueing: SetUp = {
@@ -260,8 +267,8 @@ const cueing: SetUp = {
     build: async (player, id) => {
         await player.stand('pool_ball', -0.2);
         const battery = await player.stand('battery', -4.5), part = await player.stand(id, -1.5);
-        await player.connect(ConnectionTool.Power, battery, point(part, -1.35, 0.08, 0.3));
-        await player.connect(ConnectionTool.Power, battery, point(part, 0.55, 0.08, 0.3));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', -1.35, 0.08, 0.3));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Strike', 0.55, 0.08, 0.3));
     },
 };
 const flipping: SetUp = {
@@ -269,8 +276,8 @@ const flipping: SetUp = {
     build: async (player, id) => {
         await player.place('ball', 0.7, 1.9);
         const battery = await player.stand('battery', -2.5), part = await player.place(id, 0, 1.2);
-        await player.connect(ConnectionTool.Power, battery, point(part, -0.2, -0.25, 0.4));
-        await player.connect(ConnectionTool.Power, battery, point(part, 0.94, -0.25, 0.4));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', -0.2, -0.25, 0.4));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Strike', 0.94, -0.25, 0.4));
     },
 };
 /** The marks of its points are spread out, so the press for Up is to the right of its own place. */
@@ -278,8 +285,8 @@ const lifting: SetUp = {
     words: 'with power at Power in and Up, and a Basketball on its tray', mustMove: true, mover: 'Basketball',
     build: async (player, id) => {
         const battery = await player.stand('battery', -3), part = await player.stand(id, 0);
-        await player.connect(ConnectionTool.Power, battery, point(part, 0, 0, 0.65));
-        await player.connect(ConnectionTool.Power, battery, point(part, 1.06, 0, 0.65));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', 0, 0, 0.65));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Up', 1.06, 0, 0.65));
         await player.place('ball', 0, part.at[1] + 0.65);
     },
 };
@@ -288,7 +295,9 @@ const reloading: SetUp = {
     build: async (player, id) => {
         await player.place('ball', -0.3, 4.5); await player.place('ball', -0.3, 3.7);
         const battery = await player.stand('battery', -3.5), part = await player.place(id, 0, 2.5);
-        for (const right of [-1.25, -0.22, 0.8]) await player.connect(ConnectionTool.Power, battery, point(part, right, -0.06, 0.6));
+        for (const [name, right] of [['Power in', -1.25], ['Send', -0.22], ['Launcher back', 0.8]] as const) {
+            await player.connect(ConnectionTool.Power, battery, point(part, name, right, -0.06, 0.6));
+        }
     },
 };
 const toBlue: SetUp = {
@@ -296,8 +305,8 @@ const toBlue: SetUp = {
     build: async (player, id) => {
         await player.place('ball', -1.3, 2.1);
         const battery = await player.stand('battery', -3.8), part = await player.place(id, 0, 1.5);
-        await player.connect(ConnectionTool.Power, battery, point(part, -1.36, 0.39, 0.61));
-        await player.connect(ConnectionTool.Power, battery, point(part, 0.18, 0.18, 1.13));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Power in', -1.36, 0.39, 0.61));
+        await player.connect(ConnectionTool.Power, battery, point(part, 'Blue lane', 0.18, 0.18, 1.13));
     },
 };
 /** The second ball rolls in when the blade has changed over behind the first. */

@@ -11,8 +11,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
-import { RunWords, changedShare, missingNames, mostChanged, nearly, plain, runWords, saysConnected, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
-import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
+import { RunWords, changedShare, connectionFault, missingNames, mostChanged, nearly, plain, runWords, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
+import type { Fault, MeantEnd, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
@@ -65,7 +65,7 @@ function offered(title: string): ReadonlySet<string> {
 export interface Region { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /** Text on the screen: its left edge, centre and right edge in page pixels. */
 export interface Seen { readonly text: string; readonly left: number; readonly x: number; readonly y: number; readonly right: number }
-export interface Placed { readonly part: ShippedPart; readonly at: Point }
+export interface Placed { readonly part: ShippedPart; readonly at: Point; /** The point that a press here means. */ readonly meant?: MeantEnd }
 /** A clip and its still picture, by their names in the report's folder, and the largest fraction of the bench's picture that changed. */
 export interface Clip { readonly clip: string; readonly still: string; readonly seconds: number; readonly changed: number }
 
@@ -452,7 +452,8 @@ export class Player implements Watched {
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
-        if (!saysConnected(line)) throw new Error(`After ${action} the game said: ${line}`);
+        const fault = connectionFault(line, stops.flatMap(stop => stop.meant ?? []));
+        if (fault !== undefined) throw new Error(`After ${action} ${fault}`);
     }
 
     async remove(placed: Placed): Promise<void> {

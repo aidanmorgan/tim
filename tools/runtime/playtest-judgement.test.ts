@@ -2,7 +2,7 @@
 // ui/WorkshopRejectionWords.cs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckList, RunWords, anythingMoved, changedShare, filmWords, missingNames, mostChanged, partsNamed, runWords, saysConnected, saysFault, saysNoRun } from './playtest-judgement.js';
+import { CheckList, LinkEnd, RunWords, anythingMoved, changedShare, connectionFault, filmWords, missingNames, mostChanged, partsNamed, runWords, saysConnected, saysFault, saysNoRun } from './playtest-judgement.js';
 import type { Fault, Filmed, Watched } from './playtest-judgement.js';
 
 for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.',
@@ -41,6 +41,36 @@ test('the game made the connection', () => { assert.equal(saysConnected('Connect
 for (const line of ['These are already connected.', 'This part is no longer there, so nothing was connected.', 'Disconnected: Battery from Flipper, Strike.', '']) {
     test(`the game did not make the connection: "${line}"`, () => { assert.equal(saysConnected(line), false); });
 }
+
+// Defect: marks move, a wire meant for one point lands on another of the same part, and the film still passes.
+const strike = { end: LinkEnd.Takes, words: 'Flipper, Strike' }, clutchOut = { end: LinkEnd.Gives, words: 'Clutch' };
+test('the connection reached the point that was meant', () => {
+    assert.equal(connectionFault('Connected: Battery to Flipper, Strike.', [strike]), undefined);
+});
+test('letters that text recognition confuses do not make it another point', () => {
+    assert.equal(connectionFault('Connected: Battery to FIipper, Strlke.', [strike]), undefined);
+});
+test('another point of the same part is a fault that names both', () => {
+    const fault = connectionFault('Connected: Battery to Flipper, Power in.', [strike]) ?? '';
+    assert.match(fault, /Flipper, Strike.*Flipper, Power in/u);
+});
+test('a point whose name begins with the one meant is another point', () => {
+    assert.notEqual(connectionFault('Connected: Battery to Flipper, Strike back.', [strike]), undefined);
+});
+test('a line without the name of the point does not show that it was reached', () => {
+    assert.notEqual(connectionFault('Connected: Battery to Flipper.', [strike]), undefined);
+});
+test('a point without a name on the line is known by the end it stands at', () => {
+    assert.equal(connectionFault('Connected: Clutch to Conveyor belt.', [clutchOut]), undefined);
+    assert.notEqual(connectionFault('Connected: Conveyor belt to Clutch.', [clutchOut]), undefined);
+});
+test('the giving end can have a named point too', () => {
+    assert.equal(connectionFault('Connected: Docking lift, Power when up, to Lamp.', [{ end: LinkEnd.Gives, words: 'Docking lift, Power when up' }]), undefined);
+});
+test('a connection of which no point was meant only has to be made', () => {
+    assert.equal(connectionFault('Connected: Battery to Lamp.', []), undefined);
+    assert.notEqual(connectionFault('These are already connected.', []), undefined);
+});
 
 const gates = ['Both gate', 'Either gate', 'Neither gate', 'Not both gate'];
 test('a parts list that shows every part misses none, however often its pages overlap', () => {

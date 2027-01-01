@@ -35,6 +35,18 @@ export const saysNoRun = (line: string): boolean => saysFault(line) && !plain(li
 /** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
 export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(line);
 
+/** The two ends of a connection, in the order in which the line names them. */
+export enum LinkEnd { Gives = 0, Takes = 1 }
+/** What the line must say at one end: the part, and its point too where the part has several alike, such as "Flipper, Strike". */
+export interface MeantEnd { readonly end: LinkEnd; readonly words: string }
+/** What is wrong with the line after a connection (ui/SocketWords.cs), or nothing: it must be made, and to the points that were meant. */
+export function connectionFault(line: string, meant: readonly MeantEnd[]): string | undefined {
+    if (!saysConnected(line)) return `the game said: ${line}`;
+    const ends = line.replace(/^\s*connected:/iu, '').split('.')[0].split(/\sto\s/iu).map(end => plain(end));
+    const missed = meant.find(({ end, words }) => ends[end] !== plain(words));
+    return missed === undefined ? undefined : `the connection was meant to ${missed.end === LinkEnd.Gives ? 'start' : 'end'} at "${missed.words}", but the game said: ${line}`;
+}
+
 /** The one name that a row of the parts list shows, or none. A row that is not exactly a name can have one wrong letter, or up to two
  *  letters before the name, for which its icon was taken. When that fits more than one name, the row shows none of them for certain. */
 function nameOn(row: string, names: readonly string[]): string | undefined {
