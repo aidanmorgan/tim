@@ -1571,11 +1571,24 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the review of element batch 3, finding F7, on the Powered and the Alternating diverter.
 - **summary:** a supplied slider counts as blocked only while something presses on its own body. In both diverters the driven bar turns the blade through a gear, and a ball presses on the blade. The bar then stands still under full push, but its state stays "moving", so the lamp stays blue and does not turn gold. Any part whose drive works through a joint or a gear does the same.
-- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar.
-- **way round it today:** both parts' descriptions say that the lamp stays blue while the motor pushes against a ball.
+- **evidence:** `ServoCommands.Observe` looks for a contact that pushes on the slider's own axis. Four dammed Cannonballs stop the Powered diverter's blade at 7° (`DiverterPoweredTests.AFullLaneStopsTheBladeUntilItClears`), and no contact is on the bar. The Docking ferry, which is not delivered (branch `ferry-later`), would be a third case: its gate is hinged to the deck that the motor drives. A Wall that ends less than about 0.30 m above the bench stops the empty deck by its gate, and the lamp stays cyan.
+- **way round it today:** both diverters' descriptions say that the lamp stays blue while the motor pushes against a ball.
 - **next idea:** call a drive blocked when it is commanded, pushes at its limit and does not move, whatever holds it. One rule for every supplied slider, in place of the contact on its own body.
 - **likely home:** an engine slice of its own, or the next one that changes supplied drives.
 - **owner:** unassigned.
+- **status:** open.
+
+<a id="held-drive-on-a-shared-battery"></a>
+
+### A drive that is held loses its force on a shared Battery (element batch 4, 1 January 2027)
+
+- **source:** the third review of element batch 4, finding B1, on the Docking ferry.
+- **summary:** a drive asks for its rated power in every tick, also while it stands, and parts on one Battery share the power in proportion. The push is the granted power divided by the speed that the drive is *told* to have, so a drive that a load holds still gets a fraction of its force. A real motor has its full force at a standstill.
+- **evidence:** with the ferry and a Docking lift on one Battery of 120 W, no rating of the ferry served both. The table is in section 6 of EL-062 on branch `ferry-later` (`17a58a95`).
+- **way round it today:** a Battery for each part with a heavy load. The Docking lift's text says so.
+- **waits on it:** [EL-062 Docking ferry](../../docs/planning/elements/EL-062-docking-ferry.md), unless it gets another gate.
+- **likely home:** an engine slice on the power law of supplied drives.
+- **owner:** the game's owner decides the law first.
 - **status:** open.
 
 <a id="rope-side-beside-opposite"></a>
@@ -1674,7 +1687,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the first review of element batch 5, finding F4.
 - **summary:** a part that has power but does little or no work still takes its full share of a common Battery. The other parts on that Battery get less than they need, although the Battery has power left.
-- **evidence, by arithmetic from the drive request:** a default Motor asks for 400 W, also when nothing resists it. A default Airlift on the same 120 W Battery asks for 80 W, gets 20 W and does not lift a Basketball. The ferry and the lift of element batch 4 are the other case.
+- **evidence, by arithmetic from the drive request:** a default Motor asks for 400 W, also when nothing resists it. A default Airlift on the same 120 W Battery asks for 80 W, gets 20 W and does not lift a Basketball. The ferry and the lift of element batch 4 are the other case: [a held drive on a shared Battery](#held-drive-on-a-shared-battery).
 - **cause:** a drive asks for its rated power in every tick while it is enabled ([drive request](../../docs/design/multi-domain-simulation.md#drive-request)), and the grants are shared in proportion to the requests. What a part does not use stays in the Battery and is not offered to the others in that tick.
 - **until then:** the descriptions of the Airlift and the Electric mixer tell the player to give them a Battery of their own.
 - **likely home:** the drive law that waits for the owner.

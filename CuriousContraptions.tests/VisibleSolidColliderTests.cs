@@ -87,6 +87,14 @@ public sealed class VisibleSolidColliderTests
     private sealed record Solid(string Path, ColliderShapeKind Kind, NumVector3 Centre, NumQuaternion Rotation, NumVector3 Extents, float MeshError,
         float? Inner, float Allowance);
 
+    /// <summary>The stand, the sliding table, the belt wheel and the axle that the cams share in shape; each package draws and declares its own.</summary>
+    private static readonly string[] CamHousing =
+    [
+        "Visual/Base", "Visual/PostLeft", "Visual/PostRight", "Visual/Crossbar", "Visual/CheekLeft", "Visual/CheekRight", "Visual/Bearing",
+        "Visual/Cam/BeltWheel", "Visual/Cam/Axle", "Visual/Follower/Foot", "Visual/Follower/Stem", "Visual/Follower/Table",
+        "Visual/Follower/RimFront", "Visual/Follower/RimBack", "Visual/Follower/RimLeft", "Visual/Follower/RimRight"
+    ];
+
     /// <summary>The solid art the three ball diverters share, and what the two with a motor add.</summary>
     private static readonly string[] Tray = ["Visual/LegFront", "Visual/LegBack", "Visual/Foot",
         .. new[] { "InletFloor", "Floor", "InletWallFront", "InletWallBack", "LaneWallFront", "LaneWallBack", "Divider" }.Select(name => $"Visual/Tray/{name}")];
@@ -141,6 +149,32 @@ public sealed class VisibleSolidColliderTests
             ["Visual/Base", "Visual/Housing", "Visual/InputWheel/Disc", "Visual/OutputWheel/Disc"],
             null, [], ["Visual/InputWheel/Index", "Visual/InputWheel/Mark", "Visual/OutputWheel/Index", "Visual/OutputWheel/Mark"],
             ["Visual/InputWheel", "Visual/OutputWheel"]),
+
+        // EL-156, EL-157, EL-158: lobe, belt wheel and axle turn on the hinge, and the table slides on the lobe. The lobe's mark and the wheel's
+        // spoke are printed flush.
+        [new PartId("eccentric_cam")] = new(
+            [.. CamHousing, "Visual/KnobLeft", "Visual/KnobRight", "Visual/Cam/Disc"],
+            null, [], ["Visual/Cam/LobeMark", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
+        [new PartId("twin_cam")] = new(
+            [.. CamHousing, "Visual/KnobLeft", "Visual/KnobRight", "Visual/SecondKnobLeft", "Visual/SecondKnobRight", "Visual/Cam/LobeA", "Visual/Cam/LobeB"],
+            null, [], ["Visual/Cam/LobeMarkA", "Visual/Cam/LobeMarkB", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
+        [new PartId("pausing_cam")] = new(
+            [.. CamHousing, "Visual/BarLeft", "Visual/BarRight", "Visual/Cam/Hub", .. Enumerable.Range(0, 13).Select(i => $"Visual/Cam/Lobe_{i}")],
+            null, [], ["Visual/Cam/LobeMark", "Visual/Cam/Spoke"], ["Visual/Follower", "Visual/Cam"]),
+
+        // EL-220: the tray, its sides and its sleeves slide on the posts; plate, posts and crossbar grow with the height setting.
+        [new PartId("docking_lift")] = new(
+            ["Visual/Base", "Visual/Plate", "Visual/PostFront", "Visual/PostBack", "Visual/Crossbar", "Visual/Indicator", "Visual/Socket_PowerIn", "Visual/Socket_UpIn",
+             "Visual/Socket_DownIn", "Visual/Socket_LowerDockOut", "Visual/Socket_UpperDockOut", "Visual/Tray/Floor", "Visual/Tray/SideFront", "Visual/Tray/SideBack",
+             "Visual/Tray/SleeveFront", "Visual/Tray/SleeveBack"],
+            null, [], [], ["Visual/Tray"]),
+
+        // EL-054: every tooth of bar and gear is solid; the gold spoke is printed on the belt wheel.
+        [new PartId("rack_pinion")] = new(
+            ["Visual/Base", "Visual/Post", "Visual/Arm", "Visual/Cheek", "Visual/Rack/Bar", "Visual/Rack/Pad", "Visual/Rack/RimFront", "Visual/Rack/RimBack",
+             "Visual/Rack/RimLeft", "Visual/Rack/RimRight", .. Enumerable.Range(0, 8).Select(i => $"Visual/Rack/Tooth_{i}"),
+             "Visual/Gear/Root", "Visual/Gear/BeltWheel", "Visual/Gear/Axle", .. Enumerable.Range(0, 12).Select(i => $"Visual/Gear/Tooth_{i}")],
+            null, [], ["Visual/Gear/Spoke"], ["Visual/Rack", "Visual/Gear"]),
 
         // Every other element package, classified the same way.
         // The seam is printed flush with no collider (owner ruling, 16 December 2026), as owner decision 24i rules for the Tennis ball.

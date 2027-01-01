@@ -9,6 +9,9 @@ using Quaternion = System.Numerics.Quaternion;
 
 namespace CuriousContraptions.Tests;
 
+/// <summary>What the lamp of a drive says: it stands, it moves, or something stops it.</summary>
+internal enum LampColour { Slate, Cyan, Ochre }
+
 /// <summary>A small wired machine on the production Run, read in world metres. Parts are placed by package id with their declared
 /// defaults; a part's body 0 is its base, and its moving bodies follow in package order. It holds no expectation of its own.</summary>
 internal sealed class Machine : IAsyncDisposable
@@ -142,11 +145,17 @@ internal sealed class Machine : IAsyncDisposable
         Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part) && row.Motor.HasValue).Motor!.Value.Phase;
 
     /// <summary>Whether a part's lamp shows its lit gold and not its dark slate. Red tells them apart: .97 lit, .33 dark.</summary>
-    public bool Lit(ulong part, string lamp)
+    public bool Lit(ulong part, string lamp) => Channel(part, lamp, PresentationProperty.AlbedoRed) > .65f;
+
+    /// <summary>Which of the three colours of a drive's lamp a part's lamp shows. Red tells ochre (.91) from the others (.33 and .4), blue tells cyan
+    /// (.79) from slate (.45).</summary>
+    public LampColour Lamp(ulong part, string lamp) => Lit(part, lamp) ? LampColour.Ochre : Channel(part, lamp, PresentationProperty.AlbedoBlue) > .62f ? LampColour.Cyan : LampColour.Slate;
+
+    private float Channel(ulong part, string lamp, PresentationProperty colour)
     {
         var bindings = DeclaredPhysics.Of(Run.Construction.Instances.Single(i => i.Id.Value == part).PartId).Presentation.Bindings;
-        var red = Enumerable.Range(0, bindings.Count).Single(i => bindings[i].Node == lamp && bindings[i].Property == PresentationProperty.AlbedoRed);
-        return Assert.Single(Run.CommittedChannels(), sample => sample.Owner == new GpuBodyId(part) && sample.Binding == red).Value.ColourChannel.Value > .65f;
+        var channel = Enumerable.Range(0, bindings.Count).Single(i => bindings[i].Node == lamp && bindings[i].Property == colour);
+        return Assert.Single(Run.CommittedChannels(), sample => sample.Owner == new GpuBodyId(part) && sample.Binding == channel).Value.ColourChannel.Value;
     }
 
     /// <summary>The compiled numbers of the one slider of a part with its default settings: its limits, its spring, the frame it stands on (the

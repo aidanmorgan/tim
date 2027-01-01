@@ -62,12 +62,12 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 120 | [EL-238](../EL-238-selective-trap-door.md) | Selective trap door | `trap_door` | 28c |
 | 121 | [EL-232](../EL-232-gears.md) | Gears | `gear` | 33 |
 | 122 | [EL-053](../EL-053-rotary-to-linear-converter.md) | Rotary-to-linear converter | `screw_slide` | 35 |
-| 123 | [EL-054](../EL-054-linear-to-rotary-converter.md) | Linear-to-rotary converter | `linear_to_rotary_converter` | 35 |
+| 123 | [EL-054](../EL-054-linear-to-rotary-converter.md) | Linear-to-rotary converter | `rack_pinion` | 35 |
 | 124 | [EL-218](../EL-218-crank-slider.md) | Crank-slider | `crank_slider` | 36 |
 | 125 | [EL-219](../EL-219-rack-and-pinion-slide.md) | Rack-and-pinion slide | `rack_slide` | 36 |
-| 126 | [EL-156](../EL-156-single-lobe-cam.md) | Single-lobe cam | `cam_single` | 36a |
-| 127 | [EL-157](../EL-157-double-lobe-cam.md) | Double-lobe cam | `cam_double` | 36a |
-| 128 | [EL-158](../EL-158-rise-hold-fall-cam.md) | Rise-hold-fall cam | `cam_dwell` | 36a |
+| 126 | [EL-156](../EL-156-single-lobe-cam.md) | Single-lobe cam | `eccentric_cam` | 36a |
+| 127 | [EL-157](../EL-157-double-lobe-cam.md) | Double-lobe cam | `twin_cam` | 36a |
+| 128 | [EL-158](../EL-158-rise-hold-fall-cam.md) | Rise-hold-fall cam | `pausing_cam` | 36a |
 | 129 | [EL-235](../EL-235-jack-in-the-box.md) | Jack-in-the-box | `jack_in_the_box` | 42 |
 | 130 | [EL-223](../EL-223-passive-impact-scoop.md) | Passive impact scoop | `passive_impact_scoop` | 42a |
 | 131 | [EL-224](../EL-224-counterweighted-scoop-catapult.md) | Counterweighted scoop catapult | `scoop_catapult` | 42a |

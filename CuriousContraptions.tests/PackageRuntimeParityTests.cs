@@ -768,6 +768,12 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Lane.Single, 12f, Generic(new PartId("linear_pusher"), "acceleration"), []),
                 ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 40f, Generic(new PartId("linear_pusher"), "force"), [])
             ],
+            "docking_lift" =>
+            [
+                ("travel", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 2f, Generic(new PartId("docking_lift"), "travel"), []),
+                ("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1f, Generic(new PartId("docking_lift"), "speed"), []),
+                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 120f, Generic(new PartId("docking_lift"), "force"), [])
+            ],
             _ => []
         };
     }
