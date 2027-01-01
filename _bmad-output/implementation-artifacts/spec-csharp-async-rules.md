@@ -17,7 +17,8 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 |---|---|
 | First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
 | Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
-| Third, the next C# slice | the free switches over enums (IDE0010, IDE0072), `NativeClient`, and the free findings of IDE1006 and CA1802 |
+| Third, the next C# slice | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails; the free switches over enums (IDE0010, IDE0072); the free findings of IDE1006 and CA1802 |
+| After `play-next` is merged | `NativeClient` |
 | When the held files are free, with one full round | the held findings; VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on |
 
 The rules that stay off have their reasons beside them in `.editorconfig`. IDE0370 stays off for good: it calls the `!` in `private PhysicsTickInputs _rowInputs = null!;` (`WorkshopPhysicsEngine.RowCapture.cs` 27) needless, and without it the compiler refuses the line (CS8625).
@@ -39,12 +40,12 @@ The tools await up to their entry points. Exit codes, output and the order of wr
 Two changes of behaviour, neither in the game:
 
 - `ProcessSampler` of the E2eRunner. Disposal now waits for a sample that is still being read; the table read's own limit bounds that wait. A failure of a tick's sample other than a refused table read used to end the process. It now ends the sampling. The run's `sampler` header names it and says that `peakRssBytes` may be too low. A run that fails writes it to the error output instead, and the run's own error stays the one that is thrown.
-- `FinishedProcess` of the game tests. A child is stopped whenever the wait for it ends early, by a cancelled test or a failed write as well as by the limit. Its output is read from the start, and its input counts towards the limit.
+- `FinishedProcess` of the game tests. A child is stopped whenever the wait for it ends early, by a cancelled test or a failed write as well as by the limit. Its output is read from the start, and its input counts towards the limit. A child that outlived the program cannot be stopped, but no longer holds the wait past the limit or the cancellation.
 
 These waits remain, so VSTHRD002 stays off. The search, from the top of the tree:
 
 ```
-rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\(|\bWaitOne\(|\.ReadToEnd\(' tools CuriousContraptions.tests -g '*.cs'
+rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\(|\bWaitOne\(|\.ReadToEnd\(|SpinUntil|SpinWait|\b(?!string|Path)\w+\.Join\(' -P tools CuriousContraptions.tests -g '*.cs'
 ```
 
 `.Result` on a Task cannot be told from a property of that name by text. The compiler tells them apart: build with VSTHRD002 at `warning`. Every hit of both is in this table.
@@ -53,9 +54,11 @@ rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\
 |---|---|
 | `EventRingProducerTests` 750 to 752, 849, 850; `PressOrderTests` 461; `WorkshopHintTests` 44; `PalettePlacementTests` 840, 899, 912, 1499 | held files |
 | `KeepingTests` `Ended`, 1269 | part of the held `PalettePlacementTests` class, whose `InTurn` is synchronous |
-| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: content of the next C# slice, with the switches.** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
+| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: after `play-next` is merged, which changes some of those files.** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
 | `CSharpStaticGateTests.Run` 387 to 389 | lists the repository's files for `Files`, a static field from which other static fields are computed. A static initializer cannot await |
 | `PartRegistryTests` 421 | deliberate, on an event and not on a Task: the test is about a finalizer that stands still |
+| `PortableAnimationTests` 648, `worker.Join()` | deliberate: the test measures time and allocations on a thread of its own, which ends before the results are read. The Task that the thread runs is awaited, so its failure is seen |
+| `TestRound.StandIn/Program.cs` 144, `Thread.SpinWait` | no wait for anything: it plays a test that burns processor time |
 | `BenchReachTests` 213, `KeepingTests` 1168, `PalettePlacementTests` 6004 and 6092 | no wait: `Wait` of the tests' own clock (`PartLookTests`) moves its time on and returns |
 
 # For the reviewer

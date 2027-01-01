@@ -21,7 +21,8 @@ internal sealed record FinishedProcess(int ExitCode, string Output, string Error
     }
 
     /// <summary>Feeds and reads a program that <see cref="Start"/> started. The limit covers the input, the run and the output. Whatever
-    /// ends the wait early, the program and its children are stopped before this returns.</summary>
+    /// ends the wait early, the program and its children are stopped before this returns. A child whose parent has already ended cannot be
+    /// found any more: it runs on, but does not hold the wait.</summary>
     internal static async Task<FinishedProcess> FinishAsync(Process process, string? input, TimeSpan? limit, CancellationToken cancellation)
     {
         // Read from the start: a program whose output nobody takes stops reading its input.
@@ -33,8 +34,10 @@ internal sealed record FinishedProcess(int ExitCode, string Output, string Error
         {
             process.Kill(entireProcessTree: true);
             await process.WaitForExitAsync(CancellationToken.None);
-            // The stop breaks the pipes, which ends these. Their errors only follow from it.
-            await Task.WhenAll(exchange, output, errors).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            // The stop breaks the pipes, which ends these; their errors only follow from it. A child that outlived the program is no longer in
+            // its tree and can hold the pipes open, so this wait has the same two ends as the first.
+            await Task.WhenAll(exchange, output, errors).WaitAsync(limit ?? Timeout.InfiniteTimeSpan, cancellation)
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
             if (early is TimeoutException) Assert.Fail($"{process.StartInfo.FileName} {string.Join(' ', process.StartInfo.ArgumentList)} did not finish within {limit}.");
             throw;
         }

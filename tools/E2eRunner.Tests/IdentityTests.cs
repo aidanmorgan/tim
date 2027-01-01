@@ -270,7 +270,7 @@ public sealed class IdentityTests : IDisposable
         await lsof.WaitForExitAsync(token);
         var pid = int.Parse(listed.Split('\n')[0].Trim(), CultureInfo.InvariantCulture);
         ProcessesTests.Kill(pid);
-        Assert.True(ProcessesTests.Gone(pid), $"the preview {pid} still runs");
+        Assert.True(await ProcessesTests.GoneAsync(pid), $"the preview {pid} still runs");
     }
 
     // BH4-2/BH4-3/VG4-2: at the end of a finished run, a preview address that stops answering files is reported as "preview not
@@ -479,7 +479,7 @@ public sealed class IdentityTests : IDisposable
             Assert.Equal(RunnerError.ServedIdentityMismatch, refusal.Error);
         }
         finally { await preview.StopAsync(); }
-        Assert.True(ProcessesTests.Gone(root), $"the preview root {root} still runs after Stop");
+        Assert.True(await ProcessesTests.GoneAsync(root), $"the preview root {root} still runs after Stop");
     }
 
     [Fact]

@@ -55,7 +55,7 @@ public sealed class ProcessesTests
             Assert.EndsWith("its process tree was killed.", refusal.Message, StringComparison.Ordinal);
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"refused after {clock.Elapsed}");
             var child = int.Parse((await File.ReadAllTextAsync(pidFile, TestContext.Current.CancellationToken)).Trim(), CultureInfo.InvariantCulture);
-            Assert.True(Gone(child), $"the grandchild sleep {child} survived the kill");
+            Assert.True(await GoneAsync(child), $"the grandchild sleep {child} survived the kill");
         }
         finally { scratch.Delete(true); }
     }
@@ -263,7 +263,16 @@ public sealed class ProcessesTests
 
     /// <summary>The process no longer runs. On Linux a killed orphan can stay a zombie until an init without reaping (a container's)
     /// collects it, so /proc's state Z counts as gone; elsewhere no process may have the pid. A killed process gets 5 seconds to go.</summary>
-    internal static bool Gone(int pid) => SpinWait.SpinUntil(() => !Running(pid), TimeSpan.FromSeconds(5));
+    internal static async Task<bool> GoneAsync(int pid)
+    {
+        var clock = Stopwatch.StartNew();
+        while (Running(pid))
+        {
+            if (clock.Elapsed >= TimeSpan.FromSeconds(5)) return false;
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+        return true;
+    }
 
     private static bool Running(int pid)
     {
