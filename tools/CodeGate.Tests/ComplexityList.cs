@@ -4,14 +4,14 @@ using System.Text.Json.Nodes;
 namespace CuriousContraptions.Tests;
 
 internal enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
-/// <summary>One member over a limit, as the analyzers reported it.</summary>
-internal sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
+/// <summary>One member over a limit, as the analyzers reported it. SharesName: another member of its type in the file has the same name.</summary>
+internal sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score, bool SharesName);
 /// <summary>One entry of the list: the member, and the score it may not exceed.</summary>
 internal sealed record ListedMember(string File, string Member, Metric Metric, int Score)
 {
     public (string, string, Metric) Key => (File, Member, Metric);
 }
-internal enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
+internal enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated, SharedName }
 /// <summary>One reason to refuse. Listed is the score on the list, or on main's list for Raised.</summary>
 internal sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
 
@@ -61,7 +61,6 @@ internal static class ComplexityList
             .. list.SelectMany(entry => JudgeEntry(entry, published))];
     }
 
-    // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
     private static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
         scores.OrderByDescending(Excess).ToLookup(score => (score.File, score.Member, score.Metric));
 
@@ -69,7 +68,9 @@ internal static class ComplexityList
     {
         var worst = scores[0];
         int? entry = listed.TryGetValue((worst.File, worst.Member, worst.Metric), out var score) ? score : null;
-        if (JudgeScore(worst, entry) is { } kind) yield return Refuse(kind, worst, entry);
+        // An entry does not say which of several overloads it is for, so one could rise to the score that was listed for another.
+        if (entry is not null && worst.SharesName) yield return Refuse(ListFault.SharedName, worst, entry);
+        else if (JudgeScore(worst, entry) is { } kind) yield return Refuse(kind, worst, entry);
         foreach (var other in scores.Skip(1)) yield return Refuse(ListFault.OverLimit, other, null);
     }
 
@@ -100,10 +101,10 @@ internal static class ComplexityList
         new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
 
     /// <summary>The list these scores allow: only main's entries, removed or lowered.
-    /// A member that got worse keeps main's score, so the gate still refuses it.</summary>
+    /// A member that got worse keeps main's score, and one that shares its name loses its entry, so the gate still refuses both.</summary>
     public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[] published)
     {
-        var worst = Members(scores).Select(member => member.First()).ToArray();
+        var worst = Members(scores).Select(member => member.First()).Where(member => !member.SharesName).ToArray();
         var before = published.ToDictionary(entry => entry.Key);
         return [.. worst.Select(List).Where(entry => before.ContainsKey(entry.Key))
             .Select(entry => Past(entry.Metric, entry.Score, before[entry.Key].Score) > 0 ? before[entry.Key] : entry)];
@@ -127,6 +128,7 @@ internal static class ComplexityList
         ListFault.Added => $"listed {fault.Listed}, but main does not list it. Remove the entry and simplify the member to the limit {Limit(fault.Metric)}.",
         ListFault.Raised => $"listed {fault.Score}, but main lists {fault.Listed}. Restore main's entry.",
         ListFault.Repeated => $"listed more than once in {FilePath}. Keep one entry.",
+        ListFault.SharedName => $"{fault.Score}, limit {Limit(fault.Metric)}, listed {fault.Listed}, but other members of its type have the same name, so its entry does not say which one it is for. Simplify it to the limit and remove its entry, or rename the others.",
         _ => throw new ArgumentOutOfRangeException(nameof(fault))
     };
 

@@ -669,6 +669,21 @@ public sealed class RevoluteDriveTests
         if (defect != TravelDefect.UndefinedTravel) (invalid with { Travel = RevoluteTravel.Limited }).Validate();
     }
 
+    // A negative spring, damper or friction would push the hinge on instead of holding it, and one that is not finite would spoil every
+    // number it meets. Zero, which declares none of them, is admitted.
+    [Theory]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void AHingeWithANegativeOrEndlessSpringDamperOrFrictionIsRefused(float strength)
+    {
+        var valid = new RevoluteConstraintDeclaration(new(1), new(2), new(3), ConstraintFrame.Identity, ConstraintFrame.Identity,
+            -1f, 1f, RevoluteTravel.Limited, 0f, 0f, 0f, ConnectedCollision.Disabled);
+        valid.Validate();
+        Assert.All([valid with { Stiffness = strength }, valid with { Damping = strength }, valid with { FrictionTorque = strength }],
+            hinge => Assert.Equal("Invalid revolute declaration.", Assert.Throws<ArgumentException>(() => hinge.Validate()).Message));
+    }
+
     /// <summary>A static anchor and a dynamic rotor on a continuous hinge, with no drive or consumer yet. <paramref name="staticMoving"/>
     /// swaps the bodies, so the hinge's moving body (BodyB) is the static anchor.</summary>
     private static (LawScene Scene, GpuBodyId Anchor, GpuBodyId Rotor, RevoluteConstraintId Joint) Hinged(bool staticMoving = false)

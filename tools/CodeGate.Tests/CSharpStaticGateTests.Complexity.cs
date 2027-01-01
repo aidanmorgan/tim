@@ -100,7 +100,7 @@ public sealed partial class CSharpStaticGateTests
                 foreach (var score in await ScoreAsync(ReplayedAnalysis.WithGenerators(compile), ReplayedAnalysis.Options(compile))) found.Add(score);
             });
         return [.. found.GroupBy(score => (score.Metric, score.File, score.Line, score.Member))
-            .Select(group => group.OrderByDescending(ComplexityList.Excess).First())
+            .Select(group => group.OrderByDescending(ComplexityList.Excess).First() with { SharesName = group.Any(score => score.SharesName) })
             .OrderBy(score => score.Metric).ThenByDescending(ComplexityList.Excess)
             .ThenBy(score => score.File, StringComparer.Ordinal).ThenBy(score => score.Line)];
     }
@@ -124,19 +124,38 @@ public sealed partial class CSharpStaticGateTests
         var message = report.GetMessage(CultureInfo.InvariantCulture);
         var read = ComplexityMessage.Match(message);
         Assert.True(read.Success, $"{report.Id} has a message that the gate cannot read: {message}");
-        var member = read.Groups["name"].Value is "<Main>$" or "top-level file" ? TopLevel : MemberAt(report.Location);
+        var topLevel = read.Groups["name"].Value is "<Main>$" or "top-level file";
+        var word = WordAt(report.Location);
         return new(ComplexityRules[report.Id], Relative(report.Location.SourceTree!.FilePath), report.Location.GetLineSpan().StartLinePosition.Line + 1,
-            member, int.Parse(read.Groups["score"].Value, CultureInfo.InvariantCulture));
+            topLevel ? TopLevel : MemberAt(word), int.Parse(read.Groups["score"].Value, CultureInfo.InvariantCulture), SharesName: !topLevel && SharesName(word));
     }
 
+    private static SyntaxToken WordAt(Location location) => location.SourceTree!.GetRoot().FindToken(location.SourceSpan.Start);
+
     /// <summary>S3776 reports a position and no name, so every member is named by the word at its position, after the types that hold it.</summary>
-    private static string MemberAt(Location location)
+    private static string MemberAt(SyntaxToken word)
     {
-        var word = location.SourceTree!.GetRoot().FindToken(location.SourceSpan.Start);
         var types = word.Parent!.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Select(type => type.Identifier)
             .Where(type => type != word && type.Text.Length > 0).Select(type => type.Text).Reverse();
         return string.Join('.', types.Append(word.Text));
     }
+
+    /// <summary>Whether this file has more than one member with code under the name that <see cref="MemberAt"/> gives this one.</summary>
+    private static bool SharesName(SyntaxToken word) => word.SyntaxTree!.GetRoot().DescendantNodes().Select(NameOfCode)
+        .Count(name => name.Text == word.Text && MemberAt(name) == MemberAt(word)) > 1;
+
+    /// <summary>The word that names a declaration with code of its own, or no word.</summary>
+    private static SyntaxToken NameOfCode(SyntaxNode node) => node switch
+    {
+        MethodDeclarationSyntax { Body: not null } or MethodDeclarationSyntax { ExpressionBody: not null } => ((MethodDeclarationSyntax)node).Identifier,
+        ConstructorDeclarationSyntax constructor => constructor.Identifier,
+        LocalFunctionStatementSyntax local => local.Identifier,
+        OperatorDeclarationSyntax { OperatorToken: var sign } => sign,
+        ConversionOperatorDeclarationSyntax { Type: var type } => type.GetFirstToken(),
+        IndexerDeclarationSyntax indexer => indexer.ThisKeyword,
+        AccessorDeclarationSyntax { Body: not null } or AccessorDeclarationSyntax { ExpressionBody: not null } => ((AccessorDeclarationSyntax)node).Keyword,
+        _ => default
+    };
 
     // One `if` counts as one path in each complexity. The cyclomatic complexity of a member without any is 1, and its cognitive one is 0. An
     // analyzer that does not run, a limit that does not reach it or a name that is misread gives another list.
@@ -158,6 +177,32 @@ public sealed partial class CSharpStaticGateTests
         Assert.Equal(Enum.GetValues<Metric>(), scores.Where(score => score.Member == TopLevel).Select(score => score.Metric).Order());
     }
 
+    // An entry of the list names a member without its parameters, so the gate has to know when a name stands for several members. The
+    // scored member is Outer.Score.
+    [Theory]
+    [InlineData("static int Score(string text) => 1;", true)]
+    [InlineData("static int Else() { return Score(); static int Score() => 1; }", true)]
+    [InlineData("static int Else(string text) => 1;", false)]
+    [InlineData("static class Inner { static int Score(int x) => x; }", false)]
+    public async Task AScoredMemberSaysWhetherAnotherMemberOfItsTypeHasItsName(string other, bool shares)
+    {
+        var scores = await ScoreSourceAsync($"partial class Outer {{ {other} static int Score(int x) {{ var y = 0;\n{Branches(20)}return y; }} }}");
+        Assert.Equal(shares, Assert.Single(scores).SharesName);
+    }
+
+    // The index falls as a member gets longer. The first case is the shortest member of this kind under the limit, and the second is one
+    // statement shorter, which takes it to 25. The analyzer's own limit is 10, so without ours it would report neither.
+    [Theory]
+    [InlineData(157, new[] { "Outer.Score 24" })]
+    [InlineData(156, new string[0])]
+    public async Task AMemberIsReportedWhenItsMaintainabilityIndexIsUnderTheLimitAndNotBefore(int statements, string[] expected)
+    {
+        var body = string.Concat(Enumerable.Range(1, statements).Select(i => $"y += {i} * x % 7;\n"));
+        var scores = await ScoreSourceAsync($"class Outer {{ static int Score(int x) {{ var y = 0;\n{body}return y; }} }}");
+        Assert.Equal(expected, scores.Where(score => score.Metric == Metric.MaintainabilityIndex && score.Member == "Outer.Score")
+            .Select(score => $"{score.Member} {score.Score}"));
+    }
+
     private static string Branches(int count) => string.Concat(Enumerable.Range(1, count).Select(i => $"if (x == {i}) y += {i} * x % 7;\n"));
 
     /// <summary>Scores this source in place of those of a small recorded program, with its references and options.</summary>
@@ -170,7 +215,7 @@ public sealed partial class CSharpStaticGateTests
         return ScoreAsync(compilation.WithOptions(compilation.Options.WithOutputKind(kind)), ReplayedAnalysis.Options(compile));
     }
 
-    private static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1, string file = "A.cs") => new(metric, file, line, "Run", score);
+    private static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1, string file = "A.cs", bool shared = false) => new(metric, file, line, "Run", score, shared);
     private static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
 
     /// <summary>The scores, the list and main's list, and what the gate must refuse. Limits: index 25, cyclomatic 20, cognitive 25; the
@@ -192,7 +237,10 @@ public sealed partial class CSharpStaticGateTests
         ["an added entry"] = ([Scored(30)], [Listed(30)], [], [ListFault.Added]),
         ["a raised entry"] = ([Scored(31)], [Listed(31)], [Listed(30)], [ListFault.Raised]),
         ["a repeated entry"] = ([Scored(30)], [Listed(30), Listed(30)], [Listed(30)], [ListFault.Repeated]),
-        ["a second overload"] = ([Scored(30), Scored(27, line: 9)], [Listed(30)], [Listed(30)], [ListFault.OverLimit]),
+        // The listed overload fell to the limit and another rose to the listed score, so only the name still fits the entry.
+        ["an overload that took the place of the listed one"] = ([Scored(30, line: 9, shared: true)], [Listed(30)], [Listed(30)], [ListFault.SharedName]),
+        ["two overloads over the limit"] = ([Scored(30, shared: true), Scored(27, line: 9, shared: true)], [Listed(30)], [Listed(30)], [ListFault.SharedName, ListFault.OverLimit]),
+        ["an unlisted overload"] = ([Scored(30, shared: true)], [], [], [ListFault.OverLimit]),
         ["a listed member over the ceiling"] = ([Scored(26, Metric.CyclomaticComplexity)], [Listed(26, Metric.CyclomaticComplexity)], [Listed(26, Metric.CyclomaticComplexity)], [ListFault.OverCeiling]),
         ["a listed member at the ceiling"] = ([Scored(25, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)], []),
     };
@@ -214,15 +262,17 @@ public sealed partial class CSharpStaticGateTests
         Assert.StartsWith("A.cs:7 Run: cognitive complexity 31, limit 25, listed 30.", ComplexityList.Describe(fault), StringComparison.Ordinal);
     }
 
-    /// <summary>The list that the gate offers takes no new entry and raises none, also where a member is now over a ceiling.</summary>
+    /// <summary>The list that the gate offers takes no new entry and raises none, also where a member is now over a ceiling. It drops an
+    /// entry whose name several members share.</summary>
     [Theory]
-    [InlineData(30, null, null)]
-    [InlineData(28, 30, 28)]
-    [InlineData(31, 30, 30)]
-    public void TheListThatIsOfferedOnlyRemovesEntriesAndLowersScores(int score, int? published, int? expected)
+    [InlineData(30, false, null, null)]
+    [InlineData(28, false, 30, 28)]
+    [InlineData(31, false, 30, 30)]
+    [InlineData(30, true, 30, null)]
+    public void TheListThatIsOfferedOnlyRemovesEntriesAndLowersScores(int score, bool shared, int? published, int? expected)
     {
         ListedMember[] before = published is { } value ? [Listed(value)] : [];
-        var offered = ComplexityList.Parse(ComplexityList.Write(ComplexityList.Shrink([Scored(score)], before)));
+        var offered = ComplexityList.Parse(ComplexityList.Write(ComplexityList.Shrink([Scored(score, shared: shared)], before)));
         Assert.Equal(expected is { } kept ? [Listed(kept)] : [], offered);
     }
 
@@ -264,6 +314,6 @@ public sealed partial class CSharpStaticGateTests
             }
             """;
         var tree = CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(expected, MemberAt(Location.Create(tree, new(source.IndexOf(name, StringComparison.Ordinal), name.Length))));
+        Assert.Equal(expected, MemberAt(WordAt(Location.Create(tree, new(source.IndexOf(name, StringComparison.Ordinal), name.Length)))));
     }
 }

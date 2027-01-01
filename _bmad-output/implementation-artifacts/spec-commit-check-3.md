@@ -17,6 +17,9 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 - **The commit check starts the gate's test program itself.** `dotnet test` put a host around it, and on 2 January that host [aborted](deferred-work.md#gate-test-host-abort) after every test had passed. The check now reads the program's own JSON report. It refuses an exit code other than 0, an end by a signal, a failed test, a report that broke off, no test, a skipped or not-run test, a missing class, and totals that differ from the reported tests. The raw file keeps both outputs whole, for every tool that a signal ends.
 - **Coupling stays a recorded run**, `VerifyPolicy.cs --coupling`, because it needs builds of its own. A SnapshotApproval now asks for a commit that went through the normal hooks, and for that run.
 - **A Clean keeps the published site.** Every build with `--no-incremental` cleans first, and the web project's Clean emptied `AppBundle`, which a lane had published for its browser check. The gate run and the full round did this, not the commit check, which builds in a folder of its own.
+  A publish that fails therefore leaves the site of the publish before it in place. This is intended, because the failed publish itself ends with an error, and nothing may take the folder for its result.
+- **An entry of the list names one member.** The gate refuses an entry whose name several members of the type share, as overloads do: one could rise to the score that was listed for another. One entry was of this kind, `PhysicsDeclarationValidation.Validate`. The validator of hinges behind it now meets the limit, and the entry is gone. It refuses the same declarations with the same message, before the same later checks. It runs when a scene is admitted, and not in a tick. The solver, the collision code and the wire format are not touched, and they receive the same declarations as before.
+- **A commit proves the limits only when `pre-commit` checked it.** [The proof of the limits](../../_bmad/custom/bmad-loop-protocol.md#proof-of-the-limits) says what a merge without conflicts, a cherry-pick and a fast-forward need instead.
 - **A waiting commit names the check it waits for** as soon as that is known, and says nothing before.
 - **GitHub's build job has one compiler server** (below).
 - **Two entries of the deferred work are closed:** a preview on a used port says so and ends with its own exit code; and Git never takes files staged during `pre-merge-commit` into the merge.
@@ -32,6 +35,9 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 | Every production member meets the limits or has its entry | `CSharpStaticGateTests.EveryMemberMeetsTheComplexityLimitsOrItsEntryOnTheShrinkingList` |
 | A member is reported when it passes a limit and not before, for each metric | `.AMemberIsReportedWithItsScoreWhenItPassesALimitAndNotBefore`, `.TopLevelStatementsAreScoredForEveryMetricLikeAMember` |
 | The list only shrinks | `.TheShrinkingListRefusesEverythingButTheSameOrABetterScore`, `.TheListThatIsOfferedOnlyRemovesEntriesAndLowersScores`, `.AListInAnotherFormIsRefused` |
+| The maintainability limit reaches the analyser | `.AMemberIsReportedWhenItsMaintainabilityIndexIsUnderTheLimitAndNotBefore` |
+| An entry whose name several members share is refused | `.AScoredMemberSaysWhetherAnotherMemberOfItsTypeHasItsName`, `.TheShrinkingListRefusesEverythingButTheSameOrABetterScore` |
+| The validators of hinges and sliders refuse what they refused before | `RevoluteDriveTests.AHingeWithANegativeOrEndlessSpringDamperOrFrictionIsRefused`, `PrismaticConstraintTests.InvalidIdentityFramesParametersAndPairsReject` |
 | A finding names file, member, score and limit | `.ARefusedMemberIsNamedWithItsFileScoreAndLimit`, `.AMemberIsNamedAfterTheTypesThatHoldIt` |
 | The short report of the check gives each violation as a finding of its own, with its place | `CheckCommandTests.EachViolationOfAGateTestIsAFindingWithItsPlaceAndItsWholeReason` |
 | A test program that breaks down after its last test is refused, by its exit code or its signal, and its whole output is kept | `CheckCommandTests.ATestProgramThatBreaksDownAfterItsLastTestIsAFaultThatNamesTheExceptionAndKeepsTheWholeOutput` |
@@ -59,7 +65,15 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 
 **The direct start.** On the same build and the same logs, `dotnet test` and the program itself gave the same totals: 237 tests, of which one failed in both, because those logs were older than three source files.
 
-**The coupling,** on `0a90e0f7`: `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <lane>` ended with 0 and no violation: contract 6822, model 9, intrusive 0. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/coupling-0a90e0f7.txt`. The commit after it changes only this record.
+**The coupling,** on `0a90e0f7`: `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <lane>` ended with 0 and no violation: contract 6822, model 9, intrusive 0. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/coupling-0a90e0f7.txt`. The repair after the reviews can't change that result: it adds no dependency between projects or types, and its one change in production code is a private helper inside `PhysicsDeclarationValidation`.
+
+**The repair after the reviews,** each run with one process, 0 failed and 0 skipped in each. The new refusal cases first passed on the unchanged validator: `RevoluteDriveTests` and `PrismaticConstraintTests`, 128 passed.
+
+| Checks on the repaired code | Passed |
+|---|---|
+| 15 classes of `CuriousContraptions.tests`: the two above, their callers and the classes this slice edits | 1823 |
+| 10 classes of `tools/E2eRunner.Tests`, with the test round and the impact selection | 331 |
+| `tools/anvil/VerifyPolicy.cs` without arguments | 78 |
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
