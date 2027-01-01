@@ -54,10 +54,25 @@ public partial class NumberRow : HBoxContainer
 {
     private readonly LineEdit _field;
     private readonly StepButton _less, _more;
-    /// <summary>The number that the machine has, and the last one that this row has given or been given.</summary>
-    private float _accepted, _last;
+    /// <summary>The last number that this row has given or been given.</summary>
+    private float _last;
     /// <summary>The player has typed since the typing last ended, perhaps the number that stood there.</summary>
     private bool _touched;
+
+    /// <summary>The number that the machine has.</summary>
+    private float Accepted
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The machine has another number now, whoever changed it.</summary>
+    public event Action? Changed;
 
     /// <summary>A step has changed the number that is shown.</summary>
     public event Action? Stepped;
@@ -229,12 +244,12 @@ public partial class NumberRow : HBoxContainer
     {
         _less.Drop();
         _more.Drop();
-        Show(_accepted);
+        Show(Accepted);
     }
 
     public void Show(float value)
     {
-        Value = _last = _accepted = value;
+        Value = _last = Accepted = value;
         _field.Text = Words(value);
     }
 
@@ -244,15 +259,15 @@ public partial class NumberRow : HBoxContainer
     {
         // The row may have gone while the change was on its way.
         if (!IsInstanceValid(this)) return;
-        (_accepted, _last) = (accepted, accepted);
+        (Accepted, _last) = (accepted, accepted);
         if (Value == sent) Keep(accepted);
     }
 
     /// <summary>The machine has this number now. One that the player is setting stays.</summary>
     public void Refresh(float accepted)
     {
-        var settled = Value == _accepted && Value == _last;
-        _accepted = accepted;
+        var settled = Value == Accepted && Value == _last;
+        Accepted = accepted;
         if (!settled) return;
         _last = accepted;
         Keep(accepted);
@@ -298,46 +313,61 @@ public partial class Workshop
     private NumberRow AddNumber(string name, float value, NumberRange range, Control label, NumberName words)
     {
         var row = NumberRow.Of(name, value, range, (label, words.Words));
-        row.Unreadable += () => { _numberRefused = true; SayOfANumber(words.Between(range), row == _layerDepth ? new(_depth, UntilTyped: true) : null); };
+        row.Unreadable += () => { _numberRefused = true; SayOfATypedNumber(new(words.Between(range), row, UntilTyped: true)); };
+        row.Read += () => { if (_numberWords is { UntilTyped: true }) TakeBackWordsOf(row); };
+        row.Changed += () => TakeBackWordsOf(row);
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
     }
 
-    /// <summary>What words about the depth hold for: this depth, and with <paramref name="UntilTyped"/> only until one is typed that can be
+    /// <summary>What the line says of the number in one row: that it is set to a limit, or, with <paramref name="UntilTyped"/>, what it must
+    /// be. Both hold until the machine has another number there or the row goes, and the second only until a number is typed there that can be
     /// read.</summary>
-    private sealed record DepthWords(Metres Depth, bool UntilTyped)
+    private sealed record NumberWords(string Words, NumberRow? Row, bool UntilTyped)
     {
         /// <summary>How much the status line had said with them.</summary>
         public int Said { get; set; }
     }
 
-    /// <summary>The last words about the depth, as long as they hold.</summary>
-    private DepthWords? _depthWords;
+    /// <summary>The last words about a number, as long as they hold.</summary>
+    private NumberWords? _numberWords;
 
-    /// <summary>Says it now, and again when what is under way has written its own words. Words about the depth are said only as long as they
-    /// hold.</summary>
-    private void SayOfANumber(string words, DepthWords? ofDepth = null)
+    /// <summary>The one place that says something of a number's limits. It stands on the line alone: the number has no place on the bench.</summary>
+    private void SayOfANumber(NumberWords words)
     {
         if (_workshopUiRemoved) return;
-        if (ofDepth is not null) _depthWords = ofDepth;
-        Say();
-        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { Say(); return Task.FromResult(true); }, OnlyWords: true));
-
-        void Say()
-        {
-            if (ofDepth is not null && !(ReferenceEquals(ofDepth, _depthWords) && ofDepth.Depth == _depth)) return;
-            SayNotDone(words);
-            if (ofDepth is not null) ofDepth.Said = _status.Said;
-        }
+        _numberWords = words;
+        SayNotDone(words.Words);
+        words.Said = _status.Said;
     }
 
-    /// <summary>Ends the words about the depth once they no longer hold, and takes them off the line if they still stand there.</summary>
-    private void DropDepthWords(bool typed = false)
+    /// <summary>Adds to a refusal that what waited is not done. Behind words about a number it goes with them.</summary>
+    private void SayWaitingDropped()
     {
-        if (_depthWords is not { } told || (told.Depth == _depth && !(typed && told.UntilTyped))) return;
-        _depthWords = null;
-        if (told.Said == _status.Said) SayWhatCanBeDone();
+        var ofNumber = _numberWords?.Said == _status.Said ? _numberWords : null;
+        ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        ofNumber?.Said = _status.Said;
+    }
+
+    /// <summary>Says it at the typing, and if it still holds again when what is under way then has written its own words.</summary>
+    private void SayOfATypedNumber(NumberWords words)
+    {
+        SayOfANumber(words);
+        if (_workshopUiRemoved || _line.IsEmpty) return;
+        Join(new(nameof(SayOfATypedNumber), () =>
+        {
+            if (ReferenceEquals(words, _numberWords)) SayOfANumber(words);
+            return Task.FromResult(true);
+        }, OnlyWords: true));
+    }
+
+    /// <summary>Ends the words about the number in this row, and takes them off the line if nothing newer was said.</summary>
+    private void TakeBackWordsOf(NumberRow row)
+    {
+        if (_numberWords is not { } told || told.Row != row) return;
+        _numberWords = null;
+        if (!_workshopUiRemoved && told.Said == _status.Said) SayWhereThingsStand();
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
