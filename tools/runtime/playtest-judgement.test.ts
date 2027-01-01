@@ -2,8 +2,8 @@
 // ui/WorkshopRejectionWords.cs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckList, RunWords, changedShare, missingNames, partsNamed, runWords, saysConnected, saysFault } from './playtest-judgement.js';
-import type { Fault, Watched } from './playtest-judgement.js';
+import { CheckList, RunWords, anythingMoved, changedShare, filmWords, missingNames, mostChanged, partsNamed, runWords, saysConnected, saysFault } from './playtest-judgement.js';
+import type { Fault, Filmed, Watched } from './playtest-judgement.js';
 
 for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.',
     'Not solved yet: Switch was set off, but Lamp never came on. Press Back to building to change the machine.', 'Solved. That was the last lesson. Press Back to building; your machine is still there.',
@@ -68,6 +68,36 @@ test('the changed share counts the pixels that visibly differ, and not the faint
     assert.equal(changedShare(picture(10, 200), picture(10, 200)), 0);
 });
 test('pictures of different sizes are not compared', () => { assert.throws(() => changedShare(picture(10), picture(10, 10)), /differ in size/u); });
+
+// The button row is a hundred pixels here: as built, with the pointer on Run (6% recoloured), and in a Run (24%).
+const row = (recoloured: number): Uint8Array => picture(...Array.from({ length: 100 }, (_, index) => index < recoloured ? 200 : 10));
+const filmed = (...frames: readonly (readonly [buttons: Uint8Array, bench: Uint8Array])[]): Filmed => ({
+    count: frames.length, buttons: index => Promise.resolve(frames[index][0]), bench: index => Promise.resolve(frames[index][1]),
+});
+// Defect: a part that stands still seems to move, because the guide lines of Build (90) are on the picture that the Run is compared with.
+test('guide lines that go when the Run begins are no movement', async () => {
+    const still = picture(10, 10, 10, 10), guided = picture(10, 90, 90, 10);
+    assert.equal((await mostChanged(filmed([row(0), guided], [row(6), guided], [row(24), still], [row(24), still]))).changed, 0);
+});
+test('the still shows the frame that differs most from the start of the Run', async () => {
+    const start = picture(10, 10, 10, 10);
+    const clip = filmed([row(0), start], [row(24), start], [row(24), picture(10, 90, 10, 10)], [row(24), picture(10, 90, 90, 10)], [row(24), picture(10, 90, 10, 10)]);
+    assert.deepEqual(await mostChanged(clip), { index: 3, changed: 0.5 });
+});
+test('a clip in which the pointer only rests on Run does not show a Run', async () => {
+    await assert.rejects(mostChanged(filmed([row(0), picture(10)], [row(6), picture(10)])), /does not show the Run begin/u);
+});
+
+// The bench's picture has 798000 pixels. Defect: a part that stays still passes as moving, or the small dial of a Motor (some 560 pixels) as still.
+test('the noise of a clip is no movement, and the turning dial of a Motor is', () => {
+    assert.equal(anythingMoved(40 / 798_000), false);
+    assert.equal(anythingMoved(560 / 798_000), true);
+});
+test('a part that had to move and stayed still fails', () => { assert.throws(() => filmWords({ words: 'wired to a Battery', mustMove: true }, 0), /Nothing moved: wired to a Battery/u); });
+test('a part shown alone passes, and its line says so', () => { assert.match(filmWords({ words: 'no set-up: shown alone', mustMove: false }, 0), /shown alone; 0\.00%/u); });
+test('the line says that the ball which strikes a part is in the measured change', () => {
+    assert.match(filmWords({ words: 'under a Basketball', mustMove: true, mover: 'Basketball' }, 0.0123), /1\.23% .*the Basketball itself included/u);
+});
 
 /** A player whose faults and console problems the test feeds in, some of them only while the bench is put back. */
 class FedPlayer implements Watched {

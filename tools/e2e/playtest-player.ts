@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
-import { RunWords, changedShare, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
+import { RunWords, changedShare, missingNames, mostChanged, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
@@ -80,6 +80,8 @@ enum RunButton { Run = 'run', BackToBuilding = 'backtobuilding', Cancel = 'cance
 
 /** The size of the page in pixels. */
 const viewport = { width: 1440, height: 900 };
+/** How long a load or the preparing of a Run may take (ms): the whole game is some 54 MB, on a slow connection many minutes. */
+const stallGuard = 900_000;
 /** The height of the bench top (m). */
 const benchTop = -0.46;
 /** The parts list, or the panel of the chosen part in its place. */
@@ -167,7 +169,7 @@ export class Player implements Watched {
     }
 
     private async waitUntilLoaded(): Promise<void> {
-        await this.page.locator('#status').waitFor({ state: 'detached', timeout: 900_000 }); // the whole game is some 54 MB, on a slow connection many minutes
+        await this.page.locator('#status').waitFor({ state: 'detached', timeout: stallGuard });
         this.balls = firstBalls();
         await this.wait(800);
         await this.measureView();
@@ -325,30 +327,12 @@ export class Player implements Watched {
         await this.page.screencast.start({ size: viewport, onFrame: ({ data, timestamp }) => { taken.push({ data, timestamp }); } });
         try { await this.run(); await this.wait(5000); } finally { await this.page.screencast.stop(); }
         const frames = await wholeFrames(this.eye, taken, viewport);
-        const { frame, changed } = await this.mostChanged(await this.sinceTheStart(frames));
-        writeFileSync(path.join(this.output, still), frame.data);
-        writeFileSync(path.join(this.output, clip), await clipOf(this.eye, frames, viewport));
-        return { clip, still, seconds: (lastOf(frames).timestamp -frames[0].timestamp) / 1000, changed };
-    }
-    /** The frames since the Run began, which is when the buttons under the bench change. The guide lines of Build go at that moment, and
-     *  compared with a frame that has them every part would seem to move. */
-    private async sinceTheStart(frames: readonly Frame[]): Promise<readonly Frame[]> {
-        const { data: building } = await this.pixels(frames[0].data, buttonRow);
-        for (const [index, frame] of frames.entries()) {
-            // The pointer on Run alone recolours 6% of the strip; the Run's own buttons and clock change 24%.
-            if (changedShare(building, (await this.pixels(frame.data, buttonRow)).data) > 0.12) return frames.slice(index);
-        }
-        throw new Error('The clip does not show the Run begin.');
-    }
-    /** The frame whose bench differs most from the first one, among some two dozen spread over the clip. */
-    private async mostChanged(frames: readonly Frame[]): Promise<{ readonly frame: Frame; readonly changed: number }> {
-        const step = Math.ceil(frames.length / 24), { data: first } = await this.pixels(frames[0].data, aroundBench);
-        let most = { frame: frames[0], changed: 0 };
-        for (let index = step; index < frames.length; index += step) {
-            const changed = changedShare(first, (await this.pixels(frames[index].data, aroundBench)).data);
-            if (changed > most.changed) most = { frame: frames[index], changed };
-        }
-        return most;
+        const seen = async (index: number, region: Region): Promise<Uint8Array> => (await this.pixels(frames[index].data, region)).data;
+        const { index, changed } = await mostChanged({ count: frames.length, buttons: at => seen(at, buttonRow), bench: at => seen(at, aroundBench) });
+        const film = await clipOf(this.eye, frames, viewport);
+        writeFileSync(path.join(this.output, clip), film);
+        writeFileSync(path.join(this.output, still), frames[index].data);
+        return { clip, still, seconds: (lastOf(frames).timestamp - frames[0].timestamp) / 1000, changed };
     }
     /** The button that starts a Run or ends it, found by its word. */
     private async runButton(): Promise<{ readonly says: RunButton; readonly at: ScreenPoint }> {
@@ -454,13 +438,13 @@ export class Player implements Watched {
         await this.findText(placed.part.name, dock, line => line.left < 47);
     }
 
-    /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts and the part where it ends. */
-    async connect(tool: ConnectionTool, source: Placed, target: Placed): Promise<void> {
-        const action = `connecting ${source.part.id} to ${target.part.id}`;
+    /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts, any Pulley that a rope runs
+     *  over, and the part where it ends. */
+    async connect(tool: ConnectionTool, ...stops: readonly Placed[]): Promise<void> {
+        const action = `connecting ${stops.map(stop => stop.part.id).join(' to ')}`;
         await this.key('Escape'); await this.key('Escape');
         await this.key(tool);
-        await this.clickPart(source); await this.wait(250);
-        await this.clickPart(target); await this.wait(300);
+        for (const stop of stops) { await this.clickPart(stop); await this.wait(300); }
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
@@ -573,7 +557,10 @@ export class Player implements Watched {
         await this.pressRunButton();
         for (let i = 0; i < 20 && await this.isBuilding(); i++) await this.wait(100);
         // A slow device may prepare a Run for long; the page then offers Cancel.
-        for (const end = Date.now() + 120_000; (await this.runButton()).says === RunButton.Cancel && Date.now() < end;) await this.wait(100);
+        for (const end = Date.now() + stallGuard; (await this.runButton()).says === RunButton.Cancel;) {
+            if (Date.now() >= end) throw new Error(`The game was still preparing the Run after ${stallGuard / 1000} s.`);
+            await this.wait(100);
+        }
         if ((await this.runButton()).says !== RunButton.BackToBuilding) throw new Error(`Run did not start; the game said: ${await this.checkStatus('Run')}`);
         await this.checkRun('Run');
     }

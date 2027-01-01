@@ -123,7 +123,7 @@ This latest explicit owner direction supersedes the earlier five-element cadence
 
 - **Before a push:** the local tests that Proportionate testing in [AGENTS.md](../AGENTS.md) requires, independent review and SnapshotApproval, plus a short local browser smoke run once the playtest lane has delivered it.
 - **After a push:** the deployment of that commit is checked. The lane then plays the version deployed on GitHub Pages in Chrome through Playwright, with only the controls a human player has: every part is available in free play, the parts work together and they animate properly.
-- **Film new parts.** The live playtest of a slice that adds a part or visibly changes one films it with [`--film`](../tools/e2e/README.md) and names the clip in the receipt (decision 24bf). If the part can move or act, the slice brings the set-up that shows it doing so, in `tools/e2e/playtest-films.ts`. The clip stays on disk and is never committed.
+- **Film new parts.** The live playtest of a slice that adds a part or visibly changes one films it with [`--film`](../tools/e2e/README.md) and names the clip in the receipt (decision 24bf). Whoever runs the playtest watches the clip and records there what it shows. If the part can move or act, the slice brings the set-up that shows it doing so, in `tools/e2e/playtest-films.ts`. The clip stays on disk and is never committed.
 - **Complete means that live playtest passed.** Until then a slice is "published, live playtest pending", never "done". A failed deployment or playtest reopens it as a repair. Other lanes keep working meanwhile.
 - **Frame rate is a guide, not a gate.** It is raised only when slowness makes the game hard to play; the owner's figure is 32 fps. REQ-02 stays a release-checklist item.
 

@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CheckList, partsNamed } from '../runtime/playtest-judgement.ts';
+import { CheckList, filmWords, partsNamed } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
 import { filmPart } from './playtest-films.ts';
 import type { Film } from './playtest-films.ts';
@@ -240,9 +240,8 @@ async function play(address: string): Promise<void> {
     }
     for (const part of toFilm) {
         await check(player, `film ${part.name}`, async () => {
-            const film = await filmPart(player, part);
-            films.push(film);
-            return `${film.setUp}; ${film.clip}, ${film.seconds.toFixed(1)} s`;
+            const film = await filmPart(player, part, made => { films.push(made); });
+            return `${filmWords(film.setUp, film.changed)}; ${film.clip}, ${film.seconds.toFixed(1)} s`;
         });
     }
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
@@ -266,9 +265,9 @@ async function play(address: string): Promise<void> {
 function filmTable(): readonly string[] {
     if (toFilm.length === 0) return [];
     return [
-        '## Clips', '', 'The last column is a measurement, not a verdict: how much of the picture of the bench, everything on it included, differed at most from the start of the Run.', '',
+        '## Clips', '', 'The last column is a measurement, not a verdict: how much of the picture of the bench, everything on it included, a falling ball too, differed at most from the start of the Run.', '',
         '| Part | Set-up | Clip | Length | Still | Bench picture changed |', '| --- | --- | --- | --- | --- | --- |',
-        ...films.map(film => `| ${film.part.name} | ${film.setUp} | [${film.clip}](${film.clip}) | ${film.seconds.toFixed(1)} s | [${film.still}](${film.still}) | ${(film.changed * 100).toFixed(2)}% |`), '',
+        ...films.map(film => `| ${film.part.name} | ${film.setUp.words} | [${film.clip}](${film.clip}) | ${film.seconds.toFixed(1)} s | [${film.still}](${film.still}) | ${(film.changed * 100).toFixed(2)}% |`), '',
     ];
 }
 

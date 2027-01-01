@@ -62,6 +62,49 @@ export function changedShare(before: Uint8Array, after: Uint8Array): number {
     return changed / (before.length / 4);
 }
 
+/** The frames of a filmed Run, each part of a picture read only when it is needed: a clip is too large to hold as pixels. */
+export interface Filmed {
+    readonly count: number;
+    /** The row with Run and Undo, and the bench with all that stands on it, as four numbers a pixel. */
+    readonly buttons: (index: number) => Promise<Uint8Array>; readonly bench: (index: number) => Promise<Uint8Array>;
+}
+/** The frame since the start of the Run whose bench differs most from that start, among some two dozen, and how much of it differs. The
+ *  Run begins when the button row changes. The guide lines of Build go at that moment, and compared with a frame that has them every
+ *  part would seem to move. */
+export async function mostChanged(filmed: Filmed): Promise<{ readonly index: number; readonly changed: number }> {
+    const building = await filmed.buttons(0);
+    let start = 1;
+    // The pointer on Run alone recolours 6% of the row; the Run's own buttons and clock change 24%.
+    while (start < filmed.count && changedShare(building, await filmed.buttons(start)) <= 0.12) start++;
+    if (start >= filmed.count) throw new Error('The clip does not show the Run begin.');
+    const step = Math.ceil((filmed.count - start) / 24), first = await filmed.bench(start);
+    let most = { index: start, changed: 0 };
+    for (let index = start + step; index < filmed.count; index += step) {
+        const changed = changedShare(first, await filmed.bench(index));
+        if (changed > most.changed) most = { index, changed };
+    }
+    return most;
+}
+
+/** What was built to film a part. */
+export interface Shown {
+    readonly words: string;
+    /** Whether the part, or what was put with it, must be seen to move. */
+    readonly mustMove: boolean;
+    /** What was put there to move the part. It is in the picture too, so its own movement is part of the measured change. */
+    readonly mover?: string;
+}
+/** Whether more of the bench's picture changed than a compressed clip changes by itself. Parts that stand still read under 0.005%, and the
+ *  least movement filmed, the dial of a Motor, 0.07%. */
+export const anythingMoved = (changed: number): boolean => changed > 0.0002;
+/** What the report says of a filmed part. It throws when something had to move and nothing did. */
+export function filmWords({ words, mustMove, mover }: Shown, changed: number): string {
+    const counted = mover === undefined ? '' : `, the ${mover} itself included`;
+    const said = `${words}; ${(changed * 100).toFixed(2)}% of the bench's picture changed${counted}`;
+    if (mustMove && !anythingMoved(changed)) throw new Error(`Nothing moved: ${said}`);
+    return said;
+}
+
 /** A fault the status line showed, and what the player had just done. */
 export interface Fault { readonly after: string; readonly line: string }
 export interface Check { readonly name: string; readonly passed: boolean; readonly detail: string; readonly picture: string }
