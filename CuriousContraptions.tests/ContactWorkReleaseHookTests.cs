@@ -33,7 +33,10 @@ public sealed class ContactWorkReleaseHookTests
     /// 5 mm below the body, a speculative contact that a 0.5 m/s approach does not close in a substep (1.04 mm of travel); and its
     /// collider 2 with the body 0.1 mm into it. Both points at the body's centre of mass, along +y, so the contacts turn nothing;
     /// friction 0.5, restitution 0.</summary>
-    private static RowSources TwoColliders(IContactWorkReleases releases)
+    private static RowSources TwoColliders(IContactWorkReleases releases) => Sliding(releases, (1, .005f), (2, -.0001f));
+
+    /// <summary>The same body over the given colliders of the floor, each at its gap in metres.</summary>
+    private static RowSources Sliding(IContactWorkReleases releases, params (int Collider, float Gap)[] under)
     {
         var floor = new SimBody { Motion = RigidMotionKind.Static, Qw = 1, Principal = Quaternion.Identity, BodySlot = 0 };
         var body = new SimBody { Motion = RigidMotionKind.Dynamic, Mass = 1, InvMass = 1, Qw = 1, Principal = Quaternion.Identity,
@@ -45,7 +48,30 @@ public sealed class ContactWorkReleaseHookTests
             A = body, B = floor, ColA = own, ColB = new() { Index = collider, Friction = Friction, Body = floor }, Ny = 1, Gap = gap,
             Px = body.CentreOfMass.X, Py = body.CentreOfMass.Y, Pz = body.CentreOfMass.Z
         };
-        return new() { BodySlots = 2, DynamicBodies = [body], Contacts = [Point(1, .005f), Point(2, -.0001f)], ContactWorks = releases };
+        return new() { BodySlots = 2, DynamicBodies = [body], Contacts = [.. under.Select(at => Point(at.Collider, at.Gap))], ContactWorks = releases };
+    }
+
+    // A contact that rubbed in one substep is 5 mm open in the next, and the body comes back at 0.5 m/s (1.04 mm in a substep), so it
+    // touches nothing. Outcome: in Push the body slides on at its 3 m/s, whether or not a release fires over the gap. The memory of the
+    // friction is 0.5 × 0.5 N·s on 1 kg. Failure excluded: a release's row, which knows no gap, counts as a contact that touches; the
+    // body is then held back in the air to 2.75 m/s (half that gap is allowed). Built by hand, because no Run fires a release over the
+    // gap of a contact that rubbed one substep before on demand.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(3f)]
+    public void AContactThatHasOpenedDoesNotRubAlsoWhenAReleaseFiresOverItsGap(float releaseSpeed)
+    {
+        var table = new RowTable(); var bodies = new RowBodyTable(); var assembler = new RowAssembler(); var passes = new SubstepPasses();
+        var diagnostics = new SolverDiagnostics();
+        diagnostics.BeginTick(); diagnostics.BeginSubstep();
+        assembler.Assemble(table, bodies, Sliding(new Releases(0f, 0), (1, -.0001f)), Step);
+        passes.Push(table, bodies, Step, diagnostics);
+        passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
+        Assert.InRange(bodies.Velocity[0].X, 2.6f, 2.9f);
+        diagnostics.BeginSubstep();
+        assembler.Assemble(table, bodies, Sliding(new Releases(releaseSpeed, 0), (1, .005f)), Step);
+        passes.Push(table, bodies, Step, diagnostics);
+        Assert.Equal(3f, passes.PushVelocity[0].X, .125f);
     }
 
     // A release fires when any normal row between the owner and the target is loaded, and its kick is split over the loaded rows only,

@@ -5740,7 +5740,7 @@ A half-open game-time window from Run start on a condition or group, refused whe
 
 *Outcome:* a ball spinning about the vertical slows down, comes to rest and sleeps.
 
-*Present today:* nothing resists spin about a contact's normal when the contact is a single point: the friction patch's twist row acts at the patch's radius, which is zero there, and the rolling row acts only along the tangent axes ([DOC §5.6](../../docs/design/physics-core-and-soa.md) items 1 and 2). Every ball spinning in place keeps spinning, delivered ones included, and balls piled in a Receiver keep small spins, so their island never sleeps (measured in element batch 1, 24 December 2026).
+*Present today:* nothing resists spin about a contact's normal when the contact is a single point: the friction patch's twist row acts at the patch's radius, which is zero there, and the rolling row acts only along the tangent axes ([DOC §5.6](../../docs/design/physics-core-and-soa.md) items 1 and 2). Every ball spinning in place keeps spinning, delivered ones included, and balls piled in a Receiver keep small spins, so their island never sleeps (measured in element batch 1, 24 December 2026). A ball that comes to rest against a wall of ten lying Dominoes keeps the whole wall awake by a spin of 3 to 10 mrad/s ([measured](../implementation-artifacts/deferred-work.md#thin-wall-cost) 1 January 2027).
 
 *Contract:* a contact gives a declared resistance to spin about its normal, from the same rolling-resistance data as the rolling row, for a single contact point too. It only removes energy. DOC §5.6 changes first, in this story, and states the law.
 

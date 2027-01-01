@@ -264,7 +264,8 @@ public sealed class RestingIslandTests
     // excluded: a heap that creeps or boils on. Contacts that push resting parts apart did so at 2 to 6 mm a second (the pyramid of
     // Weights, StandingWallTests), 20 to 60 mm in these 10 s. Control: in the first 2 s, while the balls fall, the same measure reads
     // more than a ball's radius. Not asserted: that the heap sleeps, and that no ball turns on its place; both are open faults
-    // (ENGINE-SOLVER-STALL, ENGINE-HEAP-CREEP and ENGINE-SPIN-REST in the deferred work).
+    // (ENGINE-SOLVER-STALL, ENGINE-HEAP-CREEP and ENGINE-SPIN-REST in the deferred work). Of 48 starts of the series one is known to
+    // break the limit, start 17: a ball that spins on its place moves 9.5 mm (ENGINE-SPIN-REST).
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

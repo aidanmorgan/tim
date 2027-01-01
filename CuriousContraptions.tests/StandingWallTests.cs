@@ -84,7 +84,8 @@ public sealed class StandingWallTests(ITestOutputHelper output)
     // stand in one plane, and nothing pushes them out of it. Outcomes: in a Run of 30 s none is ever 5 mm out of it (Shift, as for the
     // other walls; a pixel of the nearest view, 8 m on 900 pixels, is 8.9 mm), and at the end each lies at the height of its course,
     // 0.16 m a course, and sleeps. Failure excluded: a Domino that lies on two raised dots, so that it balances on a line. This wall then
-    // leans out of its plane, is down after 3 s, and its farthest Domino lies 1.4 m in front of it.
+    // leans out of its plane, is down after 3 s, and its farthest Domino lies 1.4 m in front of it. Not caught: friction that comes back
+    // across the wall (ENGINE-SOLVER-STALL in the deferred work). It moves these Dominoes by less than the 5 mm.
     [Fact]
     public void AWallOfDominoesStandsInItsPlaneAndFallsAsleep()
     {

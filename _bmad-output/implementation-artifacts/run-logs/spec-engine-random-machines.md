@@ -182,7 +182,60 @@ The 15 deferred browser tests are left out. A first start, on `e2292c35`, ran no
 
 The full round is still to come, on the final reviewed commit.
 
-## Close note
+## R14 After the first review: names that last, and what Dominoes cost
+
+Both reviewers failed `8a43ad68` for the cost of the thin Domino wall. The trace of that cost led to the names of box contacts.
+
+**The fault.** The name of a contact point held which of the two boxes did the clipping. For two boxes that lie flat on each other that changes at the smallest rocking, so the point began as a new contact without its load. In the wall of thirty 188 points a tick were renamed on average, now 12. Two variants, a margin and a fixed direction, did not earn their place and were dropped.
+
+**What it gives,** the wall of thirty thin Dominoes, three starts, Debug, million instructions a tick while awake:
+
+| | Mean | Worst | Ticks until it sleeps |
+| --- | --- | --- | --- |
+| Old names | 950 to 1,369 | 2,383 to 2,968 | 173 to 232 |
+| Lasting names | 712 to 791 | 1,902 to 2,322 | 172 to 173 |
+
+**What Domino machines cost** with the lasting names, three starts each, in million instructions a tick. 160 is assumed to be what the browser manages in the 8.3 ms of a tick; no run in Chrome has confirmed it.
+
+| Machine | Thin: ticks until rest | Thin: mean | Thin: worst | Thick: ticks until rest | Thick: mean | Thick: worst |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chain of 20, knocked over by a ball | 752 to 777 | 15 to 16 | 97 | 3 of 21 parts move, the chain does not fall | 12 | 74 |
+| Lying tower of 6, 10, 15 | 163 | 5 to 6, 10 to 11, 14 to 16 | 33, 43, 69 | | 4, 6, 8 | 35, 37, 42 |
+| Lying wall of 6, 10, 15 | 163 to 168 | 12 to 13, 14, 24 | 32, 45, 75 | 476 to 960; 10 slides 0.1 to 0.2 m, 15 falls | 5, 10, 15 | 28, 42, 84 |
+| Wall of 10, hit by a Bowling ball | never within 30 s | 42 to 106 | 279 | 430 | 11 | 42 |
+| Wall of 30 | 172 to 173 | 712 to 791 | 2,322 | falls | 34 to 40 | 309 |
+
+- **Wall of 30:** 132 to 133 ticks in one stretch are above 160, with the thick Domino 2 to 7 ticks.
+- **The hit wall:** in 3,600 ticks 26, 32 and 340 are above 160, at most 7 in a stretch.
+
+**Why the hit wall never sleeps.** The ball touches the wall and turns about the upright axis at 3 to 10 mrad/s. All 11 bodies stay awake with it, with the old names too. The Dominoes lie still. That is ENGINE-SPIN-REST, older than this slice.
+
+**200 loaded bridges, 2 s:**
+
+| | Bridges with a stopped solve | Stops | Hinge opens more than 0.2 mm in | Most | Awake at the end |
+| --- | --- | --- | --- | --- | --- |
+| Old names | 100 | 2,116 | 5 | 0.449 mm | 37 |
+| Lasting names | 97 | 1,513 | 6 | 0.945 mm | 34 |
+
+No bridge sags or falls. A hinge that is open by a millimetre for a tick does not show, so this is settled. The bridge test took one start, in which no solve stops any more. It now takes five of the first twelve in which one does (0, 1, 6, 9, 10), and its limit is 5 mm, what a player could see. Start 2 stops too and is left out, because its planks stay awake on both engines.
+
+**The lift and the heap once more,** million instructions a tick:
+
+| | Live engine `79bf418b` | This branch before the names | With the names |
+| --- | --- | --- | --- |
+| Lift over three pulleys, ten starts | 2.68 | 2.67 | 2.22 |
+| Heap of 40 balls, twelve starts | 31.3 | 34.8 | 34.8 to 34.9 |
+
+- **The 9 % more that the lift cost is gone.** The build with the names also has main's rope repair (`166a20c4`), so the gain may come from there. All three builds read the present part data, in which the rope anchors differ from those of R12.
+- **The heap still costs 11 % more** than on the live engine, −12 to +37 % from start to start. The names change nothing there.
+- **The 13 ordinary machines,** two starts each, cost 0.3 to 2.0 % more than on the live engine, and the lift over one pulley 8 % more (2.04 for 1.89). Against this branch before the names they cost −0.1 to +1.2 %, and that lift 4 %.
+
+**Other repairs from the review:**
+
+- A contact that has opened lets go of its friction also when a release fires over its gap. The release's own row, which Push does not solve, counted as touching. On the code before, `SubstepPassesTests.AContactThatHasOpenedDoesNotRubAlsoWhenAReleaseFiresOverItsGap` fails.
+- The machines now have cylinders that stand and lean, and every kicker scene runs over 200 seeds.
+- The name test fails on the kernel with the old names, as it should.
+
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
 - **Defects left unresolved:** ENGINE-LOADED-KICK, with its seeds, in [deferred work](../deferred-work.md#engine-loaded-kick).

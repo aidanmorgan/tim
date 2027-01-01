@@ -21,9 +21,9 @@ internal sealed class MachineWatch
     private const int Window = 10;
     private const float Carried = 1f / 128f;
 
-    /// <summary>A machine stands still when for 2 s no part has moved 2 mm and none but a ball has turned a hundredth of a radian (2 mm at
-    /// 0.2 m): nothing a player can see. It then sleeps, the rest rule asking for half a second only, unless a ball spins on its place: that
-    /// it spins on for long is the gap ENGINE-SPIN-REST.</summary>
+    /// <summary>A machine stands still when for 2 s no part has moved 2 mm or visibly turned a hundredth of a radian (2 mm at 0.2 m):
+    /// nothing a player can see. It then sleeps, the rest rule asking for half a second only, unless a ball or a cylinder spins on its
+    /// place: that it spins on for long is the gap ENGINE-SPIN-REST.</summary>
     private const int StillTicks = 240;
     private const float StillMove = .002f, StillTurn = .01f;
 
@@ -106,20 +106,27 @@ internal sealed class MachineWatch
         }
     }
 
-    private ConvexSolid Solid(int i, LawBody[] bodies) => new(_machine.Parts[i].IsBall, bodies[i].Position, bodies[i].Rotation, _machine.Parts[i].Size);
+    private ConvexSolid Solid(int i, LawBody[] bodies) => new(_machine.Parts[i].Shape, bodies[i].Position, bodies[i].Rotation, _machine.Parts[i].Size);
 
     /// <summary>Whether no part has visibly moved for <see cref="StillTicks"/>; a part that has starts the count again from here.</summary>
     private bool Still(int tick, LawBody[] bodies)
     {
         foreach (var i in _moving)
-            if (Vector3.Distance(bodies[i].Position, _still[i].Position) > StillMove ||
-                !_machine.Parts[i].IsBall && 2f * MathF.Sqrt(MathF.Max(0f, 1f - MathF.Pow(Quaternion.Dot(bodies[i].Rotation, _still[i].Rotation), 2f))) > StillTurn)
+            if (Vector3.Distance(bodies[i].Position, _still[i].Position) > StillMove || Turned(_machine.Parts[i].Shape, bodies[i].Rotation, _still[i].Rotation) > StillTurn)
             {
                 _still = bodies; _stillFrom = tick;
                 return false;
             }
         return tick - _stillFrom >= StillTicks;
     }
+
+    /// <summary>How far a part has visibly turned, in radians: a ball not at all, and a cylinder only with its axis.</summary>
+    private static float Turned(SolidShape shape, Quaternion now, Quaternion then) => shape switch
+    {
+        SolidShape.Ball => 0f,
+        SolidShape.Cylinder => Vector3.Distance(Vector3.Transform(Vector3.UnitY, now), Vector3.Transform(Vector3.UnitY, then)),
+        _ => 2f * MathF.Sqrt(MathF.Max(0f, 1f - MathF.Pow(Quaternion.Dot(now, then), 2f))),
+    };
 
     private void Sunk(int tick, LawBody[] bodies)
     {
@@ -185,7 +192,12 @@ internal sealed class MachineWatch
             var part = _machine.Parts[i]; var body = bodies[i];
             var spin = Vector3.Transform(body.Angular, Quaternion.Conjugate(body.Rotation));
             var s = part.Size * part.Size;
-            var inertia = part.IsBall ? new Vector3(.4f * s.X) : new Vector3(s.Y + s.Z, s.X + s.Z, s.X + s.Y) / 3f;
+            var inertia = part.Shape switch
+            {
+                SolidShape.Ball => new Vector3(.4f * s.X),
+                SolidShape.Cylinder => new Vector3(s.X / 4f + s.Y / 3f, s.X / 2f, s.X / 4f + s.Y / 3f),
+                _ => new Vector3(s.Y + s.Z, s.X + s.Z, s.X + s.Y) / 3f,
+            };
             sum += part.Mass * (.5f * body.Velocity.LengthSquared() + .5f * Vector3.Dot(inertia, spin * spin) + 9.81f * body.Position.Y);
         }
         return sum;

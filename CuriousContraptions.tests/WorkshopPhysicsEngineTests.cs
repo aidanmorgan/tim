@@ -722,9 +722,9 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     /// <summary>A ball topples a standing Domino when it rolls into it at 0.7 m/s, and when it is dropped on its top edge. The Baseball (0.15 kg)
-    /// cannot at that speed: 0.105 kg·m/s, doubled by a perfect bounce at its centre's height of 0.26 m, turns the Domino with at most
-    /// 0.055 kg·m²/s about its base edge, and the fall needs 0.065. A rolling start is a state no placed part has, so it is written into the
-    /// admitted world.</summary>
+    /// does neither. At that speed it cannot: 0.105 kg·m/s, doubled by a perfect bounce at its centre's height of 0.26 m, turns the Domino with
+    /// at most 0.055 kg·m²/s about its base edge, and the fall needs 0.065. Dropped here it left the Domino standing too, when tried. A
+    /// rolling start is a state no placed part has, so it is written into the admitted world.</summary>
     [Theory]
     [InlineData("tennis", .25f)]
     [InlineData("pool_ball", .2f)]

@@ -1446,7 +1446,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a kicker that is pressed by a ball under a load spends less than on the ball alone in a few cases. A player would see a weak kick now and then in a pile. No kick that is really pressed pays nothing.
 - **most of the old cases are no fault:** in 11 of the 12 dead kicks of the old count the ball did not press the kicker in that tick, so there was nothing to pay for (1939 presses another weak kicker instead).
 - **scenes left:**
-  - Seed 35 of the test, which leaves it out by name: a ball of 0.034 kg under balls of 0.18, 2.8 and 1.2 kg. It pays 0.123 J, alone 0.319 J. The push of the second solve, 0.609 N·s, is estimated from the first solve, but two more contacts close in the second, so the ball reaches only 0.40 m/s.
+  - Seed 35 of the test, the one seed from which it asks less than half the share, only that the kick is not dead: a ball of 0.034 kg under balls of 0.18, 2.8 and 1.2 kg. It pays 0.123 J, alone 0.319 J. The push of the second solve, 0.609 N·s, is estimated from the first solve, but two more contacts close in the second, so the ball reaches only 0.40 m/s.
   - `Neighbours` ([the saved probe](evidence-strong-parts/Neighbours.cs.txt)), seed 2159, fixed kickers: 0.235 of 2.25 J and 24.9 of 100.2 J. The second solve is not taken, because the first pays more in all.
   - Seed 5309: 0.84 J, alone 11.0 J. The ball is pinched between two kickers, and the push of the first drives it away from the second.
   - Seed 2491, moving kickers: 1.59 J, alone 5.28 J, and 0.017 J, alone 1.32 J. Two light moving kickers push each other and the crowd.
@@ -1484,7 +1484,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### ENGINE-SOLVER-STALL: solves of an almost straight bridge end early, and friction kept as a direction in space waits on it (random machines, 1 January 2027)
 
 - **what it delivers:** two changes together. The exact solver no longer stalls on a weak pivot, and friction is remembered as one direction in space (`45f80d48`, taken back on `random-machines`). Without the first, the second keeps a loaded bridge awake.
-- **source:** `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge`, seed 3, which fails with `45f80d48`; traced in [R10 and R11](run-logs/spec-engine-random-machines.md).
+- **source:** the bridge of `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge` from seed 3, which stays awake with `45f80d48`; traced in [R10 and R11](run-logs/spec-engine-random-machines.md).
+- **since the contacts of boxes keep their names** ([R14](run-logs/spec-engine-random-machines.md)): seed 3 has no stopped solve any more and sleeps, so the test takes other seeds. Solves still stop in 97 of 200 such bridges, and 34 are awake after 2 s (100 and 37 with the old names). None sags or falls. Everything below was measured with the old names.
 - **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. The state handed back leaves contacts closing at up to 18 mm/s. A player would see the bridge stay awake and, close up, tremble.
 - **evidence:** 30 bridges, 8 s each: 26.2 stalls in 1,000 solves, and 1,497 of the 2,019 stopped solves leave a row missed by more than 1 mm/s. Seed 3 does not sleep in 8 s. In the other scenes stalls are rare: 0.1 in 1,000 in a heap of 40 balls, none in the pyramid or in the random machines.
 - **cause, traced:** in such a line one hinge row is almost dependent on the others. Eliminating by it makes the running magnitude of the contact rows behind it about 4,000 times larger than the rows. The rank decision measures by that magnitude, and a front looks only at the part of a row on its own body. It throws away parts of up to 4 % of a row that is independent as a whole. The face is then solved wrongly, the loads go downhill, and a face from before comes back. It is no tie, and the friction memory of `45f80d48` gives no inconsistent row; it only brings seed 3 into such poses.
@@ -1500,6 +1501,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - Both break `RedundantContactTests`. Of 1,000 leaning stacks only 3 end early, where the solver as it is ends 178. But in one of the 3 two boxes are left approaching at 0.15 m/s instead of 8.8 mm/s at most, and a stack gains 43 mJ in the next second instead of 0.1 mJ. Traced: the face is right there and its loads are inaccurate.
   - *Attempt 3:* attempt 2, its loads refined up to six times against the rows as given, and the best state handed back on a stop. This cures the leaning stacks and the bridges. In 48 heaps of 40 balls it leaves 104 rows missed by more than 1 mm/s where the solver as it is leaves 93, and 8 of them by more than 30 mm/s where there is none today. Ordinary machines cost up to 13.6 % more.
 - **what it could need:** a way that the weak hinge row does not enlarge the rows behind it, for example by eliminating it on another body. Not tried. Judge heaps by 48 or more starts: on 12 starts attempt 3 looked nine times better than today, by chance.
+- **a second way in which the same solver loses time, without stalls: the chosen set of contacts turns over.** Measured in a wall of thirty thin Dominoes, one start, Debug ([R14](run-logs/spec-engine-random-machines.md)):
+  - In ticks 57 to 59 a tick costs 1,350 to 2,020 million instructions. In each tick about 250 rows leave the set that carries and about 270 join it, while only 9 to 18 of the 800 contact points of the tick's four substeps have a new name. So it is not new contacts that cause it.
+  - A substep has about 200 contact points on 30 bodies, far more than are needed to hold them.
+  - A pyramid of 30 Weights behaves the same way: 320 million a tick, before and after the contacts of boxes got lasting names.
+  - *An idea to test, not a finding:* when more contacts touch than are needed, the sharing of the load is not unique, and the chosen set changes at the smallest change of the loads. Two things might stop that: a rule that prefers the set that carried in the last solve among equally good ones, or a tiny give in each contact, which makes the sharing unique.
 - **two tests to change with any cure that works:** in `StoppedSolveTests` nothing stops any more with attempt 3, so the precondition of the bridge test and the expected end of `AnExactSolveThatBreaksTheEnergyCertificateEndsByTheStopRuleAndLaunchesNoPart` no longer hold.
 - **patches** (not in git; in the worktree `lane-random-machines`, folder `.tools/random/`, and gone when that worktree is removed):
   - `friction-direction-45f80d48.patch`; the commit is also on the branch `cylinder-extent`.
@@ -1525,15 +1531,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 <a id="thin-wall-cost"></a>
 
-### A wall of thin Dominoes costs 20 to 28 times a wall of thick ones while it is awake (random machines, 1 January 2027)
+### A wall of thirty thin Dominoes runs slowly until it sleeps (random machines, 1 January 2027)
 
-- **source:** the closing measurement of ENGINE-RANDOM-MACHINES, with the Domino of `594d2c55` ([R12](run-logs/spec-engine-random-machines.md)).
-- **summary:** thirty thin Dominoes laid as a wall stand, and sleep after being awake for 2 to 7 s, where the thick ones fall. Until they sleep a tick takes about 1,000 to 1,300 million instructions, the worst about 3,000. Eight walls in one scene reach 18,000. A player would see the game run slowly for that time.
-- **evidence:** one wall, the first 180 ticks, two starts, while both walls stand: thick 47 and 48 million instructions a tick, thin 1,274 and 1,269 on the live engine, 993 and 1,317 with the slice's repairs.
-- **not from the repairs:** the live engine costs the same with the thin Domino.
-- **cause:** not traced. A guess: bricks that lie flat on each other have more contacts than they need.
+- **source:** the closing measurement of ENGINE-RANDOM-MACHINES, with the Domino of `594d2c55` ([R12 and R14](run-logs/spec-engine-random-machines.md)).
+- **summary:** thirty thin Dominoes laid as a wall stand, where the thick ones fall. Until they sleep, after about 1.4 s, a tick takes 710 to 790 million instructions on average (Debug) and 1,900 to 2,320 at worst. A player would see the game run slowly for that time.
+- **how much is too much is an assumption:** 160 million a tick is taken as what the browser manages in 8.3 ms. It comes from the older note that 38 to 63 million are about 2 to 3 ms, and no run in Chrome has confirmed it.
+- **what a player usually builds stays below it:** a chain of 20 that a ball knocks over, and towers and walls of 6, 10 and 15 that lie. None has a tick above 97 million ([table](run-logs/spec-engine-random-machines.md)).
+- **a wall of 10 that a ball hits stays awake** (15 s watched from three starts with these names and with the old ones, 30 s with these), and goes on costing 42 to 106 million a tick, with single stretches of 5 to 7 ticks above 160. The wall lies still. The ball rests against it and turns on its place at 3 to 10 mrad/s, which the rest rule counts as moving. That is [ENGINE-SPIN-REST](../planning-artifacts/epics.md).
+- **cause of the big wall, traced in part:** Dominoes that lie flat on each other touch in far more points than are needed to hold them, and the solver changes the set that carries again and again. The measurements are in [ENGINE-SOLVER-STALL](#engine-solver-stall), under "the chosen set of contacts turns over". Why the set changes is not proven.
+- **what the slice did about it:** the contacts of two boxes keep their names while the boxes rock. Before, a tick renamed 188 points on average in this wall, now 12. That takes a part of the cost away: 950 to 1,370 million a tick before, 710 to 790 now.
 - **also seen:** in the first second the eight walls stand up to 2.3 mm out of their plane (live engine 2.4 mm), and 0.6 mm with the friction memory of `45f80d48`. That part belongs to [ENGINE-SOLVER-STALL](#engine-solver-stall).
-- **owner:** the coordinator; the cause is to be traced before the Domino is published.
+- **owner:** an engine slice of its own, next in line (coordinator, 1 January 2027). The thin Domino is published before it if Chrome shows that the chain and the walls of up to ten run in about real time.
 - **status:** open.
 
 <a id="rim-in-corner-awake"></a>

@@ -40,17 +40,19 @@ public sealed class RandomMachineTests(RandomMachineTests.Played played) : IClas
         Assert.True(3 * played.Stood > Played.Falling, $"{played.Stood} of {Played.Falling} machines came to rest");
 
     // Failure excluded: a kicker that spends nothing under a load, 0 J, so that a loaded ball lies on it. A load on the ball only makes the
-    // ball harder to bring to the kicker's speed, so it takes at least what the ball alone takes; half of that is the gap's middle.
-    // Seed 35 is left out: it pays 0.12 J of the 0.32 J, the open entry ENGINE-LOADED-KICK in deferred-work.md.
+    // ball harder to bring to the kicker's speed, so it takes at least what the ball alone takes; half of that is the gap's middle. Known
+    // exception to the half, not to the kick: seed 35 pays 0.12 J of the 0.32 J, the open fault ENGINE-LOADED-KICK in deferred-work.md.
+    // It too pays more than a tenth, which a dead kick does not.
     [Fact]
     public void AKickerPaysForAPressedBallInACrowdAsForTheBallAlone()
     {
+        const int weakKick = 35;
         var weak = new List<string>();
-        foreach (var seed in Enumerable.Range(1, 200).Except([35]))
+        foreach (var seed in Enumerable.Range(1, 200))
         {
             float alone = Paid(seed, crowd: false), crowd = Paid(seed, crowd: true);
             Assert.True(alone > 0f, $"seed {seed}: the kicker does not fire on the ball alone");
-            if (crowd < .5f * alone) weak.Add($"seed {seed}: {crowd:G4} J in the crowd, {alone:G4} J alone");
+            if (crowd < (seed == weakKick ? .1f : .5f) * alone) weak.Add($"seed {seed}: {crowd:G4} J in the crowd, {alone:G4} J alone");
         }
         Assert.True(weak.Count == 0, string.Join("\n", weak));
     }

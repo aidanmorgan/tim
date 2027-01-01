@@ -138,12 +138,14 @@ internal sealed class SubstepPasses
     }
 
     /// <summary>Whether a normal row that bounds <c>Coulomb</c> row <paramref name="k"/> carries an impulse in Push or is not open when
-    /// the substep ends. In a heap with more contacts than it needs, some carry nothing although they lie closed.</summary>
+    /// the substep ends. In a heap with more contacts than it needs, some carry nothing although they lie closed. A row that Push does not
+    /// solve says nothing about the gap: a release's row has none.</summary>
     private bool Touches(RowView view, KernelResult push, int k)
     {
         for (var i = view.NormalStart[k]; i < view.NormalStart[k] + view.NormalCount[k]; i++)
         {
             var normal = view.NormalRows[i];
+            if ((view.PassMask[normal] & RowPasses.Push) == 0) continue;
             if (push.Lambda[normal] > 0f || view.Error[normal] + view.Step * view.RowVelocity(normal, _v, _w) <= 0f) return true;
         }
         return false;

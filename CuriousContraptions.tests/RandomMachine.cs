@@ -7,23 +7,29 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Tests;
 
 /// <summary>What a random machine is drawn from. <see cref="Balls"/>: balls thrown among fixed balls and boxes. <see cref="Linked"/>: some
-/// balls become boxes and planks, and some are hinged, on a slider or on a rope. <see cref="Driven"/>: the same with a motor on every
-/// hinge and a running belt. <see cref="Settling"/>: rough boxes, planks and balls that only fall, a few of them hinged, so that they
-/// come to rest.</summary>
+/// balls become boxes, planks and cylinders, and some are hinged, on a slider or on a rope. <see cref="Driven"/>: the same with a motor on
+/// every hinge and a running belt. <see cref="Settling"/>: rough boxes, planks, cylinders and balls that only fall, a few of them hinged,
+/// so that they come to rest.</summary>
 internal enum MachineMix { Balls, Linked, Driven, Settling }
 
 /// <summary>The kinds of part a random machine holds; the last five join or drive earlier parts.</summary>
-internal enum RandomPartKind { FixedBall, FixedBox, Ball, Box, Belt, Hinge, Motor, Slider, Rope }
+internal enum RandomPartKind { FixedBall, FixedBox, FixedCylinder, Ball, Box, Cylinder, Belt, Hinge, Motor, Slider, Rope }
 
-/// <summary>One part of a random machine: a solid with its place, half extents (a ball's radius in X), mass and motion, or a link from
+/// <summary>One part of a random machine: a solid with its place, size (<see cref="ConvexSolid"/>), mass and motion, or a link from
 /// part <paramref name="A"/> (−1 the room) to part <paramref name="B"/>, <paramref name="Size"/>.X its speed, reach or length and .Y how
 /// far along B's own X a hinge holds it.</summary>
 internal sealed record RandomPart(RandomPartKind Kind, Vector3 At, Quaternion Turn, Vector3 Size, float Mass, LawMaterial Material,
     Vector3 Velocity, Vector3 Spin, int A = -1, int B = -1)
 {
-    public bool Moves => Kind is RandomPartKind.Ball or RandomPartKind.Box;
+    public bool Moves => Kind is RandomPartKind.Ball or RandomPartKind.Box or RandomPartKind.Cylinder;
     public bool IsSolid => Kind <= RandomPartKind.Belt;
-    public bool IsBall => Kind is RandomPartKind.Ball or RandomPartKind.FixedBall;
+    public bool IsBall => Shape == SolidShape.Ball;
+    public SolidShape Shape => Kind switch
+    {
+        RandomPartKind.Ball or RandomPartKind.FixedBall => SolidShape.Ball,
+        RandomPartKind.Cylinder or RandomPartKind.FixedCylinder => SolidShape.Cylinder,
+        _ => SolidShape.Box,
+    };
 
     public override string ToString()
     {
@@ -82,8 +88,12 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
         return null;
     }
 
-    /// <summary>Turns every other ball into a box or a plank that fits inside it, slows them all to what falls and shoves give, and links
-    /// some: a hinge to the room, a slider in the room, a rope between two.</summary>
+    /// <summary>The cylinders' radius and half length as shares of the ball they fit in: a disc, a can and a rod.</summary>
+    private static Vector3[] Cylinders => [new(.9f, .25f, .9f), new(.6f, .7f, .6f), new(.3f, .9f, .3f)];
+
+    /// <summary>Turns every other ball into a box or a plank that fits inside it and every third part into a cylinder, which starts lying,
+    /// standing or leaning, slows them all to what falls and shoves give, and links some: a hinge to the room, a slider in the room, a rope
+    /// between two. The last fixed ball becomes a cylinder too.</summary>
     private static void Link(Draws draw, List<RandomPart> parts, MachineMix mix)
     {
         // Rougher, softer parts that a player would see come to rest: at most half the bounce, and grip and rolling loss in every one.
@@ -96,9 +106,11 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
             var shape = n % 4 == 1 ? new Vector3(.57f) : new Vector3(.9f, .15f, .35f);
             // Every other settling machine holds no ball: one that spins on its place keeps what it touches awake.
             var ball = n % 2 == 0 && (mix != MachineMix.Settling || moving.Length % 2 == 0);
-            parts[moving[n]] = ball ? part
+            parts[moving[n]] = (n + moving.Length) % 3 == 2 ? Round(part, RandomPartKind.Cylinder) : ball ? part
                 : part with { Kind = RandomPartKind.Box, Size = shape * part.Size.X, Turn = draw.Turn() };
         }
+        var fixedBall = parts.FindLastIndex(part => part.Kind == RandomPartKind.FixedBall);
+        parts[fixedBall] = Round(parts[fixedBall], RandomPartKind.FixedCylinder);
         if (mix == MachineMix.Settling)
         {
             foreach (var i in moving) parts[i] = parts[i] with { Velocity = Vector3.Zero, Spin = Vector3.Zero };
@@ -113,7 +125,23 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
         if (mix == MachineMix.Driven) parts.Add(Fixed(RandomPartKind.Belt, new(draw.In(-.8f, .8f), 1.3f, 0f), new(.05f, .5f, .3f),
             Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f), new(0f, .1f, .8f, 0f)));
 
-        // A hinge holds a box by its end in every other machine, otherwise by its middle.
+        RandomPart Round(RandomPart ball, RandomPartKind kind)
+        {
+            var heading = Quaternion.CreateFromAxisAngle(Vector3.UnitY, draw.In(-3f, 3f));
+            var start = (int)draw.In(0f, 3f) switch
+            {
+                0 => Quaternion.Identity,
+                1 => heading * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f),
+                _ => draw.Turn(),
+            };
+            // The engine admits no cylinder under 1/16 m radius; a small ball's rod is thicker and shorter instead.
+            var size = Cylinders[Math.Min((int)draw.In(0f, 3f), 2)] * ball.Size.X;
+            size.X = size.Z = MathF.Max(size.X, .065f);
+            size.Y = MathF.Min(size.Y, MathF.Sqrt(ball.Size.X * ball.Size.X - size.X * size.X));
+            return ball with { Kind = kind, Size = size, Turn = start };
+        }
+
+        // A hinge holds a box or a cylinder by its side in every other machine, otherwise by its middle.
         RandomPart Join(RandomPartKind kind, int body, float size)
         {
             var end = kind == RandomPartKind.Hinge && draw.In(0f, 1f) < .5f ? parts[body].Size.X : 0f;
@@ -169,6 +197,9 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
                 return scene.Sphere(part.At, part.Size.X, part.Mass, part.Material, part.Velocity, part.Spin, 0f, Weight);
             case RandomPartKind.Box:
                 return scene.Box(part.At, part.Size, part.Mass, part.Material, part.Turn, part.Velocity, part.Spin, Weight);
+            case RandomPartKind.FixedCylinder: return scene.StaticCylinder(part.At, part.Size.X, part.Size.Y, part.Turn, part.Material);
+            case RandomPartKind.Cylinder:
+                return scene.Cylinder(part.At, part.Size.X, part.Size.Y, part.Mass, part.Material, part.Turn, part.Velocity, part.Spin, Weight);
             case RandomPartKind.Belt:
                 var belt = scene.StaticBox(part.At, part.Size, part.Turn, part.Material);
                 var drumAt = part.At with { Y = -3f };

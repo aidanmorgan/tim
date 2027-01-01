@@ -530,9 +530,16 @@ internal static partial class WorkshopCollisionKernels
 
     private struct PolyVertex
     {
-        public int Id;
+        /// <summary>The line that the polygon follows from this corner to the next: a side of one of the two boxes (<see cref="BoxSide"/>).</summary>
+        public int Side;
         public Vector3 P;
     }
+
+    /// <summary>Marks a box pair's contact that is no clipped point; the axis it was found on follows it. Above every clipped point's name.</summary>
+    private const int BoxSupportFeature = 1 << 14;
+
+    /// <summary>One of the six sides of the first or the second box of a pair, 0 to 11.</summary>
+    private static int BoxSide(bool second, int axis, bool positive) => (second ? 6 : 0) + 2 * axis + (positive ? 0 : 1);
 
     public static void CollideBoxBox(SimCollider boxA, SimCollider boxB, float margin, List<ContactPoint> outList)
     {
@@ -648,7 +655,7 @@ internal static partial class WorkshopCollisionKernels
             }
             if (bestDot < EdgeFaceAlignment)
             {
-                SupportContact(boxA, boxB, n, bestSeparation, axisFeature * 256 + 255, outList);
+                SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
                 return;
             }
         }
@@ -685,16 +692,20 @@ internal static partial class WorkshopCollisionKernels
         {
             polyIn[corner] = new PolyVertex
             {
-                Id = corner,
+                Side = BoxSide(referenceIsA, corner % 2 == 0 ? ib : ia, corner is 1 or 2),
                 P = incCentre + saVals[corner] * incExt[ia] * incAxes[ia] + sbVals[corner] * incExt[ib] * incAxes[ib]
             };
         }
 
-        var featureBase = (axisFeature << 8) | ((referenceIsA ? 0 : 1) << 7) | (refAxis << 5) | ((refSign > 0f ? 0 : 1) << 4) | (incAxis << 2) | ((incSign > 0f ? 0 : 1) << 1);
+        // A point is named by the two faces that meet and by the two sides whose lines cross in it, whichever face does the clipping
+        // (Physics Core §5.3), so it keeps its row when the other box's face becomes the better one to clip against.
+        var refFace = BoxSide(false, refAxis, refSign > 0f);
+        var incFace = BoxSide(false, incAxis, incSign > 0f);
+        var faces = referenceIsA ? (refFace << 3) | incFace : (incFace << 3) | refFace;
 
-        if (!ClipBoxFace(refAxis, refAxes, refExt, refCentre, polyIn, polyOut, ref inCount))
+        if (!ClipBoxFace(!referenceIsA, refAxis, refAxes, refExt, refCentre, polyIn, polyOut, ref inCount))
         {
-            SupportContact(boxA, boxB, n, bestSeparation, featureBase * 256 + 255, outList);
+            SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
             return;
         }
 
@@ -705,12 +716,14 @@ internal static partial class WorkshopCollisionKernels
             var gap = Vector3.Dot(vert.P - refCentre, refN);
             if (gap > margin) continue;
             var mid = vert.P - gap * 0.5f * refN;
-            candidates.Add(MakeContact(boxA.Body, boxB.Body, boxA, boxB, n, mid, gap, featureBase * 256 + vert.Id));
+            var before = polyIn[(i + inCount - 1) % inCount].Side;
+            candidates.Add(MakeContact(boxA.Body, boxB.Body, boxA, boxB, n, mid, gap,
+                (faces << 8) | (Math.Min(before, vert.Side) << 4) | Math.Max(before, vert.Side)));
         }
 
         if (candidates.Count == 0)
         {
-            SupportContact(boxA, boxB, n, bestSeparation, featureBase * 256 + 255, outList);
+            SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
             return;
         }
 
@@ -730,10 +743,9 @@ internal static partial class WorkshopCollisionKernels
         return incAxis;
     }
 
-    private static bool ClipBoxFace(int refAxis, ReadOnlySpan<Vector3> refAxes, ReadOnlySpan<float> refExt,
+    private static bool ClipBoxFace(bool referenceIsSecond, int refAxis, ReadOnlySpan<Vector3> refAxes, ReadOnlySpan<float> refExt,
         Vector3 refCentre, Span<PolyVertex> polyIn, Span<PolyVertex> polyOut, ref int inCount)
     {
-        var plane = 0;
         Span<int> sides = [(refAxis + 1) % 3, (refAxis + 2) % 3];
         for (var sIdx = 0; sIdx < 2; sIdx++)
         {
@@ -758,7 +770,8 @@ internal static partial class WorkshopCollisionKernels
                         var t = dpp / (dpp - dq);
                         polyOut[outCount++] = new PolyVertex
                         {
-                            Id = (4 << plane) + p.Id,
+                            // Outwards the polygon goes on along the clipping side, inwards along the side it was on.
+                            Side = dpp <= 0f ? BoxSide(referenceIsSecond, side, sign > 0f) : p.Side,
                             P = p.P + t * (q.P - p.P)
                         };
                     }
@@ -771,7 +784,6 @@ internal static partial class WorkshopCollisionKernels
 
                 for (var i = 0; i < outCount; i++) polyIn[i] = polyOut[i];
                 inCount = outCount;
-                plane++;
             }
         }
 
