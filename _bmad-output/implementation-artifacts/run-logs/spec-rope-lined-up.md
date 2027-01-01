@@ -53,6 +53,7 @@ Wheels threaded in another order than they stand (orderThree, orderFour): the st
 - The drag test first ended at .6 m and was green with main's start rule, so it did not prove that rule. It now goes to 1 m and is red there.
 - The 72 affected classes: 4,115 passed and 11 failed, all 11 in `CSharpStaticGateTests` for want of the compiler logs; with the logs those pass. The other four test projects: 506 passed, none failed.
 - Chrome, release build, a scripted player with the page's own controls: two level Weights, and a level Hook with a Weight, hang over the wheel after 30 s, seen at an angle, from the front and from the side. No console errors.
+- Main `b1b121d7` was merged after these runs. It changes the page's TypeScript and the code check, and in C# only the tests of that check (`CSharpStaticGateTests.OneCheck.cs` and two files of `E2eRunner.Tests`). The game classes above are not run again for it. The Chrome check ran before the merge, so not with main's new page code.
 
 ## E6. A Hook higher than the wheel: partly lost
 
