@@ -838,8 +838,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
-            var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, -.18f, 0, 0, 0, 1);
+            var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
+            var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
                 Connections: new(RopeSections.Leg(new(a, b), new(a.Id, new PortId("Tie"), b.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope))));
             await scene.World.ReplaceConstruction(construction);
@@ -895,9 +895,9 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
+            var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
             var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pulley"), new(2), 2, 6, 0f, 0, 0, 0, 1);
-            var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, -.18f, 0, 0, 0, 1);
+            var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, 0, 0, 0, 0, 1);
             var instances = new WorkshopInstances(a, pulley, b);
             WorkshopConnection Leg(GpuBodyId source, GpuBodyId target) =>
                 RopeSections.Leg(instances, new(source, new PortId("Tie"), target, new PortId("Tie"), WorkshopConnectionDomain.Rope));
@@ -921,7 +921,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var knots = artwork.GetChildren().OfType<MeshInstance3D>().Where(node => node.Mesh is SphereMesh).ToArray();
             var visibleKnots = knots.Where(k => k.Visible).ToArray();
             Assert.Equal(2, visibleKnots.Length);
-            var pulleySocket = new Godot.Vector3(2f, 6.4f, 0.12f);
+            var pulleySocket = new Godot.Vector3(2f, 6.4f, 0f);
             Assert.DoesNotContain(visibleKnots, knot => knot.Position.DistanceTo(pulleySocket) < 0.1f);
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
@@ -939,7 +939,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
+            var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
             var weight = WeightTests.Placed(2, 1, 2, 0, 4);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight)));
             await scene.ChangeConnectionAsync(new(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope), true);
@@ -1028,7 +1028,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
+            var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
             var weight = WeightTests.Placed(2, 0, 2, 0, 4);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight)));
             var request = new WorkshopConnection(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope);

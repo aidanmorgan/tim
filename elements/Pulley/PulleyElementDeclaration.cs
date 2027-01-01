@@ -20,8 +20,8 @@ public sealed class PulleyElementDeclaration : IMechanicalElement, ISceneGeometr
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null,
-            new(0f, .4f, .12f), Vector3.UnitY, RopeAttachmentRole.Guide,
-            GuideRadius: 0.4f, GuideOffset: new(0f, 0f, .12f))
+            new(0f, .4f, 0f), Vector3.UnitY, RopeAttachmentRole.Guide,
+            GuideRadius: 0.4f, GuideOffset: Vector3.Zero)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f, .3f, 0f, .1f))];
     public IReadOnlyList<EventDescriptor> Events => [];

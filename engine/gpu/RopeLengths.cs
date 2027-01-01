@@ -17,13 +17,13 @@ public static class RopeLengths
     /// <c>Grew</c> says so.</summary>
     public static (WorkshopConstruction Construction, bool Grew) Follow(ICoreGeometry geometry, WorkshopConstruction before, WorkshopConstruction after)
     {
-        var earlier = Routes(before).Select(rope => (Rope: rope, Ways: RopeSections.AsShortAsFits(geometry, before.Instances, rope))).ToArray();
+        var earlier = Routes(before).Select(rope => (Rope: rope, Ways: RopeSections.AsShortAsFits(geometry, before, rope))).ToArray();
         var loose = earlier.Where(was => was.Rope.MaximumLength > was.Ways.Sum() + Unreadable).SelectMany(was => was.Rope.Spans).ToHashSet();
         var links = after.Connections.ToArray();
         var grew = false;
         foreach (var route in Routes(after))
         {
-            var ways = RopeSections.AsShortAsFits(geometry, after.Instances, route);
+            var ways = RopeSections.AsShortAsFits(geometry, after, route);
             if (earlier.Any(was => was.Rope.Spans.SequenceEqual(route.Spans) && was.Ways.SequenceEqual(ways))) continue;
             var lengths = route.Spans.Select((leg, at) => loose.Contains(leg) ? leg.RopeLength!.Value : ways[at]).ToArray();
             if (lengths.Sum() < ways.Sum()) (lengths, grew) = (ways, true);

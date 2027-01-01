@@ -29,10 +29,10 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration is the delivered one, `elements/RopeAnchor/RopeAnchorElementDeclaration.cs`. Verified against the package on 21 November 2026; the earlier draft's values agree except where marked.
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement` (`RopeAnchorElementDeclaration.cs:7`). `KinematicMode.Static` (`:24`), no target class, domains Mechanical and Rope (`:23`).
-- **Body and collider.** One static box, full size 0.55 × 0.55 × 0.16 m centred (0, 0, −0.12) (`elements/RopeAnchor/rope_anchor.tscn`, `col_mount`). Mass 0.
+- **Body and collider.** One static box, full size 0.55 × 0.55 × 0.16 m centred (0, 0, −0.3) (`elements/RopeAnchor/rope_anchor.tscn`, `col_mount`). Mass 0.
 - **Material** (restitution, friction, rolling resistance, bounce threshold): `(1, 0.3, 0, 0.1)` (`RopeAnchorElementDeclaration.cs:21`).
 - **Parameters.** None (`:12`).
-- **Port.** `Tie`: `PortRole.Tie`, Rope, Bidirectional, no signal, body 0, position (0, 0, 0.18), normal +Z, `RopeAttachmentRole.Anchor` (`:17`–`:18`). An Anchor takes exactly one span end (`engine/gpu/RopeTopology.cs:75`–`:84`).
+- **Port.** `Tie`: `PortRole.Tie`, Rope, Bidirectional, no signal, body 0, position (0, 0, 0), the middle of the ring and of the part, normal +Z, `RopeAttachmentRole.Anchor` (`:17`–`:18`). An Anchor takes exactly one span end (`engine/gpu/RopeTopology.cs:75`–`:84`).
 - **Stores, presentation bindings.** None. Pick radius 0.55 m (`:13`).
 - **Palette.** `ElementCategory.Motion`, order 32, display name "Rope anchor", colour `(0.84, 0.61, 0.28)` (`:9`–`:11`).
 
@@ -41,7 +41,7 @@ The declaration is the delivered one, `elements/RopeAnchor/RopeAnchorElementDecl
 | Node | Mesh and size | Class |
 | --- | --- | --- |
 | `Visual_Mount` | cream box 0.55 × 0.55 × 0.16 | solid, `col_mount` |
-| `Visual_Eye` | ochre torus, centreline r 0.20, tube r 0.0275, at z 0.18, axis Z | **solid without a collider today**: a delivered visible-solid defect, listed in `_bmad-output/implementation-artifacts/spec-engine-art-solidity.md:93` and repaired by `spec-elements-visible-solid-remainder.md:91` (a Torus collider). It is a residual of CAT-058, not of this identity |
+| `Visual_Eye` | ochre torus, centreline r 0.20, tube r 0.0275, at z 0, axis Z | **solid without a collider today**: a delivered visible-solid defect, listed in `_bmad-output/implementation-artifacts/spec-engine-art-solidity.md:93` and repaired by `spec-elements-visible-solid-remainder.md:91` (a Torus collider). It is a residual of CAT-058, not of this identity |
 
 **Stale in the earlier draft:** the ring was proposed in pale grey to read as "metal". The delivered eye is the catalogue ochre with the gold-on-cream language of `DESIGN.md:343` ("Anchor eyes are gold on cream mounts"). A gold ring on a mount is a metal loop; the name needs no second part (resolved, section 6).
 

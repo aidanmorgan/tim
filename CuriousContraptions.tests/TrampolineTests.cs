@@ -2117,7 +2117,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     /// <paramref name="ropeLength"/>, over the default bed (body 3).</summary>
     private static WorkshopConstruction Tethered(float baseY, float ropeLength)
     {
-        var anchorPart = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), TetherAnchor.X, TetherAnchor.Y, TetherAnchor.Z - .18f, 0, 0, 0, 1);
+        var anchorPart = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), TetherAnchor.X, TetherAnchor.Y, TetherAnchor.Z, 0, 0, 0, 1);
         var weight = WeightTests.Placed(2, TetherAnchor.X, baseY, TetherAnchor.Z, TetherMass);
         return new(new(2), WorkshopCadenceSettings.Default(), new(anchorPart, weight, Bed(3)),
             Connections: new(new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, ropeLength)));
