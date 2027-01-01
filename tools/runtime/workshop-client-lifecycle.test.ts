@@ -41,8 +41,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
     let isolationFailure: Error | undefined;
-    const notice = { hidden: true };
-    const page = { baseURI: 'http://127.0.0.1:8060/', hidden: false, getElementById: (name: string) => name === 'silence-notice' ? notice : null };
+    const notice = { hidden: true }; let hasNotice = true;
+    const page = { baseURI: 'http://127.0.0.1:8060/', hidden: false, getElementById: (name: string) => name === 'silence-notice' && hasNotice ? notice : null };
     const context = {
         Uint8Array, Float64Array, DataView, URL, Map, Error, Array, Promise, Math,
         SharedArrayBuffer, BigInt64Array, Float32Array, Atomics,
@@ -111,7 +111,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         clockReads: () => clockReads, outputCalls: () => outputCalls,
         clock: (value: number) => { milliseconds = value; },
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
-        notice, hide: (hidden: boolean) => { page.hidden = hidden; },
+        notice, removeNotice: () => { hasNotice = false; }, hide: (hidden: boolean) => { page.hidden = hidden; },
         ready: async () => {
             ticks.attach({ postMessage: message => workers[0].onmessage({ data: message }) });
             workers[0].onmessage({ data: { ready: true, captureMode } });
@@ -292,6 +292,13 @@ test('a long silence shows the notice, ends nothing, and the next beat takes the
     assertAlive(h, id);
     h.resumeSimulation(); serviceFor(h, 71_200, 10);
     assert.equal(h.notice.hidden, true);
+    h.api.dispose(id);
+});
+
+// Defect: nobody learns that the page lacks its notice before a Simulation is silent, and then the session ends for it.
+test('a page without the silence notice refuses the session when it starts, and names what is missing', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.removeNotice();
+    assert.throws(() => h.api.activate(id), /The page has no element silence-notice\./); assert.equal(h.intervals.size, 0);
     h.api.dispose(id);
 });
 

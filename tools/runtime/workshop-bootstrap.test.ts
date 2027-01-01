@@ -10,8 +10,8 @@ const isolationSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-i
 const bootstrapSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-bootstrap.js', 'utf8');
 const startSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-start.js', 'utf8');
 enum Scenario { Ready, Waiting, WrongController, EngineFailure, HttpFailure, NetworkFailure, InvalidJson, InvalidManifest, GameRefusal,
-    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, EngineStartExit, ForeignFailure, LateRejection, PackFailure, SimulationFailure, BrokenEngineScript }
-interface PageEvent { reason?: unknown; error?: unknown; message?: string; }
+    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, EngineStartExit, ForeignFailure, LateRejection, PackFailure, SimulationFailure, BrokenEngineScript, MissingEngineScript, UnreadableEngineScript, UnfitGameFile }
+interface PageEvent { reason?: unknown; error?: unknown; message?: string; filename?: string; }
 function failureFrom(address: string, message = 'Failed to fetch dotnet.native.wasm') {
     const error = new Error(message);
     error.stack = `Error: ${error.message}\n    at load (${address}:1:1)`;
@@ -27,6 +27,7 @@ const lostFailures = new Map<Scenario, { event: string; failure(): PageEvent; re
     [Scenario.EngineExit, { event: 'unhandledrejection', failure: () => ({ reason: { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 } }),
         reason: /engine stopped: Program terminated with exit\(1\)/ }]
 ]);
+const unfit = (file: string) => ({ error: new SyntaxError('Unexpected end of input'), message: 'Unexpected end of input', filename: 'https://game.test/' + file });
 const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon.svg' does not exist.";
 /** Where the site's answer about its build stops until the test lets it go on: before its start, or after its first part. */
 enum Silence { Answer, Body }
@@ -75,7 +76,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
-        URL, URLSearchParams, Error, RangeError, Promise, WebAssembly, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
+        URL, URLSearchParams, Error, RangeError, SyntaxError, Promise, WebAssembly, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
         document: { baseURI: 'https://game.test/build-A/', getElementById: (id: string) => elements[id], querySelector: (selector: string) => selector === 'progress' ? progress : { content: mark },
             body: { appendChild() { overlay.isConnected = true; } } },
         location: { href: 'https://game.test/', search: '', reload() { reloads++; resolveDone(); } },
@@ -124,6 +125,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                 for (const bytes of files.counted) { this.config.onProgress(bytes, allUnpacked); await settled(); }
                 everyTimerRunsOut(); // a very slow download
                 if (scenario === Scenario.EngineFailure) throw reason ?? Error('engine initialization failed');
+                if (scenario === Scenario.UnfitGameFile) { raise('error', unfit('build-A/game.js')); await new Promise(() => {}); }
                 // The engine's loader drops its own rejection: init never settles and only the page hears of the failure.
                 const lost = lostFailures.get(scenario);
                 if (lost) { setImmediate(() => raise(lost.event, lost.failure())); await new Promise(() => {}); }
@@ -157,7 +159,11 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
     await isolation.link(() => { throw Error('unexpected dependency'); }); await isolation.evaluate();
     const api = realmExports<Isolation>(isolation.namespace, ['FileFailure', 'isolationQualified', 'reportStage', 'stopIsolation']);
     const bootstrap = new vm.SourceTextModule(bootstrapSource, { context });
-    await bootstrap.link(() => isolation); await bootstrap.evaluate(); await done;
+    await bootstrap.link(() => isolation);
+    // The browser runs the start script's answer to a broken godot.js first, and then the bootstrap, which finds no engine.
+    if (scenario === Scenario.MissingEngineScript) vm.runInContext("delete globalThis.Engine; workshopStart.missing('godot.js')", context);
+    if (scenario === Scenario.UnreadableEngineScript) { vm.runInContext('delete globalThis.Engine', context); raise('error', unfit('godot.js')); }
+    await bootstrap.evaluate(); await done;
     await new Promise(resolve => setImmediate(resolve)); // the site has been asked for its build
     return { overlay, splash, progress, notice, text, slow, explained, holdsDownload, saidWhenOtherTabFinished, saidBesideClosing, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
         bootstrap: realmExports<Bootstrap>(bootstrap.namespace, ['BootstrapFailure', 'BootstrapFailureReason']) };
@@ -351,6 +357,16 @@ test('a start that breaks before the engine is asked for replaces the loading sc
     assert.equal(h.notice.value, 'The game could not start.\nThe engine script is not complete.');
     assert.equal(h.notice.style.display, 'block'); assert.equal(h.splash.style.display, 'none'); assert.equal(h.reload.hidden, false);
 });
+
+// Defect: the page's first script names the broken file and the advice, and the bootstrap then writes "Engine is not defined" over it.
+for (const [scenario, notice] of [
+    [Scenario.MissingEngineScript, /^The game could not start\.\ngodot\.js could not be loaded\.\n.*Wait a minute, then reload the page/],
+    [Scenario.UnreadableEngineScript, /^The game could not start\.\nIts files do not fit together: Unexpected end of input\. Reload the page\.$/],
+    [Scenario.UnfitGameFile, /^The game could not start\.\nIts files do not fit together: Unexpected end of input\. Reload the page\.$/]] as const)
+    test(`the first failure of a start stays on the page (${Scenario[scenario]})`, async () => {
+        const h = await boot(scenario);
+        assert.match(h.notice.value, notice); assert.equal(h.reload.hidden, false); assert.equal(h.splash.style.display, 'none'); assert.equal(h.started, 0);
+    });
 
 test('an engine that exits while it starts shows why it stopped', async () => {
     const h = await boot(Scenario.EngineStartExit); assert.equal(h.quitted, 1);

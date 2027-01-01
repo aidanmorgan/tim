@@ -238,6 +238,13 @@ test('a marker that an earlier start left behind takes no reload from a later st
     assert.equal(await reloaded.prepare(), true); assert.equal(reloaded.api.startupMilliseconds(), 100);
 });
 
+// Defect: a marker of which one part is missing is believed, and the page thinks that its planned reload is spent.
+test('a marker with a part missing is ignored whole', async () => {
+    const storage = new Map([['workshop-start:/tim/', JSON.stringify({ startedAt: 1, lastNavigation: 99999, isolationReload: true })]]);
+    const h = await harness({ isolated: false, storage });
+    assert.equal(await h.prepare(), false); assert.equal(h.failures.length, 0); assert.equal(h.reloads, 1);
+});
+
 // Defect: a deployment that changes the worker tells every returning player to close all game windows, or the page waits for ever for the
 // worker to load it again: the browser may stop that worker, and may refuse its navigation. So the page loads itself again.
 const takingOver: [string, Options][] = [['installs while the page starts', { installing: Changed.TakesOver }], ['already waits', { waiting: Changed.TakesOver }],

@@ -18,9 +18,9 @@ interface Transaction { readonly request: StorageRequest; oncomplete?: () => voi
 /** What a browser does with the page's request to open its database. */
 interface Opening { result: unknown; error: Error | null; onupgradeneeded?: () => void; onblocked?: () => void; onerror?: () => void; onsuccess?: () => void; }
 const own = 'saved';
-async function harness(initial?: unknown,open = (request: Opening) => { request.onsuccess?.(); }) {
+async function harness(initial?: unknown, open = (request: Opening) => { request.onsuccess?.(); }, time = 0) {
     const stores: string[] = [], deletedDatabases: string[] = [];
-    let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time: 0, bytes: initial }]]);
+    let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time, bytes: initial }]]);
     let current!: Transaction, closed = 0, last = durable.size;
     let opened!: () => void;
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
@@ -151,12 +151,19 @@ test('a database that does not open refuses with the reason of the browser', asy
     const h = await harness(undefined, request => { request.error = new Error('controlled refusal'); request.onerror?.(); });
     await assert.rejects(h.api.loadConstructions(own, 1), /controlled refusal/);
 });
-// Defect: the game gets a machine of no bytes, and refuses it without saying which entry of the list is the broken one.
-test('an entry that holds something else than a machine refuses the list and names itself', async () => {
-    const h = await harness('no machine');
-    const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit();
-    await assert.rejects(loaded, /holds something else than a machine as entry 1\./);
-});
+// Defect: one damaged entry hides every save, stops Save, which reads the list first, and cannot be deleted. The game counts an entry of no
+// bytes as a save that cannot be opened, and can delete it by its number.
+for (const [name, bytes, time] of [['holds something else than a machine', 'no machine', 1], ['has no usable time', fixture({ revision: 1, massKg: 1, bodyId: 1n }), NaN]] as const)
+    test(`an entry that ${name} is handed on without bytes, beside the others, and can be deleted`, async () => {
+        const h = await harness(bytes, undefined, time);
+        const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
+        await done(h.api.saveConstruction(own, fixture({ revision: 2, massKg: 1, bodyId: 5n }), null, 20));
+        const text = await done(h.api.loadConstructions(own, 20)), [good, damaged] = listed(text);
+        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged?.length, 0);
+        assert.match(text, /\{"id":1,"time":0,"bytes":""\}\]$/, 'a number and a time that the game can read');
+        await done(h.api.deleteConstructions([1]));
+        assert.deepEqual(listed(await done(h.api.loadConstructions(own, 20))).map(machine => decodeFixture(machine).revision), [2]);
+    });
 test('the first opening makes room for the machines and deletes the database of the single save', async () => {
     const h = await harness(undefined, request => { request.onupgradeneeded?.(); request.onsuccess?.(); });
     const loaded = h.api.loadConstructions(own, 1); await h.opened(); h.current.commit(); await loaded;

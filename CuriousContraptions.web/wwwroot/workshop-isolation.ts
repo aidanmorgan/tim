@@ -33,8 +33,10 @@ export function fetchingMachine() { reportStage(LoadingStage.FetchingMachine); }
 /** The time since the player opened the page, including the part before the planned reload. */
 export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;
-const qualification = Promise.withResolvers<undefined>(), failure = Promise.withResolvers<never>();
-qualification.promise.catch(() => {}); failure.promise.catch(() => {});
+let qualify = () => {}, refuse: (error: unknown) => void = () => {};
+const failure = new Promise<never>((_, reject) => { refuse = reject; });
+const qualification = bounded(new Promise<void>(resolve => { qualify = resolve; }));
+qualification.catch(() => {}); failure.catch(() => {});
 function navigationTime() {
     const value = performance.timeOrigin + performance.now();
     if (!Number.isFinite(value) || value <= 0 || value < lastNavigation)
@@ -48,7 +50,7 @@ export function stopIsolation(error: unknown) {
     navigator.serviceWorker?.removeEventListener('controllerchange', changedController);
     const cleanup = pendingCleanup; pendingCleanup = undefined; cleanup?.(error);
     workshopStart.forget();
-    failure.reject(error); qualification.reject(error);
+    refuse(error);
     const callback = retire; retire = undefined;
     // The player sees the reason even if the transport's own cleanup throws.
     try { callback?.(error); } finally { showFailure?.(error); }
@@ -60,7 +62,7 @@ function changedController() {
     if (phase !== Phase.waiting && navigator.serviceWorker.controller !== controller)
         stopIsolation(new Error('Workshop isolation controller changed; reload is required.'));
 }
-function bounded<T>(operation: Promise<T>) { return Promise.race([operation, failure.promise]); }
+function bounded<T>(operation: Promise<T>) { return Promise.race([operation, failure]); }
 function waitForController() {
     const present = navigator.serviceWorker.controller;
     if (present) return Promise.resolve(present);
@@ -239,6 +241,6 @@ export function watchIsolation(callback: (error: unknown) => void) {
 export function isolationQualified() {
     requireIsolation();
     phase = Phase.qualified;
-    qualification.resolve(undefined);
+    qualify();
 }
-export function waitForQualification() { return qualification.promise; }
+export function waitForQualification() { return qualification; }
