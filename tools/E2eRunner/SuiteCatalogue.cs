@@ -132,7 +132,7 @@ internal static class SuiteCatalogue
     [
         Serial(SuiteId.Cat017,
             [new(TimingReason.MeasuresWallTime, "Records each blade sample's wall-clock age (Date.now() - started).", 176),
- new(TimingReason.AssertsWallClockRate, "Asserts at least 20/30 distinct pose publications over a wall-clock window.", 183),
+             new(TimingReason.AssertsWallClockRate, "Asserts at least 20/30 distinct pose publications over a wall-clock window.", 183),
              Owner("Owner decision, 19 Oct 2026: the System Clock suite runs alone.", 1)],
             new PartId("clock"), Set(new PartId("ball"), new PartId("battery"), new PartId("clock"), new PartId("counter"), new PartId("powered_gate")), [],
             Set(Signal, Electrical), Set(Gizmo, Guide, Wire, Config)),

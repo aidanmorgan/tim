@@ -88,6 +88,8 @@ The type-aware rules had 784 findings in `tools/e2e`, 574 of them `no-non-null-a
 
 `noUncheckedIndexedAccess` is not part of this. It has 361 errors in 40 files of `tools/e2e`, mostly arithmetic on vectors and samples taken by index.
 
+Both reviews of `ae889124` passed (1 January 2027). The commit after it repairs the layout of two C# lines and adds two entries to the deferred work: [the exporter's crash](deferred-work.md#godot-exporter-crash) and [the row count of `arch-9a-catalogue`](deferred-work.md#arch-9a-row-count). `cat-023b` still has a `bodyState` of its own, which goes when that file is repaired.
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
