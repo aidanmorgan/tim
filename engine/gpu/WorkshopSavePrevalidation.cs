@@ -117,10 +117,9 @@ internal static class WorkshopSavePrevalidation
         try { _ = WorkshopAuthoringFlatBuffers.DecodeParameters(r, part); }
         catch (WireFaultException)
         {
-            var refused = OutsideItsLimits(part, r);
-            throw new WorkshopSaveRejectedException(WorkshopSaveRejection.OutOfRange, "This save cannot be loaded: " + (refused is { } setting
+            throw new WorkshopSaveRejectedException(WorkshopSaveRejection.OutOfRange, "This save cannot be loaded: " + (OutsideItsLimits(part, r) is { } setting
                 ? $"parameter '{setting.Value}' of part {r.Id} is outside its declared limits."
-                : $"part {r.Id} does not carry the declared parameters of '{part.Value}'.")) { Setting = new(part, refused) };
+                : $"part {r.Id} does not carry the declared parameters of '{part.Value}'."));
         }
     }
 

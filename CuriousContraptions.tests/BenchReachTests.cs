@@ -228,7 +228,7 @@ public sealed partial class PalettePlacementTests
         bool Done() => asked switch
         {
             AskedInAWait.Save => wait.Store.Bytes.Length > 0 && wait.Ball is not null,
-            AskedInAWait.Load => Status(scene) == "Nothing is saved in this browser yet." && wait.Ball is not null,
+            AskedInAWait.Load => Named(scene, "SavesPanel").Visible && wait.Ball is not null,
             AskedInAWait.Undo => wait.Client.Commands.Count > 1 && (drag ? wait.Ball?.Position.DistanceTo(wait.Start) < .002f && Opacity(wait.Ball) == 1f : wait.Ball is null) &&
                 Status(scene).StartsWith("Undone", StringComparison.Ordinal),
             AskedInAWait.Run => scene.World.WorkshopPhase == WorkshopSimulationPhase.Running,

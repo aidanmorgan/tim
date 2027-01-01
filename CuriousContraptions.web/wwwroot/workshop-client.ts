@@ -383,51 +383,68 @@ export function dispose(id: number) {
 }
 
 
-// The player's own save has one slot. What the page keeps by itself stands beside it under names of its own.
+// The player's saves and what the page keeps by itself. An entry is never changed, and a higher number is newer.
 // Completion is the transaction boundary, not request success.
-const constructionDatabase = 'curious-contraptions-workshop';
-const constructionStore = 'construction';
-const constructionSlot = 1;
+interface StoredConstruction { place: string; time: number; bytes: Uint8Array; }
+const constructionDatabase = 'curious-contraptions-machines';
+const constructionStore = 'machines';
+const constructionPlace = 'place';
 function openConstructionStorage() {
     return new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(constructionDatabase, 1);
         let refused = false;
-        request.onupgradeneeded = () => request.result.createObjectStore(constructionStore);
+        request.onupgradeneeded = () => {
+            request.result.createObjectStore(constructionStore, { autoIncrement: true }).createIndex(constructionPlace, constructionPlace);
+            indexedDB.deleteDatabase('curious-contraptions-workshop'); // It had one save, which nothing reads any more.
+        };
         request.onblocked = () => { refused = true; reject(new Error('Construction storage is blocked.')); };
         request.onerror = () => reject(request.error ?? new Error('Construction storage is unavailable.'));
         request.onsuccess = () => { if (refused) request.result.close(); else resolve(request.result); };
     });
 }
-/** Stores the bytes as what the page keeps under a name, or without a name as the player's own save. */
-export async function saveConstruction(bytes: Uint8Array, kept: string | null) {
-    const value = new Uint8Array(bytes);
+/** Does this work in one transaction. What the work gives back is called once all of it is stored. */
+async function withConstructions<T>(mode: IDBTransactionMode, work: (machines: IDBObjectStore) => () => T) {
     const database = await openConstructionStorage();
     try {
-        await new Promise<void>((resolve, reject) => {
-            const transaction = database.transaction(constructionStore, 'readwrite');
-            transaction.objectStore(constructionStore).put(value, kept ?? constructionSlot);
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error ?? new Error('Construction was not stored.'));
+        return await new Promise<T>((resolve, reject) => {
+            const transaction = database.transaction(constructionStore, mode);
+            const result = work(transaction.objectStore(constructionStore));
+            transaction.oncomplete = () => resolve(result());
+            transaction.onabort = () => reject(transaction.error ?? new Error('The storage did not do this.'));
         });
     } finally { database.close(); }
 }
-export async function loadConstruction(kept: string | null) {
-    const database = await openConstructionStorage();
-    try {
-        return await new Promise<string>((resolve, reject) => {
-            const transaction = database.transaction(constructionStore, 'readonly');
-            const request = transaction.objectStore(constructionStore).get(kept ?? constructionSlot);
-            transaction.onabort = () => reject(transaction.error ?? new Error('Construction could not be loaded.'));
-            transaction.oncomplete = () => {
-                const bytes: unknown = request.result;
-                if (bytes === undefined) { resolve(''); return; }
-                if (!(bytes instanceof Uint8Array)) {
-                    reject(new Error('Unsupported construction save.')); return;
-                }
-                resolve(btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')));
-            };
-        });
-    } finally { database.close(); }
+/** Stores the bytes as the newest entry of the place, takes away the entry that they replace, and drops the oldest ones beyond the room. */
+export function saveConstruction(place: string, bytes: Uint8Array, replaces: number | null, room: number) {
+    const entry: StoredConstruction = { place, time: Date.now(), bytes: new Uint8Array(bytes) };
+    return withConstructions('readwrite', machines => {
+        if (replaces !== null) machines.delete(replaces);
+        const added = machines.add(entry);
+        const all = machines.index(constructionPlace).getAllKeys(place);
+        all.onsuccess = () => { for (const old of all.result.slice(0, -room)) machines.delete(old); };
+        return () => Number(added.result);
+    });
+}
+/** The newest entries of the place as JSON, the newest one first. */
+export function loadConstructions(place: string, most: number) {
+    return withConstructions('readonly', machines => {
+        const found: { id: number; time: number; bytes: string }[] = [];
+        const request = machines.index(constructionPlace).openCursor(place, 'prev');
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            const { time, bytes } = cursor.value as StoredConstruction;
+            found.push({ id: Number(cursor.primaryKey), time, bytes: btoa(Array.from(bytes, value => String.fromCharCode(value)).join('')) });
+            if (found.length < most) cursor.continue();
+        };
+        return () => JSON.stringify(found);
+    });
+}
+export function deleteConstructions(entries: number[]) {
+    return withConstructions('readwrite', machines => {
+        for (const entry of entries) machines.delete(entry);
+        return () => undefined;
+    });
 }
 
 

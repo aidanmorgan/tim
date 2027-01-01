@@ -520,7 +520,7 @@ Owner **S340**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S341**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Released brake permits motion; restraint cannot generate shaft work. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-055` under canonical **S341**. [EL-055 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-055-mechanical-brake.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-055` under canonical **S341**. [EL-055 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-055-mechanical-brake.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `MechanicalBrakeTests` establish a brake between two belts that holds a shaft while it has power, slips above its holding force and lets the shaft turn without power. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-055).
 
@@ -612,7 +612,7 @@ Owner **S332**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S333**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Unengaged hook cannot carry a remote body. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-065` under canonical **S333**. [EL-065 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-065-load-hook.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-065` under canonical **S333**. [EL-065 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-065-load-hook.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `LoadHookTests` establish a hook that lifts what its bowl reaches under, by contact alone, and leaves what it misses. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-065).
 
@@ -648,7 +648,7 @@ Owner **S357**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S369**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Tipping spills through the real opening; a missed object is not captured. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-069` under canonical **S369**. [EL-069 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-069-moving-bucket.md). Related: [CAT-004](../elements/CAT-004-basket.md) (open-container geometry). The bucket declares no capture sensor; goal capture belongs to the goal engine slices (Batch I readiness, coordinator decisions). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-069` under canonical **S369**. [EL-069 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-069-moving-bucket.md). Related: [CAT-004](../elements/CAT-004-basket.md) (open-container geometry). The bucket declares no capture sensor; goal capture belongs to the goal engine slices (Batch I readiness, coordinator decisions). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `MovingBucketTests` establish a bucket on a rope that grows heavier by what drops in and is tipped out by a second rope at its foot. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-069).
 
@@ -657,7 +657,7 @@ Owner **S369**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S370**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** An open door allows escape through actual geometry. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-070` under canonical **S370**. [EL-070 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-070-moving-cage.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-070` under canonical **S370**. [EL-070 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-070-moving-cage.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `MovingCageTests` establish a cage on a rope that keeps its ball, lets it out under a raised gate and lets only balls thinner than its gaps slip through. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-070).
 
@@ -738,7 +738,7 @@ Owner **S648**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S649**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Stall or missing contents cannot create a processed result. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-079` under canonical **S649**. [EL-079 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-079-electric-mixer.md). Also retains [CAT-042 acceptance](../elements/CAT-042-motor.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-079` under canonical **S649**. [EL-079 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-079-electric-mixer.md). Also retains [CAT-042 acceptance](../elements/CAT-042-motor.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `MixerTests` establish a powered paddle that throws light balls out of its bowl, only stirs at a low speed and stands still without power. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-079).
 
@@ -882,7 +882,7 @@ Owner **S664**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S665**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Empty or uncharged state cannot manufacture a projectile. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-095` under canonical **S665**. [EL-095 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-095-toy-revolver.md). Also retains [CAT-016 acceptance](../elements/CAT-016-cannon.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-095` under canonical **S665**. [EL-095 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-095-toy-revolver.md). Also retains [CAT-016 acceptance](../elements/CAT-016-cannon.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `ToyRevolverTests` establish a launcher that shoots a loaded Tennis ball or Baseball on a signal, a limited number of times, and nothing when it is empty, not charged or blocked. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-095).
 
@@ -945,7 +945,7 @@ Owner **S671**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S362**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Too-large cargo remains blocked; size is validated rather than guessed from art. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-102` under canonical **S362**. [EL-102 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-102-large-bore-ball-pipe.md). Also retains [CAT-048 acceptance](../elements/CAT-048-pipe.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-102` under canonical **S362**. [EL-102 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-102-large-bore-ball-pipe.md). Also retains [CAT-048 acceptance](../elements/CAT-048-pipe.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `PipeLargeTests` establish a clear pipe that carries balls too wide for the Clear pipe, keeps wider ones out and joins only its own bore. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-102).
 
@@ -999,7 +999,7 @@ Owner **S380**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S480**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Insufficient airflow cannot lift the load. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-108` under canonical **S480**. [EL-108 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-108-powered-airlift.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-108` under canonical **S480**. [EL-108 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-108-powered-airlift.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `AirliftTests` establish a clear tower that blows a ball up and out when its force is more than the ball's weight and it has power, and moves nothing outside. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-5.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-108).
 

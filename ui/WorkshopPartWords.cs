@@ -10,6 +10,7 @@ public partial class Workshop
     private Label _detail = null!, _about = null!;
 
     private string TitleOf(PartId part) => World.Registry.Definitions[part].Title;
+    private static string TitleOf(PuzzleId level) => level.IsAuthored ? PuzzleCatalogue.Presentation(level).Title : FreeWorkshopTitle;
 
     private void MakePartWords()
     {

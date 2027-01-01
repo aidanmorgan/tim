@@ -194,7 +194,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         else if (load === 'domino') await placeNewPart('domino', 0);
         else await placeNewPart('bowling', BOWLING_LIFT_PX);
         const s0 = await driver.captureSnapshot(BENCH);
-        assert.deepEqual(savedLinks(await driver.readSavedSlot()), BENCH_LINKS, 'the drawer stored the three wires');
+        assert.deepEqual(savedLinks(await driver.readNewestSave()), BENCH_LINKS, 'the drawer stored the three wires');
         assert.deepEqual([phase(s0, PLATE_NODE), phase(s0, LAMP_NODE), holdDue(s0)], [ActivationPhase.Clear, ActivationPhase.Clear, 0n],
             'Build: the plate is released and the lamp Slate');
         return s0;
@@ -340,12 +340,12 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
 
     test('6. Save / reload / Load preserves the activation_out wire and replays the lit lamp', { timeout: 150000 }, async () => {
         const s0 = await buildLampBench('basketball');
-        const initial = await driver.readSavedSlot();
+        const initial = await driver.readNewestSave();
         await driver.reload();
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
-        const reloaded = await driver.readSavedSlot();
+        const reloaded = await driver.readNewestSave();
         assert.deepEqual(authoredState(reloaded), authoredState(initial), 'the authored state round-trips exactly');
         assert.deepEqual(savedLinks(reloaded), BENCH_LINKS, 'the activation_out wire and both supply links are preserved');
         await driver.run(1500);

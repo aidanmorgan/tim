@@ -11,7 +11,8 @@ namespace CuriousContraptions.Tests;
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
     public static readonly string[] Parts =
-        ["boxing_glove", "flipper", "mouse_motor", "pool_cue", "eccentric_cam", "twin_cam", "pausing_cam", "docking_lift", "rack_pinion"];
+        ["boxing_glove", "flipper", "mouse_motor", "pool_cue", "eccentric_cam", "twin_cam", "pausing_cam", "docking_lift", "rack_pinion", "brake",
+            "cage", "hanging_bucket", "hook", "mixer"];
     public static TheoryData<string> Names => [.. Parts];
 
     // The tolerances are 2 mm on the centre and 3% of the largest moment. The defect they exclude is a mass frame left behind when a shape
@@ -96,6 +97,8 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
         ColliderShapeKind.Cylinder => new(solid.Radius.Value, solid.HalfExtents.Y, solid.Radius.Value),
         // A ring's radius is that of its middle line, and its second half extent is half its thickness.
         ColliderShapeKind.Torus => new(solid.Radius.Value + solid.HalfExtents.Y, solid.HalfExtents.Y, solid.Radius.Value + solid.HalfExtents.Y),
+        // A frustum's radius is its outer one at the lower end and its third half extent that at the upper end.
+        ColliderShapeKind.Frustum => new(Wide(solid), solid.HalfExtents.Y, Wide(solid)),
         _ => throw new InvalidOperationException($"A moving body holds a {solid.Shape}, whose reach this test does not know.")
     };
 
@@ -105,6 +108,13 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
         ColliderShapeKind.Box => MathF.Abs(point.X) <= solid.HalfExtents.X && MathF.Abs(point.Y) <= solid.HalfExtents.Y && MathF.Abs(point.Z) <= solid.HalfExtents.Z,
         ColliderShapeKind.Cylinder => new Vector2(point.X, point.Z).Length() <= solid.Radius.Value && MathF.Abs(point.Y) <= solid.HalfExtents.Y,
         ColliderShapeKind.Torus => new Vector2(new Vector2(point.X, point.Z).Length() - solid.Radius.Value, point.Y).Length() <= solid.HalfExtents.Y,
+        // Its wall is as thick everywhere as its first half extent, measured across the axis.
+        ColliderShapeKind.Frustum => MathF.Abs(point.Y) <= solid.HalfExtents.Y && WallDepth(solid, point) is var depth && depth >= 0 && depth <= solid.HalfExtents.X,
         _ => throw new InvalidOperationException($"A moving body holds a {solid.Shape}, whose inside this test does not know.")
     };
+
+    private static float Wide(ColliderDeclaration frustum) => MathF.Max(frustum.Radius.Value, frustum.HalfExtents.Z);
+    /// <summary>How far a point lies inside a frustum's outer face, measured across the axis.</summary>
+    private static float WallDepth(ColliderDeclaration frustum, Vector3 point) =>
+        float.Lerp(frustum.Radius.Value, frustum.HalfExtents.Z, (point.Y / frustum.HalfExtents.Y + 1) / 2) - new Vector2(point.X, point.Z).Length();
 }

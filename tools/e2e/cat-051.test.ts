@@ -158,7 +158,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
         await buildPoweredGate();
         const s0 = await driver.captureSnapshot(BENCH);
         // The saved slot records the electrical link (Battery is slot 2, Gate is slot 0)
-        assertElectricalLink(await driver.readSavedSlot(), 2, 0);
+        assertElectricalLink(await driver.readNewestSave(), 2, 0);
 
         for (const cycle of ['first run', 'second run']) {
             const samples = await runAndSample(s0);
@@ -187,7 +187,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
 
         // The saved slot records 0 connections
         const s0 = await driver.captureSnapshot(BENCH);
-        assert.equal(decodeSavedConstruction(await driver.readSavedSlot()).construction()!.connectionsLength(), 0, 'Connections count should be 0 after disconnect');
+        assert.equal(decodeSavedConstruction(await driver.readNewestSave()).construction()!.connectionsLength(), 0, 'Connections count should be 0 after disconnect');
 
         // Run unpowered: gate should remain closed and ball stopped upstream
         assertBlocked(await runAndSample(s0), 'disconnected run');
@@ -198,7 +198,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
     test('5. State persistence: Save / reload / Load preserves gate, battery and electrical link exactly', { timeout: 150000 }, async () => {
         await buildPoweredGate();
         const s0 = await driver.captureSnapshot(BENCH);
-        const initialSaved = await driver.readSavedSlot();
+        const initialSaved = await driver.readNewestSave();
         assertElectricalLink(initialSaved, 2, 0);
 
         // Reload page, then Load the saved state
@@ -206,7 +206,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
-        const loadedSaved = await driver.readSavedSlot();
+        const loadedSaved = await driver.readNewestSave();
         assert.deepEqual(authoredState(loadedSaved), authoredState(initialSaved), 'Authored state must roundtrip exactly');
         assertElectricalLink(loadedSaved, 2, 0);
 

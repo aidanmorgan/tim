@@ -126,3 +126,73 @@ Repairs the findings of the third review pass on `da000643`. The code is the com
 2. **The change of one tab goes without a word.** A Balloon put down in the first tab was gone after its reload, because the second tab had changed the level later. The line said "Your machine is as you left it.", which is not true for that tab.
 3. **Save replaces the one earlier save without a word.** With a workshop machine saved, Save in an untouched lesson says "Saved in this browser."; Load then opens the empty lesson. The workshop's kept machine was still there, but the saved one was gone. Suggested: do not save a level that nobody has changed, and say when an earlier save is replaced.
 4. **Undo of a Load from a lesson leaves the player in the Free workshop,** not in the lesson where he pressed Load. The lesson keeps its machine.
+
+## Entry 6 — any number of saves (1 January 2027, implementation owner)
+
+The contract is [The machine is kept](../../../docs/design/player-experience.md#kept), decision 24au: any number of saves, and no care for older ones. A repair of Entry 5 with one save (`b9cafedc` to `ce584fb2`) was built and dropped: `cb4105ec` takes it back. The new shape begins with `66e2cfc3`; the code is the commit that adds this entry.
+
+| Entry 5 | Answer |
+| :--- | :--- |
+| 1: site data off | The page says what to allow, and starts once it is allowed. Kept from the dropped repair |
+| 2: the change of one tab | Each tab keeps its machine in a place of its own. The sentence is now "Your last machine here is back." |
+| 3: Save replaces the earlier save | Save adds and never replaces. An empty bench is not saved |
+| 4: Undo of a Load from a lesson | One Undo leads back to the lesson and its machine |
+
+**Tests, on the commits where they ran:** on `114a88f3`, 3,069 passed and 1 failed: `NoProductionSourceNamesAFormatVersion`, because `WorkshopSaves.cs` had the word "version" in a sentence. The sentence moved to `WorkshopRejectionWords.cs`; no exemption was added. On `7cb8a852`, 2,135 passed, 0 failed, in the scan, gate and registration classes, a save-and-Run class and the runner's classes. 0 skipped in both.
+
+**Random play in the native tests' page, scratch only:** 12,000 steps without storage trouble and 12,000 with it, 0 faults. A write that is given up after 10 s and still arrives leaves a double entry. Under much trouble, doubles can push the oldest kept machines out of the twenty.
+
+**Chrome, Release builds, mouse and keyboard:**
+
+- Build of `114a88f3`: 33 of 34 checks seen: Save, the list, Delete, a double-click, reloads, Undo across levels and two tabs. The missing one was the play itself, which gave power to a Fan that was not set for it.
+- That section, corrected, on the merge with `40dc36df`: 4 of 4 seen. Before that it had one more miss, 14 % of the picture: the page frames a tall machine again after a reload, so the play now presses Reset camera first.
+- Site data off: 2 of 2 seen on 31 December, on the dropped repair. `workshop-isolation.ts` has not changed since; it was not played again.
+
+**Two faults that only Chrome showed, both repaired with a test:** the words of the row that has the keyboard were nearly white on the pale list, and "No saves yet." was missing when only kept machines were listed.
+
+**Left:** the scroll area cuts the left edge of the focus ring. Cosmetic.
+
+## Entry 7 — repair of both reviews (1 January 2027, implementation owner)
+
+Repairs the findings on `d84e45d7`. The code is the commit that adds this entry; its last checks and Chrome are in the hand-back.
+
+| Finding | Repair | Test |
+| :--- | :--- | :--- |
+| 1: 13.1 had the old sentence | "Your last machine here is back." | none |
+| 2: Space left the question of a Delete open | Every key but the ones that press it ends the question | `DeleteAsksASecondTime` |
+| 3: two deletes at once left a deleted row | Each answer takes its own entry out of the list as it is then | `TwoDeletesAtOnceEachTakeTheirOwnRow` |
+| 4: the machine on the bench could be deleted | It is not in the list | `TheMachineOnTheBenchCannotBeDeleted` |
+| 5: a refused machine held up the newer ones of its level | A write is tried again by its place, not by its level | `AMachineThatIsTooLargeHoldsUpNoNewerOne`, `AMachineThatCannotBeEncodedHoldsUpNoNewerOne` |
+| 6: an unanswered Delete said that it had failed | It says that the browser does not answer | `DeleteAsksASecondTime` |
+| 7: an answer to an older request counted | An answer counts for the request that is open; a late list takes the keyboard from nothing newer | `AListThatIsAskedForAgainWaitsForItsOwnAnswer`, `ALateListTakesTheKeyboardFromNothingNewer` |
+| 8: building waited for a Save | Save takes its copy and leaves the line of presses | `BuildingGoesOnWhileASaveIsUnderWay` |
+| 9: storage harness | A blocked database, one that does not open, the old one deleted | `workshop-save-storage.test.ts` |
+
+**Seen to fail first:** 1 to 3 only. For 4 to 9 the reviewer's probe is the evidence of the fault.
+
+**Found by random play, a rest of finding 4:** a second tab that loads the machine on the bench gives its entry a new number, and the list then showed it. A kept row with the same machine as the bench is now left out too.
+
+**Random play in the native tests' page, scratch only, on this code:** 12,000 steps without trouble (348 pairs of deletes at once, 545 kept machines deleted) and 12,000 with 1,329 troubles (343 size limits, 112 saves that waited, 169 pairs): 0 faults. One fault before that, seed 23, was the play's own: it did not know that a level without its newest entry opens with the one before.
+
+**Tests taken away, because a press no longer waits for a Save:** `APressBehindASaveOfAMachineThatIsSavedAlreadyIsDone` and the failed-save case of `AConnectionBehindARefusalIsNotMade`. The Save cases in `WaitingPressTests` and `BuildingGoesOnWhileASaveIsUnderWay` cover what happens instead. Two tests that used a slow save to make a press wait now use a slow machine.
+
+**Known limits:** a write that is given up after 10 s and still arrives leaves a double entry. There is no bound on how many: 24 such writes pushed out all ten older kept machines in the reviewer's play. Saves of the player were never touched. A Delete in one tab of the machine on another tab's bench removes it until that tab's next change.
+
+## Entry 8 — the words of Save answers (1 January 2027, implementation owner)
+
+Repairs the one blocking finding on `ce9baf39`: with a slow browser the last words could be about another Save or another machine. No machine was lost. The last checks, Chrome and the random play are in the hand-back.
+
+- **One rule:** the page remembers the machine of each Save that it has not told of, tells the answers in the order of the presses, and chooses the words when it says them, by what is on the bench then. The words stand in 13.3 of the player experience.
+- **Load** waits ten seconds for all open Saves together, not ten for each.
+- **Tests, seen to fail first (of the pairs many, not all):** `TheAnswerToTheNewestSaveStandsLast` (every pair of answers, the older one told before or after the newer press), `TheAnswerToASaveIsAboutTheMachineOfThePress` (changed, changed back, another level), `LoadWaitsOnceForAllTheSavesUnderWay`.
+- **Random play, scratch only:** it now also checks each sentence about a Save against what is stored and what is on the bench.
+- **Also:** the limits stand in deferred work; `readSavedSlot` of the browser suites' driver is `readNewestSave`; the spec says how refused machines are written again.
+
+## Entry 9 — closing repair after pass 3 (1 January 2027, implementation owner)
+
+Repairs the one blocking finding on `d469da5b`: a refused Save was told while another press still waited for the machine, and a frame later the words of that press wiped it.
+
+- **One rule:** an answer of the browser only joins the queue, and `TellKeeping` alone tells it, when no press is under way. The words that the answer was asked under give way at once. `AnswerLate`, the second way to tell, is gone.
+- **Test, seen to fail first in all six rows:** `TheAnswerToASaveWaitsForTheMachineToConfirm` (a part placed, "Start again", another level, Undo; and the Save itself confirmed late, refused and stored).
+- **Changed tests:** an answer is now told in the next frame, so nine older tests draw that frame before they read the words.
+- **Random play, scratch only:** every other press is now confirmed late, and the browser answers some Saves meanwhile.

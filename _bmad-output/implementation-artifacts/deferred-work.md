@@ -1537,6 +1537,22 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the next slice that changes what the page says when the connection is lost.
 - **status:** open.
 
+### Writes that were given up can push out older kept machines (PLAY-KEEP, 1 January 2027)
+
+- **source:** the second review pass of `PLAY-KEEP`, and its random play.
+- **summary:** the page gives a write up after ten seconds and writes the machine again at the next change. If the browser still carries the first write out, the machine has two entries among the twenty of its level, and enough of them push the older kept machines out. Saves of the player are not affected.
+- **evidence:** in the reviewer's play 24 such writes pushed out all ten older kept machines. It needs a browser that takes more than ten seconds again and again.
+- **likely home:** the next slice that changes `MachineKeeper` or the browser's store.
+- **status:** open.
+
+### A Delete in one tab does not know the bench of another (PLAY-KEEP, 1 January 2027)
+
+- **source:** the first two review passes of `PLAY-KEEP`.
+- **summary:** the list leaves out the machine on its own tab's bench only. A Delete there can take the kept entry of the machine that stands on another tab's bench. That tab writes it again at its next change; until then a reload does not bring it, and if the connection to the machine is lost, the tab says "Your machine is kept." although it is not.
+- **evidence:** read from the code: `MachineKeeper.IsOnBench` and `Workshop.LostByReload` know one tab.
+- **likely home:** the next slice that changes what the tabs know of each other.
+- **status:** open.
+
 ### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
 
 - **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.
@@ -1752,6 +1768,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the trace of a wall of thirty Domino-sized boxes without pips, set down 0.4 m apart in height.
 - **summary:** the boxes leave their plane by 0.75 mm in three ticks, when the upper courses land at 1.8 m/s; afterwards none moves and all sleep. Friction kept along the wrong direction was the larger part, 2.4 mm, and is repaired. Why the landing itself is not the same in front and behind was not examined; nobody sees it in play.
 - **status:** open, low.
+
+<a id="idle-parts-keep-their-share"></a>
+
+### Idle powered parts keep a share of the Battery that nobody gets back (element batch 5, 1 January 2027)
+
+- **source:** the first review of element batch 5, finding F4.
+- **summary:** a part that has power but does little or no work still takes its full share of a common Battery. The other parts on that Battery get less than they need, although the Battery has power left.
+- **evidence, by arithmetic from the drive request:** a default Motor asks for 400 W, also when nothing resists it. A default Airlift on the same 120 W Battery asks for 80 W, gets 20 W and does not lift a Basketball. The ferry and the lift of element batch 4 are the other case: [a held drive on a shared Battery](#held-drive-on-a-shared-battery).
+- **cause:** a drive asks for its rated power in every tick while it is enabled ([drive request](../../docs/design/multi-domain-simulation.md#drive-request)), and the grants are shared in proportion to the requests. What a part does not use stays in the Battery and is not offered to the others in that tick.
+- **until then:** the descriptions of the Airlift and the Electric mixer tell the player to give them a Battery of their own.
+- **likely home:** the drive law that waits for the owner.
+- **owner:** the owner, for the law; the engine lane, for the work.
+- **status:** open.
 
 <a id="break-it-not-tried"></a>
 

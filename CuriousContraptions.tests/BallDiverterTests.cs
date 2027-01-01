@@ -51,7 +51,10 @@ public sealed class BallDiverterTests(NativeSceneFixture godot, ITestOutputHelpe
     }
 
     // A4. In the middle the wedge leaves two narrow ways: a Pool ball goes by on the side where it meets the wedge, and a Basketball stops.
+    // Parts sit on a grid, so a ball often comes down exactly on the centre line; it goes by too, on
+    // the blue side, away from the nose (failure: a blunt nose that a ball rests on, or a nose on the line, where it balances).
     [Theory]
+    [InlineData("pool_ball", .2f, 0f, -1)]
     [InlineData("pool_ball", .2f, .08f, 1)]
     [InlineData("pool_ball", .2f, -.08f, -1)]
     [InlineData("ball", .34f, 0f, 0)]
