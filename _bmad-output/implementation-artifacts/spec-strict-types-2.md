@@ -76,6 +76,8 @@ The blind review of `ae9d340c` found 1 to 4, the informed review 2, 5 and 6. All
 5. Two sentences of the loop protocol were out of date.
 6. Nothing noticed when a typed rule was deleted.
 
+The blind re-check of `f9a543e9` passed with one low finding: the note of `no-definite-assignment-ts` still advised `Promise.withResolvers()`. It now shows the ordinary constructor.
+
 # Run log
 
 - First round of 15 classes: 575 passed, 1 failed, 0 skipped. `EventRingConsumerTests` refused a `DataView` in the Simulation's `worker.ts`, where the events' words had been a `BigUint64Array`. The worker has its `BigUint64Array` again; the test was not changed.
@@ -84,6 +86,9 @@ The blind review of `ae9d340c` found 1 to 4, the informed review 2, 5 and 6. All
 - `check.ts`, quick form: 2.9 s and 4.3 s on a shared machine. `check.ts --built`: 2.2 s.
 - Chrome, on a local Release publish, with a new profile: ready in 6.9 s; no silence notice in 15 s left alone; Run and Reset; Save; reload from the cache in 3.3 s; the list of saves; Load brought the machine back. No console problem and no fault on the status line.
 - The silence notice came 10.4 s after Chrome's debugger held the Simulation worker (`Debugger.pause`), went away when the worker went on, and a Run worked afterwards. No control of the player can make a worker silent. Everything else used the player's controls.
+- After the repairs, from the clean commit `f9a543e9` with five new compiler logs: the same 30 classes, 1028 passed, 0 failed, 0 skipped (812 in `CuriousContraptions.tests`, 216 in `E2eRunner.Tests`; 13 deferred browser tests left out by the listed exception). Recorded as run `20270101T043505.0471060Z-1ecdb2dd`. Logs: `/var/folders/bg/f_3jxb251pnfck7qpwb9xmxc0000gn/T/test-round-kcyCcb`; compiler logs: `/private/tmp/claude-501/s/627390078414/scratchpad/strict2.l7Xvac/logs3`.
+- The classes were not repeated for the later change of a rule's note and of this record: the note is only the text that a finding shows, and cannot change a result. The rule's own cases and the commit hook ran on it.
+- `check.ts` after the repairs: 3.5 s quick, with the typed planted faults in it, and 1.7 s with `--built`.
 - After the repairs, Chrome again, on a new local Release publish with new profiles. First load: ready in 7.1 s; Run and Reset. Save, then one damaged entry put into the browser's storage by a script, because no control makes one: the list showed the good save and "1 save cannot be opened in this version of the game", its Delete took only that entry, and a Save after it was listed beside the first. No console problem and no fault.
 - From a copy of that publish without `godot.js`: the page said that the game has just been updated, to wait a minute and reload, and "(godot.js could not be loaded.)", with Reload offered. "Engine is not defined" did not appear.
 - The session had no Playwright connector, so the repository's own player (`tools/e2e/playtest-player.ts`) drove the installed Chrome.
