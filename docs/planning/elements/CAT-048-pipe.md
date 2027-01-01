@@ -23,11 +23,11 @@ Delivered declaration. `D:` is `elements/Pipe/PipeElementDeclaration.cs`; `S:` i
 | Interfaces | `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`, `ISnapSocketElement` `D:13`. `SupportedDomains` is Mechanical only `D:67`. |
 | Catalogue | Id `pipe`, title Clear pipe, category Motion, palette order 15, colour (0.4, 0.72, 0.79) `D:28-36`. |
 | Body | One static body (`KinematicMode.Static` `D:67`); footprint 1 body, 0 moving, 0 constraints `D:42`; mass 0 and zero moments `D:69-75`; no target class; no anchor points `D:77`. |
-| Colliders | Baked from hidden scene proxies (the declaration states none), all on the one body. `col_shell`: Tube, outer radius 0.7 m, wall 0.05 m (bore radius 0.65 m), length `length` + 0.18 m (3.78 m at the default) `S:12-16`, `S:53-57`. `col_collar_start`, `col_collar_end`: full Torus, inner 0.65 m, outer 0.78 m (centreline 0.715 m, tube 0.065 m), at x = ∓`length`/2 `S:22-25`, `S:59-67`. `ColliderBindings` tie the Tube half-length to `length`/2 + 0.09 m and the collar offsets to ∓`length`/2 `D:50-55`. |
+| Colliders | Baked from hidden scene proxies (the declaration states none), all on the one body. `col_shell`: Tube, outer radius 0.7 m, wall 0.05 m (bore radius 0.65 m), length `length` + 0.18 m (3.78 m at the default) `S:12-16`, `S:53-57`. `col_collar_start`, `col_collar_end`: full Torus, inner 0.65 m, outer 0.78 m (centreline 0.715 m, tube 0.065 m), at x = ∓`length`/2 `S:22-25`, `S:59-67`. `GeometryBindings` tie the Tube half-length to `length`/2 + 0.09 m and the collar offsets to ∓`length`/2 `D:50-55`. |
 | Material | Restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s `D:60-63` (field order `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21-24`). |
 | Parameter | `length`: Real, metre, default 3.6, minimum 1, maximum 8 `D:39`; editor policy Reject and BuildOnly, the record defaults (`CuriousContraptions.Abstractions/ParameterDescriptor.cs:60-61`). One resize handle on local X `D:25-26`. |
 | Ports, stores, events, domain nodes | None `D:44`, `D:65`. No signal, supply or electrical node. |
-| Tube mouths | Start and End at x = ∓(`length`/2 + 0.09 m), bore radius 0.65 m, facing outward: `SocketBindings` `D:46-47`, `SnapSockets` `D:80-81`, locators `Loc_Socket_start` and `Loc_Socket_end` `S:45-51`. A mouth is placement data for the snap query; it is not a port and creates no network edge. |
+| Tube mouths | Start and End at x = ∓(`length`/2 + 0.09 m), bore radius 0.65 m, facing outward, moved by the same `GeometryBindings`, `SnapSockets` `D:80-81`, locators `Loc_Socket_start` and `Loc_Socket_end` `S:45-51`. A mouth is placement data for the snap query; it is not a port and creates no network edge. |
 | Presentation | Three parameter bindings on `length`: `Visual/Visual_Shell` ScaleY (multiplier 1/3.78, offset 0.18/3.78), `Visual/Visual_Collar_Start` LocalX (−0.5), `Visual/Visual_Collar_End` LocalX (+0.5) `D:21-24`. No driver binding, body binding or span. Pick radius 2.2 m `D:21`. |
 | Art | `Visual_Shell`: open cylinder, radius 0.7 m, 3.78 m, 64 segments, cyan (0.4, 0.72, 0.79) at alpha 0.16 `S:4-20`, `S:33-35`. `Visual_Collar_Start`, `Visual_Collar_End`: cream tori 0.65 to 0.78 m `S:9-10`, `S:22-27`, `S:37-43`. No rails yet (section 6). |
 
@@ -43,7 +43,7 @@ The package is declaration data, a scene and bindings. It has no script, callbac
 
 | Art node | Classification | Moved by |
 | --- | --- | --- |
-| `Visual/Visual_Shell` | Hollow; matches `col_shell` (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:153`) | Nothing during Run. Its length is set at Build by the `length` parameter binding, and `col_shell` takes the same parameter through `ColliderBindings`, so art and collider agree at every length. |
+| `Visual/Visual_Shell` | Hollow; matches `col_shell` (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:153`) | Nothing during Run. Its length is set at Build by the `length` parameter binding, and `col_shell` takes the same parameter through `GeometryBindings`, so art and collider agree at every length. |
 | `Visual/Visual_Collar_Start`, `_End` | Hollow; match the collar tori | Nothing during Run; placed at Build by `length`, as their colliders are. |
 
 No art is moved by an animation binding, and nothing in physics reads art.

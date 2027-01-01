@@ -29,11 +29,11 @@ public sealed class TennisBallElementDeclaration : ITargetClassElement, ISceneGe
             [new(new(0, .5f, 0), .25f), new(new(0, -.5f, 0), .25f),
              new(new(0, 0, .5f), .25f), new(new(0, 0, -.5f), .25f)])];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.85f, .3f, 0f, .1f))];
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(0, GeometryComponent.HalfExtentX, "radius", 1f, 0f),
-        new(0, GeometryComponent.HalfExtentY, "radius", 1f, 0f),
-        new(0, GeometryComponent.HalfExtentZ, "radius", 1f, 0f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("radius"), 1f, 0f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("radius"), 1f, 0f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, new("radius"), 1f, 0f)
     ];
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings =>
         [new(new(0), MaterialComponent.Restitution, new("bounce"))];

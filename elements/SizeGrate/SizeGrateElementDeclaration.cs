@@ -47,13 +47,13 @@ public sealed class SizeGrateElementDeclaration : IMechanicalElement, ISceneGeom
     ];
 
     /// <summary>Tines (colliders 0 to 3) keep their 0.12 m section and move apart with the opening; the head rail (4) spans them.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(0, GeometryComponent.OffsetX, "opening", -1.5f, -.18f),
-        new(1, GeometryComponent.OffsetX, "opening", -.5f, -.06f),
-        new(2, GeometryComponent.OffsetX, "opening", .5f, .06f),
-        new(3, GeometryComponent.OffsetX, "opening", 1.5f, .18f),
-        new(4, GeometryComponent.HalfExtentX, "opening", 1.5f, .24f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.OffsetX, new("opening"), -1.5f, -.18f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetX, new("opening"), -.5f, -.06f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetX, new("opening"), .5f, .06f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.OffsetX, new("opening"), 1.5f, .18f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.HalfExtentX, new("opening"), 1.5f, .24f)
     ];
 
     public IReadOnlyList<EventDescriptor> Events => [];

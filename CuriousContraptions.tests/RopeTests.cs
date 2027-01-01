@@ -1005,8 +1005,8 @@ public sealed class RopeTests
             var socket = entry.Ports.Single(port => port.Domain == SimulationDomain.Rope);
             PortDescriptor[] sockets =
             [
-                socket with { Id = first, LocalPosition = Vector3.Zero, PositionBinding = null },
-                socket with { Id = second, LocalPosition = Vector3.UnitY, PositionBinding = null },
+                socket with { Id = first, LocalPosition = Vector3.Zero },
+                socket with { Id = second, LocalPosition = Vector3.UnitY },
                 nonRope
             ];
             return entry with { Ports = reverse ? sockets.Reverse().ToArray() : sockets };
@@ -1243,20 +1243,12 @@ public sealed class RopeTests
     }
 
     [Fact]
-    public void SocketBindingRefusesUnknownParametersNonfiniteCoefficientsAndDefaultDisagreement()
+    public void AMisdeclaredRopePortIsRefused()
     {
         var entry = TestBundle.Entries.Single(e => e.Metadata.Id == "weight");
         var port = Assert.Single(entry.Ports);
-        var binding = port.PositionBinding!.Value;
-        var invalid = new[]
-        {
-            port with { PositionBinding = binding with { Parameter = new("unknown") } },
-            port with { PositionBinding = binding with { Multiplier = new(float.NaN, 0, 0) } },
-            port with { LocalPosition = System.Numerics.Vector3.Zero },
-            port with { Direction = PortDirection.Input },
-            port with { AttachmentRole = RopeAttachmentRole.None }
-        };
-        foreach (var changed in invalid)
+        Assert.Empty(CuriousContraptions.Bundle.BundleValidator.Validate([new("weight", entry)]));
+        foreach (var changed in new[] { port with { Direction = PortDirection.Input }, port with { AttachmentRole = RopeAttachmentRole.None } })
             Assert.NotEmpty(CuriousContraptions.Bundle.BundleValidator.Validate([new("weight", entry with { Ports = [changed] })]));
     }
 

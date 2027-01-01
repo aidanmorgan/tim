@@ -349,7 +349,7 @@ public static partial class WorkshopPhysicsCompiler
                 };
                 if (mechanical is not null) mass.Validate(mechanical.KinematicMode);
                 var sliders = mechanical?.Sliders ?? [];
-                var hinges = mechanical?.Hinges ?? [];
+                var hinges = GeometryPositions.Hinges(entry, parameters);
                 if (entry.Footprint.Bodies != 1 + sliders.Count + hinges.Count ||
                     entry.Footprint.MovingBodies != sliders.Count + hinges.Count + (mode == RigidMotionKind.Dynamic ? 1 : 0) ||
                     entry.Footprint.PrismaticConstraints != sliders.Count ||
@@ -444,7 +444,7 @@ public static partial class WorkshopPhysicsCompiler
 
         private static void ValidateBodylessGeometry(BundleEntry entry)
         {
-            if (entry.Mechanical is not null || entry.Colliders.Count != 0 || entry.ColliderBindings.Count != 0 ||
+            if (entry.Mechanical is not null || entry.Colliders.Count != 0 || entry.GeometryBindings.Count != 0 ||
                 entry.Presentation.Bodies.Count != 0 || entry.Footprint.MovingBodies != 0 ||
                 entry.Footprint.PrismaticConstraints != 0 || entry.Footprint.RevoluteConstraints != 0)
                 throw new ArgumentException("Logical owner declares inconsistent physical geometry.");

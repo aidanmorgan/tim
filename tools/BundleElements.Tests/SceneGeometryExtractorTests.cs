@@ -348,10 +348,10 @@ public sealed class SceneGeometryExtractorTests
     {
         SnapSocketDescriptor a = SnapSocketFixture.Socket("a"), b = SnapSocketFixture.Socket("b"), drain = SnapSocketFixture.Socket("drain", SnapSocketKind.Outlet);
         static SnapSocketFixture Bound(string socket, GeometryComponent component, string parameter) =>
-            new() { SocketBindings = [new(new(socket), component, parameter, 1f, 0f)] };
+            new() { GeometryBindings = [new(GeometryTarget.ForSocket(new(socket)), component, new(parameter), 1f, 0f)] };
         return defect switch
         {
-            SocketDefect.EmptyList => new() { SnapSockets = [], SocketBindings = [] },
+            SocketDefect.EmptyList => new() { SnapSockets = [], GeometryBindings = [] },
             SocketDefect.NineSockets => new() { SnapSockets = Sockets(9) },
             SocketDefect.SocketWithoutLocator => new() { SnapSockets = [a, b, drain, SnapSocketFixture.Socket("spout")] },
             SocketDefect.DuplicateSocketIds => new() { SnapSockets = [a, b, drain, a] },
@@ -386,10 +386,10 @@ public sealed class SceneGeometryExtractorTests
     [InlineData(SocketDefect.ImmersedPortWithoutLocator, BundleErrorCode.MissingPortLocator, "ImmersedPorts.Locators.outlet")]
     [InlineData(SocketDefect.DuplicateImmersedPortIds, BundleErrorCode.DuplicateId, "ImmersedPorts.Ports")]
     [InlineData(SocketDefect.InvalidImmersedPortId, BundleErrorCode.OutOfRange, "ImmersedPorts.Ports")]
-    [InlineData(SocketDefect.HalfExtentBinding, BundleErrorCode.SocketBindingComponentNotOffset, "SnapSockets.Bindings.Component")]
-    [InlineData(SocketDefect.RadiusBinding, BundleErrorCode.SocketBindingComponentNotOffset, "SnapSockets.Bindings.Component")]
-    [InlineData(SocketDefect.UndeclaredSocketBinding, BundleErrorCode.UnresolvedReference, "SnapSockets.Bindings.Socket")]
-    [InlineData(SocketDefect.UndeclaredParameterBinding, BundleErrorCode.UnresolvedReference, "SnapSockets.Bindings.Parameter")]
+    [InlineData(SocketDefect.HalfExtentBinding, BundleErrorCode.GeometryBindingComponentNotOffset, "GeometryBindings.Component")]
+    [InlineData(SocketDefect.RadiusBinding, BundleErrorCode.GeometryBindingComponentNotOffset, "GeometryBindings.Component")]
+    [InlineData(SocketDefect.UndeclaredSocketBinding, BundleErrorCode.UnresolvedReference, "GeometryBindings.Target")]
+    [InlineData(SocketDefect.UndeclaredParameterBinding, BundleErrorCode.UnresolvedReference, "GeometryBindings.Parameter")]
     public void AMisdeclaredSnapSocketIsRefusedNamingItsField(SocketDefect defect, BundleErrorCode code, string field)
     {
         var scene = defect switch
@@ -434,21 +434,6 @@ public sealed class SceneGeometryExtractorTests
         Assert.Equal(code, Assert.Single(refused.Errors).Code);
     }
 
-    [Fact]
-    public void GeometryBindingsRejectUnknownOutOfRangeAndDuplicateTargets()
-    {
-        var entry = FixtureBake.Entry(new Fixture()) with
-        {
-            ColliderBindings = [new(0, GeometryComponent.HalfExtentX, "missing", .5f, 0f)]
-        };
-        Assert.NotEmpty(BundleValidator.Validate([new("Fixture", entry)]));
-        entry = entry with { ColliderBindings = [new(50, (GeometryComponent)255, "missing", float.NaN, 0f)] };
-        Assert.NotEmpty(BundleValidator.Validate([new("Fixture", entry)]));
-        var binding = new ColliderParameterBinding(0, GeometryComponent.OffsetX, "stiffness", 0f, 0f);
-        entry = FixtureBake.Entry(new Fixture { Parameters = Fixture.SpringParameters }) with { ColliderBindings = [binding, binding] };
-        Assert.NotEmpty(BundleValidator.Validate([new("Fixture", entry)]));
-    }
-
     [Theory]
     [InlineData(0f, false)]
     [InlineData(2f, false)]
@@ -457,7 +442,7 @@ public sealed class SceneGeometryExtractorTests
     {
         var entry = FixtureBake.Entry(new Fixture()) with
         {
-            SnapSockets = new([SnapSocketFixture.Socket("a")], []) { SocketLocators = [new(new("a"), Vector3.UnitX, new Quaternion(0, 0, 0, w), .65f)] }
+            SnapSockets = new([SnapSocketFixture.Socket("a")]) { SocketLocators = [new(new("a"), Vector3.UnitX, new Quaternion(0, 0, 0, w), .65f)] }
         };
         Assert.Equal(accepted, BundleValidator.Validate([new("Fixture", entry)]).Count == 0);
     }

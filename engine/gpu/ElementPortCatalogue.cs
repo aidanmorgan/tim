@@ -127,7 +127,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.NonFinitePosition, element, index, "declares a non-finite anchor");
         ValidateAttachment(element, index, port);
         ValidateMechanical(element, index, port);
-        return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.PositionBinding, port.Body,
+        return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.Body,
             port.GuideRadius, port.GuideOffset, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
     }
 
@@ -268,8 +268,8 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         foreach (var port in Of(instance.PartId))
             if (port.Id == portId)
             {
-                var position = port.PositionBinding is { } binding
-                    ? binding.Evaluate(instance.Parameters[binding.Parameter]) : port.LocalPosition;
+                var position = GeometryPositions.Resolve(DeclaredPhysics.Of(instance.PartId).GeometryBindings, GeometryTarget.ForPort(port.Id),
+                    port.LocalPosition, key => instance.Parameters[key]);
                 if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
                     throw new ElementPortRejectedException(ElementPortRejection.NonFinitePosition, "Port evaluation is not finite.");
                 return (port.Body, position);

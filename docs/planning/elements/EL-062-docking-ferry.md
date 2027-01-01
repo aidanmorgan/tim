@@ -44,7 +44,7 @@ Shape followed: `elements/LinearPusher/LinearPusherElementDeclaration.cs`, with 
 | 1 | back lip | box 0.08 × 0.15 × 1.4 | (−0.66, 0.295, 0) |
 | 1 | side lips, 2 | box 1.4 × 0.15 × 0.08 | (0, 0.295, ±0.66) |
 
-The deck is open at its +X end. Two narrow rails under the deck's edges replace the earlier single 0.3 m rail: the 1.0 m clear between them is wider than every delivered ball (0.70 m at most), so a ball released where the deck is not falls through instead of resting on a rail at deck level. `ColliderParameterBinding` rows: each rail `HalfExtentX` (0.5, 0.8) and `OffsetX` (0.5, 0); apron `OffsetX` (1, 0.95).
+The deck is open at its +X end. Two narrow rails under the deck's edges replace the earlier single 0.3 m rail: the 1.0 m clear between them is wider than every delivered ball (0.70 m at most), so a ball released where the deck is not falls through instead of resting on a rail at deck level. `GeometryParameterBinding` rows: each rail `HalfExtentX` (0.5, 0.8) and `OffsetX` (0.5, 0); apron `OffsetX` (1, 0.95).
 
 **Mass and inertia.** Deck 2.0 kg, constant mass frame, principal moments of the 1.4 × 0.12 × 1.4 box (0.33, 0.65, 0.33) kg·m², gravity (0, −9.81, 0). The rail constraint carries its weight.
 
@@ -118,7 +118,7 @@ Colours (`DESIGN.md:80`, `:239`): deck Cream `#fff8e9` (part-body cream, owner d
 | Moving slider body with several box colliders | *present* | `MechanicalPayload.MovingBodyColliders` (`BundleServices.cs:80`), baked from the slider body's scene root | `CuriousContraptions.tests/DirectionalCompositionTests.cs:122` (two-box moving bodies) |
 | A moving body pushes cargo, and lifts cargo resting on it | *present* | generic contact | `LinearPusherTests.cs:307`, `:322` |
 | Cargo resting or rolling on top of a body that moves sideways beneath it (support and friction from a moving deck) | *present, untested* | generic contact | none found (searched test names for carry, ride, deck, platform); first exercised by rows F1 and F8. If it fails, an engine repair slice owns it |
-| Parameter-bound colliders on the static base of a slider package | *present, untested* | `ColliderParameterBinding` `SceneGeometry.cs:27`; delivered only on packages without joints (Wall, Pipe, Ramp, Weight) | none; first exercised by row F13 |
+| Parameter-bound colliders on the static base of a slider package | *present, untested* | `GeometryParameterBinding` `GeometryBindings.cs`; delivered only on packages without joints (Wall, Pipe, Ramp, Weight) | none; first exercised by row F13 |
 | Art position and scale bound to a parameter; moving art follows its body | *present* | `PresentationParameterBinding` `CuriousContraptions.Abstractions/ElementPresentation.cs:119`; `PresentationBodyBinding` `:114` | `CuriousContraptions.tests/WorkshopPipeLengthTests.cs:144`; `LinearPusherTests.cs:17` |
 | Phase indicator colour | *present* | `PresentationDriver.CommittedPrismaticPhase` `ElementPresentation.cs:31` | `LinearPusherTests.cs:17` |
 | Run/Reset and save/load with commands and cargo | *present* | generic | `LinearPusherTests.cs:148`, `:333`; `CuriousContraptions.tests/CatalogueIntegrationTests.cs:273` |

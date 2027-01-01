@@ -57,7 +57,7 @@ public sealed class WorkshopWallTests
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);
         Assert.Equal(saved, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes));
         var wall = Assert.IsType<WorkshopGenericInstance>(saved.Construction.Instances[0]);
-        var geometry = CuriousContraptions.Bundle.BundleGeometry.Colliders(DeclaredPhysics.Of(new PartId("wall")), wall.Parameters.ToBundleValues());
+        var geometry = RuntimeTestServices.Bundle.Colliders(DeclaredPhysics.Of(new PartId("wall")), wall.Parameters.ToBundleValues());
         Assert.Equal(3.1234567f * .5f, Assert.Single(geometry).HalfExtents.X);
         foreach (var key in new[] { "width", "height", "thickness", "unknown" })
         foreach (var value in new[] { -1f, 0f, 9f, float.NaN, float.PositiveInfinity })

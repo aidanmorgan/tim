@@ -66,7 +66,7 @@ Colours: body coral `#d96b58` (approved palette, `DESIGN.md:80`); mortar cream `
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15` (default and both limits), `:161` |
+| Static box from scene geometry with parameter-bound extents | *present* | `GeometryParameterBinding` `GeometryBindings.cs`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15` (default and both limits), `:161` |
 | A rotated static box blocks a moving ball; absent, it does not | *present* | — | `WorkshopWallTests.cs:88` |
 | Per-package static contact material: product restitution | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:860` (Wall, 1.0) and `:685` (statics at 0.055 to 0.15) |
 | Per-collider friction under the geometric-mean law | *present* | `MaterialProperties` `ColliderDescriptor.cs:23` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:83`, `:19` (rough and smooth supports) |

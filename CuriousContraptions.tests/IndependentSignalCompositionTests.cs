@@ -21,7 +21,7 @@ public sealed class IndependentSignalCompositionTests
         return entry with
         {
             Metadata = entry.Metadata with { Id = id.Value, PaletteOrder = order },
-            Mechanical = null, Colliders = [], ColliderBindings = [], Footprint = default,
+            Mechanical = null, Colliders = [], GeometryBindings = [], Footprint = default,
             Electrical = electrical ? entry.Electrical : null,
             Ports = entry.Ports.Where(port => electrical || port.Domain != SimulationDomain.Electrical).ToArray(),
             Presentation = entry.Presentation with { Bodies = [], Spans = [], Parameters = [] }
@@ -337,7 +337,7 @@ public sealed class IndependentSignalCompositionTests
             error => error.Code == BundleErrorCode.BodyWithoutCollider);
         Assert.Contains(BundleValidator.Validate([new("contradictory", logical with { Colliders = TestBundle.Entry(new("clock")).Colliders })]),
             error => error.Code == BundleErrorCode.OutOfRange);
-        Assert.Throws<ArgumentException>(() => BundleGeometry.Colliders(logical with { Footprint = new(1, 0, 0, 0) }));
+        Assert.Throws<ArgumentException>(() => RuntimeTestServices.Bundle.Colliders(logical with { Footprint = new(1, 0, 0, 0) }));
     }
 
 
