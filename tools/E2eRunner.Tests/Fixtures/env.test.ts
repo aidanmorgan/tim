@@ -8,7 +8,7 @@ const Expected = ['CAT015B_EVIDENCE_DIR', 'E2E_PREVIEW_URL', 'HOME', 'PATH',
     'PRELOAD_EVIDENCE_DIR', 'SPRING_EVIDENCE_DIR', 'TMPDIR'];
 
 test('the environment is explicit', () => {
-    const names = Object.keys(process.env).filter(name => !name.startsWith('NODE_') && name !== '__CF_USER_TEXT_ENCODING').sort();
+    const names = Object.keys(process.env).filter(name => !name.startsWith('NODE_') && name !== '__CF_USER_TEXT_ENCODING').toSorted();
     console.log(`fixture environment ${JSON.stringify(names)}`);
     assert.deepEqual(names, Expected);
     assert.equal(process.env['E2E_SLOWMO'], undefined);

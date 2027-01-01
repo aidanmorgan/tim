@@ -9,6 +9,7 @@
 // page or network problem.
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -54,19 +55,20 @@ function publish(): string {
 }
 async function freePort(): Promise<number> {
     const probe = createServer();
-    await new Promise<void>(ready => { probe.listen(0, '127.0.0.1', ready); });
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
     const { port } = probe.address() as AddressInfo;
-    await new Promise(closed => { probe.close(closed); });
+    probe.close();
+    await once(probe, 'close');
     return port;
 }
 async function serve(bundle: string): Promise<{ readonly url: string; readonly server: ChildProcess }> {
     const port = await freePort();
     const server = spawn('dotnet', ['run', '--project', 'tools/Preview', '--no-build', '--', resolve(bundle), String(port)], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
-    await new Promise<void>((ready, refused) => {
-        server.stdout.on('data', (chunk: Buffer) => { if (chunk.includes('Now listening on')) ready(); });
-        server.once('exit', code => { refused(new Error(`The preview server stopped with code ${code}. Build it first: dotnet build tools/Preview.`)); });
-    });
-    return { url: `http://127.0.0.1:${port}/`, server };
+    const listening = Promise.withResolvers<string>();
+    server.stdout.on('data', (chunk: Buffer) => { if (chunk.includes('Now listening on')) listening.resolve(`http://127.0.0.1:${port}/`); });
+    server.once('exit', code => { listening.reject(new Error(`The preview server stopped with code ${code}. Build it first: dotnet build tools/Preview.`)); });
+    return { url: await listening.promise, server };
 }
 
 const list = new CheckList();
@@ -177,18 +179,19 @@ async function play(address: string): Promise<void> {
     });
     let lamp: Placed = player.existing('lamp', 0, 1);
     await check(player, 'build a machine', async () => { lamp = await buildSignalMachine(player); return 'placed and connected'; });
-    await check(player, 'run and reset', async () => runSignalMachine(player, lamp));
+    await check(player, 'run and reset', () => runSignalMachine(player, lamp));
     if (!options.smoke) {
         await check(player, 'save, reload, load', async () => {
             await player.menuTop(MenuButton.ResetCamera);
-            const built = machine = await player.look();
+            const built = await player.look();
+            machine = built;
             const saved = await player.menuTop(MenuButton.Save);
             expect(/saved/i.test(saved), `Save said: ${saved}`);
             await player.reload();
             await loadSaved(player, built);
             return 'the saved machine came back';
         });
-        await check(player, 'the loaded machine runs', async () => runSignalMachine(player, lamp));
+        await check(player, 'the loaded machine runs', () => runSignalMachine(player, lamp));
         await check(player, 'edits', async () => {
             const before = await player.look();
             let ramp = await player.place('ramp', 3, 5);
@@ -227,7 +230,7 @@ async function play(address: string): Promise<void> {
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
     else {
         for (const title of lessonTitles) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });
-        for (const title of Object.keys(solutions)) await check(player, `solve ${title}`, async () => solve(player, title));
+        for (const title of Object.keys(solutions)) await check(player, `solve ${title}`, () => solve(player, title));
     }
     await player.close();
     if (!options.smoke) {

@@ -245,14 +245,14 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
     test('1. Negative control (SetIn unwired: supplied gate closed 6.5 s, latch Off), then typed SetIn wiring through the UI', { timeout: 150000 }, async () => {
         errors.length = 0;
         await build(driver, 'none', false);
-        const before = await latchSampleCount(driver);
+        const latchBefore = await latchSampleCount(driver);
         const lampBefore = await signalLampSampleCount(driver, 'none');
         await driver.run();
         try {
             const samples = await sampleBlade(driver, 6500, 'unset');
             assert.ok(samples.length >= 40, `Expected >= 40 distinct publications, got ${samples.length}`);
             assert.ok(max(samples) < CLOSED_MAX_PY, `Battery → Latch → Gate stays closed while the latch was never Set, max py=${max(samples)}`);
-            assert.equal(await latchSampleCount(driver), before, 'An Off latch drives no Memory animation');
+            assert.equal(await latchSampleCount(driver), latchBefore, 'An Off latch drives no Memory animation');
             assert.ok(isSlate(await lampColour(driver, 'unset')), 'Never-Set latch lamp stays Slate');
             assert.equal(await signalLampSampleCount(driver, 'none'), lampBefore, 'Latch ActivationOut stays low: the Signal lamp never animates');
             assert.ok(isBulbDark(await bulbColour(driver, 'unset')), 'Signal lamp stays dark while the latch was never Set');
@@ -324,12 +324,12 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
         assert.ok(isSlate(await lampColour(driver, 'after-workbench-reset')), 'Workbench Reset while On returns the lamp to Slate');
         assert.ok(isBulbDark(await bulbColour(driver, 'after-workbench-reset')), 'Workbench Reset restores the Signal lamp dark');
         // Build mode publishes no poses, so the restored world is observed on the next Run: closed gate and an Off latch.
-        const before = await latchSampleCount(driver);
+        const latchBefore = await latchSampleCount(driver);
         await driver.run();
         try {
             const replay = await sampleBlade(driver, 400, 'after-reset');
             assert.ok(replay.length > 0 && max(replay) < CLOSED_MAX_PY, `Reset restored the closed gate, max py=${max(replay)}`);
-            assert.equal(await latchSampleCount(driver), before, 'Reset world starts Off: no Memory animation before the Set');
+            assert.equal(await latchSampleCount(driver), latchBefore, 'Reset world starts Off: no Memory animation before the Set');
         } finally {
             await driver.reset();
         }
@@ -340,7 +340,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
         errors.length = 0;
         await build(driver, 'same-source');
         assertWiring((await driver.save()).slot, 'same-source');
-        const before = await latchSampleCount(driver);
+        const latchBefore = await latchSampleCount(driver);
         const switchBefore = (await driver.readAnimationSamplesForTarget(SWITCH_TARGET)).length;
         const lampBefore = await signalLampSampleCount(driver, 'same-source');
         await driver.run();
@@ -350,7 +350,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             // Witness: the impact switch really fired (its own activation animation ran), so "never opens" is not a missed impact.
             assert.ok((await driver.readAnimationSamplesForTarget(SWITCH_TARGET)).length > switchBefore, 'The impact switch fired');
             assert.ok(max(samples) < CLOSED_MAX_PY, `Reset dominates the coincident Set, max py=${max(samples)}`);
-            assert.equal(await latchSampleCount(driver), before, 'No On transition was ever committed');
+            assert.equal(await latchSampleCount(driver), latchBefore, 'No On transition was ever committed');
             assert.ok(isSlate(await lampColour(driver, 'dominance')), 'Lamp stays Slate');
             assert.equal(await signalLampSampleCount(driver, 'same-source'), lampBefore, 'The Signal lamp never lights');
         } finally {

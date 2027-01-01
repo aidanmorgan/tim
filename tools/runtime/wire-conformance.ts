@@ -42,7 +42,7 @@ function requireMutation(value: unknown): Mutation | undefined {
 
 function requireString(value: unknown, label: string): string {
     if (typeof value !== 'string') {
-        throw new Error(`Expected string for ${label}.`);
+        throw new TypeError(`Expected string for ${label}.`);
     }
     return value;
 }
@@ -64,7 +64,7 @@ function resolveRootDecoder(name: string): RootDecoder {
     }
     const fn: unknown = Reflect.get(ctor, `getRootAs${name}`);
     if (typeof fn !== 'function') {
-        throw new Error(`Generated root '${name}' has no getRootAs${name}.`);
+        throw new TypeError(`Generated root '${name}' has no getRootAs${name}.`);
     }
     return (bb: flatbuffers.ByteBuffer): UnpackableRoot => {
         const result: unknown = Reflect.apply(fn, ctor, [bb]);

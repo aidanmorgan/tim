@@ -36,9 +36,9 @@ function checkItself() {
 
 checkItself();
 // Not listed with Git: the pre-commit hook runs this in a copy of the tree that is not a repository.
-const files = globSync('**/*.{ts,mts,cts}', { exclude: ['**/.*', '**/node_modules', '**/bin', '**/obj', '**/build', '**/AppBundle', '**/TestResults', '**/plans', '_bmad', '_bmad-output', '**/*.test.{ts,mts,cts}'] }).sort();
+const files = globSync('**/*.{ts,mts,cts}', { exclude: ['**/.*', '**/node_modules', '**/bin', '**/obj', '**/build', '**/AppBundle', '**/TestResults', '**/plans', '_bmad', '_bmad-output', '**/*.test.{ts,mts,cts}'] }).toSorted();
 if (files.length === 0) throw new Error('No TypeScript file was found.');
-const reported = files.flatMap(findings);
+const reported = files.flatMap(file => findings(file));
 for (const finding of reported) console.error(finding);
 console.log(`Maintainability of ${files.length} TypeScript files: ${reported.length} under the limit of ${LOWEST_INDEX}.`);
 process.exitCode = reported.length === 0 ? 0 : 1;

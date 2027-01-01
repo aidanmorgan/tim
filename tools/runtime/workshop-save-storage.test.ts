@@ -10,7 +10,8 @@ type Api = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-cl
 class StorageRequest extends EventTarget {
     onsuccess: ((event: Event) => void) | null = null;
     result: unknown;
-    constructor(readonly work: () => unknown) { super(); }
+    readonly work: () => unknown;
+    constructor(work: () => unknown) { super(); this.work = work; }
     succeed() { this.result = this.work(); const event = new Event('success'); this.dispatchEvent(event); this.onsuccess?.(event); }
 }
 interface Entry { place: string; time: number; bytes: unknown; }
@@ -30,7 +31,7 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
         transaction(_store: string, mode: string) {
             const draft = new Map(durable), waiting: StorageRequest[] = [];
             const ask = (work: () => unknown) => { const request = new StorageRequest(work); waiting.push(request); return request; };
-            const numbers = (place: string) => [...draft].filter(([, entry]) => entry.place === place).map(([number]) => number).sort((a, b) => a - b);
+            const numbers = (place: string) => [...draft].filter(([, entry]) => entry.place === place).map(([number]) => number).toSorted((a, b) => a - b);
             const transaction = {
                 oncomplete: undefined as (() => void) | undefined, onabort: undefined as (() => void) | undefined, error: undefined as Error | undefined,
                 objectStore() { return {
@@ -42,7 +43,7 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
                             assert.equal(direction, 'prev');
                             let at = 0;
                             const request = ask(() => {
-                                const primaryKey = numbers(place).reverse()[at++];
+                                const primaryKey = numbers(place).toReversed().at(at++);
                                 return primaryKey === undefined ? null
                                     : { primaryKey, value: structuredClone(draft.get(primaryKey)), continue() { waiting.push(request); } };
                             });
@@ -72,7 +73,7 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
     const module = new vm.SourceTextModule(readFileSync('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8'), { context });
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing : name.includes('event-ring') ? eventRing
-            : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, stopIsolation: () => {}, reportStage: () => {} };
+            : { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
@@ -110,7 +111,7 @@ test('request success cannot complete Save; transaction abort preserves prior va
     const h = await harness(fixture(previous));
     let settled = false, requestSucceeded = false;
     const pending = h.api.saveConstruction(own, fixture({ revision: 8, massKg: 4, bodyId: 81n }), 1, 20);
-    pending.then(() => { settled = true; }, () => { settled = true; });
+    const watch = async () => { await Promise.allSettled([pending]); settled = true; }, watched = watch();
     await h.opened();
     const { request } = h.current;
     request.addEventListener('success', event => { requestSucceeded = event.target === request; });
@@ -122,6 +123,7 @@ test('request success cannot complete Save; transaction abort preserves prior va
     assert.equal(settled, false, 'request success does not commit the transaction');
     assert.deepEqual(decodeFixture(h.durable), previous);
     h.current.abort(); await assert.rejects(pending, /transaction abort/);
+    await watched; assert.equal(settled, true, 'control: the watch does see the end of the Save');
     assert.deepEqual(decodeFixture(h.durable), previous); assert.equal(h.closed, 1);
 });
 test('committed Save owns caller input and Load returns independent values', async () => {
@@ -153,13 +155,13 @@ test('a database that does not open refuses with the reason of the browser', asy
 });
 // Defect: one damaged entry hides every save, stops Save, which reads the list first, and cannot be deleted. The game counts an entry of no
 // bytes as a save that cannot be opened, and can delete it by its number.
-for (const [name, bytes, time] of [['holds something else than a machine', 'no machine', 1], ['has no usable time', fixture({ revision: 1, massKg: 1, bodyId: 1n }), NaN]] as const)
+for (const [name, bytes, time] of [['holds something else than a machine', 'no machine', 1], ['has no usable time', fixture({ revision: 1, massKg: 1, bodyId: 1n }), Number.NaN]] as const)
     test(`an entry that ${name} is handed on without bytes, beside the others, and can be deleted`, async () => {
         const h = await harness(bytes, undefined, time);
         const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
         await done(h.api.saveConstruction(own, fixture({ revision: 2, massKg: 1, bodyId: 5n }), null, 20));
         const text = await done(h.api.loadConstructions(own, 20)), [good, damaged] = listed(text);
-        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged?.length, 0);
+        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged.length, 0);
         assert.match(text, /\{"id":1,"time":0,"bytes":""\}\]$/, 'a number and a time that the game can read');
         await done(h.api.deleteConstructions([1]));
         assert.deepEqual(listed(await done(h.api.loadConstructions(own, 20))).map(machine => decodeFixture(machine).revision), [2]);

@@ -25,8 +25,8 @@ export interface EventRingRecipient { postMessage(message: { eventRing: SharedAr
 const NO_RECORDS = new Uint8Array(0);
 
 export class EventRingMemory {
-    #words: BigUint64Array<SharedArrayBuffer>; #capacity = 0; #epoch = 0n;
-    #message: { eventRing: SharedArrayBuffer };
+    readonly #words: BigUint64Array<SharedArrayBuffer>; #capacity = 0; #epoch = 0n;
+    readonly #message: { eventRing: SharedArrayBuffer };
 
     constructor(buffer: SharedArrayBuffer) {
         if (!(buffer instanceof SharedArrayBuffer) || buffer.byteLength < EVENT_HEADER_BYTES || buffer.byteLength % 8 !== 0)
@@ -90,7 +90,7 @@ export class EventRingMemory {
 export class EventRingCursor {
     #ring: EventRingMemory | undefined; // the adopted EventRingMemory: private, so no consumer can reach the ring's memory through the cursor (review R3-F1)
 
-    #followers = new Set<EventRingCursor>();
+    readonly #followers = new Set<EventRingCursor>();
     #closed = false;
     epoch: bigint; cursor: bigint; lapped: bigint;
     constructor() {
@@ -138,7 +138,7 @@ export class EventRingCursor {
     // Returns the records (64 bytes each, ascending sequence), the records skipped by this read and the ring's epoch.
     read(admitted: bigint): EventDelivery {
         if (this.#closed) throw new Error('The event reader is retired.');
-        if (typeof admitted !== 'bigint') throw new Error('An event read names its installed epoch.');
+        if (typeof admitted !== 'bigint') throw new TypeError('An event read names its installed epoch.');
         if (!this.#ring || this.epoch !== admitted) return { records: NO_RECORDS, skipped: 0n, epoch: this.epoch };
         const written = this.#ring.loadWriteSequence(), capacity = BigInt(this.#ring.capacity);
         const records: BigUint64Array<ArrayBuffer>[] = [];

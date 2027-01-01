@@ -30,8 +30,14 @@ export interface ManagedImports {
     publish(bytes: Uint8Array, world: number, tick: number, depth: number): void;
     dispose(): void;
 }
+export interface AnimationImports {
+    observation(bytes: Uint8Array): void;
+    now(): number;
+    reply(bytes: Uint8Array): void;
+    batch(bytes: Uint8Array): void;
+}
 export interface ManagedRuntime {
-    setModuleImports<T = ManagedImports>(name: string, imports: T): void;
+    setModuleImports(name: string, imports: ManagedImports | AnimationImports): void;
     getAssemblyExports<T = { CuriousContraptions: { Simulation: { Program: ManagedHost } } }>(name: string): Promise<T>;
     getConfig(): { mainAssemblyName: string };
 }
