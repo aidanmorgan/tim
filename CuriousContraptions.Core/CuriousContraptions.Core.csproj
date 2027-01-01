@@ -18,5 +18,6 @@
     <ProjectReference Include="../CuriousContraptions.Animation/CuriousContraptions.Animation.csproj" />
     <ProjectReference Include="../CuriousContraptions.FlatBuffers/CuriousContraptions.FlatBuffers.csproj" />
     <InternalsVisibleTo Include="CuriousContraptions.tests" />
+    <InternalsVisibleTo Include="CodeGate.Tests" />
   </ItemGroup>
 </Project>

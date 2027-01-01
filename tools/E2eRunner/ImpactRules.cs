@@ -140,7 +140,7 @@ internal sealed class ImpactRules
     }
 
     private static readonly string[] NoBrowserToolDirectories =
-        ["Coverage", "Coverage.Tests", "Ownership", "anvil", "LifecycleContract", "WireContract", "TraceAllocations"];
+        ["CodeGate.Tests", "Coverage", "Coverage.Tests", "Ownership", "anvil", "LifecycleContract", "WireContract", "TraceAllocations"];
 
     private static bool Under(string path, string directory) => path.StartsWith(directory + "/", StringComparison.Ordinal);
     private static bool TopLevelIn(string path, string directory, string extension) =>
@@ -161,7 +161,7 @@ internal sealed class ImpactRules
         new("root *.md", ImpactKind.NoBrowserImpact, path => !path.Contains('/', StringComparison.Ordinal) && path.EndsWith(".md", StringComparison.Ordinal)),
         new("tools/e2e/README.md", ImpactKind.NoBrowserImpact, path => path == "tools/e2e/README.md"),
         new("CuriousContraptions.tests/**", ImpactKind.NoBrowserImpact, path => Under(path, "CuriousContraptions.tests")),
-        new("tools/{Coverage,Coverage.Tests,Ownership,anvil,LifecycleContract,WireContract,TraceAllocations}/**", ImpactKind.NoBrowserImpact,
+        new("tools/{CodeGate.Tests,Coverage,Coverage.Tests,Ownership,anvil,LifecycleContract,WireContract,TraceAllocations}/**", ImpactKind.NoBrowserImpact,
             path => NoBrowserToolDirectories.Any(directory => Under(path, "tools/" + directory))),
         new("tools/e2e/<suite>.test.ts", ImpactKind.Suite, path => SuiteCatalogue.TryParsePath(path) is not null),
         new("tools/e2e/*.ts (shared module)", ImpactKind.SharedTestModule,

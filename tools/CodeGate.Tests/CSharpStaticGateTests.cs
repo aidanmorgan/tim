@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -128,7 +127,7 @@ public sealed partial class CSharpStaticGateTests
     private static readonly string[] XunitProjects =
         ["CuriousContraptions.tests/CuriousContraptions.tests.csproj", "tools/Coverage.Tests/Coverage.Tests.csproj",
          "tools/E2eRunner.Tests/E2eRunner.Tests.csproj", "tools/WorkerAotGuard.Tests/WorkerAotGuard.Tests.csproj",
-         "tools/BundleElements.Tests/BundleElements.Tests.csproj"];
+         "tools/BundleElements.Tests/BundleElements.Tests.csproj", "tools/CodeGate.Tests/CodeGate.Tests.csproj"];
 
     /// <summary>The root .editorconfig, key by key (comments and blank lines excluded).</summary>
     private static readonly string[] EditorConfig =
@@ -344,52 +343,9 @@ public sealed partial class CSharpStaticGateTests
 
     // ----- repository and compile inputs -------------------------------------------------------------------------
 
-    private static readonly string Root = FindRoot();
+    private static readonly string Root = RepositoryFiles.Root;
 
-    private static string FindRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "CuriousContraptions.slnx"))) return directory.FullName;
-        throw new InvalidOperationException("The repository root (CuriousContraptions.slnx) is not above the test output.");
-    }
-
-    // Build outputs, never repository inputs.
-    private static readonly string[] OutputDirectoryNames = ["bin", "obj", ".godot", "node_modules", "AppBundle", "TestResults"];
-
-    /// <summary>Every repository file: in a git checkout, tracked plus untracked-but-not-ignored files; in the hook's
-    /// index snapshot (no .git), every file except build outputs and nested repositories.</summary>
-    private static readonly IReadOnlyList<string> Files = RepositoryFiles();
-
-    internal static string[] RepositoryFiles()
-    {
-        if (!File.Exists(Path.Combine(Root, ".git")) && !Directory.Exists(Path.Combine(Root, ".git"))) return Walk(Root).ToArray();
-        var listed = Run("git", ["-C", Root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-        return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(path => File.Exists(Path.Combine(Root, path))).Distinct().ToArray();
-    }
-
-    private static IEnumerable<string> Walk(string directory)
-    {
-        foreach (var file in Directory.EnumerateFiles(directory))
-            yield return Path.GetRelativePath(Root, file).Replace('\\', '/');
-        foreach (var child in Directory.EnumerateDirectories(directory))
-        {
-            if (OutputDirectoryNames.Contains(Path.GetFileName(child), StringComparer.Ordinal) || Path.GetFileName(child) == ".git") continue;
-            if (File.Exists(Path.Combine(child, ".git")) || Directory.Exists(Path.Combine(child, ".git"))) continue;
-            foreach (var file in Walk(child)) yield return file;
-        }
-    }
-
-    private static string Run(string program, string[] arguments)
-    {
-        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {program}.");
-        var output = process.StandardOutput.ReadToEnd();
-        var errors = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0) throw new InvalidOperationException($"{program} {string.Join(' ', arguments)} failed: {errors}");
-        return output;
-    }
+    private static readonly IReadOnlyList<string> Files = RepositoryFiles.All();
 
     private static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
     private static string Relative(string fullPath) => Path.GetRelativePath(Root, fullPath).Replace('\\', '/');
@@ -698,11 +654,7 @@ public sealed partial class CSharpStaticGateTests
     /// <summary>Every type the schema declares, by name, read by the one schema reader from the one file the vendored project
     /// generates from.</summary>
     private static readonly Lazy<Dictionary<string, WireDeclarationKind>> SchemaTypes = new(() =>
-        SchemaTypesIn(File.ReadAllText(Path.Combine(Root, "schemas", "workshop_wire.fbs"))));
-
-    /// <summary>The declarations of one complete schema text, read by <see cref="WireSchemaText"/>, by name and kind.</summary>
-    internal static Dictionary<string, WireDeclarationKind> SchemaTypesIn(string schema) => WireSchemaText.Parse(schema).Declarations
-        .ToDictionary(declaration => declaration.Name, declaration => declaration.Kind, StringComparer.Ordinal);
+        WireSchemaText.SchemaTypesIn(File.ReadAllText(Path.Combine(Root, "schemas", "workshop_wire.fbs"))));
 
     /// <summary>S5 (M6): the rule for the sources one compile receives from a build output directory other than the SDK's and
     /// xUnit's own files. Only the vendored project may receive any, only from its own generation folder, each with the
@@ -1222,7 +1174,7 @@ public sealed partial class CSharpStaticGateTests
             case GeneratedWireCase.EnumVerify: sources[0] = (sources[0].Path, header + "namespace W { public enum Kind : uint { A, B } static public class KindVerify { } }"); break;
             case GeneratedWireCase.UnknownVerify: sources.Add((folder + "/CuriousContraptions/Wire/GhostVerify.cs", header + "namespace W { static public class GhostVerify { } }")); break;
         }
-        var violations = GeneratedWireViolations(project, folder, defines, sources, SchemaTypesIn(schemaText)).ToArray();
+        var violations = GeneratedWireViolations(project, folder, defines, sources, WireSchemaText.SchemaTypesIn(schemaText)).ToArray();
         if (expected is null) Assert.Empty(violations);
         else Assert.Contains(violations, violation => violation.Contains(expected, StringComparison.Ordinal));
     }
@@ -1567,7 +1519,7 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
         ["CuriousContraptions.web/PublishedSite.targets:AssemblePublishedSite"] = "e066845e262aa593d3e6df38c00784d59db972e41830fd2169207c44ecaf000a",
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "276f66bf5560614d5e15d04fe05109ef5da6ab42292edb76d682952ee705f9f7",
+        ["CuriousContraptions.web/PublishedSite.targets:DeepClean"] = "d15220998334748ed102c452981aad77f6510ec9e6aaaa53b89d0f458760662b",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
         // elements/elements.bundle.json, the only catalogue the game loads.

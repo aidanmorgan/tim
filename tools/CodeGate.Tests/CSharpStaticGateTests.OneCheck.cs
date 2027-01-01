@@ -30,7 +30,8 @@ public sealed partial class CSharpStaticGateTests
     private static readonly string[] CSharpSteps =
     [
         "restore SNAPSHOT/CuriousContraptions.slnx -nologo -v q --disable-parallel -noAutoResponse",
-        "build SNAPSHOT/CuriousContraptions.slnx -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/solution.binlog",
+        // Defect: without the property the build also starts Godot's import, which has crashed a sound commit's check. No test here needs its files.
+        "build SNAPSHOT/CuriousContraptions.slnx -p:TwoDogAutoImport=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/solution.binlog",
         "build SNAPSHOT/CuriousContraptions.Playtest.slnf --no-dependencies -p:PlaytestDiagnostics=true -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/playtest.binlog",
         "restore SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -nologo -v q --disable-parallel -noAutoResponse",
         "build SNAPSHOT/CuriousContraptions.web/CuriousContraptions.web.csproj -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -nologo -v q --no-restore --no-incremental -noAutoResponse -bl:LOGS/web.binlog",
@@ -39,7 +40,7 @@ public sealed partial class CSharpStaticGateTests
         "run --file SNAPSHOT/tools/anvil/CheckStagedTests.cs",
     ];
 
-    private const string GateTestStep = "test SNAPSHOT/CuriousContraptions.tests/CuriousContraptions.tests.csproj -nologo --no-build --filter FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests -noAutoResponse -- RunConfiguration.TreatNoTestsAsError=true";
+    private const string GateTestStep = "test SNAPSHOT/tools/CodeGate.Tests/CodeGate.Tests.csproj -nologo --no-build --filter FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests -noAutoResponse -- RunConfiguration.TreatNoTestsAsError=true";
 
     // After the builds, because these read TypeScript that the builds write.
     private static readonly string[] TypedSteps =

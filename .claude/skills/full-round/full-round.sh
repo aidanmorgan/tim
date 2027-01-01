@@ -44,6 +44,7 @@ fi
 set -- \
     CuriousContraptions.tests \
     tools/BundleElements.Tests \
+    tools/CodeGate.Tests \
     tools/Coverage.Tests \
     tools/E2eRunner.Tests \
     tools/WorkerAotGuard.Tests

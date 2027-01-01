@@ -30,7 +30,7 @@ public sealed class WireSchemaGuards
     private const string OneSchema = "workshop_wire.fbs";
     private const string RootIdentifierEnum = "WireRootIdentifier";
 
-    private static readonly string Root = twodog.Engine.ResolveProjectDir();
+    private static readonly string Root = RepositoryFiles.Root;
 
     private static WireSchemaText RealSchema() => WireSchemaText.Read(Path.Combine(Root, "schemas", OneSchema));
 
@@ -1090,7 +1090,7 @@ public sealed class WireSchemaGuards
     [Fact]
     public async Task NoHandSchemaRestatementRemains()
     {
-        var (paths, violations) = await ScanSchemaSourcesAsync(CSharpStaticGateTests.RepositoryFiles().Order(StringComparer.Ordinal),
+        var (paths, violations) = await ScanSchemaSourcesAsync(RepositoryFiles.All().Order(StringComparer.Ordinal),
             path => File.ReadAllTextAsync(Path.Combine(Root, path), TestContext.Current.CancellationToken));
         Assert.Contains(FrameAdapter, paths);
         Assert.Contains(SaveRejections, paths);
@@ -1232,10 +1232,19 @@ public sealed class WireSchemaGuards
         var sources = new List<(string Path, string Text)>();
         foreach (var path in selected) sources.Add((path, await readSource(path)));
         var violations = sources.SelectMany(source => RestatementViolations(source.Path, source.Text))
-            .Concat(await WireConformanceTests.RunWireSourceGuardAsync(sources.Where(source => source.Path.EndsWith(".ts", StringComparison.Ordinal)), FrameAdapter))
+            .Concat(await RunWireSourceGuardAsync(sources.Where(source => source.Path.EndsWith(".ts", StringComparison.Ordinal)), FrameAdapter))
             .ToArray();
         return (selected, violations);
     }
+
+    private static async Task<IEnumerable<string>> RunWireSourceGuardAsync(IEnumerable<(string Path, string Text)> sources, string frameAdapter) =>
+        (await WireTool.RunAsync("wire-source-guard.js", sources.Select(source => new
+        {
+            path = source.Path,
+            text = source.Text,
+            frameAdapter = source.Path == frameAdapter
+        }).ToArray())).Select(result =>
+            $"{result.GetProperty("path").GetString()}:{result.GetProperty("line").GetInt32()}: {result.GetProperty("reason").GetString()}");
 
     private static bool ScansSchemaSource(string path) =>
         !path.StartsWith("docs/", StringComparison.Ordinal) &&

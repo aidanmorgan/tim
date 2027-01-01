@@ -114,8 +114,8 @@ public sealed class GameFloatGuardTests
     [Fact]
     public void ProductionGameValuesHaveNoExplicitOrInferredDoubleCalculations()
     {
-        var root = twodog.Engine.ResolveProjectDir();
-        var expected = CSharpStaticGateTests.RepositoryFiles().Where(Included).ToHashSet(StringComparer.Ordinal);
+        var root = RepositoryFiles.Root;
+        var expected = RepositoryFiles.All().Where(Included).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("engine/gpu/WorkshopConstruction.cs", expected);
         Assert.Contains("elements/Ball/BallElementDeclaration.cs", expected);
         Assert.Contains("tools/BundleElements/SceneGeometryExtractor.cs", expected);
