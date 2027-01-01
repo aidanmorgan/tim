@@ -296,12 +296,14 @@ public partial class Workshop
     }
 
     /// <summary>Says it now, and again when what is under way has written its own words.</summary>
-    private void SayOfANumber(string words)
+    private void SayInTurn(Action say)
     {
         if (_workshopUiRemoved) return;
-        SayNotDone(words);
-        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { SayNotDone(words); return Task.FromResult(true); }));
+        say();
+        if (!_line.IsEmpty) Join(new(nameof(SayInTurn), () => { say(); return Task.FromResult(true); }));
     }
+
+    private void SayOfANumber(string words) => SayInTurn(() => SayNotDone(words));
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
     private void EndNumbers()

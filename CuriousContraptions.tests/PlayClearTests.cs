@@ -35,18 +35,21 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
-    /// so.</summary>
+    /// <summary>The depth says its range before the player types, and when a number is beyond it. A number within it takes the place of
+    /// those words. failure: 9 becomes 4 and nothing says so; after -9, 0 is taken and the line still says that the depth is set to
+    /// -4.</summary>
     [Fact]
     public void TheDepthSaysHowFarItGoes() => OnPage(1440, 900, 1, (scene, _) =>
     {
         Assert.Contains(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Depth (-4 to 4 m)");
         var depth = DepthRow(scene);
-        depth.Typed = "2";
-        depth.End();
-        Assert.Equal(2f, depth.Value);
-        Assert.DoesNotContain("set to that", Status(scene), StringComparison.Ordinal); // control
-        foreach (var (typed, taken, words) in new[] { ("9", 4f, "Depth can be at most 4 m, so it is set to that."), ("-9", -4f, "Depth can be at least -4 m, so it is set to that.") })
+        foreach (var (typed, taken, words) in new[]
+        {
+            ("2", 2f, "The depth is now 2 m."), // control
+            ("9", 4f, "Depth can be at most 4 m, so it is set to that."),
+            ("-9", -4f, "Depth can be at least -4 m, so it is set to that."),
+            ("0", 0f, "The depth is now 0 m.")
+        })
         {
             depth.Typed = typed;
             depth.End();
