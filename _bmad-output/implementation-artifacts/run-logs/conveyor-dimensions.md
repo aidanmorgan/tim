@@ -50,3 +50,18 @@ Append-only. Contract: [spec-conveyor-dimensions](../spec-conveyor-dimensions.md
 | IndependentSignalCompositionTests, ConveyorTests, PutDownTests, SignalBundleValidatorTests, BundleValidatorTests, before the repair | worktree on e2d4476e | Red: Failed 25, Passed 225, Skipped 0, Total 250. 23 are the compiler's refusal of the bodyless part; two were mistakes in the new tests (a missing setting, the end of a message), corrected |
 | The same with the other signal, port, scene, placement and bundle classes (15 classes) | worktree on e2d4476e, as committed with this entry | Failed 0, Passed 882, Skipped 0, Total 882 (game 583, bundle 299) |
 | `npm run lint:check` | the same | ok |
+
+## E5 The full round, and the missing wire role
+
+- The coordinator ran the full round on 5fb1ed6c (run 20270101T053208.8866240Z-c8fce76f). Its one failure was real: `WireEnumMirrorTests.EveryProductionEnumHasExactlyOneWireRole`, "GeometryTargetKind: no wire role".
+- `GeometryTargetKind` now has the role `NoRecord`, beside `GeometryComponent`. Checked first: the wire schema, the TypeScript, the Simulation project and the web project do not name it, no code converts it to or from a number, and the engine uses it only to place ports and rims while it compiles. The three deleted bindings had no enum of their own, so no old entry remains; the guard itself refuses one. The guard is unchanged.
+- The registration check missed it because neither its list of classes nor the changes that call for it named enums. `docs/delivery-workflow.md` now names both, and the same words are in the loop protocol and the role card. The impact rules (`tools/E2eRunner/ImpactRules.cs`) select browser suites only and need no change.
+- `origin/main` at 52f10d87 merged first (ad7f46ea).
+- Why the other 13,453 passes stand: since 5fb1ed6c the changes are this one line in a test's table, documents and slice records, and from main `export_presets.cfg` and one test in `CSharpStaticGateTests`. No game, tool or build code changed. The classes that read the changed files ran again, below.
+
+| Check | Commit | Result |
+|---|---|---|
+| Full local round, by the coordinator | 5fb1ed6c | Failed 1, Passed 13453, Skipped 0, Total 13454 |
+| WireEnumMirrorTests, CSharpStaticGateTests with new compiler logs, and the 12 other classes that walk enums, types or production sources | worktree on ad7f46ea, as committed with this entry | Failed 0, Passed 1748, Skipped 0, Total 1748 (game 1637, bundle 111) |
+| ExportedCatalogueFileTests, which reads `export_presets.cfg` | the same | Failed 0, Passed 20, Skipped 0, Total 20 |
+| `npm run lint:check` | the same | ok |
