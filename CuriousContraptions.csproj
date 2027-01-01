@@ -87,6 +87,7 @@
         <Compile Include="ui/SocketWords.cs" />
         <Compile Include="ui/WorkshopPartWords.cs" />
         <Compile Include="ui/StrandOffers.cs" />
+        <Compile Include="ui/StrandPicking.cs" />
         <Compile Include="ui/StrandStarts.cs" />
         <Compile Include="ui/WorkshopStrandWords.cs" />
         <Compile Include="ui/WorkshopBenchPress.cs" />
