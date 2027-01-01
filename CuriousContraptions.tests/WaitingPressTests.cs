@@ -58,6 +58,7 @@ public sealed partial class PalettePlacementTests
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
             Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal(SavedWords, Status(scene));
             // The same machine is not saved twice.
             if (awaited is Awaited.Save or Awaited.FailedSave || press == BenchPress.Save) store.Bytes = [];
@@ -100,6 +101,7 @@ public sealed partial class PalettePlacementTests
                 Assert.Equal(press != BenchPress.Save, Done());
                 if (awaited == Awaited.Save) saved.SetResult();
                 else saved.SetException(new IOException("The storage is full."));
+                scene._Process(0);
                 Assert.True(Done(), "the press was lost: " + Status(scene));
                 if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
                 Assert.Empty(godot.Errors.Drain());

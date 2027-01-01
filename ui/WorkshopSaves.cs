@@ -160,14 +160,14 @@ public partial class Workshop
     private async Task DeleteAsync(ImmutableArray<int> entries)
     {
         EndQuestion();
-        var said = _status.Said;
+        _askedBrowser = _status.Said;
         var answer = await _keeper.DeleteAsync(entries);
         if (_workshopUiRemoved) return;
         if (answer != DeleteAnswer.Deleted)
         {
-            AnswerLate(said, () => answer == DeleteAnswer.NoAnswer
+            _lateAnswers.Enqueue((() => answer == DeleteAnswer.NoAnswer
                 ? "The browser does not answer. Look in Load whether it was deleted."
-                : "The browser did not delete this.", isDone: false);
+                : "The browser did not delete this.", IsDone: false));
         }
         else if (_saves is { } shown)
         {

@@ -524,6 +524,7 @@ public sealed partial class PalettePlacementTests
                 Install(scene, scene.World.Construction with { Instances = new() });
                 PlaceAt(scene, new("wall"), new(-2, 3, 0));
                 Action(scene, "Save");
+                Frame(scene);
                 Assert.Equal(SavedWords, Status(scene));
                 Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
                 Action(scene, "Remove");

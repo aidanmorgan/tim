@@ -187,3 +187,12 @@ Repairs the one blocking finding on `ce9baf39`: with a slow browser the last wor
 - **Tests, seen to fail first (of the pairs many, not all):** `TheAnswerToTheNewestSaveStandsLast` (every pair of answers, the older one told before or after the newer press), `TheAnswerToASaveIsAboutTheMachineOfThePress` (changed, changed back, another level), `LoadWaitsOnceForAllTheSavesUnderWay`.
 - **Random play, scratch only:** it now also checks each sentence about a Save against what is stored and what is on the bench.
 - **Also:** the limits stand in deferred work; `readSavedSlot` of the browser suites' driver is `readNewestSave`; the spec says how refused machines are written again.
+
+## Entry 9 — closing repair after pass 3 (1 January 2027, implementation owner)
+
+Repairs the one blocking finding on `d469da5b`: a refused Save was told while another press still waited for the machine, and a frame later the words of that press wiped it.
+
+- **One rule:** an answer of the browser only joins the queue, and `TellKeeping` alone tells it, when no press is under way. The words that the answer was asked under give way at once. `AnswerLate`, the second way to tell, is gone.
+- **Test, seen to fail first in all six rows:** `TheAnswerToASaveWaitsForTheMachineToConfirm` (a part placed, "Start again", another level, Undo; and the Save itself confirmed late, refused and stored).
+- **Changed tests:** an answer is now told in the next frame, so nine older tests draw that frame before they read the words.
+- **Random play, scratch only:** every other press is now confirmed late, and the browser answers some Saves meanwhile.

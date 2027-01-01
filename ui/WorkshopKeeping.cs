@@ -257,14 +257,9 @@ public partial class Workshop
     /// <summary>The machines that the player has saved and not been told of, in the order of the presses, which is that of the answers too.</summary>
     private readonly Queue<WorkshopConstruction> _untoldSaves = [];
 
-    /// <summary>Gives the browser's answer to something that the page did not wait for: at once, or as news if the player has been told something
-    /// else since.</summary>
-    private void AnswerLate(int said, Func<string?> words, bool isDone)
-    {
-        if (_workshopUiRemoved) return;
-        _lateAnswers.Enqueue((words, isDone));
-        if (_status.Said == said) TellLateAnswer();
-    }
+    /// <summary>How much the status line had said when the player last asked the browser for something. The answer may follow those words at
+    /// once.</summary>
+    private int _askedBrowser = -1;
 
     /// <summary>Says the next late answer that has something to say. False when none has.</summary>
     private bool TellLateAnswer()
@@ -308,14 +303,15 @@ public partial class Workshop
     }
 
     /// <summary>Tells the late answers of the browser, and once of each machine that it does not keep, also in a level that the player has left.
-    /// What only says what can be done next comes back by itself and gives way at once; any other words stay until he has had time to read
-    /// them.</summary>
+    /// Nothing is told while a press is not wholly over, because its own words would wipe it. What only says what can be done next comes back by
+    /// itself and gives way at once, as do the words that an answer was asked under; any others stay until he has had time to read them.</summary>
     private void TellKeeping()
     {
         if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
         var lost = _keeper.NotKept(World.Construction.Puzzle.Id, untold: true);
         if (!_line.IsEmpty || (lost is null && _lateAnswers.Count == 0)) return;
-        if ((_status.Text != BuildStatus || _status.Text == _openingWords) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
+        var givesWay = (_status.Text == BuildStatus && _status.Text != _openingWords) || (_lateAnswers.Count > 0 && _status.Said == _askedBrowser);
+        if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (TellLateAnswer() || lost is not { } level) return;
         _status.Text = WordsOfLoss(level);
         _keeper.Told(level);

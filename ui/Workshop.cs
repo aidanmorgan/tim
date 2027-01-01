@@ -966,11 +966,11 @@ public partial class Workshop : Node3D
     {
         var storing = _keeper.SaveAsync(machine);
         if (!storing.IsCompleted) _status.Text = "Saving your machine. One moment.";
-        var said = _status.Said;
+        _askedBrowser = _status.Said;
         _untoldSaves.Enqueue(machine.Construction);
         var answer = await storing;
         await before;
-        AnswerLate(said, () => WordsOfNextSave(answer), isDone: answer == SaveAnswer.Stored);
+        _lateAnswers.Enqueue((() => WordsOfNextSave(answer), IsDone: answer == SaveAnswer.Stored));
     }
 
     /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>

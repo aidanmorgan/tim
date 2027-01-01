@@ -173,6 +173,7 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("ball"), new(-2, 3, 0));
             var one = scene.World.Construction;
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal(SavedWords, Status(scene));
             store.Now += TimeSpan.FromHours(20);
             PlaceAt(scene, new("lamp"), new(2, 3, 0));
@@ -180,9 +181,11 @@ public sealed partial class PalettePlacementTests
             Action(scene, "Save");
             Open(scene, lesson);
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal(SavedWords, Status(scene));
             Open(scene, default);
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal("This machine is saved already.", Status(scene));
 
             var parts = PuzzleCatalogue.Definition(lesson).Placements.Length;
@@ -757,11 +760,13 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("ball"), new(0, 4, 0));
             store.SaveReady = Task.FromException(new IOException("The storage is full."));
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal("This browser did not save your machine.", Status(scene));
             var answer = new TaskCompletionSource();
             store.SaveReady = answer.Task;
             Action(scene, "Save");
             clock.Pass(10);
+            Frame(scene);
             Assert.Equal("The browser does not answer. Look in Load whether your machine was saved.", Status(scene));
             answer.SetResult();
             Assert.Single(SaveRows(scene));
@@ -823,11 +828,13 @@ public sealed partial class PalettePlacementTests
 
             store.DeleteReady = Task.FromException(new IOException("This store deletes nothing."));
             PressTwice();
+            Frame(scene);
             Assert.Equal("The browser did not delete this.", Status(scene));
             var answer = new TaskCompletionSource();
             store.DeleteReady = answer.Task;
             PressTwice();
             clock.Pass(10);
+            Frame(scene);
             Assert.Equal("The browser does not answer. Look in Load whether it was deleted.", Status(scene));
             store.DeleteReady = null;
             Assert.Single(SaveRows(scene));
@@ -888,6 +895,7 @@ public sealed partial class PalettePlacementTests
                     left.Remove(parts);
                 }
                 Assert.Equal(left, RowsShown(scene, kept: false).Select(PartsIn));
+                Frame(scene);
                 if (parts == refused) Assert.Equal("The browser did not delete this.", Status(scene));
             }
             Assert.Equal(left, SaveRows(scene).Select(PartsIn));
@@ -1115,6 +1123,63 @@ public sealed partial class PalettePlacementTests
         }
 
         void Change(Workshop scene) => PlaceAt(scene, new("lamp"), new(3, 4, 0));
+    });
+
+    public enum PressAfterSave { None, PlacePart, StartAgain, OtherLevel, Undo }
+
+    /// <summary>The browser answers a Save while the machine has not yet confirmed what was pressed last: a press after it, or the Save itself, which
+    /// then takes so long that the page speaks of it. The answer is told after that and stands. failure: the words of the press wipe "did not
+    /// work" after one frame, and the player never hears that his save is not there.</summary>
+    [Theory]
+    [InlineData(PressAfterSave.PlacePart, false, LastSaveFailed)]
+    [InlineData(PressAfterSave.StartAgain, false, LastSaveFailed)]
+    [InlineData(PressAfterSave.OtherLevel, false, "Your last Save in the Free workshop did not work: this browser did not store that machine.")]
+    [InlineData(PressAfterSave.Undo, false, LastSaveFailed)]
+    [InlineData(PressAfterSave.None, false, "This browser did not save your machine.")]
+    [InlineData(PressAfterSave.None, true, SavedWords)]
+    public void TheAnswerToASaveWaitsForTheMachineToConfirm(PressAfterSave press, bool stores, string words) => InTurn(() =>
+    {
+        var (store, clock, client, answer) = (new MemoryStore(), new HandClock(), new PlacementClient(PlacementAnswer.Applied), new TaskCompletionSource());
+        Visit(store, scene =>
+        {
+            var checks = new SearchClock();
+            scene.SearchClock = checks;
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            if (press == PressAfterSave.PlacePart) Choose(scene, new("lamp"));
+            store.SaveReady = answer.Task;
+            client.HoldNextCompletion = press == PressAfterSave.None;
+            Action(scene, "Save");
+            client.HoldNextCompletion = true;
+            switch (press)
+            {
+                case PressAfterSave.PlacePart: Assert.Empty(Click(scene, BenchPlace(scene))); break;
+                case PressAfterSave.StartAgain: Action(scene, "Start again"); break;
+                case PressAfterSave.OtherLevel:
+                    Assert.IsAssignableFrom<OptionButton>(Named(scene, "LevelPicker")).EmitSignal(OptionButton.SignalName.ItemSelected, 0); break;
+                case PressAfterSave.Undo: Assert.Empty(Undo(scene)); break;
+            }
+            Assert.True(client.HasHeldCompletion);
+            Frame(scene);
+            if (stores) answer.SetResult();
+            else answer.SetException(new IOException("The storage is full."));
+            Frame(scene);
+            if (press == PressAfterSave.None)
+            {
+                checks.Wait(2);
+                Frame(scene);
+                Assert.Equal("The last change is still being checked.", Status(scene));
+            }
+            client.Complete();
+            Frame(scene);
+            // What a press says of itself stands until the player has had time to read it.
+            if (press != PressAfterSave.None) clock.Pass(8);
+            for (var frame = 0; frame < 3; frame++)
+            {
+                Frame(scene);
+                Assert.Equal(words, Status(scene));
+            }
+            if (!stores) godot.Errors.Expect(Unkept);
+        }, client, clock);
     });
 
     /// <summary>Load waits ten seconds for all the saves that are under way together, and then shows what is stored. failure: after three Saves that the

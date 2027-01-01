@@ -676,6 +676,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(priorSends)).Kind);
+                Frame(scene);
                 Assert.Equal(SavedWords, VisibleStatus(scene));
                 var savedWorld = scene.World;
                 return WorkshopSaveCodec.Decode(savedWorld.Core.Codecs.Commands, savedWorld.Core.Supply, savedWorld.Bundle,
@@ -790,6 +791,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(sent)).Kind);
+                Frame(scene);
                 Assert.Equal(SavedWords, VisibleStatus(scene));
                 var saved = WorkshopSaveCodec.Decode(world.Core.Codecs.Commands, world.Core.Supply, world.Bundle,
                     world.Registry.Elements, store.Bytes);
@@ -2070,6 +2072,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             PlaceAt(scene, new("wall"), new(-3, 3, 0));
             Action(scene, "Save");
+            Frame(scene);
             Assert.Equal(SavedWords, VisibleStatus(scene));
             var prior = scene.World.Construction;
             Choose(scene, new("wall"));
