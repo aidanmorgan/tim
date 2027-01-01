@@ -15,8 +15,6 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     private static readonly GpuBodyId Motor = new(109);
     private static readonly PortId TieA = new("TieA");
     private static readonly PortId TieB = new("TieB");
-    /// <summary>A stall guard for answers that are on their way; it measures nothing.</summary>
-    private static readonly TimeSpan Stall = TimeSpan.FromSeconds(30);
 
     public enum Press { Space, Reset, Pause, Resume, Step, Cut, Speed }
 
@@ -676,7 +674,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         /// runs on by itself goes one tick further at each look.</summary>
         public async Task Until(Func<bool> shown, bool drawn = true, bool runsOn = false)
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var guard = new StallGuard(transport);
             while (true)
             {
                 if (drawn) Frame();
@@ -687,7 +685,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
                     await tick;
                 }
                 if (shown()) return;
-                Assert.True(clock.Elapsed < Stall, $"The page stays at {scene.World.WorkshopPhase}, \"{Status}\".");
+                Assert.False(guard.Stalls(), $"The page stays at {scene.World.WorkshopPhase}, \"{Status}\".");
                 await Task.Delay(1, TestContext.Current.CancellationToken);
             }
         }
