@@ -10,7 +10,7 @@ Allocated by the cross-batch compatibility audit (`docs/planning/elements/readin
 4. **One block of numbers per category**, so a later identity can be appended to its category without renumbering any other: Motion 101–199, Goals 201–299, Power 301–399, Control 401–499, Structure 501–599, Optics 601–699, Radiation 701–799. Inside a block the numbers run consecutively in first-use order. The gaps among delivered orders (13, 14 and 43 to 63) are left unused: no document reserves them, and filling them would set new parts between delivered parts for no stated reason.
 5. **Consequence, stated rather than hidden.** Because delivered orders are fixed and every new block is above 68, a new part always lists after every delivered part of its category, even when the campaign teaches it first (for example the Pool ball, first used at level 8, lists after the Baseball, order 68).
 6. **One number per package.** A named identity that shares its CAT part's package takes the CAT number (EL-210 with CAT-029, EL-211 with CAT-059, EL-180 with CAT-061, EL-212 to EL-214 and EL-138 to EL-152 with their CAT parts).
-7. **No number for a non-placeable entry** (owner decision 24b): companion packages (`sealed_can`, `toy_fish`, `glow_fish`, `toast_slice`, `balloon_cargo`, `breakable_block` and its fragments); connection kinds and materials (EL-038 hose, EL-048 acoustic duct, EL-067 steel cable, EL-197 wire, EL-200 drive belt, EL-201 drive chain, EL-205 rope); level data (EL-120 to EL-125); Duplicate closures and refinements of a delivered package (EL-133 to EL-137, EL-165, EL-187 to EL-196, EL-198, EL-199, EL-202 to EL-204, EL-206, EL-208, EL-209); a later criterion on another package (TH-05 on `mechanical_brake`). EL-064's reserved id `metal_loop_anchor` gets a number only if its closure check fails; it would then take the next free Motion number.
+7. **No number for a non-placeable entry** (owner decision 24b): companion packages (`sealed_can`, `toy_fish`, `glow_fish`, `toast_slice`, `balloon_cargo`, `breakable_block` and its fragments); connection kinds and materials (EL-038 hose, EL-048 acoustic duct, EL-067 steel cable, EL-197 wire, EL-200 drive belt, EL-201 drive chain, EL-205 rope); level data (EL-120 to EL-125); Duplicate closures and refinements of a delivered package (EL-133 to EL-137, EL-165, EL-187 to EL-196, EL-198, EL-199, EL-202 to EL-204, EL-206, EL-208, EL-209); a later criterion on another package (TH-05 on `brake`). EL-064's reserved id `metal_loop_anchor` gets a number only if its closure check fails; it would then take the next free Motion number.
 
 **Inputs read.** Delivered declarations under `elements/*/` at published main `25df3cd5`; `campaign-coverage.md` section 6 after the campaign-ordering repair of 23 November 2026, which states every first-teaching level (catalogue parts by name, named identities by id); the specs' declared categories. `elements/elements.bundle.json` is untracked build output and lacks the Baseball, so it was not used.
 
@@ -45,10 +45,10 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 103 | [EL-098](../EL-098-pool-ball.md) | Pool ball | `pool_ball` | 8 |
 | 104 | [EL-215](../EL-215-damped-cushion.md) | Damped cushion | `cushion` | 8a |
 | 105 | [EL-216](../EL-216-capture-cradle.md) | Capture cradle | `cradle` | 8a |
-| 106 | [EL-065](../EL-065-load-hook.md) | Load hook | `load_hook` | 17 |
+| 106 | [EL-065](../EL-065-load-hook.md) | Load hook | `hook` | 17 |
 | 107 | [EL-207](../EL-207-moving-pulley.md) | Moving pulley | `moving_pulley` | 17 |
-| 108 | [EL-069](../EL-069-moving-bucket.md) | Moving bucket (display name "Hanging bucket") | `moving_bucket` | 17a |
-| 109 | [EL-070](../EL-070-moving-cage.md) | Moving cage | `moving_cage` | 17a |
+| 108 | [EL-069](../EL-069-moving-bucket.md) | Moving bucket (display name "Hanging bucket") | `hanging_bucket` | 17a |
+| 109 | [EL-070](../EL-070-moving-cage.md) | Moving cage | `cage` | 17a |
 | 110 | [EL-066](../EL-066-scissors.md) | Scissors | `scissors` | 17b |
 | 111 | [EL-116](../EL-116-passive-wheel.md) | Passive wheel | `passive_wheel` | 18 |
 | 112 | [EL-102](../EL-102-large-bore-ball-pipe.md) | Large-bore ball pipe | `pipe_large` | 24a |
@@ -138,7 +138,7 @@ Category corrections applied here: EL-185 is Structure (its catalogue line); CAT
 | 302 | [EL-068](../EL-068-tin-snips.md) | Tin snips | `tin_snips` | 17b |
 | 303 | [EL-100](../EL-100-vacuum-nozzle.md) | Vacuum nozzle | `vacuum_nozzle` | 27a |
 | 304 | [EL-108](../EL-108-powered-airlift.md) | Powered airlift | `airlift` | 28c |
-| 305 | [EL-055](../EL-055-mechanical-brake.md) | Mechanical brake (TH-05 is a criterion on it) | `mechanical_brake` | 33a |
+| 305 | [EL-055](../EL-055-mechanical-brake.md) | Mechanical brake (TH-05 is a criterion on it) | `brake` | 33a |
 | 306 | [EL-233](../EL-233-generator.md) | Generator | `dynamo` | 34 |
 | 307 | [EL-234](../EL-234-mouse-motor.md) | Mouse motor | `mouse_motor` | 34a |
 | 308 | [GAP-04](../GAP-04-driven-wheel.md) | Driven wheel | `driven_wheel` | 37 |

@@ -11,7 +11,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 | ID / name / type | TH-05 · Friction brake · Thermal |
 | Anchors | [requirements.md#thermal-05](../requirements.md#thermal-05) (task `sequence-task-439`); [named-elements.md#thermal-05](../invest/named-elements.md#thermal-05) |
 | Owner key / research | S574 · [TH-S01 heat transfer and finite stores](../../thermal-component-research.md#th-s01) |
-| Related identities | **A thermal criterion on [EL-055 Mechanical brake](EL-055-mechanical-brake.md)** (Batch I; package `mechanical_brake`). Shaft supply: [CAT-042 Motor](CAT-042-motor.md) (delivered). Heat receivers: [TH-26](TH-26-thermal-storage-block.md), [TH-08](TH-08-heat-conducting-bar.md). |
+| Related identities | **A thermal criterion on [EL-055 Mechanical brake](EL-055-mechanical-brake.md)** (Batch I; package `brake`). Shaft supply: [CAT-042 Motor](CAT-042-motor.md) (delivered). Heat receivers: [TH-26](TH-26-thermal-storage-block.md), [TH-08](TH-08-heat-conducting-bar.md). |
 | Campaign | Intro 39; practice 40; reuse 81, 147 ([thermal allocation](../requirements.md#thermal-campaign-allocation)) |
 | Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026), EL-055's slice and ENGINE-THERMAL (with ENGINE-ROW-KERNEL for row H5). Repaired on 22 November 2026 against the audit `docs/planning/elements/readiness/audits/elements-batch-n.md` (status wording, the EL-055 file edit, friction summed over substeps, the visual clause). |
 
@@ -28,7 +28,7 @@ What this criterion adds to EL-055's declaration ([EL-055 section 2](EL-055-mech
 - **Frictional sources** (T4). (a) The work hinge 0's drive row removes from the shaft in a tick (its torque opposing the motion × the angle turned, summed over all four substeps of the tick, T4 and T8): share 0.5 to `drum`, 0.5 to `shoe`. (b) The work hinge 0's bearing-friction row dissipates, summed the same way: share 1.0 to `drum`. Reading only the last substep would lose three quarters of the heat (audit N2).
 - **No new body, collider, joint, port, parameter or store.**
 - **Presentation bindings added.** `Visual/HeatMark_0`, `_1`, `_2` albedo navy → gold when the committed temperature of `drum` passes 300 K, 320 K and 340 K; `Visual/ShoeLeft` and `Visual/ShoeRight` emission ← committed heat flow of source (a), 0 to 180 W mapped 0 to 1.
-- **Palette.** EL-055's entry (`mechanical_brake`, order 305, [palette allocation](readiness/palette-allocation.md)); no palette order of its own (not placeable: a criterion on `mechanical_brake`; coordinator decision 36) and no second catalogue entry (D8: a closed criterion gets none).
+- **Palette.** EL-055's entry (`brake`, order 305, [palette allocation](readiness/palette-allocation.md)); no palette order of its own (not placeable: a criterion on `brake`; coordinator decision 36) and no second catalogue entry (D8: a closed criterion gets none).
 
 ### Art and solidity
 
@@ -144,11 +144,11 @@ Needs the owner: none.
 
 ## 10. Coverage binding (planned, not yet live)
 
-This identity has no package of its own. It closes when the `mechanical_brake` package, bound through EL-055's spec, carries the rows of section 5 and the ledger entry cites them. **Blocked on the coverage follow-on story S7**, which must also say how a second named identity is recorded against a package already bound to another (main's reader refuses a duplicate package and admits only `EL-NNN` identities).
+This identity has no package of its own. It closes when the `brake` package, bound through EL-055's spec, carries the rows of section 5 and the ledger entry cites them. **Blocked on the coverage follow-on story S7**, which must also say how a second named identity is recorded against a package already bound to another (main's reader refuses a duplicate package and admits only `EL-NNN` identities).
 
 | Field | Planned value |
 | --- | --- |
-| Package | none of its own; `mechanical_brake` (EL-055) |
+| Package | none of its own; `brake` (EL-055) |
 | Named identity | TH-05, `../invest/named-elements.md#thermal-05` |
 | Acceptance | none resolvable today; the row's own task is `sequence-task-439` and the ledger entry has no todo link |
 | Decision | S574; `scope-corrections.md` on published main has no `s574` block |

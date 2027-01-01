@@ -51,6 +51,14 @@
     <Project Path="elements/ImpactLever/ImpactLever.csproj" />
     <Project Path="elements/Trampoline/Trampoline.csproj" />
     <Project Path="elements/Motor/Motor.csproj" />
+    <Project Path="elements/Airlift/Airlift.csproj" />
+    <Project Path="elements/PipeLarge/PipeLarge.csproj" />
+    <Project Path="elements/MechanicalBrake/MechanicalBrake.csproj" />
+    <Project Path="elements/Mixer/Mixer.csproj" />
+    <Project Path="elements/MovingBucket/MovingBucket.csproj" />
+    <Project Path="elements/MovingCage/MovingCage.csproj" />
+    <Project Path="elements/LoadHook/LoadHook.csproj" />
+    <Project Path="elements/ToyRevolver/ToyRevolver.csproj" />
     <Project Path="elements/Fan/Fan.csproj" />
     <Project Path="elements/Windmill/Windmill.csproj" />
     <Project Path="elements/Conveyor/Conveyor.csproj" />

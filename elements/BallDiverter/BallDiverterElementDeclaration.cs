@@ -25,11 +25,14 @@ public sealed class BallDiverterElementDeclaration : IMechanicalElement, ISceneG
     /// <summary>The tray is as polished as the other diverters', so nothing lodges against the wedge.</summary>
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.1f, 0f, 0f, .1f))];
 
-    /// <summary>The wedge's four boxes come first in the scene: its two faces, its stem and its shoe on the rail.</summary>
+    /// <summary>The wedge's five colliders come first in the scene: its two faces, its stem, its shoe on the rail and the round post at its
+    /// nose. The post fills the gap between the square ends of the two faces, where a small ball could rest. It stands 2 cm to the front, because
+    /// a ball that comes down exactly on the line of a round nose would balance against it.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
     [
         new(0, GeometryComponent.OffsetZ, Position.Value, 1f, .22f), new(1, GeometryComponent.OffsetZ, Position.Value, 1f, -.22f),
-        new(2, GeometryComponent.OffsetZ, Position.Value, 1f, 0f), new(3, GeometryComponent.OffsetZ, Position.Value, 1f, 0f)
+        new(2, GeometryComponent.OffsetZ, Position.Value, 1f, 0f), new(3, GeometryComponent.OffsetZ, Position.Value, 1f, 0f),
+        new(4, GeometryComponent.OffsetZ, Position.Value, 1f, .02f)
     ];
 
     public ElementPresentation Presentation => new(1.4f, PresentationAxes.None, [], [], [],
