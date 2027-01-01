@@ -22,23 +22,23 @@ size = Vector3(0.55, 0.55, 0.16)
 [node name="rope_anchor" type="Node3D"]
 
 [node name="Visual_Mount" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0, -0.12)
+position = Vector3(0, 0, -0.3)
 mesh = SubResource("Mount")
 
 [node name="Visual_Eye" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.18)
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 mesh = SubResource("Eye")
 
 [node name="col_mount" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0, -0.12)
+position = Vector3(0, 0, -0.3)
 shape = SubResource("Shape")
 
 [node name="col_visual_eye" type="MeshInstance3D" parent="."]
 visible = false
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.18)
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 mesh = SubResource("Eye")
 
 [node name="Loc_Port_Tie" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="Visual" type="Node3D" parent="."]

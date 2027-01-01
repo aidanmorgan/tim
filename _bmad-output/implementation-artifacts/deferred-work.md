@@ -221,8 +221,8 @@
 
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
-  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
+  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, in one plane since 1 January 2027). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027).
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1695,9 +1695,62 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. On a wheel next to an end that falls, the side is the one on which the rope will lie once that end hangs. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
+
+<a id="rope-off-the-side-from-beside-the-groove"></a>
+
+### A Weight beside the groove takes the rope off the side (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
+- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
+- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
+- **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
+- **status:** open, no cure planned.
+
+<a id="light-load-slips-off-the-wheel"></a>
+
+### A light Weight that is drawn up to the wheel slips off it and takes the rope along (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** 1 against 3 kg, 1.2 m to each side: in 3 of 9 heights the rope is still over the wheel after 15 s, as many as on main, but not the same ones. It stays on from -.2, -.05 and +.6 m (height of the start against the wheel's axis). In the other six it comes off after:
+
+  | Start | Off after |
+  |---|---|
+  | -.6 m | 3.0 s |
+  | -.3 m | 8.8 s |
+  | -.1 m | 14.1 s |
+  | level | 11.4 s |
+  | +.1 m | 11.5 s |
+  | +.3 m | 13.7 s |
+
+  On main the rope lies on the wheel for 245, 39 and 46 of 1801 reads (2.0, .3 and .4 s) from -.6, -.3 and -.1 m, by the informed reviewer's measurement, so these three are better than before.
+- **cause, as seen:** not the first knock, in any of the six. Within 1.5 s the light Weight lies still against the wheel's upper left, its eye .44 to .47 m from the axis, and the heavy one swings below, from .6 m to the left of the wheel to 1.5 m to the right. Then the light one begins to slide, after 2.7 s from -.6 m and after 8.5 to 13.7 s from the others. From -.6 and +.3 m it goes forwards off the rim, from the other four out over the edge to the left. It falls past the wheel, and the rope goes with it. Until it slides the rope lies over the wheel.
+- **not known:** why it lets go when it does. From -.6 m it slides on the heavy one's first long swing to the right, as that one comes to the end of it; from the other heights it holds through several such swings first.
+- **likely cure:** a stop on the rope or on the Pulley against which a load comes to rest. Nothing in the game stops a load at a wheel.
+- **owner:** unassigned.
+- **status:** open, accepted by the coordinator for this slice.
+
+<a id="rope-way-jumps-above-the-wheel"></a>
+
+### The drawn rope jumps when an end is dragged sideways above the wheel (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** the rope changes at once between lying over the wheel and going the long way round it, and the length shown changes with it. A step of 2 mm makes up to 3.5 m.
+- **where, at the wheel's own depth:** with the wheel's radius of .4 m and the other end to the left of it:
+  - A Weight that is dragged .5 m or more above the axis: as it passes over the middle of the wheel. Up to .41 m above the axis there is no jump.
+  - A Hook against a Weight, from .2 to .3 m above the axis on: as it passes over the wheel's left side and its right side (.34 to .49 m from the middle, farther out on the right the higher it is), and from .5 m on once more within .08 m of the middle. Between the two sides the rope hangs down the side of the wheel on which the Hook stands.
+  - A Hook that is dragged straight up beside the wheel can cross the boundary at the wheel's side too, because it moves outwards with height: with a Weight at (3, -.05, 0), a Hook at x = -.5 jumps by 1.99 m at y = 2.94 (places x, y, z in metres from the wheel's axis).
+  - A Weight does not jump when it is dragged up or down beside the wheel, or sideways under it.
+- **where, at another depth:** there the rope jumps on an up or down drag as well, and on a sideways drag under the wheel. Measured by the blind reviewer with the dragged end 1.3 m in front of the wheel:
+  - Hook (-2.4, 0, 0), Weight dragged up past y = .02: .85 m at x = 1, 1.19 m at x = .5, 1.69 m at x = 0. Main has no jump there.
+  - Weight (3, -.05, 0), Hook at x = -.5 dragged up past y = .17: 1.23 m.
+  - Weight (-1.2, .8, 0), another Weight dragged sideways at y = -1 past x = .56: .82 m.
+- **cause:** while both ends are on one side, the rope goes round the wheel, as it will once the falling end hangs; with an end on each side it passes over the wheel. An end led once round the wheel must meet such a place under any rule (reasoned). On main the jumps are fewer and smaller, up to .8 m in the same drags, but the rope is then laid past the wheel in machines that should hang over it.
+- **effect on a Run:** none: the bench draws the way with which the Run begins.
+- **status:** open, accepted by the coordinator; no cure planned.
 
 <a id="rope-sag-sideways"></a>
 
@@ -1741,6 +1794,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **until then:** the descriptions of the Airlift and the Electric mixer tell the player to give them a Battery of their own.
 - **likely home:** the drive law that waits for the owner.
 - **owner:** the owner, for the law; the engine lane, for the work.
+- **status:** open.
+
+<a id="rope-through-a-wheel-passed"></a>
+
+### A tight rope runs through a wheel that it passes between two others (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, scenes orderThree and orderFour.
+- **summary:** a player who lays a rope over three wheels in another order than they stand (first the left, then the right, then the middle one) sees its straight piece from left to right go through the middle wheel, by up to .09 m, the half of its thickness.
+- **older than the slice:** yes. A straight piece meets only the two wheels at its ends. Before, groove and rope stood .12 m in front, so the piece passed before the wheel's face and cut the rim alone (.02 to .03 m). Now it lies in the wheel's middle plane.
+- **effect on the machine:** none measured; the loads end at the same places on the same sides.
+- **cure:** a rope that rests on a wheel it was not laid over, which is a new general capability.
+- **owner:** unassigned.
 - **status:** open.
 
 <a id="break-it-not-tried"></a>

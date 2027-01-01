@@ -65,7 +65,8 @@ public static partial class PhysicsGpuAbi
         }
         var states = new RouteGuideState[guides.Length];
         RopeGeometry.Start(StartPoint(data, scene, route[0].Span.BodyA, route[0].Span.LocalA),
-            StartPoint(data, scene, route[^1].Span.BodyB, route[^1].Span.LocalB), guides, marks, states);
+            StartPoint(data, scene, route[^1].Span.BodyB, route[^1].Span.LocalB), guides, marks,
+            RopeEnds.Of(scene, route[0].Span, route[^1].Span), states);
         for (var i = 0; i < states.Length; i++) WriteTensileGuideState(data, scene.World.TensileSpanOffset(route[i].Slot), states[i]);
     }
 
