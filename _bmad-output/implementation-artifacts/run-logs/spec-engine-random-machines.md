@@ -281,6 +281,8 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 - **The bold ones are the two faults** that the test is there for, against the bounds 0.01 and 0.007. The bounds were set before and not changed.
 - **The first bound is read from 0.25 s on.** While the boxes land, today's solver breaks it in starts 0, 1, 6 and 9 as well. It keeps the loads it has reached, but stalls before they are right, and two sweeps do not finish them. That is [ENGINE-SOLVER-STALL](../deferred-work.md#engine-solver-stall), with the loads of the worst substep. No hinge opens by a millimetre, and after 2 s all are shut.
 
+**Before the hand-back.** The maintainability gate refused three methods of this slice. They are split into smaller ones with the same arithmetic, and `EmitBoxFaceContacts` left the list of exceptions. The Domino's film set-up (decision 24bf) is a Basketball that rolls down a Ramp into a row of four. In four native Runs, with the parts up to 5 cm and 1° off, all four fall within about 3 s.
+
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
 - **Defects left unresolved:** ENGINE-LOADED-KICK, with its seeds, in [deferred work](../deferred-work.md#engine-loaded-kick).
 - **Capabilities found missing late:** none. ENGINE-SPIN-REST was already a story.

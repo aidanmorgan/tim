@@ -105,13 +105,8 @@ internal sealed partial class ExactRowSolver
     /// Jacobian's columns.</summary>
     private void LeastSquares(int m, int n)
     {
-        Array.Clear(_basis, 0, m * n); Array.Clear(_triangle, 0, n * n); Array.Clear(_even, 0, m);
-        for (var i = 0; i < m; i++)
-        {
-            if (!_carries[i]) continue;
-            for (var e = RowStart[_group[i]]; e < RowStart[_group[i] + 1]; e++)
-                for (var k = 0; k < Dof; k++) _basis[(GroupColumn(EntryBody[e]) + k) * m + i] += _js[e * Dof + k];
-        }
+        Array.Clear(_triangle, 0, n * n); Array.Clear(_even, 0, m);
+        LayColumns(m, n);
         // A column spans a direction of its own when what the earlier ones leave of it is longer than the rank tolerance of the longest
         // column, not of itself. The normals of a tilted surface differ by rounding, about 1e-8, so some columns hold nothing but
         // rounding. Against its own length such a column counts as a direction; the loads must then keep their impulse along it, which
@@ -122,15 +117,7 @@ internal sealed partial class ExactRowSolver
         {
             var column = _basis.AsSpan(c * m, m);
             // Twice: one pass leaves the rounding of a nearly dependent column along the earlier ones.
-            for (var pass = 0; pass < 2; pass++)
-                for (var d = 0; d < c; d++)
-                {
-                    if (!_spans[d]) continue;
-                    var earlier = _basis.AsSpan(d * m, m);
-                    var share = Product(earlier, column);
-                    _triangle[d * n + c] += share;
-                    for (var i = 0; i < m; i++) column[i] -= share * earlier[i];
-                }
+            for (var pass = 0; pass < 2; pass++) TakeOutEarlier(c, m, n);
             var length = Length(column);
             _spans[c] = length > RankTolerance * longest;
             _along[c] = 0f;
@@ -139,6 +126,32 @@ internal sealed partial class ExactRowSolver
             for (var i = 0; i < m; i++) column[i] /= length;
             for (var i = 0; i < m; i++) if (_carries[i]) _along[c] += column[i] * _lam[_group[i]];
             for (var i = 0; i < m; i++) _even[i] += _along[c] * column[i];
+        }
+    }
+
+    /// <summary>The columns of the carrying rows' Jacobian, one for each way a body of the group can move.</summary>
+    private void LayColumns(int m, int n)
+    {
+        Array.Clear(_basis, 0, m * n);
+        for (var i = 0; i < m; i++)
+        {
+            if (!_carries[i]) continue;
+            for (var e = RowStart[_group[i]]; e < RowStart[_group[i] + 1]; e++)
+                for (var k = 0; k < Dof; k++) _basis[(GroupColumn(EntryBody[e]) + k) * m + i] += _js[e * Dof + k];
+        }
+    }
+
+    /// <summary>Takes out of column <paramref name="c"/> what lies along the earlier ones, and keeps it in the triangle.</summary>
+    private void TakeOutEarlier(int c, int m, int n)
+    {
+        var column = _basis.AsSpan(c * m, m);
+        for (var d = 0; d < c; d++)
+        {
+            if (!_spans[d]) continue;
+            var earlier = _basis.AsSpan(d * m, m);
+            var share = Product(earlier, column);
+            _triangle[d * n + c] += share;
+            for (var i = 0; i < m; i++) column[i] -= share * earlier[i];
         }
     }
 
