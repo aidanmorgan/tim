@@ -65,7 +65,7 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 
 **The direct start.** On the same build and the same logs, `dotnet test` and the program itself gave the same totals: 237 tests, of which one failed in both, because those logs were older than three source files.
 
-**The coupling,** on `0a90e0f7`: `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <lane>` ended with 0 and no violation: contract 6822, model 9, intrusive 0. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/coupling-0a90e0f7.txt`. The repair after the reviews can't change that result: it adds no dependency between projects or types, and its one change in production code is a private helper inside `PhysicsDeclarationValidation`.
+**The coupling,** on the merged commit `25809d38`: `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <lane>` ended with 0, its canary passed, and it found no violation: contract 6823, model 9, intrusive 0. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/merged-1/coupling.txt`. The run on `0a90e0f7`, before the repair and the merge, gave 6822, 9 and 0.
 
 **The repair after the reviews,** each run with one process, 0 failed and 0 skipped in each. The new refusal cases first passed on the unchanged validator: `RevoluteDriveTests` and `PrismaticConstraintTests`, 128 passed.
 
@@ -75,7 +75,16 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 | 10 classes of `tools/E2eRunner.Tests`, with the test round and the impact selection | 331 |
 | `tools/anvil/VerifyPolicy.cs` without arguments | 78 |
 
-**The merge of main `2390e466`** had no conflict. It was made with `git merge --no-commit` and ended with `git commit`, so the commit check scored it like any other commit.
+**The merge of main `2390e466`** had no conflict. It was made with `git merge --no-commit` and ended with `git commit`, so the commit check scored it like any other commit. On the merged commit `25809d38`, with 0 failed and 0 skipped in each:
+
+| Checks on `25809d38` | Passed |
+|---|---|
+| All six classes of `tools/CodeGate.Tests`, on new logs, run `20270101T224932.1622320Z-ceb45076` | 396 |
+| `IdentityTests`, which both sides changed, run `20270101T225255.4385770Z-7e02fe1e` | 35 |
+| `tools/LifecycleContract` | 474 |
+| `tools/anvil/VerifyPolicy.cs` without arguments | 78 |
+
+The commit after it changes only this record.
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
