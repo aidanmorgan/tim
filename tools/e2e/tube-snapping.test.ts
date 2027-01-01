@@ -18,8 +18,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertAt, assertJoined, assertNotJoined, dot, hasInstance, instanceCount, length, mouth, screen, sub, type Vec3 } from './tube-mouths.ts';
+import { assertLoadRestores, snapshotEntries } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertAt, assertJoined, assertNotJoined, dot, hasInstance, instanceCount, length, mouth, screen, sub } from './tube-mouths.ts';
+import type { Vec3 } from './tube-mouths.ts';
 
 // Every bench carries one basketball, so each snapshot's committed read has one (dynamic) body; tubes are static.
 const BENCH = { bodies: 1 } as const;
@@ -184,7 +186,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         await bench('pipe');
         const s0 = await driver.captureSnapshot(BENCH);
         const near = screen(3.9, 3, 0);
-        const attempt = async (phase: string) => {
+        const attempt = async (phase: string): Promise<void> => {
             await driver.selectTool('pipe');
             await driver.expectNoCommand(`placement while ${phase}`, () => driver.clickAt(near.x, near.y));
             await driver.pressKey('Escape');
@@ -288,7 +290,7 @@ describe('Story 9R.6: typed tube-mouth snapping', () => {
         }
         await driver.expectRunAdvanced(s0);
 
-        const progress = (p: Vec3) => dot(sub(p, entry), chord);
+        const progress = (p: Vec3): number => dot(sub(p, entry), chord);
         const entered = samples.findIndex(s => progress(s.p) > 0);
         const left = samples.findIndex(s => dot(sub(s.p, exit.at), exit.out) > 0.4);
         assert.ok(entered !== -1, `${label}: the ball never entered the first mouth (${samples.length} samples)`);

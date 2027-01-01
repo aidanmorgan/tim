@@ -2,19 +2,20 @@ import { TickRingWriter } from '../tick-ring.js';
 import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
 import { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
-declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
 
+declare const self: { postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
+
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
 function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {
-    self.postMessage({ failure: true, ...cause, detail: 'The simulation could not load. ' + String(error) });
+    self.postMessage({ failure: true, ...cause, detail: `The simulation could not load. ${String(error)}` });
     self.close();
     throw error;
 }
 // The runtime loads its files and reserves the memory of its program. So a file is the cause, unless the browser refused the memory, which it says
 // with a RangeError, or the program has itself stopped.
-const runtimeFailed = (error: unknown) => loadFailed(error, error instanceof RangeError ? { memoryFailure: true }
+const runtimeFailed = (error: unknown): never => loadFailed(error, error instanceof RangeError ? { memoryFailure: true }
     : { fileFailure: !(error instanceof WebAssembly.RuntimeError) });
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
 const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(runtimeFailed);
@@ -56,34 +57,41 @@ let candidateEvents: PreparedEvents | undefined, committedEvents: PreparedEvents
 interface EventBatch { view: DataView; capacity: number; epoch: bigint; sequence: bigint; count: number }
 
 function readEventHeader(batch: Uint8Array): EventBatch {
-    if (batch.length < EVENT_HEADER_BYTES || (batch.length - EVENT_HEADER_BYTES) % EVENT_SLOT_BYTES !== 0)
+    if (batch.length < EVENT_HEADER_BYTES || (batch.length - EVENT_HEADER_BYTES) % EVENT_SLOT_BYTES !== 0) {
         throw new Error('An event publication requires a header and whole records.');
+    }
     const view = new DataView(batch.buffer, batch.byteOffset, batch.byteLength);
     const capacity = view.getUint32(EVENT_CAPACITY_OFFSET, true), epoch = view.getBigUint64(EVENT_EPOCH_OFFSET, true);
     const sequence = view.getBigUint64(EVENT_WRITE_SEQUENCE_OFFSET, true);
     const count = (batch.length - EVENT_HEADER_BYTES) / EVENT_SLOT_BYTES;
-    if (capacity === 0 || view.getUint32(4, true) !== EVENT_SLOT_BYTES || epoch === 0n || count > capacity)
+    if (capacity === 0 || view.getUint32(4, true) !== EVENT_SLOT_BYTES || epoch === 0n || count > capacity) {
         throw new Error('Unsupported event publication layout.');
-    for (let word = 3; word < EVENT_HEADER_BYTES / 8; word++)
+    }
+    for (let word = 3; word < EVENT_HEADER_BYTES / 8; word++) {
         if (view.getBigUint64(word * 8, true) !== 0n) throw new Error('Event header reserved words must be zero.');
+    }
     return { view, capacity, epoch, sequence, count };
 }
 
 // The records must follow the ones that the ring of the same epoch already holds; a new epoch has none.
-function requireContinuation({ view, capacity, sequence, count }: EventBatch, current: EventRingMemory | undefined, prior: bigint) {
-    if (current && capacity < current.capacity || sequence < prior || sequence - prior !== BigInt(count))
+function requireContinuation({ view, capacity, sequence, count }: EventBatch, current: EventRingMemory | undefined, prior: bigint): void {
+    if (current && capacity < current.capacity || sequence < prior || sequence - prior !== BigInt(count)) {
         throw new Error('An event publication cannot shrink, rewind or omit records.');
-    for (let index = 0; index < count; index++)
-        if (view.getBigUint64(EVENT_HEADER_BYTES + index * EVENT_SLOT_BYTES, true) !== prior + BigInt(index) + 1n)
+    }
+    for (let index = 0; index < count; index++) {
+        if (view.getBigUint64(EVENT_HEADER_BYTES + index * EVENT_SLOT_BYTES, true) !== prior + BigInt(index) + 1n) {
             throw new Error('Event sequences must be contiguous.');
+        }
+    }
 }
 
-function copyRetainedEvents(old: EventRingMemory, ring: EventRingMemory, prior: bigint) {
+function copyRetainedEvents(old: EventRingMemory, ring: EventRingMemory, prior: bigint): void {
     const first = prior > BigInt(old.capacity) ? prior - BigInt(old.capacity) + 1n : 1n;
     for (let record = first; record <= prior; record++) {
         if (old.loadSequence(record) !== record) throw new Error('Retained event history is incomplete.');
-        for (let word = 1; word < EVENT_SLOT_BYTES / 8; word++)
+        for (let word = 1; word < EVENT_SLOT_BYTES / 8; word++) {
             ring.storePayload(record, word, old.loadPayload(record, word));
+        }
         if (old.loadSequence(record) !== record) throw new Error('Event history changed during preparation.');
         ring.publishSequence(record, record);
     }
@@ -111,13 +119,13 @@ function prepareEvents(batch: Uint8Array): EventPublicationPreparation {
     candidateEvents = { ring, words, sequence, replaces: !kept };
     return EventPublicationPreparation.Ready;
 }
-function commitEvents() {
+function commitEvents(): void {
     if (!candidateEvents || disposed) throw new Error('No prepared event candidate.');
     committedEvents = candidateEvents; candidateEvents = undefined;
 }
-function discardEvents() { candidateEvents = undefined; }
-function disposeEvents() { candidateEvents = undefined; committedEvents = undefined; eventRing = undefined; }
-function publishEvents() {
+function discardEvents(): void { candidateEvents = undefined; }
+function disposeEvents(): void { candidateEvents = undefined; committedEvents = undefined; eventRing = undefined; }
+function publishEvents(): void {
     const ready = committedEvents;
     if (!ready || disposed) return;
     for (let offset = EVENT_HEADER_BYTES / 8; offset < ready.words.length; offset += EVENT_SLOT_BYTES / 8) {
@@ -135,7 +143,7 @@ function publishEvents() {
     }
 }
 
-function disposeOwned() {
+function disposeOwned(): void {
     disposed = true;
     ticks.detach();
     if (idleBeat !== undefined) { clearInterval(idleBeat); idleBeat = undefined; }
@@ -149,17 +157,17 @@ function disposeOwned() {
     acknowledgements.clear();
 }
 
-function acknowledgementKey(bytes: Uint8Array) {
+function acknowledgementKey(bytes: Uint8Array): string {
     if (bytes.length !== 8) throw new Error('Invalid acknowledgement reservation identity.');
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true).toString();
 }
 
-function enqueue(item: PlainEgress | AcknowledgementEgress) {
+function enqueue(item: PlainEgress | AcknowledgementEgress): void {
     messages++;
     egress.push(item);
 }
 
-function flushEgress() {
+function flushEgress(): void {
     for (let item = egress[0]; item; item = egress[0]) {
         if ('envelope' in item) {
             egress.shift();
@@ -174,7 +182,7 @@ function flushEgress() {
     }
 }
 
-function readyAcknowledgement(key: string) {
+function readyAcknowledgement(key: string): void {
     if (key === '') return; // This dispatch formed no original acknowledgement reservation.
     const item = acknowledgements.get(key);
     if (!item || item.ready) throw new Error('Unexpected acknowledgement readiness.');
@@ -183,14 +191,14 @@ function readyAcknowledgement(key: string) {
 }
 
 // The trace flush is diagnostic output: its failure never stops the session, its failure is a typed managed diagnostic.
-function flushObservation() {
-    if (disposed || !observationPending || activeRequests !== 0 || egress.length !== 0) return;
+function flushObservation(): void {
+    if (disposed || !observationPending || activeRequests !== 0 || egress.length > 0) return;
     observationPending = false;
     try { host.FlushObservation(); }
     catch (error) { host.ReportObservationFailure(String(error)); }
 }
 
-function retire(detail: string) {
+function retire(detail: string): void {
     if (disposed) return;
     disposeOwned();
     try { self.postMessage({ failure: true, detail }); }
@@ -202,10 +210,10 @@ function retire(detail: string) {
 // add to catch-up; a positive delay is the ordinary wake-up timer. Either task calls ResumeTurn itself, so the loop
 // continues inside it: one macrotask per turn, never a second runtime hop behind other queued work.
 // A turn that fails to resume is a worker fault reported through the failure envelope, never an uncaught error.
-function resumeTurn(turn: number) {
+function resumeTurn(turn: number): void {
     if (disposed) return;
     try { host.ResumeTurn(turn); }
-    catch (error) { retire('Scheduler turn failed: ' + String(error)); }
+    catch (error) { retire(`Scheduler turn failed: ${String(error)}`); }
 }
 turnChannel.port1.onmessage = () => { const turn = queuedTurns.shift(); if (turn !== undefined) resumeTurn(turn); };
 
@@ -237,8 +245,9 @@ runtime.setModuleImports('workshopGpu', {
     reserveAcknowledgement(bytes, sequenceBytes, pending) {
         if (disposed) return;
         const sequence = new Uint8Array(sequenceBytes), key = acknowledgementKey(sequence);
-        if (acknowledgements.size >= 2 || acknowledgements.has(key))
+        if (acknowledgements.size >= 2 || acknowledgements.has(key)) {
             throw new Error('Acknowledgement reservation capacity or identity violation.');
+        }
         const item: AcknowledgementEgress = { bytes: new Uint8Array(bytes), sequence, ready: false };
         acknowledgements.set(key, item);
         enqueue(item);
@@ -262,7 +271,7 @@ runtime.setModuleImports('workshopGpu', {
     dispose: disposeOwned
 });
 
-async function dispatchCommand(bytes: Uint8Array) {
+async function dispatchCommand(bytes: Uint8Array): Promise<void> {
     activeRequests++;
     try {
         let key: string;
@@ -274,11 +283,11 @@ async function dispatchCommand(bytes: Uint8Array) {
     } catch (error) { retire(String(error)); }
 }
 
-function closeUnownedPorts(ports: readonly MessagePort[]) {
+function closeUnownedPorts(ports: readonly MessagePort[]): void {
     for (const port of ports) if (port !== animationPort) port.close();
 }
 
-function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
+function rejectEnvelope(keys: string[], ports: readonly MessagePort[]): void {
     closeUnownedPorts(ports);
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
@@ -287,16 +296,17 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
 interface PageMessage { bootstrap?: unknown; captureMode?: unknown; animationPort?: unknown; bytes?: unknown }
 
 // Each envelope is known by its one main field, and may hold no field that the kind does not name.
-function allowedKeys(data: PageMessage) {
+function allowedKeys(data: PageMessage): string[] {
     if (data.bootstrap instanceof Uint8Array) return ['bootstrap', 'captureMode'];
     if (data.animationPort instanceof MessagePort) return ['animationPort'];
     return data.bytes instanceof Uint8Array ? ['bytes'] : [];
 }
 
-async function bootstrapSession(bootstrap: Uint8Array, captureMode: unknown) {
+async function bootstrapSession(bootstrap: Uint8Array, captureMode: unknown): Promise<void> {
     try {
-        if ((captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) || captureMode !== host.CaptureMode())
+        if ((captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) || captureMode !== host.CaptureMode()) {
             throw new Error('Browser and simulation capture modes differ.');
+        }
         host.Bootstrap(bootstrap);
         // The page has the ring before it is told that this worker is ready: there it finds the sign of work.
         ticks.attach(self);
@@ -306,7 +316,7 @@ async function bootstrapSession(bootstrap: Uint8Array, captureMode: unknown) {
     } catch (error) { retire(String(error)); }
 }
 
-function attachAnimation(port: MessagePort) {
+function attachAnimation(port: MessagePort): void {
     if (animationPort) {
         port.close();
         retire('Duplicate Animation port.');
@@ -321,7 +331,7 @@ function attachAnimation(port: MessagePort) {
     } catch (error) { retire(String(error)); }
 }
 
-async function receive(event: MessageEvent<unknown>) {
+async function receive(event: MessageEvent<unknown>): Promise<void> {
     const data: PageMessage = event.data !== null && typeof event.data === 'object' ? event.data : {};
     const transferredPort = data.animationPort instanceof MessagePort ? data.animationPort : undefined;
     if (disposed) { closeUnownedPorts(event.ports); return; }
@@ -330,8 +340,8 @@ async function receive(event: MessageEvent<unknown>) {
     const exactTransfer = transferredPort
         ? event.ports.length === 1 && event.ports[0] === transferredPort
         : event.ports.length === 0;
-    if (unsupported.length || !exactTransfer) {
-        rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
+    if (unsupported.length > 0 || !exactTransfer) {
+        rejectEnvelope(unsupported.length > 0 ? unsupported : keys, event.ports);
         return;
     }
     if (data.bootstrap instanceof Uint8Array) {

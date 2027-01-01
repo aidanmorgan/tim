@@ -18,9 +18,11 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { type AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, snapshotEntries, snapshotValue, type RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub, type Vec3 } from './tube-mouths.ts';
+import type { AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores, snapshotEntries, snapshotValue } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub } from './tube-mouths.ts';
+import type { Vec3 } from './tube-mouths.ts';
 
 // The locked ball is the only dynamic body; the bend, the Receiver and the pipe are static.
 const BENCH = { bodies: 1 } as const;
@@ -42,7 +44,7 @@ const SOLUTION: readonly [number, number] = [-0.5373, 6.031442]; // content solu
 const UNSNAPPED: readonly [number, number] = [-1.3, 6];
 const DEFAULT_SNAP: readonly [number, number] = [-1.103, 6.597]; // a 3.6 m pipe's centre when its lower mouth meets the bend
 
-interface Knots { readonly [field: string]: number }
+type Knots = Readonly<Record<string, number>>;
 const CONTENT = (JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as
     { id: string; inventory: Record<string, number>; parts: { id: string; kind: string; locked: boolean; position: number[];
         orientation: number[]; difficulty: Knots[] }[]; solution: { kind: string; difficulty: Knots[]; properties: { length: number } }[] }[])
@@ -105,7 +107,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         await driver.selectPartAt(at.x, at.y);
         await driver.tiltSelectedByFineRotate(-9);
         // Grab the shell 0.6 m down its axis: in the front view the gizmo's Z handle projects onto the part's centre.
-        const grab = (x: number, y: number) => screen(x + 0.6 * Math.SQRT1_2, y - 0.6 * Math.SQRT1_2);
+        const grab = (x: number, y: number): { x: number; y: number } => screen(x + 0.6 * Math.SQRT1_2, y - 0.6 * Math.SQRT1_2);
         const from = grab(...PARK), target = grab(...to);
         await driver.dragPart(from.x, from.y, target.x, target.y);
         await driver.pressKey('Escape');
@@ -203,10 +205,14 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         const profiles = [parts.ball.difficulty, parts.receiver.difficulty, CONTENT.solution[0].difficulty];
         assert.deepEqual(parts.bend.difficulty, parts.ball.difficulty, 'the bend repeats the ball knots');
         assert.equal(CONTENT.solution[0].properties.length, 2);
-        profiles.forEach((profile, p) => profile.forEach((knot, k) => KNOT_FIELDS.forEach((field, f) => {
-            const value = knotLanes(puzzle.assistance(p * 3 + k)!)[f];
-            assert.equal(value, Math.fround(knot[field]), `profile ${p} knot ${k} ${field}: ${value} ≠ ${knot[field]}`);
-        })));
+        for (const [p, profile] of profiles.entries()) {
+            for (const [k, knot] of profile.entries()) {
+                const lanes = knotLanes(puzzle.assistance(p * 3 + k)!);
+                for (const [f, field] of KNOT_FIELDS.entries()) {
+                    assert.equal(lanes[f], Math.fround(knot[field]), `profile ${p} knot ${k} ${field}: ${lanes[f]} ≠ ${knot[field]}`);
+                }
+            }
+        }
 
         // The granted pipe is the only one: with it placed, the drawer row is spent and a canvas click issues nothing.
         await placePipe();

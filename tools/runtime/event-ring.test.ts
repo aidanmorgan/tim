@@ -11,7 +11,7 @@ import type { StressData, StressReply, StressResult } from './event-ring-fixture
 test('prepared rings are advertised to browser and Animation only after commit and publication', async () => {
     const worker = await eventWorker(), port = new HarnessPort(); await worker.seatAnimationPort(port);
     // The seated port first carries the ring of ticks; the event rings follow it.
-    const rings = () => port.messages.filter(message => !(typeof message === 'object' && message !== null && 'tickRing' in message));
+    const rings = (): unknown[] => port.messages.filter(message => !(typeof message === 'object' && message !== null && 'tickRing' in message));
     worker.imports.prepareEvents(publication(3n, 3, 0n, 2n));
     assert.equal(worker.posted.length, 0); assert.equal(rings().length, 0);
     worker.imports.commitEvents(); assert.equal(worker.posted.length, 0);
@@ -38,7 +38,7 @@ test('growth copies history and preserves two different cursors across successiv
     }
     assert.deepEqual(sequences(slow.read(5n)), [1n, 2n, 3n, 4n, 5n, 6n]);
     assert.equal(fast.lapped, 0n); assert.equal(slow.lapped, 0n);
-    assert.throws(() => fast.attach(worker.posted[0]), /shrink or rewind/);
+    assert.throws(() => fast.attach(worker.posted[0]), /shrink or rewind/u);
     worker.imports.dispose();
 });
 
@@ -183,7 +183,7 @@ test('equal-capacity attachments preserve the live ring and its next occurrence'
     assert.equal(advanced, true);
     assert.equal(EventRingMemory.attach(live).loadWriteSequence(), 2n);
     publish(other.imports, publication(11n, 4, 0n, 1n));
-    assert.throws(() => cursor.attach(other.posted[0]), /shrink or rewind/);
+    assert.throws(() => cursor.attach(other.posted[0]), /shrink or rewind/u);
     assert.deepEqual([cursor.cursor, follower.cursor], [1n, 1n]);
     const conflicting = await eventWorker();
     const conflict = publication(11n, 4, 0n, 2n);
@@ -220,8 +220,8 @@ test('memory exposes only atomic accessors and its posted adoption message', () 
     const cursor = new EventRingCursor(); cursor.attach(messages[0].eventRing);
     assert.equal('ring' in cursor, false); assert.deepEqual(Object.keys(cursor).toSorted(), ['cursor', 'epoch', 'lapped']);
     assert.equal(cursor.epoch, 3n);
-    assert.throws(() => Reflect.apply(cursor.read.bind(cursor), undefined, [8]), /installed epoch/);
-    assert.throws(() => Reflect.apply(cursor.attach.bind(cursor), undefined, [new ArrayBuffer(64)]), /must be shared/);
+    assert.throws(() => Reflect.apply(cursor.read.bind(cursor), undefined, [8]), /installed epoch/u);
+    assert.throws(() => Reflect.apply(cursor.attach.bind(cursor), undefined, [new ArrayBuffer(64)]), /must be shared/u);
 });
 
 test('delivery carries its epoch and skipped count before the records', () => {
@@ -230,13 +230,13 @@ test('delivery carries its epoch and skipped count before the records', () => {
     assert.deepEqual([view.getBigUint64(0, true), view.getBigUint64(8, true), delivery.length, delivery[16]], [11n, 2n, 80, 9]);
 });
 
-function start(data: StressData) {
+function start(data: StressData): Worker {
     return new Worker(new URL('./event-ring-thread.js', import.meta.url), { workerData: data,
         execArgv: ['--experimental-vm-modules', '--no-warnings'] });
 }
 function next(worker: Worker, kind: StressMessage): Promise<StressReply> {
     return new Promise((resolve, reject) => {
-        const receive = (message: StressReply) => {
+        const receive = (message: StressReply): void => {
             if (message.kind === StressMessage.Error) { worker.off('message', receive); reject(new Error(message.error)); }
             else if (message.kind === kind) { worker.off('message', receive); resolve(message); }
         };
@@ -287,8 +287,8 @@ test('forked observation readers follow growth and Reset independently of the UI
     assert.deepEqual(sequences(slow.read(5n)), []);
     assert.deepEqual(sequences(slow.read(6n)), [1n, 2n]);
     ui.release(fast);
-    assert.throws(() => fast.read(6n), /retired/);
+    assert.throws(() => fast.read(6n), /retired/u);
     ui.close();
-    assert.throws(() => slow.read(6n), /retired/);
+    assert.throws(() => slow.read(6n), /retired/u);
     worker.imports.dispose();
 });

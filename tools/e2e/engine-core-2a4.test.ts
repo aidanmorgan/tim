@@ -104,9 +104,7 @@ describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative
         const runStartTime = Date.now();
         while (Date.now() - runStartTime < 1500) {
             const pose = await driver.readLatestPose();
-            if (pose && pose.bodies.length > 0) {
-                if (pose.bodies[0].vy > 0.5) bounced = true;
-            }
+            if (pose && pose.bodies.length > 0 && pose.bodies[0].vy > 0.5) bounced = true;
             await driver.page.waitForTimeout(40);
         }
         assert.ok(bounced, 'The ball must rebound upward from the wall within 1.5 s');

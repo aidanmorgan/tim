@@ -4,11 +4,12 @@ import test from 'node:test';
 import { once } from 'node:events';
 import { MessageChannel } from 'node:worker_threads';
 import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
+import type { AnimationWorkerHarness } from './animation-worker-harness.js';
 import { animationWorker } from './animation-worker-harness.js';
 
 // Story 9A.23 D1/D5: the Simulation worker posts each event ring on the master port; every turn first takes the whole records
 // committed since this worker's own cursor (the shared reader), only while the ring's epoch is the installed one, then services.
-function eventRing(epoch: bigint, sequences: bigint[]) {
+function eventRing(epoch: bigint, sequences: bigint[]): SharedArrayBuffer {
     const buffer = new SharedArrayBuffer(64 + 4 * 64), view = new DataView(buffer);
     view.setUint32(0, 4, true); view.setUint32(4, 64, true); view.setBigUint64(8, epoch, true);
     for (const sequence of sequences) view.setBigUint64(64 + Number((sequence - 1n) % 4n) * 64, sequence, true);
@@ -46,26 +47,28 @@ test('a ring older than the installed epoch is ignored: no delivery, no foreign-
     worker.close();
 });
 
-for (const extraPort of [false, true]) test(
-    `Animation outer control refuses an unowned ${extraPort ? 'port' : 'field'} before managed delivery`, async () => {
-    const worker = await animationWorker();
-    worker.receive({ animationControl: new Uint8Array([1]) });
-    assert.equal(worker.browserControls, 1);
-    if (extraPort) {
-        const pair = new MessageChannel();
-        const transferred = structuredClone(pair.port1, { transfer: [pair.port1] });
-        try {
-            const closed = once(transferred, 'close', { signal: AbortSignal.timeout(5000) });
-            worker.receive({ animationControl: new Uint8Array([2]) }, [transferred]);
-            await closed;
-        } finally { transferred.close(); pair.port2.close(); }
-    } else worker.receive({ animationControl: new Uint8Array([2]), unexpected: true });
-    worker.receive({ animationControl: new Uint8Array([3]) });
-    assert.equal(worker.browserControls, 1);
-    assert.equal(worker.ownedClosed, 1);
-    assert.equal(worker.closed, 1);
-    assert.equal(worker.failures(), 1);
-});
+for (const extraPort of [false, true]) {
+    test(
+        `Animation outer control refuses an unowned ${extraPort ? 'port' : 'field'} before managed delivery`, async () => {
+        const worker = await animationWorker();
+        worker.receive({ animationControl: new Uint8Array([1]) });
+        assert.equal(worker.browserControls, 1);
+        if (extraPort) {
+            const pair = new MessageChannel();
+            const transferred = structuredClone(pair.port1, { transfer: [pair.port1] });
+            try {
+                const closed = once(transferred, 'close', { signal: AbortSignal.timeout(5000) });
+                worker.receive({ animationControl: new Uint8Array([2]) }, [transferred]);
+                await closed;
+            } finally { transferred.close(); pair.port2.close(); }
+        } else worker.receive({ animationControl: new Uint8Array([2]), unexpected: true });
+        worker.receive({ animationControl: new Uint8Array([3]) });
+        assert.equal(worker.browserControls, 1);
+        assert.equal(worker.ownedClosed, 1);
+        assert.equal(worker.closed, 1);
+        assert.equal(worker.failures(), 1);
+    });
+}
 
 test('an unreferenced transfer cannot attach an Animation event ring', async () => {
     const worker = await animationWorker();
@@ -96,18 +99,19 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
 
 // ENGINE-ONE-TICK: the master port carries the ring of ticks, never a tick; the worker reads from it the ticks that its host asks for.
 const Depth = 4, InstalledWorld = 1, NoTick = -1;
-function simulationTicks() {
+interface SimulationTicks { ring: SharedArrayBuffer; write: (tick: number, world: number) => void; }
+function simulationTicks(): SimulationTicks {
     const posted: SharedArrayBuffer[] = [], writer = new TickRingWriter(Depth);
     writer.attach({ postMessage: message => { posted.push(message.tickRing); } });
     return { ring: posted[0], write: (tick: number, world: number) =>
         writer.write(new Uint8Array([world, tick]), { world, tick, message: 0, depth: Depth }) };
 }
-function ringWithTick() {
+function ringWithTick(): SharedArrayBuffer {
     const simulation = simulationTicks();
     simulation.write(1, InstalledWorld);
     return simulation.ring;
 }
-async function listening() {
+async function listening(): Promise<{ worker: AnimationWorkerHarness; simulation: SimulationTicks; heard: () => number[][] }> {
     const worker = await animationWorker(), simulation = simulationTicks();
     worker.installed.epoch = InstalledWorld;
     worker.send({ tickRing: simulation.ring });
@@ -165,7 +169,7 @@ test('a tick that the ring has lost ends the turn without a failure', async () =
     worker.close();
 });
 for (const name of ['scheduleControl', 'tickRing']) {
-    test('owned master-port accepts exactly one ' + name + ' payload', async () => {
+    test(`owned master-port accepts exactly one ${name} payload`, async () => {
         const worker = await animationWorker();
         worker.installed.epoch = InstalledWorld;
         worker.send({ [name]: name === 'scheduleControl' ? new Uint8Array([1, 2, 3]) : ringWithTick() });

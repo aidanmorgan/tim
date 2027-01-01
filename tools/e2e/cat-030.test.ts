@@ -14,11 +14,14 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { lastOf } from './last-of.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { assertJoined, screen as tubeScreen } from './tube-mouths.ts';
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
@@ -141,7 +144,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
 
         const initial = samples[0].ball;
         const middle = samples[Math.floor(samples.length / 2)].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts above inlet
         assert.ok(initial.py > 5.0, `Initial py ${initial.py} should be above funnel inlet`);
@@ -168,7 +171,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         assert.ok(samples.length > 30, `Expected >30 distinct pose publications, got ${samples.length}`);
 
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts off-axis near x = 0.7m
         assert.ok(initial.px > 0.55 && initial.px < 0.85, `Initial px ${initial.px} should be near 0.7m offset`);
@@ -221,7 +224,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         assert.ok(samples.length > 30, `Expected >30 distinct pose publications, got ${samples.length}`);
 
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts above funnel inlet
         assert.ok(initial.py > 6.0, `Initial py ${initial.py} should be above funnel inlet (~6.5m)`);

@@ -11,13 +11,27 @@ import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/worksh
 
 const clientExports = ['create', 'dispose', 'status', 'readEvents', 'openObservationEvents', 'readObservationEvents', 'closeObservationEvents',
     'eventBytes', 'newestTick', 'readTick', 'send', 'acknowledgement', 'completeAcknowledgement'] as const;
-type PlatformConnection = {
+interface PlatformConnection {
     bootstrap: Uint8Array;
-    toWorker(data: object): void;
-    schedule(control: Uint8Array): void;
-};
+    toWorker: (data: object) => void;
+    schedule: (control: Uint8Array) => void;
+}
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
-export async function pageClient(connection?: PlatformConnection) {
+type ClientApi = Pick<typeof ClientModule, typeof clientExports[number]>;
+export interface PageClientHarness {
+    api: ClientApi; id: number;
+    deliver: (data: unknown) => void;
+    deliverEvents: (buffer: SharedArrayBuffer) => void;
+    dispose: () => void;
+}
+/** What the page's client imports. The start of the page is not under test here. */
+function clientImports(specifier: string): Record<string, unknown> {
+    if (specifier.includes('tick-ring')) return tickRing;
+    if (specifier.includes('event-ring-cursor')) return { EventRingCursor, eventDelivery };
+    return { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+        stopIsolation: () => {}, reportStage: () => {} };
+}
+export async function pageClient(connection?: PlatformConnection): Promise<PageClientHarness> {
     const workers: PlatformWorker[] = [];
     class PlatformWorker {
         onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -28,14 +42,14 @@ export async function pageClient(connection?: PlatformConnection) {
             workers.push(this);
             queueMicrotask(() => this.emit({ awaitingBootstrap: true }));
         }
-        emit(data: unknown) { this.onmessage?.({ data }); }
-        postMessage(data: unknown) {
+        emit(data: unknown): void { this.onmessage?.({ data }); }
+        postMessage(data: unknown): void {
             assert.ok(data !== null && typeof data === 'object');
-            if ('bootstrap' in data)
+            if ('bootstrap' in data) {
                 queueMicrotask(() => this.emit(this.animation ? { ready: true } : { ready: true, captureMode: WorkshopCaptureMode.Production }));
-            else if (!this.animation && !('animationPort' in data)) connection?.toWorker(data);
+            } else if (!this.animation && !('animationPort' in data)) connection?.toWorker(data);
         }
-        terminate() {}
+        terminate(): void {}
     }
     const context = vm.createContext({ console, Uint8Array, Float32Array, Float64Array, SharedArrayBuffer,
         BigInt64Array, DataView, Atomics, URL, MessageChannel: Channel, Worker: PlatformWorker,
@@ -43,21 +57,18 @@ export async function pageClient(connection?: PlatformConnection) {
     const source = await fs.readFile('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8');
     const module = new vm.SourceTextModule(source, { context });
     await module.link(specifier => {
-        const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
-            ? { EventRingCursor, eventDelivery }
-            : { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
-                stopIsolation: () => {}, reportStage: () => {} };
-        return new vm.SyntheticModule(Object.keys(exports), function () {
+        const exports = clientImports(specifier);
+        return new vm.SyntheticModule(Object.keys(exports), function setExports() {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
         }, { context });
     });
     await module.evaluate();
-    const api = realmExports<Pick<typeof ClientModule, typeof clientExports[number]>>(module.namespace, clientExports);
+    const api = realmExports<ClientApi>(module.namespace, clientExports);
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1),
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     const simulation = present(workers.find(worker => !worker.animation));
-    return { api, id, deliver(data: unknown) { simulation.emit(data); },
-        deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },
-        dispose() { api.dispose(id); } };
+    return { api, id, deliver(data: unknown): void { simulation.emit(data); },
+        deliverEvents(buffer: SharedArrayBuffer): void { simulation.emit({ eventRing: buffer }); },
+        dispose(): void { api.dispose(id); } };
 }

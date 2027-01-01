@@ -16,9 +16,10 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 const SWITCH: Point = { x: 450, y: 485 };
 const DELAY: Point = { x: 600, y: 420 };
 const LAMP: Point = { x: 1000, y: 610 };
@@ -121,8 +122,9 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
 
     test('1. The switch fires, the Delay lights the lamp, and each of two Resets restores the exact snapshot', { timeout: 300000 }, async () => {
         const s0 = await build(true);
-        for (const cycle of ['first run', 'second run'])
+        for (const cycle of ['first run', 'second run']) {
             assert.equal(await runResetCycle(s0, cycle), ActivationPhase.Latched, `${cycle}: the lamp (4) is lit through the Delay`);
+        }
     });
 
     test('2. Control: without the switch → Delay wire the switch fires but the lamp stays dark', { timeout: 300000 }, async () => {
