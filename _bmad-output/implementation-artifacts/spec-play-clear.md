@@ -341,7 +341,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 **From the attempt to break the live game (1 January 2027), worst first. All of it is in part A:**
 
 23. **Goal and Menu never lie over the tools,** also on a page of 853 or 720 units, which is a laptop's page at 150 and 200 % zoom. The words of the tools give way, then the width of the level list.
-24. **A number field names its limits.** "abc", an empty field and "-" get the limits in words; a number beyond a limit takes the limit and says so; the depth shows its range.
+24. **A number field names its limits.** "abc", an empty field and "-" get the limits in words; a number beyond a limit takes the limit and says so, or changes nothing and names the limits, as the setting declares; the depth shows its range.
 25. **"Fine rotate" opens in sight:** the Menu scrolls until its button stands at the top.
 26. **Undo says why it ends** after 40 changes.
 27. **The keys that only build say during a Run what to press first.** The level list works there (item 3).
@@ -370,7 +370,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 - **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
 - **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
 - **N18** At 853 and 720 units every tool, Goal, Menu and the picker are clear of each other and on the page, and each click takes what it points at. Control: at 1440 the tools have their words and key numbers.
-- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which; a number within them says nothing of limits. The same for the depth.
+- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits. The same for the depth.
 - **N20** At 1440 × 900 and on a smaller page the controls of Fine rotate are in sight after one press.
 - **N21** After more than 40 changes the last Undo and the switched-off button say that older ones are not kept. Control: with fewer, there is nothing to undo.
 - **N22** In a Run each key that only builds says "Press Back to building first."; while building it does its work.

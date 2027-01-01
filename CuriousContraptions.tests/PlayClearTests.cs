@@ -315,7 +315,11 @@ public sealed partial class PalettePlacementTests
                         var foot = scene.World.Placement.Footing(new(now.PartId, now.Id, false, now.Parameters), turn);
                         // The smallest change of a radius here moves the foot by 4 cm. A player does not see a gap of 1 cm.
                         Assert.True(MathF.Abs(at.Y - foot) < .01f, $"{part.Id} with {size.Key} {value} stands at {at.Y}, not at {foot}");
-                        if (now != placed) Assert.Empty(Undo(scene));
+                        if (now != placed)
+                        {
+                            Assert.Empty(Undo(scene));
+                            Assert.EndsWith(" changed.", Status(scene), StringComparison.Ordinal); // The player set a size and moved nothing.
+                        }
                         Assert.Equal(placed, Assert.Single(scene.World.Construction.Instances));
                         sizes++;
                     }
