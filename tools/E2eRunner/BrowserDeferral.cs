@@ -18,9 +18,6 @@ public static class BrowserDeferral
     public const string RunnerTestsProgram = "E2eRunner.Tests";
 
     private const string Owner = "Aidan Morgan (project owner)";
-    private const string TypeScript = "Runs tsc 6.0.3 with @types/node 26.0.1 over the Chrome suites, which import Playwright types and "
-        + "the flatbuffers runtime pinned in the root package.json: the browser-suite TypeScript toolchain, which no "
-        + "required run provisions.";
     private const string Tsx = "Runs runner fixtures through the pinned tsx 4.23.15 loader the Chrome suites use: browser-suite toolchain, "
         + "which no required run provisions.";
     private const string Engine = "Runs the runner engine against a preview with a fixture suite on the pinned tsx 4.23.15 loader: "
@@ -28,8 +25,6 @@ public static class BrowserDeferral
 
     public static readonly IReadOnlyList<DeferredTest> Tests =
     [
-        new(DeferredRunner.E2eRunnerTests, "TypeCheckTests.EverySuiteAndSharedModuleTypeChecks", TypeScript, ReEnableGate.PostCatalogueBrowserPhase, Owner),
-        new(DeferredRunner.E2eRunnerTests, "TypeCheckTests.ASuiteReadingADeletedAccessorFailsTheTypeCheck", TypeScript, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.EnvironmentIsScrubbed", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.HangIsTimedOutAndTheWholeTreeIsKilled", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.FailingAssertionFailsTheFile", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),

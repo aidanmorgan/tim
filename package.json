@@ -13,6 +13,8 @@
     "knip": "6.59.0",
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "7.1.2000",
+    "playwright": "1.64.0-alpha-1790635538000",
+    "playwright-core": "1.64.0-alpha-1790635538000",
     "typescript": "5.9.3"
   },
   "scripts": {

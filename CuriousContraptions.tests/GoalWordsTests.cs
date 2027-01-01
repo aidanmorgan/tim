@@ -94,8 +94,8 @@ public sealed partial class FallenPartTests
     });
 
     /// <summary>N1: the name of the marked part goes with the view and the page. failure: after a turn of the view or in a small window the box
-    /// stands where the part was, over the part, under the parts list or off the page. Control: in the next frame after the first, with
-    /// nothing changed, it stands where it stood.</summary>
+    /// stands where the part was, over the part, under the parts list or off the page, or it names a part that the page does not show. Control:
+    /// in the next frame after the first, with nothing changed, it stands where it stood.</summary>
     [Fact]
     public Task TheNameOfTheMarkedPartGoesWithTheView() => PlayLesson("wind_then_release", static lesson =>
         lesson["placements"]!.AsArray().Single(part => part!["slot"]!.GetValue<string>() == "payload")!["instance"]!["cell"] = new JsonArray(-64, 20, 0),
@@ -118,6 +118,14 @@ public sealed partial class FallenPartTests
         Assert.True(places.Exists(place => !place.Intersects(first)), $"first at {first}, then at {string.Join("; ", places)}");
         foreach (var size in new Vector2I[] { new(853, 480), new(720, 450) })
             await page.OnWindow(size, () => page.NamedOnlyAndClear(goal.Body, title, $"{size}"));
+        // Near enough that the bench is wider than the page, the ball leaves it on the left and comes back.
+        for (var step = 0; step < 6; step++) page.Press("Zoom +");
+        page.Hold(Key.D);
+        Assert.False(page.IsOnPage(goal.Body), "the ball is still on the page");
+        Assert.StartsWith(NotSolved, page.Status, StringComparison.Ordinal);
+        Assert.Empty(page.Named);
+        page.Hold(Key.A);
+        page.NamedOnlyAndClear(goal.Body, title, "back on the page");
     });
 
     /// <summary>N1, two Basketballs: the one that the goal wants lies on the bench, or has fallen off it, where no mark can be seen. failure: the

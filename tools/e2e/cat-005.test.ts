@@ -1,14 +1,11 @@
 // CAT-005 direct finite supply prerequisite; Motor/gated networks remain separate acceptance.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRequire } from 'node:module';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy, declaredSocket } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
-
-const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 interface Accounting { unique:Buffer[]; debit:number; credit:number }
 interface Payment { tick:bigint; debit:number }

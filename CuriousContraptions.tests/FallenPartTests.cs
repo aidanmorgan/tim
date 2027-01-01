@@ -223,6 +223,20 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         public IEnumerable<GpuBodyId> Ringed => scene.World.Parts.Where(part =>
             part.GetChildren().OfType<MeshInstance3D>().Any(mesh => mesh is { Mesh: TorusMesh, Visible: true })).Select(part => part.AuthoredId);
 
+        /// <summary>Holds a key of the camera for ten seconds of frames, as far as the view goes.</summary>
+        public void Hold(Key code)
+        {
+            using var down = new InputEventKey { Keycode = code, Pressed = true };
+            using var up = new InputEventKey { Keycode = code, Pressed = false };
+            scene._UnhandledInput(down);
+            for (var frame = 0; frame < 600; frame++) scene._Process(.016);
+            scene._UnhandledInput(up);
+        }
+
+        /// <summary>Whether the middle of a part is on the page.</summary>
+        public bool IsOnPage(GpuBodyId id) => scene.GetViewport().GetVisibleRect().HasPoint(
+            Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition));
+
         /// <summary>The names that stand in boxes on the bench.</summary>
         public IEnumerable<string> Named => Assert.Single(All<BenchDrawing>()).Paints.OfType<BenchWords>().Select(name => name.Words);
 

@@ -10,10 +10,7 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": false,
-    "types": ["node"],
-    "paths": {
-      "playwright": ["/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules/playwright"]
-    }
+    "types": ["node"]
   },
   "include": ["*.ts", "unit/*.ts", ".wire/**/*.ts"]
 }
