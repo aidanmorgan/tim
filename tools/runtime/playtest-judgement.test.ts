@@ -2,8 +2,8 @@
 // ui/WorkshopRejectionWords.cs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckList, RunWords, missingNames, runWords, saysConnected, saysFault } from './playtest-judgement.js';
-import type { Fault, Watched } from './playtest-judgement.js';
+import { CheckList, RunWords, anythingMoved, changedShare, filmWords, missingNames, mostChanged, partsNamed, runWords, saysConnected, saysFault, saysNoRun } from './playtest-judgement.js';
+import type { Fault, Filmed, Watched } from './playtest-judgement.js';
 
 for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.',
     'Not solved yet: Switch was set off, but Lamp never came on. Press Back to building to change the machine.', 'Solved. That was the last lesson. Press Back to building; your machine is still there.',
@@ -28,7 +28,16 @@ for (const line of ['Connected: Battery to Flipper, Strike.', 'Capacity can be a
     test(`the player builds on: ${line}`, () => { assert.equal(saysFault(line), false); });
 }
 
-test('the game made the connection', () => { assert.equal(saysConnected('Connected: Battery to Flipper, Strike.'), true); });
+// Defect: a slow device's Run is given up while the game still prepares it, because its sentence names the reload of the page.
+for (const line of ['The machine is still being prepared. Press Back to building in the Menu, or reload the page if that does not help.',
+    'This takes longer than usual. Back to building in the Menu asks to cancel it, but it may still be carried out.', 'Choose a part to place it, or a tool at the top to connect parts.', '']) {
+    test(`a Run may still come: "${line}"`, () => { assert.equal(saysNoRun(line), false); });
+}
+for (const line of ['This machine is too large for this device. Take some parts away.', 'The machine no longer answers. Reload the page. Your machine is kept.']) {
+    test(`no Run will come: ${line}`, () => { assert.equal(saysNoRun(line), true); });
+}
+
+test('the game made the connection',() => { assert.equal(saysConnected('Connected: Battery to Flipper, Strike.'), true); });
 for (const line of ['These are already connected.', 'This part is no longer there, so nothing was connected.', 'Disconnected: Battery from Flipper, Strike.', '']) {
     test(`the game did not make the connection: "${line}"`, () => { assert.equal(saysConnected(line), false); });
 }
@@ -49,6 +58,55 @@ for (const row of ['O Either gate', 'Heither gate']) {
 }
 test('a row is known with its icon read as letters and with one wrong letter', () => {
     assert.deepEqual(missingNames(['OI Fan', 'Tennis bail'], ['Fan', 'Tennis ball', 'Wall']), ['Wall']);
+});
+
+const shelf = ['Fan', 'Hook', 'Clear pipe', 'Large clear pipe'].map(name => ({ name }));
+test('the parts to film are found by their names, in the order asked for', () => {
+    assert.deepEqual(partsNamed('Hook, clear pipe', shelf).map(part => part.name), ['Hook', 'Clear pipe']);
+});
+// Defect: a wrong name films nothing, or another part, and the playtest says nothing of it.
+for (const [list, wrong] of [['Fan,Hok', 'Hok'], ['pipe', 'pipe'], ['Fan,', ''], ['', '']]) {
+    test(`"${list}" names a part that the list does not have`, () => {
+        assert.throws(() => partsNamed(list, shelf), (error: Error) => error.message.includes(`"${wrong}"`) && error.message.includes('Large clear pipe'));
+    });
+}
+
+const picture = (...greys: readonly number[]): Uint8Array => Uint8Array.from(greys.flatMap(grey => [grey, grey, grey, 255]));
+test('the changed share counts the pixels that visibly differ, and not the faint noise of a compressed frame', () => {
+    assert.equal(changedShare(picture(10, 10, 10, 10), picture(10, 14, 10, 200)), 0.25);
+    assert.equal(changedShare(picture(10, 200), picture(10, 200)), 0);
+});
+test('pictures of different sizes are not compared', () => { assert.throws(() => changedShare(picture(10), picture(10, 10)), /differ in size/u); });
+
+// The place of the clock: the sky while the player builds and while a Run is waited for, and the pale clock with its dark figures in a Run.
+const sky = picture(190, 190, 190, 190), clock = picture(240, 240, 40, 240);
+const filmed = (...frames: readonly (readonly [clock: Uint8Array, bench: Uint8Array])[]): Filmed => ({
+    count: frames.length, clock: index => Promise.resolve(frames[index][0]), bench: index => Promise.resolve(frames[index][1]),
+});
+// Defect: a part that stands still seems to move (half of this picture), because the press, and not the clock, counts as the start, and
+// the guide lines of Build (90) are then on the picture that the Run is compared with.
+test('a Run that waits after the press has not begun, so guide lines that go later are no movement', async () => {
+    const still = picture(10, 10, 10, 10), guided = picture(10, 90, 90, 10);
+    assert.equal((await mostChanged(filmed([sky, guided], [sky, guided], [sky, guided], [clock, still], [clock, still]))).changed, 0);
+});
+test('the still shows the frame that differs most from the start of the Run', async () => {
+    const start = picture(10, 10, 10, 10);
+    const clip = filmed([sky, start], [clock, start], [clock, picture(10, 90, 10, 10)], [clock, picture(10, 90, 90, 10)], [clock, picture(10, 90, 10, 10)]);
+    assert.deepEqual(await mostChanged(clip), { index: 3, changed: 0.5 });
+});
+test('a clip without the clock does not show a Run', async () => {
+    await assert.rejects(mostChanged(filmed([sky, picture(10)], [sky, picture(90)])), /does not show the Run begin/u);
+});
+
+// The bench's picture has 775200 pixels. Defect: a part that stays still passes as moving, or the small dial of a Motor (some 560 pixels) as still.
+test('the noise of a clip is no movement, and the turning dial of a Motor is', () => {
+    assert.equal(anythingMoved(40 / 775_200), false);
+    assert.equal(anythingMoved(560 / 775_200), true);
+});
+test('a part that had to move and stayed still fails', () => { assert.throws(() => filmWords({ words: 'wired to a Battery', mustMove: true }, 0), /Nothing moved: wired to a Battery/u); });
+test('a part shown alone passes, and its line says so', () => { assert.match(filmWords({ words: 'no set-up: shown alone', mustMove: false }, 0), /shown alone; 0\.00%/u); });
+test('the line says that the ball which strikes a part is in the measured change', () => {
+    assert.match(filmWords({ words: 'under a Basketball', mustMove: true, mover: 'Basketball' }, 0.0123), /1\.23% .*the Basketball itself included/u);
 });
 
 /** A player whose faults and console problems the test feeds in, some of them only while the bench is put back. */
