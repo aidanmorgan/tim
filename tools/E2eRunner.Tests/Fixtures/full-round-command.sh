@@ -13,6 +13,8 @@ case "$(basename "$0")" in
         esac
         ;;
     dotnet)
+        # A build of a round that shares its processes with other builds fails here.
+        if [ "$UseSharedCompilation $MSBUILDDISABLENODEREUSE" != "false 1" ]; then exit 1; fi
         case "$*" in
             --version) echo 10.0.403 ;;
             *--passed*) echo "asked $*" >> "$STAND_IN/steps"; exit "$ALREADY_PASSED" ;;

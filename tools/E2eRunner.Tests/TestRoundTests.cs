@@ -388,6 +388,9 @@ public sealed partial class TestRoundTests : IDisposable
         };
         foreach (var (name, value) in new[] { ("PATH", $"{commands}:/usr/bin:/bin"), ("HOME", folder.FullName), ("TMPDIR", folder.FullName), ("STAND_IN", folder.FullName) })
             start.Environment[name] = value;
+        // The shell of the caller wants the opposite, so only the script itself can keep its builds apart.
+        start.Environment["UseSharedCompilation"] = "true";
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "0";
         start.Environment["FAILING_GIT_CALL"] = $"{failing}";
         start.Environment["ALREADY_PASSED"] = $"{answer}";
         using var script = Process.Start(start)!;
@@ -427,7 +430,9 @@ public sealed partial class TestRoundTests : IDisposable
         <Project DefaultTargets="Build">
           <PropertyGroup>{(target is null ? "" : $"<TargetPath>$(MSBuildProjectDirectory)/{target}</TargetPath>")}</PropertyGroup>
           <Target Name="Restore" />
-          <Target Name="Build">{step}</Target>
+          <Target Name="Build">
+            {step}
+          </Target>
         </Project>
         """;
 
