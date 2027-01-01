@@ -53,7 +53,7 @@ Until then no check holds the rest clean: a new unused member is not refused.
 
 # Still to do in this slice
 
-- The one full round, on the final commit. The coordinator says when.
+- A full round without a failure. The first one failed (see the run log); the coordinator starts the next, for this slice and `csharp-rules-2` together.
 
 # CA1812
 
@@ -76,5 +76,14 @@ SDK 10.0.403, Node 26.12.1.
 - 23 affected test classes with `tools/TestRound` on the clean commit d5de984b: 1,095 passed, 0 failed, 0 skipped. An earlier run on it failed 15 source-scan tests, only because it was started without the compiler logs they read. The amended commit adds these lines and nothing else.
 - Second part, on ccc3a781 (merge 3c3f3a90): CA1812 reported one warning in the solution. After the repair, 0 warnings and 0 errors, compiled anew: the solution, the solution with `PlaytestDiagnostics=true`, the web host in Debug, and the two programs in `tools/anvil`.
 - Then the type check of the browser suites (4e553d76) was merged as 7d078b8b, without a conflict and without a file in common with this slice. The removals of the second part are 5e684318.
-- PLAY-NEXT part A (fb5a8f9c) was merged without a conflict. To need one commit check instead of two, that merge commit also carries CA1812, the repair of the ownership tool and this record. The strict builds and the affected tests run on it; their totals come here with those of the full round.
+- PLAY-NEXT part A (fb5a8f9c) was merged without a conflict. To need one commit check instead of two, that merge commit also carries CA1812, the repair of the ownership tool and this record. It is efb064f8.
+- On efb064f8, 0 warnings and 0 errors, compiled anew: the solution, the solution with `PlaytestDiagnostics=true`, the web host in Debug, and the two programs in `tools/anvil`.
+- 39 affected test classes on efb064f8 (run `20270101T145318.8874850Z-fa14278d`): 2,003 passed, 0 failed, 0 skipped. That is 1,842 in 33 classes of `CuriousContraptions.tests`, 143 in 4 of `tools/E2eRunner.Tests` and 18 in 2 of `tools/Coverage.Tests`.
+- The full round on efb064f8 **failed** (run `20270101T154649.5343020Z-4dd32c75`): 13,596 passed, 2 failed, 0 skipped. Both failures are in `FallenPartTests`: `AFallAfterTheGoalsPartHasItsReadingTime` and `TheNameOfTheMarkedPartGoesWithTheView`. They met the limit of 30 seconds of real time at `FallenPartTests.cs:344`, at a machine load of about 80.
+- That class alone, 35 tests, in three runs. The coordinator ran the first two and measured the loads:
+  - on efb064f8 at a load of about 100: 4 failed (run `20270101T155211.1900030Z-f6076750`);
+  - on efb064f8 from a load of 31: all passed in 51 seconds (run `20270101T160642.6879810Z-f5206d83`);
+  - on fb5a8f9c, main without this slice: passed (run `20270101T133901.4123940Z-c211ad78`), and no faster.
+- So the load of the machine is the cause, not this slice. Another lane repaired the limit.
+- That repair, the typed lint of the browser suites (03761b64) and the quicker commit check came in with the merge of 49272c4d into `csharp-rules-2`, which holds this slice. The one conflict was in `deferred-work.md`, where both sides had added entries; all of them stay.
 - Not built here: the Release workers and the web publish, which are CI's.

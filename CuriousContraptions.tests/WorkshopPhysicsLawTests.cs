@@ -125,7 +125,7 @@ internal sealed partial class LawScene
         var collider = new GpuColliderId(_next++);
         _colliderOf[id] = collider;
         _colliders.Add(new(collider, id, materialId, shape,
-            new(new(colliderOffset.X, colliderOffset.Y, colliderOffset.Z),CanonicalRotation.Identity),
+            new(new(colliderOffset.X, colliderOffset.Y, colliderOffset.Z), CanonicalRotation.Identity),
             new((float)(shape is ColliderShapeKind.Sphere or ColliderShapeKind.Cylinder ? radius : 0f)),
             shape switch
             {

@@ -109,15 +109,8 @@ internal static class Program
                 resultsNotSent = 1;
                 Run(name, "test-passed", 1);
                 break;
-            case StandInClass.Slow:
-            case StandInClass.Killed:
-            case StandInClass.LeavesHalfway:
-            case StandInClass.BrokenLine:
-            case StandInClass.UnknownLine:
-            case StandInClass.CleanupFailure:
-            case StandInClass.ErrorMessage:
-            case StandInClass.Hangs:
-            case StandInClass.Loops:
+            case StandInClass.Slow or StandInClass.Killed or StandInClass.LeavesHalfway or StandInClass.BrokenLine or StandInClass.UnknownLine or
+                StandInClass.CleanupFailure or StandInClass.ErrorMessage or StandInClass.Hangs or StandInClass.Loops:
                 await Interrupt(test).ConfigureAwait(false);
                 break;
             case StandInClass.First:
@@ -145,22 +138,10 @@ internal static class Program
             case StandInClass.UnknownLine: Console.WriteLine("{\"$type\":\"test-forgotten\"}"); break;
             case StandInClass.CleanupFailure: Write("test-class-cleanup-failure", ("Messages", Failure)); break;
             case StandInClass.ErrorMessage: Write("error-message", ("Messages", Failure)); break;
-            case StandInClass.First:
-            case StandInClass.Second:
-            case StandInClass.NeverRun:
-            case StandInClass.RunsAnotherClass:
-            case StandInClass.ResultTwice:
-            case StandInClass.Skipped:
-            case StandInClass.NotRun:
-            case StandInClass.Failed:
-            case StandInClass.FailedButEndsWithZero:
-            case StandInClass.UnfinishedTheory:
-            case StandInClass.RowLost:
-            case StandInClass.Unlisted:
-            case StandInClass.EndsWithOne:
-            case StandInClass.NeverFinishes:
-            case StandInClass.FinishesTwice:
-            case StandInClass.FinishesWithAnotherTotal:
+            case StandInClass.First or StandInClass.Second or StandInClass.NeverRun or StandInClass.RunsAnotherClass or StandInClass.ResultTwice or
+                StandInClass.Skipped or StandInClass.NotRun or StandInClass.Failed or StandInClass.FailedButEndsWithZero or
+                StandInClass.UnfinishedTheory or StandInClass.RowLost or StandInClass.Unlisted or StandInClass.EndsWithOne or
+                StandInClass.NeverFinishes or StandInClass.FinishesTwice or StandInClass.FinishesWithAnotherTotal:
             default: throw new InvalidOperationException($"{test.Class} does not interrupt a test.");
         }
         Finished(test.Name, "test-passed", 1);

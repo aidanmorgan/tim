@@ -82,11 +82,15 @@ export function pipeLength(snapshot: RunResetSnapshot, id: number): number {
 /** The pipe's mouths sit at its collar faces, ±(length/2 + 0.09); the table above restates the scene's default 3.6 m pipe. */
 const COLLAR_HALF_WIDTH = 0.09;
 
+function isTubePart(part: string): part is TubePart {
+    return Object.values<string>(TubePart).includes(part);
+}
+
 /** The world position and outward axis of one committed instance's mouth. */
 export function mouth(snapshot: RunResetSnapshot, id: number, end: MouthEnd): { at: Vec3; out: Vec3 } {
     const { position, rotation, part } = pose(snapshot, id);
-    const declared = MOUTHS[part as TubePart];
-    if (!declared) throw new Error(`instance ${id} is a ${part}, not a tube part`);
+    if (!isTubePart(part)) throw new Error(`instance ${id} is a ${part}, not a tube part`);
+    const declared = MOUTHS[part];
     const local = part === TubePart.Pipe
         ? { at: [(end === MouthEnd.Start ? -1 : 1) * (pipeLength(snapshot, id) / 2 + COLLAR_HALF_WIDTH), 0, 0] as Vec3, out: declared[end].out }
         : declared[end];

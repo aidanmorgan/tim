@@ -1000,11 +1000,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **Live instances:** none in the guard's production scope on ffc510a8.
   - B2a replaced the only by-name parse sites, `BundleSchema.cs` and `AuthoredInstanceTemplate.cs`, with `ClosedSet.TryParseName`.
   - Census: `.tools/g2b/round9-deferred-forms-census.log`.
-  - Outside that scope, `tools/` parses external text by name. None of it is a worker record. The ENGINE-WIRE-ABI sweep should still review:
-    - `tools/anvil/VerifyPolicy.cs:807`: a CLI argument read by `Enum.TryParse` and `IsDefined`, which also accepts a numeric route;
-    - `tools/E2eRunner/Selection.cs:82`: `GetNames` membership, then `Enum.Parse`;
-    - `tools/Coverage/CurrentCatalogue.cs:170-172`;
-    - `tools/E2eRunner/CatalogueImpact.cs:57`.
+  - Outside that scope, no tool reads an enum with `Enum.Parse` or `Enum.TryParse` any more; the lint rule `no-raw-enum-parse` refuses both.
 - **Rationale:** owner decision, 22 December 2026 (AskUserQuestion, "Defer to WIRE-ABI"): latent guard gaps with no live production instance are deferred to ENGINE-WIRE-ABI, because the generated typed fields in W4 enforce schema enums structurally. A record field typed as its schema enum cannot carry a set that a hand-written conversion produced. B2a's round-8 allow-list attempt is recorded in run log E29, with its census of 460 lines in `.tools/g2b/round8-census.txt`. It showed that a syntactic allow-list over C# library generics does not converge.
 - **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields). Until then, a hand-written by-name or order table encoding a set into or out of a record is a review-time D2 check (contract D2).
 - **status:** open.
@@ -1842,6 +1838,64 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **not known yet:** which errors they are, and whether a tree without this slice ends the same way.
 - **who uses it:** no hook, workflow or script runs the program. `tools/Coverage` uses its library for the declared owners (`CurrentOwnerMembership`), and that part works and is tested.
 - **cure:** a slice of its own that repairs the source capture, or deletes it with its oracles and policy and keeps the owner reading.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="shared-compiler-wrote-broken-programs"></a>
+
+### A shared compiler server wrote broken programs (the quick commit check, 1 January 2027)
+
+- **source:** five commit checks of several lanes that failed between 21:14 and 21:17, their logs, and the crash reports of macOS.
+- **summary:** the C# compiler server that all worktrees shared wrote programs that .NET could not load (`TypeLoadException`, exit code 134). The builds then reported up to 2,692 errors about missing types. The same sources gave working, identical programs without a server and with a new server of its own.
+- **cause:** unknown, and no attempt was made to repeat the fault, because every lane waited for this slice. What is known: at 21:11 a second server started on the same pipe name as the first, with another `TMPDIR`. The `TMPDIR` of the first, a folder of a test round, had been deleted by then. No fault of this kind is known from before 21:11. That is timing, not proof.
+- **effect:** none on a build of this repository since this slice: `Directory.Build.props` gives no build the shared server, and the commit check has a server of its own. A lane has this once it has merged the slice. A project outside the repository's folders, such as one that a test writes, still may use the shared server; `tools/TestRound` switches it off for those.
+- **next step:** on a pipe name of its own, delete the `TMPDIR` of a running server, start a second server on the same name, and compare the programs with those of a build without a server.
+- **to win the time back:** an incremental build takes 7 to 36 s longer without a server ([measured](spec-quick-commit-check.md)). A server for each worktree, named through `SharedCompilationId`, can be tried when the cause is known, or what such servers cost in memory: the one of a commit check took up to 2.9 GB.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="preview-crashes-on-a-used-port"></a>
+
+### Preview crashes when its port is in use (the quick commit check, 1 January 2027)
+
+- **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
+- **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
+- **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
+- **next step:** Preview names the used port on its error stream and ends with an exit code of its own; the two tests stay as they are.
+- **owner:** the implementer of the quick commit check, in the next slice.
+- **status:** open.
+
+<a id="merge-hook-staged-files"></a>
+
+### A file staged during the merge hook goes into the merge unchecked (the quick commit check, 2 January 2027)
+
+- **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
+- **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
+- **why it may wait:** the hook is short, and the push hook runs the same quick tools again on every pushed commit.
+- **next step:** the same comparison of `git write-tree` in `pre-merge-commit`, with a test.
+- **owner:** the implementer of the quick commit check, in the next slice.
+- **status:** open.
+
+<a id="godot-exporter-crash"></a>
+
+### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
+
+- **source:** the first attempt to commit `ae889124`, 23:16:51, about 14 s after the exporter started, load average about 80.
+- **summary:** the step that packs the web game (`2dog.import --export-pack Web`) ended with code 139, so the hook refused the commit. The same staged files passed at the second attempt.
+- **evidence:** `EXC_BAD_ACCESS` at address 0x0 on a thread of Godot's own: `libgodot-editor.dylib+30017404`, called from `+21491420`. Report: `dotnet-2027-01-01-231653.ips` in `~/Library/Logs/DiagnosticReports`.
+- **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
+- **cause:** not known. The commit changed no scene, asset or C# of the game.
+- **if it comes again:** compare the two offsets first.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="arch-9a-row-count"></a>
+
+### `arch-9a-catalogue` expects 22 rows in the parts list (1 January 2027)
+
+- **source:** the review of `ae889124`; older than that slice.
+- **summary:** `tools/e2e/arch-9a-catalogue.test.ts:117` expects 22 rows, and the bundle gives 78, so the suite fails when it is run. The row positions in that file (`LAST_UNSCROLLED_ROW`, `LAST_ROW_Y_SCROLLED`) are for the same 22 rows.
+- **destination:** the browser phase, when the suite is switched on again.
 - **owner:** unassigned.
 - **status:** open.
 

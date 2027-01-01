@@ -3,11 +3,22 @@
 // ignored tools/e2e/.wire/ (see schemas/README.md). Import a generated name from './.wire/curious-contraptions/wire.ts', never
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
-import { readFileSync } from 'node:fs';
 import { ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, Quat4fT, Vec3fT, Vec3iT, SavedConstruction, WireRootIdentifier, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
-import type { ConstructionRecord, ConstructionRecordT, ElectricalSourceRecord, EnergyStoreReadRecord, InstanceRecord, PortRole, SavedConstructionT, WorkshopResponseT } from './.wire/curious-contraptions/wire.ts';
-import { PortRoleNames, PortRoleValues } from './.enums/schema-tables.ts';
+import type { BodyRead, CaptureLatchRead, ConnectionRecord, ConstructionRecord, ConstructionRecordT, ContactWorkStoreRecord, ElectricalSourceRecord, EnergyStoreReadRecord, InstanceRecord, PortRole, PuzzleRecord, SavedConstructionT, WorkshopConnectionDomain, WorkshopResponseT } from './.wire/curious-contraptions/wire.ts';
+import { PortRoleNames, PortRoleValues, WorkshopConnectionDomainNames } from './.enums/schema-tables.ts';
+import { fieldIn, listIn, readJson, textIn } from './json-fields.ts';
+import { present } from '../present.ts';
 import { openFrame, rootIdentifier } from '../runtime/wire-frame.ts';
+
+function isMember<T extends number>(names: Readonly<Record<T, string>>, value: number): value is T {
+    return Object.hasOwn(names, value);
+}
+
+/** A decoded number as a member of its closed set, typed by the set whose name table it is checked against; any other is refused. */
+export function member<T extends number>(names: Readonly<Record<T, string>>, value: number, field: string): T {
+    if (!isMember(names, value)) throw new Error(`unknown ${field} ${value}`);
+    return value;
+}
 
 // Every Workshop buffer is size-prefixed and carries its WireRootIdentifier, checked by wire-frame.ts.
 
@@ -30,10 +41,28 @@ export function sourceEnergy(source: ElectricalSourceRecord | null | undefined):
 export function energyStore(response: WorkshopResponse, id: bigint | null): EnergyStoreReadRecord {
     if (id === null) throw new Error('A store-less contact work names no energy store');
     for (let i = 0; i < response.energyStoresLength(); i++) {
-        const store = response.energyStores(i)!;
-        if (store.id() === id) return store;
+        const store = response.energyStores(i);
+        if (store?.id() === id) return store;
     }
     throw new Error(`Missing committed energy store ${id}`);
+}
+
+/** One paid contact work of a committed read; the bench's first has slot 0. */
+export function contactWork(read: WorkshopResponse, slot = 0): ContactWorkStoreRecord {
+    return present(read.contactWorks(slot), `contact work ${slot}`);
+}
+/** The energy store that one contact work of a committed read draws on. */
+export function workStore(read: WorkshopResponse, slot = 0): EnergyStoreReadRecord {
+    return energyStore(read, contactWork(read, slot).store());
+}
+export function electricalSource(read: WorkshopResponse, slot = 0): ElectricalSourceRecord {
+    return present(read.electrical(slot), `electrical source ${slot}`);
+}
+export function captureAt(read: WorkshopResponse, slot = 0): CaptureLatchRead {
+    return present(read.captures(slot), `capture ${slot}`);
+}
+export function bodyAt(read: WorkshopResponse, slot: number): BodyRead {
+    return present(read.bodies(slot), `body ${slot}`);
 }
 
 /** Contact-only reservoir fixtures expose counted hit batches and cumulative released work.
@@ -43,11 +72,11 @@ export function contactHits(responses: readonly WorkshopResponse[], slot = 0): {
     let previous: WorkshopResponse | undefined;
     for (const response of responses) {
         const after = response.contactWorks(slot);
-        const sameEpoch = previous && previous.epoch() === response.epoch();
-        const before = sameEpoch ? previous!.contactWorks(slot) : null;
+        const earlier = previous?.epoch() === response.epoch() ? previous : undefined;
+        const before = earlier?.contactWorks(slot);
         if (after && after.occurrenceCount() > (before?.occurrenceCount() ?? 0)) {
             const released = energyStore(response, after.store()).released();
-            const prior = sameEpoch && before ? energyStore(previous!, before.store()).released() : 0;
+            const prior = earlier && before ? energyStore(earlier, before.store()).released() : 0;
             hits.push({ response, count: after.occurrenceCount(), debit: released - prior });
         }
         previous = response;
@@ -63,13 +92,69 @@ export function decodeSavedConstruction(data: Uint8Array): SavedConstruction {
     return saved;
 }
 
+/** The construction inside a save. */
+export function savedConstruction(data: Uint8Array): ConstructionRecord {
+    return present(decodeSavedConstruction(data).construction(), 'its saved construction');
+}
+export function puzzleOf(construction: ConstructionRecord): PuzzleRecord {
+    return present(construction.puzzle(), 'the puzzle of its construction');
+}
+export function instanceAt(construction: ConstructionRecord, slot: number): InstanceRecord {
+    return present(construction.instances(slot), `saved instance ${slot}`);
+}
+export function instancesOf(construction: ConstructionRecord): InstanceRecord[] {
+    return Array.from({ length: construction.instancesLength() }, (_, slot) => instanceAt(construction, slot));
+}
+export function connectionAt(construction: ConstructionRecord, slot: number): ConnectionRecord {
+    return present(construction.connections(slot), `saved connection ${slot}`);
+}
+
+/** The declared generic parameters of a saved instance, in saved order. */
+export function parametersOf(instance: InstanceRecord): { key: string; value: number }[] {
+    return Array.from({ length: instance.parametersLength() }, (_, slot) => {
+        const entry = present(instance.parameters(slot), `parameter ${slot} of instance ${instance.id()}`);
+        return { key: present(entry.key(), `the key of parameter ${slot} of instance ${instance.id()}`), value: entry.value() };
+    });
+}
+
 /** One declared generic parameter of a saved instance, by its key; a missing key fails the suite. */
 export function parameter(instance: InstanceRecord, key: string): number {
-    for (let i = 0; i < instance.parametersLength(); i++) {
-        const entry = instance.parameters(i)!;
-        if (entry.key() === key) return entry.value();
-    }
-    throw new Error(`Instance ${instance.id()} has no declared parameter '${key}'`);
+    const entry = parametersOf(instance).find(candidate => candidate.key === key);
+    if (entry === undefined) throw new Error(`Instance ${instance.id()} has no declared parameter '${key}'`);
+    return entry.value;
+}
+
+/** A struct of the wire that holds three components: whole cells or the offset inside one. */
+interface WireAxes { x: () => number; y: () => number; z: () => number }
+interface Components { x: number; y: number; z: number }
+export interface BodyState { id: bigint; cell: Components; local: Components; rotation: Components & { w: number }; velocity: Components; angularVelocity: Components }
+
+export function componentsOf(axes: WireAxes | null): Components {
+    const vector = present(axes, 'a vector');
+    return { x: vector.x(), y: vector.y(), z: vector.z() };
+}
+
+/** Where a body or a saved instance is, in metres. */
+export function positionOf(placed: BodyRead | InstanceRecord): [number, number, number] {
+    const cell = componentsOf(placed.cell()), local = componentsOf(placed.local());
+    return [(cell.x + local.x) / 16, (cell.y + local.y) / 16, (cell.z + local.z) / 16];
+}
+export function rotationOf(placed: BodyRead | InstanceRecord): [number, number, number, number] {
+    const rotation = present(placed.rotation(), 'a rotation');
+    return [rotation.x(), rotation.y(), rotation.z(), rotation.w()];
+}
+
+/** The committed placement and motion of one body, for an exact comparison. */
+export function bodyState(body: BodyRead): BodyState {
+    const [x, y, z, w] = rotationOf(body);
+    return {
+        id: body.id(),
+        cell: componentsOf(body.cell()),
+        local: componentsOf(body.local()),
+        rotation: { x, y, z, w },
+        velocity: componentsOf(body.velocity()),
+        angularVelocity: componentsOf(body.angularVelocity()),
+    };
 }
 
 /** What a save says about the bench, without the revision. */
@@ -81,7 +166,7 @@ export function authoredState(bytes: Uint8Array | Buffer): AuthoredState {
     const { construction, ...save } = decodeSavedConstruction(bytes).unpack();
     // Admission requires construction, although the generated unpack type permits null.
     // The revision belongs to the current page.
-    const { revision: _revision, ...authoredConstruction } = construction!;
+    const { revision: _revision, ...authoredConstruction } = present(construction, 'its saved construction');
     return { ...save, construction: authoredConstruction };
 }
 
@@ -135,7 +220,7 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
         withMockFields(Object.assign(new ElectricalSourceRecordT(), { id: 1n, owner: 1n, enabled: ElectricalEnable.Enabled, available: true }), row)),
         WorkshopResponse.startElectricalVector);
     const contactWorkRows = params.contactWorks?.map(row =>
-        withMockFields(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n as bigint | null }), row)) ?? [];
+        withMockFields<ContactWorkStoreRecordT>(Object.assign(new ContactWorkStoreRecordT(), { id: 1n, owner: 1n, store: 1n }), row)) ?? [];
     const contactWorks = contactWorkRows.length > 0
         ? WorkshopResponse.createContactWorksVector(builder, builder.createObjectOffsetList(contactWorkRows)) : 0;
     const energyStores = structVector(builder, params.energyStores?.map(row =>
@@ -181,17 +266,17 @@ function structVector(builder: flatbuffers.Builder, rows: flatbuffers.IGenerated
 
 // A saved connection's from_socket and to_socket are the endpoint part's declared-port index: the port's position in that element's
 // port list in the generated bundle (WorkshopAuthoringFlatBuffers writes it from DeclaredPorts, which reads only the bundle).
-interface BundlePorts { Metadata: { Id: string }; Ports: { Role: string }[] }
 let declared: ReadonlyMap<string, readonly PortRole[]> | undefined;
 
 function declaredRoles(): ReadonlyMap<string, readonly PortRole[]> {
     if (declared) return declared;
-    const bundle = JSON.parse(readFileSync(new URL('../../elements/elements.bundle.json', import.meta.url), 'utf8')) as { Elements: BundlePorts[] };
     const roles = new Map<string, readonly PortRole[]>();
-    for (const element of bundle.Elements) {
-        roles.set(element.Metadata.Id, element.Ports.map(port => {
-            const role = PortRoleValues.find(value => PortRoleNames[value] === port.Role);
-            if (role === undefined) throw new Error(`The bundle's ${element.Metadata.Id} declares the unknown port role '${port.Role}'.`);
+    for (const element of listIn(readJson('../../elements/elements.bundle.json'), 'Elements')) {
+        const id = textIn(fieldIn(element, 'Metadata'), 'Id');
+        roles.set(id, listIn(element, 'Ports').map(port => {
+            const name = textIn(port, 'Role');
+            const role = PortRoleValues.find(value => PortRoleNames[value] === name);
+            if (role === undefined) throw new Error(`The bundle's ${id} declares the unknown port role '${name}'.`);
             return role;
         }));
     }
@@ -220,4 +305,13 @@ export function declaredSocket(construction: ConstructionRecord, instance: bigin
         throw new Error(`Saved instance ${instance} does not declare exactly one ${PortRoleNames[role]} port.`);
     }
     return socket;
+}
+
+/** Whether the construction saved a link of this domain from the one port to the other. */
+export function hasConnection(construction: ConstructionRecord, source: bigint, target: bigint, domain: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean {
+    // A saved link carries each endpoint's declared-port index for the role it joins.
+    const fromSocket = declaredSocket(construction, source, from), toSocket = declaredSocket(construction, target, to);
+    return Array.from({ length: construction.connectionsLength() }, (_, slot) => connectionAt(construction, slot)).some(edge =>
+        edge.source() === source && edge.target() === target && member(WorkshopConnectionDomainNames, edge.domain(), 'connection domain') === domain &&
+        edge.fromSocket() === fromSocket && edge.toSocket() === toSocket);
 }

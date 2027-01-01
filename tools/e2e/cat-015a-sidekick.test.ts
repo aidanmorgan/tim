@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
-import { decodeWorkshopResponse, energyStore, decodeSavedConstruction, authoredState, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
+import { lastOf } from './last-of.ts';
+import { authoredState, contactHits, contactWork, decodeWorkshopResponse, instanceAt, parameter, positionOf, puzzleOf, savedConstruction, storedEnergy, workStore } from './workshop-wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum Scenario { Paid='paid', Unpaid='unpaid', Miss='miss' }
@@ -31,15 +32,12 @@ for(const scenario of [Scenario.Paid,Scenario.Unpaid,Scenario.Miss]) {
             }
             await driver.page.keyboard.press('Escape');
             const {slot:initialBytes}=await driver.save();
-            const initialFb=decodeSavedConstruction(initialBytes);
-            const construction=initialFb.construction()!;
-            const bumper=construction.instances(2)!;
+            const construction=savedConstruction(initialBytes);
+            const bumper=instanceAt(construction, 2);
             const owner=bumper.id();
-            assert.equal(construction.puzzle()!.id(),4,'Canonical named Sidekick puzzle');
+            assert.equal(puzzleOf(construction).id(),4,'Canonical named Sidekick puzzle');
             assert.equal(construction.connectionsLength(),0,'Sidekick has no energy supplier');
-            const pos0=(bumper.cell()!.x()+bumper.local()!.x())/16;
-            const pos1=(bumper.cell()!.y()+bumper.local()!.y())/16;
-            const pos2=(bumper.cell()!.z()+bumper.local()!.z())/16;
+            const [pos0,pos1,pos2]=positionOf(bumper);
             if(scenario===Scenario.Miss) assert.ok(pos0<-5 && pos0>-5.6,'Gizmo moves the sphere clear of the falling ball');
             else assert.ok(Math.abs(pos0+3.3)<.001);
             assert.ok(Math.abs(pos1-1)<.001);assert.equal(pos2,0);
@@ -51,30 +49,30 @@ for(const scenario of [Scenario.Paid,Scenario.Unpaid,Scenario.Miss]) {
                 if(body)samples.push({x:body.px,y:body.py,z:body.pz,vx:body.vx,vy:body.vy});
                 await driver.page.waitForTimeout(35);
             }
-            await driver.pauseSimulation();const after=reads.at(-1)!;
+            await driver.pauseSimulation();const after=lastOf(reads);
             const rings=await driver.readAnimationSamplesForTarget(String((2n<<32n)+owner));
             // Story 9A.23 D9: hits and their debits from the owner's stores (the occurrence rows are device-private).
             const powered=contactHits(events).filter(hit=>hit.debit>0);
             const lastHit=contactHits(reads).at(-1);
             if(scenario===Scenario.Paid){
                 assert.equal(await driver.readCaptured(),1);
-                assert.ok(powered.length>0 && storedEnergy(energyStore(after, after.contactWorks(0)!.store()))<32);
+                assert.ok(powered.length>0 && storedEnergy(workStore(after))<32);
                 assert.ok(samples.some(body=>body.vx>2 && body.vy>2),'Radial powered rebound observed');
                 assert.ok(rings.some(value=>value.value>.5));assert.equal(rings.at(-1)?.value,0);
             }else{
                 assert.equal(await driver.readCaptured(),0);assert.equal(powered.length,0);
                 assert.ok(rings.every(value=>value.value===0),'Rejected/unpaid contact has no powered ring');
                 if(scenario===Scenario.Unpaid){
-                    assert.ok(after.contactWorks(0)!.occurrenceCount()>0,'Ordinary contact occurred');
+                    assert.ok(contactWork(after).occurrenceCount()>0,'Ordinary contact occurred');
                     assert.ok(lastHit,'Ordinary contact is a hit');assert.equal(lastHit.debit,0,'Ordinary contact is passive');
                     assert.ok(samples.some(body=>body.vy>0),'Ordinary bounce remains');
-                }else assert.equal(after.contactWorks(0)!.occurrenceCount(),0);
+                }else assert.equal(contactWork(after).occurrenceCount(),0);
             }
             const solved=await driver.readCaptured();
-            await driver.reset();const reset=reads.at(-1)!;
-            assert.equal(storedEnergy(energyStore(reset, reset.contactWorks(0)!.store())),scenario===Scenario.Unpaid?0:32);assert.equal(reset.contactWorks(0)!.occurrenceCount(),0);
+            await driver.reset();const reset=lastOf(reads);
+            assert.equal(storedEnergy(workStore(reset)),scenario===Scenario.Unpaid?0:32);assert.equal(contactWork(reset).occurrenceCount(),0);
             assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initialBytes));assert.deepEqual(errors,[]);
-            console.log(JSON.stringify({scenario,solved,debit:lastHit?.debit??0,remaining:after.contactWorksLength()>0?storedEnergy(energyStore(after, after.contactWorks(0)!.store())):0,samples}));
+            console.log(JSON.stringify({scenario,solved,debit:lastHit?.debit??0,remaining:after.contactWorksLength()>0?storedEnergy(workStore(after)):0,samples}));
         }catch(error){console.error(JSON.stringify({scenario,errors}));await driver.page.screenshot({path:`/tmp/sidekick-${scenario}-failure.png`});throw error;}
         finally{await driver.close();}
     });

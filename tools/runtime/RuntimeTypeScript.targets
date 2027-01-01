@@ -39,7 +39,7 @@
   <ItemGroup>
     <_RuntimeTypeScriptCopies Include="CuriousContraptions.Simulation/wwwroot/worker.js;CuriousContraptions.web/wwwroot/event-ring-cursor.js;CuriousContraptions.web/wwwroot/tick-ring.js;CuriousContraptions.web/wwwroot/workshop-observation.js;CuriousContraptions.web/wwwroot/workshop-client.js;CuriousContraptions.Animation.Worker/wwwroot/worker.js;CuriousContraptions.web/wwwroot/workshop-isolation.js;CuriousContraptions.web/wwwroot/workshop-isolation-worker.js;CuriousContraptions.web/wwwroot/workshop-start.js;CuriousContraptions.web/wwwroot/workshop-bootstrap.js" />
     <_RuntimeTypeScriptPublished Include="@(_RuntimeTypeScriptCopies->'$(RuntimeTypeScriptRoot)%(Identity)')" />
-    <RuntimeTypeScriptTool Include="$(RuntimeTypeScriptRoot)tools/workshop-console*.ts;$(RuntimeTypeScriptRoot)tools/workshop-close-findings*.ts" />
+    <RuntimeTypeScriptTool Include="$(RuntimeTypeScriptRoot)tools/present.ts;$(RuntimeTypeScriptRoot)tools/workshop-console*.ts;$(RuntimeTypeScriptRoot)tools/workshop-close-findings*.ts" />
     <RuntimeTypeScriptHarness Include="$(RuntimeTypeScriptRoot)tools/runtime/**/*.ts" Exclude="$(RuntimeTypeScriptRoot)tools/runtime/**/*.d.ts" />
     <_RuntimeTypeScriptEmitted Include="@(_RuntimeTypeScriptCopies->'$(_RuntimeTypeScriptOutput)%(Identity)');@(RuntimeTypeScriptTool->'$(_RuntimeTypeScriptOutput)tools/%(Filename).js');@(RuntimeTypeScriptHarness->'$(_RuntimeTypeScriptOutput)tools/runtime/%(RecursiveDir)%(Filename).js');$(_CompiledWireDirectory)wire.js;$(_RuntimeTypeScriptOutput)tools/e2e/.enums/mirrored.js;$(_RuntimeTypeScriptOutput)tools/e2e/.enums/schema-tables.js" />
     <_MirroredEnumInput Include="$(_EnumMirrorSourceRoot)**/*.cs" Exclude="$(_EnumMirrorSourceRoot)bin/**;$(_EnumMirrorSourceRoot)obj/**" />

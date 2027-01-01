@@ -115,6 +115,8 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("--skip-csharp")]
     [InlineData("oxlint")]
     [InlineData("--commit")]
+    [InlineData("--commit=.")]
+    [InlineData("--for=1")]
     public async Task AnUnknownArgumentIsRefusedBeforeAnyToolStarts(string argument)
     {
         AssertFault(await scene.CheckAsync(argument), "check");
@@ -138,13 +140,34 @@ public sealed class CheckCommandTests : IDisposable
     public async Task AnInterruptedCheckEndsItsToolsAndLeavesNoFile(string tool, string signal)
     {
         scene.Answer(tool, $"[ $name = dotnet ] || touch \"$TMPDIR/left\"; sleep 300 & echo $! > \"$STAND_IN/sleeper\"; kill -{signal} $PPID; wait");
-        var result = await scene.CheckAsync("--commit", scene.Repository);
+        var result = await scene.CheckCommitAsync();
         AssertFault(result, "check");
         Assert.Contains($"SIG{signal}", result.Report.GetRawText(), StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(scene.Temporary));
-        var sleeper = await scene.RunAsync(scene.Tree, "ps", "-o", "stat=", "-p", (await File.ReadAllTextAsync(Path.Combine(scene.Answers, "sleeper"), TestContext.Current.CancellationToken)).Trim());
-        // Nothing, or Z for a process that has ended and is not cleared away yet.
-        Assert.True(sleeper.Output.Trim() is "" or ['Z', ..], sleeper.Output);
+        await scene.AssertEndedAsync("sleeper");
+    }
+
+    /// <summary>The first C# step leaves a stand-in compiler server running, which is in no process group of the steps after it. The second
+    /// step passes, fails, or interrupts the check.</summary>
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("exit 1", 2)]
+    [InlineData("kill -TERM $PPID; sleep 300", 2)]
+    public async Task TheCompilerServerOfACheckEndsWithIt(string second, int expected)
+    {
+        scene.Answer("dotnet", $$"""
+            if [ -f "$STAND_IN/server" ]; then {{(second.Length == 0 ? ":" : second)}}
+            else
+                touch "$STAND_IN/$SharedCompilationId" "/tmp/$SharedCompilationId"
+                tail -f "$STAND_IN/$SharedCompilationId" &
+                echo "/tmp/$SharedCompilationId" > "$STAND_IN/socket"
+                echo $! > "$STAND_IN/server"
+            fi
+            """);
+        var (exitCode, report) = await scene.CheckCommitAsync();
+        Assert.True(exitCode == expected, report.GetRawText());
+        await scene.AssertEndedAsync("server");
+        Assert.False(File.Exists((await File.ReadAllTextAsync(Path.Combine(scene.Answers, "socket"), TestContext.Current.CancellationToken)).Trim()));
     }
 
     /// <summary>Both runs check the same tree. Each waits inside tsc until the other is there, so they overlap. When the other one does not
@@ -180,7 +203,7 @@ public sealed class CheckCommandTests : IDisposable
     public async Task ACommitWithAQuickFindingOrFaultReportsEverythingAfterTheQuickToolsAsNotRun(string tool, string answer, int expected)
     {
         scene.Answer(tool, answer);
-        var (exitCode, report) = await scene.CheckAsync("--commit", scene.Repository);
+        var (exitCode, report) = await scene.CheckCommitAsync();
         Assert.Equal(expected, exitCode);
         Assert.Equal("C# builds and gate tests, tsc-shipped, tsc-e2e, oxlint-typed: the tools before them did not pass", report.GetProperty("notRun").GetString());
         Assert.DoesNotContain(scene.Started, start => start.Contains("|dotnet ", StringComparison.Ordinal));
@@ -190,12 +213,67 @@ public sealed class CheckCommandTests : IDisposable
     [Fact]
     public async Task ACleanCommitRunsEverythingAndLeavesNoBinaryLog()
     {
-        var (exitCode, report) = await scene.CheckAsync("--commit", scene.Repository);
+        var (exitCode, report) = await scene.CheckCommitAsync();
         Assert.Equal((0, """{"ok":true}"""), (exitCode, report.GetRawText()));
         Assert.Empty(Directory.GetFileSystemEntries(scene.Temporary));
     }
 
-    /// <summary>The first case is the second build of the solution: MSBuild gives the full path, and says each error twice.</summary>
+    /// <summary>An MSBuild process that outlives its build keeps its memory for hours, and no later check uses it. The usual compiler server
+    /// is shared by all worktrees, so a broken one would spoil every check: each check names a server of its own.</summary>
+    [Fact]
+    public async Task NoCSharpStepSharesItsBuildProcessesWithAnotherCheck()
+    {
+        const string own = """
+            echo "$SharedCompilationId" >> "$STAND_IN/servers"
+            [ "${MSBUILDDISABLENODEREUSE:-} ${UseSharedCompilation:-}" = "1 true" ] || { echo "error X1: $* shares its processes"; exit 1; }
+            """;
+        foreach (var tool in new[] { "dotnet", "staged-tests", "gate-tests" }) scene.Answer(tool, own);
+        for (var run = 0; run < 2; run++)
+        {
+            var (exitCode, report) = await scene.CheckCommitAsync();
+            Assert.Equal((0, """{"ok":true}"""), (exitCode, report.GetRawText()));
+        }
+        var servers = (await File.ReadAllLinesAsync(Path.Combine(scene.Answers, "servers"), TestContext.Current.CancellationToken)).Distinct().ToArray();
+        Assert.Equal(2, servers.Length);
+        Assert.DoesNotContain("", servers);
+    }
+
+    /// <summary>The build of 1 January 2027: a program that it had just compiled could not start, and every type that the program should have
+    /// written was missing. MSBuild's output has only the exit code; the reason is in its binary log, which is a gzip file.</summary>
+    [Theory]
+    [InlineData("TypeLoadException: Could not load type 'Program' from assembly 'Maker' because the format is invalid.", 2)]
+    [InlineData("InvalidOperationException: The package has no name.", 1)]
+    public async Task AProgramThatTheCompilerBrokeIsAFaultAndNoListOfMissingTypes(string reason, int expected)
+    {
+        scene.Answer("dotnet", $$"""
+            case "$*" in *solution.binlog)
+                for argument; do :; done
+                echo "Unhandled exception. System.{{reason}}" | gzip > "${argument#-bl:}"
+                echo "ui/Part.cs(9,3): error CS0246: The type 'Made' could not be found [$2]"
+                echo "ui/Maker.csproj(33,5): error MSB3073: The command \"Maker.dll\" exited with code 134. [$2]"
+                exit 1 ;;
+            esac
+            """);
+        var (exitCode, report) = await scene.CheckCommitAsync();
+        Assert.Equal(expected, exitCode);
+        Assert.Equal(expected == 2, report.GetRawText().Contains("The compiler wrote a broken program", StringComparison.Ordinal));
+        Assert.Equal(expected == 1, report.TryGetProperty("issues", out _));
+        Assert.Single(Directory.GetFiles(scene.Temporary, "solution.binlog", SearchOption.AllDirectories));
+    }
+
+    /// <summary>The test host broke down after its last test had passed, so its output names no failed test.</summary>
+    [Fact]
+    public async Task ATestHostThatBreaksDownIsAFaultAndItsOutputStays()
+    {
+        scene.Answer("gate-tests", "echo 'The active test run was aborted. Reason: Test host process crashed'; echo 'Unhandled exception. System.Exception: late' >&2; exit 1");
+        var (exitCode, report) = await scene.CheckCommitAsync();
+        Assert.Equal(2, exitCode);
+        var output = await File.ReadAllTextAsync(report.GetProperty("faults")[0].GetProperty("raw").GetString()!, TestContext.Current.CancellationToken);
+        Assert.Contains("Test host process crashed", output, StringComparison.Ordinal);
+        Assert.Contains("System.Exception: late", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>The first case is the PLAYTEST build: MSBuild gives the full path, and says each error twice.</summary>
     [Theory]
     [InlineData("dotnet", """case "$*" in *playtest.binlog) for i in 1 2; do echo "  $(dirname "$2")/ui/Part.cs(9,3): error CA1822: Mark it static. [$2]"; done; exit 1 ;; esac""", "csharp-playtest", "CA1822", "ui/Part.cs:9", "csharp-web-restore")]
     [InlineData("staged-tests", "printf 'Not staged:\\n  ui/New.cs\\nEnd of the list.\\n' >&2; exit 1", "staged-tests", "staged-source", "ui/New.cs", "csharp-gate-tests")]
@@ -205,7 +283,7 @@ public sealed class CheckCommandTests : IDisposable
     public async Task ACSharpFindingIsReportedOnceAndTheStepsAfterItAreNamedAsNotRun(string tool, string answer, string name, string rule, string at, string? next)
     {
         scene.Answer(tool, answer);
-        var (exitCode, report) = await scene.CheckAsync("--commit", scene.Repository);
+        var (exitCode, report) = await scene.CheckCommitAsync();
         Assert.Equal(1, exitCode);
         var issue = Assert.Single(report.GetProperty("issues").EnumerateArray());
         var finding = Assert.Single(issue.GetProperty("findings").EnumerateArray());
@@ -258,7 +336,7 @@ public sealed class CheckCommandTests : IDisposable
     [Fact]
     public async Task ACommitCannotBeReducedToTheTypedSteps()
     {
-        AssertFault(await scene.CheckAsync("--commit", scene.Repository, "--built"), "check");
+        AssertFault(await scene.CheckCommitAsync("--built"), "check");
         Assert.Empty(scene.Started);
     }
 
@@ -267,7 +345,7 @@ public sealed class CheckCommandTests : IDisposable
     public async Task AnEmptyRunOfTheGateTestsIsAFault()
     {
         scene.Answer("gate-tests", "echo 'No test matches the given testcase filter.'; exit 1");
-        AssertFault(await scene.CheckAsync("--commit", scene.Repository), "csharp-gate-tests");
+        AssertFault(await scene.CheckCommitAsync(), "csharp-gate-tests");
     }
 
     public void Dispose() => scene.Dispose();

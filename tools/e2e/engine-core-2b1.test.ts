@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
-import { authoredState, decodeSavedConstruction } from './workshop-wire.ts';
+import { authoredState, instancesOf, savedConstruction } from './workshop-wire.ts';
 
 describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose Publishing)', () => {
     let driver: WorkshopDriver;
@@ -22,7 +22,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Real-time ball drop and Workbench interaction without host validation overhead or errors', { timeout: 120000 }, async () => {
@@ -125,8 +125,8 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         driver.page.on('console', failureHandler);
         const intact = (await driver.save()).slot;
         const bench = authoredState(intact);
-        const ids = decodeSavedConstruction(intact).construction()!;
-        assert.deepEqual(Array.from({ length: ids.instancesLength() }, (_, i) => ids.instances(i)!.partId()), ['ball'],
+        const ids = savedConstruction(intact);
+        assert.deepEqual(instancesOf(ids).map(instance => instance.partId()), ['ball'],
             'the saved bench names its ball by the bundle element id');
         // The FlatBuffers string: a u32 length, the id's bytes and a terminating zero.
         const needle = [4, 0, 0, 0, ...new TextEncoder().encode('ball'), 0];
@@ -134,7 +134,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
             .filter(i => needle.every((byte, j) => intact[i + j] === byte));
         assert.equal(at.length, 1, 'the save holds the element id exactly once');
         const unknown = new Uint8Array(intact);
-        unknown.set(new TextEncoder().encode('kite'), at[0]! + 4);
+        unknown.set(new TextEncoder().encode('kite'), at[0] + 4);
         await driver.writeSavedSlot(unknown);
         const refusal = await driver.loadRefused();
         assert.match(refusal, /WorkshopSaveRejectedException/u, 'the refusal is the typed save rejection');

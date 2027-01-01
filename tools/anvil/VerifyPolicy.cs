@@ -1525,9 +1525,9 @@ internal static partial class MaintainabilityGate
     {
         // Each project build writes to its own folder under the gate's temporary directory, so the checkout's bin and obj
         // folders, and the normal verification builds and compiler logs made from them, are left as they were. The one
-        // exception is the root game project: the Godot SDK fixes its output under .godot/mono/temp. The builds therefore
-        // run in the order of the documented verification capture (playtest, solution, web), which leaves that project
-        // as the same variant, from the same sources, that the capture leaves.
+        // exception is the root game project: the Godot SDK fixes its output under .godot/mono/temp. The PLAYTEST build
+        // therefore runs first here, so that this project is left in its usual variant. It compiles the whole solution a
+        // second time on purpose: in a folder of its own it finds no output of another build to refer to.
         yield return new("playtest", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:PlaytestDiagnostics=true",
             .. Isolated(work, "playtest")], Coupling: true);
         yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", .. Isolated(work, "solution")], Coupling: true);

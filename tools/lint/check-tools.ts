@@ -1,17 +1,24 @@
 // The tools of the one code check, and the list of similar code for a review. start.ts compiles and runs this file.
-// The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow, and then the typed steps, which
-// read TypeScript that the C# builds write: the current folder is then a copy of what that repository is about to commit. With --built, only
+// The quick tools run all at once, in the current folder. With --commit <repository> --for <process>, the C# steps follow, and then the typed
+// steps, which read TypeScript that the C# builds write: the current folder is then a copy of what that process is about to commit to that
+// repository. One such check runs at a time. With --built, only
 // the typed steps run, in a folder that is built: GitHub runs the quick tools before its builds. The one line of JSON says what was found,
 // and names a tool's complete output only where that tool found something. It also names what did not run.
-import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { closeSync, ftruncateSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { gunzipSync } from 'node:zlib';
 
 /** The findings printed for one tool; its raw file has them all. */
 const MOST_FINDINGS = 10;
 const LONGEST_MESSAGE = 240;
+const LOCKF = '/usr/bin/lockf';
+/** The exit code of lockf when somebody else has the lock (EX_TEMPFAIL). */
+const LOCK_IS_TAKEN = 75;
 
 enum Tool {
     Suppressions = 'suppressions',
@@ -90,6 +97,18 @@ const matches = (source: string, pattern: RegExp, rule: string, message = ''): F
 /** The lines of tsc, the C# compiler and MSBuild. The place and the rule can be missing. */
 const compilerErrors = (run: Run): Finding[] =>
     matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gmu, 'build');
+
+/** How .NET says that it cannot load the program it starts. MSBuild leaves these words out of its quiet output, and its binary log has them. */
+const BROKEN_PROGRAM = ['TypeLoadException', 'BadImageFormatException', 'InvalidProgramException'].map(name => `Unhandled exception. System.${name}`);
+
+/** On 1 January 2027 a compiler server wrote programs that cannot start. The build then reports hundreds of missing types, and no source is wrong. */
+function buildErrors(run: Run, log: string): Finding[] {
+    const ended = /\bexited with code 134\b/u.test(run.stdout) ? gunzipSync(readFileSync(log)) : undefined;
+    if (ended !== undefined && BROKEN_PROGRAM.some(words => ended.includes(words))) {
+        throw new Error(`The compiler wrote a broken program. No source is at fault. Log: ${log}`);
+    }
+    return compilerErrors(run);
+}
 
 /** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
 function typeFindings(run: Run): Finding[] {
@@ -213,7 +232,7 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
     // One project at a time: a fresh tree restored in parallel races on shared obj/ files.
     const restore = (tool: Tool, project: string): Check => ({ tool, findings: compilerErrors,
         command: ['dotnet', 'restore', project, '-nologo', '-v', 'q', '--disable-parallel', '-noAutoResponse'] });
-    const build = (tool: Tool, log: string, project: string, ...properties: string[]): Check => ({ tool, findings: compilerErrors,
+    const build = (tool: Tool, log: string, project: string, ...properties: string[]): Check => ({ tool, findings: run => buildErrors(run, `${logs}/${log}.binlog`),
         command: ['dotnet', 'build', project, ...properties, '-nologo', '-v', 'q', '--no-restore', '--no-incremental', '-noAutoResponse', `-bl:${logs}/${log}.binlog`] });
     // A file-based app refuses the switches that only MSBuild has.
     const app = (tool: Tool, log: string, file: string): Check => ({ tool, findings: compilerErrors,
@@ -221,8 +240,8 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
     return [
         restore(Tool.SolutionRestore, solution),
         build(Tool.SolutionBuild, 'solution', solution),
-        // The code that only the browser preview has.
-        build(Tool.PlaytestBuild, 'playtest', solution, '-p:PlaytestDiagnostics=true'),
+        // The projects that the browser preview compiles with other switches, against the references that the solution build has just made.
+        build(Tool.PlaytestBuild, 'playtest', path.join(snapshot, 'CuriousContraptions.Playtest.slnf'), '--no-dependencies', '-p:PlaytestDiagnostics=true'),
         // The solution leaves the web host's browser build to the publish. This compiles its sources, without an app bundle or an import.
         restore(Tool.WebRestore, web),
         build(Tool.WebBuild, 'web', web, '-p:WasmBuildOnlyAfterPublish=true', '-p:TwoDogAutoImport=false'),
@@ -240,7 +259,7 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
 }
 
 /**
- * Both outputs go to files. With pipes, the compiler servers that a build leaves running would hold them open, and the end would not come.
+ * Both outputs go to files. With pipes, a process that a tool leaves running would hold them open, and the end would not come.
  * Each tool leads a process group of its own (detached), so an interruption also ends the programs that the tool started.
  */
 function execute({ command: [program = '', ...rest], environment }: Check, place: Place, raw: string): Promise<Run> {
@@ -321,15 +340,89 @@ function stepsLeft(steps: readonly Check[], results: readonly Result[]): string 
     return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
 }
 
+/** Locks an open file, unless another check has it. */
+function takeLock(lock: number): boolean {
+    const { status, error } = spawnSync(LOCKF, ['-s', '-t', '0', '3'], { stdio: ['ignore', 'ignore', 'inherit', lock] });
+    if (error) throw new Error(`The commit check needs ${LOCKF}, a program of macOS, to run one at a time.`, { cause: error });
+    if (status !== 0 && status !== LOCK_IS_TAKEN) throw new Error(`lockf ended with code ${status}.`);
+    return status === 0;
+}
+
+/** Waits by the name of the file: then lockf sleeps in the system. Given an open file, it asks without a pause and keeps a processor busy. */
+async function waitForLock(file: string, interrupted: AbortSignal): Promise<void> {
+    const free: Promise<unknown[]> = once(spawn(LOCKF, ['-k', file, '/usr/bin/true'], { stdio: ['ignore', 'ignore', 'inherit'], signal: interrupted }), 'exit');
+    const [code] = await free.catch((error: unknown) => {
+        interrupted.throwIfAborted(); // Its reason says more than "The operation was aborted".
+        throw error;
+    });
+    if (code !== 0) throw new Error(`lockf could not wait for ${file}.`);
+}
+
+/**
+ * Whom a check waits for. Only the holder writes its name, and it has the lock until it ends, so a name counts while its process runs. There
+ * is none while the holder has not written it yet, or when another waiting check has only just tried the lock.
+ */
+function readHolder(file: string): string {
+    const name = readFileSync(file, 'utf8').trim();
+    const unknown = `another one, whose process is not known yet; ${file} names it as soon as it is`;
+    const id = /\(process (?<id>\d+),/u.exec(name)?.groups?.['id'];
+    if (id === undefined) return unknown;
+    try { process.kill(Number(id), 0); } catch { return unknown; } // It has ended.
+    return `the one of ${name}`;
+}
+
+/**
+ * Waits until no other worktree of the repository has its commit checked: one check alone can keep the whole computer busy. lockf locks the
+ * open file, which only this process keeps, so the system frees the lock when the check ends, in whatever way, and not before. A slow check
+ * is no failed check, so the wait has no limit. The file names the holder: this process, which ends everything that it started when it is ended.
+ */
+async function takeTurn(repository: string, interrupted: AbortSignal): Promise<void> {
+    const folder = execFileSync('git', ['-C', repository, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+    const file = path.join(folder, 'commit-check.lock');
+    const lock = openSync(file, 'a+');
+    // Of several that wait, one gets the lock. The others say for whom they wait now, and wait again.
+    while (!takeLock(lock)) {
+        console.error(`This commit check waits for ${readHolder(file)}. One runs at a time.`);
+        await waitForLock(file, interrupted);
+    }
+    process.on('exit', () => { ftruncateSync(lock); });
+    ftruncateSync(lock);
+    writeSync(lock, `${repository} (process ${process.pid}, since ${new Date().toLocaleTimeString('en-GB')})\n`);
+}
+
+/** Ends the check, also while it waits, soon after the process that commits has ended: nobody takes its result any more. */
+function endWithCommit(committer: number, interrupted: AbortSignal): AbortSignal {
+    const gone = new AbortController();
+    setInterval(() => {
+        try { process.kill(committer, 0); } catch (error) { gone.abort(new Error(`The commit, process ${committer}, has ended.`, { cause: error })); }
+    }, 1000).unref();
+    return AbortSignal.any([interrupted, gone.signal]);
+}
+
+/** Ends the compiler server of this name and removes its socket. pkill answers 1 when there is none: no step has started it, or it has ended. */
+function endCompiler(name: string): void {
+    const { status, error } = spawnSync('pkill', ['-KILL', '-f', name]);
+    if (status !== 0 && status !== 1) throw new Error(`The compiler server ${name} may still run.`, { cause: error });
+    rmSync(`/tmp/${name}`, { force: true });
+}
+
+/**
+ * Runs the C# steps with processes that no other build uses and that end here. MSBuild's would stay for hours, and no later check could use
+ * them: each has its own folder. The usual compiler server serves every worktree, so one broken server would spoil them all. Without any
+ * server each project starts the compiler anew, which takes minutes. The settings win over those of the shell that commits.
+ */
+async function runCSharp(checks: readonly Check[], repository: string, reports: string, interrupted: AbortSignal): Promise<Result[]> {
+    const compiler = `commit-check-${randomUUID()}`;
+    const environment = { ...process.env, MSBUILDDISABLENODEREUSE: '1', UseSharedCompilation: 'true', SharedCompilationId: compiler };
+    try { return await runInOrder(checks, { folder: path.resolve(repository), reports, environment, interrupted }); } finally { endCompiler(compiler); }
+}
+
 /** The C# steps, and after them the typed steps. */
 async function runBuilds(repository: string, reports: string, interrupted: AbortSignal): Promise<Outcome> {
-    const logs = mkdtempSync(path.join(reports, 'binlogs-'));
-    try {
-        const checks = csharpChecks(process.cwd(), logs);
-        const results = await runInOrder(checks, { folder: path.resolve(repository), reports, environment: process.env, interrupted });
-        if (allClean(results)) results.push(...await runTyped(reports, interrupted));
-        return { results, notRun: stepsLeft([...checks, ...TYPED], results) };
-    } finally { rmSync(logs, { recursive: true }); }
+    const checks = csharpChecks(process.cwd(), mkdtempSync(path.join(reports, 'binlogs-')));
+    const results = await runCSharp(checks, repository, reports, interrupted);
+    if (allClean(results)) results.push(...await runTyped(reports, interrupted));
+    return { results, notRun: stepsLeft([...checks, ...TYPED], results) };
 }
 
 /** JSON leaves out a count that is undefined. */
@@ -350,8 +443,8 @@ function report(results: readonly Result[], notRun?: string): ExitCode {
 
 /** Gives a run the tools of node_modules, in the current folder. */
 async function withTools(reports: string, interrupted: AbortSignal, run: (place: Place) => Promise<Result[]>): Promise<Result[]> {
-    // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
-    // compiler server has a short limit for its path.
+    // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep
+    // the computer's folder.
     const temporary = mkdtempSync(path.join(reports, 'temporary-'));
     const environment = { ...process.env, TMPDIR: temporary, PATH: `${path.join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
     const results = await run({ folder: process.cwd(), reports, environment, interrupted });
@@ -429,9 +522,12 @@ async function runOnBuilt(reports: string, interrupted: AbortSignal): Promise<Ou
 }
 
 /** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
-export async function check(interrupted: AbortSignal): Promise<void> {
-    const { commit: repository, built } = parseArgs({ options: { commit: { type: 'string' }, built: { type: 'boolean' } } }).values;
+export async function check(interruption: AbortSignal): Promise<void> {
+    const { commit: repository, for: committer, built } = parseArgs({ options: { commit: { type: 'string' }, for: { type: 'string' }, built: { type: 'boolean' } } }).values;
     if (built && repository !== undefined) throw new Error('Give --commit or --built: a commit runs the typed steps itself.');
+    if ((repository === undefined) !== (committer === undefined)) throw new Error('Give --commit <repository> together with --for <the process that commits>.');
+    const interrupted = committer === undefined ? interruption : endWithCommit(Number(committer), interruption);
+    if (repository !== undefined) await takeTurn(repository, interrupted);
     // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
     const reports = realpathSync(mkdtempSync(path.join(tmpdir(), 'check-')));
     const { results, notRun } = built ? await runOnBuilt(reports, interrupted) : await runFromTheStart(repository, reports, interrupted);

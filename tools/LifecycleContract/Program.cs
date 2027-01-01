@@ -34,6 +34,17 @@ internal static class Program
         catch(Exception error)when(error is ArgumentException or JsonException or OverflowException){return;}
         throw new InvalidOperationException("Invalid fixture accepted.");
     }
+    private static FailureExpectation ExpectedFailure(FailurePoint point)=>point switch
+    {
+        FailurePoint.AfterCommit=>new FailureExpectation(AuthorityResult.Committed,UiResult.Pending),
+        FailurePoint.Recipient=>new FailureExpectation(AuthorityResult.Committed,UiResult.Indeterminate),
+        FailurePoint.Restore=>new FailureExpectation(AuthorityResult.IntegrityLost,UiResult.Indeterminate),
+        FailurePoint.ProcessDeath=>new FailureExpectation(AuthorityResult.Unknown,UiResult.Indeterminate),
+        FailurePoint.Admitted=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Pending),
+        FailurePoint.Schema or FailurePoint.Candidate or FailurePoint.Capture or FailurePoint.Mutation or FailurePoint.Seal or
+            FailurePoint.BeforeCommit or FailurePoint.Storage=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Unchanged),
+        _=>throw new InvalidOperationException($"No expectation for the failure point {point}.")
+    };
     private static int Main()
     {
         try { RuntimeProviders.Core(); }
@@ -103,21 +114,7 @@ internal static class Program
         foreach(var point in Enum.GetValues<FailurePoint>())
         foreach(var mutation in Enum.GetValues<MutationFamily>())
         {
-            Check(Oracle.FailureMatrix,()=>
-            {
-                var expected=point switch
-                {
-                    FailurePoint.AfterCommit=>new FailureExpectation(AuthorityResult.Committed,UiResult.Pending),
-                    FailurePoint.Recipient=>new FailureExpectation(AuthorityResult.Committed,UiResult.Indeterminate),
-                    FailurePoint.Restore=>new FailureExpectation(AuthorityResult.IntegrityLost,UiResult.Indeterminate),
-                    FailurePoint.ProcessDeath=>new FailureExpectation(AuthorityResult.Unknown,UiResult.Indeterminate),
-                    FailurePoint.Admitted=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Pending),
-                    FailurePoint.Schema or FailurePoint.Candidate or FailurePoint.Capture or FailurePoint.Mutation or FailurePoint.Seal or
-                        FailurePoint.BeforeCommit or FailurePoint.Storage=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Unchanged),
-                    _=>throw new InvalidOperationException($"No expectation for the failure point {point}.")
-                };
-                Require(ContractFixture.Expected(point,mutation)==expected);
-            },point:point,mutation:mutation);
+            Check(Oracle.FailureMatrix,()=>Require(ContractFixture.Expected(point,mutation)==ExpectedFailure(point)),point:point,mutation:mutation);
         }
         Check(Oracle.UnknownFailure,()=>Reject(()=>ContractFixture.Expected((FailurePoint)13,MutationFamily.Construction)));
         Check(Oracle.UnknownMutation,()=>Reject(()=>ContractFixture.Expected(FailurePoint.Mutation,(MutationFamily)29)));

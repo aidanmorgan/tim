@@ -21,7 +21,7 @@ describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarat
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. First principles receiver assistance knots evaluated as declared spatial acceleration fields (smooth entrance without moving collider walls)', { timeout: 120000 }, async () => {

@@ -33,7 +33,7 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Animation worker qualification & Receiver capture halo ramp upon goal solve', { timeout: 120000 }, async () => {

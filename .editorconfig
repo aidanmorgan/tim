@@ -159,6 +159,14 @@ dotnet_diagnostic.CA5400.severity = warning
 dotnet_diagnostic.CA5401.severity = warning
 dotnet_diagnostic.CA5403.severity = warning
 
+# Rules that stay off. Nothing switches them on, so none needs a line; these are the reasons.
+# IDE0370 (a needless !): it also calls the ! in `_rowInputs = null!` needless, and without it the compiler refuses the line (CS8625).
+# IDE0028, IDE0303, IDE0305, IDE0306 (collection expressions): the writer chooses how to copy a list (owner, 31 December 2026).
+# IDE0045, IDE0046 (?: for if): the writer chooses (owner, 31 December 2026).
+# CA1819 (a property that returns an array): off (owner, 31 December 2026).
+# CA1008 (an enum needs a zero member) and CA1028 (an enum is 32 bits): off (owner, 31 December 2026). The wire and the memory layout
+# set the sizes (docs/design/physics-core-and-soa.md).
+
 # Code-style rules. Each needs its own line: EnforceCodeStyleInBuild runs only the rules configured here.
 csharp_style_namespace_declarations = file_scoped
 csharp_style_expression_bodied_methods = when_on_single_line

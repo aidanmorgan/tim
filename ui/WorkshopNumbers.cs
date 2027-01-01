@@ -56,6 +56,8 @@ public partial class NumberRow : HBoxContainer
     private readonly StepButton _less, _more;
     /// <summary>The number that the machine has, and the last one that this row has given or been given.</summary>
     private float _accepted, _last;
+    /// <summary>The player has typed since the typing last ended, perhaps the number that stood there.</summary>
+    private bool _touched;
 
     /// <summary>A step has changed the number that is shown.</summary>
     public event Action? Stepped;
@@ -63,6 +65,8 @@ public partial class NumberRow : HBoxContainer
     public event Action? Ended;
     /// <summary>What was typed is no number. The row shows its number again.</summary>
     public event Action? Unreadable;
+    /// <summary>What was typed is a number, perhaps the one that the row had.</summary>
+    public event Action? Read;
     /// <summary>A finger has tapped the number.</summary>
     public event Action? Tapped;
     /// <summary>The keyboard has gone to another control.</summary>
@@ -81,12 +85,14 @@ public partial class NumberRow : HBoxContainer
         AddChild(_less);
         AddChild(_field);
         AddChild(_more);
-        _field.TextSubmitted += _ => End();
+        _field.TextSubmitted += _ => { _touched = true; End(); };
         _field.FocusExited += () => Left?.Invoke();
         _field.GuiInput += input =>
         {
             // A Mac sends the letter along with Ctrl or Command. The field would write it. Alt with Ctrl types on other keyboards.
             if (input is InputEventKey { AltPressed: false } key && (key.CtrlPressed || key.MetaPressed)) key.Unicode = 0;
+            // The field reports a new text only at the end of the frame, when the typing may be over.
+            _touched |= input is InputEventKey { Pressed: true, Unicode: not 0 };
             if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
             _field.AcceptEvent(); // The field would open the keyboard for it.
             if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
@@ -187,7 +193,7 @@ public partial class NumberRow : HBoxContainer
     public string Typed
     {
         get => _field.Text;
-        set => (_field.Text, _field.CaretColumn) = (value, value.Length);
+        set => (_field.Text, _field.CaretColumn, _touched) = (value, value.Length, true);
     }
     public Rect2 NumberRect => _field.GetGlobalRect();
     public bool HasNumberAt(Vector2 at) => SwipeList.Contains(_field, at);
@@ -203,6 +209,8 @@ public partial class NumberRow : HBoxContainer
 
     private void EndTyping()
     {
+        var touched = _touched || IsTyping;
+        _touched = false;
         if (IsTyping)
         {
             var readable = TryRead(_field.Text, out var typed);
@@ -210,6 +218,7 @@ public partial class NumberRow : HBoxContainer
             _field.Text = Words(Value);
             if (!readable) { Unreadable?.Invoke(); return; }
         }
+        if (touched) Read?.Invoke();
         if (Value == _last) return;
         _last = Value;
         Ended?.Invoke();
@@ -289,18 +298,46 @@ public partial class Workshop
     private NumberRow AddNumber(string name, float value, NumberRange range, Control label, NumberName words)
     {
         var row = NumberRow.Of(name, value, range, (label, words.Words));
-        row.Unreadable += () => { _numberRefused = true; SayOfANumber(words.Between(range)); };
+        row.Unreadable += () => { _numberRefused = true; SayOfANumber(words.Between(range), row == _layerDepth ? new(_depth, UntilTyped: true) : null); };
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
     }
 
-    /// <summary>Says it now, and again when what is under way has written its own words.</summary>
-    private void SayOfANumber(string words)
+    /// <summary>What words about the depth hold for: this depth, and with <paramref name="UntilTyped"/> only until one is typed that can be
+    /// read.</summary>
+    private sealed record DepthWords(Metres Depth, bool UntilTyped)
+    {
+        /// <summary>How much the status line had said with them.</summary>
+        public int Said { get; set; }
+    }
+
+    /// <summary>The last words about the depth, as long as they hold.</summary>
+    private DepthWords? _depthWords;
+
+    /// <summary>Says it now, and again when what is under way has written its own words. Words about the depth are said only as long as they
+    /// hold.</summary>
+    private void SayOfANumber(string words, DepthWords? ofDepth = null)
     {
         if (_workshopUiRemoved) return;
-        SayNotDone(words);
-        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { SayNotDone(words); return Task.FromResult(true); }));
+        if (ofDepth is not null) _depthWords = ofDepth;
+        Say();
+        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { Say(); return Task.FromResult(true); }, OnlyWords: true));
+
+        void Say()
+        {
+            if (ofDepth is not null && !(ReferenceEquals(ofDepth, _depthWords) && ofDepth.Depth == _depth)) return;
+            SayNotDone(words);
+            ofDepth?.Said = _status.Said;
+        }
+    }
+
+    /// <summary>Ends the words about the depth once they no longer hold, and takes them off the line if they still stand there.</summary>
+    private void DropDepthWords(bool typed = false)
+    {
+        if (_depthWords is not { } told || (told.Depth == _depth && !(typed && told.UntilTyped))) return;
+        _depthWords = null;
+        if (told.Said == _status.Said) SayWhatCanBeDone();
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>

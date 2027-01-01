@@ -20,9 +20,10 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { PNG } from 'playwright-core/lib/utilsBundle';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import { present } from '../present.ts';
 import { lastOf } from './last-of.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { declaredSocket, hasConnection, instanceAt, savedConstruction } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 
 const BLADE_BODY_ID = '4294967810'; // SliderBody(1, 0): (1 << 32) + 256 + 1 * 256 + 2
@@ -121,11 +122,11 @@ async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true
 }
 
 function assertWiring(bytes: Uint8Array, reset: ResetWiring): void {
-    const construction = decodeSavedConstruction(bytes).construction()!;
+    const construction = savedConstruction(bytes);
     const ids = new Map<string, bigint>();
     for (let i = 0; i < construction.instancesLength(); i++) {
-        const instance = construction.instances(i)!;
-        ids.set(instance.partId()!, instance.id());
+        const instance = instanceAt(construction, i);
+        ids.set(present(instance.partId(), `the part of instance ${instance.id()}`), instance.id());
     }
     assert.equal(ids.get('powered_gate'), 1n);
     assert.equal(ids.get('latch'), 2n, 'State Latch instance is persisted as part id "latch"');
@@ -147,13 +148,7 @@ function assertWiring(bytes: Uint8Array, reset: ResetWiring): void {
         assert.ok(source !== undefined && target !== undefined, `The saved construction holds a ${from} and a ${to}`);
         // Each saved socket is the endpoint part's declared-port index for the role the link joins.
         const outSocket = declaredSocket(construction, source, out), inSocket = declaredSocket(construction, target, input);
-        let found = false;
-        for (let i = 0; i < construction.connectionsLength(); i++) {
-            const edge = construction.connections(i)!;
-            if (edge.source() === source && edge.target() === target && edge.domain() === domain &&
-                edge.fromSocket() === outSocket && edge.toSocket() === inSocket) found = true;
-        }
-        assert.ok(found, `Missing ${from} → ${to} link (domain ${domain}, socket ${outSocket} → ${inSocket})`);
+        assert.ok(hasConnection(construction, source, target, domain, out, input),`Missing ${from} → ${to} link (domain ${domain}, socket ${outSocket} → ${inSocket})`);
     }
 }
 
@@ -243,7 +238,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Negative control (SetIn unwired: supplied gate closed 6.5 s, latch Off), then typed SetIn wiring through the UI', { timeout: 150000 }, async () => {
@@ -282,7 +277,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(min(late) > OPEN_MIN_PY, `Latched contact holds the gate open for > 2.5 s, min py=${min(late)}`);
             const blend = await latchBlend(driver);
             assert.ok(blend !== null && blend > 0.99, `Memory blend reaches On, got ${blend}`);
-            assert.ok(Math.abs(rockerAngle(blend!) - ROCKER_ON) < 0.01, `Rocker at +0.25 rad, got ${rockerAngle(blend!)}`);
+            assert.ok(Math.abs(rockerAngle(blend) - ROCKER_ON) < 0.01, `Rocker at +0.25 rad, got ${rockerAngle(blend)}`);
             assert.ok(isGold(await lampColour(driver, 'on')), 'Latch lamp is Gold while On');
             const signal = await signalLampBlend(driver, ResetWiring.None);
             assert.ok(signal !== null && signal > 0.99, `Latch ActivationOut high: the Signal lamp lights, blend ${signal}`);
@@ -382,7 +377,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(max(after_(samples, 4000)) < CLOSED_MAX_PY, `Gate closed after the Reset, max py=${max(after_(samples, 4000))}`);
             const offBlend = await latchBlend(driver);
             assert.ok(offBlend !== null && offBlend < 0.01, `Latch Off after the Reset pulse, blend ${offBlend}`);
-            assert.ok(Math.abs(rockerAngle(offBlend!) - ROCKER_OFF) < 0.01, `Rocker back at −0.25 rad, got ${rockerAngle(offBlend!)}`);
+            assert.ok(Math.abs(rockerAngle(offBlend) - ROCKER_OFF) < 0.01, `Rocker back at −0.25 rad, got ${rockerAngle(offBlend)}`);
             assert.ok(isSlate(await lampColour(driver, 'pulse-off')), 'Lamp Slate after the Reset pulse');
             const signalOff = await signalLampBlend(driver, ResetWiring.Delay);
             assert.ok(signalOff !== null && signalOff < 0.01, `Signal lamp dark after the Reset pulse, blend ${signalOff}`);
