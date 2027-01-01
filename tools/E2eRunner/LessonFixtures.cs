@@ -45,6 +45,8 @@ public static class LessonFixtures
                     foreach (var part in Array(parts, id, "parts"))
                         fixtures.Add(new(id, Text(part, "id", id), Text(part, "kind", id), Boolean(part, "locked", id), part.GetRawText()));
                     break;
+                case LessonAvailability.Playable:
+                case LessonAvailability.Planned:
                 default:
                     throw new InvalidDataException($"Lesson {id} does not carry exactly the fixture shape of a {availability} lesson.");
             }

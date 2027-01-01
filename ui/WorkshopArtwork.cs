@@ -43,12 +43,4 @@ public static class WorkshopArtwork
         mesh.AddSurfaceFromArrays(primitive, arrays, blendShapes, lods);
         System.GC.KeepAlive(blendShapes); // It cannot be disposed.
     }
-
-    public static MeshInstance3D Line(Node3D parent, Vector3 start, Vector3 end, Color color, float width = .035f)
-    {
-        var offset = end - start;
-        var node = Cylinder(parent, width, Mathf.Max(offset.Length(), .001f), color, (start + end) * .5f);
-        if (offset.LengthSquared() > .00001f) node.Quaternion = new Quaternion(Vector3.Up, offset.Normalized());
-        return node;
-    }
 }

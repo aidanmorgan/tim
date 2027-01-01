@@ -57,7 +57,10 @@ internal sealed class RunWishes
         WorkshopCommandKind.Run or WorkshopCommandKind.Resume => WorkshopSimulationPhase.Running,
         WorkshopCommandKind.Pause => WorkshopSimulationPhase.Paused,
         WorkshopCommandKind.Reset => WorkshopSimulationPhase.Building,
-        _ => null
+        WorkshopCommandKind.Step or WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => null,
+        WorkshopCommandKind.Initialize or WorkshopCommandKind.Construct or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+            WorkshopCommandKind.ConfigureCadence or WorkshopCommandKind.Save or WorkshopCommandKind.ObserveMemory or _ =>
+            throw new System.ArgumentOutOfRangeException(nameof(kind), kind, "This command is not one that the player gives to the machine.")
     };
 
     /// <summary>Puts the wish in the line; false when a Reset is already asked.</summary>

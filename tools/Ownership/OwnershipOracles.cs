@@ -135,6 +135,7 @@ public static class OwnershipOracles
         if (root is null) return null;
         var snapshot = await SourceInventory.CaptureAsync(root);
         if (snapshot.Diagnostics.Length != 0) throw new InvalidOperationException("Actual policy capture has binding errors.");
+        OwnershipPolicy.RequireDeclared(snapshot.Members.Select(member => member.Id));
         var checkedMembers = new List<object>();
         foreach (var (identity, owner) in OwnershipPolicy.Expected)
         {
@@ -144,7 +145,8 @@ public static class OwnershipOracles
                 AssemblyOwner.AnimationKernel => OwnershipRule.AnimationAuthority,
                 AssemblyOwner.SimulationHost => OwnershipRule.HostState,
                 AssemblyOwner.GodotPresenter => OwnershipRule.SceneResource,
-                _ => throw new InvalidOperationException("Unreviewed current guard owner.")
+                AssemblyOwner.Geometry or AssemblyOwner.SimulationCore or AssemblyOwner.ConstructionCompiler or AssemblyOwner.Protocol or
+                    AssemblyOwner.AnimationHost or _ => throw new InvalidOperationException($"Unreviewed current guard owner {owner}.")
             };
             var assignment = new OwnershipAssignment(identity, owner, Task, rule, OwnershipAudit.Fingerprint(member));
             OwnershipPolicy.Validate(member, assignment);

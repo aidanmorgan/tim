@@ -45,7 +45,8 @@ internal readonly record struct AuthoredGoalTarget(PartId Part, bool IsFixed, Pa
     {
         AuthoredInventoryUse.Ordinary => IsFixed || !isGoalSlot,
         AuthoredInventoryUse.GoalOwner => isGoalSlot,
-        _ => false
+        AuthoredInventoryUse.MarkedSpare => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(row), Use(row), null)
     };
 }
 

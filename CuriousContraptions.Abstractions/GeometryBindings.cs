@@ -70,7 +70,8 @@ public static class GeometryPositions
         GeometryComponent.OffsetX => position with { X = value },
         GeometryComponent.OffsetY => position with { Y = value },
         GeometryComponent.OffsetZ => position with { Z = value },
-        _ => throw new ArgumentException("The geometry component is not an offset.")
+        GeometryComponent.HalfExtentX or GeometryComponent.HalfExtentY or GeometryComponent.HalfExtentZ or GeometryComponent.Radius or _ =>
+            throw new ArgumentException($"The geometry component {component} is not an offset.")
     };
 
     /// <summary>The entry's hinges with each base frame at <paramref name="parameters"/>; none for a part without hinges.</summary>

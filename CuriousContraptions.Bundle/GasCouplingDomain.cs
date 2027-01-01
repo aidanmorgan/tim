@@ -90,8 +90,9 @@ internal static class GasCouplingDomain
                     throw new AdmissionRefusedException(AdmissionRefusal.ContactColliderOutsideOwner);
                 if (colliders.Distinct().Count() != colliders.Count) throw new ArgumentException("A contact row lists a collider twice.");
                 return;
+            case ContactOwnerForm.Body:
             default:
-                throw new ArgumentException("Invalid contact owner form.");
+                throw new ArgumentException($"Invalid contact owner form {form} with {colliders.Count} listed colliders.");
         }
     }
 

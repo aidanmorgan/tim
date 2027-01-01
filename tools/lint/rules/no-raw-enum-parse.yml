@@ -1,0 +1,10 @@
+id: no-raw-enum-parse
+language: csharp
+severity: error
+message: 'Read an enum by its exact name with ClosedSet.TryParseName.'
+note: 'Enum.Parse and Enum.TryParse also accept a number, such as 99, and a comma-joined list, so text that names no member becomes a value. ClosedSet is in CuriousContraptions.Abstractions. A tool that does not reference it makes a dictionary from Enum.GetValues, as tools/Coverage/CoverageContracts.cs does.'
+ignores:
+  - CuriousContraptions.FlatBuffers/**
+rule:
+  kind: invocation_expression
+  has: { field: function, regex: '(^|\.)Enum\.(Try)?Parse(<.*>)?$' }

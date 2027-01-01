@@ -86,7 +86,8 @@ public static class ContractFixture
                 {
                     HostMode.Running => new(Disposition.Apply,HostMode.Running),
                     HostMode.Paused => new(Disposition.WaitForTick,HostMode.Paused),
-                    _ => new(Disposition.InvalidMode,value.Mode)
+                    HostMode.Building or HostMode.Completed or HostMode.Faulted => new(Disposition.InvalidMode,value.Mode),
+                    _ => throw new ArgumentOutOfRangeException(nameof(value),value.Mode,null)
                 },
             CommandKind.Run => value.Mode==HostMode.Building?new(Disposition.Apply,HostMode.Running):
                 new(Disposition.InvalidMode,value.Mode),
@@ -110,7 +111,9 @@ public static class ContractFixture
             FailurePoint.Restore => new(AuthorityResult.IntegrityLost,UiResult.Indeterminate),
             FailurePoint.ProcessDeath => new(AuthorityResult.Unknown,UiResult.Indeterminate),
             FailurePoint.Admitted => new(AuthorityResult.Unchanged,UiResult.Pending),
-            _ => new(AuthorityResult.Unchanged,UiResult.Unchanged)
+            FailurePoint.Schema or FailurePoint.Candidate or FailurePoint.Capture or FailurePoint.Mutation or FailurePoint.Seal or
+                FailurePoint.BeforeCommit or FailurePoint.Storage => new(AuthorityResult.Unchanged,UiResult.Unchanged),
+            _ => throw new ArgumentOutOfRangeException(nameof(point),point,null)
         };
     }
     public static long HistoryBytes(long physical,long worldAnimation,long uiAnimation)

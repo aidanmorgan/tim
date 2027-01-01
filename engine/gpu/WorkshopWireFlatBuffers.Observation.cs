@@ -97,7 +97,8 @@ public static partial class WorkshopWireFlatBuffers
                     new(ObservationEnum<WorkshopCommandOutcome>(failed.Outcome), ObservationEnum<WorkshopRejection>(failed.Reason)), ObservationEnum<WorkshopRejection>(failed.Fault));
             case W.ObservationPayload.Capture:
                 return DecodeCaptureDiagnostic(value.Capture!.Value);
-            default: throw new ArgumentException("Undefined diagnostic payload.");
+            case W.ObservationPayload.None:
+            default: throw new ArgumentException($"Undefined diagnostic payload {value.Kind}.");
         }
     }
 
@@ -136,7 +137,8 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.Deferral: W.DiagnosticObservation.AddDeferral(b, new Offset<W.DeferralObservation>(offset)); break;
             case W.ObservationPayload.TickFailure: W.DiagnosticObservation.AddTickFailure(b, new Offset<W.TickFailureObservation>(offset)); break;
             case W.ObservationPayload.Capture: W.DiagnosticObservation.AddCapture(b, new Offset<W.CaptureObservation>(offset)); break;
-            default: throw new ArgumentException("Unsupported diagnostic kind.");
+            case W.ObservationPayload.None:
+            default: throw new ArgumentException($"Unsupported diagnostic kind {kind}.");
         }
         return W.DiagnosticObservation.EndDiagnosticObservation(b);
     }

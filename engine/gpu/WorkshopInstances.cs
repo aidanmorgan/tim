@@ -54,11 +54,6 @@ public sealed class WorkshopInstances : IReadOnlyList<IWorkshopInstance>, IEquat
     public IWorkshopInstance this[int index] => _items[index];
     public IEnumerator<IWorkshopInstance> GetEnumerator() => ((IEnumerable<IWorkshopInstance>)_items).GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    public T? Find<T>() where T : struct, IWorkshopInstance
-    {
-        foreach (var item in _items) if (item is T value) return value;
-        return null;
-    }
     public WorkshopInstances With(IWorkshopInstance instance)
     {
         ArgumentNullException.ThrowIfNull(instance);

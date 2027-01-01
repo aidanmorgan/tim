@@ -152,7 +152,8 @@ internal static class AuthoredInstanceReader
     {
         JsonValueKind.True => true,
         JsonValueKind.False => false,
-        _ => throw PuzzleContentReader.Invalid(where, "", "expected Boolean")
+        JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.String or JsonValueKind.Number or
+            JsonValueKind.Null or _ => throw PuzzleContentReader.Invalid(where, "", "expected Boolean")
     };
     internal static float Number(JsonElement value, string where) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out var number) && float.IsFinite(number)

@@ -790,6 +790,9 @@ internal static class CustomizationCheck
     private const string MaintainabilityHook = "--maintainability --project-root";
     // The same run's coupling check is mandatory on every approving route and must be stated as such.
     private const string CouplingHook = "Balanced coupling is mandatory";
+    /// <summary>Each route by its exact name. A number names no route.</summary>
+    private static readonly Dictionary<string, Route> Routes =
+        Enum.GetValues<Route>().ToDictionary(route => route.ToString(), StringComparer.Ordinal);
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -805,7 +808,7 @@ internal static class CustomizationCheck
                 {
                     case "--project-root": root = Path.GetFullPath(args[++i]); break;
                     case "--route":
-                        if (!Enum.TryParse<Route>(args[++i], out var parsed) || !Enum.IsDefined(parsed))
+                        if (!Routes.TryGetValue(args[++i], out var parsed))
                             throw new ArgumentException("Unknown route.");
                         route = parsed; break;
                     case "--lenses": selected = args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries); break;
@@ -1003,7 +1006,8 @@ internal static class CustomizationCheck
             Route.CodeReviewFull => CommonLayers.Concat(["acceptance-auditor"]).ToArray(),
             Route.ReviewEngineering => ["element-free-engine"],
             Route.ReviewPartial => selected,
-            _ => CommonLayers
+            Route.BuildReview or Route.CodeReviewNoSpec => CommonLayers,
+            _ => throw new ArgumentOutOfRangeException(nameof(route), route, null)
         };
         var entries = workflow[field] as JsonArray;
         var byId = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
@@ -2161,12 +2165,11 @@ internal static class CouplingGate
         return target.Image.MemberExposed(type, name, field, signature) ? null : Edge(consumer, target, Strength.Intrusive, type + "::" + name);
     }
 
-    private static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent) => parent.Kind switch
+    private static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent)
     {
-        HandleKind.TypeReference => (TypeReferenceHandle)parent,
-        HandleKind.TypeSpecification => GenericDefinition(reader, (TypeSpecificationHandle)parent),
-        _ => null
-    };
+        if (parent.Kind == HandleKind.TypeReference) return (TypeReferenceHandle)parent;
+        return parent.Kind == HandleKind.TypeSpecification ? GenericDefinition(reader, (TypeSpecificationHandle)parent) : null;
+    }
 
     // A member of a generic instantiation names its type through a specification: GENERICINST (CLASS|VALUETYPE) type.
     private static TypeReferenceHandle? GenericDefinition(MetadataReader reader, TypeSpecificationHandle handle)
@@ -2248,12 +2251,9 @@ internal static class CouplingGate
     private static string? ReferenceAssembly(MetadataReader reader, TypeReferenceHandle handle)
     {
         var scope = reader.GetTypeReference(handle).ResolutionScope;
-        return scope.Kind switch
-        {
-            HandleKind.TypeReference => ReferenceAssembly(reader, (TypeReferenceHandle)scope),
-            HandleKind.AssemblyReference => reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name),
-            _ => null
-        };
+        if (scope.Kind == HandleKind.TypeReference) return ReferenceAssembly(reader, (TypeReferenceHandle)scope);
+        return scope.Kind == HandleKind.AssemblyReference
+            ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name) : null;
     }
 
     private static string DefinitionName(MetadataReader reader, TypeDefinitionHandle handle)
