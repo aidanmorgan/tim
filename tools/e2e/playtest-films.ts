@@ -3,7 +3,7 @@ import { LinkEnd } from '../runtime/playtest-judgement.ts';
 import type { MeantEnd, Shown } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
 import { ConnectionTool, MenuButton } from './playtest-player.ts';
-import type { Clip, Placed, Player, ShippedPart } from './playtest-player.ts';
+import type { Clip, Placed, Player, PointOf, ShippedPart } from './playtest-player.ts';
 
 /** How a part is shown: what was built, said for the report, and how a player builds it on the empty bench. */
 interface SetUp extends Shown { readonly build: (player: Player, id: string) => Promise<void> }
@@ -21,12 +21,22 @@ const under = (ball: string, name: string, aside = 0, height = 2.8): SetUp => ({
     words: `under a ${name}`, mustMove: true, mover: name,
     build: async (player, id) => { await player.place(ball, aside, height); await player.stand(id, 0); },
 });
-/** The part hangs on a rope from an anchor that is not above it, so it swings. The rope is tied this far above the part's own middle. */
-const onRope = (height: number, anchorHeight: number, tie = 0): SetUp => ({
+const pressedAt = (placed: Placed, right: number, up: number, front: number, meant: MeantEnd): PointOf =>
+    ({ part: placed.part, at: [placed.at[0] + right, placed.at[1] + up, placed.at[2] + front], meant });
+/** The place of a part's own point that takes something, so many metres from its middle, and the name that the game must then say. A press
+ *  on the part takes its point only where one alone fits. */
+const point = (placed: Placed, name: string, right: number, up: number, front: number): PointOf =>
+    pressedAt(placed, right, up, front, { end: LinkEnd.Takes, words: `${placed.part.name}, ${name}` });
+/** The place of a part's one point that turns a belt. The game does not name it, but names the part first. */
+const turningOut = (placed: Placed, right: number, up: number, front: number): PointOf =>
+    pressedAt(placed, right, up, front, { end: LinkEnd.Gives, words: placed.part.name });
+/** The part hangs on a rope from an anchor that is not above it, so it swings. The rope is tied to the part, or to the point given.
+ *  The anchor is placed first, because the game names a rope's older part first and so the hanging part as the end that takes. */
+const onRope = (height: number, anchorHeight: number, tie: (part: Placed) => Placed | PointOf = part => part): SetUp => ({
     words: 'on a rope from a Rope anchor to one side of it', mustMove: true,
     build: async (player, id) => {
         const anchor = await player.place('rope_anchor', 0, anchorHeight), part = await player.place(id, 1.5, height);
-        await player.connect(ConnectionTool.Rope, { ...part, at: [1.5, height + tie, 0] }, anchor);
+        await player.connect(ConnectionTool.Rope, tie(part), anchor);
     },
 });
 /** A Weight hangs on one side of the part, and the lighter Hook on the other. */
@@ -69,15 +79,6 @@ const drive = async (player: Player, x: number): Promise<{ readonly battery: Pla
     await player.connect(ConnectionTool.Power, battery, motor);
     return { battery, motor };
 };
-const pressedAt = (placed: Placed, right: number, up: number, front: number, meant: MeantEnd): Placed =>
-    ({ ...placed, at: [placed.at[0] + right, placed.at[1] + up, placed.at[2] + front], meant });
-/** The place of a part's own point that takes something, so many metres from its middle, and the name that the game must then say. A press
- *  on the part takes its point only where one alone fits. */
-const point = (placed: Placed, name: string, right: number, up: number, front: number): Placed =>
-    pressedAt(placed, right, up, front, { end: LinkEnd.Takes, words: `${placed.part.name}, ${name}` });
-/** The place of a part's one point that turns a belt. The game does not name it, but names the part first. */
-const turningOut = (placed: Placed, right: number, up: number, front: number): Placed =>
-    pressedAt(placed, right, up, front, { end: LinkEnd.Gives, words: placed.part.name });
 
 const driven: SetUp = {
     words: 'on a belt from an Electric motor', mustMove: true, mover: 'Electric motor',
@@ -361,7 +362,7 @@ const setUps: ReadonlyMap<string, SetUp> = new Map([
     ['domino', under('ball', 'Basketball', -0.3)],
     ['basket', under('ball', 'Basketball', 0, 1.4)],
     ['hook', onRope(1.5, 3)],
-    ['hanging_bucket', onRope(0.5, 3.6, 1.585)],
+    ['hanging_bucket', onRope(0.5, 3.6, part => point(part, 'Handle rope', 0, 1.585, 0))],
     ['cage', onRope(0.9, 3.6)],
     ['pulley', betweenLoads],
     ['trap_door', raised],
