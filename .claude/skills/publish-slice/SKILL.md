@@ -26,7 +26,7 @@ One lane publishes at a time. Work in the slice's own worktree.
    dotnet run --project tools/BundleElements -- --check-pack "$pack"
    ```
 
-   It must end with `Exported pack: … holds every file its catalogue names`. Godot's exporter [sometimes crashes](../../../_bmad-output/implementation-artifacts/deferred-work.md#godot-exporter-crash) with code 139: add the crash to that entry and run the commands once more. Any other failure is a fault of the slice.
+   It must end with `Exported pack: … holds every file its catalogue names`. Godot's exporter and importer [sometimes crash](../../../_bmad-output/implementation-artifacts/deferred-work.md#godot-exporter-crash) with code 139: add the crash to that entry and run the commands once more. Any other failure is a fault of the slice.
 4. **Approve.** An independent reviewer gives SnapshotApproval on the exact merged commit.
 5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2 and merge again.
 6. **Prove it landed.** `git fetch origin` and check that `git merge-base --is-ancestor <commit> origin/main` succeeds. For a rule, also read it back with `git show origin/main:<file>`.
