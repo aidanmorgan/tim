@@ -11,9 +11,9 @@ public sealed partial class TypeCheckTests
     private static readonly string Home = Environment.GetEnvironmentVariable("HOME") ?? throw new InvalidOperationException("HOME is not set.");
 
     [Fact]
-    public void EverySuiteAndSharedModuleTypeChecks()
+    public async Task EverySuiteAndSharedModuleTypeChecks()
     {
-        var result = TypeCheck.Run(Toolchain.ResolveTypeScript(Home), TestRepository.Root, TypeCheck.Project);
+        var result = await TypeCheck.RunAsync(Toolchain.ResolveTypeScript(Home), TestRepository.Root, TypeCheck.Project);
         Assert.True(result.ExitCode == 0, $"tsc --noEmit -p {TypeCheck.Project} exited {result.ExitCode}:\n{result.Output}{result.Error}");
     }
 
@@ -27,7 +27,7 @@ public sealed partial class TypeCheckTests
     [Theory]
     [InlineData("threshold")]
     [InlineData("targetCount")]
-    public void ASuiteReadingADeletedAccessorFailsTheTypeCheck(string accessor)
+    public async Task ASuiteReadingADeletedAccessorFailsTheTypeCheck(string accessor)
     {
         var suite = TestRepository.Read("tools/e2e/cat-020.test.ts");
         const string current = "assert.equal(counterTarget?.value(), 3);";
@@ -38,10 +38,11 @@ public sealed partial class TypeCheckTests
         var scratch = Directory.CreateTempSubdirectory("e2e-typecheck-").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(scratch, "cat-020-threshold.test.ts"), mutant);
-            File.WriteAllText(Path.Combine(scratch, "tsconfig.json"),
-                $$"""{ "extends": "{{Path.Combine(directory, "tsconfig.json")}}", "include": ["cat-020-threshold.test.ts"] }""");
-            var result = TypeCheck.Run(Toolchain.ResolveTypeScript(Home), scratch, "tsconfig.json");
+            var token = TestContext.Current.CancellationToken;
+            await File.WriteAllTextAsync(Path.Combine(scratch, "cat-020-threshold.test.ts"), mutant, token);
+            await File.WriteAllTextAsync(Path.Combine(scratch, "tsconfig.json"),
+                $$"""{ "extends": "{{Path.Combine(directory, "tsconfig.json")}}", "include": ["cat-020-threshold.test.ts"] }""", token);
+            var result = await TypeCheck.RunAsync(Toolchain.ResolveTypeScript(Home), scratch, "tsconfig.json");
             Assert.NotEqual(0, result.ExitCode);
             Assert.Matches($@"cat-020-threshold\.test\.ts\(\d+,\d+\): error TS2339: Property '{accessor}' does not exist", result.Output);
         }

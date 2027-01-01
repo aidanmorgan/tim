@@ -11,8 +11,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { HeldKey, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 // Committed (dynamic) bodies of each bench: the locked ball; the receiver and the placed bend are static parts.
 const BENCH = { bodies: 1 } as const;
@@ -36,13 +37,13 @@ describe('CAT-050: 90-Degree Pipe Bend Hollow Torus Segment & Level Quarter Bend
     async function openLevel(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectLevel('quarter_bend');
+        await driver.selectLevel(WorkshopLevel.QuarterBend);
     }
 
     // pipe_bend_90 placed at (0, 4, 0) -> screen (720, 424), tilted by -18 fine-rotate steps (-90 deg about Z).
     async function buildSolvedBench(): Promise<RunResetSnapshot> {
         await openLevel();
-        await driver.selectTool('pipe_bend_90');
+        await driver.selectTool(ToolKind.PipeBend90);
         await driver.placeOnCanvas(720, 424);
         await driver.selectPartAt(720, 424);
         await driver.tiltSelectedByFineRotate(-18);
@@ -70,8 +71,8 @@ describe('CAT-050: 90-Degree Pipe Bend Hollow Torus Segment & Level Quarter Bend
         await openLevel();
 
         // Verify pipe_bend_90 tool is selectable in authored inventory (count 1)
-        await driver.selectTool('pipe_bend_90');
-        await driver.pressKey('Escape');
+        await driver.selectTool(ToolKind.PipeBend90);
+        await driver.pressKey(HeldKey.Escape);
 
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -114,7 +115,7 @@ describe('CAT-050: 90-Degree Pipe Bend Hollow Torus Segment & Level Quarter Bend
 
         await driver.reload();
         assert.equal(await driver.readCaptured(), 0, 'Captured count must be reset after reload');
-        await driver.selectLevel('quarter_bend');
+        await driver.selectLevel(WorkshopLevel.QuarterBend);
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);

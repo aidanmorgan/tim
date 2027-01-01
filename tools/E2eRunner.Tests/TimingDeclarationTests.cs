@@ -17,9 +17,9 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CatalogueAndSuiteFilesAreABijection()
+    public async Task CatalogueAndSuiteFilesAreABijection()
     {
-        var files = TestRepository.ListFiles("tools/e2e").Where(SuiteCatalogue.IsSuitePath).ToArray();
+        var files = (await TestRepository.ListFilesAsync("tools/e2e")).Where(SuiteCatalogue.IsSuitePath).ToArray();
         var declared = SuiteCatalogue.All.Select(declaration => SuiteCatalogue.RelativePath(declaration.Id)).ToArray();
         AssertNone(files.Except(declared).Select(file => $"{file}: undeclared suite (add a SuiteId and a catalogue entry)")
             .Concat(declared.Except(files).Select(file => $"{file}: declared but missing"))
@@ -78,14 +78,31 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
 
     [GeneratedRegex(@"\b(selectTool|stackUnderLiftedBall|selectLevel)\s*\(")]
     private static partial Regex PlacingCall();
-    [GeneratedRegex(@"['""]([^'""]*)['""]")]
+    [GeneratedRegex(@"['""`]([^'""`]*)['""`]")]
     private static partial Regex StringLiteral();
+    [GeneratedRegex(@"\b(ToolKind|WorkshopLevel)\.(\w+)\b")]
+    private static partial Regex DriverMember();
+    [GeneratedRegex(@"export enum (\w+) \{([^}]*)\}")]
+    private static partial Regex ExportedEnum();
+    [GeneratedRegex(@"(\w+)\s*=\s*'([^']*)'")]
+    private static partial Regex EnumMember();
     [GeneratedRegex(@"\.\s*([A-Za-z]\w*)\s*\(")]
     private static partial Regex MethodCall();
+
+    /// <summary>The members of one enum of the driver, as its source declares them, with their texts.</summary>
+    private static Dictionary<string, string> DriverEnum(string name)
+    {
+        var declaration = ExportedEnum().Matches(TestRepository.Read("tools/e2e/workshop-driver.ts")).SingleOrDefault(found => found.Groups[1].Value == name);
+        Assert.True(declaration is not null, $"workshop-driver.ts declares no enum {name}");
+        return EnumMember().Matches(declaration.Groups[2].Value).ToDictionary(member => member.Groups[1].Value, member => member.Groups[2].Value);
+    }
 
     [Fact]
     public void LiteralPlacementsAndLevelsAreDeclared()
     {
+        var tools = DriverEnum(DriverVocabulary.ToolEnum);
+        var levels = DriverEnum(DriverVocabulary.LevelEnum);
+        int placements = 0, selections = 0;
         var violations = new List<string>();
         foreach (var declaration in SuiteCatalogue.All)
         {
@@ -98,19 +115,29 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
                 for (var depth = 0; close < source.Code.Length; close++)
                     if (source.Code[close] == '(') depth++;
                     else if (source.Code[close] == ')' && --depth == 0) break;
-                foreach (Match literal in StringLiteral().Matches(source.Original[open..close]))
+                var at = $"{name}:{source.LineOf(call.Index)}";
+                var choosesLevel = call.Groups[1].Value == DriverVocabulary.LevelMethod;
+                // A text would pass by the comparison below, and no check in the build refuses it in a suite.
+                violations.AddRange(StringLiteral().Matches(source.Original[open..close]).Where(literal => source.IsCode(open + literal.Index))
+                    .Select(literal => $"{at} passes the text {literal.Value} to {call.Groups[1].Value}; use the driver's enum"));
+                foreach (Match member in DriverMember().Matches(source.Code[open..close]))
                 {
-                    if (!source.IsCode(open + literal.Index)) continue;
-                    var value = literal.Groups[1].Value;
-                    if (call.Groups[1].Value == DriverVocabulary.LevelMethod)
+                    var wanted = choosesLevel ? DriverVocabulary.LevelEnum : DriverVocabulary.ToolEnum;
+                    if (member.Groups[1].Value != wanted || !(choosesLevel ? levels : tools).TryGetValue(member.Groups[2].Value, out var value))
+                        violations.Add($"{at} passes {member.Value}, which is no member of {wanted}");
+                    else if (choosesLevel)
                     {
+                        selections++;
                         if (new LevelId(value) != LevelId.FreeWorkshop && !declaration.Levels.Contains(new LevelId(value)))
-                            violations.Add($"{name}:{source.LineOf(call.Index)} selects level {value}, not declared in Levels");
+                            violations.Add($"{at} selects level {value}, not declared in Levels");
                     }
-                    else if (!DriverVocabulary.ToolKinds.TryGetValue(value, out var part))
-                        violations.Add($"{name}:{source.LineOf(call.Index)} selects unknown tool kind '{value}'");
-                    else if (declaration.Scope != PlacementScope.EveryPalettePart && !declaration.Places.Contains(part))
-                        violations.Add($"{name}:{source.LineOf(call.Index)} places {part}, not declared in Places");
+                    else
+                    {
+                        placements++;
+                        if (!DriverVocabulary.ToolKinds.TryGetValue(value, out var part)) violations.Add($"{at} selects unknown tool kind '{value}'");
+                        else if (declaration.Scope != PlacementScope.EveryPalettePart && !declaration.Places.Contains(part))
+                            violations.Add($"{at} places {part}, not declared in Places");
+                    }
                 }
             }
             foreach (Match call in MethodCall().Matches(source.Code))
@@ -118,6 +145,9 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
                     violations.Add($"{name}:{source.LineOf(call.Index)} calls {call.Groups[1].Value} ({area}), not declared in Areas");
         }
         AssertNone(violations.Distinct());
+        // Without these two, a new way to write the calls would leave nothing to compare, and the test would pass.
+        Assert.True(placements > 0, "no suite names a part in a placing call: the patterns above no longer fit the suites");
+        Assert.True(selections > 0, "no suite names a level in selectLevel: the patterns above no longer fit the suites");
     }
 
     [Fact]
@@ -133,7 +163,7 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     public void ElementPackagesMatchDirectoriesAndBundle()
     {
         var directories = Directory.EnumerateDirectories(Path.Combine(TestRepository.Root, "elements")).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal);
-        var context = new ImpactContext(TestRepository.Root, _ => null);
+        var context = new ImpactContext(TestRepository.Root, _ => Task.FromResult<string?>(null));
         Assert.NotNull(context.Packages);
         Assert.Equal(directories, context.Packages.Keys.Order(StringComparer.Ordinal));
         var bundle = ImpactContext.BundleElements(TestRepository.Read(ImpactContext.BundlePath));

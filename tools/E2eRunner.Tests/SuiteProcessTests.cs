@@ -9,7 +9,7 @@ public sealed class SuiteProcessTests
     private static readonly string Home = Environment.GetEnvironmentVariable("HOME")
         ?? throw new InvalidOperationException("HOME is not set.");
 
-    internal static FileResult RunFixture(string fixture, TimeSpan? wallLimit = null, IDictionary? parent = null, string? output = null)
+    internal static async Task<FileResult> RunFixtureAsync(string fixture, TimeSpan? wallLimit = null, IDictionary? parent = null, string? output = null)
     {
         var owned = output is null;
         output ??= Directory.CreateTempSubdirectory("e2e-suite-").FullName;
@@ -17,33 +17,33 @@ public sealed class SuiteProcessTests
             Path.Combine(output, "evidence"));
         var launch = new SuiteLaunch(fixture, $"tools/E2eRunner.Tests/Fixtures/{fixture}.test.ts", TestRepository.Root, output, environment,
             wallLimit ?? TimeSpan.FromMinutes(2), Toolchain.ResolveTsxLoader(Home));
-        using var sampler = new ProcessSampler(new ProcessTable(ChildProcess.Start, ProcessTable.SnapshotLimit), TimeSpan.FromMilliseconds(500));
-        var run = SuiteProcess.RunAsync(launch, sampler, ChildProcess.Start, ProcessLifecycle.Grace, CancellationToken.None).GetAwaiter().GetResult();
+        await using var sampler = new ProcessSampler(new ProcessTable(ChildProcess.Start, ProcessTable.SnapshotLimit), TimeSpan.FromMilliseconds(500));
+        var run = await SuiteProcess.RunAsync(launch, sampler, ChildProcess.Start, ProcessLifecycle.Grace, CancellationToken.None);
         try { return FileResult.Evaluate(run, output, fixture + ".test.ts", RunPhase.Parallel, 0); }
         finally { if (owned) Directory.Delete(output, true); }
     }
 
     [Fact]
-    public void PassingFileIsPass()
+    public async Task PassingFileIsPass()
     {
-        var result = RunFixture("pass");
+        var result = await RunFixtureAsync("pass");
         Assert.Equal(FileOutcome.Pass, result.Outcome);
         Assert.Equal((0, 2, 2, 0), (result.ExitCode, result.Tap!.Tests, result.Tap.Pass, result.Tap.Fail));
     }
 
     [Fact]
-    public void FailingAssertionFailsTheFile()
+    public async Task FailingAssertionFailsTheFile()
     {
-        var result = RunFixture("fail");
+        var result = await RunFixtureAsync("fail");
         Assert.Equal(FileOutcome.Fail, result.Outcome);
         Assert.Equal([FileFailure.NonZeroExit, FileFailure.FailedTests, FileFailure.NotOkLine], result.Failures);
         Assert.Equal((3, 2, 1), (result.Tap!.Tests, result.Tap.Pass, result.Tap.Fail));
     }
 
     [Fact]
-    public void CloseFindingInAfterHookFailsTheFile()
+    public async Task CloseFindingInAfterHookFailsTheFile()
     {
-        var result = RunFixture("close-finding");
+        var result = await RunFixtureAsync("close-finding");
         Assert.Equal(FileOutcome.Fail, result.Outcome);
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(FileFailure.NonZeroExit, result.Failures);
@@ -51,49 +51,49 @@ public sealed class SuiteProcessTests
     }
 
     [Fact]
-    public void FileWithoutTestsIsNoTests()
+    public async Task FileWithoutTestsIsNoTests()
     {
-        var result = RunFixture("no-tests");
+        var result = await RunFixtureAsync("no-tests");
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(FileOutcome.Fail, result.Outcome);
         Assert.Equal([FileFailure.NoTests], result.Failures);
     }
 
     [Fact]
-    public void ImportErrorFailsWithNoTests()
+    public async Task ImportErrorFailsWithNoTests()
     {
-        var result = RunFixture("import-error");
+        var result = await RunFixtureAsync("import-error");
         Assert.Equal(FileOutcome.Fail, result.Outcome);
         Assert.Contains(FileFailure.NonZeroExit, result.Failures);
         Assert.Contains(FileFailure.NoTests, result.Failures);
     }
 
     [Fact]
-    public void CrashFailsTheFile()
+    public async Task CrashFailsTheFile()
     {
-        var result = RunFixture("crash");
+        var result = await RunFixtureAsync("crash");
         Assert.Equal(FileOutcome.Fail, result.Outcome);
         Assert.Contains(FileFailure.NonZeroExit, result.Failures);
     }
 
     [Fact]
-    public void HangIsTimedOutAndTheWholeTreeIsKilled()
+    public async Task HangIsTimedOutAndTheWholeTreeIsKilled()
     {
-        var result = RunFixture("hang", TimeSpan.FromSeconds(4));
+        var result = await RunFixtureAsync("hang", TimeSpan.FromSeconds(4));
         Assert.Equal(FileOutcome.TimedOut, result.Outcome);
         Assert.Equal(FileFailure.TimedOut, result.Failures[0]);
         Assert.Empty(result.Survivors);
     }
 
     [Fact]
-    public void EnvironmentIsScrubbed()
+    public async Task EnvironmentIsScrubbed()
     {
         var parent = new Hashtable(Environment.GetEnvironmentVariables())
         {
             ["E2E_SLOWMO"] = "50", ["E2E_HEADED"] = "1", ["BUMPER_PREVIEW_URL"] = "http://127.0.0.1:8060/",
             ["CLOCK_PREVIEW_URL"] = "http://127.0.0.1:8060/", ["PLAYWRIGHT_BASE_URL"] = "http://127.0.0.1:8060/", ["UNRELATED"] = "x",
         };
-        var result = RunFixture("env", parent: parent);
+        var result = await RunFixtureAsync("env", parent: parent);
         Assert.Equal(FileOutcome.Pass, result.Outcome);
     }
 

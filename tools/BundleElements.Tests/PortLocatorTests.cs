@@ -100,7 +100,7 @@ public sealed class PortLocatorTests
     /// <summary>A rope tie on body <paramref name="body"/> at x = -1.8 m in that body's frame, like the Impact Lever's TieA.</summary>
     private static PortDescriptor BodyTie(int body) =>
         new(new PortId("TieA"), SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("TieA"), null, new(-1.8f, 0f, 0f), -Vector3.UnitX,
-            RopeAttachmentRole.Load, null, new PackageBodyIndex(body));
+            RopeAttachmentRole.Load, new PackageBodyIndex(body));
 
     private const string BeamBody = "[node name=\"Visual\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"Beam\" type=\"Node3D\" parent=\"Visual\"]\n\n";
     private const string TieAnchor = "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, 0)";
@@ -144,7 +144,7 @@ public sealed class PortLocatorTests
     [Fact]
     public void ASignalKindIsDeclaredExactlyOnSignalPorts()
     {
-        PortDescriptor Port(SimulationDomain domain, PortSignalKind? signal) =>
+        static PortDescriptor Port(SimulationDomain domain, PortSignalKind? signal) =>
             new(new PortId("ActivationOut"), domain, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), signal, Vector3.Zero, Vector3.UnitY);
         Assert.Empty(EntryErrors("Fixture", FixtureBake.Entry(new SignalFixture
         {

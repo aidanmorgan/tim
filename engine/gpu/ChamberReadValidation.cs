@@ -65,7 +65,7 @@ internal static class ChamberReadValidation
         {
             var a = current.FiniteWorkActuators[i]; var b = previous.FiniteWorkActuators[i];
             if (a.Id != b.Id || a.Store != b.Store || a.Region != b.Region ||
-                a.OccurrenceCount < b.OccurrenceCount || (ulong)a.OccurrenceCount > (ulong)b.OccurrenceCount + 1UL ||
+                a.OccurrenceCount < b.OccurrenceCount || a.OccurrenceCount > b.OccurrenceCount + 1UL ||
                 (a.OccurrenceCount != b.OccurrenceCount && a.LastResult != FiniteWorkRequestResult.Fired))
                 throw new ArgumentException("Finite-work identity or coalesced occurrence changed illegally.");
         }

@@ -86,32 +86,32 @@ internal static class Program
 
     private static async Task<int> RunAsync(CommandLine command)
     {
-        var root = Processes.Git(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel").Trim();
+        var root = (await Processes.GitAsync(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel").ConfigureAwait(false)).Trim();
         if (command.Verb == Verb.Select)
         {
-            foreach (var line in Select(root, command).Lines()) Console.WriteLine(line);
+            foreach (var line in (await SelectAsync(root, command).ConfigureAwait(false)).Lines()) Console.WriteLine(line);
             return 0;
         }
         if (command.Verb == Verb.RecordArtifact)
         {
-            PublishedArtifact.Record(root, command.Options[Option.Artifact], command.Options[Option.Revision],
-                command.Options[Option.CiRun], command.Options[Option.CiAttempt]);
+            await PublishedArtifact.RecordAsync(root, command.Options[Option.Artifact], command.Options[Option.Revision],
+                command.Options[Option.CiRun], command.Options[Option.CiAttempt]).ConfigureAwait(false);
             return 0;
         }
-        var artifact = PublishedArtifact.Admit(root, command.Options[Option.Artifact]);
+        var artifact = await PublishedArtifact.AdmitAsync(root, command.Options[Option.Artifact]).ConfigureAwait(false);
         RequireDeclaredSuites(root);
         var output = NewOutputDirectory(command.Options[Option.Out]);
-        using var runner = RunnerLock.Acquire(RunnerLock.For(root));
-        var toolchain = Toolchain.Resolve(Home, root);
+        using var runner = RunnerLock.Acquire(await RunnerLock.ForAsync(root).ConfigureAwait(false));
+        var toolchain = await Toolchain.ResolveAsync(Home, root).ConfigureAwait(false);
         if (command.Verb == Verb.Calibrate) return await CalibrateAsync(root, output, toolchain, artifact).ConfigureAwait(false);
 
-        var memory = MeasuredWorkers.MachineMemory();
+        var memory = await MeasuredWorkers.MachineMemoryAsync().ConfigureAwait(false);
         var workers = MeasuredWorkers.Resolve(MeasuredWorkers.Current, command.Workers, MeasuredWorkers.MachineCpus, memory);
         IReadOnlyList<SuiteDeclaration> suites = SuiteCatalogue.All;
         IReadOnlyList<string> selectionLines = ["Mode: Full (full verb)"];
         if (command.Verb == Verb.Run)
         {
-            var chosen = Select(root, command);
+            var chosen = await SelectAsync(root, command).ConfigureAwait(false);
             selectionLines = [.. chosen.Lines()];
             suites = chosen.Mode == SelectionMode.Full ? SuiteCatalogue.All
                 : [.. SuiteCatalogue.All.Where(declaration => chosen.Suites.Any(suite => suite.Suite == declaration.Id))];
@@ -119,18 +119,18 @@ internal static class Program
         var durations = command.Options.TryGetValue(Option.Durations, out var durationsPath) ? RunSummary.Durations(durationsPath) : null;
         var summary = await RunEngine.RunAsync(
             new RunOptions(root, output, artifact.BundleDirectory, command.Verb.ToString(), Files(suites), workers, durations, selectionLines,
-                Header(root, toolchain, workers, memory, artifact)),
+                await HeaderAsync(root, toolchain, workers, memory, artifact).ConfigureAwait(false)),
             Dependencies(root, toolchain, artifact, MeasuredWorkers.Current is { } measured ? measured.IdleLoad + 2 : null), CancellationToken.None)
             .ConfigureAwait(false);
         Console.WriteLine($"{summary.Verdict}: {Path.Combine(output, "summary.txt")}");
         return RunSummary.ExitCode(summary.Verdict);
     }
 
-    private static Selection Select(string root, CommandLine command)
+    private static async Task<Selection> SelectAsync(string root, CommandLine command)
     {
-        var changes = command.Options.TryGetValue(Option.Diff, out var baseRef) ? ChangeSet.FromDiff(root, baseRef)
+        var changes = command.Options.TryGetValue(Option.Diff, out var baseRef) ? await ChangeSet.FromDiffAsync(root, baseRef).ConfigureAwait(false)
             : ChangeSet.FromList(root, command.Options[Option.Changed]);
-        return Selector.Select(changes.Paths, new ImpactContext(root, changes.BaseReader(root)));
+        return await Selector.SelectAsync(changes.Paths, new ImpactContext(root, changes.BaseReader(root))).ConfigureAwait(false);
     }
 
     private static List<ScheduledFile> Files(IEnumerable<SuiteDeclaration> suites) =>
@@ -158,9 +158,9 @@ internal static class Program
             throw new RunnerException(RunnerError.UndeclaredSuite, $"Declared suite file(s) missing: {string.Join(", ", missing)}.");
     }
 
-    private static Dictionary<string, string> Header(string root, Toolchain toolchain, int workers, long memory, PublishedArtifact artifact)
+    private static async Task<Dictionary<string, string>> HeaderAsync(string root, Toolchain toolchain, int workers, long memory, PublishedArtifact artifact)
     {
-        var source = SourceIdentity.Capture(root, toolchain.AdmittedWireSources);
+        var source = await SourceIdentity.CaptureAsync(root, toolchain.AdmittedWireSources).ConfigureAwait(false);
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["runnerSourceDigest"] = source.RunnerSourceDigest, ["sourceHead"] = source.Head, ["sourceStatusDigest"] = source.StatusDigest,
@@ -176,8 +176,8 @@ internal static class Program
 
     private static RunDependencies Dependencies(string root, Toolchain toolchain, PublishedArtifact artifact, double? threshold) => new()
     {
-        SuiteSources = () => SourceIdentity.SuiteSources(root, toolchain.AdmittedWireSources),
-        VerifyArtifact = () => artifact.Verify(root),
+        SuiteSources = () => SourceIdentity.SuiteSourcesAsync(root, toolchain.AdmittedWireSources),
+        VerifyArtifact = () => artifact.VerifyAsync(root),
         Watch = directory => new FileSystemBundleWatcher(directory),
         Ports = new FreePortSource(),
         TsxLoader = toolchain.TsxLoader,
@@ -194,12 +194,12 @@ internal static class Program
     /// runner lock, then the N rule and the MeasuredWorkers.cs value.</summary>
     private static async Task<int> CalibrateAsync(string root, string output, Toolchain toolchain, PublishedArtifact artifact)
     {
-        var memory = MeasuredWorkers.MachineMemory();
+        var memory = await MeasuredWorkers.MachineMemoryAsync().ConfigureAwait(false);
         var cpus = MeasuredWorkers.MachineCpus;
         var report = new StringBuilder();
-        var idleAtStart = ProcessTable.LoadAverage();
+        var idleAtStart = await ProcessTable.LoadAverageAsync().ConfigureAwait(false);
         var dependencies = Dependencies(root, toolchain, artifact, threshold: null);
-        var header = Header(root, toolchain, 1, memory, artifact);
+        var header = await HeaderAsync(root, toolchain, 1, memory, artifact).ConfigureAwait(false);
 
         async Task<RunSummary> Trial(string name, IEnumerable<SuiteDeclaration> suites, int workers, IReadOnlyDictionary<string, double>? durations)
         {

@@ -14,9 +14,10 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 
 // The generated bundle (tools/BundleElements writes it on every build; the runner publishes from the same tree).
 interface BundleEntry { Metadata: { Id: string; PaletteOrder: number }; Footprint: { MovingBodies: number } }
@@ -25,7 +26,7 @@ const BUNDLE: BundleEntry[] = (JSON.parse(readFileSync(new URL('../../elements/e
 // The typed undelivered set (engine/gpu/UndeliveredParts.cs): never offered until Story 12.1 ships their packages.
 const UNDELIVERED = ['tennis', 'balloon'];
 const ROWS = BUNDLE.filter(entry => !UNDELIVERED.includes(entry.Metadata.Id))
-    .sort((a, b) => a.Metadata.PaletteOrder - b.Metadata.PaletteOrder).map(entry => entry.Metadata.Id);
+    .toSorted((a, b) => a.Metadata.PaletteOrder - b.Metadata.PaletteOrder).map(entry => entry.Metadata.Id);
 const MOVING_BODIES = BUNDLE.filter(entry => ROWS.includes(entry.Metadata.Id))
     .reduce((sum, entry) => sum + entry.Footprint.MovingBodies, 0);
 
@@ -76,7 +77,7 @@ describe('Stories 9A.14 and 9A.18: the bundle is the sole catalogue and icons sh
 
     async function settle(): Promise<void> {
         await driver.page.evaluate(async () => {
-            for (let i = 0; i < 12; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+            for (let i = 0; i < 12; i++) await new Promise(resolve => { requestAnimationFrame(resolve); });
         });
     }
 
@@ -129,16 +130,15 @@ describe('Stories 9A.14 and 9A.18: the bundle is the sole catalogue and icons sh
         assert.deepEqual(errors, [], `no console or worker error: ${errors.join('; ')}`);
     });
 
-    for (const [row, id] of ROWS.entries()) {
-        test(`palette row ${row} places the bundle's element ${id}`, { timeout: 120000 }, async () => {
-            errors.length = 0;
-            await driver.reload();
-            await chooseRow(row);
-            await driver.placeOnCanvas(BENCH_CENTRE.x, BENCH_CENTRE.y);
-            assert.deepEqual(savedParts((await driver.save()).slot), [id], `row ${row} must place exactly ${id}`);
-            assert.deepEqual(errors, [], `placing ${id} logs no console or worker error: ${errors.join('; ')}`);
-        });
+    async function placesRow(row: number, id: string): Promise<void> {
+        errors.length = 0;
+        await driver.reload();
+        await chooseRow(row);
+        await driver.placeOnCanvas(BENCH_CENTRE.x, BENCH_CENTRE.y);
+        assert.deepEqual(savedParts((await driver.save()).slot), [id], `row ${row} must place exactly ${id}`);
+        assert.deepEqual(errors, [], `placing ${id} logs no console or worker error: ${errors.join('; ')}`);
     }
+    for (const [row, id] of ROWS.entries()) test(`palette row ${row} places the bundle's element ${id}`, { timeout: 120000 }, () => placesRow(row, id));
 
     test('one bench with every bundle element runs, resets exactly, and saves and loads bit for bit', { timeout: 900000 }, async () => {
         errors.length = 0;

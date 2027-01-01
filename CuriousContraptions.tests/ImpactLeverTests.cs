@@ -416,8 +416,8 @@ public sealed class ImpactLeverTests
         // Falling counterweight (4 kg) routed through pulleys lifts lever TieA
         // Lever at (0, 3, 0). TieA is at (-1.8, 0, 0) relative to beam, so world position is (-1.8, 3, 0).
         var lever = Lever(1, 0, 3, 0);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -1.8f, 6f, -.12f, 0, 0, 0, 1);
-        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), -4.0f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -1.8f, 6f, 0f, 0, 0, 0, 1);
+        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), -4.0f, 6f, 0f, 0, 0, 0, 1);
         var weight = WeightTests.Placed(4, -4.0f, 4.5f, 0f, 4f);
 
         var tieLever = new Vector3(-1.8f, 3f, 0f);
@@ -514,8 +514,8 @@ public sealed class ImpactLeverTests
         // Falling counterweight (4 kg) routed through pulleys lifts lever TieB
         // Lever at (0, 3, 0). TieB is at (1.8, 0, 0) relative to beam, so world position is (1.8, 3, 0).
         var lever = Lever(1, 0, 3, 0);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), 1.8f, 6f, -.12f, 0, 0, 0, 1);
-        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 4.0f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), 1.8f, 6f, 0f, 0, 0, 0, 1);
+        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 4.0f, 6f, 0f, 0, 0, 0, 1);
         var weight = WeightTests.Placed(4, 4.0f, 4.5f, 0f, 4f);
 
         var tieLever = new Vector3(1.8f, 3f, 0f);

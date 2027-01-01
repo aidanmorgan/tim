@@ -7,18 +7,19 @@ internal enum ChangeSource { Diff = 1, List }
 internal sealed record ChangeSet(ChangeSource Source, string Base, IReadOnlyList<string> Paths)
 {
     /// <summary>`--diff base`: `git diff --name-status -M base` (working tree; a rename gives both paths) plus untracked files.</summary>
-    public static ChangeSet FromDiff(string root, string baseRef)
+    public static async Task<ChangeSet> FromDiffAsync(string root, string baseRef)
     {
         var paths = new SortedSet<string>(StringComparer.Ordinal);
-        var fields = Processes.Git(root, "diff", "--name-status", "-M", "-z", baseRef).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var diff = await Processes.GitAsync(root, "diff", "--name-status", "-M", "-z", baseRef).ConfigureAwait(false);
+        var fields = diff.Split('\0', StringSplitOptions.RemoveEmptyEntries);
         for (var index = 0; index < fields.Length;)
         {
             var status = fields[index++];
             var count = status[0] is 'R' or 'C' ? 2 : 1;
             for (var path = 0; path < count && index < fields.Length; path++) paths.Add(fields[index++]);
         }
-        foreach (var path in Processes.Git(root, "ls-files", "--others", "--exclude-standard", "-z").Split('\0', StringSplitOptions.RemoveEmptyEntries))
-            paths.Add(path);
+        var untracked = await Processes.GitAsync(root, "ls-files", "--others", "--exclude-standard", "-z").ConfigureAwait(false);
+        foreach (var path in untracked.Split('\0', StringSplitOptions.RemoveEmptyEntries)) paths.Add(path);
         return new ChangeSet(ChangeSource.Diff, baseRef, [.. paths]);
     }
 
@@ -54,9 +55,9 @@ internal sealed record ChangeSet(ChangeSource Source, string Base, IReadOnlyList
     }
 
     /// <summary>A base-content reader for this change set (git show base:path; null when the path is absent at base).</summary>
-    public Func<string, string?> BaseReader(string root) => path =>
+    public Func<string, Task<string?>> BaseReader(string root) => async path =>
     {
-        var result = Processes.Run("git", ["-C", root, "show", $"{Base}:{path}"]);
+        var result = await Processes.RunAsync("git", ["-C", root, "show", $"{Base}:{path}"]).ConfigureAwait(false);
         return result.ExitCode == 0 ? result.Output : null;
     };
 }

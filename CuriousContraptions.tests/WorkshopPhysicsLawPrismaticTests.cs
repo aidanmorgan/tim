@@ -52,7 +52,7 @@ public sealed class WorkshopPhysicsLawPrismaticTests
         var joint = scene.Prismatic(frame, plate, Frame(), Frame(), Lower, 0, Stiffness, Damping, ConnectedCollision.Disabled);
         var world = scene.Admit();
         var initial = world.Initial(plate);
-        double Energy(LawBody b) => PlateMass / 2 * b.Speed * b.Speed + Stiffness / 2 * Math.Pow(b.Position.Y - 5, 2);
+        static double Energy(LawBody b) => PlateMass / 2 * b.Speed * b.Speed + Stiffness / 2 * Math.Pow(b.Position.Y - 5, 2);
         var initialEnergy = Energy(initial); var lowerImpulse = 0f;
         world.Step(180, (tick, state) =>
         {
@@ -312,7 +312,7 @@ public sealed class WorkshopPhysicsLawPrismaticTests
     [Fact]
     public void TheConnectedCollisionPolicyFiltersOnlyItsDeclaredPair()
     {
-        (LawBody Plate, LawBody Other) Run(ConnectedCollision policy)
+        static (LawBody Plate, LawBody Other) Run(ConnectedCollision policy)
         {
             var scene = new LawScene();
             var frame = scene.StaticBox(new(0, 5, 0), new(.65f, .05f, .6f));

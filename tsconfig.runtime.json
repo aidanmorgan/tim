@@ -11,11 +11,15 @@
     "lib": [
       "ES2022",
       "DOM",
+      "ES2023.Array",
       "ES2024.SharedMemory"
     ],
     "types": [
       "node"
     ],
+    "paths": {
+      "worker-contracts": ["./tools/runtime/worker-contracts.ts"]
+    },
     "rootDirs": [
       "CuriousContraptions.Simulation",
       "CuriousContraptions.web/wwwroot",

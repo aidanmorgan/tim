@@ -160,6 +160,30 @@ public sealed class SignalBundleValidatorTests
             Assert.True(RefusesOscillator(entry), name);
     }
 
+    // A part without a body may move its ports by a setting, and has no solid, hinge or wheel that a setting could move. Failure: a setting
+    // that names one is admitted and moves nothing. Control: the same binding on the port itself is admitted.
+    [Fact]
+    public void ABodylessPartBindsItsPortsAndNoPhysicalGeometry()
+    {
+        var port = new PortId("ActivationOut");
+        var delay = Entry("delay") with { Footprint = default, Colliders = [] };
+        static IReadOnlyList<BundleError> Bound(BundleEntry entry, GeometryTarget target) =>
+            Check(entry with { GeometryBindings = [new(target, GeometryComponent.OffsetY, new("delay_seconds"), .5f, -.5f)] });
+        Assert.Empty(Bound(delay, GeometryTarget.ForPort(port)));
+        foreach (var target in new[] { GeometryTarget.ForCollider(0), GeometryTarget.ForHinge(0), GeometryTarget.ForRim(port) })
+            Assert.Equal(new BundleError(BundleErrorCode.UnresolvedReference, "delay.GeometryBindings.Target"), Assert.Single(Bound(delay, target)));
+
+        // A wheel declared on such a port is itself refused, so a binding cannot name it either.
+        var wheeled = delay with
+        {
+            Ports = [.. delay.Ports.Select(declared => declared.Id == port
+                ? declared with { MechanicalRim = new(new(0), declared.LocalPosition, Quaternion.Identity, .2f, 1f) } : declared)]
+        };
+        var refused = Assert.Single(Bound(wheeled, GeometryTarget.ForRim(port)));
+        Assert.Equal(BundleErrorCode.OutOfRange, refused.Code);
+        Assert.Contains(".MechanicalRim.Support", refused.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void CountTargetsUseTheUintDomainAndExactSelectedBindings()
     {

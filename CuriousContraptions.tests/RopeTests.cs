@@ -14,7 +14,7 @@ public sealed class RopeTests
 
     private static WorkshopConstruction Hanging(bool connected = true, float length = 3f)
     {
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var weight = WeightTests.Placed(2, 0, 3 - .57710344f, 0, 4f);
         return new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight), Connections: connected
             ? new(new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, length))
@@ -73,7 +73,7 @@ public sealed class RopeTests
     [InlineData(1f, Support.Bench)]
     public async Task ALoadAtRestOnATautRopeCommitsNoVelocityLikeOneRestingOnTheBench(float mass, Support support)
     {
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var tie = DeclaredPorts.Current.LocalPosition(WeightTests.Placed(2, 0, 0, 0, mass), new PortId("Tie")).Y;
         var hang = 3f - tie;
         var bench = (float)WorkshopConstruction.WorkbenchSurface.Value;
@@ -186,7 +186,7 @@ public sealed class RopeTests
     private static WorkshopConstruction TwoIndependentCutRoutes()
     {
         var construction = TwoPulleyAtwood().Construction;
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(5), 8f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(5), 8f, 6f, 0f, 0f, 0f, 0f, 1f);
         var weight = WeightTests.Placed(6, 8f, 3 - .57710344f, 0, 4f);
         var link = new WorkshopConnection(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         return construction with
@@ -959,7 +959,7 @@ public sealed class RopeTests
         {
             var x = (i % 6 - 3) * 3f; var z = (i / 6 - 2) * 3f;
             var a = new GpuBodyId((ulong)i * 2 + 1); var b = new GpuBodyId(a.Value + 1);
-            parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), a, x, 6f, z - .18f, 0, 0, 0, 1));
+            parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), a, x, 6f, z, 0, 0, 0, 1));
             parts.Add(WeightTests.Placed(b.Value, x, 3f - .57710344f, z, 4));
             links.Add(new(a, new PortId("Tie"), b, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f));
         }
@@ -1005,8 +1005,8 @@ public sealed class RopeTests
             var socket = entry.Ports.Single(port => port.Domain == SimulationDomain.Rope);
             PortDescriptor[] sockets =
             [
-                socket with { Id = first, LocalPosition = Vector3.Zero, PositionBinding = null },
-                socket with { Id = second, LocalPosition = Vector3.UnitY, PositionBinding = null },
+                socket with { Id = first, LocalPosition = Vector3.Zero },
+                socket with { Id = second, LocalPosition = Vector3.UnitY },
                 nonRope
             ];
             return entry with { Ports = reverse ? sockets.Reverse().ToArray() : sockets };
@@ -1243,20 +1243,12 @@ public sealed class RopeTests
     }
 
     [Fact]
-    public void SocketBindingRefusesUnknownParametersNonfiniteCoefficientsAndDefaultDisagreement()
+    public void AMisdeclaredRopePortIsRefused()
     {
         var entry = TestBundle.Entries.Single(e => e.Metadata.Id == "weight");
         var port = Assert.Single(entry.Ports);
-        var binding = port.PositionBinding!.Value;
-        var invalid = new[]
-        {
-            port with { PositionBinding = binding with { Parameter = new("unknown") } },
-            port with { PositionBinding = binding with { Multiplier = new(float.NaN, 0, 0) } },
-            port with { LocalPosition = System.Numerics.Vector3.Zero },
-            port with { Direction = PortDirection.Input },
-            port with { AttachmentRole = RopeAttachmentRole.None }
-        };
-        foreach (var changed in invalid)
+        Assert.Empty(CuriousContraptions.Bundle.BundleValidator.Validate([new("weight", entry)]));
+        foreach (var changed in new[] { port with { Direction = PortDirection.Input }, port with { AttachmentRole = RopeAttachmentRole.None } })
             Assert.NotEmpty(CuriousContraptions.Bundle.BundleValidator.Validate([new("weight", entry with { Ports = [changed] })]));
     }
 
@@ -1395,8 +1387,8 @@ public sealed class RopeTests
         TwoPulleyAtwood(float massA = 4f, float massB = 4f, float heightA = 3f, float heightB = 3f, float? totalLength = null)
     {
         var a = WeightTests.Placed(1, -2.4f, heightA, 0f, massA);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, -.12f, 0, 0, 0, 1);
-        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, 0f, 0, 0, 0, 1);
+        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, 0f, 0, 0, 0, 1);
         var b = WeightTests.Placed(4, 2.4f, heightB, 0f, massB);
         var tieA = DeclaredPorts.Current.LocalPosition(a, new PortId("Tie"));
         var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));
@@ -1519,8 +1511,8 @@ public sealed class RopeTests
     [Fact]
     public async Task SinglePulleyRedirectionSupportsSuspendedWeight()
     {
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), -2f, 6f, -.18f, 0, 0, 0, 1);
-        var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), 0f, 6f, -.12f, 0, 0, 0, 1);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), -2f, 6f, 0f, 0, 0, 0, 1);
+        var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), 0f, 6f, 0f, 0, 0, 0, 1);
         var weight = WeightTests.Placed(3, 0.4f, 3f, 0f, 4f);
         var tieWeight = DeclaredPorts.Current.LocalPosition(weight, new PortId("Tie"));
         var posAnchor = new Vector3(-2f, 6f, 0f);
@@ -1710,7 +1702,7 @@ public sealed class RopeTests
         await using var world = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId(entry.Metadata.Id), entry.Ports)]));
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var loads = sockets.Select((socket, i) => WeightTests.Placed((ulong)i + 2, socket.X, 3 - .57710344f, 0, 4f)).ToArray();
         var untied = WeightTests.Placed(5, 3.5f, 3 - .57710344f, 0, 4f);
         var loadTie = new PortId("Tie");

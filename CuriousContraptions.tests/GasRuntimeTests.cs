@@ -21,7 +21,7 @@ public sealed class GasRuntimeTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = "compliant_payload", Parameters = [] },
-            ColliderBindings = [], MaterialBindings = [],
+            GeometryBindings = [], MaterialBindings = [],
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(9)),
                 new(SimulationEventKind.IntegrityBroken, Integrity: new(12))],
             // Each observer's pulse is wired to its own store's outlet.
@@ -225,7 +225,7 @@ public sealed class GasRuntimeTests
         return template with
         {
             Metadata = template.Metadata with { Id = "offset_envelopes", Parameters = [] },
-            Footprint = new(3, 2, 0, 2), Ports = [], ColliderBindings = [], MaterialBindings = [],
+            Footprint = new(3, 2, 0, 2), Ports = [], GeometryBindings = [], MaterialBindings = [],
             Colliders = [new(CuriousContraptions.Abstractions.ColliderShapeKind.Box, new(.1f),
                 new(0, -2, 0), Quaternion.Identity, new(0, 0, 0, .1f), 0)],
             Presentation = new(1, PresentationAxes.None, [],

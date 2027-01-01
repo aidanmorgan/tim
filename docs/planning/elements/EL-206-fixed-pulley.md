@@ -20,7 +20,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 ### Disposition (21 November 2026)
 
-**Candidate Duplicate closure of CAT-053 Pulley; no package, palette entry or package source binding of its own.** Checked against `elements/Pulley/PulleyElementDeclaration.cs:7`–`:34` and its tests: the identity names no behaviour, parameter, port, mode or material that the delivered part lacks. The part has no parameters (`:12`), one `Tie` port of role Guide with groove radius 0.4 m and rope-plane offset (0, 0, 0.12) m (`:21`–`:23`), and one static body (`:29`). It is in the "Rope parts" closure-review group of [delivery batches 2a](../invest/delivery-batches.md#2-duplicate-closures) with EL-204 and, per its own spec, EL-205.
+**Candidate Duplicate closure of CAT-053 Pulley; no package, palette entry or package source binding of its own.** Checked against `elements/Pulley/PulleyElementDeclaration.cs:7`–`:34` and its tests: the identity names no behaviour, parameter, port, mode or material that the delivered part lacks. The part has no parameters (`:12`), one `Tie` port of role Guide with groove radius 0.4 m in the middle plane of the part (`:21`–`:23`), and one static body (`:29`). It is in the "Rope parts" closure-review group of [delivery batches 2a](../invest/delivery-batches.md#2-duplicate-closures) with EL-204 and, per its own spec, EL-205.
 
 **Closure check (exact).** The closure review records, against the published SHA, that these tests execute the ledger entry through the `pulley` package:
 

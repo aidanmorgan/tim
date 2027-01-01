@@ -326,11 +326,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
         bench.Do(goesOn);
         await bench.Until(() => !bench.AnyLooksPressed);
-        await bench.Until(() =>
-        {
-            if (goesOn == Press.Resume) bench.Tick(); // The machine runs on by itself.
-            return change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "Speed: 7 rad/s";
-        });
+        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "Speed: 7 rad/s",
+            runsOn: goesOn == Press.Resume);
     });
 
     /// <summary>Defect excluded: a part chosen while Reset waits keeps "Cut rope" in Build, where that button takes the player's rope away.</summary>
@@ -667,7 +664,6 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             scene._UnhandledInput(click);
         }
 
-        public void Tick() => transport.Advance(1).GetAwaiter().GetResult();
         /// <summary>One display frame of a 60 Hz screen: the engine's next frame, a sixtieth of a second later.</summary>
         public void Frame()
         {
@@ -676,13 +672,20 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             scene.World._Process(0); scene._Process(0);
         }
 
-        /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring.</summary>
-        public async Task Until(Func<bool> shown, bool drawn = true)
+        /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring. A machine that
+        /// runs on by itself goes one tick further at each look.</summary>
+        public async Task Until(Func<bool> shown, bool drawn = true, bool runsOn = false)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (true)
             {
                 if (drawn) Frame();
+                if (runsOn)
+                {
+                    var tick = transport.Advance(1);
+                    Assert.True(tick.IsCompleted, "The tick has to end at once, or an answer could arrive between it and the look at the page.");
+                    await tick;
+                }
                 if (shown()) return;
                 Assert.True(clock.Elapsed < Stall, $"The page stays at {scene.World.WorkshopPhase}, \"{Status}\".");
                 await Task.Delay(1, TestContext.Current.CancellationToken);

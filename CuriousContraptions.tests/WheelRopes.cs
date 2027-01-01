@@ -11,11 +11,10 @@ internal static class WheelRopes
     /// <summary>The Pulley's radius at which its rope lies.</summary>
     public const float Radius = .4f;
     public const float Gravity = 9.81f;
-    private const float Groove = .12f;
     private static readonly PortId Tie = new("Tie");
 
     /// <summary>6 m above the bench, so that nothing here touches it.</summary>
-    public static readonly Vector3 Wheel = new(0, WorkshopConstruction.WorkbenchSurface.Value + 6f, Groove);
+    public static readonly Vector3 Wheel = new(0, WorkshopConstruction.WorkbenchSurface.Value + 6f, 0);
 
     public static WorkshopGenericInstance Anchor(ulong body, Vector3 eye)
     {
@@ -30,21 +29,21 @@ internal static class WheelRopes
     /// <summary>A pulley that the rope is laid over, or under if it stands upside down.</summary>
     public static WorkshopGenericInstance Pulley(ulong body, Vector3 centre, bool upsideDown = false)
     {
-        var at = Wheel + centre - new Vector3(0, 0, Groove);
+        var at = Wheel + centre;
         return WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(body), at.X, at.Y, at.Z, 0, 0, upsideDown ? 1 : 0, upsideDown ? 0 : 1);
     }
 
     /// <summary>One rope through the parts in their order, as short as fits.</summary>
     public static WorkshopConstruction Roped(params WorkshopGenericInstance[] parts)
     {
-        var instances = new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray());
         var links = parts.Zip(parts.Skip(1), (from, to) =>
             new WorkshopConnection(from.Id, Tie, to.Id, Tie, WorkshopConnectionDomain.Rope, 1f)).ToArray();
+        var machine = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
+            new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray()), Connections: new(links));
         var route = Assert.Single(RopeTopology.Compile(links, end =>
             DeclaredPorts.Current.Attachment(parts.Single(part => part.Id == end.Body).PartId, end.Socket)));
-        var ways = RopeSections.Ways(RuntimeTestServices.Core.Geometry, instances, route);
-        return new(new(2), WorkshopCadenceSettings.Default(), instances,
-            Connections: new(route.Spans.Select((span, leg) => span with { RopeLength = ways[leg] }).ToArray()));
+        var ways = RopeSections.Ways(RuntimeTestServices.Core.Geometry, machine, route);
+        return machine with { Connections = new(route.Spans.Select((span, leg) => span with { RopeLength = ways[leg] }).ToArray()) };
     }
 
     public static Vector3 LastEye(WorkshopRead read) => read.Presentation.Ropes[^1].AttachmentB - Wheel;

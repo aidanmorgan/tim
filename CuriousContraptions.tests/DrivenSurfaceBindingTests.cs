@@ -40,7 +40,7 @@ public sealed class DrivenSurfaceBindingTests
                 [new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, -10f, 10f, speed, [], RunEdit: ParameterRunEdit.RunControl)],
                 PaletteOrder = 201 },
             Colliders = [Box(new(2, .15f, .5f), Vector3.Zero)],
-            ColliderBindings = [],
+            GeometryBindings = [],
             Presentation = new(3f, PresentationAxes.None, [],
                 [new("Other", new(1), Vector3.Zero), new("Source", new(2), Vector3.Zero)], [], []),
             Footprint = new(3, 2, 0, 2),
@@ -70,7 +70,7 @@ public sealed class DrivenSurfaceBindingTests
         return weight with
         {
             Metadata = weight.Metadata with { Id = Cargo.Value, Parameters = [], PaletteOrder = 202 },
-            Colliders = [Box(new(.15f), Vector3.Zero)], ColliderBindings = [], Ports = [],
+            Colliders = [Box(new(.15f), Vector3.Zero)], GeometryBindings = [], Ports = [],
             Presentation = new(.3f, PresentationAxes.None, [], [], [], []),
             Mechanical = weight.Mechanical! with
             {
@@ -683,7 +683,7 @@ public sealed class DrivenSurfaceBindingTests
         var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([ParameterBedEntry(), CargoEntry()]));
         using var physics = DeclaredPhysics.Scoped(entries);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(entry => (new PartId(entry.Metadata.Id), entry.Ports))));
-        async Task<float> Run(WorkshopIntegrationHarness harness, float travel)
+        static async Task<float> Run(WorkshopIntegrationHarness harness, float travel)
         {
             var construction = Construction();
             var bed = (WorkshopGenericInstance)construction.Instances.Single(instance => instance.Id == new GpuBodyId(2));

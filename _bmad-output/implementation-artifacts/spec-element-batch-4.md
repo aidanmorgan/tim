@@ -2,7 +2,7 @@
 title: 'Element batch 4: Single-lobe, Double-lobe and Rise-hold-fall cam, Docking lift and Rack drive'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-review'
+status: 'done'
 baseline_revision: '1f0ca479'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -40,7 +40,7 @@ deferred: []
 
 ## State
 
-- The table's commits are on the branch in its order; a part without a commit there is not built. Independent review, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
+- All five are built. Published on main at `8159c01b`; the live playtest passed on 1 January 2027 ([receipt](#terminal-receipt--1-january-2027)). Browser qualification is pending post-catalogue.
 - The testing owed is the element-batch row of **Proportionate testing**. No shared engine code changed, so no full round is owed. The totals without the ferry are in [run log E6](run-logs/spec-element-batch-4.md#e6-the-ferry-leaves).
 
 | Element | Package id | Tests |
@@ -161,3 +161,33 @@ The implementer runs the commands below; results, commits and log paths are in [
 - The gate builds with compiler logs, then `tools/TestRound` with the whole `CuriousContraptions.tests` project, which holds the parts' own classes and every guard and registration class, and with `tools/Coverage.Tests`.
 - The maintainability gate, `npm run lint:check` and the commit hook.
 - The page check in Chrome ([run log E4](run-logs/spec-element-batch-4.md#e4-page-check)).
+
+## Terminal receipt — 1 January 2027
+
+- **Published:** commit `8159c01bf90489beb17e160ef42c5a0f0baff3fc`, Pages run 53059256255 success, build mark 639343596893230289 on the live page in every scene.
+- **Live playtest: PASS**, 1 January 2027, in Chrome through Playwright with a player's controls only, in the angled view. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Parts list | PASS | All five are listed with their icons; no ferry |
+| Each part from the list | PASS | Placed, moved, turned, removed, and every step undone; the lift's three settings changed and undone |
+| Rack drive | PASS | A Bowling ball or a Basketball sinks the bar and it stays down until Reset. With the Bowling ball the belt turns a Conveyor. A Tennis ball moves nothing. A belt from a Motor, a rope and power are refused |
+| Three cams by belt | PASS | At 1.8, 1.35 and 0.9 turns a second a Tennis ball rides up and down and stays aboard; at the named 1.5 and 1 a Bowling ball on the Double-lobe cam and a Basketball on the Hold cam do too. At the Motor's fastest, Tennis balls hop on the Double-lobe and Hold cams |
+| Single-lobe cam against a Tipsy platform | PASS | Tips it; it stays tipped |
+| Docking lift at 1.2 m/s | PASS | Lifts a Tennis ball and a Cannonball, and each rolls out over the plate. One Battery for Power in and Up is enough |
+| Docking lift held and lowered | PASS | Stays where it is when Up is switched off, and comes down on Down |
+| Docking lift and two Motors on one Battery | PASS | A Tennis ball is delivered; a Cannonball stays at the bottom, as the text warns |
+| All five in one machine | PASS | Three Runs, and again after Save, Load and a reload |
+| Older machine of 13 parts | PASS | A whole Run, and again after Save, reload and Load |
+| Balloon, and a Fan on five balls | PASS | The Balloon rises; the Fan drives the balls together |
+
+**Real time:** 30.0 to 30.3 s for 30 s of game, at 59 or 60 drawn frames a second. The Balloon and Fan, which are older parts, took 30.2 s.
+
+**Findings, for the words.** None fails the batch.
+
+- The cams' texts speak of turns a second, and the Motor's setting is "Speed (0 to 20 rad/s)". A player has to convert 2, 1.5 and 1 turns to about 12.6, 9.4 and 6.3.
+- A belt from a Motor to a Rack drive, with nothing else on the bench that fits, gets "Nothing on the bench fits here yet." while the Rack drive stays brightly lit. With a Conveyor there the page gives the reason: "Both of these give, or both take. One has to do the other."
+- A lift with only Power in or only Up joined stands still, and nothing says why during the Run.
+- After Load the big machine was drawn about 13 pixels lower than before. The parts stood in the same places.
+
+**Not tested:** the lift's Power when up and Power when down, a ball under the tray, two balls on the tray, the listed size limits, and a ball on the Single-lobe cam at exactly 2 turns a second or at the Motor's fastest.

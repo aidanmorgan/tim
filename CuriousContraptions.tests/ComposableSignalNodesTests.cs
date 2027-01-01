@@ -36,7 +36,7 @@ public sealed class ComposableSignalNodesTests
             Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 410, Parameters =
                 [Seconds("fast_seconds", .1f), Seconds("slow_seconds", .2f), Seconds("delay_seconds", .05f), Seconds("quiet_seconds", .15f),
                  new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, MathF.BitDecrement(4294967296f), 12, [])] },
-            Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [], Ports = ports,
+            Footprint = default, Mechanical = null, Colliders = [], GeometryBindings = [], Ports = ports,
             Signal = new(reverse ? nodes.Reverse().ToArray() : nodes, reverse ? edges.Reverse().ToArray() : edges, []),
             Events = [new(SimulationEventKind.TriggerActivated, new("fast")), new(SimulationEventKind.TriggerActivated, new("slow")),
                 new(SimulationEventKind.TriggerActivated, new("delay")), new(SimulationEventKind.TriggerActivated, new("quiet")),
@@ -131,13 +131,13 @@ public sealed class ComposableSignalNodesTests
     public void InvalidLocalReferencesAndInstantaneousCyclesAreRefused()
     {
         var entry = Entry();
-        void Refused(BundleEntry invalid) => Assert.NotEmpty(BundleValidator.Validate([new("composed", invalid)]));
+        static void Refused(BundleEntry invalid) => Assert.NotEmpty(BundleValidator.Validate([new("composed", invalid)]));
         Refused(entry with { Signal = entry.Signal! with { Nodes = [.. entry.Signal!.Nodes, entry.Signal.Nodes[0]] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("missing", "count")] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("count", "count")] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("memory_a", "count")] } });
         Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "missing", PresentationDriver.CommittedCount, PresentationValueMapping.Identity)] } });
-        Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "count", PresentationDriver.CommittedCount, (PresentationValueMapping)0)] } });
+        Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "count", PresentationDriver.CommittedCount, 0)] } });
         var pair = entry with { Signal = new([new SignalPulseCountDescriptor(new("a"), new("target")),
             new SignalPulseCountDescriptor(new("b"), new("target"))], [Edge("a", "b"), Edge("b", "a")], []), Events = [], Presentation = entry.Presentation with { Bindings = [] } };
         Refused(pair);
@@ -401,7 +401,7 @@ public sealed class ComposableSignalNodesTests
     private static BundleEntry PublicMemoryEntry()
     {
         var entry = Entry();
-        PortDescriptor Port(string id, PortDirection direction, PortRole role) =>
+        static PortDescriptor Port(string id, PortDirection direction, PortRole role) =>
             new(new(id), SimulationDomain.Signal, direction, role, new(id), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY);
         return entry with
         {

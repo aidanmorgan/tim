@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { authoredState, decodeSavedConstruction } from './workshop-wire.ts';
 
 describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose Publishing)', () => {
@@ -28,7 +28,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
     test('1. Real-time ball drop and Workbench interaction without host validation overhead or errors', { timeout: 120000 }, async () => {
         // Listen for any transport or validation failure logged in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (text.includes('CCGPU_TRANSPORT_FAILURE') || text.includes('CCGPU_STARTUP_EXCEPTION') || text.includes('Unhandled exception')) {
                 errors.push(text);
@@ -37,7 +37,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         driver.page.on('console', errorHandler);
 
         // Select Basketball and place on canvas at (720, 485) -> (px ~ 0, py ~ 3.0, pz ~ 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Run simulation: ball drops from py ~ 3.0 m down to workbench floor
@@ -82,17 +82,18 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
     // command, the refusal is reported (not a fault), and the bench is kept; the intact save still loads (positive control).
     test('2. A save that fails structural pre-validation is refused and the bench is kept', { timeout: 120000 }, async () => {
         const failures: string[] = [];
-        const failureHandler = (msg: ConsoleMessage) => {
+        const failureHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
-            if (msg.type() === 'error' || text.includes('_EXCEPTION') || text.includes('Unexpected fault') || text.includes('Unhandled exception'))
+            if (msg.type() === 'error' || text.includes('_EXCEPTION') || text.includes('Unexpected fault') || text.includes('Unhandled exception')) {
                 failures.push(text);
+            }
         };
         driver.page.on('console', failureHandler);
         const intact = (await driver.save()).slot;
-        const before = authoredState(intact);
-        const identifier = intact.slice(); identifier[8] ^= 0x20; // another root's identifier
+        const bench = authoredState(intact);
+        const identifier = new Uint8Array(intact); identifier[8] ^= 0x20; // another root's identifier
         const damaged: [string, Uint8Array][] = [
-            ['truncated', intact.slice(0, intact.length - 1)],
+            ['truncated', intact.slice(0, -1)],
             ['trailing byte', Uint8Array.from([...intact, 0])],
             ['unframed (the pre-9A.2 shape)', intact.slice(4)],
             ['foreign identifier', identifier],
@@ -100,12 +101,12 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         for (const [name, bytes] of damaged) {
             await driver.writeSavedSlot(bytes);
             const refusal = await driver.loadRefused();
-            assert.match(refusal, /WorkshopSaveRejectedException/, `${name}: the refusal is the typed save rejection`);
-            assert.match(refusal, /This save cannot be loaded/, `${name}: the player is told the save cannot be loaded`);
-            assert.deepEqual(authoredState((await driver.save()).slot), before, `${name}: the bench is kept`);
+            assert.match(refusal, /WorkshopSaveRejectedException/u, `${name}: the refusal is the typed save rejection`);
+            assert.match(refusal, /This save cannot be loaded/u, `${name}: the player is told the save cannot be loaded`);
+            assert.deepEqual(authoredState((await driver.save()).slot), bench, `${name}: the bench is kept`);
         }
         await driver.load(); // control: the intact save the last Save stored loads
-        assert.deepEqual(authoredState((await driver.save()).slot), before);
+        assert.deepEqual(authoredState((await driver.save()).slot), bench);
         driver.page.off('console', failureHandler);
         assert.deepEqual(failures, [], 'a refused save is never a fault');
     });
@@ -115,32 +116,33 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
     // the Load issues no command and the bench is kept; the intact save still loads (positive control).
     test('3. A save naming an element the loaded bundle does not declare is refused naming it, and the bench is kept', { timeout: 120000 }, async () => {
         const failures: string[] = [];
-        const failureHandler = (msg: ConsoleMessage) => {
+        const failureHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
-            if (msg.type() === 'error' || text.includes('_EXCEPTION') || text.includes('Unexpected fault') || text.includes('Unhandled exception'))
+            if (msg.type() === 'error' || text.includes('_EXCEPTION') || text.includes('Unexpected fault') || text.includes('Unhandled exception')) {
                 failures.push(text);
+            }
         };
         driver.page.on('console', failureHandler);
         const intact = (await driver.save()).slot;
-        const before = authoredState(intact);
+        const bench = authoredState(intact);
         const ids = decodeSavedConstruction(intact).construction()!;
         assert.deepEqual(Array.from({ length: ids.instancesLength() }, (_, i) => ids.instances(i)!.partId()), ['ball'],
             'the saved bench names its ball by the bundle element id');
         // The FlatBuffers string: a u32 length, the id's bytes and a terminating zero.
-        const needle = [4, 0, 0, 0, ...Array.from('ball', c => c.charCodeAt(0)), 0];
+        const needle = [4, 0, 0, 0, ...new TextEncoder().encode('ball'), 0];
         const at = Array.from({ length: intact.length - needle.length + 1 }, (_, i) => i)
             .filter(i => needle.every((byte, j) => intact[i + j] === byte));
         assert.equal(at.length, 1, 'the save holds the element id exactly once');
-        const unknown = intact.slice();
-        unknown.set(Array.from('kite', c => c.charCodeAt(0)), at[0]! + 4);
+        const unknown = new Uint8Array(intact);
+        unknown.set(new TextEncoder().encode('kite'), at[0]! + 4);
         await driver.writeSavedSlot(unknown);
         const refusal = await driver.loadRefused();
-        assert.match(refusal, /WorkshopSaveRejectedException/, 'the refusal is the typed save rejection');
-        assert.match(refusal, /This save cannot be loaded: Part \d+ names the element 'kite', which this game does not have\./,
+        assert.match(refusal, /WorkshopSaveRejectedException/u, 'the refusal is the typed save rejection');
+        assert.match(refusal, /This save cannot be loaded: Part \d+ names the element 'kite', which this game does not have\./u,
             'the player is told which element the save names');
-        assert.deepEqual(authoredState((await driver.save()).slot), before, 'the bench is kept');
+        assert.deepEqual(authoredState((await driver.save()).slot), bench, 'the bench is kept');
         await driver.load(); // control: the intact save the last Save stored loads
-        assert.deepEqual(authoredState((await driver.save()).slot), before);
+        assert.deepEqual(authoredState((await driver.save()).slot), bench);
         driver.page.off('console', failureHandler);
         assert.deepEqual(failures, [], 'a refused save is never a fault');
     });

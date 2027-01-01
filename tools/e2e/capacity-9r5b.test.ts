@@ -16,11 +16,12 @@ import { ActivationPhase } from './.wire/curious-contraptions/wire.ts';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 // Free-workshop camera (workshop-driver.ts FREE_VIEW_PX_PER_M): a point (x, 3, z) on the placement plane projects to the screen
 // offset (53.8 x - 36.8 z, 17.0 x + 24.8 z) from (720, 485).
 const screenOf = (x: number, z: number): Point =>
@@ -65,21 +66,21 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
         errors.length = 0;
         await driver.reload();
         for (const [index, point] of GRID.slice(0, SWITCHES - 1).entries()) {
-            await driver.selectTool('switch');
+            await driver.selectTool(ToolKind.Switch);
             try { await driver.placeOnCanvas(point.x, point.y); }
             catch (error) {
                 await driver.page.screenshot({ path: `.anvil/capacity-9r5b-placement-${index + 1}.png` });
                 throw error;
             }
         }
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(LAST.x, LAST.y);
         await driver.selectPartAt(LAST.x, LAST.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(BALL_LIFT_PX, LAST.x, LAST.y);
-        await driver.selectTool('switch');
+        await driver.selectTool(ToolKind.Switch);
         await driver.placeOnCanvas(LAST.x, LAST.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(LAMP.x, LAMP.y);
         if (wired) {
             // Switch rows: [Connect ActivationOut] → the lamp's ActivationIn (single text choice).
@@ -116,8 +117,9 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
         const read = await driver.expectRunAdvanced(s0);
         const committed = phases(read);
         assert.equal(committed.get(LAST_SWITCH_NODE), ActivationPhase.Latched, `${label}: the last switch (41) fired`);
-        for (let node = 1; node < SWITCHES; node++)
+        for (let node = 1; node < SWITCHES; node++) {
             assert.notEqual(committed.get(BigInt(node)), ActivationPhase.Latched, `${label}: switch ${node} was never struck`);
+        }
         return committed;
     }
 
@@ -146,7 +148,7 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
         await driver.reload();
         const balls = GRID.slice(0, MOVING);
         for (const point of balls) {
-            await driver.selectTool('basketball');
+            await driver.selectTool(ToolKind.Basketball);
             await driver.placeOnCanvas(point.x, point.y);
         }
         const s0 = await driver.captureSnapshot({ bodies: MOVING });
@@ -155,7 +157,7 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
             await driver.run(1500);
             const pose = await driver.readLatestPose();
             assert.equal(pose?.bodies.length, MOVING, `${cycle} run: the pose ring publishes every moving body (${pose?.bodies.length})`);
-            assert.deepEqual(pose!.bodies.map(body => body.id).sort((a, b) => Number(a) - Number(b)),
+            assert.deepEqual(pose!.bodies.map(body => body.id).toSorted((a, b) => Number(a) - Number(b)),
                 Array.from({ length: MOVING }, (_, i) => String(i + 1)), `${cycle} run: each ball keeps its identity`);
             await driver.expectRunAdvanced(s0);
             await driver.reset();

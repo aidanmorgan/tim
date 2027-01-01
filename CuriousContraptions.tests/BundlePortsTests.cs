@@ -29,7 +29,7 @@ internal static class TestBundle
     public static (IReadOnlyList<ExtractedCollider> Colliders, IReadOnlyDictionary<string, ScenePort> Ports) SceneGeometry(Node3D root)
     {
         var entry = Entries.Single(entry => entry.Metadata.ScenePath == root.SceneFilePath);
-        var colliders = BundleGeometry.Colliders(entry).Select(ExtractedCollider.Admit).ToArray();
+        var colliders = RuntimeTestServices.Bundle.Colliders(entry).Select(ExtractedCollider.Admit).ToArray();
         return (colliders, Locators(root, "Loc_Port_").ToDictionary(row => row.Name, row => new ScenePort(row.Node.Position), StringComparer.Ordinal));
     }
 
@@ -121,7 +121,6 @@ public sealed class BundlePortsTests
                     _ => throw new InvalidOperationException("Unsupported declared port direction.")
                 }, actual.Direction);
                 Assert.Equal(expected.AttachmentRole, actual.AttachmentRole);
-                Assert.Equal(expected.PositionBinding, actual.PositionBinding);
                 Assert.Equal(expected.Body, actual.Body);
                 Assert.Equal(expected.GuideRadius, actual.GuideRadius);
                 Assert.Equal(expected.GuideOffset, actual.GuideOffset);
@@ -136,7 +135,7 @@ public sealed class BundlePortsTests
                 }, actual.Domain);
                 Assert.Equal(expected.Signal switch
                 {
-                    null => (WorkshopSignalKind?)null,
+                    null => null,
                     PortSignalKind.Pulse => WorkshopSignalKind.Pulse,
                     PortSignalKind.Level => WorkshopSignalKind.Level,
                     _ => throw new InvalidOperationException("Unsupported declared signal kind.")

@@ -7,7 +7,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver, type AnimationSampleRecord } from './workshop-driver.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
+import type { AnimationSampleRecord } from './workshop-driver.ts';
 
 // delayed_signal authored identities: ball 1, switch 2, lamp 3; the placed Delay receives 4.
 const SWITCH_TARGET = '4';            // activation node 2 + 2
@@ -22,7 +23,7 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 1
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
         if (await fn()) return true;
-        await new Promise(resolve => setTimeout(resolve, stepMs));
+        await new Promise(resolve => { setTimeout(resolve, stepMs); });
     }
     return fn();
 }
@@ -59,7 +60,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
     });
 
     test('1. Switch depression ramps to 1 on the declared curve while the unconnected lamp stays neutral', { timeout: 120000 }, async () => {
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
         assert.equal(await driver.isAnimationQualified(), true, 'Animation worker must be qualified');
 
         await driver.run();
@@ -83,12 +84,12 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
     test('2. Delay progress fill wired through UI buttons rises monotonically to 1, the lamp lights after, Reset neutralises and Save/Load re-animates', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
 
-        await driver.selectTool('delay');
+        await driver.selectTool(ToolKind.Delay);
         await driver.placeOnCanvas(DELAY_SCREEN.x, 480);
-        await driver.connectActivation({ ...SWITCH_SCREEN, panel: 'locked' }, DELAY_SCREEN);
-        await driver.connectActivation({ ...DELAY_SCREEN, panel: 'delay' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...SWITCH_SCREEN, panel: ConnectPanel.Locked }, DELAY_SCREEN);
+        await driver.connectActivation({ ...DELAY_SCREEN, panel: ConnectPanel.Delay }, LAMP_SCREEN);
         await driver.save();
 
         await driver.run();
@@ -100,7 +101,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         assert.ok(values.length >= 10, `One-second Delay must publish many 60 Hz progress samples (got ${values.length})`);
         assert.ok(monotonic(values), `Progress must increase monotonically (got ${values.slice(0, 12).join(',')}...)`);
         assert.ok(values.some(v => v > 0.1 && v < 0.9), 'Progress must sample the interior of the declared linear fill');
-        assert.equal(values[values.length - 1], 1, 'Progress holds 1 once the timer finishes');
+        assert.equal(values.at(-1), 1, 'Progress holds 1 once the timer finishes');
 
         const lampHistory = await driver.readAnimationSamplesForTarget(LAMP_TARGET);
         assert.ok(progress[0].timestamp < lampHistory[0].timestamp, 'Lamp lights only after the Delay began counting');
@@ -118,7 +119,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
         // Save/Load: a fresh page loads the wired construction and animates it again.
         await driver.reload();
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
         await driver.load();
         await driver.run();
         const relit = await waitFor(async () => (await driver.readLastAnimationSample(LAMP_TARGET))?.value === 1, 10000);
@@ -131,14 +132,15 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
     test('3. Bumper squash pulse rises and returns to neutral when struck; an un-struck bumper emits nothing', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
-        await driver.stackUnderLiftedBall('bumper', 150);
+        await driver.stackUnderLiftedBall(ToolKind.Bumper, 150);
         await driver.run();
 
         const struck = await waitFor(async () => {
-            for (const history of (await bumperSamples(driver)).values())
-                if (history.some((s: AnimationSampleRecord) => s.value > 0.5) && history[history.length - 1].value === 0) return true;
+            for (const history of (await bumperSamples(driver)).values()) {
+                if (history.some((s: AnimationSampleRecord) => s.value > 0.5) && history.at(-1)?.value === 0) return true;
+            }
             return false;
         }, 8000, 50);
         assert.ok(struck, 'Struck bumper must publish a pulse that rises above 0.5 and returns to 0');
@@ -149,7 +151,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         const values = history.map((s: AnimationSampleRecord) => s.value);
         const peak = Math.max(...values);
         assert.ok(peak > 0.5 && peak <= 1, `Declared SineSquaredPulse peaks within (0.5, 1] (got ${peak})`);
-        assert.ok(values[0] < peak && values[values.length - 1] === 0, 'Pulse rises from its first sample and settles back to 0');
+        assert.ok(values[0] < peak && values.at(-1) === 0, 'Pulse rises from its first sample and settles back to 0');
         assert.ok(history.every((s: AnimationSampleRecord) => s.property === 5), 'Bumper samples are ColourBlend blends');
 
         await driver.reset(900);
@@ -159,12 +161,12 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
         // Negative control: the same ball drop beside an un-struck bumper emits no pulse.
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(150, 720, 485);
-        await driver.selectTool('bumper');
+        await driver.selectTool(ToolKind.Bumper);
         await driver.placeOnCanvas(1000, 600);
         await driver.run();
         await driver.page.waitForTimeout(3000);

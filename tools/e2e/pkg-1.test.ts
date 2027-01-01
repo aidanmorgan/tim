@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 // The bench point every suite places on (ENGINE-CORE-2a1); the Receiver sits about 4.5 m to its left.
 const BENCH = { x: 720, y: 485 } as const;
@@ -43,14 +44,14 @@ describe('PKG-1: Receiver, Bowling ball and Springboard element packages E2E', (
     async function buildBench(): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('bowling');
+        await driver.selectTool(ToolKind.Bowling);
         await driver.placeOnCanvas(BENCH.x, BENCH.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(BALL_LIFT_PX, BENCH.x, BENCH.y);
         await driver.page.keyboard.press('Escape');
         await driver.clickAt(SPRINGBOARD_ROW.x, SPRINGBOARD_ROW.y);
         await driver.placeOnCanvas(BENCH.x, BENCH.y);
-        await driver.selectTool('receiver');
+        await driver.selectTool(ToolKind.Receiver);
         await driver.placeOnCanvas(RECEIVER.x, RECEIVER.y);
         return driver.captureSnapshot(BENCH_BODIES);
     }

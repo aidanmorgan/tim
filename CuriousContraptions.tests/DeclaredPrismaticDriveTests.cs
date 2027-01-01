@@ -302,7 +302,7 @@ public sealed class DeclaredPrismaticDriveTests
     [Fact]
     public void ASuppliedBoxWithTheGatesBladeAndLimitsButNoDeclaredDriveNeverActuates()
     {
-        LawWorld Blade(bool drive)
+        static LawWorld Blade(bool drive)
         {
             var scene = new LawScene();
             var frame = scene.StaticBox(new(0, 5, 0), new(.4f, .1f, .4f), colliderOffset: new(0, 2.5f, 0));
@@ -787,7 +787,7 @@ public static class NativeTwoDriveScenario
         var entry = template with
         {
             Metadata = template.Metadata with { Id = "native_two_drives", PaletteOrder = entries.Max(e => e.Metadata.PaletteOrder) + 1 },
-            Footprint = new(3, 2, 2, 0), Colliders = [shape], ColliderBindings = [], SnapSockets = null,
+            Footprint = new(3, 2, 2, 0), Colliders = [shape], GeometryBindings = [], SnapSockets = null,
             Mechanical = template.Mechanical! with { Sliders = sliders, MovingBodyColliders = [[shape], [shape]] },
             Electrical = template.Electrical! with
             {

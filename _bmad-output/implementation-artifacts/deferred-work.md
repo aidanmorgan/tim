@@ -1,5 +1,19 @@
 # Deferred work
 
+<a id="conveyor-treads-and-arrow"></a>
+### The Conveyor's moving treads and direction arrow
+
+- **source:** the capability probe of [conveyor-dimensions](spec-conveyor-dimensions.md), 1 January 2027; residual R3 of [CAT-019](../../docs/planning/elements/CAT-019-conveyor.md#8-delivery-and-residuals).
+- **summary:** the belt's face is plain, so a player sees that it runs only from its wheels and rollers, and not which way it carries. Treads that stand still would say the wrong thing about a running belt, so none are drawn until they can move (coordinator, 1 January 2027).
+- **what the mapping must do:** take the committed travel of a named coordinate times a scale that may be a setting (`surface_per_radian`), and wrap it into one tread pitch, so that a tread that leaves one end comes back at the other. The value shown between two committed ticks must not run backwards across the wrap. A second output is the sign of the speed, for the arrow. How many treads are drawn follows `length`; their size and spacing do not.
+- **evidence:** the mappings are `Identity`, `SineCyclesToUnit`, `StateValues` and `ClampToEndpoints`; none wraps.
+- **files:** `schemas/workshop_wire.fbs` (`PresentationValueMapping`), `CuriousContraptions.Abstractions/ElementPresentation.cs`, the bundle's validation, the animation evaluator and its worker, the wire codec; then `conveyor.tscn` and the Conveyor's declaration.
+- **other users:** every drawn drive belt and chain, whose links move the same way along their route.
+- **also in this slice, the look of a drive belt between wheels that stand far apart sideways:** in the angled view the belt from a Motor to a 10 by 4 m Conveyor looks crossed, like a figure eight. Its way does not cross and the Conveyor turns the right way (review of conveyor-dimensions, 1 January 2027): `Connector` in `engine/gpu/MechanicalLinkPresentation.cs` (called by `Route`) bends each strand, and the bends overlap when they are seen at an angle. Straight strands between the same points did not cross at any size or angle the reviewer tried.
+- **likely home:** `ENGINE-CAPABILITY-INSTANCES` (wrap mapping), then a small data slice for the Conveyor.
+- **owner:** the coordinator.
+- **status:** open.
+
 <a id="rope-wheel-side"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
   summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.
@@ -207,8 +221,8 @@
 
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
-  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
+  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, in one plane since 1 January 2027). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027).
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1154,12 +1168,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** before the post-catalogue browser phase, whose suites read the port.
 - **status:** open.
 
+<a id="belt-follows-the-preview"></a>
 ### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits; run log E6).
 - **summary:** a wish for play. While a player drags a Motor or a Conveyor, the part follows the pointer and its belt stays at the installed place until the drop is committed.
 - **evidence:** the preview is the installed part's own node, moved by the pointer in `Workshop` (`ui/Workshop.cs`, `_selected.Position = ClampPlacement(...)`). The belt is drawn from `MachineWorld.MechanicalFrames`, whose geometry is computed from the committed physics state, so no preview position reaches it. Supply cables do follow, because they are drawn between the parts' nodes.
-- **destination:** a later slice for editing comfort; the coordinator chooses it.
+- **seen live, 1 January 2027:** the same with the Move arrow, for the Conveyor and for the Motor (mark 639343864352353873), and with the Resize squares of the Conveyor (mark 639343819778489958). The belt is right again on release or Escape. So it is older than [conveyor-dimensions](run-logs/conveyor-dimensions.md) and did not block it. Pictures, git-ignored in the playtest lane's worktree: `.tools/play/out/belt-9.png` (Move) and `.tools/play/out/belt-4.png` (Resize).
+- **destination:** the belt-drawing slice, with [the treads, the arrow and the crossed look](#conveyor-treads-and-arrow) (coordinator, 1 January 2027).
 - **status:** open.
 
 ### ENGINE-ONE-TICK: one master tick, one snapshot per tick, and a page that paces itself (play faults, 24 December 2026)
@@ -1457,6 +1473,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** `APressWaitsForTheAnswerAndIsThenDone(RefusedEdit, Configure)` failed so in one run of 4,930 tests. The same two errors failed `EveryPartCanBeStoodOnTheBench(FrontDrag)` on 26 December in the bumper lane, in a run of 761 tests, so the fault is older than this merge and is not tied to one test.
 - **cause:** not shown. The two errors fit a material that is freed while another thread makes one: [the draw-on-change record](spec-draw-on-change.md) found that Godot calls `material_set_shader` when it destroys a material, and that the garbage collector decides when. In that case the game's renderer could meet the same order of events; it has not been seen there.
 - **tried by PLAY-KEEP (31 December 2026), without showing the two errors:** a second thread that forces one collection after another, first while a bench test places and undoes every part of the catalogue (3 rounds of 60 s, 3,510 parts, 21,895 collections), then while the test makes, copies and drops bare materials (2 rounds). In round 2 of the materials (120,000 made, 11,759 collections) there were 1,272 errors, all "Handle is not initialized" from Godot's C# bridge; so were the 22 errors of the parts. That is a fault of collecting at full speed beside the binding, not this one, and it hides whatever comes after it. The trial is not kept.
+- **a crash that fits (1 January 2027, 17:23, load average about 70), on branch `csharp-style-rules`:** a process of `CuriousContraptions.tests` ended with code 139, SIGSEGV at address 0x4, on .NET's finalizer thread. It is the first report here that shows a finalizer calling into Godot.
+  - Report: `CuriousContraptions.tests-2027-01-01-172339.ips` in `~/Library/Logs/DiagnosticReports`. Frames from the top: `libgodot-debug.dylib` at offset 46290180, two managed frames without a name, `CallDescrWorkerInternal`, `DispatchCallSimple`, `FinalizerThread::FinalizeAllObjects`, `FinalizerThreadWorker`.
+  - Classes in that process: six tests of `PartRegistryTests` and six of `RunCommandOrderTests` had passed. `RunCommandOrderTests.APressBeforeTheLastAnswerIsShownAtOnceAndThenDone(Cut, Resume)` was running. Neither of the two tests that the branch had changed in these classes had run there.
+  - Repeats: `RunCommandOrderTests` alone passed three times (67 each), and `PartRegistryTests` with three other classes once (151). The two classes were not run together again.
+  - Not proven: the cause, whose finalizer it was, and that the fault is older than the branch. Six earlier reports with Godot loaded (25 December 17:45, 17:46 and 20:33, 30 December 11:41, 31 December 05:24, 1 January 14:57) all ended on the test thread, with other frames.
 - **what the code shows:** a part's own copies of materials are released on the main thread when the part goes (`PartOpacity.Release`). The materials that the art, the shadows and the turning ring make are left to the collector.
 - **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
@@ -1633,6 +1654,23 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - It needs a new declared field that joins a rope's port to its wheel's colliders, and a change of the wire format.
 - **a later attempt must:** give the same side for every step size without a new place where millimetres decide; keep W2 and the live scenes, drawnUp and steep among them; pull no harder than the contract's section 3 allows; and not make the side depend on a wheel that the rope has left.
 - **scratch files** (not in git, in the worktree `lane-rope-creep`, folder `.tools/rope/`): `side-tree/engine/gpu/RopeGeometry.Route.cs` (the trial; `ROPE_SIDE=0` gives main's rule), `side-tree/.tools/rope/side/Scenes.cs` with `side-run.sh` (scenes and test classes), `side-out/` (`scenes-faces.txt`, `scenes-faces-2.txt`, `little-faces.txt`, `tight.txt`, `steep.txt`), `blind-step/` with `out-faces.txt` (step size and tug), `side-tests-faces-only.log`.
+- **live scenes, a rope tied level across its Pulley (1 January 2027, build marks 639343377227693321 and 639343404283419979):** the rope goes through the wheel in the first quarter second of the Run and the Weight drops to the bench. A player who ties a Hook, a Pulley and a Weight at one height meets it at once. In every scene the Hook is 2.4 m to one side of the Pulley, the Pulley at 3.4 m, a 4 kg Weight 1.5 m to the other side, the rope tight and its mark over the wheel. Heights are those of the parts' middles, below the Pulley's.
+
+  | Hook lower by | Weight lower by | Does the rope hold? |
+  |---|---|---|
+  | 0 | 0 | no: over the wheel at .055 s, across its face at about .09 s, under it at .13 to .2 s, off it from about .24 s |
+  | 0 | .25 m | no: under the wheel at .016 s, off it at about .16 s |
+  | 0 | .5 m | no: under the wheel at .016 s, off it at about .12 s |
+  | 0 | .6, .7, .8, .9 and 1 m | yes |
+  | .25 m | .25 m | no |
+  | .5 m | .5 m | yes |
+  | 1 m | 1 m | yes |
+  | 0, on the other side of the Pulley | 0 | no |
+  | 0, tied from the Weight to the Hook | 0 | no |
+  | 0, Pulley turned a quarter, all along the depth | 0 | no |
+  | the same | 1 m | yes |
+
+  Each scene was played once, for 5 to 6 s. The outcome does not follow from whether the straight line between the ends runs through the wheel: calculated with the Weight's eye .35 m above its middle and the Hook's eye at its middle (assumed, not measured), the rope still fails when that line passes .09 m below the wheel's centre and holds at .15 m.
 - **likely home:** none yet; the rule that was tried is not adopted. The part of the fault that shows at the start of a Run goes to [the first lay](#rope-first-lay).
 - **owner:** the rope lane.
 - **status:** open, deferred.
@@ -1662,9 +1700,62 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. On a wheel next to an end that falls, the side is the one on which the rope will lie once that end hangs. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
+
+<a id="rope-off-the-side-from-beside-the-groove"></a>
+
+### A Weight beside the groove takes the rope off the side (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
+- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
+- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
+- **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
+- **status:** open, no cure planned.
+
+<a id="light-load-slips-off-the-wheel"></a>
+
+### A light Weight that is drawn up to the wheel slips off it and takes the rope along (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** 1 against 3 kg, 1.2 m to each side: in 3 of 9 heights the rope is still over the wheel after 15 s, as many as on main, but not the same ones. It stays on from -.2, -.05 and +.6 m (height of the start against the wheel's axis). In the other six it comes off after:
+
+  | Start | Off after |
+  |---|---|
+  | -.6 m | 3.0 s |
+  | -.3 m | 8.8 s |
+  | -.1 m | 14.1 s |
+  | level | 11.4 s |
+  | +.1 m | 11.5 s |
+  | +.3 m | 13.7 s |
+
+  On main the rope lies on the wheel for 245, 39 and 46 of 1801 reads (2.0, .3 and .4 s) from -.6, -.3 and -.1 m, by the informed reviewer's measurement, so these three are better than before.
+- **cause, as seen:** not the first knock, in any of the six. Within 1.5 s the light Weight lies still against the wheel's upper left, its eye .44 to .47 m from the axis, and the heavy one swings below, from .6 m to the left of the wheel to 1.5 m to the right. Then the light one begins to slide, after 2.7 s from -.6 m and after 8.5 to 13.7 s from the others. From -.6 and +.3 m it goes forwards off the rim, from the other four out over the edge to the left. It falls past the wheel, and the rope goes with it. Until it slides the rope lies over the wheel.
+- **not known:** why it lets go when it does. From -.6 m it slides on the heavy one's first long swing to the right, as that one comes to the end of it; from the other heights it holds through several such swings first.
+- **likely cure:** a stop on the rope or on the Pulley against which a load comes to rest. Nothing in the game stops a load at a wheel.
+- **owner:** unassigned.
+- **status:** open, accepted by the coordinator for this slice.
+
+<a id="rope-way-jumps-above-the-wheel"></a>
+
+### The drawn rope jumps when an end is dragged sideways above the wheel (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E9](run-logs/spec-rope-lined-up.md).
+- **summary:** the rope changes at once between lying over the wheel and going the long way round it, and the length shown changes with it. A step of 2 mm makes up to 3.5 m.
+- **where, at the wheel's own depth:** with the wheel's radius of .4 m and the other end to the left of it:
+  - A Weight that is dragged .5 m or more above the axis: as it passes over the middle of the wheel. Up to .41 m above the axis there is no jump.
+  - A Hook against a Weight, from .2 to .3 m above the axis on: as it passes over the wheel's left side and its right side (.34 to .49 m from the middle, farther out on the right the higher it is), and from .5 m on once more within .08 m of the middle. Between the two sides the rope hangs down the side of the wheel on which the Hook stands.
+  - A Hook that is dragged straight up beside the wheel can cross the boundary at the wheel's side too, because it moves outwards with height: with a Weight at (3, -.05, 0), a Hook at x = -.5 jumps by 1.99 m at y = 2.94 (places x, y, z in metres from the wheel's axis).
+  - A Weight does not jump when it is dragged up or down beside the wheel, or sideways under it.
+- **where, at another depth:** there the rope jumps on an up or down drag as well, and on a sideways drag under the wheel. Measured by the blind reviewer with the dragged end 1.3 m in front of the wheel:
+  - Hook (-2.4, 0, 0), Weight dragged up past y = .02: .85 m at x = 1, 1.19 m at x = .5, 1.69 m at x = 0. Main has no jump there.
+  - Weight (3, -.05, 0), Hook at x = -.5 dragged up past y = .17: 1.23 m.
+  - Weight (-1.2, .8, 0), another Weight dragged sideways at y = -1 past x = .56: .82 m.
+- **cause:** while both ends are on one side, the rope goes round the wheel, as it will once the falling end hangs; with an end on each side it passes over the wheel. An end led once round the wheel must meet such a place under any rule (reasoned). On main the jumps are fewer and smaller, up to .8 m in the same drags, but the rope is then laid past the wheel in machines that should hang over it.
+- **effect on a Run:** none: the bench draws the way with which the Run begins.
+- **status:** open, accepted by the coordinator; no cure planned.
 
 <a id="rope-sag-sideways"></a>
 
@@ -1708,6 +1799,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **until then:** the descriptions of the Airlift and the Electric mixer tell the player to give them a Battery of their own.
 - **likely home:** the drive law that waits for the owner.
 - **owner:** the owner, for the law; the engine lane, for the work.
+- **status:** open.
+
+<a id="rope-through-a-wheel-passed"></a>
+
+### A tight rope runs through a wheel that it passes between two others (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, scenes orderThree and orderFour.
+- **summary:** a player who lays a rope over three wheels in another order than they stand (first the left, then the right, then the middle one) sees its straight piece from left to right go through the middle wheel, by up to .09 m, the half of its thickness.
+- **older than the slice:** yes. A straight piece meets only the two wheels at its ends. Before, groove and rope stood .12 m in front, so the piece passed before the wheel's face and cut the rim alone (.02 to .03 m). Now it lies in the wheel's middle plane.
+- **effect on the machine:** none measured; the loads end at the same places on the same sides.
+- **cure:** a rope that rests on a wheel it was not laid over, which is a new general capability.
+- **owner:** unassigned.
 - **status:** open.
 
 <a id="break-it-not-tried"></a>

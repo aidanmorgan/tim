@@ -4,14 +4,17 @@
 // the CCGPU command acknowledgement console line, pose-ring publications, the IndexedDB save slot and the CCGOAL_SOLVED console line.
 import { createRequire } from 'node:module';
 import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
+import type * as Playwright from 'playwright';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
-import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
+import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase } from './.wire/curious-contraptions/wire.ts';
+import type { WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
-import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as typeof import('playwright');
+const { chromium } = requireMcp('playwright') as typeof Playwright;
 
 export interface WorkshopBodyPose {
     /** Lossless decimal UInt64 at the browser observation boundary. */
@@ -53,15 +56,15 @@ export interface WorkshopDriverOptions {
 // Telemetry globals installed by workshop-client.js; read inside page.evaluate only (type-only, erased at runtime).
 declare global {
     var WorkshopPoseRing: undefined | {
-        hasPoseRing(id: number): boolean;
-        readLatestPoseSlot(id: number): { sequence: bigint; timestamp: bigint; bodies: WorkshopBodyPose[] } | null;
+        hasPoseRing: (id: number) => boolean;
+        readLatestPoseSlot: (id: number) => { sequence: bigint; timestamp: bigint; bodies: WorkshopBodyPose[] } | null;
     };
     var WorkshopAnimation: undefined | {
-        isAnimationQualified(id: number): boolean;
-        readAnimationSampleCount(id: number): number;
-        readLastAnimationSample(id: number, target: string): AnimationSampleRecord | null;
-        readAllAnimationSamples(id: number): AnimationSampleRecord[];
-        readAnimationSamplesForTarget(id: number, target: string): AnimationSampleRecord[];
+        isAnimationQualified: (id: number) => boolean;
+        readAnimationSampleCount: (id: number) => number;
+        readLastAnimationSample: (id: number, target: string) => AnimationSampleRecord | null;
+        readAllAnimationSamples: (id: number) => AnimationSampleRecord[];
+        readAnimationSamplesForTarget: (id: number, target: string) => AnimationSampleRecord[];
     };
 }
 
@@ -160,7 +163,7 @@ const OWN_SAVES = 'saved';
 
 async function bounded<T>(work: Promise<T>, timeoutMs: number, message: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); });
+    const expired = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); });
     try {
         return await Promise.race([work, expired]);
     } finally {
@@ -314,45 +317,88 @@ const UI_ANCHORS = {
     undo: { x: 744, y: 836 },
 } as const;
 
-export type WorkshopLevel = 'free_workshop' | 'first_principles' | 'delayed_signal' | 'domino_effect' | 'bumper_sidekick' | 'bumper_depth' | 'wall_and_bumper' | 'clear_pipe' | 'gentle_bend' | 'quarter_bend' | 'joined_pipe';
+// The values of these enums are the keys of UI_ANCHORS. The two below are also the names that the suite catalogue declares
+// (tools/E2eRunner/DriverVocabulary.cs); TimingDeclarationTests reads them here.
+export enum WorkshopLevel {
+    FreeWorkshop = 'free_workshop',
+    FirstPrinciples = 'first_principles',
+    DelayedSignal = 'delayed_signal',
+    DominoEffect = 'domino_effect',
+    BumperSidekick = 'bumper_sidekick',
+    BumperDepth = 'bumper_depth',
+    WallAndBumper = 'wall_and_bumper',
+    ClearPipe = 'clear_pipe',
+    GentleBend = 'gentle_bend',
+    QuarterBend = 'quarter_bend',
+    JoinedPipe = 'joined_pipe',
+}
 
-type ToolKind = 'basketball' | 'bowling' | 'wall' | 'ramp' | 'bumper' | 'switch' | 'delay' | 'lamp' | 'receiver' | 'domino' | 'battery' | 'pipe' | 'ball_detector' | 'pipe_bend_45' | 'pipe_bend_90' | 'funnel' | 'powered_gate' | 'pressure_plate' | 'counter' | 'clock' | 'latch';
+export enum ToolKind {
+    Basketball = 'basketball',
+    Bowling = 'bowling',
+    Wall = 'wall',
+    Ramp = 'ramp',
+    Bumper = 'bumper',
+    Switch = 'switch',
+    Delay = 'delay',
+    Lamp = 'lamp',
+    Receiver = 'receiver',
+    Domino = 'domino',
+    Battery = 'battery',
+    Pipe = 'pipe',
+    BallDetector = 'ball_detector',
+    PipeBend45 = 'pipe_bend_45',
+    PipeBend90 = 'pipe_bend_90',
+    Funnel = 'funnel',
+    PoweredGate = 'powered_gate',
+    PressurePlate = 'pressure_plate',
+    Counter = 'counter',
+    Clock = 'clock',
+    Latch = 'latch',
+}
+
+/** The keys that the Workshop itself answers, by the name that Playwright gives them. */
+export enum HeldKey { Escape = 'Escape', Space = 'Space' }
+export enum PartMode { Move = 'move', Rotate = 'rotate', Resize = 'resize', Delete = 'delete' }
+export enum Precision { Forgiving = 'forgiving', Balanced = 'balanced', Precise = 'precise' }
+/** The selected part's panel, which decides where its Connect button is. */
+export enum ConnectPanel { Locked = 'locked', Delay = 'delay', Domino = 'domino', Detector = 'detector' }
 
 // The levels, beside the free workshop, whose palette offers a part. A part without an entry is not restricted.
 const LESSONS_OFFERING: Partial<Record<ToolKind, readonly WorkshopLevel[]>> = {
-    bowling: [], battery: [], ball_detector: [], funnel: [], powered_gate: [], pressure_plate: [], counter: [], clock: [], latch: [],
-    pipe: ['clear_pipe', 'joined_pipe'],
-    pipe_bend_45: ['gentle_bend'],
-    pipe_bend_90: ['quarter_bend'],
+    [ToolKind.Bowling]: [], [ToolKind.Battery]: [], [ToolKind.BallDetector]: [], [ToolKind.Funnel]: [], [ToolKind.PoweredGate]: [], [ToolKind.PressurePlate]: [], [ToolKind.Counter]: [], [ToolKind.Clock]: [], [ToolKind.Latch]: [],
+    [ToolKind.Pipe]: [WorkshopLevel.ClearPipe, WorkshopLevel.JoinedPipe],
+    [ToolKind.PipeBend45]: [WorkshopLevel.GentleBend],
+    [ToolKind.PipeBend90]: [WorkshopLevel.QuarterBend],
 };
 
 // Row centres with the free-workshop palette scrolled to its end (51 px rows; the Set/Reset latch is the last row).
 const BOTTOM_ROW: Partial<Record<ToolKind, number>> = {
-    pipe: 382,
-    ball_detector: 433,
-    pipe_bend_45: 484,
-    pipe_bend_90: 535,
-    funnel: 586,
-    powered_gate: 637,
-    pressure_plate: 688,
-    counter: 739,
-    clock: 790,
-    latch: 841,
+    [ToolKind.Pipe]: 382,
+    [ToolKind.BallDetector]: 433,
+    [ToolKind.PipeBend45]: 484,
+    [ToolKind.PipeBend90]: 535,
+    [ToolKind.Funnel]: 586,
+    [ToolKind.PoweredGate]: 637,
+    [ToolKind.PressurePlate]: 688,
+    [ToolKind.Counter]: 739,
+    [ToolKind.Clock]: 790,
+    [ToolKind.Latch]: 841,
 };
 
 // Rows that differ from UI_ANCHORS.palette: an authored inventory has its own first rows.
 const FIRST_ROW = { x: 130, y: 155 };
 const LEVEL_ROWS: Partial<Record<WorkshopLevel, Partial<Record<ToolKind, { x: number; y: number }>>>> = {
-    free_workshop: { ramp: { x: 130, y: 511 } }, // Ramp is the appended eighth free-workshop palette row.
-    delayed_signal: { delay: FIRST_ROW },
-    domino_effect: { domino: FIRST_ROW },
-    bumper_sidekick: { bumper: FIRST_ROW },
-    bumper_depth: { bumper: FIRST_ROW },
-    wall_and_bumper: { wall: FIRST_ROW, bumper: { x: 130, y: 202 } },
-    clear_pipe: { pipe: FIRST_ROW },
-    joined_pipe: { pipe: FIRST_ROW },
-    gentle_bend: { pipe_bend_45: FIRST_ROW },
-    quarter_bend: { pipe_bend_90: FIRST_ROW },
+    [WorkshopLevel.FreeWorkshop]: { [ToolKind.Ramp]: { x: 130, y: 511 } }, // Ramp is the appended eighth free-workshop palette row.
+    [WorkshopLevel.DelayedSignal]: { [ToolKind.Delay]: FIRST_ROW },
+    [WorkshopLevel.DominoEffect]: { [ToolKind.Domino]: FIRST_ROW },
+    [WorkshopLevel.BumperSidekick]: { [ToolKind.Bumper]: FIRST_ROW },
+    [WorkshopLevel.BumperDepth]: { [ToolKind.Bumper]: FIRST_ROW },
+    [WorkshopLevel.WallAndBumper]: { [ToolKind.Wall]: FIRST_ROW, [ToolKind.Bumper]: { x: 130, y: 202 } },
+    [WorkshopLevel.ClearPipe]: { [ToolKind.Pipe]: FIRST_ROW },
+    [WorkshopLevel.JoinedPipe]: { [ToolKind.Pipe]: FIRST_ROW },
+    [WorkshopLevel.GentleBend]: { [ToolKind.PipeBend45]: FIRST_ROW },
+    [WorkshopLevel.QuarterBend]: { [ToolKind.PipeBend90]: FIRST_ROW },
 };
 
 export class WorkshopDriver {
@@ -361,8 +407,8 @@ export class WorkshopDriver {
     readonly page: Page;
     /** The runner's own preview (E2E_PREVIEW_URL, required: there is no default port). */
     readonly previewUrl: string;
-    currentLevel: WorkshopLevel = 'free_workshop';
-    capturedCount: number = 0;
+    currentLevel: WorkshopLevel = WorkshopLevel.FreeWorkshop;
+    capturedCount = 0;
     private solvedAtReset: number | undefined; // capturedCount when the last Reset was acknowledged on this page
     private fineRotateOpen = false; // the Fine rotate toggle flips; a page reload or level change rebuilds the menu closed
     private paletteScrolled = false;
@@ -384,8 +430,10 @@ export class WorkshopDriver {
     static async launch(options: WorkshopDriverOptions = {}): Promise<WorkshopDriver> {
         // One preview URL for every suite, with no default: a suite can never silently hit another agent's stale preview.
         const previewUrl = process.env.E2E_PREVIEW_URL;
-        if (!previewUrl) throw new Error('E2E_PREVIEW_URL is required: run suites through tools/E2eRunner (tools/e2e/README.md), ' +
-            'or set it to the URL of a preview you started.');
+        if (!previewUrl) {
+            throw new Error('E2E_PREVIEW_URL is required: run suites through tools/E2eRunner (tools/e2e/README.md), ' +
+                'or set it to the URL of a preview you started.');
+        }
         const viewport = options.viewport ?? { width: 1440, height: 900 };
 
         // E2E_HEADED=1 opens a visible Chrome window so a run can be watched live; E2E_SLOWMO=<ms> slows each Playwright action.
@@ -404,7 +452,7 @@ export class WorkshopDriver {
         page.setDefaultNavigationTimeout(120000);
         page.on('pageerror', (err: Error) => console.error('PAGE ERROR:', err));
         page.on('worker', (worker: Worker) => {
-            worker.on('close', () => undefined);
+            worker.on('close', () => {});
         });
 
         const driver = new WorkshopDriver(browser, context, page, previewUrl);
@@ -427,7 +475,7 @@ export class WorkshopDriver {
                 this.acknowledgements.push({ error: error instanceof Error ? error.message : String(error) });
             }
         }
-        for (const waiter of [...this.consoleWaiters]) waiter();
+        for (const waiter of this.consoleWaiters) waiter(); // A waiter may remove itself: a Set allows that.
     }
 
     // Resolves true as soon as the condition holds after a console line, false if it still fails when the timeout expires.
@@ -468,7 +516,7 @@ export class WorkshopDriver {
     async reload(): Promise<void> {
         this.capturedCount = 0;
         this.solvedAtReset = undefined;
-        this.currentLevel = 'free_workshop';
+        this.currentLevel = WorkshopLevel.FreeWorkshop;
         this.fineRotateOpen = false;
         this.paletteScrolled = false;
         this.zRingHandleAngle = GIZMO_Z_HANDLE_START_RAD;
@@ -479,7 +527,7 @@ export class WorkshopDriver {
         await this.waitForReady();
     }
 
-    async waitForReady(timeoutMs: number = 120000): Promise<void> {
+    async waitForReady(timeoutMs = 120000): Promise<void> {
         try {
             await this.page.waitForFunction(() => {
                 const globals = globalThis;
@@ -511,8 +559,9 @@ export class WorkshopDriver {
         const rendered = this.page.evaluate(async (n: number) => {
             // Anonymous callbacks remain self-contained when serialized by Playwright,
             // including when the TypeScript runner preserves function names.
-            for (let frame = 0; frame < n; frame++)
-                await new Promise<number>(resolve => requestAnimationFrame(resolve));
+            for (let frame = 0; frame < n; frame++) {
+                await new Promise<number>(resolve => { requestAnimationFrame(resolve); });
+            }
         }, count);
         await bounded(rendered, FRAME_TIMEOUT_MS, `${count} animation frames did not render within ${FRAME_TIMEOUT_MS} ms`);
     }
@@ -531,7 +580,7 @@ export class WorkshopDriver {
         await this.frames(UI_SETTLE_FRAMES);
     }
 
-    async pressKey(key: 'Escape' | 'Space'): Promise<void> {
+    async pressKey(key: HeldKey): Promise<void> {
         await this.page.keyboard.press(key, { delay: KEY_HOLD_MS });
     }
 
@@ -549,7 +598,7 @@ export class WorkshopDriver {
     // consumed one, Applied, in the phase the command's kind implies, and the only acknowledgement the input produced. A missing
     // acknowledgement means the UI ignored the input; a rejection reports its reason.
     // Returns the exact encoded acknowledgement it consumed: Story 9R.1 binds every snapshot to this entry.
-    private async command(action: string, kind: UiCommand, operate: () => Promise<void>, settle: boolean = true): Promise<Uint8Array> {
+    private async command(action: string, kind: UiCommand, operate: () => Promise<void>, settle = true): Promise<Uint8Array> {
         const mark = this.acknowledgements.length;
         await operate();
         const arrived = await this.waitForConsole(() => this.acknowledgements.length > mark, ACK_TIMEOUT_MS);
@@ -557,21 +606,25 @@ export class WorkshopDriver {
         const entry = this.acknowledgements[mark];
         if ('error' in entry) throw new Error(`${action}: unreadable CCGPU acknowledgement (${entry.error})`);
         const ack = entry.ack;
-        if (ack.outcome !== CommandOutcome.Applied)
+        if (ack.outcome !== CommandOutcome.Applied) {
             throw new Error(`${action}: command ${nameOf(CommandOutcomeNames, ack.outcome)} (${nameOf(WorkshopRejectionNames, ack.reason)}) in phase ${nameOf(SimulationPhaseNames, ack.phase)}`);
+        }
         const last = this.lastAcknowledged;
-        if (last !== undefined && (ack.sequence <= last.sequence || ack.revision <= last.revision))
+        if (last !== undefined && (ack.sequence <= last.sequence || ack.revision <= last.revision)) {
             throw new Error(`${action}: acknowledgement (sequence ${ack.sequence}, revision ${ack.revision}) is not newer than the last consumed one (sequence ${last.sequence}, revision ${last.revision})`);
+        }
         const phase = PHASE_AFTER[kind];
-        if (ack.phase !== phase)
+        if (ack.phase !== phase) {
             throw new Error(`${action}: ${nameOf(CommandKindNames, kind)} acknowledged in phase ${nameOf(SimulationPhaseNames, ack.phase)}, expected ${nameOf(SimulationPhaseNames, phase)}`);
+        }
         this.lastAcknowledged = ack;
         this.phase = ack.phase;
         // An acknowledged command may bring another lesson's parts list, which stands at its top: re-scroll before the next row.
         this.paletteScrolled = false;
         if (settle) await this.frames(UI_SETTLE_FRAMES);
-        if (this.acknowledgements.length !== mark + 1)
+        if (this.acknowledgements.length !== mark + 1) {
             throw new Error(`${action}: ${this.acknowledgements.length - mark} acknowledgements arrived; the input should issue exactly one ${nameOf(CommandKindNames, kind)}`);
+        }
         return entry.bytes;
     }
 
@@ -583,9 +636,9 @@ export class WorkshopDriver {
 
     // High-level UI operations (encapsulating all UI button locations)
     async selectTool(kind: ToolKind): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
-        const level = this.currentLevel, free = level === 'free_workshop';
+        const level = this.currentLevel, free = level === WorkshopLevel.FreeWorkshop;
         const lessons = LESSONS_OFFERING[kind];
         if (!free && lessons?.includes(level) === false) throw new Error(`Level ${level} does not offer this ${lessons.length === 0 ? 'free-workshop part' : 'part'}`);
         const bottomRow = BOTTOM_ROW[kind];
@@ -631,15 +684,14 @@ export class WorkshopDriver {
 
     // Toggle the authored puzzle's hint through its real button (reveal on the first press, hide on the next).
     async showHint(): Promise<void> {
-        const anchor = this.currentLevel === 'first_principles' ? UI_ANCHORS.hint.first_principles
-            : this.currentLevel === 'delayed_signal' ? UI_ANCHORS.hint.delayed_signal
-            : this.currentLevel === 'domino_effect' ? UI_ANCHORS.hint.domino_effect : null;
+        const anchors: Partial<Record<WorkshopLevel, { readonly x: number; readonly y: number }>> = UI_ANCHORS.hint;
+        const anchor = anchors[this.currentLevel];
         if (!anchor) throw new Error(`Level ${this.currentLevel} has no hint button`);
         await this.clickAt(anchor.x, anchor.y);
     }
 
     async selectPartAt(x: number, y: number): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
         await this.clickAt(x, y);
     }
@@ -657,12 +709,11 @@ export class WorkshopDriver {
     }
 
     // signalRows: connection rows the selected part shows above its dock (a Domino shows "Connect ActivationOut"; a wired part adds "Disconnect signal").
-    async setPartMode(mode: 'move' | 'rotate' | 'resize' | 'delete', signalRows: number = 0): Promise<void> {
+    async setPartMode(mode: PartMode,signalRows = 0): Promise<void> {
         const anchor = UI_ANCHORS.dock[this.currentLevel][mode];
         if (!anchor) throw new Error(`Unknown part mode ${mode} for level ${this.currentLevel}`);
-        const y = this.currentLevel === 'free_workshop' ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
-        if (mode === 'delete') await this.construct('setPartMode(delete)', () => this.press(anchor.x, y));
-        else await this.clickAt(anchor.x, y);
+        const y = this.currentLevel === WorkshopLevel.FreeWorkshop ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
+        await (mode === PartMode.Delete ? this.construct('setPartMode(delete)', () => this.press(anchor.x, y)) : this.clickAt(anchor.x, y));
     }
 
     // Rotate the selected part about Z in 5° steps through the Workshop menu's Fine rotate row (positive steps press "Tilt +").
@@ -684,7 +735,7 @@ export class WorkshopDriver {
     }
 
     // Drag the Z ring's handle (front view: a screen circle around the part) by `degrees`.
-    async tiltSelectedRamp(centerX: number, centerY: number, degrees: number = -20): Promise<void> {
+    async tiltSelectedRamp(centerX: number, centerY: number, degrees = -20): Promise<void> {
         const radius = 106;
         const startRad = this.zRingHandleAngle;
         const targetRad = startRad + (degrees * Math.PI / 180);
@@ -705,8 +756,8 @@ export class WorkshopDriver {
     // the ring projects to an ellipse). A placed part inherits the gizmo mode of the previous selection (Move after a lift), so the
     // dock's Rotate mode is chosen first.
     async tiltSelectedWall(degrees: number): Promise<void> {
-        if (this.currentLevel !== 'free_workshop') throw new Error(`tiltSelectedWall projects through the free-workshop camera, not ${this.currentLevel}`);
-        await this.setPartMode('rotate');
+        if (this.currentLevel !== WorkshopLevel.FreeWorkshop) throw new Error(`tiltSelectedWall projects through the free-workshop camera, not ${this.currentLevel}`);
+        await this.setPartMode(PartMode.Rotate);
         const ringPoint = (angle: number): { x: number; y: number } => {
             const x = WALL_GIZMO_RADIUS_M * Math.cos(angle), y = WALL_GIZMO_RADIUS_M * Math.sin(angle);
             return {
@@ -723,13 +774,13 @@ export class WorkshopDriver {
         }
     }
 
-    async liftSelectedPart(deltaY: number = 100, centerX: number = 720, centerY: number = 485, handleOffsetY: number = 58): Promise<void> {
+    async liftSelectedPart(deltaY = 100, centerX = 720, centerY = 485, handleOffsetY = 58): Promise<void> {
         const handleX = centerX;
         const handleY = centerY - handleOffsetY;
         await this.construct('liftSelectedPart', () => this.drag(handleX, handleY, handleX, handleY - deltaY));
     }
 
-    async resizeSelectedWall(deltaX: number = 70, centerX: number = 720, centerY: number = 485): Promise<void> {
+    async resizeSelectedWall(deltaX = 70, centerX = 720, centerY = 485): Promise<void> {
         const fromX = centerX + 102;
         const fromY = centerY + 33;
         const deltaY = Math.round(deltaX * 0.3);
@@ -741,7 +792,7 @@ export class WorkshopDriver {
      *  the axis. Both faces move about the fixed centre, so the pointer travels half the change. Shift is held, so the committed size
      *  snaps to 0.1 m. The release is one acknowledged edit. */
     async resizeSelectedPart(handle: { x: number; y: number }, metre: { x: number; y: number }, deltaMetres: number): Promise<void> {
-        await this.setPartMode('resize');
+        await this.setPartMode(PartMode.Resize);
         const to = { x: Math.round(handle.x + metre.x * deltaMetres / 2), y: Math.round(handle.y + metre.y * deltaMetres / 2) };
         await this.page.keyboard.down('Shift');
         try { await this.construct('resizeSelectedPart', () => this.drag(handle.x, handle.y, to.x, to.y)); }
@@ -750,7 +801,7 @@ export class WorkshopDriver {
 
     /** Story 9R.7: the same resize drag, cancelled with Escape before the release: no command is issued. */
     async resizeSelectedPartCancelled(handle: { x: number; y: number }, metre: { x: number; y: number }, deltaMetres: number): Promise<void> {
-        await this.setPartMode('resize');
+        await this.setPartMode(PartMode.Resize);
         const to = { x: Math.round(handle.x + metre.x * deltaMetres / 2), y: Math.round(handle.y + metre.y * deltaMetres / 2) };
         await this.expectNoCommand('resizeSelectedPartCancelled', async () => {
             await this.page.mouse.move(handle.x, handle.y);
@@ -758,7 +809,7 @@ export class WorkshopDriver {
             await this.frames(2);
             await this.page.mouse.move(to.x, to.y, { steps: 10 });
             await this.frames(2);
-            await this.pressKey('Escape');
+            await this.pressKey(HeldKey.Escape);
             await this.frames(2);
             await this.page.mouse.up();
         });
@@ -766,16 +817,16 @@ export class WorkshopDriver {
 
     /** Story 9R.7: choose an authored lesson's precision with the Workshop menu's slider (Forgiving 0, Balanced 0.45, Precise 1); the
      *  new receiver assistance is one acknowledged edit. */
-    async setPrecision(level: 'forgiving' | 'balanced' | 'precise'): Promise<void> {
-        if (this.currentLevel === 'free_workshop') throw new Error('setPrecision: the free workshop has no authored precision');
-        const x = level === 'forgiving' ? 1040 : level === 'balanced' ? 1200 : 1396;
+    async setPrecision(level: Precision): Promise<void> {
+        if (this.currentLevel === WorkshopLevel.FreeWorkshop) throw new Error('setPrecision: the free workshop has no authored precision');
+        const x = { [Precision.Forgiving]: 1040, [Precision.Balanced]: 1200, [Precision.Precise]: 1396 }[level];
         await this.openMenu();
         await this.construct(`setPrecision(${level})`, () => this.press(x, 350));
         await this.closeMenu();
     }
 
-    async readCaptured(): Promise<number> {
-        return this.capturedCount;
+    readCaptured(): Promise<number> {
+        return Promise.resolve(this.capturedCount);
     }
 
     // Resolves as soon as CCGOAL_SOLVED prints after this call (then lets the UI and animation outputs of that solve land for a few
@@ -792,7 +843,7 @@ export class WorkshopDriver {
     }
 
     async closeMenu(): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
     }
 
@@ -810,8 +861,9 @@ export class WorkshopDriver {
     /** Story 9R.1: the exact Run/Reset snapshot, through actual UI (the Workshop menu's Save) in Build mode: the committed read of
      *  the Save acknowledgement and the authored construction it stored (tools/e2e/run-reset-snapshot.ts). */
     async captureSnapshot(bench: SnapshotBench): Promise<RunResetSnapshot> {
-        if (this.phase !== SimulationPhase.Building)
+        if (this.phase !== SimulationPhase.Building) {
             throw new Error(`captureSnapshot: Save is a Build-mode command, not ${nameOf(SimulationPhaseNames, this.phase)}`);
+        }
         const { acknowledgement, slot } = await this.save();
         return snapshotFrom(acknowledgement, slot, bench);
     }
@@ -836,8 +888,9 @@ export class WorkshopDriver {
         const solvedAtReset = this.solvedAtReset;
         const s1 = await this.captureSnapshot({ bodies: s0.bodies });
         assertSnapshotEqual(s0, s1);
-        if (this.capturedCount !== solvedAtReset)
+        if (this.capturedCount !== solvedAtReset) {
             throw new Error(`expectResetMatches: ${this.capturedCount - solvedAtReset} CCGOAL_SOLVED after the Reset`);
+        }
         return s1;
     }
 
@@ -857,7 +910,7 @@ export class WorkshopDriver {
                             connection.close();
                             const bytes = read.result.at(-1)?.bytes;
                             if (!(bytes instanceof Uint8Array)) { resolve(null); return; }
-                            resolve(Array.from(bytes));
+                            resolve([...bytes]);
                         };
                         transaction.onabort = () => {
                             connection.close();
@@ -869,8 +922,9 @@ export class WorkshopDriver {
                     }
                 };
             }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES });
-        if (!savedBytes)
+        if (!savedBytes) {
             throw new Error('The player has no save, or it does not contain a byte array');
+        }
         const bytes = new Uint8Array(savedBytes);
         try { decodeSavedConstruction(bytes); }
         catch (error) { throw new Error('The newest save does not contain a current SavedConstruction', { cause: error }); }
@@ -900,14 +954,14 @@ export class WorkshopDriver {
                     transaction.oncomplete = () => { connection.close(); resolve(); };
                     transaction.onabort = () => { connection.close(); reject(new Error(`Construction slot write aborted: ${transaction.error?.message ?? 'no detail'}`)); };
                 };
-            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES, data: Array.from(bytes) });
+            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES, data: [...bytes] });
     }
 
     /** Story 9A.2: opens the list of saves when the newest save fails structural pre-validation. The Workshop issues no
      *  command (no CCGPU acknowledgement arrives) and reports the typed refusal on its UI rejection channel; returns that line. */
     async loadRefused(): Promise<string> {
         const rejections: string[] = [], acknowledgements: string[] = [];
-        const listener = (message: ConsoleMessage) => {
+        const listener = (message: ConsoleMessage): void => {
             const text = message.text();
             if (text.startsWith('CCGPU_UI_REJECTION ')) rejections.push(text);
             if (text.startsWith(ACK_PREFIX)) acknowledgements.push(text);
@@ -922,7 +976,7 @@ export class WorkshopDriver {
             await this.page.keyboard.press('Escape');
         } finally { this.page.off('console', listener); }
         if (rejections.length !== 1) throw new Error(`loadRefused: expected one UI rejection, got ${rejections.length}`);
-        if (acknowledgements.length !== 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);
+        if (acknowledgements.length > 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);
         return rejections[0]!;
     }
 
@@ -950,21 +1004,21 @@ export class WorkshopDriver {
     // Space from Build mode: wait for the Run acknowledgement and the first pose-ring publication of the new run (the ring is written
     // only while running, so until then it still holds the previous run). windowMs is a deliberate real-time physics window: the call
     // returns no earlier than windowMs after the key press.
-    async run(windowMs: number = 0): Promise<void> {
+    async run(windowMs = 0): Promise<void> {
         const before = await this.readLatestPose();
         if (!before) throw new Error('run: the pose ring is unreadable in Build mode');
         const pressed = Date.now();
-        await this.command('run (Space)', CommandKind.Run, () => this.pressKey('Space'), false);
+        await this.command('run (Space)', CommandKind.Run, () => this.pressKey(HeldKey.Space), false);
         await this.waitForPublicationAfter(before);
         await this.holdUntil(pressed + windowMs);
     }
 
     // Space while running: wait until the Reset is acknowledged and the Build UI is back. holdMs is a deliberate real-time window
     // measured from the key press (for example a drain for cosmetic pulses already in flight from the retired world).
-    async reset(holdMs: number = 0): Promise<void> {
+    async reset(holdMs = 0): Promise<void> {
         await this.frames(UI_SETTLE_FRAMES); // the preceding Run's UI continuation has released the command gate
         const pressed = Date.now();
-        await this.command('reset (Space)', CommandKind.Reset, () => this.pressKey('Space'));
+        await this.command('reset (Space)', CommandKind.Reset, () => this.pressKey(HeldKey.Space));
         this.solvedAtReset = this.capturedCount;
         await this.holdUntil(pressed + holdMs);
     }
@@ -989,19 +1043,19 @@ export class WorkshopDriver {
     }
 
     // Wire an activation signal source → target purely through the Godot connection buttons.
-    async connectActivation(source: { x: number; y: number; panel: 'locked' | 'delay' | 'domino' | 'detector' }, target: { x: number; y: number }): Promise<void> {
+    async connectActivation(source: { x: number; y: number; panel: ConnectPanel }, target: { x: number; y: number }): Promise<void> {
         await this.selectPartAt(source.x, source.y);
         const connect = UI_ANCHORS.connections.connect[source.panel];
         await this.clickAt(connect.x, connect.y);
         await this.clickAt(target.x, target.y);
-        const choice = this.currentLevel === 'free_workshop' ? UI_ANCHORS.connections.choice.free_workshop : UI_ANCHORS.connections.choice.authored;
+        const choice = this.currentLevel === WorkshopLevel.FreeWorkshop ? UI_ANCHORS.connections.choice.free_workshop : UI_ANCHORS.connections.choice.authored;
         await this.construct('connectActivation', () => this.press(choice.x, choice.y));
     }
 
     // Lift a freshly placed part and drop a different part kind directly beneath it (free workshop placement plane is y = 3 m).
-    async stackUnderLiftedBall(kind: 'wall' | 'bumper' | 'receiver', liftPixels: number = 150, x: number = 720, y: number = 485): Promise<void> {
+    async stackUnderLiftedBall(kind: ToolKind.Wall | ToolKind.Bumper | ToolKind.Receiver,liftPixels = 150, x = 720, y = 485): Promise<void> {
         await this.selectPartAt(x, y);
-        await this.setPartMode('move');
+        await this.setPartMode(PartMode.Move);
         await this.liftSelectedPart(liftPixels, x, y);
         await this.selectTool(kind);
         await this.placeOnCanvas(x, y);
@@ -1015,12 +1069,13 @@ export class WorkshopDriver {
 
     /** Story 9R.6: perform a UI input that must issue no Workshop command (a hover preview, a refused edit): after it, `frames`
      *  rendered frames pass with no new CCGPU acknowledgement. */
-    async expectNoCommand(action: string, operate: () => Promise<void>, frames: number = 20): Promise<void> {
+    async expectNoCommand(action: string, operate: () => Promise<void>, frames = 20): Promise<void> {
         const mark = this.acknowledgements.length;
         await operate();
         await this.frames(frames);
-        if (this.acknowledgements.length !== mark)
+        if (this.acknowledgements.length !== mark) {
             throw new Error(`${action}: ${this.acknowledgements.length - mark} Workshop command(s) were issued; the input must issue none`);
+        }
     }
 
     /** Move the pointer over the bench (the placement preview follows it) and let Godot render it. Issues no command. */
@@ -1048,7 +1103,7 @@ export class WorkshopDriver {
      *  own button, because Escape would cancel the chosen part. */
     async adjustPreview(steps: { tilt?: number; turn?: number; height?: number }): Promise<void> {
         const presses: { x: number; y: number }[] = [];
-        const add = (count: number | undefined, more: { x: number; y: number }, less: { x: number; y: number }) => {
+        const add = (count: number | undefined, more: { x: number; y: number }, less: { x: number; y: number }): void => {
             for (let i = 0; i < Math.abs(count ?? 0); i++) presses.push((count ?? 0) > 0 ? more : less);
         };
         add(steps.tilt, UI_ANCHORS.fineRotate.tilt.increase, UI_ANCHORS.fineRotate.tilt.decrease);
@@ -1087,7 +1142,7 @@ export class WorkshopDriver {
     }
 
     // Read the lock-free zero-copy pose ring from SharedArrayBuffer
-    async readLatestPose(retries: number = 5, retryDelayMs: number = 10): Promise<WorkshopPoseSlot | null> {
+    async readLatestPose(retries = 5, retryDelayMs = 10): Promise<WorkshopPoseSlot | null> {
         for (let attempt = 0; attempt <= retries; attempt++) {
             const result = await this.page.evaluate((): WorkshopPoseSlot | null => {
                 const slot = globalThis.WorkshopPoseRing?.readLatestPoseSlot(1);
@@ -1123,32 +1178,22 @@ export class WorkshopDriver {
 
     // Animation telemetry methods driven by the dedicated 60 Hz WebAssembly animation worker
     async isAnimationQualified(): Promise<boolean> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.isAnimationQualified(1) === true;
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.isAnimationQualified(1) === true);
     }
 
     async readAnimationSampleCount(): Promise<number> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0;
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0);
     }
 
     async readLastAnimationSample(targetId: number | string = 2): Promise<AnimationSampleRecord | null> {
-        return await this.page.evaluate((tid: string) => {
-            return globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null;
-        }, targetId.toString());
+        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null, targetId.toString());
     }
 
     async readAllAnimationSamples(): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? [];
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? []);
     }
 
     async readAnimationSamplesForTarget(targetId: number | string = 2): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate((tid: string) => {
-            return globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [];
-        }, targetId.toString());
+        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [], targetId.toString());
     }
 }

@@ -29,8 +29,8 @@ public readonly record struct UiCurveDeclaration(WorkshopUiTarget Target, Worksh
             if (this != default) throw new ArgumentException("Undeclared UI curve carries data.");
             return;
         }
-        if (!float.IsFinite(Duration) || Duration <= (float)0 || Duration > (float)30 ||
-            !float.IsFinite(Neutral) || Neutral < (float)0 || Neutral > (float)1)
+        if (!float.IsFinite(Duration) || Duration <= 0 || Duration > 30 ||
+            !float.IsFinite(Neutral) || Neutral < 0 || Neutral > 1)
             throw new ArgumentException("UI cosmetic requires a positive duration and a unit neutral opacity.");
     }
 }

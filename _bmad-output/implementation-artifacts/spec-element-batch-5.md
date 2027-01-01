@@ -2,7 +2,7 @@
 title: 'Element batch 5: Airlift, Large clear pipe, Brake, Electric mixer, Hanging bucket, Cage, Hook and Ball blaster'
 type: 'feature'
 created: '2027-01-01'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'a8a4a01a'
 review_loop_iteration: 1
 followup_review_recommended: true
@@ -43,7 +43,7 @@ deferred: []
 
 ## State
 
-- All eight are built. Independent review, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
+- All eight are built. Published on main at `48a3c5ea`; the live playtest passed on 1 January 2027 ([receipt](#terminal-receipt--1-january-2027)). Browser qualification is pending post-catalogue.
 - The testing owed is the element-batch row of **Proportionate testing**. No shared engine code changed, so no full round is owed. Totals are in [run log E4](run-logs/spec-element-batch-5.md#e4-verification).
 
 | Element | Package id | Tests |
@@ -193,3 +193,44 @@ The implementer runs every command below on the final commit; results and log pa
 - The page check in Chrome ([run log E5](run-logs/spec-element-batch-5.md#e5-page-check)).
 
 **Acceptance-to-test table.** Section 5 of each element's spec, linked in the table above, has one row for each acceptance case, with its control and the test that proves it. The whole-project run executes them all.
+
+## Terminal receipt — 1 January 2027
+
+- **Published:** commit `48a3c5ea975b55444ab48645ba022a83abf59c44`, Pages run 53069256031 success, deployment 8997341331, build mark 639343648781032495.
+- **Live playtest: PASS**, 1 January 2027, in Chrome through Playwright with a player's controls only, in the angled view. No crash and no page or console error. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+- **Two builds.** Many saves (commit `1a60888e`, Pages run 53077454502, build mark 639343692808907947) went live during the play and contains this batch unchanged. The parts list, the Ball diverter, the Airlift, the mixer, the bucket and the Clear pipe beside a large one were played on the batch's own build; the rows marked † on the later one.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Parts list, and each part from it | PASS | All eight are listed with their icons; placed, moved, turned, set, removed, and every step undone |
+| Ball diverter at Wedge position 0 | PASS | A Pool ball on the exact middle goes by; a Basketball stops there |
+| Airlift | PASS | Carries a Basketball up and out on its own Battery; at Force 9 a Basketball stays and a Tennis ball goes up; a Bowling ball goes up with more force and power; the Battery off and on again during the Run |
+| Large clear pipe † | PASS | A ball 1.6 m across rolls from a Ramp through two joined pipes and out. A Clear pipe does not join a large one |
+| Brake † | PASS | Holds the belt with the Motor running, slips at Holding force 10, and lets go when its Battery is switched off |
+| Brake and Airlift on one Battery † | PASS | The Brake holds and the Basketball still goes up |
+| Electric mixer | PASS | Throws the balls out at its usual Speed; at Speed 1 stirs one ball for 30 s; the balls stay while the power is off, and move again when it is back |
+| Hanging bucket over Pulleys | PASS | Goes down with a ball and up without; a second rope from its foot tips the ball out |
+| Cage over Pulleys † | PASS | Goes down with a ball and up without; an open gate lets the ball out and a shut one holds it; a small ball falls between the bars |
+| Hook, threaded by hand without Shift † | PASS | Lifts a 4 kg Weight and holds it; with the Weight moved aside it goes up alone |
+| Ball blaster † | PASS | One ball: six shots under a Repeating clock while the six dots go out, then quiet. Two balls: nothing is shot; with one taken out it shoots again. An Impact switch fires it too. Empty, it does nothing |
+| All eight in one machine of 20 parts † | PASS | Held and let go, and again after Save, Load and a reload. When the Brake lets go the Bowling ball drops into the bucket, and the Hook lifts the Cage with its ball |
+| Older machine of 13 parts † | PASS | A whole Run, and again after Save and a reload |
+| Balloon, and a Fan on five balls † | PASS | As before |
+
+**Real time:** 30.0 to 30.9 s for 30 s of game, at 59 or 60 drawn frames a second. Single pictures sometimes came up to 1.1 s late while the game's own time went on.
+
+**Entries for the playability list.** None fails the batch.
+
+In the game:
+
+1. Mixer: with three balls in the bowl, Speed 1 pushed a Tennis ball over the side after 10 to 14 s. Its text says "A slow one only stirs them". One ball alone stayed in for 30 s.
+2. Load: the big machine was drawn about 40 pixels lower than before (13 in batch 4). The parts stood in the same places.
+
+In the documents:
+
+1. The machine of eight, built at the places in the run log, did not catch the Bowling ball: it struck the bucket's rim. With the Conveyor 0.2 m closer it struck the handle. With the bucket turned a quarter as well, so that the handle is out of the way, it worked. Only the Run in which the Brake lets go was played with that last layout.
+2. When the ball struck the handle, the rope went slack and the Hook came off the Cage. The Hook's limit above names only a Weight that is too heavy.
+3. The Ball blaster's step with a Clock does not say that the Repeating clock needs a Battery.
+4. Only the Tennis ball has a Radius, so a Ball 1.6 m across and a smaller Pool ball cannot be made as written. Tennis balls took their place.
+
+**Not tested:** the Hook with a 1 kg Weight, 98 J in the Ball blaster, and the limits of the other settings.

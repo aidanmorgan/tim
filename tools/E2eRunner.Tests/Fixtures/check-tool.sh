@@ -9,6 +9,8 @@ tool=$name
 case "$name $*" in
 "ast-grep test "*) tool=ast-grep-tests ;;
 "ast-grep "*) clean='[]' ;;
+"tsc -p tsconfig.shipped.json "*) tool=shipped-types ;;
+"oxlint --type-aware "*) tool=typed-lint clean='{"diagnostics":[],"number_of_files":1}' ;;
 "oxlint "*) clean='{"diagnostics":[],"number_of_files":1}' ;;
 "node tools/lint/strict-types.ts") tool=strict-types clean='Strict types: 3 projects, 0 findings.' ;;
 "node tools/lint/maintainability.ts") tool=maintainability clean='Maintainability of 9 TypeScript files: 0 under the limit of 25.' ;;

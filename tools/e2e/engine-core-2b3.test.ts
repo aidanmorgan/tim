@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 describe('ENGINE-CORE-2b3: Analytic CCD & Interval Library Removal (Pure Speculative Contacts CCD)', () => {
@@ -26,7 +26,7 @@ describe('ENGINE-CORE-2b3: Analytic CCD & Interval Library Removal (Pure Specula
     test('1. [ENGINE-CORE-2a4, ENGINE-CORE-2b3] High-speed ball impact against thin wall resolves via speculative contacts CCD with 0 tunneling across 20 iterations (high-speed impact across 20 iterations never tunnels through thin Wall)', { timeout: 150000 }, async () => {
         // Listen for any solver, sweep, or transport errors in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (
                 text.includes('CCGPU_TRANSPORT_FAILURE') ||
@@ -42,16 +42,16 @@ describe('ENGINE-CORE-2b3: Analytic CCD & Interval Library Removal (Pure Specula
         driver.page.on('console', errorHandler);
 
         // Place a Basketball at screen (720, 485)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Lift Basketball to high elevation
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(150);
 
         // Place Wall beneath the ball
-        await driver.selectTool('wall');
+        await driver.selectTool(ToolKind.Wall);
         await driver.placeOnCanvas(720, 485);
 
         // Tilt the Wall (-20 deg) so impact has high closing velocity and tangential deflection

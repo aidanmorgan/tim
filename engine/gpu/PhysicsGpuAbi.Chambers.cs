@@ -178,7 +178,7 @@ public static partial class PhysicsGpuAbi
             var offset = layout.FiniteWorkActuatorOffset(i);
             if (!source.Slice(offset, ActuatorDeclarationBytes).SequenceEqual(candidate.Slice(offset, ActuatorDeclarationBytes)) ||
                 after[i].OccurrenceCount < before[i].OccurrenceCount ||
-                (ulong)after[i].OccurrenceCount > (ulong)before[i].OccurrenceCount + 1UL)
+                after[i].OccurrenceCount > before[i].OccurrenceCount + 1UL)
                 throw new ArgumentException("Actuator declaration or coalesced occurrence count changed illegally.");
         }
     }

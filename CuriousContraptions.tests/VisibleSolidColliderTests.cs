@@ -405,12 +405,12 @@ public sealed class VisibleSolidColliderTests
 
     public static TheoryData<PartId> Listed => new(Specs.Keys);
 
-    /// <summary>The parameter values the art and colliders are compared at: the defaults, then each collider-bound parameter alone at
+    /// <summary>The parameter values the art and colliders are compared at: the defaults, then each geometry-bound parameter alone at
     /// its declared minimum and at its maximum (the others at their defaults), so mixed bounds are covered.</summary>
     private static IEnumerable<IReadOnlyDictionary<string, float>> ParameterSets(BundleEntry entry)
     {
         yield return BundleGeometry.Parameters(entry);
-        foreach (var parameter in entry.Metadata.Parameters.Where(p => entry.ColliderBindings.Any(b => b.Parameter == p.Key)))
+        foreach (var parameter in entry.Metadata.Parameters.Where(p => entry.GeometryBindings.Any(b => b.Parameter.Value == p.Key)))
             foreach (var bound in new[] { parameter.Minimum, parameter.Maximum })
                 yield return BundleGeometry.Parameters(entry, new Dictionary<string, float> { [parameter.Key] = bound });
     }
@@ -428,8 +428,8 @@ public sealed class VisibleSolidColliderTests
             Assert.All(art.Meshes.Keys, path => Assert.True(entries.Count(e => Names(e, path)) == 1, $"{element}: art '{path}' is not classified once"));
             Assert.All(entries, e => Assert.True(art.Meshes.Keys.Any(path => Names(e, path)), $"{element}: '{e}' names no art"));
 
-            var colliders = BundleGeometry.Colliders(entry, parameters).ToList();
-            var moving = MovingPools(element, entry, spec);
+            var colliders = RuntimeTestServices.Bundle.Colliders(entry, parameters).ToList();
+            var moving = MovingPools(element, entry, spec, parameters);
             var extrusions = new HashSet<ClippedExtrusionDescriptor>();
             // H3 runs first: it takes each extrusion collider out of its body's pool by its declared index, before another match shifts it.
             foreach (var path in spec.Spanned ?? []) SpannedCollider(element, entry, spec, art, path, moving, extrusions);
@@ -477,11 +477,11 @@ public sealed class VisibleSolidColliderTests
     /// <summary>One collider pool per moving body, in the package's scene ownership order (the sliders' bodies, then the hinges'). The
     /// spec's moving roots must be those bodies' roots in that order, so the pool at index i belongs to the body whose root is
     /// <c>MovingRoots[i]</c>, and a reordered or missing root fails here instead of matching art against another body.</summary>
-    private static List<ColliderDescriptor>[] MovingPools(PartId element, BundleEntry entry, ArtSpec spec)
+    private static List<ColliderDescriptor>[] MovingPools(PartId element, BundleEntry entry, ArtSpec spec, IReadOnlyDictionary<string, float> parameters)
     {
         var declaration = TestBundle.Packages.Single(package => package.Declaration.Metadata.Id == element.Value).Declaration;
         Assert.Equal(declaration.SceneBodies.Skip(1).Select(body => body.Root), spec.MovingRoots);
-        return entry.Mechanical is { } mechanical ? [.. mechanical.MovingBodyColliders.Select(body => body.ToList())] : [];
+        return [.. spec.MovingRoots.Select((_, index) => RuntimeTestServices.Bundle.BodyColliders(entry, new(index + 1), parameters).ToList())];
     }
 
     /// <summary>The pool of the body that owns an art path: the moving body whose root lies above it (scene body roots do not nest),
@@ -1098,16 +1098,16 @@ public sealed class VisibleSolidColliderTests
         // CAT-051: the Powered gate turned over about X (housing and rails below), onto its end collar's drawn 0.78 m tube at x 0.4.
         // Clear of the blade (top at 0.72, x within ±0.06: the ball reaches x 0.06 at 0.78) and the rails (|z| 0.82, below 0.2).
         Feature.GateCollar => (new PartId("powered_gate"), new(1, 0, 0, 0), .78, .4f, 0, .1),
-        // CAT-058: the Anchor on its back, the eye lying flat at height 0.18: the top of its tube (centreline radius 0.2, tube 0.0275)
-        // at x 0.2. The mount's top is 0.04 under the origin plane; the opening is 0.1725 m, narrower than the ball.
-        Feature.AnchorEye => (new PartId("rope_anchor"), Back, .18 + .0275, .2f, 0, 1),
+        // CAT-058: the Anchor on its back, the eye lying flat at the origin's height: the top of its tube (centreline radius 0.2, tube
+        // 0.0275) at x 0.2. The mount's top is 0.22 under the origin plane; the opening is 0.1725 m, narrower than the ball.
+        Feature.AnchorEye => (new PartId("rope_anchor"), Back, .0275, .2f, 0, 1),
         // CAT-053: the Pulley face down: the post's back face (local z −0.19) is 0.19 above the origin plane, 0.105 m above the wheel's
         // 0.085 face. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.53) the ball clears
         // the mount's near edge (z 0.475, height 0.3) by √(0.325² + 0.23²) = 0.398 m, beyond its 0.34 radius.
         Feature.PulleyPost => (new PartId("pulley"), Front, .19, 0, .15f, 1),
-        // CAT-053: the Pulley on its back: the rim's tube (centreline radius 0.315, tube 0.035) lies flat at height 0.1, its top 0.135,
-        // 0.05 above the wheel's 0.085 face. Dropped at x 0.315, over the tube.
-        Feature.PulleyRim => (new PartId("pulley"), Back, .1 + .035, .315f, 0, 1),
+        // CAT-053: the Pulley upside down, its mount under the wheel: the rim's tube (centreline radius 0.315, tube 0.035) tops out at
+        // 0.35 over the axis, 0.065 above the wheel's 0.285 radius, so without the rim the ball would stop that much lower.
+        Feature.PulleyRim => (new PartId("pulley"), new(1, 0, 0, 0), .315 + .035, 0, 0, 1),
         // CAT-028: the upright Fan: the top of the ring's tube (centreline radius 0.56, tube 0.07) at the origin's x and z; the
         // hub's top is 0.49 m lower. The ball is outside the Fan's stream: its cone has no radius at the source plane.
         Feature.FanRing => (new PartId("fan"), NumQuaternion.Identity, .56 + .07, 0, 0, 1),
@@ -1286,11 +1286,11 @@ public sealed class VisibleSolidColliderTests
 
     /// <summary>CAT-058, the control for the eye's collider: a Tennis ball of radius 0.1 m, narrower than the eye's 0.1725 m opening
     /// by 0.0725 m, dropped 0.5 m along the axis of the Anchor on its back, passes through the eye and first stops on the mount's face,
-    /// 0.04 m above the origin plane, at that height plus its radius within 5 mm, read as the drop theory reads a first impact. It
+    /// 0.22 m under the origin plane, at that height plus its radius within 5 mm, read as the drop theory reads a first impact. It
     /// rebounds at its own 0.85. A disc in place of the eye's torus would stop it 0.2475 m higher.</summary>
     [Fact]
     public async Task ASmallBallPassesThroughTheAnchorEyeOntoTheMount() =>
-        await AssertDropOnto(Place(new PartId("rope_anchor"), Element, new(0, (float)Y, 0), Back), 0, 0, -.04, 1,
+        await AssertDropOnto(Place(new PartId("rope_anchor"), Element, new(0, (float)Y, 0), Back), 0, 0, -.22, 1,
             "Anchor mount", apex: true, fall: .5, SmallTennis);
 
     /// <summary>The Impact lever's inset and four marks are printing, not raised solids (owner decision, 21 November 2026): each is a
@@ -1638,7 +1638,7 @@ public sealed class VisibleSolidColliderTests
             At(ColliderShapeKind.Torus, 3f, new(.05f, .1f, ColliderDeclaration.FullSweep), .3f),
             At(ColliderShapeKind.Frustum, 5f, new(.05f, .1f, .2f), .3f)
         ];
-        var entry = ramp with { Colliders = declared, ColliderBindings = [], MaterialBindings = [] };
+        var entry = ramp with { Colliders = declared, GeometryBindings = [],MaterialBindings = [] };
         Assert.DoesNotContain(BundleValidator.Validate([new("Ramp", entry)]), error => error.Code == BundleErrorCode.UndefinedEnum);
 
         var body = new GpuBodyId(10);

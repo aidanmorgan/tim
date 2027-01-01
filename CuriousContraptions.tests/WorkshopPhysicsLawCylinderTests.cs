@@ -14,7 +14,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
 {
     private static readonly float BenchY = LawScene.BenchY;
     /// <summary>The gravity a law body is admitted with (its f32 lane).</summary>
-    private static readonly float G = -(float)LawScene.Gravity;
+    private static readonly float G = -LawScene.Gravity;
     private static Vector3 At(float x, float y, float z = 0f) => new(x, y, z);
     private static Quaternion AboutX(double degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitX, (float)(degrees * Math.PI / 180));
     private static Quaternion AboutZ(double degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)(degrees * Math.PI / 180));
@@ -104,7 +104,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
     [Fact]
     public void UnusedCylinderLanesAndUnequalBakedRadiiAreRejected()
     {
-        ColliderDeclaration Cylinder(float x, float z) => new(new(2), new(1), new(3), ColliderShapeKind.Cylinder, RigidLocalPose.Identity,
+        static ColliderDeclaration Cylinder(float x, float z) => new(new(2), new(1), new(3), ColliderShapeKind.Cylinder, RigidLocalPose.Identity,
             new(.3f), new(x, .1f, z));
         Cylinder(0f, 0f).Validate();
         Assert.Throws<ArgumentException>(() => Cylinder(.3f, 0f).Validate());
@@ -321,7 +321,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
 
     private static float WeightSize(CuriousContraptions.Abstractions.GeometryComponent component)
     {
-        var binding = WeightPackage.ColliderBindings.Single(binding => binding.Collider == 0 && binding.Component == component);
+        var binding = WeightPackage.GeometryBindings.Single(binding =>
+            binding.Target == CuriousContraptions.Abstractions.GeometryTarget.ForCollider(0) && binding.Component == component);
         return binding.Multiplier * WeightMass + binding.Offset;
     }
 
@@ -693,7 +694,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // against I + m r² = 0.094 kg·m² about the contact, would take up to 3.1 rad/s² off the spin, 0.94 rad/s in the 0.3 s watched; the
         // normal load falls as the log rolls off its apex and the curved support changes the rolling kinematics, so the spin with Crr 0.1
         // must end at least a third of that, 0.3 rad/s, below the spin with Crr 0.
-        double Spin(float rolling)
+        static double Spin(float rolling)
         {
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(At(0, 1), .3f, .5f, AlongZ, new LawMaterial(0f, .1f, .6f, 0f));
@@ -715,7 +716,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // two-point line along the log's axis. Its only rolling axis is the log's own, so a pitch rocking about X is no roll: it peaks at
         // the same tilt with Crr 0.1 as with Crr 0. A row that resisted pitch would take Crr × r × m g of the m g × 0.3 gravity torque
         // about a chord end (0.1 × 0.1 / 0.3 = 3.3 %); the peaks must agree within 0.5 %, well under that effect.
-        double Peak(float rolling)
+        static double Peak(float rolling)
         {
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(At(0, 1), .3f, .2f, null, new LawMaterial(0f, .1f, .6f, 0f));
@@ -750,7 +751,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // Crr × arm × m g = 0.1 × 0.3 × 9.81 = 0.29 N·m (the larger rolling radius is the log's), against I + m r² = 0.014 kg·m² about
         // the contact, takes at least 21 rad/s² off the spin, so the 5 rad/s roll (0.5 m/s, rolling without slip) stops within 0.24 s;
         // free (Crr 0) it keeps rolling. At 0.3 s the resisted spin is under a tenth of the free one.
-        double Spin(float rolling)
+        static double Spin(float rolling)
         {
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(At(0, 1), .3f, 1f, AlongZ, new LawMaterial(0f, .1f, .6f, 0f));
@@ -774,7 +775,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         // 3.1 rad/s² off the spin, so the 1 rad/s roll stops within 0.32 s; free (Crr 0) it keeps rolling. At 0.35 s, past that stop,
         // the resisted spin is under a tenth of the free one. It starts rolling without slip (centre at r ω = 0.25 m/s along +Z): spun in
         // place it would first slip to ω I / (I + m r²) = 1/3 of its spin.
-        double Spin(float rolling)
+        static double Spin(float rolling)
         {
             var scene = new LawScene(bench: false);
             scene.StaticCylinder(At(0, 1), .3f, .5f, AlongZ, new LawMaterial(0f, .1f, .6f, 0f));
@@ -1542,7 +1543,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
         var settleTick = (int)Math.Ceiling(settle * world.TicksPerSecond);
         // Physics Core §7 Island Energy (IslandEnergyEnvelope): the rim starts in contact, so its reference is the admitted state, and its
         // sink H(t₀) is §7's own sink, the shortest lift of the cylinder alone that brings its deepest point to the bench: the 7 mm.
-        double Sample(LawBody b) => G * Math.Max(0f, BenchY - (b.Position.Y - Lowest(b.Rotation, r, h)));
+        static double Sample(LawBody b) => G * Math.Max(0f, BenchY - (b.Position.Y - Lowest(b.Rotation, r, h)));
         WorkshopPhysicsEngine engine = null!;
         var initial = world.Initial(body);
         List<IslandEnergyEnvelope.Sample> samples = [new(Energy(initial, 1f, r, h), Sample(initial), 0, IslandEnergyEnvelope.Still(initial))];

@@ -35,11 +35,11 @@ public sealed class WallElementDeclaration : IMechanicalElement, ISceneGeometryE
     public IReadOnlyList<PortDescriptor> Ports => [];
 
     /// <summary>The wall at the default dimensions: half its width, height and thickness.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(0, GeometryComponent.HalfExtentX, "width", .5f, 0f),
-        new(0, GeometryComponent.HalfExtentY, "height", .5f, 0f),
-        new(0, GeometryComponent.HalfExtentZ, "thickness", .5f, 0f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("width"), .5f, 0f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("height"), .5f, 0f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, new("thickness"), .5f, 0f)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

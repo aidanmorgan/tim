@@ -13,13 +13,15 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 // World (x, z) on the bench to its screen pixel (the cat-051 projection).
 const screen = (x: number, z: number): Point => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
@@ -36,7 +38,7 @@ const CHOICE_POWER_IN: Point = { x: 133, y: 736 }; // the single text choice "Su
 const CLOSED_MAX_PY = 3.2; // blade rest height is 3.0 m
 const OPEN_MIN_PY = 4.2;   // fully open blade reaches 4.55 m
 // GpuBodyId of the gate blade for instance id n: (1 << 32) + 256 + n * 256 + 2. The gates are placed first (instances 1 and 2).
-const bladeId = (instance: number) => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
+const bladeId = (instance: number): string => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
 const BLADES = [bladeId(1), bladeId(2)];
 // The committed dynamic bodies: both blades and the bowling ball.
 const BENCH = { bodies: 3 };
@@ -57,7 +59,7 @@ function savedCircuits(bytes: Uint8Array): { links: string[]; minimums: number[]
         const instance = construction.instances(i)!;
         if (instance.partId() === 'pressure_plate') minimums.push(parameter(instance, 'minimum_mass'));
     }
-    return { links: links.sort(), minimums };
+    return { links: links.toSorted(), minimums };
 }
 
 describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)', () => {
@@ -77,7 +79,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         await driver?.closeAfterSuite();
     });
 
-    async function wire(source: Point, target: Point) {
+    async function wire(source: Point, target: Point): Promise<void> {
         await driver.selectPartAt(source.x, source.y);
         await driver.clickAt(130, ROW_CONNECT);
         await driver.clickAt(target.x, target.y);
@@ -90,8 +92,8 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     async function buildTwoPlates(loaded: Point): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        for (const [tool, at] of [['powered_gate', GATE_1], ['powered_gate', GATE_2], ['pressure_plate', PLATE_1],
-            ['pressure_plate', PLATE_2], ['battery', BATTERY_1], ['battery', BATTERY_2]] as const) {
+        for (const [tool, at] of [[ToolKind.PoweredGate, GATE_1], [ToolKind.PoweredGate, GATE_2], [ToolKind.PressurePlate, PLATE_1],
+            [ToolKind.PressurePlate, PLATE_2], [ToolKind.Battery, BATTERY_1], [ToolKind.Battery, BATTERY_2]] as const) {
             await driver.selectTool(tool);
             await driver.placeOnCanvas(at.x, at.y);
         }
@@ -100,7 +102,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         await wire(PLATE_2, GATE_2);
         await wire(BATTERY_2, PLATE_2);
         // F.6 F-1 (C-Plate): the bowling ball placed from the drawer onto the flat plate rests on its face; no gizmo lift.
-        await driver.selectTool('bowling');
+        await driver.selectTool(ToolKind.Bowling);
         await driver.placeOnCanvas(loaded.x, loaded.y);
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);
@@ -129,14 +131,12 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         return blades;
     }
 
-    function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string) {
+    function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string): void {
         for (const id of BLADES) {
-            const heights = blades.get(id)!.map(b => b.py);
+            const highest = Math.max(...blades.get(id)!.map(b => b.py));
             if (id === open) {
-                const highest = Math.max(...heights);
                 assert.ok(highest > OPEN_MIN_PY, `${label}: the loaded plate's gate (blade ${id}) opens, max py=${highest}`);
             } else {
-                const highest = Math.max(...heights);
                 assert.ok(highest < CLOSED_MAX_PY, `${label}: the other gate (blade ${id}) stays closed throughout, max py=${highest}`);
             }
         }
@@ -150,7 +150,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     test('1. A ball on P1 opens only G1; Reset matches the snapshot (both plates Empty, both gates closed)', { timeout: 240000 }, async () => {
         const s0 = await buildTwoPlates(PLATE_1);
         const circuits = savedCircuits(await driver.readNewestSave());
-        assert.deepEqual(circuits.links, ['3→1', '4→2', '5→3', '6→4'].sort(), 'B1 → P1 → G1 and B2 → P2 → G2');
+        assert.deepEqual(circuits.links, ['3→1', '4→2', '5→3', '6→4'].toSorted(), 'B1 → P1 → G1 and B2 → P2 → G2');
         assert.deepEqual(circuits.minimums, [0.5, 0.5]);
         for (const cycle of ['first run', 'second run']) {
             assertOnlyOpens(await runAndSample(s0, 3500), BLADES[0], `P1 loaded, ${cycle}`);
@@ -170,8 +170,9 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     // activation parts in all; Build used to refuse the ninth) are placed through the palette on the left of the bench.
     test('4. Twenty-four activation parts: Build admits them, only G1 opens, Reset and Save/Load are exact', { timeout: 600000 }, async () => {
         await buildTwoPlates(PLATE_1);
-        const extras = [...Array(7).fill('pressure_plate'), ...Array(5).fill('counter'), ...Array(5).fill('clock'), ...Array(5).fill('latch')] as
-            ('pressure_plate' | 'counter' | 'clock' | 'latch')[];
+        const fives = Array.from({ length: 5 });
+        const extras = [...Array.from({ length: 7 }, () => ToolKind.PressurePlate), ...fives.map(() => ToolKind.Counter),
+            ...fives.map(() => ToolKind.Clock), ...fives.map(() => ToolKind.Latch)];
         for (const [i, tool] of extras.entries()) {
             const at = screen(-6 + (i % 6), -3 + Math.floor(i / 6) * 1.5);
             await driver.selectTool(tool);

@@ -1122,7 +1122,7 @@ public sealed partial class PalettePlacementTests
             }, clock: clock);
         }
 
-        void Change(Workshop scene) => PlaceAt(scene, new("lamp"), new(3, 4, 0));
+        static void Change(Workshop scene) => PlaceAt(scene, new("lamp"), new(3, 4, 0));
     });
 
     public enum PressAfterSave { None, PlacePart, StartAgain, OtherLevel, Undo }

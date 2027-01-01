@@ -17,12 +17,12 @@ internal sealed record MeasuredWorkers(int Workers, int LogicalCpus, long Memory
     public static int MachineCpus => Environment.ProcessorCount;
 
     /// <summary>The physical memory (sysctl hw.memsize), or a typed SystemQueryFailed refusal.</summary>
-    public static long MachineMemory() => MachineMemory(ChildProcess.Start);
+    public static Task<long> MachineMemoryAsync() => MachineMemoryAsync(ChildProcess.Start);
 
-    /// <summary><see cref="MachineMemory()"/> through a given launcher.</summary>
-    internal static long MachineMemory(LaunchChild launch)
+    /// <summary><see cref="MachineMemoryAsync()"/> through a given launcher.</summary>
+    internal static async Task<long> MachineMemoryAsync(LaunchChild launch)
     {
-        var result = Processes.Run(launch, ProcessLifecycle.Grace, "sysctl", ["-n", "hw.memsize"], null, Processes.DefaultLimit);
+        var result = await Processes.RunAsync(launch, ProcessLifecycle.Grace, "sysctl", ["-n", "hw.memsize"], null, Processes.DefaultLimit).ConfigureAwait(false);
         return result.ExitCode == 0 && long.TryParse(result.Output.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var bytes)
             ? bytes
             : throw new RunnerException(RunnerError.SystemQueryFailed,

@@ -149,7 +149,7 @@ public sealed class EventRecordProducer
         {
             var prior = before[index]; var current = after[index];
             if (prior.Id != current.Id || prior.Store != current.Store || prior.Region != current.Region ||
-                current.OccurrenceCount < prior.OccurrenceCount || (ulong)current.OccurrenceCount > (ulong)prior.OccurrenceCount + 1)
+                current.OccurrenceCount < prior.OccurrenceCount || current.OccurrenceCount > (ulong)prior.OccurrenceCount + 1)
                 throw new ArgumentException("Finite-work event ownership or occurrence changed.");
             if (current.OccurrenceCount == prior.OccurrenceCount) continue;
             current.Validate();

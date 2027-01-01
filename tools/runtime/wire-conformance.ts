@@ -5,32 +5,44 @@ import { openFrame, rootIdentifier } from './wire-frame.js';
 import { WireRootIdentifierNames, WireRootIdentifierValues } from '../e2e/.enums/schema-tables.js';
 
 interface PackableObject {
-    pack(builder: flatbuffers.Builder): flatbuffers.Offset;
+    pack: (builder: flatbuffers.Builder) => flatbuffers.Offset;
 }
 
 interface UnpackableRoot {
-    unpack(): PackableObject;
+    unpack: () => PackableObject;
 }
 
-type RootDecoder = (bb: flatbuffers.ByteBuffer) => UnpackableRoot;
+const isRoot = (value: unknown): value is UnpackableRoot =>
+    typeof value === 'object' && value !== null && 'unpack' in value && typeof value.unpack === 'function';
+
+type RootDecoder =(bb: flatbuffers.ByteBuffer) => UnpackableRoot;
 
 interface Mutation {
     field: string;
     value: unknown;
 }
 
+/** One question of the C# tests. Each field is checked where it is used. */
 interface ConformanceOp {
-    op: 'identifiers' | 'decode' | 'roundtrip';
-    root?: string;
-    asRoot?: string;
-    hex?: string;
-    mutate?: Mutation;
-    probe?: number;
+    op?: unknown;
+    root?: unknown;
+    asRoot?: unknown;
+    hex?: unknown;
+    mutate?: unknown;
+    probe?: unknown;
+}
+
+function requireMutation(value: unknown): Mutation | undefined {
+    if (value === undefined || value === null) {
+        return undefined;
+    }
+    assert.ok(typeof value === 'object' && 'field' in value && 'value' in value);
+    return { field: requireString(value.field, 'mutate.field'), value: value.value };
 }
 
 function requireString(value: unknown, label: string): string {
     if (typeof value !== 'string') {
-        throw new Error(`Expected string for ${label}.`);
+        throw new TypeError(`Expected string for ${label}.`);
     }
     return value;
 }
@@ -52,12 +64,12 @@ function resolveRootDecoder(name: string): RootDecoder {
     }
     const fn: unknown = Reflect.get(ctor, `getRootAs${name}`);
     if (typeof fn !== 'function') {
-        throw new Error(`Generated root '${name}' has no getRootAs${name}.`);
+        throw new TypeError(`Generated root '${name}' has no getRootAs${name}.`);
     }
     return (bb: flatbuffers.ByteBuffer): UnpackableRoot => {
         const result: unknown = Reflect.apply(fn, ctor, [bb]);
-        assert.ok(result !== null && typeof result === 'object');
-        return result as UnpackableRoot;
+        assert.ok(isRoot(result));
+        return result;
     };
 }
 
@@ -74,7 +86,7 @@ function serializeValue(_key: string, value: unknown): unknown {
     if (typeof value === 'bigint') {
         return { i64: value.toString() };
     }
-    return value instanceof Uint8Array ? Array.from(value) : value;
+    return value instanceof Uint8Array ? [...value] : value;
 }
 
 function decodeMutationValue(value: unknown): unknown {
@@ -196,7 +208,7 @@ function runOp(req: ConformanceOp): unknown {
         for (const value of WireRootIdentifierValues) {
             identifiers[WireRootIdentifierNames[value]] = rootIdentifier(value);
         }
-        return { ok: true, identifiers, probe: req.probe === undefined ? undefined : rootIdentifier(req.probe) };
+        return { ok: true, identifiers, probe: typeof req.probe === 'number' ? rootIdentifier(req.probe) : undefined };
     }
     const root = requireString(req.root, 'root');
     const hex = requireString(req.hex, 'hex');
@@ -207,8 +219,8 @@ function runOp(req: ConformanceOp): unknown {
     let bb: flatbuffers.ByteBuffer;
     try {
         bb = openFrame(bytes, rootId);
-    } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
 
     const decoded = decode(bb);
@@ -221,13 +233,13 @@ function runOp(req: ConformanceOp): unknown {
     }
 
     if (req.op === 'roundtrip') {
-
-        if (decoded instanceof wire.WorkshopResponse && req.mutate?.field === 'motion') {
+        const mutation = requireMutation(req.mutate);
+        if (decoded instanceof wire.WorkshopResponse && mutation?.field === 'motion') {
             return { ok: false, error: 'Response motion editing is unsupported by the conformance harness.' };
         }
         const builder = new flatbuffers.Builder(1024);
-        const offset = packRoot(builder, decoded, req.mutate);
-        const outputId = req.asRoot === undefined ? rootId : resolveRootId(req.asRoot);
+        const offset = packRoot(builder, decoded, mutation);
+        const outputId = req.asRoot === undefined ? rootId : resolveRootId(requireString(req.asRoot, 'asRoot'));
         builder.finishSizePrefixed(offset, rootIdentifier(outputId));
         return { ok: true, hex: Buffer.from(builder.asUint8Array()).toString('hex') };
     }
@@ -241,6 +253,6 @@ const request: unknown = JSON.parse(text);
 assert.ok(Array.isArray(request));
 const results = request.map((item: unknown) => {
     assert.ok(item !== null && typeof item === 'object');
-    return runOp(item as ConformanceOp);
+    return runOp(item);
 });
 process.stdout.write(JSON.stringify(results, serializeValue));

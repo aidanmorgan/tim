@@ -56,7 +56,7 @@ Icon: a thin rod with a gold dot at each end. It differs from the brace by its t
 | Capability | State | Symbol | Exercising test, or owner |
 | --- | --- | --- | --- |
 | Dynamic box body, contact and rest | present | `ColliderShapeKind.Box` (`CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`) | `WorkshopPhysicsLawCylinderTests.BoxesDroppedOntoAFaceStayPutAtRest` (`CuriousContraptions.tests/WorkshopPhysicsLawCylinderTests.cs:2829`) |
-| Collider half-extent bound to a Real parameter | present | `ColliderParameterBinding` (`SceneGeometry.cs:27`) | `WorkshopWallTests.InvalidSubmittedParametersRejectAtomicallyWhileExactF32ValuesRoundTrip` (`WorkshopWallTests.cs:55`) |
+| Collider half-extent bound to a Real parameter | present | `GeometryParameterBinding` (`GeometryBindings.cs`) | `WorkshopWallTests.InvalidSubmittedParametersRejectAtomicallyWhileExactF32ValuesRoundTrip` (`WorkshopWallTests.cs:55`) |
 | Moments as a polynomial of one parameter with a constant mass | present | `MassScalar` (`CuriousContraptions.Abstractions/MassFrameValues.cs:8`) | `WeightTests.TheCompiledMassSizeCentreAndInertiaFollowTheMassParameter` (`WeightTests.cs:139`) |
 | A revolute constraint law | present inside one package | `RevoluteConstraintDeclaration` (`CuriousContraptions.Abstractions/RevoluteConstraintValues.cs:14`) | `RevoluteHingeFrictionTests.AHingedBarTurnsWithTheTorqueLeftAfterItsFrictionTorque` (`RevoluteHingeFrictionTests.cs:59`) |
 | The same constraint between two dynamic bodies of two separately placed parts, made by the player | missing | connection domains are Activation, Electrical, Rope and Mechanical only (`engine/gpu/WorkshopConnections.cs:11`) | ENGINE-ASSEMBLY-JOINTS |

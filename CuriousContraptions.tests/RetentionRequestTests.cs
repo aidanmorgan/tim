@@ -103,7 +103,7 @@ public sealed class RetentionRequestTests
         var request = new ActivationNodeDeclaration(new(3), new(3), ActivationNodeKind.PhysicalRequest, default,
             RequestTarget: PhysicalRequestTarget.ForRetention(new(11)), RequestOperation: PhysicalRequestOperation.Release);
         var lamp = new ActivationNodeDeclaration(new(4), new(4), ActivationNodeKind.Level, default);
-        ActivationEdge Routed(ActivationNodeId from, ActivationNodeId to) => new(from, to, PortRole.ActivationIn);
+        static ActivationEdge Routed(ActivationNodeId from, ActivationNodeId to) => new(from, to, PortRole.ActivationIn);
         _ = new ActivationNetwork([source, timer, request], [Routed(source.Id, timer.Id), Routed(timer.Id, request.Id)]);
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, request with { RequestOperation = null }],
             [Routed(source.Id, request.Id)]));

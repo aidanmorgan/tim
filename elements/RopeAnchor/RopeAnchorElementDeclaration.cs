@@ -16,7 +16,7 @@ public sealed class RopeAnchorElementDeclaration : IMechanicalElement, ISceneGeo
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null,
-            new(0f, 0f, .18f), Vector3.UnitZ, RopeAttachmentRole.Anchor)
+            Vector3.Zero, Vector3.UnitZ, RopeAttachmentRole.Anchor)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f, .3f, 0f, .1f))];
     public IReadOnlyList<EventDescriptor> Events => [];

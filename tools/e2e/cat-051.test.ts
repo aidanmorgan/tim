@@ -12,17 +12,20 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, snapshotEntries, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores, snapshotEntries } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -31,7 +34,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
 }
 
 
-function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot: number) {
+function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -71,19 +74,19 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
     async function buildGate(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
     }
 
     // The gate bench plus a battery at (920, 510) wired Supply -> gate PowerIn.
     async function buildPoweredGate(): Promise<void> {
         await buildGate();
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(920, 510);
         await driver.selectPartAt(920, 510);
         await click(driver, 130, 789); // "Connect Supply"
@@ -125,7 +128,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
 
     function assertBlocked(samples: { ball: WorkshopBodyPose; blade?: WorkshopBodyPose }[], label: string): void {
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
         assert.ok(initial.px >= -0.4 && initial.px <= -0.1, `${label}: initial px ${initial.px} should be upstream`);
         assert.ok(final.px < initial.px, `${label}: ball should have moved downhill from initial ${initial.px}, got ${final.px}`);
         assert.ok(final.px >= -0.5, `${label}: ball must be stopped by closed blade, got px=${final.px}`);
@@ -168,7 +171,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
             const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
             assert.ok(maxBladeY > 4.2, `${cycle}: blade must retract open under power, max py=${maxBladeY}`);
             // Ball must pass through the open gate and emerge downstream (px < -0.6)
-            const finalBall = samples[samples.length - 1].ball;
+            const finalBall = lastOf(samples).ball;
             assert.ok(finalBall.px < -0.6, `${cycle}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
             assert.ok(finalBall.vx < -0.2, `${cycle}: ball should exit with negative velocity down slope, got vx=${finalBall.vx}`);
             await resetMatchesWithBladeClosed(s0);
@@ -212,7 +215,7 @@ describe('CAT-051: Powered Gate Passageway Barrier E2E', () => {
 
         // Run simulation: gate opens and ball rolls downstream
         const samples = await runAndSample(loaded);
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < -0.6, `Reloaded/loaded simulation must allow ball downstream, got px=${finalBall.px}`);
 
         await resetMatchesWithBladeClosed(loaded);

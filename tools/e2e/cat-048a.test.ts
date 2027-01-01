@@ -10,10 +10,13 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { lastOf } from './last-of.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
@@ -41,12 +44,12 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
     async function buildBench(ballX: number): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const at = screen(ballX, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(at.x, at.y);
     }
 
@@ -77,7 +80,7 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
     function assertTraversed(samples: { ball: WorkshopBodyPose }[], label: string): void {
         assert.ok(samples.length > 40, `${label}: expected >40 distinct pose publications, got ${samples.length}`);
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
         assert.ok(initial.px >= -1.3 && initial.px <= -1.0, `${label}: initial px ${initial.px} should be near entrance (-1.2)`);
         assert.ok(Math.abs(initial.pz) < 0.05, `${label}: initial pz ${initial.pz} should be centered`);
         assert.ok(final.px > 1.8, `${label}: final px ${final.px} should emerge past pipe mouth at X=1.8`);
@@ -142,7 +145,7 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
         const samples = await runAndSample(s0, 2500);
 
         assert.ok(samples.length > 30, `Expected >30 pose publications, got ${samples.length}`);
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         // Negative control: Ball dropped outside the mouth falls to workbench floor without entering pipe
         assert.ok(finalBall.px < -2.0, `Negative control: Ball px ${finalBall.px} stays outside pipe entrance (< -2.0)`);
         assert.ok(finalBall.px < 1.8, `Negative control: Ball never reaches exit mouth (X > 1.8)`);

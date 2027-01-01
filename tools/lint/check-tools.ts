@@ -1,11 +1,12 @@
 // The tools of the one code check, and the list of similar code for a review. start.ts compiles and runs this file.
-// The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow: the current folder is then a
-// copy of what that repository is about to commit. The one line of JSON says what was found, and names a tool's complete output only
-// where that tool found something. No option leaves a tool out.
+// The quick tools run all at once, in the current folder. With --commit <repository>, the C# steps follow, and then the typed steps, which
+// read TypeScript that the C# builds write: the current folder is then a copy of what that repository is about to commit. With --built, only
+// the typed steps run, in a folder that is built: GitHub runs the quick tools before its builds. The one line of JSON says what was found,
+// and names a tool's complete output only where that tool found something. It also names what did not run.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 /** The findings printed for one tool; its raw file has them all. */
@@ -16,7 +17,7 @@ enum Tool {
     Suppressions = 'suppressions',
     RuleTests = 'ast-grep-tests',
     AstGrep = 'ast-grep',
-    ComplexityCanary = 'complexity-canary',
+    LintCanary = 'lint-canary',
     Oxlint = 'oxlint',
     TypeScript = 'tsc',
     StrictTypes = 'strict-types',
@@ -33,6 +34,8 @@ enum Tool {
     PolicyBuild = 'csharp-verify-policy',
     StagedTests = 'staged-tests',
     GateTests = 'csharp-gate-tests',
+    ShippedTypes = 'tsc-shipped',
+    TypedLint = 'oxlint-typed',
 }
 
 enum ExitCode { Clean = 0, Findings = 1, NotRunProperly = 2 }
@@ -56,33 +59,49 @@ function field(value: unknown, name: string): unknown {
     if (typeof value !== 'object' || value === null || !(name in value)) throw new Error(`Its JSON has no '${name}'.`);
     return Reflect.get(value, name);
 }
+function entries(value: unknown): [string, unknown][] {
+    if (typeof value !== 'object' || value === null) throw new Error('Its JSON has another value where an object belongs.');
+    return Object.entries(value);
+}
 function text(value: unknown): string {
-    if (typeof value !== 'string') throw new Error('Its JSON has another value where a text belongs.');
+    if (typeof value !== 'string') throw new TypeError('Its JSON has another value where a text belongs.');
     return value;
 }
 function count(value: unknown): number {
-    if (typeof value !== 'number') throw new Error('Its JSON has another value where a number belongs.');
+    if (typeof value !== 'number') throw new TypeError('Its JSON has another value where a number belongs.');
     return value;
 }
 function list(value: unknown): unknown[] {
-    if (!Array.isArray(value)) throw new Error('Its JSON has another value where a list belongs.');
+    if (!Array.isArray(value)) throw new TypeError('Its JSON has another value where a list belongs.');
     return value;
 }
 
+/** A match of a pattern with named groups. A group that took no part is undefined, which the type of the language leaves out. */
+interface Match { groups?: Partial<Record<string, string>> }
+
 /** One finding for each match; the pattern names the groups place, line, rule and message, and may leave any out. */
-const matches = (source: string, pattern: RegExp, rule: string, message = ''): Finding[] => [...source.matchAll(pattern)].map(({ groups = {} }) => ({
+const matches = (source: string, pattern: RegExp, rule: string, message = ''): Finding[] => [...source.matchAll(pattern)].map(({ groups = {} }: Match) => ({
     rule: groups['rule'] ?? rule,
     at: [groups['place'], groups['line']].filter(part => part !== undefined).join(':'),
     message: groups['message'] ?? message,
 }));
 
 /** The lines of tsc, the C# compiler and MSBuild. The place and the rule can be missing. */
-const compilerErrors = (run: Run) =>
-    matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gm, 'build');
+const compilerErrors = (run: Run): Finding[] =>
+    matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gmu, 'build');
+
+/** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
+function shippedTypeFindings(run: Run): Finding[] {
+    const found = compilerErrors(run);
+    if (found.some(({ rule, message }) => rule === 'TS2307' && /tools\/e2e\/\.(?:wire|enums)\//u.test(message))) {
+        throw new Error('Generated TypeScript is missing. Build CuriousContraptions.Abstractions first.');
+    }
+    return found;
+}
 
 /** The search prints the place and the text it refuses: a tag that hides an export, or a comment that switches a rule off. */
 const suppressionFindings = (run: Run): Finding[] =>
-    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gm)].map(({ groups = {} }) => ({
+    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gmu)].map(({ groups = {} }) => ({
         rule: 'no-suppressions',
         at: groups['place'] ?? '',
         message: groups['tag'] ? `${groups['tag']} hides an unused export from the unused-code check. Remove the tag, and the export if nothing uses it.`
@@ -90,32 +109,32 @@ const suppressionFindings = (run: Run): Finding[] =>
     }));
 
 /** Our own scripts end with a line that counts the findings. Without it, or with another number, the script broke off. */
-function countedFindings(run: Run, rule: string) {
-    const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
-    const counted = /\b(?<number>\d+) (?:findings|under the limit)/.exec(run.stdout)?.groups?.['number'];
+function countedFindings(run: Run, rule: string): Finding[] {
+    const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gmu, rule);
+    const counted = /\b(?<number>\d+) (?:findings|under the limit)/u.exec(run.stdout)?.groups?.['number'];
     if (counted !== String(found.length)) throw new Error(`It counted ${counted ?? 'no'} findings, and ${found.length} can be read.`);
     return found;
 }
 
 /** Every rule of oxlint has a code. A diagnostic without one says that the file is no valid TypeScript. */
-const oxlintRule = (found: unknown) => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
+const oxlintRule = (found: unknown): string => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
 
-function oxlintFindings(run: Run) {
-    const report: unknown = JSON.parse(run.stdout);
-    if (count(field(report, 'number_of_files')) === 0) throw new Error('It checked no file.');
-    return list(field(report, 'diagnostics')).map(found => {
+function oxlintFindings(run: Run): Finding[] {
+    const output: unknown = JSON.parse(run.stdout);
+    if (count(field(output, 'number_of_files')) === 0) throw new Error('It checked no file.');
+    return list(field(output, 'diagnostics')).map(found => {
         const lines = list(field(found, 'labels')).map(label => count(field(field(label, 'span'), 'line')));
         return { rule: oxlintRule(found), at: [text(field(found, 'filename')), ...lines.slice(0, 1)].join(':'), message: text(field(found, 'message')) };
     });
 }
 
-const astGrepFindings = (run: Run) => list(JSON.parse(run.stdout)).map(found => ({
+const astGrepFindings = (run: Run): Finding[] => list(JSON.parse(run.stdout)).map(found => ({
     rule: text(field(found, 'ruleId')),
     at: `${text(field(found, 'file'))}:${count(field(field(field(found, 'range'), 'start'), 'line')) + 1}`,
     message: text(field(found, 'message')),
 }));
 
-function cruiserFindings(run: Run) {
+function cruiserFindings(run: Run): Finding[] {
     const summary = field(JSON.parse(run.stdout), 'summary');
     if (count(field(summary, 'totalCruised')) === 0) throw new Error('It checked no file.');
     return list(field(summary, 'violations')).map(found => ({
@@ -134,9 +153,9 @@ const KNIP_ADVICE: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** One row of the report holds a file and, for each kind of issue, a list. */
-const knipFindings = (run: Run) => list(field(JSON.parse(run.stdout), 'issues')).flatMap(row => {
+const knipFindings = (run: Run): Finding[] => list(field(JSON.parse(run.stdout), 'issues')).flatMap(row => {
     const file = text(field(row, 'file'));
-    return Object.entries(Object(row)).filter(([kind]) => kind !== 'file').flatMap(([kind, found]) => list(found).map(issue => ({
+    return entries(row).filter(([kind]) => kind !== 'file').flatMap(([kind, found]) => list(found).map(issue => ({
         rule: kind,
         at: typeof issue === 'object' && issue !== null && 'line' in issue ? `${file}:${count(issue.line)}` : file,
         message: `${text(field(issue, 'name'))}: ${KNIP_ADVICE.get(kind) ?? 'Nothing outside this file uses it. Remove it, or only its export.'}`,
@@ -144,13 +163,14 @@ const knipFindings = (run: Run) => list(field(JSON.parse(run.stdout), 'issues'))
 });
 
 /** The files that are not staged, and the staged tests that are skipped. The tool scans copies: "Anvil snapshot 0.ts: Part.cs". */
-function stagedTestFindings(run: Run) {
-    const names = new Map([...run.stdout.matchAll(/^Anvil snapshot (\d+\.ts): (.+)$/gm)].map(([, copy, name]) => [copy, name]));
-    const [, unstaged = ''] = /^Not staged:\n([^]*?)^End of the list\.$/m.exec(run.stderr) ?? [];
+function stagedTestFindings(run: Run): Finding[] {
+    const names = new Map([...run.stdout.matchAll(/^Anvil snapshot (?<copy>\d+\.ts): (?<name>.+)$/gmu)]
+        .map(({ groups = {} }: Match) => [groups['copy'], groups['name']]));
+    const unstaged = /^Not staged:\n(?<files>[^]*?)^End of the list\.$/mu.exec(run.stderr)?.groups?.['files'] ?? '';
     return [
-        ...matches(unstaged, /^ {2}(?<place>.+)$/gm, 'staged-source', 'The commit would not hold this C# file. Stage it, or move it outside the repository.'),
-        ...[...run.stdout.matchAll(/"title": "([^"\n]+)",\n\s*"message": "[^\n]+",\n\s*"file": "([^"\n]+)",\n\s*"line": (\d+)/g)]
-            .map(([, message = '', copy = '', line]) => ({ rule: 'TEST-001', at: `${names.get(copy) ?? copy}:${line}`, message })),
+        ...matches(unstaged, /^ {2}(?<place>.+)$/gmu, 'staged-source', 'The commit would not hold this C# file. Stage it, or move it outside the repository.'),
+        ...matches(run.stdout, /"title": "(?<message>[^"\n]+)",\n\s*"message": "[^\n]+",\n\s*"file": "(?<place>[^"\n]+)",\n\s*"line": (?<line>\d+)/gu, 'TEST-001')
+            .map(({ rule, at, message }) => ({ rule, message, at: at.replace(/^\d+\.ts/u, copy => names.get(copy) ?? copy) })),
     ];
 }
 
@@ -158,11 +178,11 @@ function stagedTestFindings(run: Run) {
 const TOOLS: readonly Check[] = [
     { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'], findings: suppressionFindings },
     { tool: Tool.RuleTests, command: ['ast-grep', 'test', '--skip-snapshot-tests'],
-        findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gm, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
+        findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gmu, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },
-    { tool: Tool.ComplexityCanary, command: ['tools/lint/complexity-canary.sh'],
-        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gm, 'complexity-canary') },
-    { tool: Tool.Oxlint, command: ['oxlint', '-f', 'json'], json: true, findings: oxlintFindings },
+    { tool: Tool.LintCanary, command: ['tools/lint/lint-canary.sh'],
+        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gmu, 'lint-canary') },
+    { tool: Tool.Oxlint, command: ['oxlint', '-c', '.oxlintrc.json', '-f', 'json'], json: true, findings: oxlintFindings },
     { tool: Tool.TypeScript, command: ['tsc', '-p', 'tools/lint', '--pretty', 'false'], findings: compilerErrors },
     { tool: Tool.StrictTypes, command: ['node', 'tools/lint/strict-types.ts'], findings: run => countedFindings(run, 'strict-types') },
     { tool: Tool.Maintainability, command: ['node', 'tools/lint/maintainability.ts'], findings: run => countedFindings(run, 'maintainability-index') },
@@ -171,7 +191,14 @@ const TOOLS: readonly Check[] = [
 
 /** It learns the programs of the other tools, whose packages no TypeScript file imports. */
 const QUICK: readonly Check[] = [...TOOLS, { tool: Tool.UnusedCode, json: true, findings: knipFindings,
-    command: ['node', 'tools/lint/unused-code.ts', ...new Set([...TOOLS.map(({ command: [program = ''] }) => program), 'jscpd'])] }];
+    command: ['node', 'tools/lint/unused-code.ts', ...new Set([...TOOLS.map(({ command: [program = ''] }) => program), 'jscpd', 'tsgolint'])] }];
+
+/** In order: oxlint starts tsgolint, which does not say that an import leads nowhere, and the compiler does. */
+const TYPED: readonly Check[] = [
+    { tool: Tool.ShippedTypes, command: ['tsc', '-p', 'tsconfig.shipped.json', '--pretty', 'false'], findings: shippedTypeFindings },
+    { tool: Tool.TypedLint, command: ['oxlint', '--type-aware', '-c', '.oxlintrc.typed.json', '-f', 'json'], json: true, findings: oxlintFindings },
+];
+const TYPED_NAMES = TYPED.map(({ tool }) => tool).join(', ');
 
 /**
  * The C# static gate (Story 9R.0), in order: each step needs the ones before it. Everything is built from scratch, so no stale output
@@ -179,8 +206,8 @@ const QUICK: readonly Check[] = [...TOOLS, { tool: Tool.UnusedCode, json: true, 
  * compiler run received.
  */
 function csharpChecks(snapshot: string, logs: string): Check[] {
-    const solution = join(snapshot, 'CuriousContraptions.slnx');
-    const web = join(snapshot, 'CuriousContraptions.web/CuriousContraptions.web.csproj');
+    const solution = path.join(snapshot, 'CuriousContraptions.slnx');
+    const web = path.join(snapshot, 'CuriousContraptions.web/CuriousContraptions.web.csproj');
     // One project at a time: a fresh tree restored in parallel races on shared obj/ files.
     const restore = (tool: Tool, project: string): Check => ({ tool, findings: compilerErrors,
         command: ['dotnet', 'restore', project, '-nologo', '-v', 'q', '--disable-parallel', '-noAutoResponse'] });
@@ -188,7 +215,7 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         command: ['dotnet', 'build', project, ...properties, '-nologo', '-v', 'q', '--no-restore', '--no-incremental', '-noAutoResponse', `-bl:${logs}/${log}.binlog`] });
     // A file-based app refuses the switches that only MSBuild has.
     const app = (tool: Tool, log: string, file: string): Check => ({ tool, findings: compilerErrors,
-        command: ['dotnet', 'build', join(snapshot, 'tools/anvil', file), '-nologo', '-v', 'q', `-bl:${logs}/${log}.binlog`] });
+        command: ['dotnet', 'build', path.join(snapshot, 'tools/anvil', file), '-nologo', '-v', 'q', `-bl:${logs}/${log}.binlog`] });
     return [
         restore(Tool.SolutionRestore, solution),
         build(Tool.SolutionBuild, 'solution', solution),
@@ -200,13 +227,13 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         app(Tool.StagedTestsBuild, 'check-staged-tests', 'CheckStagedTests.cs'),
         app(Tool.PolicyBuild, 'verify-policy', 'VerifyPolicy.cs'),
         // It reads the index of the repository, the folder that it runs in.
-        { tool: Tool.StagedTests, command: ['dotnet', 'run', '--file', join(snapshot, 'tools/anvil/CheckStagedTests.cs')], findings: stagedTestFindings },
+        { tool: Tool.StagedTests, command: ['dotnet', 'run', '--file', path.join(snapshot, 'tools/anvil/CheckStagedTests.cs')], findings: stagedTestFindings },
         // TreatNoTestsAsError: a guard that is missing or has another name must fail, not pass as an empty run.
         { tool: Tool.GateTests, environment: { CSHARP_STATIC_GATE_BINLOGS: logs },
-            command: ['dotnet', 'test', join(snapshot, 'CuriousContraptions.tests/CuriousContraptions.tests.csproj'), '-nologo', '--no-build', '--filter',
+            command: ['dotnet', 'test', path.join(snapshot, 'CuriousContraptions.tests/CuriousContraptions.tests.csproj'), '-nologo', '--no-build', '--filter',
                 'FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests',
                 '-noAutoResponse', '--', 'RunConfiguration.TreatNoTestsAsError=true'],
-            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gm, 'gate-tests') },
+            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gmu, 'gate-tests') },
     ];
 }
 
@@ -221,7 +248,7 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
     const child = spawn(program, rest, { cwd: place.folder, env: { ...place.environment, ...environment }, stdio: ['ignore', stdout, stderr], detached: true });
     closeSync(stdout);
     closeSync(stderr);
-    const end = () => {
+    const end = (): void => {
         if (child.pid === undefined) return; // It never started.
         try { process.kill(-child.pid, 'SIGKILL'); } catch (error) {
             // It has just ended, and Node has not said so yet: macOS answers EPERM then, Linux ESRCH.
@@ -229,43 +256,43 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
         }
     };
     place.interrupted.addEventListener('abort', end);
-    return new Promise((fulfil, reject) => {
-        child.on('error', reject);
-        child.on('exit', (code, signal) => {
-            place.interrupted.removeEventListener('abort', end);
-            if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
-            else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
-        });
+    const { promise, resolve: fulfil, reject } = Promise.withResolvers<Run>();
+    child.on('error', reject);
+    child.on('exit', (code, signal) => {
+        place.interrupted.removeEventListener('abort', end);
+        if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
+        else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
     });
+    return promise;
 }
 
-function takeText(file: string) {
+function takeText(file: string): string {
     const content = readFileSync(file, 'utf8');
     rmSync(file);
     return content;
 }
 
-const shorten = (message: string) => message.replaceAll(/\s+/g, ' ').trim().slice(0, LONGEST_MESSAGE);
+const shorten = (message: string): string => message.replaceAll(/\s+/gu, ' ').trim().slice(0, LONGEST_MESSAGE);
 
 /** A build repeats its errors at the end, and names files by their full path. */
 function tidy(findings: readonly Finding[], root: string): Finding[] {
     const distinct = new Map(findings.map(({ rule, at, message }) => {
-        const finding = { rule, at: at.startsWith(`${root}/`) ? relative(root, at) : at, message: shorten(message) };
+        const finding = { rule, at: at.startsWith(`${root}/`) ? path.relative(root, at) : at, message: shorten(message) };
         return [JSON.stringify(finding), finding];
     }));
     return [...distinct.values()];
 }
 
 /** Runs one tool. One that cannot start, fails without a finding or writes something else than its findings did not run properly: it never counts as clean. */
-async function runCheck(check: Check, place: Place): Promise<Result> {
-    const { tool } = check;
-    const raw = join(place.reports, `${tool}.json`);
+async function runCheck(step: Check, place: Place): Promise<Result> {
+    const { tool } = step;
+    const raw = path.join(place.reports, `${tool}.json`);
     let run: Run | undefined;
     try {
-        run = await execute(check, place, raw);
-        const findings = tidy(check.findings(run), process.cwd());
+        run = await execute(step, place, raw);
+        const findings = tidy(step.findings(run), process.cwd());
         if (run.exitCode !== 0 && findings.length === 0) throw new Error('It failed without a finding.');
-        writeFileSync(raw, check.json ? run.stdout : JSON.stringify(run));
+        writeFileSync(raw, step.json? run.stdout : JSON.stringify(run));
         return { tool, raw, findings };
     } catch (error) {
         const fault = shorten(`${String(error)} ${run ? `Exit code ${run.exitCode}. ${run.stderr.trim() || run.stdout}` : ''}`);
@@ -274,61 +301,78 @@ async function runCheck(check: Check, place: Place): Promise<Result> {
     }
 }
 
-const isClean = ({ findings, fault }: Result) => findings.length === 0 && fault === undefined;
+const allClean = (results: readonly Result[]): boolean => results.every(({ findings, fault }) => findings.length === 0 && fault === undefined);
 
-async function runInOrder(checks: readonly Check[], place: Place) {
+async function runInOrder(steps: readonly Check[], place: Place): Promise<Result[]> {
     const results: Result[] = [];
-    for (const check of checks) {
-        results.push(await runCheck(check, place));
-        if (!results.every(isClean)) break;
+    for (const step of steps) {
+        results.push(await runCheck(step, place));
+        if (!allClean(results)) break;
     }
     return results;
 }
 
-async function runCSharp(repository: string, reports: string, interrupted: AbortSignal) {
-    const logs = mkdtempSync(join(reports, 'binlogs-'));
+interface Outcome { readonly results: readonly Result[]; readonly notRun?: string | undefined }
+
+function stepsLeft(steps: readonly Check[], results: readonly Result[]): string | undefined {
+    const left = steps.slice(results.length).map(({ tool }) => tool);
+    return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
+}
+
+/** The C# steps, and after them the typed steps. */
+async function runBuilds(repository: string, reports: string, interrupted: AbortSignal): Promise<Outcome> {
+    const logs = mkdtempSync(path.join(reports, 'binlogs-'));
     try {
         const checks = csharpChecks(process.cwd(), logs);
-        const results = await runInOrder(checks, { folder: resolve(repository), reports, environment: process.env, interrupted });
-        const left = checks.slice(results.length).map(check => check.tool);
-        return { results, notRun: left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined };
+        const results = await runInOrder(checks, { folder: path.resolve(repository), reports, environment: process.env, interrupted });
+        if (allClean(results)) results.push(...await runTyped(reports, interrupted));
+        return { results, notRun: stepsLeft([...checks, ...TYPED], results) };
     } finally { rmSync(logs, { recursive: true }); }
 }
 
-const firstFindings = ({ findings, raw }: Result) =>
-    ({ findings: findings.slice(0, MOST_FINDINGS), ...(findings.length > MOST_FINDINGS && { more: findings.length - MOST_FINDINGS }), raw });
+/** JSON leaves out a count that is undefined. */
+const firstFindings = (findings: readonly Finding[]): { findings: readonly Finding[]; more: number | undefined } =>
+    ({ findings: findings.slice(0, MOST_FINDINGS), more: findings.length > MOST_FINDINGS ? findings.length - MOST_FINDINGS : undefined });
 
-function report(results: readonly Result[], notRun: string | undefined) {
+function report(results: readonly Result[], notRun?: string): ExitCode {
     const faults = results.flatMap(({ tool, fault, raw }) => (fault === undefined ? [] : [{ tool, reason: fault, raw }]));
-    const issues = results.filter(({ findings }) => findings.length > 0).map(result => ({ tool: result.tool, ...firstFindings(result) }));
-    const ok = results.every(isClean);
+    const issues = results.filter(result => result.findings.length > 0).map(({ tool, raw, findings }) => {
+        const { findings: first, more } = firstFindings(findings);
+        return { tool, findings: first, more, raw };
+    });
+    const ok = allClean(results);
     console.log(JSON.stringify({ ok, ...(faults.length > 0 && { faults }), ...(issues.length > 0 && { issues }), ...(notRun !== undefined && { notRun }) }));
     if (faults.length > 0) return ExitCode.NotRunProperly;
     return ok ? ExitCode.Clean : ExitCode.Findings;
 }
 
-/** Runs the tools of node_modules in the current folder, all at once. */
-async function runTools(checks: readonly Check[], reports: string, interrupted: AbortSignal) {
+/** Gives a run the tools of node_modules, in the current folder. */
+async function withTools(reports: string, interrupted: AbortSignal, run: (place: Place) => Promise<Result[]>): Promise<Result[]> {
     // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
     // compiler server has a short limit for its path.
-    const temporary = mkdtempSync(join(reports, 'temporary-'));
-    const environment = { ...process.env, TMPDIR: temporary, PATH: `${join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
-    const results = await Promise.all(checks.map(tool => runCheck(tool, { folder: process.cwd(), reports, environment, interrupted })));
+    const temporary = mkdtempSync(path.join(reports, 'temporary-'));
+    const environment = { ...process.env, TMPDIR: temporary, PATH: `${path.join(process.cwd(), 'node_modules/.bin')}:${process.env['PATH'] ?? ''}` };
+    const results = await run({ folder: process.cwd(), reports, environment, interrupted });
     rmSync(temporary, { recursive: true });
     return results;
 }
 
+const runTools = (checks: readonly Check[], reports: string, interrupted: AbortSignal): Promise<Result[]> =>
+    withTools(reports, interrupted, place => Promise.all(checks.map(tool => runCheck(tool, place))));
+const runTyped = (reports: string, interrupted: AbortSignal): Promise<Result[]> => withTools(reports, interrupted, place => runInOrder(TYPED, place));
+
 /** The lines that this worktree adds since it left origin/main, committed or not, as [first, last] for each file. */
-function addedLines() {
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: 'pipe' });
+function addedLines(): Map<string, [first: number, last: number][]> {
+    const git = (...args: string[]): string => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: 'pipe' });
     const base = git('merge-base', 'HEAD', 'origin/main').trim();
     const added = new Map<string, [first: number, last: number][]>();
     let lines: [number, number][] = [];
     // A line of a file starts with + or -, so only a heading matches.
-    const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gm;
-    for (const { groups = {} } of git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings)) {
-        if (groups['name'] !== undefined) added.set(groups['name'], lines = []);
-        else lines.push([Number(groups['first']), Number(groups['first']) + Number(groups['count'] ?? 1) - 1]);
+    const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gmu;
+    const changed: Iterable<Match> = git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings);
+    for (const { groups = {} } of changed) {
+        if (groups['name'] === undefined) lines.push([Number(groups['first']), Number(groups['first']) + Number(groups['count'] ?? 1) - 1]);
+        else added.set(groups['name'], lines = []);
     }
     for (const name of git('ls-files', '-z', '--others', '--exclude-standard').split('\0')) added.set(name, [[1, Infinity]]);
     return added;
@@ -341,41 +385,57 @@ function similarFindings(reportFile: string, added: ReturnType<typeof addedLines
         const file = text(field(side, 'name')), start = count(field(side, 'start')), end = count(field(side, 'end'));
         const covered = (added.get(file) ?? []).map(([first, last]) => Math.max(0, Math.min(last, end) - Math.max(first, start) + 1));
         return { place: `${file}:${start}-${end}`, length: end - start + 1, share: covered.reduce((sum, lines) => sum + lines, 0) / (end - start + 1) };
-    }).sort((one, other) => other.share - one.share));
-    return sides.filter(([one]) => one.share >= 0.5).sort(([one], [other]) => other.length - one.length)
+    }).toSorted((one, other) => other.share - one.share));
+    return sides.filter(([one]) => one.share >= 0.5).toSorted(([one], [other]) => other.length - one.length)
         .map(([one, other]) => ({ rule: 'similar', at: one.place, message: `Similar to ${other.place}.` }));
 }
 
 /** Lists the similar code that the change adds. A match is a question for the review, so it never fails; only a fault does. */
-export async function similar(interrupted: AbortSignal) {
+export async function similar(interrupted: AbortSignal): Promise<void> {
     parseArgs({ options: {} });
     const added = addedLines();
-    const reports = realpathSync(mkdtempSync(join(tmpdir(), 'similar-')));
-    const [found] = await runTools([{ tool: Tool.SimilarCode, findings: () => similarFindings(join(reports, 'jscpd-report.json'), added),
+    const reports = realpathSync(mkdtempSync(path.join(tmpdir(), 'similar-')));
+    const [found] = await runTools([{ tool: Tool.SimilarCode, findings: () => similarFindings(path.join(reports, 'jscpd-report.json'), added),
         command: ['jscpd', '--config', 'tools/lint/jscpd.json', '--fail-on-empty', '--output', reports, '.'] }], reports, interrupted);
     if (interrupted.aborted) rmSync(reports, { recursive: true });
     interrupted.throwIfAborted();
     if (found.fault !== undefined) {
-        process.exitCode = report([found], undefined);
+        process.exitCode = report([found]);
         return;
     }
     writeFileSync(found.raw, JSON.stringify(found.findings));
     const listed = 'matches where at least half of the lines of one side are new since origin/main';
-    console.log(JSON.stringify({ ok: true, listed, ...(found.findings.length > 0 && firstFindings(found)) }));
+    console.log(JSON.stringify({ ok: true, listed, ...(found.findings.length > 0 && { ...firstFindings(found.findings), raw: found.raw }) }));
     if (found.findings.length === 0) rmSync(reports, { recursive: true });
 }
 
-/** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
-export async function check(interrupted: AbortSignal) {
-    const { commit: repository } = parseArgs({ options: { commit: { type: 'string' } } }).values;
-    // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
-    const reports = realpathSync(mkdtempSync(join(tmpdir(), 'check-')));
+/** The quick tools, and for a commit everything after them. */
+async function runFromTheStart(repository: string | undefined, reports: string, interrupted: AbortSignal): Promise<Outcome> {
     const quick = await runTools(QUICK, reports, interrupted);
+    if (repository === undefined) {
+        return { results: quick, notRun: `C# builds and gate tests: only a commit runs them; ${TYPED_NAMES}: they need the builds, so only a commit and GitHub run them` };
+    }
+    if (!allClean(quick)) return { results: quick, notRun: `C# builds and gate tests, ${TYPED_NAMES}: the tools before them did not pass` };
     // The C# build installs node_modules again, so it must not start while a quick tool runs.
-    const waits = repository === undefined ? 'only a commit runs them' : 'the tools before them did not pass';
-    const csharp = repository !== undefined && quick.every(isClean) ? await runCSharp(repository, reports, interrupted) : { results: [], notRun: `C# builds and gate tests: ${waits}` };
+    const builds = await runBuilds(repository, reports, interrupted);
+    return { ...builds, results: [...quick, ...builds.results] };
+}
+
+async function runOnBuilt(reports: string, interrupted: AbortSignal): Promise<Outcome> {
+    const results = await runTyped(reports, interrupted);
+    return { results, notRun: ['quick tools, C# builds and gate tests: --built leaves them out', stepsLeft(TYPED, results)].filter(Boolean).join('; ') };
+}
+
+/** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
+export async function check(interrupted: AbortSignal): Promise<void> {
+    const { commit: repository, built } = parseArgs({ options: { commit: { type: 'string' }, built: { type: 'boolean' } } }).values;
+    if (built && repository !== undefined) throw new Error('Give --commit or --built: a commit runs the typed steps itself.');
+    // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.
+    const reports = realpathSync(mkdtempSync(path.join(tmpdir(), 'check-')));
+    const { results, notRun } = built ? await runOnBuilt(reports, interrupted) : await runFromTheStart(repository, reports, interrupted);
     if (interrupted.aborted) rmSync(reports, { recursive: true });
     interrupted.throwIfAborted();
-    process.exitCode = report([...quick, ...csharp.results], csharp.notRun);
-    if (process.exitCode === ExitCode.Clean) rmSync(reports, { recursive: true });
+    const exitCode = report(results, notRun);
+    process.exitCode = exitCode;
+    if (exitCode === ExitCode.Clean) rmSync(reports, { recursive: true });
 }

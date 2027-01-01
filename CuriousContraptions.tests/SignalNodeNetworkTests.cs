@@ -425,7 +425,7 @@ public sealed class SignalNodeNetworkTests
         var both = Node(Both, ActivationNodeKind.Boolean) with { Operation = LogicGateOperation.And, InputCount = 2 };
         var other = both with { Id = new(6) };
         var level = Watch(Threshold(ThresholdSense.AtOrAbove, 5f, 3f) with { Crossing = null });
-        ActivationEdge Into(int input) => new(Level, Both, PortRole.ActivationIn, input);
+        static ActivationEdge Into(int input) => new(Level, Both, PortRole.ActivationIn, input);
         _ = new ActivationNetwork([edge], []);
         _ = new ActivationNetwork([both with { InputCount = 256 }], []);
         _ = new ActivationNetwork([level, both], [Into(0), Into(1)]);

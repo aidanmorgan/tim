@@ -96,7 +96,7 @@ internal static partial class Checks
     /// stay interpreted. Calls through native function pointers are named: those of <see cref="NativeCallers"/> in a note, any other
     /// assembly's as a finding. Generic methods are not checked, and a fixed note says so: Mono compiles the instances it finds in the
     /// code, and instances over our own enums and structs that it does not find are interpreted.</summary>
-    public static CheckResult Compiled(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
+    public static async Task<CheckResult> CompiledAsync(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         if (!File.Exists(llvmNm)) return new([$"WorkerAot (e): llvm-nm is missing at {llvmNm}."], []);
@@ -116,8 +116,8 @@ internal static partial class Checks
             start.ArgumentList.Add("--format=just-symbols");
             start.ArgumentList.Add(aotObject);
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{llvmNm} did not start.");
-            var symbols = Lines(process.StandardOutput).ToArray();
-            process.WaitForExit();
+            var symbols = (await process.StandardOutput.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            await process.WaitForExitAsync();
             if (process.ExitCode != 0) return new([FormattableString.Invariant($"WorkerAot (e): llvm-nm exited {process.ExitCode} for {aotObject}.")], []);
             var methods = ConcreteMethods(assembly);
             total += methods.Count;
@@ -231,7 +231,7 @@ internal static partial class Checks
 
     /// <summary>(d) The engine's AOT object has f32x4 arithmetic in every named physics type; the per-function counts go to
     /// <paramref name="reportFile"/>.</summary>
-    public static CheckResult Simd(string objdump, string objectFile, string symbolPrefix, string reportFile, IReadOnlyList<string> types)
+    public static async Task<CheckResult> SimdAsync(string objdump, string objectFile, string symbolPrefix, string reportFile, IReadOnlyList<string> types)
     {
         ArgumentNullException.ThrowIfNull(types);
         if (!File.Exists(objdump)) return new([$"WorkerAot (d): llvm-objdump is missing at {objdump}."], []);
@@ -243,9 +243,9 @@ internal static partial class Checks
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{objdump} did not start.");
         var errors = process.StandardError.ReadToEndAsync();
         var count = CountSimd(Lines(process.StandardOutput), symbolPrefix, types);
-        process.WaitForExit();
-        if (process.ExitCode != 0) return new([FormattableString.Invariant($"WorkerAot (d): llvm-objdump exited {process.ExitCode}: {errors.Result}")], []);
-        File.WriteAllLines(reportFile, count.PerFunction.Select(pair => FormattableString.Invariant($"{pair.Value} {pair.Key}")));
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) return new([FormattableString.Invariant($"WorkerAot (d): llvm-objdump exited {process.ExitCode}: {await errors}")], []);
+        await File.WriteAllLinesAsync(reportFile, count.PerFunction.Select(pair => FormattableString.Invariant($"{pair.Value} {pair.Key}")));
         var findings = count.PerType.Where(pair => pair.Value == 0)
             .Select(pair => $"WorkerAot (d): no f32x4 arithmetic in any {pair.Key} function of {objectFile}.").ToArray();
         var notes = count.PerType.Select(pair => FormattableString.Invariant($"WORKER_AOT_SIMD_INSTRUCTIONS[{pair.Key}]={pair.Value}"))

@@ -23,21 +23,25 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 // The committed (dynamic) bodies of the bench: the basketball and the gate blade.
 const BENCH = { bodies: 2 } as const;
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -45,7 +49,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
     await driver.page.waitForTimeout(180);
 }
 
-function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, counterSlot: number, battSlot: number, clockSlot: number) {
+function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, counterSlot: number, battSlot: number, clockSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -56,7 +60,7 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
     const clockId = construction.instances(clockSlot)!.id();
 
     // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
         const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
@@ -64,10 +68,10 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
         }
         return false;
     };
-    assert(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
+    assert.ok(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
+    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
     const clockInst = construction.instances(clockSlot)!;
     assert.equal(clockInst.partId(), 'clock');
     assert.equal(declaredParameter(clockInst, 'interval_seconds'), 1.0);
@@ -85,7 +89,7 @@ function declaredParameter(instance: InstanceRecord, key: string): number {
 }
 
 // The single committed row of one memory kind (the bench has one clock and one counter).
-function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind) {
+function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind): Readonly<ActivationMemoryRecordT> {
     const rows = snapshot.activationMemory.filter(candidate => candidate.kind === kind);
     assert.equal(rows.length, 1, `Expected one committed memory row of kind ${kind}, got ${rows.length}`);
     return rows[0];
@@ -98,7 +102,7 @@ function assertClockStopped(snapshot: RunResetSnapshot): void {
     assert.equal(row(snapshot, ActivationNodeKind.PulseCount).count, 0, 'Reset: counter count 0');
 }
 
-function pulseState(memory: ReturnType<typeof row>) {
+function pulseState(memory: ReturnType<typeof row>): readonly [bigint, number, number, number, number, number, bigint] {
     return [memory.node, memory.kind, memory.count, memory.lastOrdinal, memory.lastPhase, memory.phase, memory.dueTick] as const;
 }
 
@@ -113,7 +117,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
             if (isWorkshopConsoleFailure(msg.type(), msg.text())) errors.push(msg.text());
         });
         driver.page.on('pageerror', (err: Error) => errors.push(err.message));
-        const hookWorker = (w: Worker) => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
+        const hookWorker = (w: Worker): Worker => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
         driver.page.on('worker', hookWorker);
         for (const w of driver.page.workers()) {
             hookWorker(w);
@@ -129,18 +133,18 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
     async function buildClockBench(): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
-        await driver.selectTool('counter');
+        await driver.selectTool(ToolKind.Counter);
         await driver.placeOnCanvas(920, 510);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(1080, 510);
-        await driver.selectTool('clock');
+        await driver.selectTool(ToolKind.Clock);
         await driver.placeOnCanvas(450, 485);
 
         // Wire Link 1: Clock ActivationOut -> Counter ActivationIn (Clock row 1 is at 789)
@@ -203,7 +207,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
         assert.ok(maxBladeY > 4.2, `${label}: blade must retract open when counter reaches 3, max py=${maxBladeY}`);
         // Upstream ball must pass through open gate downstream (px > 0.15, vx > 0.2)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px > 0.15, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         // The committed counter reached its target from committed clock pulses.
@@ -247,7 +251,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
             assert.ok(maxBladeY < 3.2, `Gate blade must remain closed before 3rd pulse, got max py=${maxBladeY}`);
         }
         // Upstream ball remains stopped by gate (px < 0.2, py > 2.8)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < 0.2, `Upstream ball must remain stopped upstream, got px=${finalBall.px}`);
         assert.ok(finalBall.py > 2.8, `Upstream ball must remain stopped upstream at height, got py=${finalBall.py}`);
         // Boundary: the committed counter is at target - 1 before the Reset.
@@ -324,10 +328,10 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
     test('7. Unsupplied control: a clock with no supply stays stopped and commits no pulse', { timeout: 150000 }, async () => {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('clock');
+        await driver.selectTool(ToolKind.Clock);
         await driver.placeOnCanvas(450, 485);
         // A basketball keeps one dynamic body in the committed reads and the pose ring, as in every other bench.
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(920, 510);
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);

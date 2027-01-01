@@ -14,10 +14,14 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 const LAMP_TARGET = '5'; // Animation target of the Signal lamp's activation node: lamp id 3 + 2
@@ -28,12 +32,12 @@ const ARMED_LIFTS = [28, 42, 56, 70] as const;
 // The negative control's two balls (the original recipe's lifts).
 const TWO_CROSSING_LIFTS = [50, 100] as const;
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -41,7 +45,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
     await driver.page.waitForTimeout(180);
 }
 
-function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, lampSlot: number, battSlot: number, detSlot: number, counterSlot: number) {
+function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, lampSlot: number, battSlot: number, detSlot: number, counterSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -53,7 +57,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
     const counterId = construction.instances(counterSlot)!.id();
 
     // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
         const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
@@ -61,10 +65,10 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
         }
         return false;
     };
-    assert(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
+    assert.ok(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
+    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
     // Counter assertions expose only the Counter configuration; threshold belongs to other generic record uses.
     const counterInst: Pick<InstanceRecord, 'partId' | 'parametersLength' | 'parameters'> = construction.instances(counterSlot)!;
     assert.equal(counterInst.partId(), 'counter');
@@ -74,7 +78,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
     assert.equal(counterTarget?.value(), 3);
 }
 
-function counterRow(snapshot: RunResetSnapshot) {
+function counterRow(snapshot: RunResetSnapshot): Readonly<ActivationMemoryRecordT> {
     const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.PulseCount);
     assert.equal(rows.length, 1, `Expected one committed counter row, got ${rows.length}`);
     return rows[0];
@@ -105,7 +109,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
             if (isWorkshopConsoleFailure(msg.type(), msg.text())) errors.push(msg.text());
         });
         driver.page.on('pageerror', (err: Error) => errors.push(err.message));
-        const hookWorker = (w: Worker) => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
+        const hookWorker = (w: Worker): Worker => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
         driver.page.on('worker', hookWorker);
         for (const w of driver.page.workers()) {
             hookWorker(w);
@@ -122,22 +126,22 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
     async function buildCounterBench(lifts: readonly number[]): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(1000, 600);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(1080, 510);
-        await driver.selectTool('ball_detector');
+        await driver.selectTool(ToolKind.BallDetector);
         await driver.placeOnCanvas(450, 485);
         await driver.selectPartAt(450, 485);
         await driver.tiltSelectedByFineRotate(-18);
-        await driver.selectTool('counter');
+        await driver.selectTool(ToolKind.Counter);
         await driver.placeOnCanvas(920, 510);
 
         // Wire Link 1: Counter ActivationOut -> Lamp ActivationIn (Counter has 2 buttons, row 0 is at 745)
@@ -164,9 +168,9 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
         await driver.page.waitForTimeout(200);
 
         for (const lift of lifts) {
-            await driver.selectTool('basketball');
+            await driver.selectTool(ToolKind.Basketball);
             await driver.placeOnCanvas(450, 485);
-            await driver.setPartMode('move');
+            await driver.setPartMode(PartMode.Move);
             await driver.liftSelectedPart(lift, 450, 485);
         }
         await driver.page.keyboard.press('Escape');
@@ -213,8 +217,8 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
         const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
         assert.ok(maxBladeY > 4.2, `${label}: blade must retract open when counter reaches 3, max py=${maxBladeY}`);
         const lampSamples = await driver.readAnimationSamplesForTarget(LAMP_TARGET);
-        assert.ok(lampSamples.length > lampBefore && lampSamples[lampSamples.length - 1].value > 0.99, `${label}: counter → lamp lights at target`);
-        const finalBall = samples[samples.length - 1].ball;
+        assert.ok(lampSamples.length > lampBefore && lastOf(lampSamples).value > 0.99, `${label}: counter → lamp lights at target`);
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px > 2.0, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         assert.notEqual(counterActivationPhase(paused), ActivationPhase.Clear, `${label}: committed counter activation is Latched (contact closed)`);
@@ -240,7 +244,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
             assert.ok(maxBladeY < 3.2, `Gate blade must remain closed after 2 ball crossings, got max py=${maxBladeY}`);
         }
         // Upstream ball remains stopped by gate (px < 0.2, py > 2.8)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < 0.2, `Upstream ball must remain stopped upstream, got px=${finalBall.px}`);
         assert.ok(finalBall.py > 2.8, `Upstream ball must remain stopped upstream at height, got py=${finalBall.py}`);
         // Boundary: the committed counter is at target - 1 with its contact open before the Reset.

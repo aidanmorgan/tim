@@ -19,7 +19,7 @@ public sealed class WorkshopUiBinding
     public void Apply(AnimationOpacity opacity)
     {
         var colour = _target.Modulate;
-        colour.A = (float)opacity.Value; // Named Godot presentation adapter.
+        colour.A = opacity.Value; // Named Godot presentation adapter.
         _target.Modulate = colour;
     }
     /// <summary>The declared resting opacity: Reset, Hide and construction changes return here.</summary>

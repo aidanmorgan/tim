@@ -14,11 +14,14 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertJoined, screen as tubeScreen } from './tube-mouths.ts';
+import { lastOf } from './last-of.ts';
+import { HeldKey, PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { MouthEnd, assertJoined, screen as tubeScreen } from './tube-mouths.ts';
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
@@ -47,25 +50,25 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         await driver.reload();
         errors.length = 0;
         const ballPt = screen(ballX, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballPt.x, ballPt.y);
         await driver.selectPartAt(ballPt.x, ballPt.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(liftPx, ballPt.x, ballPt.y);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
 
-        await driver.selectTool('funnel');
+        await driver.selectTool(ToolKind.Funnel);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-18);
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(80, 720, 485, 130);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
 
-        await driver.selectTool('receiver');
+        await driver.selectTool(ToolKind.Receiver);
         await driver.placeOnCanvas(720, 485);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         return driver.captureSnapshot(BENCH);
     }
 
@@ -108,9 +111,9 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         await driver.reload();
         errors.length = 0;
 
-        await driver.selectTool('funnel');
+        await driver.selectTool(ToolKind.Funnel);
         await driver.placeOnCanvas(720, 485);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
 
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -141,7 +144,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
 
         const initial = samples[0].ball;
         const middle = samples[Math.floor(samples.length / 2)].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts above inlet
         assert.ok(initial.py > 5.0, `Initial py ${initial.py} should be above funnel inlet`);
@@ -168,7 +171,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         assert.ok(samples.length > 30, `Expected >30 distinct pose publications, got ${samples.length}`);
 
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts off-axis near x = 0.7m
         assert.ok(initial.px > 0.55 && initial.px < 0.85, `Initial px ${initial.px} should be near 0.7m offset`);
@@ -189,15 +192,15 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
 
         // 1. Basketball (id 1) placed at x = 0.3 m and lifted 230 px (y ~ 7.0 m, above the funnel inlet at y 6.49 m)
         const ballPt = screen(0.3, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballPt.x, ballPt.y);
         await driver.selectPartAt(ballPt.x, ballPt.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(230, ballPt.x, ballPt.y);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
 
         // 2. Funnel (id 2) placed at the centre, tilted -90 deg (inlet up) and raised five 0.5 m Height steps to y 5.5 (outlet 4.51 m)
-        await driver.selectTool('funnel');
+        await driver.selectTool(ToolKind.Funnel);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-18);
@@ -206,14 +209,14 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
 
         // 3. Story 9R.6: the straight pipe (id 3) snaps to the funnel outlet. Its preview is tilted -90 deg on a placement plane
         // lowered to y 2.5, offered 0.12 m below the outlet; the snap joins the mouths exactly (pipe centre y 2.62).
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.adjustPreview({ tilt: -18, height: -1 });
         const pipeAt = tubeScreen(0, 2.5, 0);
         await driver.hoverCanvas(pipeAt.x, pipeAt.y);
         await driver.placeOnCanvas(pipeAt.x, pipeAt.y);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const s0 = await driver.captureSnapshot(BENCH);
-        assertJoined(s0, { id: 2, end: 'end' }, { id: 3, end: 'start' }, 'funnel outlet to pipe');
+        assertJoined(s0, { id: 2, end: MouthEnd.End }, { id: 3, end: MouthEnd.Start }, 'funnel outlet to pipe');
 
         // 4. Run and record trajectory
         const samples = await runAndSample(s0, '1');
@@ -221,7 +224,7 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         assert.ok(samples.length > 30, `Expected >30 distinct pose publications, got ${samples.length}`);
 
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
 
         // Ball starts above funnel inlet
         assert.ok(initial.py > 6.0, `Initial py ${initial.py} should be above funnel inlet (~6.5m)`);
@@ -232,10 +235,10 @@ describe('CAT-030: Funnel Hollow Frustum Inlet to Standard Bore E2E', () => {
         // While inside funnel and pipe bore (py >= 2.1m), ball stays within bore
         for (const s of samples) {
             if (s.ball.py >= 2.1 && s.ball.py <= 3.9) {
-                const r = Math.sqrt(s.ball.px * s.ball.px + s.ball.pz * s.ball.pz);
+                const r = Math.hypot(s.ball.px, s.ball.pz);
                 assert.ok(r < 0.75, `Radial position r=${r} must stay inside pipe bore during descent`);
             } else if (s.ball.py > 3.9 && s.ball.py <= 6.0) {
-                const r = Math.sqrt(s.ball.px * s.ball.px + s.ball.pz * s.ball.pz);
+                const r = Math.hypot(s.ball.px, s.ball.pz);
                 assert.ok(r < 1.40, `Radial position r=${r} must stay inside funnel bore during descent`);
             }
         }

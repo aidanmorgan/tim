@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 describe('ENGINE-CORE-2b2: Certificate & Directed Rounding Removal (Pure TGS Soft Compliance)', () => {
@@ -26,7 +26,7 @@ describe('ENGINE-CORE-2b2: Certificate & Directed Rounding Removal (Pure TGS Sof
     test('1. Real-time ball drop and Workbench resting contact without certificate/directed rounding overhead', { timeout: 120000 }, async () => {
         // Listen for any solver, certificate, or transport errors in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (
                 text.includes('CCGPU_TRANSPORT_FAILURE') ||
@@ -42,7 +42,7 @@ describe('ENGINE-CORE-2b2: Certificate & Directed Rounding Removal (Pure TGS Sof
         driver.page.on('console', errorHandler);
 
         // Select Basketball and place on canvas at (720, 485) -> (px ~ 0, py ~ 3.0, pz ~ 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Run simulation: ball drops from py ~ 3.0 m down to workbench floor

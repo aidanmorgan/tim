@@ -444,16 +444,251 @@ public sealed class ConveyorTests
         Assert.InRange(vel.X, -0.05f, 0.05f);
     }
 
+    /// <summary>A supplied Motor beside the belt's −X end turns the Conveyor.</summary>
+    private static WorkshopConstruction Driven(WorkshopGenericInstance conveyor, float torque, params IWorkshopInstance[] others)
+    {
+        var battery = PlacedParts.Battery(new(90), -11, ConveyorY, 0, enabled: ElectricalEnable.Enabled);
+        var motor = MotorPart(91, torque: torque, position: new(-8, ConveyorY, 0));
+        return new(new(2), WorkshopCadenceSettings.Default(), new([battery, motor, conveyor, .. others]),
+            Connections: new([PowerWire(battery.Id, motor.Id), MechWire(motor.Id, conveyor.Id)]));
+    }
+
+    private static Vector3 At(WorkshopIntegrationHarness harness, GpuBodyId body)
+    {
+        Assert.True(harness.Committed.Bodies.TryGet(body, out var read));
+        return Origin(read);
+    }
+
+    private static Vector3 Start(RigidBodyDeclaration body) =>
+        new((body.Cell.X + body.Local.X) / 16f, (body.Cell.Y + body.Local.Y) / 16f, (body.Cell.Z + body.Local.Z) / 16f);
+
+    // CAT-019 Dimensions: a ball dropped at x 2.5 m, z 0.8 m is over a 6 × 2 m belt and outside the default 3 × 1.2 m one. Over the long
+    // belt its centre comes down to the belt top + 0.34 m and it is carried off the +X end, more than 0.5 m on. Failure: the settings
+    // change no solid → it falls past the belt (centre below the belt's middle), as it must at the default size. The shortest and widest
+    // belt and the longest and narrowest one carry a ball too, each at a place where the default belt is not.
+    [Theory]
+    [InlineData(6f, 2f, 2.5f, .8f, true)]
+    [InlineData(1f, 4f, -.2f, 1.7f, true)]
+    [InlineData(10f, .6f, 4.3f, 0f, true)]
+    [InlineData(3f, 1.2f, 2.5f, .8f, false)]
+    public async Task LengthAndWidth_ResizeTheBelt(float length, float width, float dropX, float dropZ, bool carried)
+    {
+        var construction = Driven(ConveyorPart(3, length, width), 20f, BallPart(4, dropX, BallRestY + .02f, dropZ));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+
+        var (lowest, furthest) = (float.PositiveInfinity, dropX);
+        for (var tick = 0; tick < 2 * TicksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            var ball = At(harness, new(4));
+            if (ball.X < length / 2f || !carried) lowest = MathF.Min(lowest, ball.Y);
+            furthest = MathF.Max(furthest, ball.X);
+        }
+        if (carried)
+        {
+            // 5 mm: half of a 10 mm gap a player could see between the ball and the belt.
+            Assert.InRange(lowest, BallRestY - .005f, BallRestY + .005f);
+            Assert.True(furthest > dropX + .5f, $"the ball was carried only to x = {furthest}");
+        }
+        else Assert.True(lowest < ConveyorY, $"the ball stopped at {lowest} beside the default belt");
+    }
+
+    // The roller, both ports and both rims stand 0.15 m inside the belt's ends, and the wheels 0.18 m outside its side (the default part:
+    // ±1.35 and 0.78 m). Failure: one of them stays at the default place, at least 0.3 m away at every other size; 1 mm is far below it.
+    [Theory]
+    [InlineData(3f, 1.2f, 1.35f, .78f)]
+    [InlineData(1f, .6f, .35f, .48f)]
+    [InlineData(1f, 4f, .35f, 2.18f)]
+    [InlineData(10f, .6f, 4.85f, .48f)]
+    [InlineData(10f, 4f, 4.85f, 2.18f)]
+    public void LengthAndWidth_MoveTheRollerThePortsAndTheRims(float length, float width, float end, float side)
+    {
+        var conveyor = ConveyorPart(3, length, width);
+        var next = ConveyorPart(4, position: new(0, ConveyorY + 3, 0));
+        var driven = Driven(conveyor, 20f, next);
+        var construction = driven with
+        {
+            Connections = new([.. driven.Connections, new(conveyor.Id, new PortId("Drive"), next.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)])
+        };
+        var scene = CompiledSceneFixture.Compile(construction);
+
+        Near(new(-end, ConveyorY - .07f, 0), Start(scene.Bodies[Roller(construction, conveyor.Id)]), "the roller");
+        Near(new(-end, -.07f, side), DeclaredPorts.Current.LocalPosition(conveyor, new("DriveIn")), "the input port");
+        Near(new(end, -.07f, side), DeclaredPorts.Current.LocalPosition(conveyor, new("Drive")), "the output port");
+        Near(new(-end, -.07f, side), Assert.Single(scene.MechanicalLinks, link => link.TargetRim.Support == conveyor.Id).TargetRim.Centre, "the input rim");
+        Near(new(end, -.07f, side), Assert.Single(scene.MechanicalLinks, link => link.Source.Support == conveyor.Id).Source.Centre, "the output rim");
+
+        static void Near(Vector3 expected, Vector3 actual, string what) =>
+            Assert.True(Vector3.Distance(expected, actual) <= .001f, $"{what} is at {actual}, not {expected}");
+    }
+
+    // The ball starts 0.5 m from the −X end of a 10 m belt and rides it to the other end. Failure: the solid keeps the default 3 m → it
+    // falls at once. The belt's drive takes the ball to above 1 m/s, so 20 s is a generous guard for 9.5 m.
     [Fact]
-    public async Task RotatedConveyor_AlignsTransportAlongRotatedLocalX()
+    public async Task ABallCrossesATenMetreBeltAndFallsOffItsEnd()
+    {
+        var construction = Driven(ConveyorPart(3, 10f), 20f, BallPart(4, -4.5f));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+
+        var ball = At(harness, new(4));
+        for (var tick = 0; tick < 20 * TicksPerSecond && ball.X < 5f; tick++)
+        {
+            await harness.Advance(1);
+            ball = At(harness, new(4));
+            if (ball.X < 5f) Assert.InRange(ball.Y, BallRestY - .05f, BallRestY + .05f);
+        }
+        Assert.True(ball.X >= 5f, $"the ball got only to x = {ball.X}");
+        await harness.Advance(TicksPerSecond);
+        Assert.True(At(harness, new(4)).Y < ConveyorY, "the ball must fall off the belt's end");
+    }
+
+    // The Motor turns a 10 × 4 m Conveyor, and its belt runs round the wheel where that now is: 4.85 m along, 2.18 m aside, radius 0.22 m.
+    // Failure: the rim stays at the default wheel's place, 3.8 m away. Control: with the drive belt taken off the roller stays still.
+    [Fact]
+    public async Task AMotorDrivesAResizedConveyorThroughItsMovedInput()
+    {
+        var joined = Driven(ConveyorPart(3, 10f, 4f), 20f);
+        var loose = joined with { Connections = new([joined.Connections[0]]) };
+        static async Task<float> Spin(WorkshopConstruction construction, Action<WorkshopIntegrationHarness> seen)
+        {
+            await using var harness = await WorkshopIntegrationHarness.Running(construction);
+            await harness.Advance(TicksPerSecond);
+            seen(harness);
+            Assert.True(harness.Committed.Bodies.TryGet(Roller(construction, new(3)), out var roller));
+            return Angular(roller).Z;
+        }
+
+        var driven = await Spin(joined, harness =>
+        {
+            var wheel = new Vector3(-4.85f, ConveyorY - .07f, 2.18f);
+            var route = Assert.Single(harness.CommittedLinks()).Points;
+            Assert.Contains(route, point => MathF.Abs(Vector3.Distance(point, wheel) - .22f) <= .01f);
+        });
+        var still = await Spin(loose, _ => { });
+        Assert.True(driven > 1f, $"the driven roller turns at {driven} rad/s");
+        Assert.InRange(still, -.05f, .05f);
+    }
+
+    // The roller is a solid cylinder 0.1 m longer than the belt is wide, of radius 0.16 m: 0.5 kg at the default 1.3 m, so 0.5/1.3 kg for
+    // each metre. Textbook moments: ½·m·r² about its axis and m·(3r² + l²)/12 across it. Failure: the mass stays 0.5 kg → 86 % too much at
+    // 0.6 m and 68 % too little at 4 m. 0.1 % is f32 rounding with room to spare.
+    [Theory]
+    [InlineData(1.2f, .5f)]
+    [InlineData(.6f, .2692308f)]
+    [InlineData(4f, 1.5769231f)]
+    public void TheRollersMassGrowsWithItsLength(float width, float mass)
+    {
+        var construction = Driven(ConveyorPart(3, width: width), 20f);
+        var roller = CompiledSceneFixture.Compile(construction).Bodies[Roller(construction, new(3))];
+        var length = width + .1f;
+        Close(mass, roller.Mass.Value);
+        Close(mass * .0256f / 2f, roller.MassProperties.Y.Moment);
+        Close(mass * (.0768f + length * length) / 12f, roller.MassProperties.X.Moment);
+        Close(mass * (.0768f + length * length) / 12f, roller.MassProperties.Z.Moment);
+
+        static void Close(float expected, float actual) => Assert.InRange(actual / expected, .999f, 1.001f);
+    }
+
+    /// <summary>A 1 kg box of 0.3 m, friction 0.3: no catalogue part is a plain light box.</summary>
+    private static BundleEntry CrateEntry()
+    {
+        var weight = TestBundle.Entry(new("weight"));
+        return weight with
+        {
+            Metadata = weight.Metadata with { Id = "crate", Parameters = [], PaletteOrder = 202 },
+            Colliders = [new(ColliderShapeKind.Box, new(.15f), Vector3.Zero, Quaternion.Identity, new(0f, .3f, 0f, .1f), 0f)],
+            GeometryBindings = [],
+            Ports = [],
+            Presentation = new(.3f, PresentationAxes.None, [], [], [], []),
+            Mechanical = weight.Mechanical! with
+            {
+                MassFrame = MassFrameDeclaration.Constant(1f, Vector3.Zero, new(.015f), Quaternion.Identity, 0f, new(0, -9.81f, 0))
+            }
+        };
+    }
+
+    // CAT-019 Stalled belt: the crate's friction holds 0.3 × 1 kg × 9.81 m/s² = 2.9 N; the Motor's 1 N·m pushes the belt with 1.5 N
+    // (1 N·m ÷ 0.667 m/rad), so against the Wall nothing turns. Failures: the belt slips under the crate → the roller runs away from its
+    // start; a held belt is charged as if it ran → 1 N·m × 6 rad/s × 1 s = 6 J. The held work bound is the stalled-work tolerance of the
+    // testing guidance, max(1 % of 6 J, 1 N·m × 0.05 rad) = 0.06 J. Control: without the Wall the crate rides more than 0.5 m.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StalledBelt_HoldsItsShaftAndIsNotChargedAsIfItRan(bool walled)
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var crate = CrateEntry();
+        using var physics = DeclaredPhysics.Scoped([crate]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("crate"), crate.Ports)]));
+        const float crateX = 1.35f; // Its +X side is at the belt's end and touches the Wall.
+        var load = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("crate"), new(4), crateX, ConveyorY + .27f, 0, 0, 0, 0, 1);
+        var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(5), 1.7f, ConveyorY + .62f, 0, 0, 0, 0, 1,
+            new([new(new("width"), .4f), new(new("height"), .8f), new(new("thickness"), 1f)]));
+        var construction = Driven(ConveyorPart(3), 1f, walled ? [load, wall] : [load]);
+        await harness.Require(WorkshopCommandKind.Construct, construction);
+        await harness.Run();
+
+        float settled = 0, held = 0, turned = 0, furthest = crateX;
+        for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            var world = harness.Device.CommittedWorld.ToArray();
+            var work = PhysicsGpuAbi.ReadRevoluteState(world, 0).Work;
+            if (tick == TicksPerSecond / 4) settled = work;
+            if (tick == TicksPerSecond / 4 + TicksPerSecond) held = work - settled;
+            turned = MathF.Max(turned, MathF.Abs(PhysicsGpuAbi.ReadRevoluteState(world, 1).Travel));
+            furthest = MathF.Max(furthest, At(harness, load.Id).X);
+        }
+        if (walled)
+        {
+            Assert.True(turned <= .05f, $"the held roller turned {turned} rad");
+            Assert.True(held < .06f, $"the held belt was charged {held} J in a second");
+        }
+        else Assert.True(furthest > crateX + .5f, $"without the Wall the crate went only to x = {furthest}");
+    }
+
+    // CAT-019 Underside contact: the Conveyor lies on its back, and the ball rests on the face that was below, between the supports. Only
+    // the belt's own face carries. Failure: both faces carry → the ball leaves its place, as it does on the upright belt (more than 0.5 m
+    // in 2 s, a mean of 0.25 m/s).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UndersideContact_IsNotDriven(bool upsideDown)
+    {
+        var turn = upsideDown ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI) : Quaternion.Identity;
+        var construction = Driven(ConveyorPart(3, rotation: turn), 20f, BallPart(4, 0f));
+        await using var harness = await WorkshopIntegrationHarness.Running(construction);
+
+        float fastest = 0, furthest = 0;
+        for (var tick = 0; tick < 2 * TicksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            Assert.True(harness.Committed.Bodies.TryGet(new(4), out var ball));
+            fastest = MathF.Max(fastest, MathF.Abs(Velocity(ball).X));
+            furthest = MathF.Max(furthest, MathF.Abs(Origin(ball).X));
+        }
+        Assert.True(harness.Committed.Bodies.TryGet(Roller(construction, new(3)), out var roller));
+        Assert.True(MathF.Abs(Angular(roller).Z) > 1f, "guard: the belt runs");
+        if (upsideDown)
+        {
+            Assert.True(fastest < .05f, $"the underside carried the ball at {fastest} m/s");
+            Assert.InRange(At(harness, new(4)).Y, BallRestY - .05f, BallRestY + .05f);
+        }
+        else Assert.True(furthest > .5f, $"the belt carried the ball only {furthest} m");
+    }
+
+    // Turned 90° about Y, local +X is world −Z and local +Z is world +X. The ball on the 6 × 2 m belt starts at local (−2.5, 0.8), where
+    // the turned default belt is not. Failure: the size is applied along the world's axes → the ball is beside the belt and falls.
+    [Theory]
+    [InlineData(3f, 1.2f, 0f, .5f)]
+    [InlineData(6f, 2f, .8f, 2.5f)]
+    public async Task RotatedConveyor_AlignsTransportAlongRotatedLocalX(float length, float width, float startX, float startZ)
     {
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
-        var battery = PlacedParts.Battery(new(1), 0, ConveyorY, -5, enabled: ElectricalEnable.Enabled);
-        var motor = MotorPart(2, speed: 6f, torque: 20f, position: new Vector3(0, ConveyorY, -2), rotation: rotation);
-        var conveyor = ConveyorPart(3, rotation: rotation);
-        // Local +X rotated 90° about Y becomes world -Z.
-        // Authored at local -0.5 along local X, which is world z = 0.5.
-        var ball = BallPart(4, x: 0f, y: BallRestY, z: 0.5f);
+        var battery = PlacedParts.Battery(new(1), 0, ConveyorY, -8, enabled: ElectricalEnable.Enabled);
+        var motor = MotorPart(2, speed: 6f, torque: 20f, position: new Vector3(0, ConveyorY, -5), rotation: rotation);
+        var conveyor = ConveyorPart(3, length, width, rotation: rotation);
+        var ball = BallPart(4, x: startX, y: BallRestY, z: startZ);
 
         var construction = new WorkshopConstruction(
             new(2),
@@ -468,16 +703,17 @@ public sealed class ConveyorTests
         Assert.True(harness.Committed.Bodies.TryGet(ball.Id, out var ballBody));
         var pos = Origin(ballBody);
 
-        Assert.True(pos.Z - 0.5f < -0.1f, $"Rotated conveyor should transport ball along world -Z (local +X), got z={pos.Z}.");
-        Assert.InRange(pos.X, -0.05f, 0.05f);
+        Assert.True(pos.Z - startZ < -0.1f, $"Rotated conveyor should transport ball along world -Z (local +X), got z={pos.Z}.");
+        Assert.InRange(pos.X, startX - 0.05f, startX + 0.05f);
+        Assert.InRange(pos.Y, BallRestY - .05f, BallRestY + .05f);
     }
 
     [Fact]
     public async Task ResetAndReplay_RestoresExactAuthoredState()
     {
         var battery = PlacedParts.Battery(new(1), -5, ConveyorY, 0, enabled: ElectricalEnable.Enabled);
-        var motor = MotorPart(2, speed: 6f, torque: 20f);
-        var conveyor = ConveyorPart(3);
+        var motor = MotorPart(2, speed: 6f, torque: 20f, position: new(-3.5f, ConveyorY, 0));
+        var conveyor = ConveyorPart(3, length: 4f, width: 2f);
         var ball = BallPart(4, x: -0.5f);
 
         var construction = new WorkshopConstruction(
@@ -506,6 +742,8 @@ public sealed class ConveyorTests
 
         Assert.InRange(Origin(resetBall).X - initialBallPos.X, -0.001f, 0.001f);
         Assert.InRange(Origin(resetBall).Y - initialBallPos.Y, -0.001f, 0.001f);
+        // The roller is back 0.15 m inside the end of the 4 m belt, not at the default one's −1.35 m.
+        Assert.InRange(Origin(resetRoller).X, -1.851f, -1.849f);
         Assert.True(Velocity(resetBall).Length() < 0.001f, "Reset ball velocity must be zero.");
         Assert.True(Angular(resetRoller).Length() < 0.001f, "Reset roller angular velocity must be zero.");
         var resetMotorRevolute = PhysicsGpuAbi.ReadRevoluteState(harness.Device.CommittedWorld.ToArray(), 0);
@@ -518,8 +756,10 @@ public sealed class ConveyorTests
         await harness.Advance(60);
 
         Assert.True(harness.Committed.Bodies.TryGet(ball.Id, out var replayBall));
-        Assert.Equal(Origin(runningBall), Origin(replayBall));
-        Assert.Equal(Velocity(runningBall), Velocity(replayBall));
+        // Failure: the roller keeps its spin over Reset → the second ride starts at full speed and gains more than the 0.05 m that the
+        // guard above asks of the whole first ride; correct: the same ride. 10 mm and 10 mm/s are well inside that.
+        Assert.InRange(Vector3.Distance(Origin(runningBall), Origin(replayBall)), 0f, .01f);
+        Assert.InRange(Vector3.Distance(Velocity(runningBall), Velocity(replayBall)), 0f, .01f);
     }
 
     [Fact]
@@ -559,7 +799,7 @@ public sealed class ConveyorTests
     [Fact]
     public void SaveLoadRoundtrip_PreservesParametersAndMechanicalConnections()
     {
-        var motor = MotorPart(1, speed: 8f, torque: 30f);
+        var motor = MotorPart(1, speed: 8f, torque: 30f, position: new(-3.5f, ConveyorY, 0));
         var conveyor = ConveyorPart(2, length: 4.5f, width: 1.8f, surfacePerRadian: 1.2f);
 
         var construction = new WorkshopConstruction(
@@ -591,6 +831,14 @@ public sealed class ConveyorTests
         Assert.Equal(conveyor.Id, loadedConn.Target);
         Assert.Equal(new PortId("DriveIn"), loadedConn.Input);
         Assert.Equal(WorkshopConnectionDomain.Mechanical, loadedConn.Domain);
+
+        // The loaded machine compiles to the same solids in the same places: a belt 4.5 × 1.8 m, its roller 0.15 m inside the −X end.
+        var (before, after) = (CompiledSceneFixture.Compile(construction), CompiledSceneFixture.Compile(decoded.Construction));
+        Assert.Equal(before.Physics.Colliders.ToArray(), after.Physics.Colliders.ToArray());
+        Assert.Equal(before.Physics.Bodies.ToArray(), after.Physics.Bodies.ToArray());
+        var belt = after.Physics.Colliders.ToArray().First(collider => collider.Body == loadedConveyor.Id);
+        Assert.Equal(new MetreVector(2.25f, CarrierHalfHeight, .9f), belt.HalfExtents);
+        Assert.InRange(Start(after.Bodies[Roller(decoded.Construction, loadedConveyor.Id)]).X, -2.101f, -2.099f);
     }
 
     public static TheoryData<string, float> RefusedParameters() => new()
@@ -616,6 +864,13 @@ public sealed class ConveyorTests
 
         Assert.Throws<ArgumentException>(() => parameters.Validate(Conveyor));
         Assert.Throws<ArgumentException>(() => ConveyorPart(length: len, width: wid, surfacePerRadian: spr));
+
+        // The machine on the bench is refused the value too and keeps the size it had; the limits themselves are accepted.
+        var bench = ConveyorPart(length: 6f, width: 2f);
+        Assert.Throws<ArgumentException>(() => (bench with { Parameters = parameters }).Validate(RuntimeTestServices.Bundle));
+        Assert.Equal((6f, 2f), (bench.Parameters[new("length")], bench.Parameters[new("width")]));
+        ConveyorPart(length: 1f, width: .6f).Validate(RuntimeTestServices.Bundle);
+        ConveyorPart(length: 10f, width: 4f).Validate(RuntimeTestServices.Bundle);
     }
 
     [Theory]
@@ -734,6 +989,56 @@ public sealed class ConveyorArtTests(NativeSceneFixture godot)
 {
     private const float PositionTolerance = 1e-4f;
     private const float AngleTolerance = 1e-3f;
+
+    /// <summary>A Length or Width slider, or a handle drag, moves the drawn part on the bench at once: the belt and rails get their length,
+    /// both rollers, the supports and the wheels go to the new ends, and the handles offer Length and Width. Failure: a drawn piece
+    /// keeps the default place or size → at least 0.3 m out at these sizes; 5 mm is far below it.</summary>
+    [Theory]
+    [InlineData(3f, 1.2f)]
+    [InlineData(10f, 4f)]
+    [InlineData(1f, .6f)]
+    public void ResizingMovesTheDrawnRollerAndBeltAtOnce(float length, float width)
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var part = Assert.IsType<MachinePart>(registry.Create(new PartId("conveyor")));
+        try
+        {
+            godot.Tree.Root.AddChild(part);
+            part.EnsureConstructed();
+            Assert.Equal(ResizeAxes.X | ResizeAxes.Z, part.ResizableAxes);
+            part.SetDimensions(part.Dimensions with { X = length, Z = width });
+            Assert.Equal((length, width), (part.Dimensions.X, part.Dimensions.Z));
+
+            float end = length / 2f - .15f, side = width / 2f + .18f;
+            Spans("Visual/Visual_Carrier", Godot.Vector3.Axis.X, -length / 2f, length / 2f);
+            Spans("Visual/Visual_Carrier", Godot.Vector3.Axis.Z, -width / 2f, width / 2f);
+            Spans("Visual/Visual_RailA", Godot.Vector3.Axis.X, -length / 2f, length / 2f);
+            Spans("Visual/Visual_RailB", Godot.Vector3.Axis.X, -length / 2f, length / 2f);
+            Spans("Visual/Roller/Visual_Roller", Godot.Vector3.Axis.Z, -width / 2f - .05f, width / 2f + .05f);
+            Spans("Visual/Roller/Visual_Roller", Godot.Vector3.Axis.X, -end - .16f, -end + .16f);
+            Spans("Visual/Visual_IdleRoller", Godot.Vector3.Axis.X, end - .16f, end + .16f);
+            At("Visual/Roller/PulleyIn", new(-end, -.07f, side));
+            At("Visual/PulleyOut", new(end, -.07f, side));
+            At("Visual/Visual_SupportA", new(-end, -.4f, 0));
+            At("Visual/Visual_SupportB", new(end, -.4f, 0));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { part.Free(); }
+
+        void Spans(string node, Godot.Vector3.Axis axis, float low, float high)
+        {
+            var drawn = VisibleSolidColliderTests.VerticesInRoot(part, part.GetNode<Godot.MeshInstance3D>(node)).Select(v => v[(int)axis]).ToArray();
+            Assert.InRange(drawn.Min(), low - .005f, low + .005f);
+            Assert.InRange(drawn.Max(), high - .005f, high + .005f);
+        }
+
+        void At(string node, Godot.Vector3 expected)
+        {
+            var place = part.ToLocal(part.GetNode<Godot.Node3D>(node).GlobalPosition);
+            Assert.True(place.DistanceTo(expected) <= .005f, $"{node} is drawn at {place}, not {expected}");
+        }
+    }
 
     [Fact]
     public async Task TheRollerArtFollowsTheCommittedRollerPoseAndResetsToItsScenePose()

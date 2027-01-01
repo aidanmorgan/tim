@@ -1,5 +1,6 @@
 // Story 9R.1: compare an Applied Save acknowledgement and its authored construction after Run, Reset and Load.
-import { CommandOutcome, ElectricalEnable, type ActivationMemoryRecordT, type ActivationRecordT } from './.wire/curious-contraptions/wire.ts';
+import { CommandOutcome, ElectricalEnable } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, ActivationRecordT } from './.wire/curious-contraptions/wire.ts';
 import { decodeSavedConstruction, decodeWorkshopResponse } from './workshop-wire.ts';
 
 // Only these exact top-level response fields are excluded. Motion is an opaque encoded pose vector.
@@ -47,7 +48,8 @@ function flatten(root: string, value: unknown): SnapshotEntry[] {
         if (EXCLUDED_PATHS.has(path)) return;
         if (Array.isArray(field)) {
             add(`${path}.length`, field.length);
-            field.forEach((row: unknown, index) => visit(`${path}[${rowKey(row, index)}]`, row));
+            const rows: readonly unknown[] = field;
+            for (const [index, row] of rows.entries()) visit(`${path}[${rowKey(row, index)}]`, row);
         } else if (field !== null && typeof field === 'object') {
             for (const [key, child] of Object.entries(field)) visit(`${path}.${key}`, child);
         } else if (field === null || typeof field === 'number' || typeof field === 'bigint' ||
@@ -64,8 +66,9 @@ function flatten(root: string, value: unknown): SnapshotEntry[] {
 /** The physical half only: the committed read carried by one acknowledgement. */
 export function readSnapshot(response: Uint8Array): RunResetSnapshot {
     const decoded = decodeWorkshopResponse(response).unpack();
-    if (decoded.outcome !== CommandOutcome.Applied)
+    if (decoded.outcome !== CommandOutcome.Applied) {
         throw new Error(`run-reset snapshot: the acknowledgement is not Applied (outcome ${decoded.outcome})`);
+    }
     return {
         entries: flatten('read', decoded), bodies: decoded.bodies.length, tick: decoded.tick,
         activations: decoded.activations, activationMemory: decoded.activationMemory,
@@ -76,8 +79,9 @@ export function readSnapshot(response: Uint8Array): RunResetSnapshot {
 export function snapshotFrom(response: Uint8Array, savedBytes: Uint8Array, bench: { readonly bodies: number }): RunResetSnapshot {
     const read = readSnapshot(response);
     if (read.bodies === 0 && bench.bodies > 0) throw new Error('run-reset snapshot: the committed read has no bodies');
-    if (read.bodies !== bench.bodies)
+    if (read.bodies !== bench.bodies) {
         throw new Error(`run-reset snapshot: the committed read has ${read.bodies} bodies, the bench has ${bench.bodies}`);
+    }
     let saved;
     try { saved = decodeSavedConstruction(savedBytes).unpack(); }
     catch (error) { throw new Error('run-reset snapshot: the save slot is not a SavedConstruction', { cause: error }); }
@@ -95,7 +99,8 @@ export function assertLoadRestores(expected: RunResetSnapshot, loaded: RunResetS
 
 function display(value: SnapshotValue | undefined): string {
     if (Object.is(value, -0)) return '-0';
-    return typeof value === 'bigint' ? `${value}n` : typeof value === 'string' ? JSON.stringify(value) : String(value);
+    if (typeof value === 'bigint') return `${value}n`;
+    return typeof value === 'string' ? JSON.stringify(value) : String(value);
 }
 
 function compare(expected: RunResetSnapshot, actual: RunResetSnapshot, label: string, ignored: ReadonlySet<string>): void {
@@ -103,12 +108,14 @@ function compare(expected: RunResetSnapshot, actual: RunResetSnapshot, label: st
     for (const [path, value] of expected.entries) {
         if (!actualValues.has(path)) throw new Error(`${label}: path set differs: ${path} is in S0 only`);
         const other = actualValues.get(path);
-        if (!Object.is(other, value) && !ignored.has(path))
+        if (!Object.is(other, value) && !ignored.has(path)) {
             throw new Error(`${label}: ${path} ${display(value)}≠${display(other)}`);
+        }
     }
     const expectedPaths = new Set(expected.entries.map(([path]) => path));
-    for (const [path] of actual.entries)
+    for (const [path] of actual.entries) {
         if (!expectedPaths.has(path)) throw new Error(`${label}: path set differs: ${path} is after ${label} only`);
+    }
 }
 
 /** The decoded scalar at an exact camelCase path. A missing path throws; a decoded null is a value. */
@@ -124,11 +131,11 @@ export function snapshotEntries(snapshot: RunResetSnapshot, prefix: string): Sna
 
 /** The committed enable of the electrical source owned by this exact authored instance. */
 export function committedEnable(snapshot: RunResetSnapshot, owner: bigint): ElectricalEnable {
-    const sources = snapshot.entries.filter(([path, value]) => /^read\.electrical\[id=\d+\]\.owner$/.test(path) && value === owner);
+    const sources = snapshot.entries.filter(([path, value]) => /^read\.electrical\[id=\d+\]\.owner$/u.test(path) && value === owner);
     if (sources.length === 0) throw new Error(`The committed read has no electrical source owned by ${owner}`);
     if (sources.length > 1) throw new Error(`The committed read has multiple electrical sources owned by ${owner}`);
     const [ownerPath] = sources[0];
-    const enabled = snapshotValue(snapshot, ownerPath.replace(/\.owner$/, '.enabled'));
+    const enabled = snapshotValue(snapshot, ownerPath.replace(/\.owner$/u, '.enabled'));
     if (enabled === ElectricalEnable.Enabled || enabled === ElectricalEnable.Disabled) return enabled;
     throw new Error(`The electrical source of ${owner} has an invalid enable value ${enabled}`);
 }

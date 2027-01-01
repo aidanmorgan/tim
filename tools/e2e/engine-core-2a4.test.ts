@@ -7,7 +7,7 @@
 // test 1, which carries ENGINE-CORE-2a4 in its name (owner decision 9 Oct 2026, Story 6.1d).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 
 describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative Contacts CCD', () => {
     let driver: WorkshopDriver;
@@ -22,16 +22,16 @@ describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative
 
     test('1. High-speed vertical wall impact without tunneling', { timeout: 120000 }, async () => {
         // Place a Basketball at screen (720, 485) -> (0, 3, 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Select the Basketball and lift it up to maximum elevation py > 5.0 m
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(150);
 
         // Place a Wall beneath the ball at screen (720, 485) -> centered at (0, 3, 0), top face at py = 4.0 m
-        await driver.selectTool('wall');
+        await driver.selectTool(ToolKind.Wall);
         await driver.placeOnCanvas(720, 485);
 
         // Run simulation: ball drops from maximum elevation under gravity,
@@ -83,16 +83,16 @@ describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative
         await driver.reload();
 
         // Place a Basketball at screen (720, 485)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Lift Basketball up
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(120);
 
         // Place a Wall beneath the ball
-        await driver.selectTool('wall');
+        await driver.selectTool(ToolKind.Wall);
         await driver.placeOnCanvas(720, 485);
 
         // Save construction
@@ -104,9 +104,7 @@ describe('ENGINE-CORE-2a4: Anti-Tunneling High-Speed Wall Impact via Speculative
         const runStartTime = Date.now();
         while (Date.now() - runStartTime < 1500) {
             const pose = await driver.readLatestPose();
-            if (pose && pose.bodies.length > 0) {
-                if (pose.bodies[0].vy > 0.5) bounced = true;
-            }
+            if (pose && pose.bodies.length > 0 && pose.bodies[0].vy > 0.5) bounced = true;
             await driver.page.waitForTimeout(40);
         }
         assert.ok(bounced, 'The ball must rebound upward from the wall within 1.5 s');

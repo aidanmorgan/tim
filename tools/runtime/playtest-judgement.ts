@@ -2,17 +2,18 @@
 // playtest-judgement.test.ts proves it on given text.
 
 /** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
-export const plain = (text: string) => text.toLowerCase().replaceAll(/[^a-z0-9]/g, '').replaceAll(/[i1]/g, 'l').replaceAll('0', 'o');
+export const plain = (text: string): string => text.toLowerCase().replaceAll(/[^a-z0-9]/gu, '').replaceAll(/[i1]/gu, 'l').replaceAll('0', 'o');
 
 /** Whether a long label was read with one wrong letter, such as "Contigure". */
-export const nearly = (read: string, wanted: string) =>
-    wanted.length >= 8 && read.length === wanted.length && [...read].filter((letter, index) => letter !== wanted[index]).length === 1;
+export const nearly = (read: string, wanted: string): boolean =>
+    wanted.length >= 8 && read.length === wanted.length &&
+    Array.from({ length: read.length }, (_, index) => read[index] !== wanted[index]).filter(Boolean).length === 1;
 
 /** What the status line says of a Run. Unknown is every other text, an unread line included: only a known sentence proves that the Run goes on. */
-export enum RunWords { GoesOn, Over, Unknown }
+export enum RunWords { GoesOn = 0, Over = 1, Unknown = 2 }
 
 // ui/Workshop.cs (RunWords) and ui/WorkshopFallenParts.cs write these. A stopped Run replaces each of them.
-const goesOn = ['restores the starting arrangement', 'fell off the bench'].map(plain), over = plain('The Run is over after');
+const goesOn = ['restores the starting arrangement', 'fell off the bench'].map(words => plain(words)), over = plain('The Run is over after');
 export function runWords(line: string): RunWords {
     const read = plain(line);
     if (saysFault(line)) return RunWords.Unknown;
@@ -22,11 +23,11 @@ export function runWords(line: string): RunWords {
 
 // The refusals and defects of ui/WorkshopRejectionWords.cs, for the many sentences that are right while the player builds. A lesson's
 // task stands on the same line, so a word that a task may use, such as "stopped", is not among them.
-const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|no more of these|no memory|keep up|damaged|reload the page|exception|error/i;
-export const saysFault = (line: string) => faultWords.test(line);
+const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|no more of these|no memory|keep up|damaged|reload the page|exception|error/iu;
+export const saysFault = (line: string): boolean => faultWords.test(line);
 
 /** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
-export const saysConnected = (line: string) => /^\s*connected:/i.test(line);
+export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(line);
 
 /** The one name that a row of the parts list shows, or none. A row that is not exactly a name can have one wrong letter, or up to two
  *  letters before the name, for which its icon was taken. When that fits more than one name, the row shows none of them for certain. */
@@ -37,7 +38,7 @@ function nameOn(row: string, names: readonly string[]): string | undefined {
 }
 /** The names that no row shows. A row stands for one name only, so "Neither gate" does not stand for "Either gate" too. */
 export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
-    const known = names.map(plain), shown = new Set(rows.map(row => nameOn(plain(row), known)));
+    const known = names.map(name => plain(name)), shown = new Set(rows.map(row => nameOn(plain(row), known)));
     return names.filter(name => !shown.has(plain(name)));
 }
 
@@ -47,7 +48,7 @@ export interface Check { readonly name: string; readonly passed: boolean; readon
 /** What a check needs of the player. Both lists only grow. */
 export interface Watched {
     readonly faults: readonly Fault[]; readonly consoleProblems: readonly string[];
-    shot(name: string): Promise<unknown>; isBuilding(): Promise<boolean>; reset(): Promise<void>;
+    shot: (name: string) => Promise<unknown>; isBuilding: () => Promise<boolean>; reset: () => Promise<void>;
 }
 
 /** The checks of one play-through. Every fault and console problem fails one of them, whenever it arrives. */
@@ -69,7 +70,7 @@ export class CheckList {
     async check(player: Watched, name: string, action: () => Promise<string>): Promise<void> {
         let detail = '', passed = true;
         try { detail = await action(); } catch (error) { passed = false; detail = error instanceof Error ? error.message : String(error); }
-        const picture = `${String(this.checks.length + 1).padStart(2, '0')}-${name.replaceAll(/[^a-z0-9]+/gi, '-')}`;
+        const picture = `${String(this.checks.length + 1).padStart(2, '0')}-${name.replaceAll(/[^a-z0-9]+/giu, '-')}`;
         await player.shot(picture);
         const seen = this.unreported(player);
         this.record({ name, passed: passed && seen.length === 0, detail: [detail, ...seen].join('; '), picture: `${picture}.png` });

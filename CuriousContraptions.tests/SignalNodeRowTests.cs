@@ -43,7 +43,7 @@ public sealed class SignalNodeRowTests
         return clock with
         {
             Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 420, Parameters = parameters },
-            Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [],
+            Footprint = default, Mechanical = null, Colliders = [], GeometryBindings = [],
             Ports = [.. sockets.Select((_, i) => socket with { Id = Socket(i), Presentation = new($"Socket{i}"), LocalPosition = new(-.78f, .3f * i, 0f) })],
             Electrical = new(new SupplyGraphDescriptor(supply, feeds,
                 [.. sockets.Select((node, i) => new SupplyPortBinding(Socket(i), new(new(node), SupplyTerminal.PowerIn)))])),
@@ -621,7 +621,7 @@ public sealed class SignalNodeRowTests
     /// <c>full_i</c> at its whole rating and <c>most_i</c> at 70% of it.</summary>
     internal static BundleEntry Coils(int count, float watts)
     {
-        SignalThresholdDescriptor Reaches(string id, int coil, float level) => new(new(id), new ConsumerGrantObservation(new($"coil_{coil}")),
+        static SignalThresholdDescriptor Reaches(string id, int coil, float level) => new(new(id), new ConsumerGrantObservation(new($"coil_{coil}")),
             ThresholdSense.AtOrAbove, MechanicalValue.Fixed(level), ThresholdLevel.At(MechanicalValue.Fixed(level)));
         var all = Enumerable.Range(0, count).ToArray();
         return Entry([.. all.SelectMany(i => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .7f * watts) })], [],

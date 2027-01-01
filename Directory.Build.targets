@@ -10,9 +10,11 @@
          repository, so the analyzer rules it trips are turned off for exactly those files; compiler
          diagnostics still apply to them, and every repository source file keeps the full gate.
          CA1711: 2dog.xunit names its xUnit collection definitions *Collection.
-         CA1001: 2dog.xunit's GodotTestFramework.QueueContext owns a disposable queue. -->
+         CA1001: 2dog.xunit's GodotTestFramework.QueueContext owns a disposable queue.
+         VSTHRD101: 2dog.xunit's GodotTestFramework posts an async lambda, which catches every failure itself.
+         VSTHRD200: off for this repository too, but .editorconfig does not reach the package's files. -->
     <PropertyGroup>
-        <PackageCompileSourceExcludedRules>CA1711;CA1001</PackageCompileSourceExcludedRules>
+        <PackageCompileSourceExcludedRules>CA1711;CA1001;VSTHRD101;VSTHRD200</PackageCompileSourceExcludedRules>
     </PropertyGroup>
     <Target Name="ExcludePackageCompileSourcesFromAnalyzers" BeforeTargets="CoreCompile" AfterTargets="GenerateMSBuildEditorConfigFile"
             Condition="'$(NuGetPackageRoot)' != ''">

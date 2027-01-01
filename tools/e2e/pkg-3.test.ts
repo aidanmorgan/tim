@@ -14,11 +14,12 @@ import { ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/cur
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 const SWITCH: Point = { x: 450, y: 485 };
 const DELAY: Point = { x: 600, y: 420 };
 const LAMP: Point = { x: 1000, y: 610 };
@@ -64,16 +65,16 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
     async function build(switchWired: boolean): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
         await driver.selectPartAt(SWITCH.x, SWITCH.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(BALL_LIFT_PX, SWITCH.x, SWITCH.y);
-        await driver.selectTool('switch');
+        await driver.selectTool(ToolKind.Switch);
         await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
-        await driver.selectTool('delay');
+        await driver.selectTool(ToolKind.Delay);
         await driver.placeOnCanvas(DELAY.x, DELAY.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(LAMP.x, LAMP.y);
         // Delay rows: [Delay: 1 s, Connect ActivationOut] → the lamp's ActivationIn.
         await connect(DELAY, LAMP);
@@ -99,7 +100,7 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
             target, declaredSocket(construction, target, PortRole.ActivationIn), WorkshopConnectionDomain.Activation] as const;
         const expected: (readonly [bigint, number, bigint, number, number])[] = [activationLink(3n, 4n)];
         if (switchWired) expected.push(activationLink(2n, 3n));
-        assert.deepEqual([...links].sort((a, b) => Number(a[0] - b[0])), [...expected].sort((a, b) => Number(a[0] - b[0])),
+        assert.deepEqual([...links].toSorted((a, b) => Number(a[0] - b[0])), [...expected].toSorted((a, b) => Number(a[0] - b[0])),
             'exactly the authored typed activation links are saved');
     }
 
@@ -121,8 +122,9 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
 
     test('1. The switch fires, the Delay lights the lamp, and each of two Resets restores the exact snapshot', { timeout: 300000 }, async () => {
         const s0 = await build(true);
-        for (const cycle of ['first run', 'second run'])
+        for (const cycle of ['first run', 'second run']) {
             assert.equal(await runResetCycle(s0, cycle), ActivationPhase.Latched, `${cycle}: the lamp (4) is lit through the Delay`);
+        }
     });
 
     test('2. Control: without the switch → Delay wire the switch fires but the lamp stays dark', { timeout: 300000 }, async () => {

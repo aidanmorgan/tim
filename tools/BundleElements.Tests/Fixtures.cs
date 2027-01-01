@@ -194,7 +194,7 @@ internal sealed class ImmersedPortFixture : SceneOwnedFixture, IImmersedPortElem
 
 /// <summary>A <see cref="SceneOwnedFixture"/> with both the snap-socket and the immersed-port capability (D15): two joinable sockets,
 /// <c>a</c>, whose X offset follows <c>reach</c>, and <c>b</c>, one outlet, <c>drain</c>, and one immersed port, <c>inlet</c>.</summary>
-internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement, IImmersedPortElement
+internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement, IImmersedPortElement, IParameterizedGeometryElement
 {
     public SnapSocketFixture() => Parameters = [new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .5f, 2f, 1f, [])];
 
@@ -203,5 +203,6 @@ internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement,
 
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets { get; init; } = [Socket("a"), Socket("b"), Socket("drain", SnapSocketKind.Outlet)];
     public IReadOnlyList<LocalImmersedPortId> ImmersedPorts { get; init; } = [new("inlet")];
-    public IReadOnlyList<SocketParameterBinding> SocketBindings { get; init; } = [new(new("a"), GeometryComponent.OffsetX, "reach", -1f, 0f)];
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings { get; init; } =
+        [new(GeometryTarget.ForSocket(new("a")), GeometryComponent.OffsetX, new("reach"), 1f, 0f)];
 }

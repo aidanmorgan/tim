@@ -12,8 +12,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const detPos = { x: 720, y: 485 };
 const lampPos = { x: 900, y: 420 };
@@ -30,7 +31,7 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 5
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
         if (await fn()) return true;
-        await new Promise(resolve => setTimeout(resolve, stepMs));
+        await new Promise(resolve => { setTimeout(resolve, stepMs); });
     }
     return fn();
 }
@@ -56,17 +57,17 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
     async function buildDetectorBench(steps: number, ballAt: { x: number; y: number }): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('ball_detector');
+        await driver.selectTool(ToolKind.BallDetector);
         await driver.placeOnCanvas(detPos.x, detPos.y);
         await driver.page.keyboard.press('Escape');
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(lampPos.x, lampPos.y);
-        await driver.connectActivation({ ...detPos, panel: 'detector' }, lampPos);
+        await driver.connectActivation({ ...detPos, panel: ConnectPanel.Detector }, lampPos);
         await driver.selectPartAt(detPos.x, detPos.y);
         await driver.tiltSelectedByFineRotate(steps);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballAt.x, ballAt.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(120, ballAt.x, ballAt.y);
         return driver.captureSnapshot(BENCH);
     }
@@ -84,14 +85,14 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         return Math.max(0, ...[...edges.values()].map(state => state.count));
     }
 
-    // Exactly one more lamp activation than `before`: the lamp target's sample history survives Reset (anim-1b, cat-023b).
-    // C-Lamp review F5 (Story 9A.22): reaching before + 1 is not "exactly once". After it, hold for the lamp glow (SmoothStep 0.16 s)
+    // Exactly one more lamp activation than `earlier`: the lamp target's sample history survives Reset (anim-1b, cat-023b).
+    // C-Lamp review F5 (Story 9A.22): reaching earlier + 1 is not "exactly once". After it, hold for the lamp glow (SmoothStep 0.16 s)
     // plus 500 ms and re-read, so a later second flash fails.
     const glowMs = 160, settleMs = 500;
-    async function lightsOnceMore(before: number): Promise<boolean> {
-        if (!(await waitFor(async () => (await lampActivations()) === before + 1, 5000))) return false;
+    async function lightsOnceMore(earlier: number): Promise<boolean> {
+        if (!(await waitFor(async () => (await lampActivations()) === earlier + 1, 5000))) return false;
         await driver.page.waitForTimeout(glowMs + settleMs);
-        return (await lampActivations()) === before + 1;
+        return (await lampActivations()) === earlier + 1;
     }
 
     async function resetMatches(s0: RunResetSnapshot, holdMs = 0): Promise<void> {
@@ -158,9 +159,9 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         await resetMatches(s0, 500);
 
         // Second run: ball clears upstream by definition and triggers sensor again
-        const before = await lampActivations();
+        const earlier = await lampActivations();
         await driver.run();
-        assert.ok(await lightsOnceMore(before), 'Second run after Reset must illuminate lamp again');
+        assert.ok(await lightsOnceMore(earlier), 'Second run after Reset must illuminate lamp again');
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -176,9 +177,9 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         assertLoadRestores(s0, loaded);
 
         // Run the restored construction
-        const before = await lampActivations();
+        const earlier = await lampActivations();
         await driver.run();
-        assert.ok(await lightsOnceMore(before), 'Loaded construction must detect passage and illuminate connected lamp');
+        assert.ok(await lightsOnceMore(earlier), 'Loaded construction must detect passage and illuminate connected lamp');
         await resetMatches(loaded);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });

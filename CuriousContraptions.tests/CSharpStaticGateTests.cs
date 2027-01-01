@@ -92,6 +92,7 @@ public sealed partial class CSharpStaticGateTests
             "<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>",
             "<Nullable>enable</Nullable>",
             "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+            "<ItemGroup Label=\"CSharpStaticGateAsyncRules\" Condition=\"'$(CSharpStaticGate)' != 'false'\">",
             "<PropertyGroup Label=\"CSharpStaticGateVendoredOptOut\" Condition=\"'$(CSharpStaticGate)' == 'false'\">",
             "<RunAnalyzers>false</RunAnalyzers>",
             "<EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>",
@@ -142,6 +143,34 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA1849.severity = warning",
         "dotnet_diagnostic.CA1823.severity = warning",
         "dotnet_diagnostic.CA2008.severity = warning",
+        "dotnet_diagnostic.VSTHRD013.severity = warning",
+        "dotnet_diagnostic.VSTHRD100.severity = warning",
+        "dotnet_diagnostic.VSTHRD101.severity = warning",
+        "dotnet_diagnostic.VSTHRD103.severity = warning",
+        "dotnet_diagnostic.VSTHRD105.severity = warning",
+        "dotnet_diagnostic.VSTHRD107.severity = warning",
+        "dotnet_diagnostic.VSTHRD112.severity = warning",
+        "dotnet_diagnostic.VSTHRD113.severity = warning",
+        "dotnet_diagnostic.VSTHRD114.severity = warning",
+        "dotnet_diagnostic.VSTHRD115.severity = warning",
+        "dotnet_diagnostic.VSTHRD116.severity = warning",
+        "dotnet_diagnostic.VSTHRD117.severity = warning",
+        "dotnet_diagnostic.VSTHRD002.severity = none",
+        "dotnet_diagnostic.VSTHRD110.severity = none",
+        "dotnet_diagnostic.VSTHRD111.severity = none",
+        "dotnet_diagnostic.VSTHRD003.severity = none",
+        "dotnet_diagnostic.VSTHRD200.severity = none",
+        "dotnet_diagnostic.VSTHRD202.severity = none",
+        "dotnet_diagnostic.VSTHRD001.severity = none",
+        "dotnet_diagnostic.VSTHRD004.severity = none",
+        "dotnet_diagnostic.VSTHRD010.severity = none",
+        "dotnet_diagnostic.VSTHRD011.severity = none",
+        "dotnet_diagnostic.VSTHRD012.severity = none",
+        "dotnet_diagnostic.VSTHRD102.severity = none",
+        "dotnet_diagnostic.VSTHRD104.severity = none",
+        "dotnet_diagnostic.VSTHRD106.severity = none",
+        "dotnet_diagnostic.VSTHRD108.severity = none",
+        "dotnet_diagnostic.VSTHRD109.severity = none",
         "dotnet_diagnostic.CA2000.severity = warning",
         "dotnet_diagnostic.CA2213.severity = warning",
         "dotnet_code_quality.CA2000.excluded_type_names_with_derived_types = T:Godot.Node",
@@ -167,6 +196,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA1713.severity = warning",
         "dotnet_diagnostic.CA1813.severity = warning",
         "dotnet_diagnostic.CA1820.severity = warning",
+        "dotnet_diagnostic.CA1851.severity = warning",
         "dotnet_diagnostic.CA1867.severity = warning",
         "dotnet_diagnostic.CA2002.severity = warning",
         "dotnet_diagnostic.CA2207.severity = warning",
@@ -209,6 +239,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA5387.severity = warning",
         "dotnet_diagnostic.CA5388.severity = warning",
         "dotnet_diagnostic.CA5389.severity = warning",
+        "dotnet_diagnostic.CA5392.severity = warning",
         "dotnet_diagnostic.CA5393.severity = warning",
         "dotnet_diagnostic.CA5398.severity = warning",
         "dotnet_diagnostic.CA5399.severity = warning",
@@ -236,6 +267,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.IDE0030.severity = warning",
         "dotnet_diagnostic.IDE0033.severity = warning",
         "dotnet_diagnostic.IDE0036.severity = warning",
+        "dotnet_diagnostic.IDE0040.severity = warning",
         "dotnet_diagnostic.IDE0041.severity = warning",
         "dotnet_diagnostic.IDE0043.severity = warning",
         "dotnet_diagnostic.IDE0054.severity = warning",
@@ -263,10 +295,12 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.IDE0240.severity = warning",
         "dotnet_diagnostic.IDE0241.severity = warning",
         "dotnet_diagnostic.IDE0250.severity = warning",
+        "dotnet_diagnostic.IDE0251.severity = warning",
         "dotnet_diagnostic.IDE0260.severity = warning",
         "dotnet_diagnostic.IDE0280.severity = warning",
         "dotnet_diagnostic.IDE0302.severity = warning",
         "dotnet_diagnostic.IDE0304.severity = warning",
+        "dotnet_diagnostic.IDE0330.severity = warning",
         "dotnet_diagnostic.IDE0340.severity = warning",
         "dotnet_diagnostic.IDE0360.severity = warning",
         "dotnet_diagnostic.IDE0380.severity = warning",
@@ -768,6 +802,9 @@ public sealed partial class CSharpStaticGateTests
         ("microsoft.extensions.logging.abstractions", "Microsoft.Extensions.Logging.Generators.dll", ["tools/TraceAllocations/TraceAllocations.csproj"]),
         ("microsoft.net.illink.tasks", "ILLink.CodeFixProvider.dll", TrimLinkedCompiles(Files)),
         ("microsoft.net.illink.tasks", "ILLink.RoslynAnalyzer.dll", TrimLinkedCompiles(Files)),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.dll", ExpectedCompiles),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.CSharp.dll", ExpectedCompiles),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.CodeFixes.dll", ExpectedCompiles),
         ("xunit.analyzers", "xunit.analyzers.dll", XunitProjects),
         ("xunit.analyzers", "xunit.analyzers.fixes.dll", XunitProjects),
     ];
@@ -933,6 +970,7 @@ public sealed partial class CSharpStaticGateTests
     [
         "Microsoft.CodeAnalysis.NetAnalyzers.dll", "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
         "Microsoft.CodeAnalysis.CodeStyle.dll", "Microsoft.CodeAnalysis.CSharp.CodeStyle.dll",
+        "Microsoft.VisualStudio.Threading.Analyzers.dll", "Microsoft.VisualStudio.Threading.Analyzers.CSharp.dll",
     ];
     private const string AnalysisLevelConfig = "analysislevel_10_recommended.globalconfig";
     private static readonly string[] PinnedNoWarn = ["1701", "1702", "8002", "IL2121"];
@@ -981,7 +1019,7 @@ public sealed partial class CSharpStaticGateTests
 
     private static IEnumerable<string> AnalyzerInputViolations(CscRun run, string project, string where)
     {
-        // Analyzers: the four .NET analyzer and code-style assemblies, and only pinned assemblies from the SDK, or from
+        // Analyzers: the .NET analyzer, code-style and asynchronous-code assemblies, and only pinned assemblies from the SDK, or from
         // their pinned NuGet package.
         var analyzers = run.Values("analyzer").Select(run.Resolve).ToArray();
         foreach (var analyzer in analyzers)
@@ -1053,12 +1091,13 @@ public sealed partial class CSharpStaticGateTests
         }
     }
 
-    // The package-source config holds only the two pinned 2dog.xunit rules, for sections under the NuGet root.
+    // The package-source config holds only the four pinned 2dog.xunit rules, for sections under the NuGet root.
     private static IEnumerable<string> PackageConfigViolations(string config) => File.ReadAllLines(config)
         .Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#'))
         .Where(line => line != "is_global = true" &&
             !(line.StartsWith("[" + NuGetRoot.Replace('\\', '/') + "/2dog.xunit/", StringComparison.Ordinal) && line.EndsWith(']')) &&
-            line is not ("dotnet_diagnostic.CA1711.severity = none" or "dotnet_diagnostic.CA1001.severity = none"));
+            line is not ("dotnet_diagnostic.CA1711.severity = none" or "dotnet_diagnostic.CA1001.severity = none" or
+                "dotnet_diagnostic.VSTHRD101.severity = none" or "dotnet_diagnostic.VSTHRD200.severity = none"));
 
     [Fact]
     public void EveryLoggedCompileReceivedThePinnedCompilerInputs()
@@ -1491,7 +1530,7 @@ public sealed partial class CSharpStaticGateTests
         ["tools/runtime/FlatcCompiler.targets:ValidateWireAccessorOutput"] = "b2729fa445d102b097c1a4cdea27dadd0e46e720087937bcc2233b796717034b",
         ["tools/runtime/FlatcCompiler.targets:ProvisionFlatBuffersCompiler"] = "0f5aa758bca20aead5d8b46c1859ed05ead0c8d0c51d64902e631dc1f56e1439",
         ["tools/runtime/FlatcCompiler.targets:DeleteFlatcTemporary"] = "35489d0e128d31cb8ff5b8cff2a122f58a8756878c482059d787bc1e30a906a1",
-        // The 2dog.xunit package-source analyzer exclusion (CA1711, CA1001).
+        // The 2dog.xunit package-source analyzer exclusion (CA1711, CA1001, VSTHRD101, VSTHRD200).
         ["Directory.Build.targets:ExcludePackageCompileSourcesFromAnalyzers"] = "add02e050a6440638d100c9ae07e742391968e2d16e8c6bb8c6c120f58b12425",
         // The worker publish bundles and the web host's bundle assembly (no compile settings).
         ["CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj:GetWorkshopAnimationBundle"] = "6e753bc5f9af26f3adb5dc7ff95b6aedacef0bebe20b765f16f7c083166b7050",
@@ -1659,7 +1698,7 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("part.ts", "import { x } from '@beta/x';", 0)]
     [InlineData("Part.cs", "var @public = 1;", 0)]
     [InlineData(null, "", 2)]
-    public void TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)
+    public async Task TheSuppressionSearchRefusesACommentThatSwitchesALintRuleOffAndAMissingFolder(string? file, string text, int expected)
     {
         var directory = Directory.CreateTempSubdirectory("lint-suppressions-");
         try
@@ -1668,9 +1707,9 @@ public sealed partial class CSharpStaticGateTests
             if (file is not null)
             {
                 Directory.CreateDirectory(source);
-                File.WriteAllText(Path.Combine(source, file), text + "\n");
+                await File.WriteAllTextAsync(Path.Combine(source, file), text + "\n", TestContext.Current.CancellationToken);
             }
-            Assert.Equal(expected, SuppressionSearchExitCode(directory.FullName, source));
+            Assert.Equal(expected, await SuppressionSearchExitCodeAsync(directory.FullName, source));
         }
         finally
         {
@@ -1683,13 +1722,13 @@ public sealed partial class CSharpStaticGateTests
     [Theory]
     [InlineData("tools", 1)]
     [InlineData(".wire", 0)]
-    public void TheSuppressionSearchReadsTheWholeTreeWithoutPathsButNotItsHiddenFolders(string folder, int expected)
+    public async Task TheSuppressionSearchReadsTheWholeTreeWithoutPathsButNotItsHiddenFolders(string folder, int expected)
     {
         var directory = Directory.CreateTempSubdirectory("lint-suppressions-");
         try
         {
-            File.WriteAllText(Path.Combine(directory.CreateSubdirectory(folder).FullName, "part.ts"), "// oxlint" + "-disable-next-line\n");
-            Assert.Equal(expected, SuppressionSearchExitCode(directory.FullName));
+            await File.WriteAllTextAsync(Path.Combine(directory.CreateSubdirectory(folder).FullName, "part.ts"), "// oxlint" + "-disable-next-line\n", TestContext.Current.CancellationToken);
+            Assert.Equal(expected, await SuppressionSearchExitCodeAsync(directory.FullName));
         }
         finally
         {
@@ -1701,30 +1740,31 @@ public sealed partial class CSharpStaticGateTests
     // repository, so these tools cannot ask Git and name the folders themselves. "anvil" is left out: tools/anvil is project source.
     // Only names that Git ignores everywhere are read here; the two ignored paths under docs and archives hold no TypeScript.
     [Fact]
-    public void TheLintToolsReadSourceFoldersButNoFolderNameThatGitIgnores()
+    public async Task TheLintToolsReadSourceFoldersButNoFolderNameThatGitIgnores()
     {
         string[] ignored = [.. Regex.Matches(Read(".gitignore"), @"^(?:\*\*/)?([\w.-]+)/$", RegexOptions.Multiline).Select(match => match.Groups[1].Value).Where(name => name != "anvil")];
         Assert.Contains("AppBundle", ignored);
-        Assert.Equal((1, 1, 1), LintToolExitCodesForFaultsIn("source"));
-        Assert.All(ignored, folder => Assert.Equal((0, 0, 0), LintToolExitCodesForFaultsIn(folder)));
+        Assert.Equal((1, 1, 1), await LintToolExitCodesForFaultsInAsync("source"));
+        await Assert.AllAsync(ignored, async folder => Assert.Equal((0, 0, 0), await LintToolExitCodesForFaultsInAsync(folder)));
     }
 
     /// <summary>Plants a comment that switches a rule off, a function under the maintainability limit and an import cycle in the folder, beside one sound file.</summary>
-    private static (int Suppressions, int Maintainability, int Cycles) LintToolExitCodesForFaultsIn(string folder)
+    private static async Task<(int Suppressions, int Maintainability, int Cycles)> LintToolExitCodesForFaultsInAsync(string folder)
     {
+        var token = TestContext.Current.CancellationToken;
         var directory = Directory.CreateTempSubdirectory("lint-folders-");
         try
         {
             var root = directory.FullName;
             var planted = directory.CreateSubdirectory(Path.Combine("project", folder)).FullName;
             var terms = string.Concat(Enumerable.Range(0, 200).Select(term => $"    total += values[{term}] * {term};\n"));
-            File.WriteAllText(Path.Combine(root, "sound.ts"), "export const sound = 1;\n");
-            File.WriteAllText(Path.Combine(planted, "first.ts"), "import { second } from './second.ts';\n// oxlint" + "-disable-next-line\nexport const first = () => second;\n");
-            File.WriteAllText(Path.Combine(planted, "second.ts"), "import { first } from './first.ts';\nexport function second(values: number[]) {\n    let total = 0;\n" + terms + "    return first() ? total : 0;\n}\n");
-            File.WriteAllText(Path.Combine(root, "tsconfig.runtime.json"), "{ \"files\": [\"sound.ts\"] }\n");
-            return (SuppressionSearchExitCode(root),
-                ExitCode(root, "node", Path.Combine(Root, "tools/lint/maintainability.ts")),
-                ExitCode(root, Path.Combine(Root, "node_modules/.bin/depcruise"), "--config", Path.Combine(Root, "tools/lint/dependency-cruiser.json"), "."));
+            await File.WriteAllTextAsync(Path.Combine(root, "sound.ts"), "export const sound = 1;\n", token);
+            await File.WriteAllTextAsync(Path.Combine(planted, "first.ts"), "import { second } from './second.ts';\n// oxlint" + "-disable-next-line\nexport const first = () => second;\n", token);
+            await File.WriteAllTextAsync(Path.Combine(planted, "second.ts"), "import { first } from './first.ts';\nexport function second(values: number[]) {\n    let total = 0;\n" + terms + "    return first() ? total : 0;\n}\n", token);
+            await File.WriteAllTextAsync(Path.Combine(root, "tsconfig.runtime.json"), "{ \"files\": [\"sound.ts\"] }\n", token);
+            return (await SuppressionSearchExitCodeAsync(root),
+                await ExitCodeAsync(root, "node", Path.Combine(Root, "tools/lint/maintainability.ts")),
+                await ExitCodeAsync(root, Path.Combine(Root, "node_modules/.bin/depcruise"), "--config", Path.Combine(Root, "tools/lint/dependency-cruiser.json"), "."));
         }
         finally
         {
@@ -1747,15 +1787,11 @@ public sealed partial class CSharpStaticGateTests
         .Replace(@"\*\*", ".*", StringComparison.Ordinal).Replace(@"\*", "[^/]*", StringComparison.Ordinal)
         .Replace(@"\{", "(", StringComparison.Ordinal).Replace("}", ")", StringComparison.Ordinal).Replace(",", "|", StringComparison.Ordinal) + "$";
 
-    private static int SuppressionSearchExitCode(string workingDirectory, params string[] paths) =>
-        ExitCode(workingDirectory, "sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), .. paths]);
+    private static Task<int> SuppressionSearchExitCodeAsync(string workingDirectory, params string[] paths) =>
+        ExitCodeAsync(workingDirectory, "sh", [Path.Combine(Root, "tools/lint/no-suppressions.sh"), .. paths]);
 
-    private static int ExitCode(string workingDirectory, string program, params string[] arguments)
-    {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments) { WorkingDirectory = workingDirectory }) ?? throw new InvalidOperationException($"Could not start {program}.");
-        process.WaitForExit();
-        return process.ExitCode;
-    }
+    private static async Task<int> ExitCodeAsync(string workingDirectory, string program, params string[] arguments) =>
+        (await FinishedProcess.RunAsync(new(program, arguments) { WorkingDirectory = workingDirectory })).ExitCode;
 
     [Theory]
     [InlineData("GATE: -noAutoResponse")]

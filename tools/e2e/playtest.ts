@@ -9,11 +9,12 @@
 // page or network problem.
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CheckList } from '../runtime/playtest-judgement.ts';
@@ -29,7 +30,7 @@ const { values: options } = parseArgs({ options: {
 if (options.url !== undefined && options.bundle !== undefined) throw new Error('Give --url or --bundle, not both.');
 const parts = shippedParts(repository);
 for (const id of options.part) if (!parts.some(part => part.id === id)) throw new Error(`No shipped part is called ${id}.`);
-const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/g, '-')));
+const output = path.resolve(options.out ?? path.join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/gu, '-')));
 mkdirSync(output, { recursive: true });
 
 function git(...args: readonly string[]): string {
@@ -40,7 +41,7 @@ function git(...args: readonly string[]): string {
 /** Where the expected parts and lessons come from. A served game can be of another commit, so an old tree must be seen here. */
 function sourceOfExpectations(): string {
     const changed = git('status', '--porcelain', '--', 'elements', 'content') === '' ? '' : ', with uncommitted changes in elements or content';
-    const built = statSync(new URL('elements/elements.bundle.json', repository)).mtime.toISOString();
+    const built = statSync(new URL('./elements/elements.bundle.json', repository)).mtime.toISOString();
     return `${parts.length} parts and ${lessonTitles.length} lessons expected from commit ${git('log', '-1', '--format=%H of %cI')}${changed}; the part list was built at ${built}`;
 }
 const expected = sourceOfExpectations();
@@ -48,25 +49,27 @@ console.log(expected);
 
 function publish(): string {
     const project = 'CuriousContraptions.web/CuriousContraptions.web.csproj';
-    for (const args of [['restore', project, '--disable-parallel'], ['publish', project, '-c', 'Release', '--nologo', '-p:PlaytestDiagnostics=false'], ['build', 'tools/Preview']])
+    for (const args of [['restore', project, '--disable-parallel'], ['publish', project, '-c', 'Release', '--nologo', '-p:PlaytestDiagnostics=false'], ['build', 'tools/Preview']]) {
         if (spawnSync('dotnet', args, { cwd: root, stdio: 'inherit' }).status !== 0) throw new Error(`dotnet ${args.join(' ')} failed.`);
-    return join(root, 'CuriousContraptions.web', 'AppBundle');
+    }
+    return path.join(root, 'CuriousContraptions.web', 'AppBundle');
 }
 async function freePort(): Promise<number> {
     const probe = createServer();
-    await new Promise<void>(ready => { probe.listen(0, '127.0.0.1', ready); });
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
     const { port } = probe.address() as AddressInfo;
-    await new Promise(closed => { probe.close(closed); });
+    probe.close();
+    await once(probe, 'close');
     return port;
 }
 async function serve(bundle: string): Promise<{ readonly url: string; readonly server: ChildProcess }> {
     const port = await freePort();
-    const server = spawn('dotnet', ['run', '--project', 'tools/Preview', '--no-build', '--', resolve(bundle), String(port)], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
-    await new Promise<void>((ready, refused) => {
-        server.stdout.on('data', (chunk: Buffer) => { if (chunk.includes('Now listening on')) ready(); });
-        server.once('exit', code => { refused(new Error(`The preview server stopped with code ${code}. Build it first: dotnet build tools/Preview.`)); });
-    });
-    return { url: `http://127.0.0.1:${port}/`, server };
+    const server = spawn('dotnet', ['run', '--project', 'tools/Preview', '--no-build', '--', path.resolve(bundle), String(port)], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    const listening = Promise.withResolvers<string>();
+    server.stdout.on('data', (chunk: Buffer) => { if (chunk.includes('Now listening on')) listening.resolve(`http://127.0.0.1:${port}/`); });
+    server.once('exit', code => { listening.reject(new Error(`The preview server stopped with code ${code}. Build it first: dotnet build tools/Preview.`)); });
+    return { url: await listening.promise, server };
 }
 
 const list = new CheckList();
@@ -127,7 +130,7 @@ async function solve(player: Player, title: string): Promise<string> {
     await solutions[title](player);
     await player.run();
     const solved = await player.watchForSolved(12);
-    await player.shot(`lesson-${title.replaceAll(/[^a-z]/gi, '')}`);
+    await player.shot(`lesson-${title.replaceAll(/[^a-z]/giu, '')}`);
     await player.checkRun(`running ${title}`);
     await player.reset();
     expect(solved, 'The machine ran but the game never said it was solved.');
@@ -151,18 +154,20 @@ async function visit(address: string, profile: string, name: string): Promise<Pl
 }
 
 async function play(address: string): Promise<void> {
-    const profile = options.profile === undefined ? mkdtempSync(join(tmpdir(), 'playtest-profile-')) : resolve(options.profile);
+    const profile = options.profile === undefined ? mkdtempSync(path.join(tmpdir(), 'playtest-profile-')) : path.resolve(options.profile);
     const player = await visit(address, profile, options.profile === undefined ? 'first visit' : 'visit with the kept profile');
     if (player === null) return;
     let machine: Buffer = Buffer.alloc(0);
-    if (options.profile !== undefined) await check(player, 'Shift+Reload', async () => {
-        try { await player.hardReload(); return 'ready again'; }
-        catch {
-            await player.shot('shift-reload-failed');
-            await player.reload();
-            throw new Error('The game did not start after Shift+Reload; an ordinary reload then started it.');
-        }
-    });
+    if (options.profile !== undefined) {
+        await check(player, 'Shift+Reload', async () => {
+            try { await player.hardReload(); return 'ready again'; }
+            catch {
+                await player.shot('shift-reload-failed');
+                await player.reload();
+                throw new Error('The game did not start after Shift+Reload; an ordinary reload then started it.');
+            }
+        });
+    }
     // The page opens in the first lesson, or for a returning player where he left it.
     await check(player, 'open the Free workshop', async () => {
         await player.chooseLevel('Free workshop');
@@ -170,25 +175,28 @@ async function play(address: string): Promise<void> {
         if (options.profile !== undefined) await player.menuTop(MenuButton.StartAgain);
         return 'opened';
     });
-    if (!options.smoke) await check(player, 'palette', async () => {
-        const missing = await player.missingFromPalette();
-        expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
-        return `all ${parts.length} shipped parts are offered`;
-    });
+    if (!options.smoke) {
+        await check(player, 'palette', async () => {
+            const missing = await player.missingFromPalette();
+            expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
+            return `all ${parts.length} shipped parts are offered`;
+        });
+    }
     let lamp: Placed = player.existing('lamp', 0, 1);
     await check(player, 'build a machine', async () => { lamp = await buildSignalMachine(player); return 'placed and connected'; });
-    await check(player, 'run and reset', async () => runSignalMachine(player, lamp));
+    await check(player, 'run and reset', () => runSignalMachine(player, lamp));
     if (!options.smoke) {
         await check(player, 'save, reload, load', async () => {
             await player.menuTop(MenuButton.ResetCamera);
-            const built = machine = await player.look();
+            const built = await player.look();
+            machine = built;
             const saved = await player.menuTop(MenuButton.Save);
-            expect(/saved/i.test(saved), `Save said: ${saved}`);
+            expect(/saved/iu.test(saved), `Save said: ${saved}`);
             await player.reload();
             await loadSaved(player, built);
             return 'the saved machine came back';
         });
-        await check(player, 'the loaded machine runs', async () => runSignalMachine(player, lamp));
+        await check(player, 'the loaded machine runs', () => runSignalMachine(player, lamp));
         await check(player, 'edits', async () => {
             const before = await player.look();
             let ramp = await player.place('ramp', 3, 5);
@@ -207,27 +215,29 @@ async function play(address: string): Promise<void> {
             return 'placed, tilted, moved, removed and undone';
         });
     }
-    for (const id of options.part) await check(player, `part ${id}`, async () => {
-        const empty = await player.look();
-        // Clear of the machine at -3 to 0, from which the game would push it aside.
-        const placed = await player.place(id, -6, 3);
-        await player.key('Escape');
-        const built = await player.look();
-        expect(await player.difference(empty, built) > 0, 'Nothing appeared on the bench.');
-        await player.run();
-        for (const moment of [1, 2, 3]) { await player.wait(500); await player.shot(`part-${id}-${moment}`); }
-        await player.checkRun(`running ${id}`);
-        await player.reset();
-        await player.key('Escape');
-        const left = await player.difference(built, await player.look());
-        expect(left < 0.002, `Reset left ${(left * 100).toFixed(2)}% of the picture changed.`);
-        await player.remove(placed);
-        return 'placed, ran, reset and removed; judge its motion from the pictures';
-    });
+    for (const id of options.part) {
+        await check(player, `part ${id}`, async () => {
+            const empty = await player.look();
+            // Clear of the machine at -3 to 0, from which the game would push it aside.
+            const placed = await player.place(id, -6, 3);
+            await player.key('Escape');
+            const built = await player.look();
+            expect(await player.difference(empty, built) > 0, 'Nothing appeared on the bench.');
+            await player.run();
+            for (const moment of [1, 2, 3]) { await player.wait(500); await player.shot(`part-${id}-${moment}`); }
+            await player.checkRun(`running ${id}`);
+            await player.reset();
+            await player.key('Escape');
+            const left = await player.difference(built, await player.look());
+            expect(left < 0.002, `Reset left ${(left * 100).toFixed(2)}% of the picture changed.`);
+            await player.remove(placed);
+            return 'placed, ran, reset and removed; judge its motion from the pictures';
+        });
+    }
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
     else {
         for (const title of lessonTitles) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });
-        for (const title of Object.keys(solutions)) await check(player, `solve ${title}`, async () => solve(player, title));
+        for (const title of Object.keys(solutions)) await check(player, `solve ${title}`, () => solve(player, title));
     }
     await player.close();
     if (!options.smoke) {
@@ -253,10 +263,10 @@ catch (error) {
 // What the pages wrote until their browser closed counts too.
 list.finish(opened);
 const { checks } = list, failed = checks.filter(entry => !entry.passed);
-writeFileSync(join(output, 'report.md'), [
+writeFileSync(path.join(output, 'report.md'), [
     `# Playtest: ${failed.length === 0 ? 'passed' : `${failed.length} of ${checks.length} checks failed`}`, '',
     `Address: ${address}`, '', `${expected}.`, '', '| Check | Result | What happened | Picture |', '| --- | --- | --- | --- |',
     ...checks.map(entry => `| ${entry.name} | ${entry.passed ? 'pass' : 'FAIL'} | ${entry.detail.replaceAll('|', '/').replaceAll('\n', ' ')} | ${entry.picture} |`), '',
 ].join('\n'));
-console.log(`${checks.length - failed.length} of ${checks.length} checks passed. Report: ${join(output, 'report.md')}`);
+console.log(`${checks.length - failed.length} of ${checks.length} checks passed. Report: ${path.join(output, 'report.md')}`);
 process.exitCode = failed.length === 0 ? 0 : 1;

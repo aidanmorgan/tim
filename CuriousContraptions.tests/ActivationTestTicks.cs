@@ -9,7 +9,7 @@ internal static class ActivationTestTicks
 
     internal static IPhysicsSceneDeclaration ContactScene(params GpuBodyId[] owners)
     {
-        IWorkshopInstance Part(string id, GpuBodyId body, float x) =>
+        static IWorkshopInstance Part(string id, GpuBodyId body, float x) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new(id), body, x, 3, 0, 0, 0, 0, 1);
         var parts = owners.Select((owner, index) => Part("switch", owner, index * 4f)).Append(Part("ball", new(99), -4f)).ToArray();
         return CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), new(parts))).Physics;
