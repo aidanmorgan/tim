@@ -425,7 +425,7 @@ public sealed partial class PalettePlacementTests
                 picker.Select(index);
                 picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
                 break;
-            case PlayerEdit.Load: Action(scene, "Load"); break;
+            case PlayerEdit.Load: LoadFirst(scene); break;
             default: throw new ArgumentOutOfRangeException(nameof(edit));
         }
 

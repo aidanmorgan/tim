@@ -213,7 +213,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
 
     test('1. Placement and wiring validation', { timeout: 150000 }, async () => {
         await buildClockBench();
-        assertClockWiring(await driver.readSavedSlot(), 0, 1, 2, 3, 4);
+        assertClockWiring(await driver.readNewestSave(), 0, 1, 2, 3, 4);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
@@ -300,7 +300,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
-        assertClockWiring(await driver.readSavedSlot(), 0, 1, 2, 3, 4);
+        assertClockWiring(await driver.readNewestSave(), 0, 1, 2, 3, 4);
 
         // Replay simulation on restored construction
         await runTraverses(loaded, 'replay after reload');
@@ -332,7 +332,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);
         const s0 = await driver.captureSnapshot({ bodies: 1 });
-        assert.equal(declaredParameter(decodeSavedConstruction(await driver.readSavedSlot()).construction()!.instances(0)!, 'interval_seconds'), 1.0);
+        assert.equal(declaredParameter(decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(0)!, 'interval_seconds'), 1.0);
         await driver.run(1500);
         await driver.pauseSimulation();
         const stepped = await driver.stepSimulation();

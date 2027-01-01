@@ -7,11 +7,12 @@ namespace CuriousContraptions.Tests;
 /// <summary>ENGINE-CAPABILITY-INSTANCES Q8: a puzzle carries every authored inventory row end to end. Admission counts each row
 /// against its own part, a save keeps every row, the construction observation lists every row, and a save whose rows differ from
 /// its catalogue's is refused. The fixture is the authored first_principles lesson (ramp × 2) with a second row, wall × 1, admitted
-/// by the real catalogue reader. The Workshop Load button's refusal of such a save is
-/// PalettePlacementTests.ALoadWhoseInventoryDiffersFromItsCatalogueIsRefusedAndLeavesTheBenchUnchanged.</summary>
+/// by the real catalogue reader. What the list of saves does with such a save is
+/// PalettePlacementTests.ASaveWhoseInventoryDiffersFromItsCatalogueIsOnlyCountedAndLeavesTheBenchUnchanged.</summary>
 public sealed class PuzzleInventoryTests
 {
-    private static readonly PuzzleId Lesson = new("two_row_inventory");
+    // The page offers this lesson, so a save of it can be in the list.
+    private static readonly PuzzleId Lesson = new("first_principles");
     internal static readonly PartId Ramp = new("ramp");
     internal static readonly PartId Wall = new("wall");
     private static ulong _next = 5000;
@@ -19,8 +20,7 @@ public sealed class PuzzleInventoryTests
     internal static Dictionary<PuzzleId, PuzzleDefinition> TwoRowCatalogue()
     {
         var content = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray();
-        var lesson = content.Single(item => item!["id"]!.GetValue<string>() == "first_principles")!.DeepClone();
-        lesson["id"] = Lesson.Value;
+        var lesson = content.Single(item => item!["id"]!.GetValue<string>() == Lesson.Value)!.DeepClone();
         var wall = lesson["inventory"]![0]!.DeepClone();
         wall["part"] = Wall.Value;
         wall["count"] = 1;

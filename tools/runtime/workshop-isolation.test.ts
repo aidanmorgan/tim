@@ -171,6 +171,17 @@ for (const [name, fileFailure] of [['TypeError', true], ['Error', false]] as con
         assert.equal(await preparing, false); assert.equal(h.failures[0] instanceof h.api.FileFailure, fileFailure);
     });
 
+// Defect: the player reads of a ServiceWorker and a scope, and pressing Reload never helps. Control, above: a browser that does keep site data.
+test('a browser that blocks site data is told apart, and the player reads what to allow', async () => {
+    const h = await harness({ heldRegistration: true, refuseStorage: true }), preparing = h.prepare(); h.refuseRegistration(h.errorOfPage('Error'));
+    assert.equal(await preparing, false);
+    assert.equal(h.failures[0].message, 'The game needs site data, and this browser blocks it. Allow site data for this page, then reload.');
+    // Some browsers then have no service workers at all.
+    const without = await harness({ serviceWorkers: false, refuseStorage: true });
+    assert.equal(await without.prepare(), false);
+    assert.equal(without.failures[0].message, h.failures[0].message);
+});
+
 test('the reason is shown even when the transport cleanup throws', async () => {
     const h = await harness(); assert.equal(await h.prepare(), true);
     h.api.watchIsolation(() => { throw new Error('cleanup failed'); });

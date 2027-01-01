@@ -1471,6 +1471,22 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the next slice that changes what the page says when the connection is lost.
 - **status:** open.
 
+### Writes that were given up can push out older kept machines (PLAY-KEEP, 1 January 2027)
+
+- **source:** the second review pass of `PLAY-KEEP`, and its random play.
+- **summary:** the page gives a write up after ten seconds and writes the machine again at the next change. If the browser still carries the first write out, the machine has two entries among the twenty of its level, and enough of them push the older kept machines out. Saves of the player are not affected.
+- **evidence:** in the reviewer's play 24 such writes pushed out all ten older kept machines. It needs a browser that takes more than ten seconds again and again.
+- **likely home:** the next slice that changes `MachineKeeper` or the browser's store.
+- **status:** open.
+
+### A Delete in one tab does not know the bench of another (PLAY-KEEP, 1 January 2027)
+
+- **source:** the first two review passes of `PLAY-KEEP`.
+- **summary:** the list leaves out the machine on its own tab's bench only. A Delete there can take the kept entry of the machine that stands on another tab's bench. That tab writes it again at its next change; until then a reload does not bring it, and if the connection to the machine is lost, the tab says "Your machine is kept." although it is not.
+- **evidence:** read from the code: `MachineKeeper.IsOnBench` and `Workshop.LostByReload` know one tab.
+- **likely home:** the next slice that changes what the tabs know of each other.
+- **status:** open.
+
 ### Two settings of belt parts still have a developer's name (PLAY-KEEP, 31 December 2026)
 
 - **source:** the small words of `PLAY-KEEP`, which gave the other settings plain names.
