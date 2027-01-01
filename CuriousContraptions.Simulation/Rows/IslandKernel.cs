@@ -51,7 +51,7 @@ internal sealed class KernelResult
 /// <see cref="ExactRowSolver"/>; (2) one projected sweep over the <c>Coulomb</c> blocks in canonical order, each bounded by the
 /// normal impulses of step 1 and projected inside its ball; (3) an exact re-solve from the pass's start velocity plus the sweep's
 /// Δv, whose impulses replace step 1's; (4) in Relax, whose blocks start at their previous impulses, blocks that push instead of
-/// braking are taken back (<see cref="Brake"/>). A pass with no <c>Coulomb</c> rows is step 1 alone.</summary>
+/// braking are taken back (<see cref="TakeBackPushing"/>). A pass with no <c>Coulomb</c> rows is step 1 alone.</summary>
 internal sealed partial class IslandKernel
 {
     private const int Dof = 6;
@@ -103,7 +103,7 @@ internal sealed partial class IslandKernel
                 _result.ReSolve = _exact.Solve();
                 if (_result.ReSolve == ExactSolveEnd.NonFinite) return Discard(view);
                 ReadExact(view, exactRows, _v, _w);
-                if (pass == SolverPass.Relax && !Brake(view, exactRows)) return Discard(view);
+                if (pass == SolverPass.Relax && !TakeBackPushing(view, exactRows)) return Discard(view);
             }
         }
         return Finish(view);

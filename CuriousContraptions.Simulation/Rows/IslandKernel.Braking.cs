@@ -19,7 +19,7 @@ internal sealed partial class IslandKernel
     /// solution and step 3's where the energy given is least. Both ends meet the contacts and joints, so every point between does. If
     /// that uncovers other blocks that push, they join and the line is drawn again; with every block taken back nothing is given, so
     /// this ends. False when a solve was not finite.</summary>
-    private bool Brake(RowView view, int exactRows)
+    private bool TakeBackPushing(RowView view, int exactRows)
     {
         if (!(Power(view) > 0f)) return true;
         ColdStart(view);
