@@ -43,6 +43,10 @@ internal sealed partial class RowTable
     /// <summary>A <c>Coulomb</c> row's patch normal, which its friction warm key matches against the previous substep's patches of its
     /// collider pair (Physics Core §5.6 item 3); zero for other rows.</summary>
     public Vector3[] PatchNormal = [];
+    /// <summary>A <c>Coulomb</c> row's unit direction in space: a friction tangent, the patch normal for the twist, or the axis a rolling
+    /// row turns about. A block's directions are perpendicular to each other. They are chosen anew in each substep, so what the block
+    /// remembers is kept as one vector in space (<see cref="RowWarm.Impulse"/>); zero for other rows.</summary>
+    public Vector3[] Direction = [];
     // ---- bound ----
     public RowBoundKind[] Bound = [];
     public float[] Lower = [], Upper = [], Coefficient = [];
@@ -87,7 +91,7 @@ internal sealed partial class RowTable
         step.Take(ref TargetRelax, 1); step.Take(ref TargetPostBounce, 1); step.Take(ref TargetKick, 1); step.Take(ref Softness, 1);
         step.Take(ref Stiffness, 1); step.Take(ref Damping, 1); step.Take(ref Measure, 1); step.Take(ref PushCap, 1);
         step.Take(ref Restitution, 1); step.Take(ref BounceThreshold, 1); step.Take(ref Approach, 1); step.Take(ref PatchNormal, 1);
-        step.Take(ref Bound, 1); step.Take(ref Lower, 1); step.Take(ref Upper, 1); step.Take(ref Coefficient, 1);
+        step.Take(ref Direction, 1); step.Take(ref Bound, 1); step.Take(ref Lower, 1); step.Take(ref Upper, 1); step.Take(ref Coefficient, 1);
         step.Take(ref NormalStart, 1); step.Take(ref NormalCount, 1); step.Take(ref CoulombBlock, 1); step.Take(ref EffortLimit, 1);
         step.Take(ref Side, 1); step.Take(ref PowerLimit, 1); step.Take(ref Demand, 1); step.Take(ref ImpulseCap, 1);
         step.Take(ref BalanceShare, 1); step.Take(ref StorePayer, 1); step.Take(ref ConsumerStart, 1); step.Take(ref ConsumerCount, 1);
@@ -125,7 +129,7 @@ internal sealed partial class RowTable
         TargetPush[r] = TargetRelax[r] = TargetPostBounce[r] = TargetKick[r] = 0f;
         Softness[r] = softness; Stiffness[r] = 0f; Damping[r] = 0f; Bound[r] = bound;
         Measure[r] = RowMeasure.Linear; PushCap[r] = float.PositiveInfinity;
-        Restitution[r] = 0f; BounceThreshold[r] = 0f; Approach[r] = 0f; PatchNormal[r] = Vector3.Zero;
+        Restitution[r] = 0f; BounceThreshold[r] = 0f; Approach[r] = 0f; PatchNormal[r] = Direction[r] = Vector3.Zero;
         Lower[r] = float.NegativeInfinity; Upper[r] = float.PositiveInfinity; Coefficient[r] = 0f; EffortLimit[r] = 0f;
         NormalStart[r] = Normals; NormalCount[r] = 0; CoulombBlock[r] = -1; PassMask[r] = passes;
         Side[r] = BudgetSide.TwoSided; PowerLimit[r] = float.PositiveInfinity; Demand[r] = 0f; ImpulseCap[r] = 0f; BalanceShare[r] = 0f;

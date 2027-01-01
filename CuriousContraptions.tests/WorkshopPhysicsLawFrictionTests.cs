@@ -410,38 +410,62 @@ public sealed class WorkshopPhysicsLawFrictionTests
         Assert.InRange(endAngular.Y, expectedYaw - error / lever, expectedYaw + error / lever);
     }
 
+    // A box of 1 kg lies level on a wider one of 5 kg and is pushed along x at 3 m/s², less than the 4.9 m/s² that friction of 0.5 holds.
+    // Nothing pushes along z, so it gets no speed along z. Failure excluded: the push tilts the contact by less than a degree, which
+    // chooses another pair of friction directions, and the friction remembered along x comes back along z: 3 m/s² ÷ 480 a second = 6 mm/s
+    // at once, against 0.
+    [Fact]
+    public void ABoxPushedAlongXGetsNoSpeedAlongZ()
+    {
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(Vector3.Zero, new(3f, .25f, 3f), material: material);
+        scene.Box(new(0f, .5f, 0f), new(.5f, .25f, .5f), 5f, material);
+        var top = scene.Box(new(0f, .95f, 0f), new(.2f), 1f, material);
+        scene.Pull(top, new(3f, LawScene.Gravity, 0f));
+        var world = scene.Admit();
+        world.Step(world.TicksPerSecond, (tick, state) =>
+            Assert.True(MathF.Abs(state[top].Velocity.Z) < .001f, $"tick {tick}: {1000f * state[top].Velocity.Z:F2} mm/s along z"));
+    }
+
     /// <summary>Two 1 kg cubes (side 0.2 m) stacked on a static 15° ramp, μ = 0.5 on every pair, inside the friction angle
     /// (tan 15° = 0.27): the warm friction of both patches keeps the cubes in place in Push, which solves no friction row (Physics Core
     /// §5.5 warm start; failure excluded: a warm-start rule that releases a stacked or resting load to creep down a slope, as a warm ball
     /// clamped to the normal impulse a substep needs did, 3.3 mm in 59 s, during ruling E-3's third attempt). From
-    /// 1 s, after the contacts settle, to 60 s each cube drifts at most §7 Creep's 2 mm along the slope: the bottom against the ramp, the
-    /// top against the bottom.</summary>
-    [Fact]
-    public void AStackOnARampWithinItsFrictionAngleDoesNotCreep()
+    /// 1 s, after the contacts settle, to 60 s each cube drifts at most §7 Creep's 2 mm on the slope, up, down or across: the bottom against the ramp, the
+    /// top against the bottom. A ramp that faces a corner of the room holds them just as well, a 1 kg cube of 0.4 m on a wide box of 2 kg.
+    /// Failure excluded there: friction remembered as two numbers along two directions that change places when the normal trembles, so
+    /// that the hold uphill comes back as a push across the slope; the cube then slipped 6 mm on its box within the minute.</summary>
+    [Theory]
+    [InlineData(0f, .1f, .1f, 1f, .1f)]
+    [InlineData(135f, .4f, .25f, 2f, .2f)]
+    public void AStackOnARampWithinItsFrictionAngleDoesNotCreep(float facing, float bottomWidth, float bottomHeight, float bottomMass, float topHalf)
     {
-        const double degrees = 15;
-        var theta = degrees * Math.PI / 180;
-        var normal = new Vector3((float)-Math.Sin(theta), (float)Math.Cos(theta), 0);
-        var uphill = new Vector3((float)Math.Cos(theta), (float)Math.Sin(theta), 0);
-        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)theta);
+        const float slope = 15f * MathF.PI / 180f;
+        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, facing * MathF.PI / 180f);
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitZ, turned), slope);
+        var normal = Vector3.Transform(Vector3.UnitY, rotation);
+        var uphill = Vector3.Transform(Vector3.Transform(Vector3.UnitX, turned), rotation);
         var rampCentre = new Vector3(0, LawScene.BenchY + 2, 0);
         var material = new LawMaterial(0f, .1f, .5f, 0f);
         var scene = new LawScene();
         scene.StaticBox(rampCentre, new(2, .25f, 1), rotation, material);
         var surface = rampCentre + .25f * normal;
-        var bottom = scene.Box(surface + .1f * normal, new(.1f), 1f, material, rotation);
-        var top = scene.Box(surface + .3f * normal, new(.1f), 1f, material, rotation);
+        var bottom = scene.Box(surface + bottomHeight * normal, new(bottomWidth, bottomHeight, bottomWidth), bottomMass, material, rotation);
+        var top = scene.Box(surface + (2f * bottomHeight + topHalf) * normal, new(topHalf), 1f, material, rotation);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
-        float bottomStart = 0, topStart = 0, bottomEnd = 0, topEnd = 0;
+        var across = Vector3.Cross(uphill, normal);
+        Vector2 bottomStart = default, topStart = default, bottomEnd = default, topEnd = default;
         world.Step(60 * tps, (tick, state) =>
         {
-            var b = Vector3.Dot(state[bottom].Position - surface, uphill);
-            var t = Vector3.Dot(state[top].Position - state[bottom].Position, uphill);
-            if (tick == tps) { bottomStart = b; topStart = t; }
-            bottomEnd = b; topEnd = t;
+            bottomEnd = AlongRamp(state[bottom].Position - surface);
+            topEnd = AlongRamp(state[top].Position - state[bottom].Position);
+            if (tick == tps) { bottomStart = bottomEnd; topStart = topEnd; }
         });
-        Assert.InRange(bottomEnd - bottomStart, -.002f, .002f);
-        Assert.InRange(topEnd - topStart, -.002f, .002f);
+        Assert.InRange(Vector2.Distance(bottomStart, bottomEnd), 0f, .002f);
+        Assert.InRange(Vector2.Distance(topStart, topEnd), 0f, .002f);
+
+        Vector2 AlongRamp(Vector3 offset) => new(Vector3.Dot(offset, uphill), Vector3.Dot(offset, across));
     }
 }

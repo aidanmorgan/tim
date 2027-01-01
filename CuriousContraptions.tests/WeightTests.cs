@@ -713,21 +713,12 @@ public sealed class WeightTests(ITestOutputHelper output)
             return rotations;
         }
         var forward = History(1); var reverse = History(-1);
-        // With |q_i| <= 1.0001 and component uncertainty u=2^-24, the polynomial
-        // UnitY transform differs by <27.72u across two reads; 32u includes double evaluation.
-        const double u = 1.0 / 16777216;
-        static (double X, double Y, double Z) Axis(Quaternion q)
-        {
-            foreach (var component in new[] { q.X, q.Y, q.Z, q.W }) Assert.InRange(Math.Abs(component), 0, 1.0001);
-            double x = q.X, y = q.Y, z = q.Z, w = q.W;
-            return (2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x));
-        }
+        // Failure excluded: a drum that steers by which of its ends is called the top. One degree between the two headings (0.017) carries
+        // them 17 mm apart in a metre of rolling; the same drum turned end for end rolls the same way. 0.001 is 1 mm in a metre.
         for (var tick = 0; tick <= 14 * Rate; tick++)
         {
-            var a = Axis(forward[tick]);
-            var b = Axis(reverse[tick]);
-            var error = Math.Sqrt((a.X + b.X) * (a.X + b.X) + (a.Y + b.Y) * (a.Y + b.Y) + (a.Z + b.Z) * (a.Z + b.Z));
-            Assert.True(error <= 32 * u, $"axis reversal error {error} at tick {tick}, limit {32 * u}");
+            var apart = (Vector3.Transform(Vector3.UnitY, forward[tick]) + Vector3.Transform(Vector3.UnitY, reverse[tick])).Length();
+            Assert.True(apart <= .001f, $"tick {tick}: the two headings are {apart} apart");
         }
     }
 

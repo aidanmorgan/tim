@@ -1670,6 +1670,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 <a id="break-it-not-tried"></a>
 
+### Flat boxes slip up to 0.75 mm sideways while a wall of them lands (friction memory, 1 January 2027)
+
+- **source:** the trace of a wall of thirty Domino-sized boxes without pips, set down 0.4 m apart in height.
+- **summary:** the boxes leave their plane by 0.75 mm in three ticks, when the upper courses land at 1.8 m/s; afterwards none moves and all sleep. Friction kept along the wrong direction was the larger part, 2.4 mm, and is repaired. Why the landing itself is not the same in front and behind was not examined; nobody sees it in play.
+- **status:** open, low.
+
 ### Break-it agents: not tried yet
 
 A lasting entry, not a fault. The [agents that try to break the live game](../../docs/delivery-workflow.md#break-it) read it first and replace the list at the end. Last replaced: 1 January 2027, by the coordinator after the first two agents.

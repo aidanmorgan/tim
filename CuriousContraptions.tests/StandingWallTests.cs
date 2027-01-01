@@ -80,6 +80,25 @@ public sealed class StandingWallTests(ITestOutputHelper output)
         Assert.Equal(weights.Count, asleep);
     }
 
+    // Thirty Dominoes lying in four courses of 8, 7, 8 and 7, as a playtest built them, dropped a few centimetres onto each other. All
+    // stand in one plane, and nothing pushes them out of it. Outcome: a second later none is 2 mm out of it. Failure excluded: the bricks
+    // at the ends tip along the wall, which chooses another pair of friction directions, and the friction remembered along the wall comes
+    // back across it. The walls of the trace then stood 5 to 36 mm out of their plane after the second, against 0. The test ends there,
+    // because the Dominoes stand on their middle pips, each on two points in the plane: no wall of these stays up for long.
+    [Fact]
+    public void AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands()
+    {
+        var dominoes = new List<WorkshopGenericInstance>();
+        for (var course = 0; course < 4; course++)
+            for (var (place, count) = (0, 8 - course % 2); place < count; place++)
+                dominoes.Add(PlayRun.Part("domino", (ulong)dominoes.Count + 1, new((place - (count - 1) / 2f) * 1.2f, -.3f + .4f * course, 0f),
+                    PlayRun.Turn(Vector3.UnitZ, 90f)));
+        var end = PlayRun.Thrown(PlayRun.Scene([.. dominoes])).Step(PlayRun.Hz);
+        var beside = dominoes.Max(domino => MathF.Abs(end[domino.Id].Position.Z));
+        output.WriteLine($"{beside * 1000f:F2} mm out of the plane");
+        Assert.True(beside < .002f, $"a Domino stands {beside * 1000f:F2} mm out of the wall's plane");
+    }
+
     // Every second course is shifted by half a pitch, 0.2005 m, so the middle of its last brick lies 0.5 mm past the end of the brick
     // below, which ends 0.2 m from its middle. The last brick of the top course carries nothing that holds it and tips over that edge:
     // it starts 5 mrad past its balance over the edge and turns away from it at √(g × 0.1 m ÷ (0.0167 + 0.01) m²) = 6.1 per second, so it
