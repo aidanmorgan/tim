@@ -96,7 +96,7 @@ internal static partial class Checks
     /// stay interpreted. Calls through native function pointers are named: those of <see cref="NativeCallers"/> in a note, any other
     /// assembly's as a finding. Generic methods are not checked, and a fixed note says so: Mono compiles the instances it finds in the
     /// code, and instances over our own enums and structs that it does not find are interpreted.</summary>
-    public static CheckResult Compiled(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
+    public static async Task<CheckResult> CompiledAsync(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         if (!File.Exists(llvmNm)) return new([$"WorkerAot (e): llvm-nm is missing at {llvmNm}."], []);
@@ -116,8 +116,8 @@ internal static partial class Checks
             start.ArgumentList.Add("--format=just-symbols");
             start.ArgumentList.Add(aotObject);
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{llvmNm} did not start.");
-            var symbols = Lines(process.StandardOutput).ToArray();
-            process.WaitForExit();
+            var symbols = (await process.StandardOutput.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            await process.WaitForExitAsync();
             if (process.ExitCode != 0) return new([FormattableString.Invariant($"WorkerAot (e): llvm-nm exited {process.ExitCode} for {aotObject}.")], []);
             var methods = ConcreteMethods(assembly);
             total += methods.Count;

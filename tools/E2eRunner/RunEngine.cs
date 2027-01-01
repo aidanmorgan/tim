@@ -89,14 +89,14 @@ internal static class RunEngine
                 ? new RunnerException(RunnerError.ServedIdentityMismatch, $"the bundle changed while the preview was starting: {change}", cancelled)
                 : new RunnerException(RunnerError.PreviewUnavailable, "the preview start was cancelled by the run's caller", cancelled);
         }
+        var table = new ProcessTable(launcher, ProcessTable.SnapshotLimit);
+        var sampler = new ProcessSampler(table, TimeSpan.FromSeconds(2));
+        await using var sampling = sampler.ConfigureAwait(false);
         try
         {
             header["preview"] = preview.BaseUri.ToString();
             header["servedCheck.start"] = FormattableString.Invariant($"pass ({manifest.Entries.Count(entry => entry.Serve == ServeStatus.Served)} files)");
 
-            var table = new ProcessTable(launcher, ProcessTable.SnapshotLimit);
-            var sampler = new ProcessSampler(table, TimeSpan.FromSeconds(2));
-            await using var sampling = sampler.ConfigureAwait(false);
             IncompleteReason? incomplete = null;
             string? incompleteDetail = null;
 
@@ -149,6 +149,7 @@ internal static class RunEngine
                 { Outcome: ServedOutcome.NotServedInTime } => $"{PreviewNotResponding}: {servedEnd.Detail}",
                 _ => servedEnd.Detail,
             };
+            await sampler.DisposeAsync().ConfigureAwait(false); // its last sample counts, and its failure is known, before they are reported
             header["peakRssBytes"] = sampler.PeakRssBytes.ToString(CultureInfo.InvariantCulture);
             header["sampler"] = SamplerHeader(sampler);
             return await SummarizeAsync(options, dependencies, start, end, servedEnd, results, identityChange, incomplete, incompleteDetail, external)
@@ -156,7 +157,10 @@ internal static class RunEngine
         }
         catch (Exception failure)
         {
-            // The paths that leave early stop the preview too (nothing once it is stopped); see PreviewHost.StopAfterFailureAsync.
+            // The paths that leave early write no header, so a sampler failure goes to the error output and this failure stays the run's.
+            await sampler.DisposeAsync().ConfigureAwait(false);
+            await ReportSamplingFailureAsync(sampler, Console.Error).ConfigureAwait(false);
+            // They stop the preview too (nothing once it is stopped); see PreviewHost.StopAfterFailureAsync.
             await preview.StopAfterFailureAsync(failure).ConfigureAwait(false);
             throw;
         }
@@ -209,14 +213,25 @@ internal static class RunEngine
         return summary;
     }
 
-    /// <summary>The sampler's skipped samples, for the run header.</summary>
+    /// <summary>The sampler's skipped samples and what ended its sampling early, for the run header.</summary>
     internal static string SamplerHeader(ProcessSampler sampler)
     {
         ArgumentNullException.ThrowIfNull(sampler);
-        return sampler.SkippedSamples == 0
+        var skipped = sampler.SkippedSamples == 0
             ? "no sample skipped"
             : FormattableString.Invariant($"{sampler.SkippedSamples} sample(s) skipped; first: {sampler.FirstSkipReason}");
+        return sampler.Failure is { } failure ? $"{skipped}; {SamplingEnded(failure)}, so peakRssBytes may be too low" : skipped;
     }
+
+    /// <summary>Writes what ended the sampling early, if anything did, for a run that fails and so writes no header.</summary>
+    internal static async Task ReportSamplingFailureAsync(ProcessSampler sampler, TextWriter errors)
+    {
+        ArgumentNullException.ThrowIfNull(sampler);
+        ArgumentNullException.ThrowIfNull(errors);
+        if (sampler.Failure is { } failure) await errors.WriteLineAsync(SamplingEnded(failure)).ConfigureAwait(false);
+    }
+
+    private static string SamplingEnded(Exception failure) => $"process sampling ended early ({failure.GetType().Name}: {failure.Message})";
 
     private static async Task<double?> QuietLoadAsync(RunDependencies dependencies, CancellationToken token)
     {

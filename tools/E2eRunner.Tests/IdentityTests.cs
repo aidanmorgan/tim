@@ -84,7 +84,7 @@ public sealed class IdentityTests : IDisposable
 
     /// <summary>A run of the real engine and preview that needs no suite toolchain (no tsx: any file fails before its process).</summary>
     private (RunOptions Options, RunDependencies Dependencies, string Output) Run(string bundle, IPortSource ports, IBundleWatcher watcher,
-        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Func<Task>? verifyArtifact = null, TimeSpan? httpTimeout = null)
+        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Func<Task>? verifyArtifact = null)
     {
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
@@ -98,7 +98,6 @@ public sealed class IdentityTests : IDisposable
             ParentEnvironment = Environment.GetEnvironmentVariables(),
             WallLimit = TimeSpan.FromMinutes(2),
             SuitePath = suitePath,
-            HttpTimeout = httpTimeout ?? TimeSpan.FromMinutes(2),
         };
         return (new RunOptions(_work.FullName, output, bundle, "lifecycle-test", files, 1, null, [], new Dictionary<string, string>()), dependencies,
             output);
@@ -262,12 +261,13 @@ public sealed class IdentityTests : IDisposable
         Assert.InRange(server.FileRequests, 0, BundleManifest.Parallelism);
     }
 
-    /// <summary>Kills the process that listens on the port and waits until it is gone. Synchronous: the suite-path lookup that calls it is.</summary>
-    private static void KillListener(int port)
+    /// <summary>Kills the process that listens on the port and waits until it is gone.</summary>
+    private static async Task KillListenerAsync(int port)
     {
+        var token = TestContext.Current.CancellationToken;
         using var lsof = Process.Start(new ProcessStartInfo("lsof", ["-nP", $"-iTCP:{port}", "-sTCP:LISTEN", "-t"]) { RedirectStandardOutput = true })!;
-        var listed = lsof.StandardOutput.ReadToEnd();
-        lsof.WaitForExit();
+        var listed = await lsof.StandardOutput.ReadToEndAsync(token);
+        await lsof.WaitForExitAsync(token);
         var pid = int.Parse(listed.Split('\n')[0].Trim(), CultureInfo.InvariantCulture);
         ProcessesTests.Kill(pid);
         Assert.True(ProcessesTests.Gone(pid), $"the preview {pid} still runs");
@@ -275,7 +275,7 @@ public sealed class IdentityTests : IDisposable
 
     // BH4-2/BH4-3/VG4-2: at the end of a finished run, a preview address that stops answering files is reported as "preview not
     // responding": the run is Incomplete (PreviewNotResponding) with that detail and header, not an identity change; the run's HTTP
-    // timeout is injected (3 s). Once the run is under way (the file's suite-path lookup), the preview process is killed and its port
+    // timeout is injected (3 s). While the run's one file waits for its release, the preview process is killed and its port
     // taken by a server that accepts and never answers a file. (Suspending the preview with SIGSTOP instead is not usable: the test
     // host is its parent, and a stopped child stalls the runtime's child-process tracking.)
     [Fact]
@@ -286,19 +286,17 @@ public sealed class IdentityTests : IDisposable
         RootOnlyServer? unanswering = null;
         try
         {
-            var (options, dependencies, output) = Run(Bundle("hung", "one"), ports, watcher, [new ScheduledFile("hang-preview", SuiteTiming.Parallel)],
-                label =>
-                {
-                    KillListener(ports.Last);
-                    unanswering = new RootOnlyServer(ports.Last);
-                    return label;
-                }, httpTimeout: TimeSpan.FromSeconds(3));
-            var summary = await RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken);
+            var summary = await RunWaitingAsync(Bundle("hung", "one"), async release =>
+            {
+                await KillListenerAsync(ports.Last);
+                unanswering = new RootOnlyServer(ports.Last);
+                await File.WriteAllTextAsync(release, "");
+            }, watcher, ports: ports, httpTimeout: TimeSpan.FromSeconds(3));
             Assert.Equal(Verdict.Incomplete, summary.Verdict);
             Assert.Equal(IncompleteReason.PreviewNotResponding, summary.Incomplete);
             Assert.StartsWith("preview not responding: ", summary.Detail, StringComparison.Ordinal);
             Assert.StartsWith("preview not responding: ", summary.Header["servedCheck.end"], StringComparison.Ordinal);
-            Assert.True(File.Exists(Path.Combine(output, "summary.json")));
+            Assert.Single(_work.GetFiles("summary.json", SearchOption.AllDirectories));
         }
         finally { unanswering?.Dispose(); }
     }
@@ -325,17 +323,15 @@ public sealed class IdentityTests : IDisposable
     {
         var ports = new CountingPorts();
         using var watcher = new SilentWatcher();
-        var (options, dependencies, output) = Run(Bundle("stopped-listening", "one"), ports, watcher,
-            [new ScheduledFile("kill-preview", SuiteTiming.Parallel)], label =>
-            {
-                KillListener(ports.Last);
-                return label;
-            });
-        var summary = await RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken);
+        var summary = await RunWaitingAsync(Bundle("stopped-listening", "one"), async release =>
+        {
+            await KillListenerAsync(ports.Last);
+            await File.WriteAllTextAsync(release, "");
+        }, watcher, ports: ports);
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("the end served check differs from the bundle", summary.Detail, StringComparison.Ordinal);
         Assert.Contains("could not be fetched", summary.Header["servedCheck.end"], StringComparison.Ordinal);
-        Assert.True(File.Exists(Path.Combine(output, "summary.json")));
+        Assert.Single(_work.GetFiles("summary.json", SearchOption.AllDirectories));
     }
 
     // ECH4-2 (Spec Change Log 3(c)): a caller cancellation during the preview start (no bundle change) still ends as a typed refusal,
@@ -540,7 +536,7 @@ public sealed class IdentityTests : IDisposable
     }
 
     private async Task<RunSummary> RunWaitingAsync(string bundle, Func<string, Task> duringRun, IBundleWatcher? watcher = null,
-        Func<Task<string>>? sources = null)
+        Func<Task<string>>? sources = null, IPortSource? ports = null, TimeSpan? httpTimeout = null)
     {
         var token = TestContext.Current.CancellationToken;
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
@@ -552,10 +548,11 @@ public sealed class IdentityTests : IDisposable
             VerifyArtifact = () => Task.CompletedTask, // These fixtures inject bundle/source boundaries independently of CI provenance.
             SuiteSources = sources ?? (() => Task.FromResult("fixed")),
             Watch = directory => watcher ?? new FileSystemBundleWatcher(directory),
-            Ports = new FreePortSource(),
+            Ports = ports ?? new FreePortSource(),
             TsxLoader = Toolchain.ResolveTsxLoader(Home),
             ParentEnvironment = parent,
             WallLimit = TimeSpan.FromMinutes(2),
+            HttpTimeout = httpTimeout ?? TimeSpan.FromMinutes(2),
             SuitePath = label => $"tools/E2eRunner.Tests/Fixtures/{label}.test.ts",
         };
         var options = new RunOptions(TestRepository.Root, output, bundle, "identity-test", [new ScheduledFile("wait", SuiteTiming.Parallel)], 1,

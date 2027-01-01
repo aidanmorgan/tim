@@ -33,7 +33,7 @@ internal static class Program
             GuardCheck.IlStripped when args.Length == 3 => Checks.IlStripped(Checks.ReadPairs(args[1]), args[2]),
             GuardCheck.Simd when args.Length >= 6 => await Checks.SimdAsync(args[1], args[2], args[3], args[4], args[5..]),
             GuardCheck.HostCopies => Checks.HostCopies(Checks.ReadPairs(args[1])),
-            GuardCheck.Compiled when args.Length == 3 => Checks.Compiled(args[1], Checks.ReadPairs(args[2])),
+            GuardCheck.Compiled when args.Length == 3 => await Checks.CompiledAsync(args[1], Checks.ReadPairs(args[2])),
             GuardCheck.IlStripped or GuardCheck.Simd or GuardCheck.Compiled => null,
             _ => throw new ArgumentOutOfRangeException(nameof(args), check, "Undefined guard check."),
         };

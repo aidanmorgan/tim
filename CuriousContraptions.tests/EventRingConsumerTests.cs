@@ -855,18 +855,16 @@ public sealed class EventRingConsumerTests
 
 
     /// <summary>Each ring copied into a SharedArrayBuffer and read once by the shipped reader, for its own epoch.</summary>
-    private static JsonElement[] RunReader(byte[][] rings)
+    private static async Task<JsonElement[]> RunReaderAsync(byte[][] rings)
     {
-        var path = Path.Combine(twodog.Engine.ResolveProjectDir(), ".runtime-build/tools/runtime/event-roundtrip.js");
-        var start = new ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = twodog.Engine.ResolveProjectDir() };
-        start.ArgumentList.Add("--experimental-vm-modules"); start.ArgumentList.Add("--no-warnings"); start.ArgumentList.Add(path);
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node could not be started; the reader comparison needs it.");
-        node.StandardInput.Write(JsonSerializer.Serialize(new { rings = rings.Select(Convert.ToHexString) }));
-        node.StandardInput.Close();
-        var stdout = node.StandardOutput.ReadToEndAsync(); var stderr = node.StandardError.ReadToEndAsync();
-        Assert.True(node.WaitForExit(30_000), "The reader script did not finish within 30 s.");
-        Assert.True(node.ExitCode == 0, $"The reader script failed ({node.ExitCode}): {stderr.Result}");
-        return JsonDocument.Parse(stdout.Result).RootElement.EnumerateArray().ToArray();
+        var project = twodog.Engine.ResolveProjectDir();
+        var start = new ProcessStartInfo("node", ["--experimental-vm-modules", "--no-warnings", Path.Combine(project, ".runtime-build/tools/runtime/event-roundtrip.js")])
+        {
+            WorkingDirectory = project,
+        };
+        var reader = await FinishedProcess.RunAsync(start, JsonSerializer.Serialize(new { rings = rings.Select(Convert.ToHexString) }), TimeSpan.FromSeconds(30));
+        Assert.True(reader.ExitCode == 0, $"The reader script failed ({reader.ExitCode}): {reader.Errors}");
+        return JsonDocument.Parse(reader.Output).RootElement.EnumerateArray().ToArray();
     }
 
     [Fact]
@@ -879,7 +877,7 @@ public sealed class EventRingConsumerTests
         var lapped = EventRingBuffer.Append(null, EventRingBuffer.Batch(new(4, 64, 77, 4), published.AsSpan(0, 4)));
         lapped = EventRingBuffer.Append(lapped, EventRingBuffer.Batch(new(4, 64, 77, 6), published.AsSpan(4)));
         EventRingMemory[] rings = [ring.Shared!, lapped];
-        var results = RunReader(rings.Select(shared => shared.Snapshot()).ToArray());
+        var results = await RunReaderAsync(rings.Select(shared => shared.Snapshot()).ToArray());
         for (var i = 0; i < rings.Length; i++)
         {
             var consumer = new EventRingConsumer();

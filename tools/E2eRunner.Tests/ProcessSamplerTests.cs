@@ -129,6 +129,58 @@ public sealed class ProcessSamplerTests
         Assert.Equal(expected, RunEngine.SamplerHeader(sampler));
     }
 
+    // Disposal waits for a sample that still reads the table, so the memory it finds counts. Control: disposal ends once the read ends.
+    [Fact]
+    public async Task DisposalWaitsForTheSampleThatStillRuns()
+    {
+        var release = new TaskCompletionSource();
+        var table = new FakeTable([], [new ProcessRow(100, 1, 10, "node suite")])
+        {
+            LaterFromRead = 2, // the first read is the registration's
+            LaterRows = [new ProcessRow(100, 1, 30, "node suite")],
+            DuringRead = read => read == 2 ? release.Task.WaitAsync(StallGuard) : Task.CompletedTask,
+        };
+        var sampler = new ProcessSampler(table, Timeout.InfiniteTimeSpan);
+        await sampler.RegisterAsync(100);
+        sampler.SampleOnTick();
+        var disposal = sampler.DisposeAsync().AsTask();
+        Assert.False(disposal.IsCompleted);
+        release.SetResult();
+        await disposal;
+        Assert.Equal(30 * 1024, sampler.PeakRssBytes);
+    }
+
+    // A tick's failure that is no refused read ends the sampling. The header says so, because the peak may then be too low.
+    [Fact]
+    public async Task TheRunHeaderReportsAFailureThatEndedTheSampling()
+    {
+        await using var sampler = new ProcessSampler(FailingTable(), Timeout.InfiniteTimeSpan);
+        sampler.SampleOnTick();
+        await sampler.DisposeAsync(); // as the run does before it writes the header
+        Assert.Equal("no sample skipped; process sampling ended early (InvalidOperationException: ps broke), so peakRssBytes may be too low",
+            RunEngine.SamplerHeader(sampler));
+    }
+
+    // The error of a failing run survives the sampler's own failure, which the error output names.
+    [Fact]
+    public async Task AFailedSampleDoesNotReplaceTheErrorInFlight()
+    {
+        var inFlight = new RunnerException(RunnerError.ProcessNotStopped, "the suite still runs");
+        await using var sampler = new ProcessSampler(FailingTable(), Timeout.InfiniteTimeSpan);
+        var thrown = await Assert.ThrowsAsync<RunnerException>(async () =>
+        {
+            await using var sampling = sampler;
+            sampler.SampleOnTick();
+            throw inFlight;
+        });
+        Assert.Same(inFlight, thrown);
+        await using var errors = new StringWriter();
+        await RunEngine.ReportSamplingFailureAsync(sampler, errors);
+        Assert.Equal("process sampling ended early (InvalidOperationException: ps broke)", errors.ToString().Trim());
+    }
+
+    private static FakeTable FailingTable() => new([], []) { DuringRead = _ => Task.FromException(new InvalidOperationException("ps broke")) };
+
     public enum SystemQuery { LoadAverage, MachineMemory }
 
     // A system query (sysctl) that exits non-zero (even with output that would parse) or prints what does not parse is a typed

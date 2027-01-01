@@ -8,24 +8,46 @@ internal sealed record FinishedProcess(int ExitCode, string Output, string Error
     /// <summary>A program that does not end within the limit, where there is one, is stopped and fails the test.</summary>
     internal static async Task<FinishedProcess> RunAsync(ProcessStartInfo start, string? input = null, TimeSpan? limit = null)
     {
-        var cancellation = TestContext.Current.CancellationToken;
-        start.RedirectStandardInput = input is not null;
+        using var process = Start(start, takesInput: input is not null);
+        return await FinishAsync(process, input, limit, TestContext.Current.CancellationToken);
+    }
+
+    internal static Process Start(ProcessStartInfo start, bool takesInput)
+    {
+        start.RedirectStandardInput = takesInput;
         start.RedirectStandardOutput = start.RedirectStandardError = true;
         start.UseShellExecute = false;
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} could not be started; the test needs it.");
+        return Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} could not be started; the test needs it.");
+    }
+
+    /// <summary>Feeds and reads a program that <see cref="Start"/> started. The limit covers the input, the run and the output. Whatever
+    /// ends the wait early, the program and its children are stopped before this returns.</summary>
+    internal static async Task<FinishedProcess> FinishAsync(Process process, string? input, TimeSpan? limit, CancellationToken cancellation)
+    {
+        // Read from the start: a program whose output nobody takes stops reading its input.
+        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var exchange = ExchangeAsync(process, input, output, errors);
+        try { return await exchange.WaitAsync(limit ?? Timeout.InfiniteTimeSpan, cancellation); }
+        catch (Exception early)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(CancellationToken.None);
+            // The stop breaks the pipes, which ends these. Their errors only follow from it.
+            await Task.WhenAll(exchange, output, errors).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            if (early is TimeoutException) Assert.Fail($"{process.StartInfo.FileName} {string.Join(' ', process.StartInfo.ArgumentList)} did not finish within {limit}.");
+            throw;
+        }
+    }
+
+    private static async Task<FinishedProcess> ExchangeAsync(Process process, string? input, Task<string> output, Task<string> errors)
+    {
         if (input is not null)
         {
-            await process.StandardInput.WriteAsync(input.AsMemory(), cancellation);
+            await process.StandardInput.WriteAsync(input.AsMemory(), CancellationToken.None);
             process.StandardInput.Close();
         }
-        var output = process.StandardOutput.ReadToEndAsync(cancellation);
-        var errors = process.StandardError.ReadToEndAsync(cancellation);
-        try { await process.WaitForExitAsync(cancellation).WaitAsync(limit ?? Timeout.InfiniteTimeSpan, cancellation); }
-        catch (TimeoutException)
-        {
-            process.Kill();
-            Assert.Fail($"{start.FileName} {string.Join(' ', start.ArgumentList)} did not finish within {limit}.");
-        }
+        await process.WaitForExitAsync(CancellationToken.None);
         return new(process.ExitCode, await output, await errors);
     }
 }

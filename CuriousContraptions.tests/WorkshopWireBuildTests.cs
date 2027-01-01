@@ -49,60 +49,64 @@ public sealed class WorkshopWireBuildTests
 
     // S13: the field is added to the one schema's save root and incrementally updates both C# and TypeScript.
     [Fact]
-    public void AnAddedSchemaFieldIsAnAccessorInBothLanguagesAfterAnIncrementalBuild()
+    public async Task AnAddedSchemaFieldIsAnAccessorInBothLanguagesAfterAnIncrementalBuild()
     {
-        using var copy = WireBuildCopy.Create();
-        using var tsCopy = WireBuildCopy.CreateAbstractions();
-        copy.Build();
-        tsCopy.BuildTypeScript();
+        using var copy = await WireBuildCopy.CreateAsync();
+        using var tsCopy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.BuildAsync();
+        await tsCopy.BuildTypeScriptAsync();
         Assert.False(DeclaresProperty(copy.PathOf(Assembly), "SavedConstruction", "S5Probe"));
-        Assert.DoesNotContain("s5Probe():", File.ReadAllText(tsCopy.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
+        Assert.DoesNotContain("s5Probe():", await ReadTextAsync(tsCopy.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
 
-        copy.Edit("schemas/workshop_wire.fbs", "table SavedConstruction (authoring) {\n", "table SavedConstruction (authoring) {\n    s5_probe: uint32;\n");
-        tsCopy.Edit("schemas/workshop_wire.fbs", "table SavedConstruction (authoring) {\n", "table SavedConstruction (authoring) {\n    s5_probe: uint32;\n");
-        copy.Build();
-        tsCopy.BuildTypeScript();
+        await copy.EditAsync("schemas/workshop_wire.fbs", "table SavedConstruction (authoring) {\n", "table SavedConstruction (authoring) {\n    s5_probe: uint32;\n");
+        await tsCopy.EditAsync("schemas/workshop_wire.fbs", "table SavedConstruction (authoring) {\n", "table SavedConstruction (authoring) {\n    s5_probe: uint32;\n");
+        await copy.BuildAsync();
+        await tsCopy.BuildTypeScriptAsync();
 
         Assert.True(DeclaresProperty(copy.PathOf(Assembly), "SavedConstruction", "S5Probe"));
-        Assert.Contains("s5Probe():", File.ReadAllText(tsCopy.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
+        Assert.Contains("s5Probe():", await ReadTextAsync(tsCopy.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(tsCopy.TypeScript(), tsCopy.PathOf("schemas")));
     }
 
     [Fact]
-    public void AGlobalWireSchemaPathCannotSelectAnotherSchema()
+    public async Task AGlobalWireSchemaPathCannotSelectAnotherSchema()
     {
-        using var csharp = WireBuildCopy.Create();
-        using var typescript = WireBuildCopy.CreateAbstractions();
-        csharp.Build("-p:WireSchemaPath=" + WriteForeignSchema(csharp));
-        typescript.BuildTypeScript(options: ["-p:WireSchemaPath=" + WriteForeignSchema(typescript)]);
+        using var csharp = await WireBuildCopy.CreateAsync();
+        using var typescript = await WireBuildCopy.CreateAbstractionsAsync();
+        await csharp.BuildAsync("-p:WireSchemaPath=" + await WriteForeignSchemaAsync(csharp));
+        await typescript.BuildTypeScriptAsync(options: ["-p:WireSchemaPath=" + await WriteForeignSchemaAsync(typescript)]);
         Assert.False(DeclaresProperty(csharp.PathOf(Assembly), "SavedConstruction", "ForeignOnly"));
-        Assert.DoesNotContain("foreignOnly():", File.ReadAllText(typescript.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
+        Assert.DoesNotContain("foreignOnly():", await ReadTextAsync(typescript.PathOf(SavedConstructionModule)), StringComparison.Ordinal);
     }
 
-    private static string WriteForeignSchema(WireBuildCopy copy)
+    private static Task<string> ReadTextAsync(string path) => File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+
+    private static Task WriteTextAsync(string path, string text) => File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
+
+    private static async Task<string> WriteForeignSchemaAsync(WireBuildCopy copy)
     {
         var path = copy.PathOf("foreign/" + OneSchema);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, File.ReadAllText(copy.PathOf(OneSchema)).Replace(
+        await WriteTextAsync(path, (await ReadTextAsync(copy.PathOf(OneSchema))).Replace(
             "table SavedConstruction (authoring) {\n", "table SavedConstruction (authoring) {\n    foreign_only: uint32;\n", StringComparison.Ordinal));
         return path;
     }
 
     [Fact]
-    public void AnUnchangedSchemaAndCompilerSelectionDoNotRegenerate()
+    public async Task AnUnchangedSchemaAndCompilerSelectionDoNotRegenerate()
     {
-        using var copy = WireBuildCopy.Create();
-        copy.Build();
+        using var copy = await WireBuildCopy.CreateAsync();
+        await copy.BuildAsync();
         var current = copy.GeneratedSources();
 
-        copy.Build();
+        await copy.BuildAsync();
         Assert.Equal(current, copy.GeneratedSources());
 
         // Each input is changed alone, after a build that left everything current.
         foreach (var changedInput in new[] { OneSchema, "tools/runtime/FlatcCompiler.targets", "tools/runtime/RuntimeTypeScript.targets" })
         {
             File.SetLastWriteTimeUtc(copy.PathOf(changedInput), DateTime.UtcNow);
-            copy.Build();
+            await copy.BuildAsync();
             var rebuilt = copy.GeneratedSources();
             Assert.Equal(current.Keys.Order(StringComparer.Ordinal), rebuilt.Keys.Order(StringComparer.Ordinal));
             Assert.All(current, source => Assert.True(rebuilt[source.Key] > source.Value, $"{source.Key} was not regenerated after {changedInput} changed"));
@@ -113,27 +117,27 @@ public sealed class WorkshopWireBuildTests
     // T3: a current set is reused across configurations. A touched schema, explicit Clean, and interrupted publication
     // states each cause the generation target to write a complete set. The entry module is published last.
     [Fact]
-    public void AnUnchangedSchemaDoesNotRegenerateTypeScript()
+    public async Task AnUnchangedSchemaDoesNotRegenerateTypeScript()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
-        copy.BuildTypeScript(configuration: "Release");
+        await copy.BuildTypeScriptAsync(configuration: "Release");
         var first = copy.TypeScriptWriteTimes();
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
 
-        copy.BuildTypeScript();
-        copy.BuildTypeScript(configuration: "Release");
+        await copy.BuildTypeScriptAsync();
+        await copy.BuildTypeScriptAsync(configuration: "Release");
         Assert.Equal(first, copy.TypeScriptWriteTimes());
 
         File.SetLastWriteTimeUtc(copy.PathOf("schemas/workshop_wire.fbs"), DateTime.UtcNow);
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         var touched = copy.TypeScriptWriteTimes();
         Assert.Equal(first.Keys.Order(StringComparer.Ordinal), touched.Keys.Order(StringComparer.Ordinal));
         Assert.All(first, file => Assert.True(touched[file.Key] > file.Value, $"a touched schema did not regenerate {file.Key}"));
 
-        copy.CleanTypeScript();
+        await copy.CleanTypeScriptAsync();
         Assert.Equal(touched, copy.TypeScriptWriteTimes());
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         var rebuilt = copy.TypeScriptWriteTimes();
         Assert.All(touched, file => Assert.True(rebuilt[file.Key] > file.Value, $"Clean did not trigger regeneration of {file.Key}"));
         Assert.False(File.Exists(copy.PathOf(TypeScriptFolder + "/schemas.txt")));
@@ -141,19 +145,19 @@ public sealed class WorkshopWireBuildTests
         // Per-type files present, the entry module missing, one per-type file un-normalised and a staged file left over.
         File.Delete(copy.PathOf(TypeScriptEntry));
         var puzzleRecord = copy.PathOf(PuzzleRecordModule);
-        File.WriteAllText(puzzleRecord, File.ReadAllText(puzzleRecord).Replace("optionalEncoding?:flatbuffers.Encoding", "optionalEncoding?:any", StringComparison.Ordinal));
+        await WriteTextAsync(puzzleRecord, (await ReadTextAsync(puzzleRecord)).Replace("optionalEncoding?:flatbuffers.Encoding", "optionalEncoding?:any", StringComparison.Ordinal));
         Directory.CreateDirectory(copy.PathOf(TypeScriptStaging + "/curious-contraptions"));
-        File.WriteAllText(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire.ts"), "export {};\n");
+        await WriteTextAsync(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire.ts"), "export {};\n");
         Assert.NotEmpty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
 
         // The entry module older than a schema, with a staged set left over: regenerated, the staging folder cleared.
         var current = copy.TypeScriptWriteTimes();
         File.SetLastWriteTimeUtc(copy.PathOf(TypeScriptEntry), DateTime.UtcNow.AddDays(-1));
         Directory.CreateDirectory(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire"));
-        File.WriteAllText(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire/vec3f.ts"), "export class Vec3f {\n");
-        copy.BuildTypeScript();
+        await WriteTextAsync(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire/vec3f.ts"), "export class Vec3f {\n");
+        await copy.BuildTypeScriptAsync();
         var regenerated = copy.TypeScriptWriteTimes();
         Assert.Equal(current.Keys.Order(StringComparer.Ordinal), regenerated.Keys.Order(StringComparer.Ordinal));
         Assert.All(current, file => Assert.True(regenerated[file.Key] > file.Value, $"a stale entry module did not regenerate {file.Key}"));
@@ -161,28 +165,28 @@ public sealed class WorkshopWireBuildTests
 
         // Control: complete, current output with only empty staging folders left over is current and is not regenerated.
         Directory.CreateDirectory(copy.PathOf(TypeScriptStaging + "/curious-contraptions/wire"));
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.Equal(regenerated, copy.TypeScriptWriteTimes());
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
 
         // A current entry cannot hide a lost leaf. Removing the entry permits ordinary regeneration.
         File.Delete(copy.PathOf(PuzzleRecordModule));
         Assert.True(File.Exists(copy.PathOf(TypeScriptEntry)));
-        Assert.Contains("wire/puzzle-record.ts", RefusalLine(copy.TryBuildTypeScript(), "Missing generated TypeScript wire module"), StringComparison.Ordinal);
+        Assert.Contains("wire/puzzle-record.ts", RefusalLine(await copy.TryBuildTypeScriptAsync(), "Missing generated TypeScript wire module"), StringComparison.Ordinal);
         File.Delete(copy.PathOf(TypeScriptEntry));
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
     }
 
     [Fact]
-    public void AMissingCompiledWireLeafRegeneratesAnOtherwiseCurrentRuntime()
+    public async Task AMissingCompiledWireLeafRegeneratesAnOtherwiseCurrentRuntime()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
         var schema = copy.PathOf(OneSchema);
-        var original = File.ReadAllText(schema);
-        File.WriteAllText(schema, original + "\ntable S5cRetiredProbe { value: uint32; }\n");
-        copy.BuildRuntimeTypeScript();
+        var original = await ReadTextAsync(schema);
+        await WriteTextAsync(schema, original + "\ntable S5cRetiredProbe { value: uint32; }\n");
+        await copy.BuildRuntimeTypeScriptAsync();
         var compiledEntry = copy.PathOf(".runtime-build/" + Path.ChangeExtension(TypeScriptEntry, ".js"));
         var compiledLeaf = copy.PathOf(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
         var sourceEntry = File.GetLastWriteTimeUtc(copy.PathOf(TypeScriptEntry));
@@ -190,76 +194,76 @@ public sealed class WorkshopWireBuildTests
         File.Delete(compiledLeaf);
         Assert.True(File.Exists(compiledEntry));
 
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
 
         Assert.True(File.Exists(compiledLeaf));
         Assert.Equal(sourceEntry, File.GetLastWriteTimeUtc(copy.PathOf(TypeScriptEntry)));
 
         File.Delete(compiledEntry);
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
         Assert.True(File.Exists(compiledEntry));
         Assert.Equal(sourceEntry, File.GetLastWriteTimeUtc(copy.PathOf(TypeScriptEntry)));
 
         const string leafChange = "S5cLeafChange";
-        File.AppendAllText(copy.PathOf(PuzzleRecordModule), $"\nexport const {leafChange} = 1;\n");
-        copy.BuildRuntimeTypeScript();
-        Assert.Contains(leafChange, File.ReadAllText(compiledLeaf), StringComparison.Ordinal);
+        await File.AppendAllTextAsync(copy.PathOf(PuzzleRecordModule), $"\nexport const {leafChange} = 1;\n", TestContext.Current.CancellationToken);
+        await copy.BuildRuntimeTypeScriptAsync();
+        Assert.Contains(leafChange, await ReadTextAsync(compiledLeaf), StringComparison.Ordinal);
         Assert.Equal(sourceEntry, File.GetLastWriteTimeUtc(copy.PathOf(TypeScriptEntry)));
 
         const string retired = ".runtime-build/" + TypeScriptFolder + "/curious-contraptions/wire/s5c-retired-probe.js";
-        copy.LoadCompiledWireModule(retired);
-        var retiredModule = File.ReadAllText(copy.PathOf(retired));
-        File.WriteAllText(schema, original);
-        copy.BuildRuntimeTypeScript();
+        await copy.LoadCompiledWireModuleAsync(retired);
+        var retiredModule = await ReadTextAsync(copy.PathOf(retired));
+        await WriteTextAsync(schema, original);
+        await copy.BuildRuntimeTypeScriptAsync();
         Assert.False(File.Exists(copy.PathOf(retired)));
         var neighbor = copy.PathOf(".runtime-build/tools/e2e/neighbor.js");
         File.Copy(compiledLeaf, neighbor);
-        File.WriteAllText(copy.PathOf(retired), retiredModule);
+        await WriteTextAsync(copy.PathOf(retired), retiredModule);
         var compiledTime = File.GetLastWriteTimeUtc(compiledLeaf);
         Assert.True(File.Exists(compiledEntry));
 
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
 
         Assert.False(File.Exists(copy.PathOf(retired)));
         Assert.True(File.Exists(neighbor));
         Assert.Equal(compiledTime, File.GetLastWriteTimeUtc(compiledLeaf));
-        copy.LoadCompiledWireModule(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
+        await copy.LoadCompiledWireModuleAsync(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
     }
 
     [Fact]
-    public void ACurrentNpmMarkerStillRequiresThePinnedRootFlatBuffersInstall()
+    public async Task ACurrentNpmMarkerStillRequiresThePinnedRootFlatBuffersInstall()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
-        copy.BuildRuntimeTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
+        await copy.BuildRuntimeTypeScriptAsync();
         const string package = "node_modules/flatbuffers";
         var marker = File.GetLastWriteTimeUtc(copy.PathOf("node_modules/.package-lock.json"));
         var original = copy.PathOf("original-flatbuffers");
         Directory.Move(copy.PathOf(package), original);
 
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "The pinned root FlatBuffers installation is missing");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "The pinned root FlatBuffers installation is missing");
         Directory.CreateDirectory(copy.PathOf(package));
-        File.WriteAllText(copy.PathOf(package + "/package.json"), """{"version":"0.0.0"}""");
-        Assert.Contains("0.0.0", RefusalLine(copy.TryBuildRuntimeTypeScript(), "must equal the declared pin"), StringComparison.Ordinal);
+        await WriteTextAsync(copy.PathOf(package + "/package.json"), """{"version":"0.0.0"}""");
+        Assert.Contains("0.0.0", RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "must equal the declared pin"), StringComparison.Ordinal);
         Assert.Equal(marker, File.GetLastWriteTimeUtc(copy.PathOf("node_modules/.package-lock.json")));
 
         Directory.Delete(copy.PathOf(package), recursive: true);
         var sourceRuntime = Path.Combine(original, "js", "flatbuffers.js");
         File.Move(sourceRuntime, sourceRuntime + ".saved");
         Directory.CreateSymbolicLink(copy.PathOf(package), original);
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "FlatBuffers installation resolves outside its canonical root path");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "FlatBuffers installation resolves outside its canonical root path");
         Directory.Delete(copy.PathOf(package));
         File.Move(sourceRuntime + ".saved", sourceRuntime);
         Directory.Move(original, copy.PathOf(package));
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
         Assert.Equal(marker, File.GetLastWriteTimeUtc(copy.PathOf("node_modules/.package-lock.json")));
     }
 
     [Fact]
-    public void ALinkedNodeModulesRootRefusesStaleRestoreWithoutTouchingItsTarget()
+    public async Task ALinkedNodeModulesRootRefusesStaleRestoreWithoutTouchingItsTarget()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
         var local = copy.PathOf("node_modules");
         var foreign = Directory.CreateTempSubdirectory("wire-foreign-node-modules-");
         var installed = Path.Combine(foreign.FullName, "installed");
@@ -271,12 +275,12 @@ public sealed class WorkshopWireBuildTests
             File.SetLastWriteTimeUtc(marker, stale);
             var markerTime = File.GetLastWriteTimeUtc(marker);
             var sentinel = Path.Combine(installed, "fixture-sentinel");
-            File.WriteAllText(sentinel, "foreign installation");
+            await WriteTextAsync(sentinel, "foreign installation");
             Directory.CreateSymbolicLink(local, installed);
 
-            RefusalLine(copy.TryBuildRuntimeTypeScript(), "Linked or non-directory owned path: node_modules");
+            RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "Linked or non-directory owned path: node_modules");
             Assert.NotNull(new DirectoryInfo(local).LinkTarget);
-            Assert.Equal("foreign installation", File.ReadAllText(sentinel));
+            Assert.Equal("foreign installation", await ReadTextAsync(sentinel));
             Assert.Equal(markerTime, File.GetLastWriteTimeUtc(marker));
             Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
         }
@@ -289,10 +293,10 @@ public sealed class WorkshopWireBuildTests
     }
 
     [Fact]
-    public void LinkedGeneratedFilesAndDirectoriesRefuseBeforeOfflineGeneration()
+    public async Task LinkedGeneratedFilesAndDirectoriesRefuseBeforeOfflineGeneration()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.BuildTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.BuildTypeScriptAsync();
         var entry = copy.PathOf(TypeScriptEntry);
         File.SetLastWriteTimeUtc(entry, File.GetLastWriteTimeUtc(entry).AddDays(-1));
         var entryTime = File.GetLastWriteTimeUtc(entry);
@@ -300,7 +304,7 @@ public sealed class WorkshopWireBuildTests
         var saved = copy.PathOf("displaced-wire-leaf");
         File.Move(leaf, saved);
         File.CreateSymbolicLink(leaf, saved);
-        Assert.Contains("puzzle-record.ts", RefusalLine(copy.TryBuildTypeScript(), "Linked generated wire source"), StringComparison.Ordinal);
+        Assert.Contains("puzzle-record.ts", RefusalLine(await copy.TryBuildTypeScriptAsync(), "Linked generated wire source"), StringComparison.Ordinal);
         Assert.Equal(entryTime, File.GetLastWriteTimeUtc(entry));
         File.Delete(leaf);
         File.Move(saved, leaf);
@@ -309,52 +313,52 @@ public sealed class WorkshopWireBuildTests
         var displaced = copy.PathOf("displaced-wire-directory");
         Directory.Move(published, displaced);
         Directory.CreateSymbolicLink(published, displaced);
-        RefusalLine(copy.TryBuildTypeScript(), "Linked or non-directory owned path");
+        RefusalLine(await copy.TryBuildTypeScriptAsync(), "Linked or non-directory owned path");
         Assert.True(File.Exists(Path.Combine(displaced, "curious-contraptions", "wire.ts")));
         Directory.Delete(published);
         Directory.Move(displaced, published);
 
         var stage = copy.PathOf(TypeScriptStaging);
         Directory.CreateDirectory(displaced);
-        File.WriteAllText(Path.Combine(displaced, "fixture-sentinel"), "foreign staging");
+        await WriteTextAsync(Path.Combine(displaced, "fixture-sentinel"), "foreign staging");
         Directory.CreateSymbolicLink(stage, displaced);
-        Assert.Contains("WireTypeScriptStaging", RefusalLine(copy.TryBuildTypeScript(), "Linked or non-directory owned path"), StringComparison.Ordinal);
-        Assert.Equal("foreign staging", File.ReadAllText(Path.Combine(displaced, "fixture-sentinel")));
+        Assert.Contains("WireTypeScriptStaging", RefusalLine(await copy.TryBuildTypeScriptAsync(), "Linked or non-directory owned path"), StringComparison.Ordinal);
+        Assert.Equal("foreign staging", await ReadTextAsync(Path.Combine(displaced, "fixture-sentinel")));
         Directory.Delete(stage);
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
     }
 
     [Fact]
-    public void ALinkedGenerationStampRefusesFreshnessAndClean()
+    public async Task ALinkedGenerationStampRefusesFreshnessAndClean()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.BuildTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.BuildTypeScriptAsync();
         var stamp = copy.PathOf(TypeScriptStamp);
         var foreign = copy.PathOf("foreign-generation-stamp");
-        var sentinel = File.ReadAllText(stamp);
+        var sentinel = await ReadTextAsync(stamp);
         File.Move(stamp, foreign);
         File.CreateSymbolicLink(stamp, foreign);
 
-        Assert.Contains(".stamp", RefusalLine(copy.TryBuildTypeScript(), "Cannot use the wire generation stamp"), StringComparison.Ordinal);
-        RefusalLine(copy.TryProjectTarget("Clean"), "Cannot use the wire generation stamp");
+        Assert.Contains(".stamp", RefusalLine(await copy.TryBuildTypeScriptAsync(), "Cannot use the wire generation stamp"), StringComparison.Ordinal);
+        RefusalLine(await copy.TryProjectTargetAsync("Clean"), "Cannot use the wire generation stamp");
         Assert.Equal(foreign, new FileInfo(stamp).LinkTarget);
-        Assert.Equal(sentinel, File.ReadAllText(foreign));
+        Assert.Equal(sentinel, await ReadTextAsync(foreign));
 
         File.Delete(stamp);
         File.Move(foreign, stamp);
-        copy.BuildTypeScript(options: ["-p:ArtifactsPath=" + copy.PathOf("isolated artifacts")]);
+        await copy.BuildTypeScriptAsync(options: ["-p:ArtifactsPath=" + copy.PathOf("isolated artifacts")]);
     }
 
     [Theory]
     [InlineData(".runtime-build/tools/e2e", true)]
     [InlineData(".runtime-build/tools/e2e/.wire/curious-contraptions/wire/retired-probe.js", false)]
     [InlineData("CuriousContraptions.web/wwwroot/tick-ring.js", false)]
-    public void LinkedRuntimeOutputsRefuseReuseReconciliationAndClean(string relativePath, bool directory)
+    public async Task LinkedRuntimeOutputsRefuseReuseReconciliationAndClean(string relativePath, bool directory)
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
-        copy.BuildRuntimeTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
+        await copy.BuildRuntimeTypeScriptAsync();
         var owned = copy.PathOf(relativePath);
         var foreign = copy.PathOf("foreign-runtime-output");
         string sentinelPath;
@@ -371,41 +375,41 @@ public sealed class WorkshopWireBuildTests
             sentinelPath = foreign;
         }
         const string sentinel = "foreign runtime output";
-        File.WriteAllText(sentinelPath, sentinel);
+        await WriteTextAsync(sentinelPath, sentinel);
 
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "Cannot use linked or invalid runtime output");
-        RefusalLine(copy.TryProjectTarget("ReconcileCompiledWireTypeScript"), "Cannot use linked or invalid runtime output");
-        RefusalLine(copy.TryProjectTarget("Clean"), "Cannot use linked or invalid runtime output");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "Cannot use linked or invalid runtime output");
+        RefusalLine(await copy.TryProjectTargetAsync("ReconcileCompiledWireTypeScript"), "Cannot use linked or invalid runtime output");
+        RefusalLine(await copy.TryProjectTargetAsync("Clean"), "Cannot use linked or invalid runtime output");
         Assert.Equal(foreign, new FileInfo(owned).LinkTarget);
-        Assert.Equal(sentinel, File.ReadAllText(sentinelPath));
+        Assert.Equal(sentinel, await ReadTextAsync(sentinelPath));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void WrongKindEmittedWirePathsRefuseReuseAdmissionAndClean(bool parent)
+    public async Task WrongKindEmittedWirePathsRefuseReuseAdmissionAndClean(bool parent)
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
-        copy.BuildRuntimeTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
+        await copy.BuildRuntimeTypeScriptAsync();
         var relativeLeaf = ".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js");
         var leaf = copy.PathOf(relativeLeaf);
         var path = parent ? Path.GetDirectoryName(leaf)! : leaf;
         var displaced = copy.PathOf("displaced-wire-output");
-        var sentinel = PrepareWrongKindOutput(path, displaced, parent);
+        var sentinel = await PrepareWrongKindOutputAsync(path, displaced, parent);
         var stamp = copy.PathOf(TypeScriptStamp);
-        var stampContents = File.ReadAllText(stamp);
+        var stampContents = await ReadTextAsync(stamp);
         var stampTime = File.GetLastWriteTimeUtc(stamp);
         var diagnostic = parent ? "Linked or non-directory owned path" : "Linked or non-file owned path";
 
         foreach (var target in new[] { "BuildRuntimeTypeScript", "AdmitRuntimeTypeScriptArtifacts", "ReconcileCompiledWireTypeScript", "Clean" })
         {
-            var refusal = RefusalLine(copy.TryProjectTarget(target), "Cannot use linked or invalid runtime output");
+            var refusal = RefusalLine(await copy.TryProjectTargetAsync(target), "Cannot use linked or invalid runtime output");
             Assert.Contains(diagnostic + ": " + path, refusal, StringComparison.Ordinal);
-            Assert.Equal("wrong-kind output sentinel", File.ReadAllText(sentinel));
+            Assert.Equal("wrong-kind output sentinel", await ReadTextAsync(sentinel));
         }
 
-        Assert.Equal(stampContents, File.ReadAllText(stamp));
+        Assert.Equal(stampContents, await ReadTextAsync(stamp));
         Assert.Equal(stampTime, File.GetLastWriteTimeUtc(stamp));
 
         if (parent)
@@ -418,37 +422,37 @@ public sealed class WorkshopWireBuildTests
         {
             Directory.Delete(path, recursive: true);
         }
-        copy.BuildRuntimeTypeScript();
-        copy.LoadCompiledWireModule(relativeLeaf);
+        await copy.BuildRuntimeTypeScriptAsync();
+        await copy.LoadCompiledWireModuleAsync(relativeLeaf);
     }
 
-    private static string PrepareWrongKindOutput(string path, string displaced, bool parent)
+    private static async Task<string> PrepareWrongKindOutputAsync(string path, string displaced, bool parent)
     {
         if (parent)
         {
             Directory.Move(path, displaced);
-            File.WriteAllText(path, "wrong-kind output sentinel");
+            await WriteTextAsync(path, "wrong-kind output sentinel");
             return path;
         }
 
         File.Move(path, displaced);
         Directory.CreateDirectory(path);
         var sentinel = Path.Combine(path, "sentinel");
-        File.WriteAllText(sentinel, "wrong-kind output sentinel");
+        await WriteTextAsync(sentinel, "wrong-kind output sentinel");
         return sentinel;
     }
 
     [Fact]
-    public void RuntimePathsAndAdmissionIgnoreGlobalAndInheritedRedirections()
+    public async Task RuntimePathsAndAdmissionIgnoreGlobalAndInheritedRedirections()
     {
         // The runtime build compiles the enum generator (tools/EnumMirror), and the .NET SDK cannot compile any C# project in a
         // directory whose path contains '|' (Csc drops it from the .editorconfig path, CS2001). The '|' stays in a source name.
-        using var copy = WireBuildCopy.CreateAbstractions("s5c runtime checkout ");
-        copy.PrepareRuntimeCompile();
-        File.WriteAllText(copy.PathOf("tools/runtime/pipe|proof.ts"), "export const probe = 1;\n");
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync("s5c runtime checkout ");
+        await copy.PrepareRuntimeCompileAsync();
+        await WriteTextAsync(copy.PathOf("tools/runtime/pipe|proof.ts"), "export const probe = 1;\n");
         var decoy = Directory.CreateDirectory(copy.PathOf("foreign paths")).FullName + "/";
         var sentinel = Path.Combine(decoy, "sentinel");
-        File.WriteAllText(sentinel, "foreign paths sentinel");
+        await WriteTextAsync(sentinel, "foreign paths sentinel");
         string[] paths =
         [
             "RuntimeTypeScriptRoot", "WireTypeScriptDirectory", "_WireOwnedIntermediateRoot", "_RuntimeTypeScriptOutput",
@@ -456,7 +460,7 @@ public sealed class WorkshopWireBuildTests
             "_WireOwnedBaseIntermediateRoot", "_RuntimeRestoreMarker", "_WireTypeScriptStaging",
             "_WireTypeScriptStamp", "_WireTypeScriptEntry", "_WireTypeScriptTargets", "_FlatcCompilerTargets", "_WireValidationDirectory"
         ];
-        var redirectedBuild = copy.TryProjectTarget("BuildRuntimeTypeScript", paths.Select(name => $"-p:{name}={decoy}").ToArray());
+        var redirectedBuild = await copy.TryProjectTargetAsync("BuildRuntimeTypeScript", paths.Select(name => $"-p:{name}={decoy}").ToArray());
         Assert.True(redirectedBuild.ExitCode == 0, redirectedBuild.Report);
         // The generation command passes the one schema file by its quoted full path, so this checkout path, which has spaces, gives a
         // complete module set. Control: most other cases build in a path without one.
@@ -464,11 +468,11 @@ public sealed class WorkshopWireBuildTests
         Assert.True(File.Exists(copy.PathOf(TypeScriptEntry)));
         Assert.True(File.Exists(copy.PathOf(TypeScriptStamp)));
         Assert.True(File.Exists(copy.PathOf("CuriousContraptions.web/wwwroot/tick-ring.js")));
-        copy.LoadCompiledWireModule(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
-        copy.LoadCompiledWireModule(".runtime-build/tools/runtime/pipe|proof.js");
+        await copy.LoadCompiledWireModuleAsync(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
+        await copy.LoadCompiledWireModuleAsync(".runtime-build/tools/runtime/pipe|proof.js");
 
         var inherited = new Dictionary<string, string> { ["_WireValidationDirectory"] = decoy };
-        var admission = copy.TryProjectTarget("AdmitRuntimeTypeScriptArtifacts",
+        var admission = await copy.TryProjectTargetAsync("AdmitRuntimeTypeScriptArtifacts",
             ["-getProperty:AdmittedWireSourceCount", "-getTargetResult:AdmitRuntimeTypeScriptArtifacts", "-p:AdmittedWireSourceCount=1"], inherited);
         Assert.True(admission.ExitCode == 0, admission.Report);
         using var result = JsonDocument.Parse(admission.Output);
@@ -478,7 +482,7 @@ public sealed class WorkshopWireBuildTests
         Assert.Equal(targetResult.GetProperty("Items").GetArrayLength().ToString(System.Globalization.CultureInfo.InvariantCulture), count);
         Assert.NotEqual("1", count);
         Assert.Equal([sentinel], Directory.GetFileSystemEntries(decoy));
-        Assert.Equal("foreign paths sentinel", File.ReadAllText(sentinel));
+        Assert.Equal("foreign paths sentinel", await ReadTextAsync(sentinel));
     }
 
     public enum StandaloneWireOutput { CSharpSource, CSharpStamp, PublishedTypeScript, StagedTypeScript, TypeScriptStamp }
@@ -494,10 +498,10 @@ public sealed class WorkshopWireBuildTests
     [InlineData(StandaloneWireOutput.StagedTypeScript, true)]
     [InlineData(StandaloneWireOutput.TypeScriptStamp, false)]
     [InlineData(StandaloneWireOutput.TypeScriptStamp, true)]
-    public void StandalonePreflightRefusesWrongKindBeforeAnyWrite(StandaloneWireOutput output, bool parent)
+    public async Task StandalonePreflightRefusesWrongKindBeforeAnyWrite(StandaloneWireOutput output, bool parent)
     {
         var csharp = output is StandaloneWireOutput.CSharpSource or StandaloneWireOutput.CSharpStamp;
-        using var copy = csharp ? WireBuildCopy.Create() : WireBuildCopy.CreateAbstractions();
+        using var copy = csharp ? await WireBuildCopy.CreateAsync() : await WireBuildCopy.CreateAbstractionsAsync();
         var path = copy.PathOf(output switch
         {
             StandaloneWireOutput.CSharpSource => GenerationFolder + "/CuriousContraptions/Wire/PuzzleRecord.cs",
@@ -509,16 +513,16 @@ public sealed class WorkshopWireBuildTests
         });
         if (parent)
             path = Path.GetDirectoryName(path)!;
-        var sentinel = PutWrongKindOutput(path, parent);
+        var sentinel = await PutWrongKindOutputAsync(path, parent);
         var diagnostic = parent ? "Linked or non-directory owned path" : "Linked or non-file owned path";
         var offline = copy.OfflineEnvironment();
         string[] targets = csharp ? ["GenerateWireAccessors", "Clean"] : ["GenerateWireTypeScript", "BuildRuntimeTypeScript", "Clean"];
 
         foreach (var target in targets)
         {
-            var refusal = RefusalLine(copy.TryProjectTarget(target, environment: offline), diagnostic);
+            var refusal = RefusalLine(await copy.TryProjectTargetAsync(target, environment: offline), diagnostic);
             Assert.Contains(path, refusal, StringComparison.Ordinal);
-            Assert.Equal("wrong-kind standalone sentinel", File.ReadAllText(sentinel));
+            Assert.Equal("wrong-kind standalone sentinel", await ReadTextAsync(sentinel));
             Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
             Assert.False(File.Exists(copy.PathOf(TypeScriptStamp)));
             Assert.False(File.Exists(copy.PathOf(GenerationFolder + "/.generated")));
@@ -526,43 +530,43 @@ public sealed class WorkshopWireBuildTests
         }
     }
 
-    private static string PutWrongKindOutput(string path, bool parent)
+    private static async Task<string> PutWrongKindOutputAsync(string path, bool parent)
     {
         var sentinel = parent ? path : Path.Combine(path, "sentinel");
         Directory.CreateDirectory(Path.GetDirectoryName(sentinel)!);
-        File.WriteAllText(sentinel, "wrong-kind standalone sentinel");
+        await WriteTextAsync(sentinel, "wrong-kind standalone sentinel");
         return sentinel;
     }
 
     [Fact]
-    public void ADirectoryAtTheNpmMarkerRefusesBeforeRestoreFreshness()
+    public async Task ADirectoryAtTheNpmMarkerRefusesBeforeRestoreFreshness()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         foreach (var manifest in new[] { "package.json", "package-lock.json" })
             File.Copy(Path.Combine(Root, manifest), copy.PathOf(manifest));
         var marker = copy.PathOf("node_modules/.package-lock.json");
-        var sentinel = PutWrongKindOutput(marker, parent: false);
+        var sentinel = await PutWrongKindOutputAsync(marker, parent: false);
 
-        var refusal = RefusalLine(copy.TryProjectTarget("RestoreRuntimeTypeScript", environment: copy.OfflineEnvironment()),
+        var refusal = RefusalLine(await copy.TryProjectTargetAsync("RestoreRuntimeTypeScript", environment: copy.OfflineEnvironment()),
             "Cannot use repository node_modules");
         Assert.Contains("Linked or non-file owned path: " + marker, refusal, StringComparison.Ordinal);
-        Assert.Equal("wrong-kind standalone sentinel", File.ReadAllText(sentinel));
+        Assert.Equal("wrong-kind standalone sentinel", await ReadTextAsync(sentinel));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void StandaloneGeneratorsPreserveSdkArtifactLayoutsWithoutNode(bool mixed)
+    public async Task StandaloneGeneratorsPreserveSdkArtifactLayoutsWithoutNode(bool mixed)
     {
-        using var csharp = WireBuildCopy.Create("wire|csharp checkout ");
-        using var typescript = WireBuildCopy.CreateAbstractions("wire|typescript checkout ");
+        using var csharp = await WireBuildCopy.CreateAsync("wire|csharp checkout ");
+        using var typescript = await WireBuildCopy.CreateAbstractionsAsync("wire|typescript checkout ");
         var artifacts = Directory.CreateTempSubdirectory("wire|external artifacts ");
         try
         {
             var redirect = "-p:ArtifactsPath=" + artifacts.FullName;
             string[] options = mixed ? [redirect, "-p:UseArtifactsIntermediateOutput=false"] : [redirect];
-            AssertCSharpOfflineLayout(csharp, options, mixed ? csharp.PathOf(ProjectDirectory) : artifacts.FullName);
-            AssertTypeScriptOfflineLayout(typescript, options, mixed ? typescript.PathOf("CuriousContraptions.Abstractions") : artifacts.FullName);
+            await AssertCSharpOfflineLayoutAsync(csharp, options, mixed ? csharp.PathOf(ProjectDirectory) : artifacts.FullName);
+            await AssertTypeScriptOfflineLayoutAsync(typescript, options, mixed ? typescript.PathOf("CuriousContraptions.Abstractions") : artifacts.FullName);
         }
         finally
         {
@@ -571,16 +575,16 @@ public sealed class WorkshopWireBuildTests
     }
 
     [Fact]
-    public void BothOfflineGeneratorsPreserveLiteralDollarArguments()
+    public async Task BothOfflineGeneratorsPreserveLiteralDollarArguments()
     {
-        using var csharp = WireBuildCopy.Create("wire$literal csharp ");
-        using var typescript = WireBuildCopy.CreateAbstractions("wire$literal typescript ");
+        using var csharp = await WireBuildCopy.CreateAsync("wire$literal csharp ");
+        using var typescript = await WireBuildCopy.CreateAbstractionsAsync("wire$literal typescript ");
         var artifacts = Directory.CreateTempSubdirectory("wire$literal artifacts ");
         try
         {
             string[] options = ["-p:ArtifactsPath=" + artifacts.FullName];
-            AssertCSharpOfflineLayout(csharp, options, artifacts.FullName);
-            AssertTypeScriptOfflineLayout(typescript, options, artifacts.FullName);
+            await AssertCSharpOfflineLayoutAsync(csharp, options, artifacts.FullName);
+            await AssertTypeScriptOfflineLayoutAsync(typescript, options, artifacts.FullName);
         }
         finally
         {
@@ -589,83 +593,83 @@ public sealed class WorkshopWireBuildTests
     }
 
     [Fact]
-    public void RuntimeCompilerPreservesLiteralDollarCheckout()
+    public async Task RuntimeCompilerPreservesLiteralDollarCheckout()
     {
-        using var copy = WireBuildCopy.CreateAbstractions("wire$literal runtime ");
-        copy.PrepareRuntimeCompile();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync("wire$literal runtime ");
+        await copy.PrepareRuntimeCompileAsync();
 
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
 
-        copy.LoadCompiledWireModule(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
+        await copy.LoadCompiledWireModuleAsync(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
     }
 
-    private static void AssertCSharpOfflineLayout(WireBuildCopy copy, string[] options, string expectedRoot)
+    private static async Task AssertCSharpOfflineLayoutAsync(WireBuildCopy copy, string[] options, string expectedRoot)
     {
-        var paths = copy.Properties(["IntermediateOutputPath", "MSBuildProjectDirectory"], options);
+        var paths = await copy.PropertiesAsync(["IntermediateOutputPath", "MSBuildProjectDirectory"], options);
         var intermediate = Path.Combine(paths["MSBuildProjectDirectory"], paths["IntermediateOutputPath"].Replace('\\', Path.DirectorySeparatorChar));
         Assert.StartsWith(expectedRoot + Path.DirectorySeparatorChar, intermediate, StringComparison.Ordinal);
         var offline = copy.OfflineEnvironment();
-        AssertGeneratedOffline(copy, "GenerateWireAccessors", options, offline);
+        await AssertGeneratedOfflineAsync(copy, "GenerateWireAccessors", options, offline);
 
         var generated = Path.Combine(intermediate, "WireAccessors");
         var leaf = Path.Combine(generated, "CuriousContraptions", "Wire", "PuzzleRecord.cs");
         Assert.True(File.Exists(Path.Combine(generated, ".generated")));
         Assert.True(File.Exists(leaf));
         File.Delete(leaf);
-        AssertGeneratedOffline(copy, "GenerateWireAccessors", options, offline);
+        await AssertGeneratedOfflineAsync(copy, "GenerateWireAccessors", options, offline);
         var names = Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension);
         Assert.Equal(copy.SchemaTypes().Order(StringComparer.Ordinal), names.Order(StringComparer.Ordinal));
     }
 
-    private static void AssertTypeScriptOfflineLayout(WireBuildCopy copy, string[] options, string expectedRoot)
+    private static async Task AssertTypeScriptOfflineLayoutAsync(WireBuildCopy copy, string[] options, string expectedRoot)
     {
-        var paths = copy.Properties(["BaseIntermediateOutputPath", "MSBuildProjectDirectory"], options);
+        var paths = await copy.PropertiesAsync(["BaseIntermediateOutputPath", "MSBuildProjectDirectory"], options);
         var intermediate = Path.Combine(paths["MSBuildProjectDirectory"], paths["BaseIntermediateOutputPath"].Replace('\\', Path.DirectorySeparatorChar));
         Assert.StartsWith(expectedRoot + Path.DirectorySeparatorChar, intermediate, StringComparison.Ordinal);
         var offline = copy.OfflineEnvironment();
-        AssertGeneratedOffline(copy, "GenerateWireTypeScript", options, offline);
+        await AssertGeneratedOfflineAsync(copy, "GenerateWireTypeScript", options, offline);
         Assert.True(File.Exists(Path.Combine(intermediate, "WireTypeScript", ".stamp")));
         File.Delete(copy.PathOf(TypeScriptEntry));
-        AssertGeneratedOffline(copy, "GenerateWireTypeScript", options, offline);
+        await AssertGeneratedOfflineAsync(copy, "GenerateWireTypeScript", options, offline);
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
     }
 
-    private static void AssertGeneratedOffline(WireBuildCopy copy, string target, string[] options, IReadOnlyDictionary<string, string> offline)
+    private static async Task AssertGeneratedOfflineAsync(WireBuildCopy copy, string target, string[] options, IReadOnlyDictionary<string, string> offline)
     {
-        var result = copy.TryProjectTarget(target, options, offline);
+        var result = await copy.TryProjectTargetAsync(target, options, offline);
         Assert.True(result.ExitCode == 0, result.Report);
         Assert.False(Directory.Exists(copy.PathOf("node_modules")));
     }
 
     [Fact]
-    public void LinkedCSharpAccessorOutputRefusesReuseAndClean()
+    public async Task LinkedCSharpAccessorOutputRefusesReuseAndClean()
     {
-        using var copy = WireBuildCopy.Create();
-        copy.Build();
+        using var copy = await WireBuildCopy.CreateAsync();
+        await copy.BuildAsync();
         var source = Directory.EnumerateFiles(copy.PathOf(GenerationFolder), "*.cs", SearchOption.AllDirectories).First();
         var foreign = copy.PathOf("foreign-csharp-accessor");
-        var sentinel = File.ReadAllText(source);
+        var sentinel = await ReadTextAsync(source);
         File.Move(source, foreign);
         File.CreateSymbolicLink(source, foreign);
 
-        RefusalLine(copy.TryBuild(), "Cannot use linked or invalid generated C# wire output");
-        RefusalLine(copy.TryProjectTarget("Clean"), "Cannot use linked or invalid generated C# wire output");
+        RefusalLine(await copy.TryBuildAsync(), "Cannot use linked or invalid generated C# wire output");
+        RefusalLine(await copy.TryProjectTargetAsync("Clean"), "Cannot use linked or invalid generated C# wire output");
         Assert.Equal(foreign, new FileInfo(source).LinkTarget);
-        Assert.Equal(sentinel, File.ReadAllText(foreign));
+        Assert.Equal(sentinel, await ReadTextAsync(foreign));
     }
 
     [Fact]
-    public void RetiredArtifactsRefuseBeforeTheGenerationWriter()
+    public async Task RetiredArtifactsRefuseBeforeTheGenerationWriter()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         string[] paths = [TypeScriptFolder + "/schemas.txt", "tools/e2e/package.json", "tools/e2e/package-lock.json"];
         foreach (var path in paths)
         {
             var retired = copy.PathOf(path);
             Directory.CreateDirectory(Path.GetDirectoryName(retired)!);
-            File.WriteAllText(retired, "obsolete");
+            await WriteTextAsync(retired, "obsolete");
             var stamp = File.GetLastWriteTimeUtc(retired);
-            Assert.Contains(retired, RefusalLine(copy.TryBuildTypeScript(), "Retired wire artifact"), StringComparison.Ordinal);
+            Assert.Contains(retired, RefusalLine(await copy.TryBuildTypeScriptAsync(), "Retired wire artifact"), StringComparison.Ordinal);
             Assert.Equal(stamp, File.GetLastWriteTimeUtc(retired));
             Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
             Assert.False(Directory.Exists(copy.PathOf(TypeScriptStaging)));
@@ -673,72 +677,73 @@ public sealed class WorkshopWireBuildTests
         }
 
         var extra = copy.PathOf("schemas/second.fbs");
-        File.WriteAllText(extra, "table Extra {}\n");
-        Assert.Contains("second.fbs", RefusalLine(copy.TryBuildTypeScript(), "Only the canonical wire schema"), StringComparison.Ordinal);
+        await WriteTextAsync(extra, "table Extra {}\n");
+        Assert.Contains("second.fbs", RefusalLine(await copy.TryBuildTypeScriptAsync(), "Only the canonical wire schema"), StringComparison.Ordinal);
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
         Assert.False(Directory.Exists(copy.PathOf(TypeScriptStaging)));
         File.Delete(extra);
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.True(File.Exists(copy.PathOf(TypeScriptEntry)));
     }
 
     [Fact]
-    public void RuntimeBuildRefusesIncompleteAndStaleGeneratedSourcesWithACurrentEntry()
+    public async Task RuntimeBuildRefusesIncompleteAndStaleGeneratedSourcesWithACurrentEntry()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
-        copy.BuildRuntimeTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
+        await copy.BuildRuntimeTypeScriptAsync();
         var entry = copy.PathOf(TypeScriptEntry);
         var leaf = copy.PathOf(PuzzleRecordModule);
-        var currentEntry = File.ReadAllText(entry);
+        var currentEntry = await ReadTextAsync(entry);
         var currentTime = File.GetLastWriteTimeUtc(leaf);
 
         File.SetLastWriteTimeUtc(leaf, File.GetLastWriteTimeUtc(copy.PathOf(OneSchema)).AddMinutes(-1));
-        try { RefusalLine(copy.TryBuildRuntimeTypeScript(), "is older than its generation inputs"); }
+        try { RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "is older than its generation inputs"); }
         finally { File.SetLastWriteTimeUtc(leaf, currentTime); }
 
-        File.WriteAllLines(entry, File.ReadLines(entry).Where(line => !line.Contains("wire/puzzle-record.js", StringComparison.Ordinal)).ToArray());
-        try { RefusalLine(copy.TryBuildRuntimeTypeScript(), "exports do not match the canonical schema"); }
-        finally { File.WriteAllText(entry, currentEntry); }
+        var entryLines = await File.ReadAllLinesAsync(entry, TestContext.Current.CancellationToken);
+        await File.WriteAllLinesAsync(entry, entryLines.Where(line => !line.Contains("wire/puzzle-record.js", StringComparison.Ordinal)), TestContext.Current.CancellationToken);
+        try { RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "exports do not match the canonical schema"); }
+        finally { await WriteTextAsync(entry, currentEntry); }
 
-        File.AppendAllText(entry, "\n  export { PuzzleRecord as Extra } from './wire/puzzle-record.js';\n");
-        try { RefusalLine(copy.TryBuildRuntimeTypeScript(), "exports do not match the canonical schema"); }
-        finally { File.WriteAllText(entry, currentEntry); }
+        await File.AppendAllTextAsync(entry, "\n  export { PuzzleRecord as Extra } from './wire/puzzle-record.js';\n", TestContext.Current.CancellationToken);
+        try { RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "exports do not match the canonical schema"); }
+        finally { await WriteTextAsync(entry, currentEntry); }
 
         var stray = Path.Combine(Path.GetDirectoryName(leaf)!, "unlisted.ts");
         File.Copy(leaf, stray);
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "Unlisted generated TypeScript wire module");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "Unlisted generated TypeScript wire module");
         Assert.True(File.Exists(stray));
         File.Delete(stray);
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
     }
 
     [Fact]
-    public void RootRuntimeAdmissionRequiresTheActualLocalCompilerEvenWithTscOnPath()
+    public async Task RootRuntimeAdmissionRequiresTheActualLocalCompilerEvenWithTscOnPath()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.PrepareRuntimeCompile();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.PrepareRuntimeCompileAsync();
         Assert.True(File.Exists(Path.Combine(Root, "node_modules", ".bin", "tsc")));
         var local = copy.PathOf("node_modules/typescript");
         var original = copy.PathOf("original-typescript");
         Directory.Move(local, original);
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "local TypeScript compiler node_modules/typescript/bin/tsc is missing");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "local TypeScript compiler node_modules/typescript/bin/tsc is missing");
         Directory.CreateSymbolicLink(local, original);
-        RefusalLine(copy.TryBuildRuntimeTypeScript(), "local TypeScript compiler node_modules/typescript/bin/tsc resolves outside its canonical root path");
+        RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "local TypeScript compiler node_modules/typescript/bin/tsc resolves outside its canonical root path");
         Directory.Delete(local);
         Directory.Move(original, local);
 
         var manifest = copy.PathOf("package.json");
-        var declared = File.ReadAllText(manifest);
+        var declared = await ReadTextAsync(manifest);
         using var rootManifest = JsonDocument.Parse(declared);
         var actualPin = rootManifest.RootElement.GetProperty("devDependencies").GetProperty("typescript").GetString()!;
-        File.WriteAllText(manifest, declared.Replace(actualPin, "0.0.0", StringComparison.Ordinal));
+        await WriteTextAsync(manifest, declared.Replace(actualPin, "0.0.0", StringComparison.Ordinal));
         copy.KeepRestoreMarkerCurrent();
         Assert.Contains($"reports Version {actualPin}, expected Version 0.0.0",
-            RefusalLine(copy.TryBuildRuntimeTypeScript(), "local TypeScript compiler reports"), StringComparison.Ordinal);
-        File.WriteAllText(manifest, declared);
+            RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "local TypeScript compiler reports"), StringComparison.Ordinal);
+        await WriteTextAsync(manifest, declared);
         copy.KeepRestoreMarkerCurrent();
-        copy.BuildRuntimeTypeScript();
+        await copy.BuildRuntimeTypeScriptAsync();
     }
 
     [Theory]
@@ -747,32 +752,32 @@ public sealed class WorkshopWireBuildTests
     [InlineData("tools/e2e/.wire/curious-contraptions/wire")]
     [InlineData(".runtime-build/tools/runtime")]
     [InlineData(".runtime-build/tools/e2e/.wire/curious-contraptions/wire")]
-    public void AFlatBuffersShadowRefusesRuntimeCompileAdmission(string importer)
+    public async Task AFlatBuffersShadowRefusesRuntimeCompileAdmission(string importer)
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         Directory.CreateDirectory(copy.PathOf("node_modules/flatbuffers"));
         File.Copy(Path.Combine(Root, "node_modules/flatbuffers/package.json"), copy.PathOf("node_modules/flatbuffers/package.json"));
-        copy.AssertNoFlatBuffersShadow();
+        await copy.AssertNoFlatBuffersShadowAsync();
 
         var shadow = importer + "/node_modules/flatbuffers";
         Directory.CreateDirectory(copy.PathOf(shadow));
-        Assert.Contains(copy.PathOf(shadow), RefusalLine(copy.TryBuildRuntimeTypeScript(), "shadows the pinned root package"), StringComparison.Ordinal);
+        Assert.Contains(copy.PathOf(shadow), RefusalLine(await copy.TryBuildRuntimeTypeScriptAsync(), "shadows the pinned root package"), StringComparison.Ordinal);
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
     }
 
     [Fact]
-    public void ARemovedSchemaTypeLeavesNoGeneratedSource()
+    public async Task ARemovedSchemaTypeLeavesNoGeneratedSource()
     {
-        using var copy = WireBuildCopy.Create();
+        using var copy = await WireBuildCopy.CreateAsync();
         var schema = copy.PathOf("schemas/workshop_wire.fbs");
-        var original = File.ReadAllText(schema);
-        File.WriteAllText(schema, original + "\ntable S5RemovedProbe {\n    value: uint32;\n}\n");
-        copy.Build();
+        var original = await ReadTextAsync(schema);
+        await WriteTextAsync(schema, original + "\ntable S5RemovedProbe {\n    value: uint32;\n}\n");
+        await copy.BuildAsync();
         Assert.Contains("S5RemovedProbe", copy.GeneratedTypeNames());
         Assert.Contains("S5RemovedProbe", DeclaredWireTypes(copy.PathOf(Assembly)));
 
-        File.WriteAllText(schema, original);
-        copy.Build();
+        await WriteTextAsync(schema, original);
+        await copy.BuildAsync();
 
         Assert.DoesNotContain("S5RemovedProbe", copy.GeneratedTypeNames());
         Assert.DoesNotContain("S5RemovedProbe", DeclaredWireTypes(copy.PathOf(Assembly)));
@@ -780,19 +785,19 @@ public sealed class WorkshopWireBuildTests
 
     // T4: the removed table is appended after every declaration of the one schema.
     [Fact]
-    public void ARemovedSchemaTypeLeavesNoTypeScript()
+    public async Task ARemovedSchemaTypeLeavesNoTypeScript()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         var schema = copy.PathOf("schemas/workshop_wire.fbs");
-        var original = File.ReadAllText(schema);
-        File.WriteAllText(schema, original + "\ntable\n    S5bRemovedProbe { value: uint32; } table S5bInlineProbe { value: uint32; }\n");
-        copy.BuildTypeScript();
+        var original = await ReadTextAsync(schema);
+        await WriteTextAsync(schema, original + "\ntable\n    S5bRemovedProbe { value: uint32; } table S5bInlineProbe { value: uint32; }\n");
+        await copy.BuildTypeScriptAsync();
         Assert.Contains("S5bRemovedProbe", copy.TypeScriptExports());
         Assert.Contains("S5bInlineProbe", copy.TypeScriptExports());
         Assert.Single(copy.TypeScript(), file => file.Value.Contains("export class S5bRemovedProbe implements flatbuffers.IUnpackableObject<S5bRemovedProbeT> {", StringComparison.Ordinal));
 
-        File.WriteAllText(schema, original);
-        copy.BuildTypeScript();
+        await WriteTextAsync(schema, original);
+        await copy.BuildTypeScriptAsync();
 
         Assert.DoesNotContain("S5bRemovedProbe", copy.TypeScriptExports());
         Assert.DoesNotContain("S5bInlineProbe", copy.TypeScriptExports());
@@ -805,23 +810,23 @@ public sealed class WorkshopWireBuildTests
     // the closed grammar, so the case asserts on the refusal line, never through the one schema reader. Control: every other
     // case builds a complete module set from the one file.
     [Fact]
-    public void TypeScriptOutsideTheWireNamespaceRefusesTheBuild()
+    public async Task TypeScriptOutsideTheWireNamespaceRefusesTheBuild()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
-        copy.BuildTypeScript();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
+        await copy.BuildTypeScriptAsync();
         var generated = copy.TypeScriptWriteTimes();
         var schema = copy.PathOf(OneSchema);
-        var originalSchema = File.ReadAllText(schema);
+        var originalSchema = await ReadTextAsync(schema);
         var originalWriteTime = File.GetLastWriteTimeUtc(schema);
-        File.AppendAllText(schema, "\nnamespace S5bOther;\n\ntable S5bOtherRecord {\n    value: uint32;\n}\n");
+        await File.AppendAllTextAsync(schema, "\nnamespace S5bOther;\n\ntable S5bOtherRecord {\n    value: uint32;\n}\n", TestContext.Current.CancellationToken);
 
-        var stray = RefusalLine(copy.TryBuildTypeScript(), "wrote TypeScript outside the wire namespace's module");
+        var stray = RefusalLine(await copy.TryBuildTypeScriptAsync(), "wrote TypeScript outside the wire namespace's module");
 
         Assert.Contains("s5b-other", stray, StringComparison.Ordinal);
         Assert.Equal(generated, copy.TypeScriptWriteTimes());
-        File.WriteAllText(schema, originalSchema);
+        await WriteTextAsync(schema, originalSchema);
         File.SetLastWriteTimeUtc(schema, originalWriteTime);
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
         Assert.Equal(generated, copy.TypeScriptWriteTimes());
         Assert.Empty(WorkshopWireTypeScriptTests.GeneratedTypeScriptViolations(copy.TypeScript(), copy.PathOf("schemas")));
     }
@@ -835,24 +840,24 @@ public sealed class WorkshopWireBuildTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ABadDigestAtTheCanonicalCompilerLeafRefusesGeneration(bool typescript)
+    public async Task ABadDigestAtTheCanonicalCompilerLeafRefusesGeneration(bool typescript)
     {
-        using var copy = typescript ? WireBuildCopy.CreateAbstractions() : WireBuildCopy.Create();
+        using var copy = typescript ? await WireBuildCopy.CreateAbstractionsAsync() : await WireBuildCopy.CreateAsync();
         var redirect = "-p:FlatcCacheRoot=" + copy.PathOf("isolated cache");
-        var compiler = copy.Properties(["FlatcPath", "FlatcCacheDirectory"], redirect)["FlatcPath"];
+        var compiler = (await copy.PropertiesAsync(["FlatcPath", "FlatcCacheDirectory"], redirect))["FlatcPath"];
         Directory.CreateDirectory(Path.GetDirectoryName(compiler)!);
         const string invalidCompiler = "cache fixture with a mismatched digest";
-        File.WriteAllText(compiler, invalidCompiler);
+        await WriteTextAsync(compiler, invalidCompiler);
         var originalTime = File.GetLastWriteTimeUtc(compiler);
         var actualDigest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(invalidCompiler)));
 
-        var result = typescript ? copy.TryBuildTypeScript(options: [redirect]) : copy.TryBuild(redirect);
+        var result = typescript ? await copy.TryBuildTypeScriptAsync(options: [redirect]) : await copy.TryBuildAsync(redirect);
         var refusal = RefusalLine(result, "The cached FlatBuffers compiler");
         Assert.Contains(compiler, refusal, StringComparison.Ordinal);
         Assert.Contains(actualDigest, refusal, StringComparison.OrdinalIgnoreCase);
         Assert.Contains($"the pinned digest is {copy.PinnedCompilerDigest}", refusal, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("It was not run or replaced.", refusal, StringComparison.Ordinal);
-        Assert.Equal(invalidCompiler, File.ReadAllText(compiler));
+        Assert.Equal(invalidCompiler, await ReadTextAsync(compiler));
         Assert.Equal(originalTime, File.GetLastWriteTimeUtc(compiler));
         Assert.False(File.Exists(copy.PathOf(IntermediateAssembly)));
         Assert.False(File.Exists(copy.PathOf(Assembly)));
@@ -865,16 +870,16 @@ public sealed class WorkshopWireBuildTests
     [InlineData(SdkAccessorLayout.Default)]
     [InlineData(SdkAccessorLayout.ExternalArtifacts)]
     [InlineData(SdkAccessorLayout.MixedArtifacts)]
-    public void ANonIncrementalBuildRegeneratesAndCompiles(SdkAccessorLayout layout)
+    public async Task ANonIncrementalBuildRegeneratesAndCompiles(SdkAccessorLayout layout)
     {
-        using var copy = WireBuildCopy.Create();
+        using var copy = await WireBuildCopy.CreateAsync();
         var artifacts = layout == SdkAccessorLayout.Default ? null : Directory.CreateTempSubdirectory("wire-sdk-artifacts-");
         try
         {
             string[] options = artifacts is null ? [] : ["-p:ArtifactsPath=" + artifacts.FullName];
             if (layout == SdkAccessorLayout.MixedArtifacts)
                 options = [.. options, "-p:UseArtifactsIntermediateOutput=false"];
-            AssertSdkAccessorRebuild(copy, options);
+            await AssertSdkAccessorRebuildAsync(copy, options);
         }
         finally
         {
@@ -882,34 +887,34 @@ public sealed class WorkshopWireBuildTests
         }
     }
 
-    private static void AssertSdkAccessorRebuild(WireBuildCopy copy, string[] options)
+    private static async Task AssertSdkAccessorRebuildAsync(WireBuildCopy copy, string[] options)
     {
         Assert.Equal(copy.TrackedSources, copy.CSharpFiles());
-        var paths = copy.Properties(["IntermediateOutputPath", "OutputPath"], options);
+        var paths = await copy.PropertiesAsync(["IntermediateOutputPath", "OutputPath"], options);
         var intermediate = copy.PathOf(Path.Combine(ProjectDirectory, paths["IntermediateOutputPath"].Replace('\\', '/')));
         var generated = Path.Combine(intermediate, "WireAccessors");
         var assembly = copy.PathOf(Path.Combine(ProjectDirectory, paths["OutputPath"].Replace('\\', '/'), "CuriousContraptions.FlatBuffers.dll"));
 
-        copy.Build(options);
+        await copy.BuildAsync(options);
         var first = copy.GeneratedSources(generated);
         var schemaTypes = copy.SchemaTypes();
         Assert.Contains("SavedConstruction", schemaTypes);
         Assert.Contains("WorkshopCommand", schemaTypes);
         Assert.Empty(schemaTypes.Except(DeclaredWireTypes(assembly)));
         Assert.Equal(schemaTypes.Order(StringComparer.Ordinal), first.Keys.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
-        var writes = File.ReadAllLines(Path.Combine(intermediate, "CuriousContraptions.FlatBuffers.csproj.FileListAbsolute.txt"));
+        var writes = await File.ReadAllLinesAsync(Path.Combine(intermediate, "CuriousContraptions.FlatBuffers.csproj.FileListAbsolute.txt"), TestContext.Current.CancellationToken);
         Assert.Contains(writes, path => path.EndsWith("/WireAccessors/.generated", StringComparison.Ordinal));
         Assert.All(first.Keys, leaf => Assert.Contains(writes, path => path.EndsWith("/WireAccessors/" + leaf, StringComparison.Ordinal)));
-        copy.Build(options);
+        await copy.BuildAsync(options);
         Assert.Equal(first, copy.GeneratedSources(generated));
 
-        copy.Build([.. options, "--no-incremental"]);
+        await copy.BuildAsync([.. options, "--no-incremental"]);
 
         var rebuilt = copy.GeneratedSources(generated);
         Assert.Equal(first.Keys.Order(StringComparer.Ordinal), rebuilt.Keys.Order(StringComparer.Ordinal));
         Assert.All(first, source => Assert.True(rebuilt[source.Key] > source.Value, $"{source.Key} was not regenerated"));
         Assert.Empty(schemaTypes.Except(DeclaredWireTypes(assembly)));
-        var clean = copy.TryProjectTarget("Clean", options);
+        var clean = await copy.TryProjectTargetAsync("Clean", options);
         Assert.True(clean.ExitCode == 0, clean.Report);
         Assert.False(File.Exists(Path.Combine(generated, ".generated")));
         Assert.Empty(copy.GeneratedSources(generated));
@@ -924,23 +929,23 @@ public sealed class WorkshopWireBuildTests
     [InlineData("$(DefineConstants);S5_PROBE,ENABLE_SPAN_T")]
     [InlineData("$(DefineConstants);S5_PROBE;ENABLE_SPAN_T,S5_OTHER")]
     [InlineData("$(DefineConstants);S5_PROBE;ENABLE_SPAN_T S5_OTHER")]
-    public void ASpanAccessorDefineRefusesTheBuild(string defines)
+    public async Task ASpanAccessorDefineRefusesTheBuild(string defines)
     {
-        using var copy = WireBuildCopy.Create();
-        copy.SetDefines(defines);
+        using var copy = await WireBuildCopy.CreateAsync();
+        await copy.SetDefinesAsync(defines);
 
-        AssertSpanAccessorDefineRefused(copy, copy.TryBuild());
+        AssertSpanAccessorDefineRefused(copy, await copy.TryBuildAsync());
     }
 
     // The whole DefineConstants value: the global property replaces the project's defines, and DisableImplicitFrameworkDefines
     // stops the SDK appending its framework defines before compile, so the symbol is both first and last. The message
     // prints the value the refusal read.
     [Fact]
-    public void ASpanAccessorDefineAsTheWholeDefineListRefusesTheBuild()
+    public async Task ASpanAccessorDefineAsTheWholeDefineListRefusesTheBuild()
     {
-        using var copy = WireBuildCopy.Create();
+        using var copy = await WireBuildCopy.CreateAsync();
 
-        var result = copy.TryBuild("-p:DefineConstants=ENABLE_SPAN_T", "-p:DisableImplicitFrameworkDefines=true");
+        var result = await copy.TryBuildAsync("-p:DefineConstants=ENABLE_SPAN_T", "-p:DisableImplicitFrameworkDefines=true");
 
         AssertSpanAccessorDefineRefused(copy, result);
         Assert.Contains("in DefineConstants (ENABLE_SPAN_T).", result.Output, StringComparison.Ordinal);
@@ -961,22 +966,22 @@ public sealed class WorkshopWireBuildTests
     [Theory]
     [InlineData("$(DefineConstants);S5_PROBE;ENABLE_SPAN_TX")]
     [InlineData("$(DefineConstants);S5_PROBE;S5_ENABLE_SPAN_T")]
-    public void ADefineThatOnlyContainsTheSpanAccessorSymbolBuilds(string defines)
+    public async Task ADefineThatOnlyContainsTheSpanAccessorSymbolBuilds(string defines)
     {
-        using var copy = WireBuildCopy.Create();
-        copy.SetDefines(defines);
+        using var copy = await WireBuildCopy.CreateAsync();
+        await copy.SetDefinesAsync(defines);
 
-        copy.Build();
+        await copy.BuildAsync();
 
         Assert.True(File.Exists(copy.PathOf(Assembly)));
         Assert.NotEmpty(copy.GeneratedTypeNames());
     }
 
     [Fact]
-    public void AnUnsupportedBuildHostRefusesProvisioning()
+    public async Task AnUnsupportedBuildHostRefusesProvisioning()
     {
-        using var copy = WireBuildCopy.Create();
-        var result = copy.TryProvisionOnUnsupportedHost();
+        using var copy = await WireBuildCopy.CreateAsync();
+        var result = await copy.TryProvisionOnUnsupportedHostAsync();
 
         RefusalLine(result, $"has no release asset for this build host ({RuntimeInformation.OSDescription}, Arm).");
         Assert.False(File.Exists(copy.PathOf(IntermediateAssembly)));
@@ -986,67 +991,67 @@ public sealed class WorkshopWireBuildTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void BothGeneratorsUseTheSharedCompilerPinAndReceivingGuard(bool typescript)
+    public async Task BothGeneratorsUseTheSharedCompilerPinAndReceivingGuard(bool typescript)
     {
-        using var copy = typescript ? WireBuildCopy.CreateAbstractions() : WireBuildCopy.Create();
+        using var copy = typescript ? await WireBuildCopy.CreateAbstractionsAsync() : await WireBuildCopy.CreateAsync();
         string[] pins = ["FlatcVersion", "FlatcHostArchitecture", "FlatcAsset", "FlatcPath", "FlatcCacheDirectory",
             "FlatcArchiveSha256", "FlatcBinarySha256"];
-        var fixedPins = copy.Properties(pins);
+        var fixedPins = await copy.PropertiesAsync(pins);
         var attemptedOverrides = pins.Select(property => $"-p:{property}=foreign").ToArray();
-        Assert.Equal(fixedPins, copy.Properties(pins, attemptedOverrides));
+        Assert.Equal(fixedPins, await copy.PropertiesAsync(pins, attemptedOverrides));
 
         var cacheRoot = copy.PathOf("isolated cache");
         var redirect = "-p:FlatcCacheRoot=" + cacheRoot;
-        var cache = copy.Properties(["FlatcCacheDirectory", "FlatcPath"], redirect)["FlatcCacheDirectory"].TrimEnd('/');
+        var cache = (await copy.PropertiesAsync(["FlatcCacheDirectory", "FlatcPath"], redirect))["FlatcCacheDirectory"].TrimEnd('/');
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
         var foreign = Directory.CreateDirectory(copy.PathOf("foreign receiving directory")).FullName;
         var sentinel = Path.Combine(foreign, "fixture-sentinel");
-        File.WriteAllText(sentinel, "foreign compiler cache");
+        await WriteTextAsync(sentinel, "foreign compiler cache");
         Directory.CreateSymbolicLink(cache, foreign);
 
-        var result = typescript ? copy.TryBuildTypeScript(options: [redirect]) : copy.TryBuild(redirect);
+        var result = typescript ? await copy.TryBuildTypeScriptAsync(options: [redirect]) : await copy.TryBuildAsync(redirect);
         RefusalLine(result, "Cannot use linked or invalid FlatBuffers compiler receiving paths");
         Assert.Equal(foreign, new DirectoryInfo(cache).LinkTarget);
-        Assert.Equal("foreign compiler cache", File.ReadAllText(sentinel));
+        Assert.Equal("foreign compiler cache", await ReadTextAsync(sentinel));
     }
 
     [Fact]
-    public void ADirectoryAtThePinnedCompilerLeafRefusesBeforeDownload()
+    public async Task ADirectoryAtThePinnedCompilerLeafRefusesBeforeDownload()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         var redirect = "-p:FlatcCacheRoot=" + copy.PathOf("isolated cache");
-        var compiler = copy.Properties(["FlatcPath", "FlatcCacheDirectory"], redirect)["FlatcPath"];
+        var compiler = (await copy.PropertiesAsync(["FlatcPath", "FlatcCacheDirectory"], redirect))["FlatcPath"];
         Directory.CreateDirectory(compiler);
         var sentinel = Path.Combine(compiler, "sentinel");
-        File.WriteAllText(sentinel, "compiler leaf sentinel");
+        await WriteTextAsync(sentinel, "compiler leaf sentinel");
 
-        var result = copy.TryBuildTypeScript(options: [redirect, "-p:_FlatcReceivingStatus=0", "-p:_FlatcReceivingCheck="]);
+        var result = await copy.TryBuildTypeScriptAsync(options: [redirect, "-p:_FlatcReceivingStatus=0", "-p:_FlatcReceivingCheck="]);
         var refusal = RefusalLine(result, "Cannot use linked or invalid FlatBuffers compiler receiving paths");
         Assert.Contains("Linked or non-file owned path", refusal, StringComparison.Ordinal);
         Assert.Contains(compiler, refusal, StringComparison.Ordinal);
-        Assert.Equal("compiler leaf sentinel", File.ReadAllText(sentinel));
+        Assert.Equal("compiler leaf sentinel", await ReadTextAsync(sentinel));
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
     }
 
     [Fact]
-    public void ALinkedDownloadWorkspaceRefusesWithAValidCanonicalCompiler()
+    public async Task ALinkedDownloadWorkspaceRefusesWithAValidCanonicalCompiler()
     {
-        using var copy = WireBuildCopy.CreateAbstractions();
+        using var copy = await WireBuildCopy.CreateAbstractionsAsync();
         var workspace = copy.PathOf("CuriousContraptions.Abstractions/obj/Debug/net10.0/flatc-download");
         Directory.CreateDirectory(Path.GetDirectoryName(workspace)!);
         var foreign = Directory.CreateDirectory(copy.PathOf("foreign download workspace")).FullName;
         var sentinel = Path.Combine(foreign, "sentinel");
-        File.WriteAllText(sentinel, "download workspace sentinel");
+        await WriteTextAsync(sentinel, "download workspace sentinel");
         Directory.CreateSymbolicLink(workspace, foreign);
 
-        var refusal = RefusalLine(copy.TryBuildTypeScript(), "Cannot use linked or invalid FlatBuffers compiler receiving paths");
+        var refusal = RefusalLine(await copy.TryBuildTypeScriptAsync(), "Cannot use linked or invalid FlatBuffers compiler receiving paths");
         Assert.Contains("flatc-download", refusal, StringComparison.Ordinal);
         Assert.Equal(foreign, new DirectoryInfo(workspace).LinkTarget);
-        Assert.Equal("download workspace sentinel", File.ReadAllText(sentinel));
+        Assert.Equal("download workspace sentinel", await ReadTextAsync(sentinel));
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
 
         Directory.Delete(workspace);
-        copy.BuildTypeScript();
+        await copy.BuildTypeScriptAsync();
     }
 
     public enum ColdWorkspacePath { Archive, ExtractionDirectory, ExtractedCompiler }
@@ -1058,12 +1063,12 @@ public sealed class WorkshopWireBuildTests
     [InlineData(true, ColdWorkspacePath.Archive)]
     [InlineData(true, ColdWorkspacePath.ExtractionDirectory)]
     [InlineData(true, ColdWorkspacePath.ExtractedCompiler)]
-    public void ColdCompilerWorkspaceRefusesWrongKindsBeforeDownload(bool typescript, ColdWorkspacePath output)
+    public async Task ColdCompilerWorkspaceRefusesWrongKindsBeforeDownload(bool typescript, ColdWorkspacePath output)
     {
-        using var copy = typescript ? WireBuildCopy.CreateAbstractions() : WireBuildCopy.Create();
+        using var copy = typescript ? await WireBuildCopy.CreateAbstractionsAsync() : await WireBuildCopy.CreateAsync();
         var cacheRoot = copy.PathOf("empty compiler cache");
         var redirect = "-p:FlatcCacheRoot=" + cacheRoot;
-        var values = copy.Properties(["FlatcAsset", "IntermediateOutputPath", "MSBuildProjectDirectory"], redirect);
+        var values = await copy.PropertiesAsync(["FlatcAsset", "IntermediateOutputPath", "MSBuildProjectDirectory"], redirect);
         var workspace = Path.Combine(values["MSBuildProjectDirectory"], values["IntermediateOutputPath"].Replace('\\', '/'), "flatc-download");
         var blocked = Path.Combine(workspace, output switch
         {
@@ -1073,13 +1078,13 @@ public sealed class WorkshopWireBuildTests
             _ => throw new ArgumentOutOfRangeException(nameof(output))
         });
         var parent = output == ColdWorkspacePath.ExtractionDirectory;
-        var sentinel = PutWrongKindOutput(blocked, parent);
+        var sentinel = await PutWrongKindOutputAsync(blocked, parent);
 
-        var result = copy.TryProjectTarget(typescript ? "GenerateWireTypeScript" : "GenerateWireAccessors", [redirect], copy.OfflineEnvironment());
+        var result = await copy.TryProjectTargetAsync(typescript ? "GenerateWireTypeScript" : "GenerateWireAccessors", [redirect], copy.OfflineEnvironment());
         var refusal = RefusalLine(result, "Cannot use linked or invalid FlatBuffers compiler receiving paths");
         Assert.Contains((parent ? "Linked or non-directory owned path: " : "Linked or non-file owned path: ") + blocked,
             refusal, StringComparison.Ordinal);
-        Assert.Equal("wrong-kind standalone sentinel", File.ReadAllText(sentinel));
+        Assert.Equal("wrong-kind standalone sentinel", await ReadTextAsync(sentinel));
         Assert.False(Directory.Exists(cacheRoot));
         Assert.False(File.Exists(copy.PathOf(TypeScriptEntry)));
         Assert.False(File.Exists(copy.PathOf(GenerationFolder + "/.generated")));
@@ -1095,15 +1100,15 @@ public sealed class WorkshopWireBuildTests
     // minutes old and is swept. A host less than an hour from UTC cannot show that slip. The compiler's old write time shows
     // that the sweep selects by name, not age alone. Of the shared cache, only what this case controls is checked.
     [Fact]
-    public void ALeftoverTemporaryFileInTheCompilerCacheIsSweptWhenStaleAndNeverRun()
+    public async Task ALeftoverTemporaryFileInTheCompilerCacheIsSweptWhenStaleAndNeverRun()
     {
-        using var copy = WireBuildCopy.Create();
+        using var copy = await WireBuildCopy.CreateAsync();
         var sharedCache = Path.GetDirectoryName(copy.CachedCompiler)!;
         var sharedEntries = Directory.GetFileSystemEntries(sharedCache);
         var sharedWriteTime = File.GetLastWriteTimeUtc(copy.CachedCompiler);
         var cacheRoot = copy.PathOf("flatc cache");
         var redirect = "-p:FlatcCacheRoot=" + cacheRoot;
-        var properties = copy.Properties(["FlatcCacheDirectory", "FlatcPath"], redirect);
+        var properties = await copy.PropertiesAsync(["FlatcCacheDirectory", "FlatcPath"], redirect);
         var directory = properties["FlatcCacheDirectory"];
         var compiler = properties["FlatcPath"];
         Assert.StartsWith(cacheRoot + "/", compiler, StringComparison.Ordinal);
@@ -1112,15 +1117,16 @@ public sealed class WorkshopWireBuildTests
         var now = DateTime.UtcNow;
         File.SetLastWriteTimeUtc(compiler, now.AddDays(-2));
         var stale = Path.Combine(directory, $"flatc.{Guid.NewGuid():N}.tmp");
-        File.WriteAllBytes(stale, File.ReadAllBytes(copy.CachedCompiler)[..4096]);
+        var compilerBytes = await File.ReadAllBytesAsync(copy.CachedCompiler, TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(stale, compilerBytes[..4096], TestContext.Current.CancellationToken);
         File.SetLastWriteTimeUtc(stale, now.AddMinutes(-90));
         var fresh = Path.Combine(directory, $"flatc.{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(fresh, "not a compiler\n");
+        await WriteTextAsync(fresh, "not a compiler\n");
         File.SetLastWriteTimeUtc(fresh, now.AddMinutes(-10));
         var compilerWriteTime = File.GetLastWriteTimeUtc(compiler);
         var freshWriteTime = File.GetLastWriteTimeUtc(fresh);
 
-        copy.Build(redirect);
+        await copy.BuildAsync(redirect);
 
         Assert.Equal(copy.SchemaTypes().Order(StringComparer.Ordinal), copy.GeneratedTypeNames().Order(StringComparer.Ordinal));
         Assert.Equal(new[] { compiler, fresh }.Order(StringComparer.Ordinal), Directory.GetFiles(directory).Order(StringComparer.Ordinal));
@@ -1142,12 +1148,12 @@ public sealed class WorkshopWireBuildTests
     [Theory]
     [InlineData("flatc?cache", "flatcXcache", false)]
     [InlineData("flatc*cache", "flatcXYcache", true)]
-    public void AWildcardInTheCompilerCachePathRefusesTheBuild(string cacheName, string decoyName, bool cached)
+    public async Task AWildcardInTheCompilerCachePathRefusesTheBuild(string cacheName, string decoyName, bool cached)
     {
-        using var copy = WireBuildCopy.Create();
+        using var copy = await WireBuildCopy.CreateAsync();
         var cacheRoot = copy.PathOf(cacheName);
         var redirect = "-p:FlatcCacheRoot=" + cacheRoot;
-        var directory = copy.Properties(["FlatcCacheDirectory", "FlatcPath"], redirect)["FlatcCacheDirectory"];
+        var directory = (await copy.PropertiesAsync(["FlatcCacheDirectory", "FlatcPath"], redirect))["FlatcCacheDirectory"];
         Assert.StartsWith(cacheRoot + "/", directory, StringComparison.Ordinal);
         var now = DateTime.UtcNow;
         string[] entries = [];
@@ -1156,18 +1162,18 @@ public sealed class WorkshopWireBuildTests
             Directory.CreateDirectory(directory);
             File.Copy(copy.CachedCompiler, Path.Combine(directory, "flatc"));
             var stale = Path.Combine(directory, $"flatc.{Guid.NewGuid():N}.tmp");
-            File.WriteAllText(stale, "not a compiler\n");
+            await WriteTextAsync(stale, "not a compiler\n");
             File.SetLastWriteTimeUtc(stale, now.AddMinutes(-90));
             entries = Directory.GetFileSystemEntries(directory);
         }
         var decoyDirectory = copy.PathOf(decoyName) + directory[cacheRoot.Length..];
         Directory.CreateDirectory(decoyDirectory);
         var decoy = Path.Combine(decoyDirectory, $"flatc.{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(decoy, "not a compiler\n");
+        await WriteTextAsync(decoy, "not a compiler\n");
         File.SetLastWriteTimeUtc(decoy, now.AddDays(-1));
         var decoyWriteTime = File.GetLastWriteTimeUtc(decoy);
 
-        var result = copy.TryBuild(redirect);
+        var result = await copy.TryBuildAsync(redirect);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains($"The FlatBuffers compiler cache path \"{directory}\" contains a wildcard character", result.Output, StringComparison.Ordinal);
@@ -1225,9 +1231,9 @@ public sealed class WorkshopWireBuildTests
         public string CachedCompiler { get; private set; } = "";
         public string PinnedCompilerDigest { get; private set; } = "";
 
-        public static WireBuildCopy Create(string prefix = "s5-wire-build-")
+        public static async Task<WireBuildCopy> CreateAsync(string prefix = "s5-wire-build-")
         {
-            var listed = Run("git", ["-C", Root, "ls-files", "-z", "--", ProjectDirectory], Root);
+            var listed = await RunAsync("git", ["-C", Root, "ls-files", "-z", "--", ProjectDirectory], Root);
             Assert.True(listed.ExitCode == 0, $"git ls-files failed:\n{listed.Report}");
             var vendored = listed.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             string[] schemas = [OneSchema];
@@ -1241,7 +1247,7 @@ public sealed class WorkshopWireBuildTests
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.Copy(Path.Combine(Root, file), target);
                 }
-                copy.RequireCachedCompiler();
+                await copy.RequireCachedCompilerAsync();
                 return copy;
             }
             catch
@@ -1251,7 +1257,7 @@ public sealed class WorkshopWireBuildTests
             }
         }
 
-        public static WireBuildCopy CreateAbstractions(string prefix = "s5c-ts-build-")
+        public static async Task<WireBuildCopy> CreateAbstractionsAsync(string prefix = "s5c-ts-build-")
         {
             var copy = new WireBuildCopy(Directory.CreateTempSubdirectory(prefix), AbstractionsProjectFile, []);
             try
@@ -1262,7 +1268,7 @@ public sealed class WorkshopWireBuildTests
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.Copy(Path.Combine(Root, file), target);
                 }
-                copy.RequireCachedCompiler();
+                await copy.RequireCachedCompilerAsync();
                 return copy;
             }
             catch
@@ -1284,9 +1290,9 @@ public sealed class WorkshopWireBuildTests
 
         // Evaluation only (no target runs), before any build: a build with an empty cache would download the compiler and
         // write the cache, which these cases never do.
-        private void RequireCachedCompiler()
+        private async Task RequireCachedCompilerAsync()
         {
-            var properties = Properties(["FlatcPath", "FlatcBinarySha256"]);
+            var properties = await PropertiesAsync(["FlatcPath", "FlatcBinarySha256"]);
             CachedCompiler = properties["FlatcPath"];
             PinnedCompilerDigest = properties["FlatcBinarySha256"];
             if (File.Exists(CachedCompiler)) return;
@@ -1324,41 +1330,41 @@ public sealed class WorkshopWireBuildTests
         public Dictionary<string, DateTime> TypeScriptWriteTimes() => Directory.GetFiles(PathOf(TypeScriptFolder), "*", SearchOption.AllDirectories)
             .ToDictionary(path => Path.GetRelativePath(PathOf(TypeScriptFolder), path), File.GetLastWriteTimeUtc, StringComparer.Ordinal);
 
-        public void Edit(string relative, string find, string replacement)
+        public async Task EditAsync(string relative, string find, string replacement)
         {
             var path = PathOf(relative);
-            var text = File.ReadAllText(path);
+            var text = await ReadTextAsync(path);
             var index = text.IndexOf(find, StringComparison.Ordinal);
             Assert.True(index >= 0 && text.IndexOf(find, index + 1, StringComparison.Ordinal) < 0, $"{relative} must contain [{find}] exactly once");
-            File.WriteAllText(path, text.Replace(find, replacement, StringComparison.Ordinal));
+            await WriteTextAsync(path, text.Replace(find, replacement, StringComparison.Ordinal));
         }
 
         /// <summary>Sets DefineConstants in the copied project file's first property group, as a project would.</summary>
-        public void SetDefines(string defines) => Edit(ProjectFile, "<ImplicitUsings>disable</ImplicitUsings>\n",
+        public Task SetDefinesAsync(string defines) => EditAsync(ProjectFile, "<ImplicitUsings>disable</ImplicitUsings>\n",
             $"<ImplicitUsings>disable</ImplicitUsings>\n    <DefineConstants>{defines}</DefineConstants>\n");
 
-        public void Build(params string[] options)
+        public async Task BuildAsync(params string[] options)
         {
-            var result = TryBuild(options);
+            var result = await TryBuildAsync(options);
             Assert.True(result.ExitCode == 0, $"dotnet build failed:\n{result.Report}");
         }
 
-        public ChildResult TryBuild(params string[] options) =>
-            RunWithoutProvisioning(["build", PathOf(_projectFile), "-c", "Debug", "--disable-build-servers", .. options]);
+        public Task<ChildResult> TryBuildAsync(params string[] options) =>
+            RunWithoutProvisioningAsync(["build", PathOf(_projectFile), "-c", "Debug", "--disable-build-servers", .. options]);
 
-        public void BuildTypeScript(string configuration = "Debug", params string[] options)
+        public async Task BuildTypeScriptAsync(string configuration = "Debug", params string[] options)
         {
-            var result = TryBuildTypeScript(configuration, options);
+            var result = await TryBuildTypeScriptAsync(configuration, options);
             Assert.True(result.ExitCode == 0, $"dotnet msbuild -t:GenerateWireTypeScript failed:\n{result.Report}");
         }
 
-        public ChildResult TryBuildTypeScript(string configuration = "Debug", params string[] options) =>
-            RunWithoutProvisioning(["msbuild", PathOf(_projectFile), "-t:GenerateWireTypeScript", $"-p:Configuration={configuration}", .. options]);
+        public Task<ChildResult> TryBuildTypeScriptAsync(string configuration = "Debug", params string[] options) =>
+            RunWithoutProvisioningAsync(["msbuild", PathOf(_projectFile), "-t:GenerateWireTypeScript", $"-p:Configuration={configuration}", .. options]);
 
-        public ChildResult TryBuildRuntimeTypeScript() => TryProjectTarget("BuildRuntimeTypeScript");
+        public Task<ChildResult> TryBuildRuntimeTypeScriptAsync() => TryProjectTargetAsync("BuildRuntimeTypeScript");
 
-        public ChildResult TryProjectTarget(string target, string[]? options = null, IReadOnlyDictionary<string, string>? environment = null) =>
-            RunWithoutProvisioning(["msbuild", PathOf(_projectFile), "-t:" + target, "-p:Configuration=Debug", .. (options ?? [])], environment);
+        public Task<ChildResult> TryProjectTargetAsync(string target, string[]? options = null, IReadOnlyDictionary<string, string>? environment = null) =>
+            RunWithoutProvisioningAsync(["msbuild", PathOf(_projectFile), "-t:" + target, "-p:Configuration=Debug", .. (options ?? [])], environment);
 
         public Dictionary<string, string> OfflineEnvironment()
         {
@@ -1368,10 +1374,10 @@ public sealed class WorkshopWireBuildTests
             return new Dictionary<string, string> { ["PATH"] = tools };
         }
 
-        public ChildResult TryProvisionOnUnsupportedHost()
+        public async Task<ChildResult> TryProvisionOnUnsupportedHostAsync()
         {
             const string fixture = "unsupported-compiler-host.proj";
-            File.WriteAllText(PathOf(fixture), """
+            await WriteTextAsync(PathOf(fixture), """
                 <Project TreatAsLocalProperty="FlatcHostArchitecture;RuntimeTypeScriptRoot">
                   <PropertyGroup>
                     <FlatcHostArchitecture>Arm</FlatcHostArchitecture>
@@ -1380,33 +1386,33 @@ public sealed class WorkshopWireBuildTests
                   <Import Project="tools/runtime/FlatcCompiler.targets" />
                 </Project>
                 """);
-            return RunWithoutProvisioning(["msbuild", PathOf(fixture), "-t:ProvisionFlatBuffersCompiler"]);
+            return await RunWithoutProvisioningAsync(["msbuild", PathOf(fixture), "-t:ProvisionFlatBuffersCompiler"]);
         }
 
-        public void BuildRuntimeTypeScript()
+        public async Task BuildRuntimeTypeScriptAsync()
         {
-            var result = TryBuildRuntimeTypeScript();
+            var result = await TryBuildRuntimeTypeScriptAsync();
             Assert.True(result.ExitCode == 0, $"dotnet msbuild -t:BuildRuntimeTypeScript failed:\n{result.Report}");
         }
 
-        public void LoadCompiledWireModule(string path)
+        public async Task LoadCompiledWireModuleAsync(string path)
         {
-            var result = Run("node", [PathOf(path)], _directory.FullName);
+            var result = await RunAsync("node", [PathOf(path)], _directory.FullName);
             Assert.True(result.ExitCode == 0, result.Report);
         }
 
-        public void AssertNoFlatBuffersShadow()
+        public async Task AssertNoFlatBuffersShadowAsync()
         {
-            var result = Dotnet(["msbuild", PathOf(_projectFile), "-t:RejectFlatBuffersShadow"]);
+            var result = await DotnetAsync(["msbuild", PathOf(_projectFile), "-t:RejectFlatBuffersShadow"]);
             Assert.True(result.ExitCode == 0, result.Report);
         }
 
         private static readonly string[] RuntimeManifests = ["package.json", "package-lock.json"];
 
-        public void PrepareRuntimeCompile()
+        public async Task PrepareRuntimeCompileAsync()
         {
             const string config = "tsconfig.runtime.json";
-            using var tsconfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, config)));
+            using var tsconfig = JsonDocument.Parse(await ReadTextAsync(Path.Combine(Root, config)));
             var inputs = tsconfig.RootElement.GetProperty("include").EnumerateArray()
                 .Select(input => input.GetString()!)
                 .Where(path => !path.StartsWith("tools/e2e/.enums/", StringComparison.Ordinal)) // generated by the copy's own build
@@ -1437,7 +1443,7 @@ public sealed class WorkshopWireBuildTests
             File.Copy(Path.Combine(Root, "node_modules/.package-lock.json"), PathOf("node_modules/.package-lock.json"));
             KeepRestoreMarkerCurrent();
             // As in the checkout, one restore of the project also restores the enum generator it references.
-            var restored = TryProjectTarget("Restore");
+            var restored = await TryProjectTargetAsync("Restore");
             Assert.True(restored.ExitCode == 0, $"dotnet msbuild -t:Restore failed:\n{restored.Report}");
         }
 
@@ -1447,15 +1453,15 @@ public sealed class WorkshopWireBuildTests
             File.SetLastWriteTimeUtc(PathOf("node_modules/.package-lock.json"), latestInput);
         }
 
-        public void CleanTypeScript()
+        public async Task CleanTypeScriptAsync()
         {
-            var result = TryProjectTarget("Clean");
+            var result = await TryProjectTargetAsync("Clean");
             Assert.True(result.ExitCode == 0, $"dotnet msbuild -t:Clean failed:\n{result.Report}");
         }
 
-        private ChildResult RunWithoutProvisioning(string[] arguments, IReadOnlyDictionary<string, string>? environment = null)
+        private async Task<ChildResult> RunWithoutProvisioningAsync(string[] arguments, IReadOnlyDictionary<string, string>? environment = null)
         {
-            var result = Dotnet(arguments, environment);
+            var result = await DotnetAsync(arguments, environment);
             Assert.DoesNotContain(Download, result.Output, StringComparison.Ordinal);
             Assert.DoesNotContain(Download, result.Error, StringComparison.Ordinal);
             return result;
@@ -1463,20 +1469,20 @@ public sealed class WorkshopWireBuildTests
 
         /// <summary>The named properties as the copied project file evaluates them with the given build options; with two or
         /// more names, -getProperty prints one JSON object on stdout.</summary>
-        public Dictionary<string, string> Properties(string[] names, params string[] options)
+        public async Task<Dictionary<string, string>> PropertiesAsync(string[] names, params string[] options)
         {
-            var result = Dotnet(["msbuild", PathOf(_projectFile), .. options, .. names.Select(name => "-getProperty:" + name)]);
+            var result = await DotnetAsync(["msbuild", PathOf(_projectFile), .. options, .. names.Select(name => "-getProperty:" + name)]);
             Assert.True(result.ExitCode == 0, $"dotnet msbuild -getProperty failed:\n{result.Report}");
             using var document = JsonDocument.Parse(result.Output);
             return names.ToDictionary(name => name, name => document.RootElement.GetProperty("Properties").GetProperty(name).GetString() ?? "", StringComparer.Ordinal);
         }
 
-        private ChildResult Dotnet(string[] arguments, IReadOnlyDictionary<string, string>? environment = null)
+        private Task<ChildResult> DotnetAsync(string[] arguments, IReadOnlyDictionary<string, string>? environment = null)
         {
             var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } path
                 ? path
                 : throw new InvalidOperationException("DOTNET_HOST_PATH is not set, so the dotnet that runs this test cannot be found for the build child.");
-            return Run(host, [.. arguments, "-nologo", "-noAutoResponse", "-nodeReuse:false"], _directory.FullName, Path.Combine(Root, "node_modules", ".bin"), environment);
+            return RunAsync(host, [.. arguments, "-nologo", "-noAutoResponse", "-nodeReuse:false"], _directory.FullName, Path.Combine(Root, "node_modules", ".bin"), environment);
         }
 
         public void Dispose()
@@ -1487,7 +1493,7 @@ public sealed class WorkshopWireBuildTests
 
     // Each child inherits the test's environment except the variables through which this test host's own MSBuild and test
     // platform would reach the child build.
-    private static ChildResult Run(string program, string[] arguments, string workingDirectory, string? binOnPath = null,
+    private static async Task<ChildResult> RunAsync(string program, string[] arguments, string workingDirectory, string? binOnPath = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo(program)
@@ -1509,12 +1515,15 @@ public sealed class WorkshopWireBuildTests
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        if (!process.WaitForExit(ChildTimeout))
+        // The wait ends when the child has ended and both of its streams are read.
+        try { await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(ChildTimeout, TestContext.Current.CancellationToken); }
+        catch (Exception early)
         {
             process.Kill(entireProcessTree: true);
-            Assert.Fail($"{program} {string.Join(' ', arguments)} did not finish within {ChildTimeout}:\nstdout:\n{TextOf(output)}\nstderr:\n{TextOf(error)}");
+            if (early is TimeoutException)
+                Assert.Fail($"{program} {string.Join(' ', arguments)} did not finish within {ChildTimeout}:\nstdout:\n{TextOf(output)}\nstderr:\n{TextOf(error)}");
+            throw;
         }
-        process.WaitForExit();
         return new(process.ExitCode, TextOf(output), TextOf(error));
     }
 

@@ -106,7 +106,8 @@ internal sealed record SurvivorSweep(IReadOnlyList<ProcessRow> Killed, IReadOnly
 
 /// <summary>Samples every registered runner-owned process tree every interval: the pids (with commands) each tree ever held, and the
 /// peak summed resident memory of all registered trees. A sample whose table read is refused is skipped and counted (its timer has no
-/// caller), keeping the first reason. Any other failure of the timer's sample ends the timer's sampling, and disposal reports it.</summary>
+/// caller), keeping the first reason. Any other failure of the timer's sample ends the timer's sampling and is kept as
+/// <see cref="Failure"/>.</summary>
 internal sealed class ProcessSampler : IAsyncDisposable
 {
     private readonly IProcessTable _table;
@@ -131,6 +132,10 @@ internal sealed class ProcessSampler : IAsyncDisposable
 
     /// <summary>The sample the last tick started. Disposal awaits it.</summary>
     internal Task TickSample { get { lock (_tickGate) return _tickSample; } }
+
+    /// <summary>What ended the timer's sampling early, or null. Final once the sampler is disposed.</summary>
+    public Exception? Failure =>
+        TickSample is { IsCanceled: true } cancelled ? new TaskCanceledException(cancelled) : TickSample.Exception?.InnerException;
 
     /// <summary>Starts the timer's sample: a tick that finds the previous tick's sample still reading the table returns at once, so a
     /// slow read never stacks samples.</summary>
@@ -200,10 +205,11 @@ internal sealed class ProcessSampler : IAsyncDisposable
         return new SurvivorSweep(killed, failures);
     }
 
-    /// <summary>Stops the timer, then waits for its last sample (one table read, which has its own limit).</summary>
+    /// <summary>Stops the timer, then waits for its last sample (one table read, which has its own limit). That sample's failure is not
+    /// thrown here, where it would replace an error already in flight: read <see cref="Failure"/>.</summary>
     public async ValueTask DisposeAsync()
     {
         await _timer.DisposeAsync().ConfigureAwait(false);
-        await TickSample.ConfigureAwait(false);
+        await TickSample.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 }
