@@ -60,7 +60,8 @@ export interface StressData {
 export function isStressData(value: unknown): value is StressData {
     return typeof value === 'object' && value !== null && 'control' in value && value.control instanceof SharedArrayBuffer &&
         (!('ring' in value) || value.ring === undefined || value.ring instanceof SharedArrayBuffer) &&
-        ['role', 'capacity', 'total', 'epoch', 'seed', 'readers'].every(name => typeof Reflect.get(value, name) === 'number');
+        'role' in value && (value.role === StressRole.Writer || value.role === StressRole.Reader) &&
+        ['capacity', 'total', 'epoch', 'seed', 'readers'].every(name => typeof Reflect.get(value, name) === 'number');
 }
 export interface StressResult { delivered: bigint; skipped: bigint; lapped: bigint; torn: number; }
 export type StressReply = { kind: StressMessage.Ring; ring: SharedArrayBuffer } |

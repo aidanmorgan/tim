@@ -98,7 +98,7 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
 const Depth = 4, InstalledWorld = 1, NoTick = -1;
 function simulationTicks() {
     const posted: SharedArrayBuffer[] = [], writer = new TickRingWriter(Depth);
-    writer.attach({ postMessage: message => posted.push(message.tickRing) });
+    writer.attach({ postMessage: message => { posted.push(message.tickRing); } });
     return { ring: posted[0], write: (tick: number, world: number) =>
         writer.write(new Uint8Array([world, tick]), { world, tick, message: 0, depth: Depth }) };
 }
@@ -111,7 +111,7 @@ async function listening() {
     const worker = await animationWorker(), simulation = simulationTicks();
     worker.installed.epoch = InstalledWorld;
     worker.send({ tickRing: simulation.ring });
-    return { worker, simulation, heard: () => worker.reads.map(bytes => [...bytes]) };
+    return { worker, simulation, heard: () => Array.from(worker.reads, bytes => [...bytes]) };
 }
 // Defect excluded: only the newest tick is read, so a lamp that flashes in one tick of three stays dark.
 test('every tick is read once and in order, however many arrive between two turns', async () => {

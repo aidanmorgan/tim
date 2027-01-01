@@ -139,8 +139,8 @@ async function construct(d: WorkshopDriver, route: Route) {
         assert.equal(savedFb.construction()!.instances(1)!.locked(),true);
         const rx=savedFb.construction()!.instances(1)!;
         const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
-            const parameter = rx.parameters(index)!;
-            return [parameter.key()!, parameter.value()] as const;
+            const entry = rx.parameters(index)!;
+            return [entry.key()!, entry.value()] as const;
         }));
         const rxPos: V=[(rx.cell()!.x()+rx.local()!.x())/16,(rx.cell()!.y()+rx.local()!.y())/16,(rx.cell()!.z()+rx.local()!.z())/16];
         assert.ok(rxPos.every((v,i)=>Math.abs(v-[-.7,.55,0][i])<1e-7));

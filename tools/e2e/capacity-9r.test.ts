@@ -62,11 +62,11 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
 
     // Runs for a window, then pauses through the menu: a session that faulted while running rejects the Pause (WrongPhase).
     async function runFor(label: string, windowMs: number): Promise<void> {
-        const before = await driver.readLatestPose();
+        const earlier = await driver.readLatestPose();
         await driver.run(windowMs);
         const during = await driver.readLatestPose();
-        assert.ok(before && during && BigInt(during.sequence) > BigInt(before.sequence),
-            `${label}: the running world keeps publishing (pose ring sequence ${before?.sequence} -> ${during?.sequence})`);
+        assert.ok(earlier && during && BigInt(during.sequence) > BigInt(earlier.sequence),
+            `${label}: the running world keeps publishing (pose ring sequence ${earlier?.sequence} -> ${during?.sequence})`);
         await driver.pauseSimulation();
     }
 
@@ -75,7 +75,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         await driver.reload();
         await placeBends([...GRID, ...FULL_EXTRA]);
         const original = await saveInstances();
-        assert.deepEqual(original.map(instance => instance.partId()), Array(32).fill('pipe_bend_90'), 'The bench holds exactly 32 pipe_bend_90');
+        assert.deepEqual(original.map(instance => instance.partId()), Array.from({ length: 32 }, () => 'pipe_bend_90'), 'The bench holds exactly 32 pipe_bend_90');
         const s0 = await driver.captureSnapshot({ bodies: 0 });
         assert.equal(s0.bodies, 0, 'A bench of bends has no moving body');
 
@@ -88,7 +88,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         await driver.reload();
         await driver.load();
         const restored = await saveInstances();
-        assert.deepEqual(restored.map(instance => instance.partId()), Array(32).fill('pipe_bend_90'), 'Load restores the 32 bends');
+        assert.deepEqual(restored.map(instance => instance.partId()), Array.from({ length: 32 }, () => 'pipe_bend_90'), 'Load restores the 32 bends');
         const loaded = await driver.captureSnapshot({ bodies: 0 });
         assertLoadRestores(s0, loaded);
         for (let i = 0; i < 32; i++) {

@@ -58,10 +58,10 @@ function accounting(reads:Buffer[], stores:number) {
     }
     return {unique,debit,credit};
 }
-function assertTransfers(reads:Buffer[], stores:number, depleted=false) {
-    const transfer=accounting(reads,stores);reads=transfer.unique;
+function assertTransfers(published:Buffer[], stores:number, depleted=false) {
+    const transfer=accounting(published,stores),reads=transfer.unique;
     const paid=Array.from({length:stores},()=>[] as {tick:bigint,debit:number}[]);
-    const credits=Array(stores).fill(0); let finalTick:bigint|undefined;
+    const credits=Array.from({length:stores},()=>0); let finalTick:bigint|undefined;
     for(const read of reads) {
         const res = decodeWorkshopResponse(read);
         const tick = res.tick();
@@ -326,7 +326,7 @@ test('Battery disconnected authored settings and rendered charge thresholds rest
         const limited:Buffer[]=[];driver.page.on('console',m=>{const text=m.text();if(text.startsWith('CCGPU_RETAINED '))limited.push(Buffer.from(text.slice(15),'base64'));});
         await driver.run();await driver.page.waitForTimeout(1800);await driver.pauseSimulation();
         const budget=accounting(limited,1);assert.ok(budget.debit>0 && budget.credit>0);
-        assert.ok(budget.unique.every(read=>decodeWorkshopResponse(read).electrical(0)!.debit()<=.5),'Authored30W limits each at-most-two-phase commit to0.5J');
+        assert.ok(budget.unique.every(bytes=>decodeWorkshopResponse(bytes).electrical(0)!.debit()<=.5),'Authored30W limits each at-most-two-phase commit to0.5J');
         assert.ok(sourceEnergy(decodeWorkshopResponse(reads.at(-1)!).electrical(0)!)<60,'a half-charged authored source funds actual demand');
         await driver.reset();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(connected));
         assert.equal(sourceEnergy(decodeWorkshopResponse(reads.at(-1)!).electrical(0)!),60);

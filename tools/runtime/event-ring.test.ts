@@ -4,6 +4,7 @@ import { Worker } from 'node:worker_threads';
 import { EventRingCursor, EventRingMemory, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { eventWorker } from './event-worker-harness.js';
 import { HarnessPort } from './harness-port.js';
+import { present } from './present.js';
 import { publication, publish, sequences, hasExpectedFields, StressRole, StressMessage } from './event-ring-fixture.js';
 import type { StressData, StressReply, StressResult } from './event-ring-fixture.js';
 
@@ -32,7 +33,7 @@ test('growth copies history and preserves two different cursors across successiv
     assert.deepEqual(sequences(fast.read(5n)), [1n, 2n]);
     for (const [capacity, from, to] of [[4, 2n, 4n], [8, 4n, 6n]] as const) {
         publish(worker.imports, publication(5n, capacity, from, to));
-        const replacement = worker.posted.at(-1)!; fast.attach(replacement); slow.attach(replacement);
+        const replacement = present(worker.posted.at(-1)); fast.attach(replacement); slow.attach(replacement);
         assert.deepEqual(sequences(fast.read(5n)), [from + 1n, to]);
     }
     assert.deepEqual(sequences(slow.read(5n)), [1n, 2n, 3n, 4n, 5n, 6n]);
@@ -90,8 +91,8 @@ test('dispose releases prepared storage and a fresh host starts its own epoch', 
     first.imports.prepareEvents(publication(7n, 8, 1n, 3n)); first.imports.dispose();
     first.imports.publishEvents(); assert.equal(first.posted.length, 1);
     assert.throws(() => first.imports.commitEvents()); assert.throws(() => first.imports.prepareEvents(publication(7n, 4, 1n, 2n)));
-    const next = await eventWorker(); publish(next.imports, publication(7n, 1, 0n, 1n));
-    assert.notEqual(first.posted[0], next.posted[0]); next.imports.dispose();
+    const second = await eventWorker(); publish(second.imports, publication(7n, 1, 0n, 1n));
+    assert.notEqual(first.posted[0], second.posted[0]); second.imports.dispose();
 });
 
 test('a reader keeping pace receives every record exactly once with no torn payload', async () => {
@@ -131,7 +132,7 @@ test('an older attachment preserves the live cursor and unread occurrence', asyn
     publish(worker.imports, publication(7n, 2, 0n, 2n));
     const retired = worker.posted[0];
     publish(worker.imports, publication(8n, 4, 0n, 2n));
-    cursor.attach(worker.posted.at(-1)!);
+    cursor.attach(present(worker.posted.at(-1)));
     const follower = cursor.fork();
     assert.deepEqual(sequences(cursor.read(8n)), [1n, 2n]);
     assert.deepEqual(sequences(follower.read(8n)), [1n, 2n]);
@@ -144,11 +145,11 @@ test('an older attachment preserves the live cursor and unread occurrence', asyn
         assert.ok(hasExpectedFields(live));
     }
     publish(worker.imports, publication(8n, 8, 3n, 4n));
-    cursor.attach(worker.posted.at(-1)!);
+    cursor.attach(present(worker.posted.at(-1)));
     assert.deepEqual(sequences(cursor.read(8n)), [4n]);
     assert.deepEqual(sequences(follower.read(8n)), [4n]);
     publish(worker.imports, publication(9n, 2, 0n, 1n));
-    cursor.attach(worker.posted.at(-1)!);
+    cursor.attach(present(worker.posted.at(-1)));
     assert.deepEqual(sequences(cursor.read(9n)), [1n]);
     assert.deepEqual(sequences(follower.read(9n)), [1n]);
     cursor.close();
@@ -202,10 +203,10 @@ test('equal-capacity attachments preserve the live ring and its next occurrence'
         assert.ok(hasExpectedFields(received), 'The live occurrence keeps its actual kind and owner.');
     }
     publish(worker.imports, publication(11n, 8, 2n, 3n));
-    cursor.attach(worker.posted.at(-1)!);
+    cursor.attach(present(worker.posted.at(-1)));
     for (const reader of [cursor, follower]) assert.deepEqual(sequences(reader.read(11n)), [3n]);
     publish(worker.imports, publication(12n, 4, 0n, 1n));
-    cursor.attach(worker.posted.at(-1)!);
+    cursor.attach(present(worker.posted.at(-1)));
     for (const reader of [cursor, follower]) assert.deepEqual(sequences(reader.read(12n)), [1n]);
     cursor.close(); otherCursor.close();
     worker.imports.dispose(); other.imports.dispose(); conflicting.imports.dispose();
@@ -214,13 +215,13 @@ test('equal-capacity attachments preserve the live ring and its next occurrence'
 test('memory exposes only atomic accessors and its posted adoption message', () => {
     const memory = EventRingMemory.allocate(3, 3n), messages: { eventRing: SharedArrayBuffer }[] = [];
     assert.equal('buffer' in memory, false); assert.deepEqual(Object.keys(memory), []);
-    memory.postTo({ postMessage: message => messages.push(message) });
+    memory.postTo({ postMessage: message => { messages.push(message); } });
     assert.deepEqual(Object.keys(messages[0]), ['eventRing']);
     const cursor = new EventRingCursor(); cursor.attach(messages[0].eventRing);
-    assert.equal('ring' in cursor, false); assert.deepEqual(Object.keys(cursor).sort(), ['cursor', 'epoch', 'lapped']);
+    assert.equal('ring' in cursor, false); assert.deepEqual(Object.keys(cursor).toSorted(), ['cursor', 'epoch', 'lapped']);
     assert.equal(cursor.epoch, 3n);
-    assert.throws(() => Reflect.apply(cursor.read, cursor, [8]), /installed epoch/);
-    assert.throws(() => Reflect.apply(cursor.attach, cursor, [new ArrayBuffer(64)]), /must be shared/);
+    assert.throws(() => Reflect.apply(cursor.read.bind(cursor), undefined, [8]), /installed epoch/);
+    assert.throws(() => Reflect.apply(cursor.attach.bind(cursor), undefined, [new ArrayBuffer(64)]), /must be shared/);
 });
 
 test('delivery carries its epoch and skipped count before the records', () => {
@@ -277,12 +278,12 @@ test('forked observation readers follow growth and Reset independently of the UI
     assert.deepEqual(sequences(fast.read(5n)), [1n, 2n]);
     assert.deepEqual(sequences(ui.read(5n)), [1n, 2n]);
     publish(worker.imports, publication(5n, 4, 2n, 4n));
-    ui.attach(worker.posted.at(-1)!);
+    ui.attach(present(worker.posted.at(-1)));
     assert.deepEqual(sequences(fast.read(5n)), [3n, 4n]);
     assert.deepEqual(sequences(slow.read(5n)), [1n, 2n, 3n, 4n]);
     assert.deepEqual(sequences(ui.read(5n)), [3n, 4n]);
     publish(worker.imports, publication(6n, 2, 0n, 2n));
-    ui.attach(worker.posted.at(-1)!);
+    ui.attach(present(worker.posted.at(-1)));
     assert.deepEqual(sequences(slow.read(5n)), []);
     assert.deepEqual(sequences(slow.read(6n)), [1n, 2n]);
     ui.release(fast);

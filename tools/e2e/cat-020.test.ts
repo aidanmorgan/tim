@@ -61,10 +61,10 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
         }
         return false;
     };
-    assert(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
+    assert.ok(hasEdge(counterId, lampId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Counter -> Lamp activation link');
+    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasEdge(detId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Detector -> Counter activation link');
     // Counter assertions expose only the Counter configuration; threshold belongs to other generic record uses.
     const counterInst: Pick<InstanceRecord, 'partId' | 'parametersLength' | 'parameters'> = construction.instances(counterSlot)!;
     assert.equal(counterInst.partId(), 'counter');

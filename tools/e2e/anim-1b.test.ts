@@ -22,7 +22,7 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 1
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
         if (await fn()) return true;
-        await new Promise(resolve => setTimeout(resolve, stepMs));
+        await new Promise(resolve => { setTimeout(resolve, stepMs); });
     }
     return fn();
 }

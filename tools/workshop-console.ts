@@ -15,7 +15,7 @@ function isTypedEnvelope(text: string) {
         catch (error) { if (error instanceof SyntaxError) return false; throw error; }
     }
     const fields = rest.split(' ');
-    const payload = fields.at(-1)!;
+    const payload = fields.at(-1) ?? '';
     return fields.slice(0, -1).every(field => /^[0-9]+$/.test(field)) && payload.length > 0 && payload.length % 4 === 0 &&
         Base64.test(payload);
 }

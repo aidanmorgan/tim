@@ -64,10 +64,10 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
         }
         return false;
     };
-    assert(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
-    assert(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
+    assert.ok(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
+    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
     const clockInst = construction.instances(clockSlot)!;
     assert.equal(clockInst.partId(), 'clock');
     assert.equal(declaredParameter(clockInst, 'interval_seconds'), 1.0);

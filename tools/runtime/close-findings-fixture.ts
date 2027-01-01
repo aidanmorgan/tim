@@ -15,5 +15,5 @@ case CloseFindingScenario.SuiteFinding: { describe('the suite', () => { test('pa
 case CloseFindingScenario.CleanSuite: { describe('the suite', () => { test('passes', () => {}); after(() => raiseCloseFindings([], 'after the suite')); }); break; }
 case CloseFindingScenario.CleanTest: { test('clean', () => { try { /* the test itself passes */ } finally { /* nothing to close */ } }); break; }
 case CloseFindingScenario.FindingOnce: { test('first', () => close('only once')); test('second', () => {}); break; }
-default: throw Error('Unknown close-findings fixture scenario');
+case undefined: throw new Error('Unknown close-findings fixture scenario');
 }
