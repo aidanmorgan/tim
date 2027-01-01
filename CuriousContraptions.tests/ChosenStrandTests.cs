@@ -298,36 +298,61 @@ public sealed partial class PalettePlacementTests
     });
 
     /// <summary>In a Run a ball falls past in front of a wire while the pointer rests on it: the mark goes and comes with what a click there
-    /// takes. failure: the wire stays marked while the ball covers it, and the click takes the ball.</summary>
+    /// takes, and the wire's words do not come back over what was said since. failure: the wire stays marked while the ball covers it, and the
+    /// click takes the ball; or the player never reads that another ball fell off the bench, which is said only once.</summary>
     [Fact]
     public Task TheMarkUnderARestingPointerFollowsAPartThatFallsPast() => OnTheRealMachine((scene, harness) =>
     {
-        var at = OnPage(scene, WireWith(scene, "ball", middle => middle - Away(scene) * 1.5f + Vector3.Up * 1.5f));
+        const string wire = "Power wire: Battery to Electric motor. Click to choose it.", fell = "The Basketball fell off the bench.";
+        const ulong first = 3, offTheBench = 4, second = 5;
+        var before = Vector3.Zero;
+        var at = OnPage(scene, WireWith(scene, "ball", middle => (before = middle - Away(scene) * 1.5f) + Vector3.Up * 8));
+        Install(scene, scene.World.Construction with
+        {
+            Instances = new([.. scene.World.Construction.Instances, Ball(offTheBench, new(9.5f, 1, 0)), Ball(second, before + Vector3.Up * 14)])
+        });
         Phase(scene, WorkshopSimulationPhase.Running);
         MoveTo(scene, at);
         Assert.Single(Bands(scene));
+        Assert.Equal(wire, WordsAtPointer(scene));
 
-        FallUntil(ball => ball.DistanceTo(at) < 12); // The ball is over 20 units wide on the page to each side.
-        Assert.Empty(Bands(scene));
-        Assert.Null(WordsAtPointer(scene));
-        Press(scene, at);
-        Assert.Equal(DescriptionOf("ball"), PanelWords(scene));
-
-        Strike(scene, Key.Escape, Key.Escape);
-        FallUntil(ball => ball.Y > at.Y + 80);
+        RunUntil(() => Status(scene) == fell);
+        Assert.True(PlaceOf(first).Y < at.Y - 40, "precondition: the first ball has not reached the wire yet");
         Assert.Single(Bands(scene));
+        Assert.Null(WordsAtPointer(scene));
+
+        RunUntil(() => PlaceOf(first).DistanceTo(at) < 12); // The ball is over 20 units wide on the page to each side.
+        Assert.Empty(Bands(scene));
+        RunUntil(() => PlaceOf(first).Y > at.Y + 80);
+        Assert.Single(Bands(scene));
+        Assert.Null(WordsAtPointer(scene));
+        Assert.Equal(fell, Status(scene));
+
+        MoveTo(scene, EmptyBench(scene));
+        MoveTo(scene, at);
+        Assert.Equal(wire, WordsAtPointer(scene)); // Control: now the player has come to the wire again.
         Press(scene, at);
         Assert.Equal("Battery to Electric motor", PanelWords(scene));
 
-        void FallUntil(Func<Vector2, bool> there)
+        Strike(scene, Key.Escape, Key.Escape);
+        RunUntil(() => PlaceOf(second).DistanceTo(at) < 12);
+        Assert.Empty(Bands(scene));
+        Press(scene, at);
+        Assert.Equal(DescriptionOf("ball"), PanelWords(scene));
+
+        Vector2 PlaceOf(ulong ball) => OnPage(scene, PartOf(scene, ball).GlobalPosition);
+
+        void RunUntil(Func<bool> there)
         {
-            for (var tick = 0; !there(OnPage(scene, PartOf(scene, 3).GlobalPosition)); tick++)
+            for (var tick = 0; !there(); tick++)
             {
-                Assert.True(tick < 360, $"the ball did not come there in 3 s: {OnPage(scene, PartOf(scene, 3).GlobalPosition)}, pointer {at}");
+                Assert.True(tick < 360, $"it did not happen in 3 s: {PlaceOf(first)}, {PlaceOf(second)}, pointer {at}, {Status(scene)}");
                 Ended(harness.Advance(1));
                 Frame(scene);
             }
         }
+
+        static IWorkshopInstance Ball(ulong id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(id), at.X, at.Y, at.Z, 0, 0, 0, 1);
     });
 
     /// <summary>player-experience.md, 4.8, in the front view: a part at another depth is pale, takes no press and hides nothing. failure: the

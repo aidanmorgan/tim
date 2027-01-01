@@ -24,6 +24,9 @@ public partial class Workshop
     private Label _buttonWords = null!;
     /// <summary>The button or the strand that the player has come to last.</summary>
     private (WorkshopButton? Button, ChosenStrand? Strand) _spokenOf;
+    /// <summary>Where the pointer was when the page last spoke of a strand, until it moves away from it. A strand that goes and comes back under
+    /// a resting pointer, as when a part passes in front, is not one that the player has come to.</summary>
+    private Vector2? _strandSpokenAt;
     /// <summary>How much the status line had said when the player came there.</summary>
     private int _saidBefore;
 
@@ -32,7 +35,10 @@ public partial class Workshop
     {
         var button = ButtonAtHand();
         var strand = button is null ? SpokenStrand : null;
-        if ((button, strand) != _spokenOf) (_spokenOf, _saidBefore) = ((button, strand), _status.Said);
+        var comesTo = button != _spokenOf.Button || (strand is not null && strand != _spokenOf.Strand && _strandSpokenAt != _pointer);
+        if (comesTo) (_spokenOf, _saidBefore) = ((button, strand), _status.Said);
+        if (strand is not null) _strandSpokenAt = _pointer;
+        else if (_strandSpokenAt != _pointer) (_strandSpokenAt, _spokenOf.Strand) = (null, null);
         var words = _status.Said != _saidBefore || StatusIsNeeded ? null
             : strand is not null ? $"{NameOf(strand)}. Click to choose it."
             : button?.Words?.Say(button.Disabled ? WhyOff(button) : null);
