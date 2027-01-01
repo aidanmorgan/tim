@@ -1,0 +1,158 @@
+# Run log: ROPE-LINED-UP
+
+Append-only run log of [the contract](../spec-rope-lined-up.md).
+
+## E1. What was measured (1 January 2027)
+
+68 machines, 15 s of Run each, on main `1a60888e` and on the slice. The table says where the rope is at the end.
+
+| Machines | Main | Slice |
+| :--- | :--- | :--- |
+| 2 and 2 kg level with the axis, and .1, .2, .3, .6 m under it | over, off, off, off, over | over at all |
+| 2 and 2 kg .05 m under the axis, and .1, .3, .6 m over it | not measured | over at all |
+| 1 and 3 kg level, and .1, .2, .3, .6 m under | over, off, off, off, off | off, off, over, off, off; the light Weight comes to the wheel within .7 s, and its later knocks throw the rope off after 2.9 to 14 s. On main the rope slid off within .5 s at .1 to .3 m |
+| 1 and 3 kg .05 m under, and .1, .3, .6 m over | not measured | over, off, off, over |
+| Hook, Pulley, Weight by eye (11) | 4 over, 7 off | 11 over |
+| Weight beside the groove by .1, .2, .28 m, .9 m high | over | over |
+| the same, .3 m high | off, off, over | off, over, over |
+| the same, at the height of the wheel | off | off |
+| Pulley turned 46 degrees | off | over |
+| two level wheels, 1 and 2 kg | off both | over both |
+| loose rope over the wheel (looseOverWheel) | over | off, as accepted |
+| Balloon tied to the other end | off | as main |
+| the other 25: drawn up from the side, steep, balloon in the wind, Weight on a ramp, rows, tackles, other orders | | as main, each of them |
+
+What held on main and is lost: looseOverWheel, and 1 and 3 kg level with the wheel, by the knock of the light Weight after 11 s; and the Hooks that stand higher than the wheel, in E6.
+
+In no machine do the Weights gain energy or does a rope run deeper than 0 into a wheel, except the two in E4. Into the Pulley's mount it runs no deeper than on main, .07 m, but for longer: in `steep` for 1,192 of 1,800 ticks against 737, in `drawnUp` 302 against 15, in `edgeBalloon` 196 against 6. The rope now runs in the middle of the mount's depth and no longer at its front.
+
+## E2. The mount behind the rope: tried and taken back
+
+Moved back so that the rope never meets it, the mount pushed a light Weight that was drawn up out to the front. Weight and rope came off at 281 to 395 ticks in 7 of the 9 lifts with 1 and 3 kg, and the two level wheels lost their second rope. In its old place it stops the Weight in line with the rope.
+
+## E3. What was dropped before this slice, and why
+
+- **A rope that the groove holds** kept more machines over the wheel, but a rope at an angle changed its length by up to a metre at once.
+- **A rope that stays in the plane of its groove** does not reach a load that stands beside that plane, so it was wrong for every machine out of line.
+- **The start rule for a rope with a fixed end** lost the Weight on the ramp and five of nine Weights that stood beside the groove. So it counts only where both ends fall.
+
+## E4. A rope through a wheel that it passes
+
+Wheels threaded in another order than they stand (orderThree, orderFour): the straight piece between two wheels runs .09 m into the one between them. It did so before as well; the rope's plane was .12 m in front and showed .02 to .03 m. [Recorded](../deferred-work.md#rope-through-a-wheel-passed), not cured: it needs a general meeting of rope and wheel.
+
+## E5. Tests and Chrome (1 January 2027)
+
+`RopeLinedUpTests`, 25 cases, Skipped 0 each time:
+
+| Parts' data | Start rule | Result |
+| :--- | :--- | :--- |
+| main | main | 11 red: lifts, Hook cases, one plane, turned Pulley, two wheels, drag, bench side. Run before the drag test was lengthened |
+| slice | main | 7 red: the lifts level and above, the drag, bench side |
+| slice | slice | 25 green |
+
+- The drag test first ended at .6 m and was green with main's start rule, so it did not prove that rule. It now goes to 1 m and is red there.
+- The 72 affected classes: 4,115 passed and 11 failed, all 11 in `CSharpStaticGateTests` for want of the compiler logs; with the logs those pass. The other four test projects: 506 passed, none failed.
+- Chrome, release build, a scripted player with the page's own controls: two level Weights, and a level Hook with a Weight, hang over the wheel after 30 s, seen at an angle, from the front and from the side. No console errors.
+- Main `b1b121d7` was merged after these runs. It changes the page's TypeScript and the code check, and in C# only the tests of that check (`CSharpStaticGateTests.OneCheck.cs` and two files of `E2eRunner.Tests`). The game classes above are not run again for it. The Chrome check ran before the merge, so not with main's new page code.
+
+## E6. A Hook higher than the wheel: partly lost
+
+Chrome first played a Hook that stood .2 m too high, and the rope came off. None of the 68 machines had that, so 18 more were measured, with a 4 kg Weight, 15 s each. "Under" is the side that the bench draws.
+
+| Hook over the wheel's axis | Weight level, main | slice | Weight .5 m lower, main | slice | 1 m lower, main | slice |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| .05, .1 m | off | over | off | over | over | over |
+| .2, .3, .5 m | under, ends over | under, ends off | off | over | over | over |
+| 1 m | under, ends over | under, ends off | under, ends over | under, ends off | off | over |
+
+Eight are won and five are lost. Both builds draw the rope under the wheel in the five. On main the parts stood out of line, and the falling Weight carried the rope round the front of the wheel to its top within .5 s. In one plane it stays under and comes off within .7 s. So main held them by the same crookedness that lost the others.
+
+Cause: where the straight line between Hook and Weight clears the top of the wheel, `RopeGeometry.Laid` lays the rope the far way, under it. E7 tried two cures, E8 cures it.
+
+## E7. Two cures of the higher Hook, tried and not kept
+
+- **A, either side:** where the line clears the wheel, above or below, the rope is laid on the side where the line passes.
+- **B, the mark's side:** the same, but only where the line passes on the side of the mark, the top. A line that clears the wheel below still goes over.
+
+| Machines, 15 s | Slice | A | B |
+| :--- | :--- | :--- | :--- |
+| 18 higher Hooks, over | 13 | 18 | 18 |
+| 18 lifts | 12 over | none over | as the slice |
+| Hook and Weight 1 m lower | over | off | over |
+| Hook below and the line under the wheel, 5 machines | 5 over | 5 off | 5 over |
+| Weight beside the groove, 9 machines | 5 over | none over | none over |
+| Weight on the ramp | over | not measured | off |
+| Loose over the wheel | off | not measured | over |
+| `flatThree`, `tackle`, `large-tackle` | under their lower wheels | not measured | laid past the lower wheels |
+| Drag of a Weight or Hook, steps of 1 cm, largest step of the length | .28 to .34 m in 11 of 12 | .30 to .34 m in 7 of 12 | .008 m, none |
+
+With A the bench refused `flatTwo`, a Weight over two level wheels ("These are too close for a rope."), which ended the run, so that machine and the 28 after it were not measured. It loses the ordinary machine: with both loads below the wheel the line always passes under it. B cures the Hook and the drag. But with a Weight beside the groove the rope, laid past the top, comes off as the falling Weight pulls it taut; laid under, the same crookedness carried it round to the top. And it takes ropes off the lower wheels of a tackle, which hang between two higher wheels. The order was to stop if the ramp or the groove was lost, so neither was kept.
+
+## E8. The higher Hook cured next to a falling load (1 January 2027)
+
+The coordinator lifted the limits of the ramp and the groove, and took B for the wheels next to a load that falls.
+
+| Machines, 15 s | Before E8 | Now |
+| :--- | :--- | :--- |
+| 18 higher Hooks, over | 13 | 18 |
+| Hook below and the line under the wheel, 5 machines, over | 5 | 5 |
+| 18 lifts, over | 12 | 12, the same ones |
+| Loose over the wheel | off | over |
+| Weight beside the groove, over | 5 of 9 | 0 of 9, [recorded](../deferred-work.md#rope-off-the-side-from-beside-the-groove) |
+| Weight on the ramp, as the scene stood | over | off |
+| the other machines of the 68, tackles with them | | the same, line for line |
+| Drag of a Weight or Hook against the other, 12 drags in steps of 1 cm, largest step of the length | .28 to .34 m in 11 | .008 m |
+
+**Why the ramp loses it.** In that scene Hook and Weight stand both on one side of the wheel, more than 2.5 m away from it. The rope is now laid straight from one to the other, 1.4 m long, and never meets the wheel. Before, it was laid round the wheel's far side and so had the length to reach it. Being out of the plane is not the cause: with the Hook and the wheel moved into the Weight's plane it is the same, and the Weight comes to rest on the slope on its short rope. With the wheel over the upper end of the slope, between Hook and Weight, the rope stays over it. The test has that ramp now.
+
+`RopeLinedUpTests`, 30 cases: with the old rule 6 red (the two higher Hooks, the two drags against a fixed end, the bench against a Hook and a Balloon), with the new one all green.
+
+**Two older tests changed with the rule.** The affected classes on main e83b7724 had 3 red, 4,769 green, 0 skipped.
+
+- `RopeWheelRunTests.ARopeLeavesAWheelAndLiesOnItAgainWithoutAJerk`: the Weight began to the lower right of an anchor 2 m above the wheel's left rim. That is a higher Hook: the rope now goes straight down on the right, so all of its lies were on the right. The Weight now begins on the left at the same height, where the rope hangs free. The side, the counts and the limit on the jerk are as they were.
+- `RopeStartTests.AWeightThatNothingPullsStaysOnTheBench(1, .5, wheel)`: laid straight, the rope has a leg that the test's halving took below 5 cm, which the game refuses. The test's builder now stops at 5 cm, as the bench does. In this row the rope no longer lies on the wheel.
+- `WireEnumMirrorTests`: `RopeLoads`, new in this slice, had no wire role. It has one now: no record carries it.
+
+**On main 79bf418b**, with compiler logs: the three classes above, `RopeLinedUpTests`, the static gate and the Node harness classes, 556 green, 1 red, 0 skipped. The red one, `EventRingConsumerTests.GuardOnlyTheEventRingMemoryViewsTheRingAndEveryAccessorIsAtomic`, is main's own: 79bf418b renamed `animationControl` to `control` in `workshop-client.ts`, and the test's list still has the old name. This slice changes neither file.
+
+**Chrome, local Release build:** a Hook .3 m and one 1 m above the wheel each keep their Weight over it for a 30 s Run, and after it the bench shows the rope straight again. A Weight pulled from 2.6 to 4.2 m beside that wheel takes the rope from lying on the wheel to straight above it, on one side. No faults, nothing in the console. Laid straight at some heights the rope crosses the Pulley's mount (E2).
+
+## E9. Both reviews failed the rule of E8; the one that replaces it (1 January 2027)
+
+**The fault.** E8 asked where the Pulley has its socket. With the Pulley turned, the rope next to a falling load was laid past the wheel on the wrong side and fell off, and with both ends on one side of the wheel the drawn rope jumped.
+
+**Three rules, measured on the same machines**, 15 s each, the number that end with the rope over the wheel. R0 drops "laid straight on the socket's side" again. R1 is the rule that is in now: on a wheel next to an end that falls, the rope is laid as it will lie once that end hangs.
+
+| Machines | Main 79bf418b | R0 | R1 |
+| :--- | :--- | :--- | :--- |
+| 18 higher Hooks; the same mirrored | 10 | 13 | 18 |
+| 9 lifts of 2 and 2 kg | 5 | 5 | 9 |
+| 9 lifts of 1 and 3 kg | 3 | 2 | 3, others than main |
+| 9 Hook machines, Pulley turned by 180, 135 or -135 degrees | 6 each | 1 each | 9 each |
+| by 90 and by -90 degrees | 4 and 7 | 5 and 4 | 9 and 9 |
+| by 45 and by -45 degrees | 5 each | 8 each | 9 each |
+| 3 lifts, Pulley turned by 180 degrees | 2 | 0 | 3 |
+| 30 pairs of Weights on one side, both tying orders | 30 | 30 | 30 |
+| 11 machines put down by eye | 4 | 11 | 11 |
+| 9 Weights beside the groove | 4 | 5 | 0 |
+| 99 drags, those with a jump over .05 m; the largest | 28; .80 m | 27; .80 m | 21; 3.29 m |
+| 12 drags of E8, the largest jump | .34 m | .34 m | .008 m |
+
+A piece of rope runs at most .03, .09 and .09 m into a wheel, in the machines of `rope-through-a-wheel-passed`. No machine gained energy. The other machines of the 68 end as on main. Cleaned of what only the earlier rules needed, R1 gives the same figures, line for line.
+
+**Decision (coordinator).** R1. The condition had been "loses no machine and no drag jumps more than on main". No rule can meet its second half: an end led once round the wheel must meet a place where the way changes. It was dropped on that ground and not because of the figures. The limits below are accepted.
+
+**The limits, looked at.**
+
+- **a. The Weight beside the groove:** 0 of 9. The taut rope stands at an angle to the wheel and slides off over the side.
+- **b. 1 against 3 kg:** the light Weight does not throw the rope off when it arrives. Within 1.5 s it lies still against the wheel, its eye .47 m from the axis, and the heavy one swings below. Level with the wheel it starts to slide at 11.1 s, over the edge to the left, and the rope is off at 11.4 s. Put down .3 m above, it starts at 13.2 s, forwards off the rim, and the rope is off at 13.7 s. Put down .05 m below, it lies still to the end. Until the slide the rope lies over the wheel in all three. The informed reviewer pointed out the rows from below, which were then watched too. From -.6 m the light Weight also lies still first, but starts to slide at 2.7 s, forwards off the rim, as the heavy one ends its first long swing to the right; the rope is off at 3.0 s. From -.3 m it starts at 8.5 s and is off at 8.8 s, from -.1 m at 13.7 and 14.1 s, from +.1 m at 11.2 and 11.5 s, each over the edge to the left. Why it lets go when it does is not known.
+- **c. The sideways drag:** the jump lies where [the deferred entry](../deferred-work.md#rope-way-jumps-above-the-wheel) says, found in steps of 2 mm at ten heights and with the other end in four places. The largest is 3.46 m: a Hook 3 m above the wheel against a Weight 1 m above and 1.2 m beside it. Those drags were all at the wheel's own depth. The blind reviewer found that an end dragged 1.3 m in front of the wheel also jumps up, down and sideways under it, by up to 1.69 m, and that a Hook dragged straight up at the wheel's depth can jump; the entry names the places.
+- **The Hook straight above, 1.5 and 3 m, the rope against the wheel's side:** no limit. In 30 s the Weight swings beside the wheel, never more than .05 m lower than it began, and gains no energy; from 3 m the rope leaves the wheel at the outer end of each swing and lies on it again.
+
+**Deleted:** `RopeLoads`, `RopeLoad`, the hanging of both ends as a case of its own, and the wire role. `FallingEnds` says of each end whether it falls. It is no enum and has no wire role.
+
+**Tests.** With the rule of E8 the new rows were red: the 8 of the turned Pulley, the 4 drags on one side, and the 6 of the Weight on the bench, whose rope never lay on the wheel there, so that they had proved nothing. Of those 6, the two with the Weight's new places, (-1.5, .3) and (-2.5, 0), would also pass under the rule of E8, by the blind reviewer's reading: four rows tell the two rules apart, and all six stay. The pairs on one side and the Hook straight above were green on main and guard that they stay so. `RopeWheelRunTests.ARopeLeavesAWheelAndLiesOnItAgainWithoutAJerk` stands again as on main: the change that E8 made to it is not needed with this rule. Two rows of the bench test have a new place for the Weight, on the wheel's other side, because in front of the middle the rope rightly runs clear of the wheel.
+
+The affected classes with compiler logs: 4,790 green, 0 red, 0 skipped.
+
+**Chrome, local Release build:** a Pulley turned by 180 degrees and an upright one with the Hook .3 m above it each keep their Weight over the wheel for a 30 s Run. Then a Weight above the wheel was pulled sideways over it. To the left of the middle the rope goes from the Hook under the wheel and up its right side to the Weight, and its piece to the Weight runs through the Pulley's mount; .15 m to the right of the middle it runs straight from the Hook to the Weight. The change is sudden and clean: no broken or doubled rope. No faults, nothing in the console.

@@ -30,7 +30,7 @@ public sealed class RopeGuideTests
         var marks = Enumerable.Repeat(Vector3.UnitY, guides.Length).ToArray();
         var offset = new Vector3(0f, 0f, 5f);
         var separateGuides = guides.Take(2).Select(guide => guide with { Centre = guide.Centre + offset }).ToArray();
-        var retained = RopeGeometry.Lay(from + offset, to + offset, separateGuides, marks.AsSpan(0, 2), separate);
+        var retained = RopeGeometry.Lay(from + offset, to + offset, separateGuides, marks.AsSpan(0, 2), default, separate);
         var retainedEntry = retained.Arcs.Span[0].Entry;
         var retainedExit = retained.Arcs.Span[0].Exit;
         var retainedArcLength = retained.Arcs.Span[0].Length;
@@ -39,8 +39,8 @@ public sealed class RopeGuideTests
         {
             var inputs = workspace.PrepareGuides(count);
             guides.AsSpan(0, count).CopyTo(inputs);
-            var result = RopeGeometry.Lay(from, to, inputs, marks.AsSpan(0, count), workspace);
-            var control = RopeGeometry.Lay(from, to, guides.AsSpan(0, count), marks.AsSpan(0, count), new RopeRouteWorkspace());
+            var result = RopeGeometry.Lay(from, to, inputs, marks.AsSpan(0, count), default, workspace);
+            var control = RopeGeometry.Lay(from, to, guides.AsSpan(0, count), marks.AsSpan(0, count), default, new RopeRouteWorkspace());
             Assert.Equal(count, result.Arcs.Length);
             Assert.Equal(control.TotalLength, result.TotalLength); // exact pure-function result under workspace reuse
             Assert.Equal(control.PullA, result.PullA);
@@ -56,15 +56,15 @@ public sealed class RopeGuideTests
             Assert.Equal(retainedArcLength, retained.Arcs.Span[0].Length);
             Assert.Equal(retainedLength, retained.TotalLength);
         }
-        Assert.Throws<ArgumentException>(() => RopeGeometry.Lay(from, to, [new(Vector3.Zero, -1f)], [Vector3.UnitY], workspace));
-        Assert.Throws<ArgumentException>(() => RopeGeometry.Lay(from, to, [new(Vector3.Zero, 1f)], [], workspace));
+        Assert.Throws<ArgumentException>(() => RopeGeometry.Lay(from, to, [new(Vector3.Zero, -1f)], [Vector3.UnitY], default, workspace));
+        Assert.Throws<ArgumentException>(() => RopeGeometry.Lay(from, to, [new(Vector3.Zero, 1f)], [], default, workspace));
         Assert.Throws<ArgumentException>(() => RopeGeometry.EvaluateRoute(from, to, [new(Vector3.Zero, 1f)], [], workspace));
         var empty = RopeGeometry.EvaluateRoute(from, to, [], [], workspace);
         Assert.Equal(0, empty.Arcs.Length);
         Assert.Equal(10f, empty.TotalLength);
         Assert.Equal(Vector3.UnitX, empty.PullA);
         Assert.Equal(-Vector3.UnitX, empty.PullB);
-        var again = RopeGeometry.Lay(from, to, guides.AsSpan(0, 2), marks.AsSpan(0, 2), workspace);
+        var again = RopeGeometry.Lay(from, to, guides.AsSpan(0, 2), marks.AsSpan(0, 2), default, workspace);
         Assert.Equal(retained.TotalLength, again.TotalLength);
         Assert.Equal(retainedEntry - offset, again.Arcs.Span[0].Entry);
         Assert.Throws<ArgumentNullException>(() => RopeGeometry.EvaluateRoute(from, to, [], [], null!));
@@ -241,7 +241,7 @@ public sealed class RopeGuideTests
         Assert.InRange(MathF.Abs(evaluated.TotalLength - Vector3.Distance(posA, posB)), 0f, 1e-5f);
 
         // In simulation, 1 direct span produces empty Guides read
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var weight = WeightTests.Placed(2, 0f, 3f, 0f, 4f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight),
             Connections: new(new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f)));
@@ -344,8 +344,8 @@ public sealed class RopeGuideTests
     {
         // 2-pulley Atwood setup
         var a = WeightTests.Placed(1, -2.4f, 2.5f, 0f, 2f);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, -.12f, 0, 0, 0, 1);
-        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, 0, 0, 0, 0, 1);
+        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, 0, 0, 0, 0, 1);
         var b = WeightTests.Placed(4, 2.4f, 3.5f, 0f, 6f);
         var tieA = DeclaredPorts.Current.LocalPosition(a, new PortId("Tie"));
         var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));

@@ -9,19 +9,20 @@ namespace CuriousContraptions.Tests;
 public sealed class RopeSectionTests
 {
     private static readonly PortId Tie = new("Tie");
-    private const float Groove = .4f, GrooveDepth = .12f, WheelHeight = 5f;
+    private const float Groove = .4f, WheelHeight = 5f;
     /// <summary>1 cm, half a unit of the page in the opening view: a load pulled in by that is not seen to move. The straight distance to the top of the wheel is 0.2 m shorter for each leg.</summary>
     private const float Seen = .01f;
 
     private static WorkshopGenericInstance Part(string id, ulong body, float x, float y, float z) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new(id), new(body), x, y, z, 0, 0, 0, 1);
-    /// <summary>An anchor by the place of its eye, which stands 0.18 m before the part.</summary>
-    private static WorkshopGenericInstance Eye(ulong body, float x, float y, float z = GrooveDepth) => Part("rope_anchor", body, x, y, z - .18f);
+    /// <summary>An anchor by the place of its eye.</summary>
+    private static WorkshopGenericInstance Eye(ulong body, float x, float y, float z = 0) => Part("rope_anchor", body, x, y, z);
     private static WorkshopGenericInstance Wheel(ulong body, float x) => Part("pulley", body, x, WheelHeight, 0);
     private static WorkshopConnection Link(ulong source, ulong target, float length = 1f) =>
         new(new(source), Tie, new(target), Tie, WorkshopConnectionDomain.Rope, length);
 
-    private static float[] Ways(WorkshopInstances parts, params WorkshopConnection[] links) => RopeSections.Ways(RuntimeTestServices.Core.Geometry, parts,
+    private static float[] Ways(WorkshopInstances parts, params WorkshopConnection[] links) => RopeSections.Ways(RuntimeTestServices.Core.Geometry,
+        new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), parts, Connections: new(links)),
         Assert.Single(RopeTopology.Compile(links, end => DeclaredPorts.Current.Attachment(parts.Single(part => part.Id == end.Body).PartId, end.Socket))));
 
     private static void AssertWays(float[] expected, float[] actual)
@@ -57,7 +58,7 @@ public sealed class RopeSectionTests
     [Fact]
     public void AnEndBeforeTheWheelHasALongerWay()
     {
-        var parts = new WorkshopInstances(Eye(1, -Groove, 2, GrooveDepth + 2), Wheel(2, 0), Eye(3, Groove, 3));
+        var parts = new WorkshopInstances(Eye(1, -Groove, 2, 2), Wheel(2, 0), Eye(3, Groove, 3));
         Vector3 before = new(-Groove, -3, 2), beside = new(Groove, -2, 0);
         var between = MathF.Acos(Vector3.Dot(before, beside) / (before.Length() * beside.Length()));
         var arc = Groove * (MathF.Tau - between - MathF.Acos(Groove / before.Length()) - MathF.Acos(Groove / beside.Length()));
