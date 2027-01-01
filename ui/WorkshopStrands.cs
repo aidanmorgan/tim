@@ -27,7 +27,7 @@ public partial class Workshop
     /// <param name="Kept">In the front view, the part where the strand in hand begins. Its points stay when the layer changes.</param>
     private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
-    private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, AimedPoint? Aimed);
+    private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, AimedPoint? Aimed, MarkedNames? Named);
     /// <summary>What a click at the pointer is for: a point with its mark. A mark for several points means none of them, and a point behind a
     /// panel has no mark.</summary>
     private readonly record struct AimedPoint(int? Mark, int? Point);
@@ -84,7 +84,8 @@ public partial class Workshop
         var turns = _orbiting || view != _viewBefore;
         _viewBefore = view;
         var aimed = taken is not null && GetViewport().GuiGetHoveredControl() is null ? AimedNow(turns) : null;
-        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, aimed);
+        FollowMarkedParts();
+        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _judgements, aimed, _markedNames);
         if (seen != _marksSeen)
         {
             _marksSeen = seen;
@@ -184,6 +185,7 @@ public partial class Workshop
             }
         }
         else _nameDirections = [];
+        if (_markedNames is { } names) PaintMarkedNames(picture, names);
         _drawing.Paint(picture);
 
         ConnectionEnd EndOf(int mark) => _points[_marks[mark].Sockets[0]].End;

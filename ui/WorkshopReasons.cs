@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
+using Godot;
 
 namespace CuriousContraptions;
 
@@ -68,6 +70,52 @@ public partial class Workshop
     {
         _ringed = Marked;
         foreach (var part in World.Parts) part.SetSelected(_ringed.Length == 0 ? part == _selected : _ringed.Contains(part.AuthoredId));
+    }
+
+    /// <summary>What the name boxes of the marked parts were placed for.</summary>
+    private sealed record MarkedNames(BenchView View, BenchPage Page, ImmutableArray<DrawnPart> Parts);
+
+    private MarkedNames? _markedNames;
+    /// <summary>In which direction from their parts the name boxes stand, so that they stay there while the view turns.</summary>
+    private Dictionary<GpuBodyId, int> _markedDirections = [];
+
+    /// <summary>Asked in every frame. Only another view, page or pose of a marked part gives the boxes another place.</summary>
+    private void FollowMarkedParts()
+    {
+        if (Marked is not { Length: > 0 } marked)
+        {
+            (_markedNames, _markedDirections) = (null, []);
+            return;
+        }
+        var (view, page) = (BenchView.Of(_camera), BenchPageNow());
+        var parts = World.Parts.Where(part => marked.Contains(part.AuthoredId)).Select(part => new DrawnPart(part, part.GlobalTransform, part.ArtworkChanges)).ToImmutableArray();
+        if (_markedNames is { } kept && kept.View == view && kept.Page.IsSameAs(page) && kept.Parts.SequenceEqual(parts)) return;
+        _markedNames = new(view, page, parts);
+    }
+
+    /// <summary>Names each marked part that the page shows in a box beside it, with a line to it.</summary>
+    private void PaintMarkedNames(BenchPicture picture, MarkedNames shown)
+    {
+        var (parts, covers, marks) = (new List<MachinePart>(), new List<Rect2>(shown.Page.Panels), ImmutableArray.CreateBuilder<SocketMark>());
+        foreach (var (part, _, _) in shown.Parts)
+        {
+            var shape = BenchPoints.Shape(shown.Page, Outline(part, shown.View));
+            if (shape.Middle is not { } middle) continue;
+            covers.Add(shape.Outline.Aggregate(new Rect2(middle, Vector2.Zero), static (box, corner) => box.Expand(corner)));
+            marks.Add(new([parts.Count], middle));
+            parts.Add(part);
+        }
+        var wishes = parts.Select((part, mark) => new NameWish(mark, BenchDrawing.NameBox(part.Definition.Title, shown.Page.Size.X),
+            _markedDirections.TryGetValue(part.AuthoredId, out var kept) ? kept : null)).ToArray();
+        // No box covers a marked part: its outline counts as covered, as a panel does.
+        var places = SocketMarks.Names(shown.Page with { Panels = [.. covers] }, marks.ToImmutable(), wishes);
+        _markedDirections = parts.Zip(places).ToDictionary(row => row.First.AuthoredId, row => row.Second.Direction);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var (place, at) = (places[i].Place, marks[i].At);
+            picture.Lead(at.Clamp(place.Position, place.End), at);
+            picture.Label(place, parts[i].Definition.Title, true);
+        }
     }
 
     /// <summary>Whether nothing moves on the bench and no timer counts. What has fallen off falls on and can change nothing.</summary>
