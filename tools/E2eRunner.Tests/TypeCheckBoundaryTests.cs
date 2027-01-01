@@ -6,22 +6,6 @@ namespace CuriousContraptions.E2eRunner.Tests;
 public sealed class TypeCheckBoundaryTests
 {
     [Fact]
-    public async Task CompilerAbsenceIsARefusalNotASkip()
-    {
-        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "tsc");
-        var error = await Assert.ThrowsAsync<RunnerException>(() => TypeCheck.RunAsync(missing, TestRepository.Root, TypeCheck.Project));
-        Assert.Equal(RunnerError.ToolchainMissing, error.Error);
-    }
-
-    [Fact]
-    public void MissingPinnedToolchainIsExplicit()
-    {
-        var home = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Assert.Equal(RunnerError.ToolchainMissing, Assert.Throws<RunnerException>(() => Toolchain.ResolveTypeScript(home)).Error);
-        Assert.Equal(RunnerError.ToolchainMissing, Assert.Throws<RunnerException>(() => Toolchain.ResolveNodeTypes(home)).Error);
-    }
-
-    [Fact]
     public async Task TheE2eFlatBuffersRuntimeMustBeThePinnedVersionInstalledAtTheRoot()
     {
         using var copy = new WireAdmissionCopy();
@@ -397,15 +381,37 @@ public sealed class TypeCheckBoundaryTests
         public void Dispose() => _copy.Delete(recursive: true);
     }
 
+    /// <summary>A path to a folder of this Mac would take the types from there, and GitHub has no such folder.</summary>
     [Fact]
-    public void ConfigUsesTheExistingPlaywrightExternalBoundaryAndEmitsNothing()
+    public void TheSuitesTakeTheirTypesFromTheInstalledPackagesAndEmitNothing()
     {
-        var root = TestRepository.Root;
-        var text = File.ReadAllText(Path.Combine(root, "tools", "e2e", "tsconfig.json"));
+        var text = File.ReadAllText(Path.Combine(TestRepository.Root, "tools", "e2e", "tsconfig.json"));
         using var json = JsonDocument.Parse(text);
         var options = json.RootElement.GetProperty("compilerOptions");
         Assert.True(options.GetProperty("noEmit").GetBoolean());
-        Assert.Equal(Toolchain.PlaywrightMcp + "/node_modules/playwright",
-            options.GetProperty("paths").GetProperty("playwright")[0].GetString());
+        Assert.False(options.TryGetProperty("paths", out _));
+    }
+
+    /// <summary>The pinned compiler, with the options of the suites and the types of the pinned Playwright. Types that fell back to 'any'
+    /// would let the second case pass. That the step tsc-e2e reports such an error is in CheckCommandTests.</summary>
+    [Theory]
+    [InlineData("url", null)]
+    [InlineData("gone", "scene.ts(2,53): error TS2339: Property 'gone' does not exist on type 'Page'.")]
+    public async Task TheCompilerRefusesAMemberThatPlaywrightDoesNotHave(string member, string? error)
+    {
+        var folder = Directory.CreateTempSubdirectory("e2e-types-");
+        try
+        {
+            string InFolder(string name) => Path.Combine(folder.FullName, name);
+            var modules = Path.Combine(TestRepository.Root, "node_modules");
+            Directory.CreateSymbolicLink(InFolder("node_modules"), modules);
+            var suites = JsonSerializer.Serialize(Path.Combine(TestRepository.Root, "tools", "e2e", "tsconfig.json"));
+            await PutAsync(InFolder("tsconfig.json"), $$"""{ "extends": {{suites}}, "include": ["scene.ts"] }""");
+            await PutAsync(InFolder("scene.ts"), $"import type {{ Page }} from 'playwright';\nexport const address = (page: Page): string => page.{member}();\n");
+            var result = await Processes.RunAsync("node", [Path.Combine(modules, "typescript", "bin", "tsc"), "-p", ".", "--pretty", "false"], folder.FullName);
+            Assert.Equal(error ?? "", result.Output.Trim());
+            Assert.Equal(error is null, result.ExitCode == 0);
+        }
+        finally { folder.Delete(recursive: true); }
     }
 }

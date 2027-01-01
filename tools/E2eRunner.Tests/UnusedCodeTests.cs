@@ -18,7 +18,8 @@ public sealed class UnusedCodeTests : IDisposable
             "private": true, "type": "module",
             "devDependencies": {
                 "flatbuffers": "25.2.10",
-                "oxlint": "1.100.0"
+                "oxlint": "1.100.0",
+                "playwright": "1.64.0"
             }
         }
         """;
@@ -50,8 +51,9 @@ public sealed class UnusedCodeTests : IDisposable
     [InlineData("tools/runtime/helper.ts", Used + "export interface Left { a: 1 }\n", "types tools/runtime/helper.ts:2 Left")]
     [InlineData("tools/runtime/left.ts", Used, "files tools/runtime/left.ts tools/runtime/left.ts")]
     [InlineData("tools/runtime/left.mts", Used, "files tools/runtime/left.mts tools/runtime/left.mts")]
-    [InlineData("package.json", "{\n\"private\": true, \"type\": \"module\",\n\"devDependencies\": {\n\"flatbuffers\": \"25.2.10\",\n\"jscpd\": \"5.5.0\",\n\"oxlint\": \"1.100.0\" } }\n", "devDependencies package.json:5 jscpd")]
-    [InlineData("package.json", """{ "devDependencies": { "oxlint": "1.100.0" } }""", "unlisted tools/runtime/start.test.ts:1 flatbuffers")]
+    [InlineData("package.json", "{\n\"private\": true, \"type\": \"module\",\n\"devDependencies\": {\n\"flatbuffers\": \"25.2.10\",\n\"jscpd\": \"5.5.0\",\n\"oxlint\": \"1.100.0\", \"playwright\": \"1.64.0\" } }\n", "devDependencies package.json:5 jscpd")]
+    [InlineData("package.json", """{ "devDependencies": { "oxlint": "1.100.0", "playwright": "1.64.0" } }""", "unlisted tools/runtime/start.test.ts:1 flatbuffers")]
+    [InlineData("package.json", """{ "devDependencies": { "flatbuffers": "25.2.10", "oxlint": "1.100.0" } }""", "unlisted tools/e2e/playtest.ts:1 playwright")]
     [InlineData("tools/runtime/start.test.ts", Start + "import './gone.ts';\n", "unresolved tools/runtime/start.test.ts:5 ./gone.ts")]
     public async Task OnlyWhatIsUnusedOrMissingIsReportedWithItsLine(string file, string content, string? expected)
     {

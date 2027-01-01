@@ -141,7 +141,7 @@ internal static class SuiteCatalogue
             new PartId("domino"), Set(new PartId("domino"), new PartId("lamp")), Set(DominoEffect), Set(Signal),
             Set(Gizmo, Guide, Wire, Levels, Present)),
         Serial(SuiteId.Cat037,
-            [new(TimingReason.MeasuresWallTime, "Stamps samples with Date.now() - started and asserts s.t < 2200 and s.t < 400.", 172)],
+            [new(TimingReason.MeasuresWallTime, "Stamps samples with Date.now() - started and asserts s.t < 2200 and s.t < 400.", 169)],
             new PartId("latch"), Set(new PartId("ball"), new PartId("battery"), new PartId("delay"), new PartId("lamp"), new PartId("latch"), new PartId("powered_gate"),
                 new PartId("switch")), [], Set(Signal, Electrical), Set(Gizmo, Wire, Config, Present)),
         Serial(SuiteId.Cat014,
