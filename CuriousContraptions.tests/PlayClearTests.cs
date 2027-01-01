@@ -30,9 +30,148 @@ public sealed partial class PalettePlacementTests
                 EndTyping(scene);
                 Assert.Equal((taken, words), (Setting(scene, "capacity"), Status(scene)));
             }
+            OpenSettings(scene);
+            Enter(scene, "capacity", "1000000");
+            Enter(scene, "capacity", "14400"); // It is still set to that.
+            Assert.Equal("Capacity can be at most 14400 J, so it is set to that.", Status(scene));
+            Action(scene, "↺ Undo");
+            Assert.DoesNotContain("set to that", Status(scene), StringComparison.Ordinal);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
+    }
+
+    /// <summary>A refused number is forgotten once one is typed in its row that can be read, also the one that it had: in every setting, and in a
+    /// Run. failure: the Wall keeps its height of 2, 2 is typed again, and the line still says that the height must be between its limits.</summary>
+    [Theory]
+    [InlineData("wall", "height", "50", false)]
+    [InlineData("wall", "height", "abc", false)]
+    [InlineData("cage","door_opening", "9", false)]
+    [InlineData("motor", "speed", "99", true)]
+    [InlineData("motor", "speed", "abc", true)]
+    public void ARefusedNumberIsForgottenOnceOneIsTyped(string part, string key, string refused, bool runs)
+    {
+        var scene = SettingsOf(part, runs);
+        try
+        {
+            var row = RowOf(scene, key);
+            var had = (row.Value, row.Typed);
+            Enter(scene, key, refused);
+            Assert.Equal(had, (row.Value, row.Typed));
+            Assert.Contains("must be between", Status(scene), StringComparison.Ordinal);
+            Enter(scene, key, had.Typed);
+            Assert.Equal(had, (row.Value, row.Typed));
+            Assert.Equal(runs ? "Back to building restores the starting arrangement." : PartSelected, Status(scene));
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The page's own keys end the typing as Enter does. failure: 2 is tapped after a refused 50, and the line still names the
+    /// limits.</summary>
+    [Fact]
+    public void TheKeysOnThePageTakeTheNumberThatItHad() => InWindow(new(1440, 900), new("wall"), (scene, _) =>
+    {
+        PlaceAt(scene, new("wall"), new(0, 3, 0));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+        OpenSettings(scene);
+        Frame(scene);
+        foreach (var (typed, refused) in new[] { ("50", true), ("2", false) })
+        {
+            Tap(scene, Middle(Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "height")));
+            Type(scene, [.. typed.Select(key => key.ToString()), "Done"]);
+            Assert.Equal((2f, refused), (Setting(scene, "height"), Status(scene) == "Height must be between 0.4 and 6 m."));
+        }
+    });
+
+    public enum RowGoes { Undone, Removed, ClickedBeside, ClickedBesideInARun }
+
+    /// <summary>What the line says about a number goes when its row goes. failure: no part is chosen, and the line still says what the
+    /// speed must be.</summary>
+    [Theory]
+    [InlineData(RowGoes.Undone)]
+    [InlineData(RowGoes.Removed)]
+    [InlineData(RowGoes.ClickedBeside)]
+    [InlineData(RowGoes.ClickedBesideInARun)]
+    public void TheWordsAboutANumberGoWithItsRow(RowGoes way)
+    {
+        var scene = SettingsOf("motor", way == RowGoes.ClickedBesideInARun);
+        try
+        {
+            Enter(scene, "speed", "abc");
+            Assert.Equal("Speed must be between 0 and 20 rad/s.", Status(scene));
+            switch (way)
+            {
+                case RowGoes.Undone: Action(scene, "↺ Undo"); break;
+                case RowGoes.Removed: PressKey(scene, Key.Delete); break;
+                case RowGoes.ClickedBeside or RowGoes.ClickedBesideInARun:
+                    Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(-4, 4, 0))));
+                    break;
+                default: throw new ArgumentOutOfRangeException(nameof(way), way, null);
+            }
+            Assert.DoesNotContain(Descendants<LineEdit>(Choices(scene)), field => field.Name == "speed");
+            Assert.DoesNotContain("Speed must be", Status(scene), StringComparison.Ordinal);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>"abc" typed while another setting is on its way: once that is done, the limits are named again only if no number was typed
+    /// since, and newer words of another setting stay. failure: the line refuses a number that was taken, or the words for the other
+    /// setting go.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // control
+    public void ARefusedSettingIsNamedAgainOnlyUntilANumberIsTyped(bool typed) => InTurn(() =>
+    {
+        const string limits = "Capacity must be between 60 and 14400 J.";
+        var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            OpenSettings(scene);
+            var had = RowOf(scene, "capacity").Typed;
+            client.HoldNextCompletion = true;
+            Enter(scene, "power_limit", "40");
+            Assert.True(client.HasHeldCompletion);
+            Enter(scene, "capacity", "abc");
+            Assert.Equal(limits, Status(scene));
+            if (typed) Enter(scene, "capacity", had);
+            Assert.Equal(!typed, Status(scene) == limits);
+            client.Complete();
+            Frame(scene);
+            Assert.Equal(40f, Setting(scene, "power_limit"));
+            Assert.Equal(typed ? "Settings changed." : limits, Status(scene));
+
+            Enter(scene, "capacity", "abc");
+            Enter(scene, "power_limit", "50");
+            Enter(scene, "capacity", had);
+            Assert.Equal("Settings changed.", Status(scene));
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>A bench with one part whose numbers are open: its settings, or what can be set in a Run.</summary>
+    private Workshop SettingsOf(string part, bool runs)
+    {
+        var (scene, client) = BenchScene(new(part), PlacementAnswer.Applied);
+        Assert.Empty(ClickBench(scene));
+        if (runs)
+        {
+            client.Phase = WorkshopSimulationPhase.Running;
+            Phase(scene, WorkshopSimulationPhase.Running);
+            Refresh(scene);
+        }
+        else OpenSettings(scene);
+        return scene;
+    }
+
+    /// <summary>Types into one number and ends it, as Enter does.</summary>
+    private static void Enter(Workshop scene, string key, string typed)
+    {
+        NextKey(scene);
+        var row = RowOf(scene, key);
+        row.Typed = typed;
+        row.End();
+        NextKey(scene);
     }
 
     private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.", DepthLimits = "Depth must be between -4 and 4 m.";
