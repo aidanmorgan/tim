@@ -49,7 +49,7 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Detector at the centre wired to a lamp, tilted by `steps` fine-rotate steps (-18: local +X down, +18: local +X up), and a

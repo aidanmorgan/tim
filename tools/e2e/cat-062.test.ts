@@ -4,7 +4,8 @@ import { mkdir } from 'node:fs/promises';
 import { PNG } from 'playwright-core/lib/utilsBundle';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, decodeWorkshopResponse, authoredState, parameter } from './workshop-wire.ts';
+import { lastOf } from './last-of.ts';
+import { authoredState, bodyAt, componentsOf, decodeWorkshopResponse, instanceAt, parameter, positionOf, savedConstruction } from './workshop-wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
@@ -15,13 +16,13 @@ async function construct(driver: WorkshopDriver, route: SpringRoute): Promise<Ui
     await driver.clickAt(130,715); // actual Springboard palette row
     await driver.placeOnCanvas(route === SpringRoute.Centred ? 720 : 960,485);
     const { slot: bytes } = await driver.save();
-    const fb = decodeSavedConstruction(bytes);
-    const boardInst = fb.construction()!.instances(1)!;
-    const ballInst = fb.construction()!.instances(0)!;
+    const fb = savedConstruction(bytes);
+    const boardInst = instanceAt(fb, 1);
+    const ballInst = instanceAt(fb, 0);
     assert.equal(parameter(boardInst, 'stiffness'), 400);
     assert.equal(parameter(boardInst, 'damping'), Math.fround(.2));
-    assert.equal(boardInst.cell()!.y(), 48);
-    assert.equal(ballInst.cell()!.y(), 73);
+    assert.equal(componentsOf(boardInst.cell()).y, 48);
+    assert.equal(componentsOf(ballInst.cell()).y, 73);
     return bytes;
 }
 interface Sample { sequence: string; timestamp: string; ball: WorkshopBodyPose; plate: WorkshopBodyPose }
@@ -44,7 +45,7 @@ async function observe(driver: WorkshopDriver, milliseconds: number, plateId = '
 }
 function assertDrop(samples: Sample[], route: SpringRoute): void {
     assert.ok(samples.length>60,'More than60 distinct physical publications');
-    assert.ok(BigInt(samples.at(-1)!.timestamp)-BigInt(samples[0].timestamp)>2_000_000_000n,'Committed capture time progresses over two seconds');
+    assert.ok(BigInt(lastOf(samples).timestamp)-BigInt(samples[0].timestamp)>2_000_000_000n,'Committed capture time progresses over two seconds');
     const compressed=Math.min(...samples.map(sample=>sample.plate.py));
     if(route===SpringRoute.Miss){
         assert.ok(compressed>3.11,'unloaded board only sags under its own weight');
@@ -92,7 +93,7 @@ test('Springboard actual Step shows compressed plate/coil and Reset restores ren
         await driver.page.mouse.move(1100,380,{steps:12});await driver.page.mouse.up({button:'right'});await driver.page.waitForTimeout(100);
         const before=await driver.page.screenshot({path:`${evidence}/visual-rest.png`});
         await driver.run();await driver.pauseSimulation();
-        const plateY=(): number=>{const read=reads.at(-1)!;const b=read.bodies(1)!;assert.equal(b.id(),4294968066n);return(b.cell()!.y()+b.local()!.y())/16;};
+        const plateY=(): number=>{const read=lastOf(reads);const b=bodyAt(read, 1);assert.equal(b.id(),4294968066n);return positionOf(b)[1];};
         let steps=0;while(plateY()>3.02&&steps<90){await driver.stepSimulation();steps++;}
         assert.ok(plateY()<3.02,'actual UI stepping reaches compressed plate');
         const compressed=await driver.page.screenshot({path:`${evidence}/visual-compressed.png`});
@@ -149,8 +150,8 @@ for(const configuration of [SpringConfiguration.SoftUndamped,SpringConfiguration
                 await driver.clickAt(130,744);
             }else await driver.tiltSelectedByFineRotate(settings.tilt/5);
             const { slot: construction } = await driver.save();
-            const constFb=decodeSavedConstruction(construction);
-            const boardInst=constFb.construction()!.instances(1)!;
+            const constFb = savedConstruction(construction);
+            const boardInst=instanceAt(constFb, 1);
             assert.equal(parameter(boardInst,'stiffness'),Math.fround(settings.stiffness));
             assert.equal(parameter(boardInst,'damping'),Math.fround(settings.damping));
             await driver.page.screenshot({path:`${evidence}/configuration-${configuration}.png`});
@@ -194,29 +195,29 @@ test('Springboard text settings reject atomically and delete/recreate retires th
     try{
         await construct(driver,SpringRoute.Centred);
         const precise=await edit('400.00003','0.20000002','0.1234567');
-        const preciseFb=decodeSavedConstruction(precise);
-        const preciseBoard=preciseFb.construction()!.instances(1)!;
+        const preciseFb = savedConstruction(precise);
+        const preciseBoard=instanceAt(preciseFb, 1);
         assert.equal(parameter(preciseBoard,'stiffness'),Math.fround(400.00003));assert.equal(parameter(preciseBoard,'damping'),Math.fround(.20000002));
         assert.equal(parameter(preciseBoard,'initial_compression'),Math.fround(.1234567));
         for(const [k,c,compression] of [['NaN','.2','.1'],['1201','.2','.1'],['400','-.1','.1'],['invalid','.2','.1'],['400','.2','NaN'],['400','.2','-.01'],['400','.2','.200001'],['400','.2','Infinity']]){
             const actual=await edit(k,c,compression);assert.deepEqual(authoredState(actual),authoredState(precise),'invalid text and bounds preserve all authored construction fields');
         }
         const valid=await edit('400.00003','0.20000002','0.2'); // Valid retry through the same editor after rejected input.
-        assert.equal(parameter(decodeSavedConstruction(valid).construction()!.instances(1)!,'initial_compression'),Math.fround(.2));
+        assert.equal(parameter(instanceAt(savedConstruction(valid), 1),'initial_compression'),Math.fround(.2));
         await driver.clickAt(744,836);assert.deepEqual(authoredState((await driver.save()).slot),authoredState(precise),'Undo returns to the preceding accepted settings');
         // Rejected edits never entered the undo history.
         await driver.clickAt(744,836);
         const { slot: undone } = await driver.save();
-        const undoneFb=decodeSavedConstruction(undone);
-        const undoneBoard=undoneFb.construction()!.instances(1)!;
+        const undoneFb = savedConstruction(undone);
+        const undoneBoard=instanceAt(undoneFb, 1);
         assert.equal(parameter(undoneBoard,'stiffness'),400);assert.equal(parameter(undoneBoard,'damping'),Math.fround(.2));assert.equal(parameter(undoneBoard,'initial_compression'),0);
-        await driver.selectPartAt(720,485);await driver.clickAt(148,842);assert.equal(decodeSavedConstruction((await driver.save()).slot).construction()!.instancesLength(),1,'delete removes authored board');
+        await driver.selectPartAt(720,485);await driver.clickAt(148,842);assert.equal(savedConstruction((await driver.save()).slot).instancesLength(),1,'delete removes authored board');
         await driver.run();await driver.page.waitForTimeout(200);
-        assert.deepEqual((await driver.readLatestPose())!.bodies.map(body=>body.id),['1'],'deleted plate is absent from active population');
+        assert.deepEqual((await driver.readLatestPose())?.bodies.map(body=>body.id),['1'],'deleted plate is absent from active population');
         await driver.reset();
         await driver.clickAt(130,715);await driver.placeOnCanvas(720,485);const { slot: replacement } = await driver.save();
-        const repFb=decodeSavedConstruction(replacement);
-        assert.equal(repFb.construction()!.instancesLength(),2);assert.equal(repFb.construction()!.instances(1)!.id(),3n,'replacement has a fresh owner');
+        const repFb = savedConstruction(replacement);
+        assert.equal(repFb.instancesLength(),2);assert.equal(instanceAt(repFb, 1).id(),3n,'replacement has a fresh owner');
         await driver.reload();await driver.load();await driver.run();
         const samples=await observe(driver,3200,'4294968322');
         await driver.pauseSimulation();assertDrop(samples,SpringRoute.Centred);

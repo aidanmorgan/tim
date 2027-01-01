@@ -13,22 +13,23 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { decodeSavedConstruction } from './workshop-wire.ts';
+import { fieldIn, listIn, numberIn, readJson, textIn } from './json-fields.ts';
+import { decodeSavedConstruction, instancesOf } from './workshop-wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 interface Point { x: number; y: number }
 
 // The generated bundle (tools/BundleElements writes it on every build; the runner publishes from the same tree).
-interface BundleEntry { Metadata: { Id: string; PaletteOrder: number }; Footprint: { MovingBodies: number } }
-const BUNDLE: BundleEntry[] = (JSON.parse(readFileSync(new URL('../../elements/elements.bundle.json', import.meta.url), 'utf8')) as
-    { Elements: BundleEntry[] }).Elements;
+const BUNDLE = listIn(readJson('../../elements/elements.bundle.json'), 'Elements').map(entry => {
+    const metadata = fieldIn(entry, 'Metadata');
+    return { id: textIn(metadata, 'Id'), paletteOrder: numberIn(metadata, 'PaletteOrder'), movingBodies: numberIn(fieldIn(entry, 'Footprint'), 'MovingBodies') };
+});
 // The typed undelivered set (engine/gpu/UndeliveredParts.cs): never offered until Story 12.1 ships their packages.
 const UNDELIVERED = ['tennis', 'balloon'];
-const ROWS = BUNDLE.filter(entry => !UNDELIVERED.includes(entry.Metadata.Id))
-    .toSorted((a, b) => a.Metadata.PaletteOrder - b.Metadata.PaletteOrder).map(entry => entry.Metadata.Id);
-const MOVING_BODIES = BUNDLE.filter(entry => ROWS.includes(entry.Metadata.Id))
-    .reduce((sum, entry) => sum + entry.Footprint.MovingBodies, 0);
+const ROWS = BUNDLE.filter(entry => !UNDELIVERED.includes(entry.id))
+    .toSorted((a, b) => a.paletteOrder - b.paletteOrder).map(entry => entry.id);
+const MOVING_BODIES = BUNDLE.filter(entry => ROWS.includes(entry.id)).reduce((sum, entry) => sum + entry.movingBodies, 0);
 
 // Palette geometry in the 1440x900 viewport (palette-placement): 51 px rows, the first row centred at y 155 unscrolled and the last
 // at y 841 scrolled to the end. Rows 0-12 are pressed unscrolled, rows 13-21 scrolled.
@@ -72,7 +73,7 @@ describe('Stories 9A.14 and 9A.18: the bundle is the sole catalogue and icons sh
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     async function settle(): Promise<void> {
@@ -103,7 +104,7 @@ describe('Stories 9A.14 and 9A.18: the bundle is the sole catalogue and icons sh
     function savedParts(slot: Uint8Array): string[] {
         const construction = decodeSavedConstruction(slot).construction();
         assert.ok(construction, 'the saved slot holds a construction');
-        return Array.from({ length: construction.instancesLength() }, (_, i) => construction.instances(i)!.partId() ?? '');
+        return instancesOf(construction).map(instance => instance.partId() ?? '');
     }
 
     function slotOf(id: string, others: Point[]): Point {
@@ -115,7 +116,7 @@ describe('Stories 9A.14 and 9A.18: the bundle is the sole catalogue and icons sh
     test('the bundle declares exactly 22 deliverable elements and neither undelivered part', () => {
         assert.equal(ROWS.length, 22);
         for (const id of UNDELIVERED) assert.ok(!ROWS.includes(id), `${id} is not a palette row`);
-        assert.equal(new Set(BUNDLE.map(entry => entry.Metadata.PaletteOrder)).size, BUNDLE.length, 'palette orders are distinct');
+        assert.equal(new Set(BUNDLE.map(entry => entry.paletteOrder)).size, BUNDLE.length, 'palette orders are distinct');
     });
 
     test('the palette titles and package icons are pixel-identical to the pre-cutover palette', { timeout: 120000 }, async () => {

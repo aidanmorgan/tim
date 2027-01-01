@@ -37,7 +37,7 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // A pipe at the centre (0, 3, 0) tilted -15 deg (3 fine-rotate steps) and a basketball dropped at x = ballX.
@@ -61,7 +61,7 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
         let previousSeq = -1n;
         while (Date.now() - started < windowMs) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 if (ball) samples.push({ ball });

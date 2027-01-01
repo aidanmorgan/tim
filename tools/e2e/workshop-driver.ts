@@ -5,7 +5,7 @@
 import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
 import { chromium } from 'playwright';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
-import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
+import { decodeWorkshopResponse, decodeSavedConstruction, member } from './workshop-wire.ts';
 import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase } from './.wire/curious-contraptions/wire.ts';
 import type { WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
@@ -97,16 +97,6 @@ export interface SnapshotBench { readonly bodies: number }
 function nameOf<T extends number>(names: Readonly<Record<T, string>>, value: T): string {
     return Object.hasOwn(names, value) ? names[value] : `#${value}`;
 }
-
-// A decoded value is a member of its closed set, typed by the set whose name table it is checked against, or the acknowledgement
-// is refused. The table fixes the result's type, so decoding a field with another set's table does not compile:
-function member<T extends number>(names: Readonly<Record<T, string>>, value: number, field: string): T {
-    if (!Object.hasOwn(names, value)) throw new Error(`unknown ${field} ${value}`);
-    return value as T;
-}
-// @ts-expect-error CommandOutcome's table decodes a CommandOutcome, not a WorkshopRejection.
-const mixedTables: (value: number) => WorkshopRejection = value => member(CommandOutcomeNames, value, 'reason');
-void mixedTables;
 
 // MachineWorld.LogWorkshop prints "CCGPU <base64>" for every command the Workshop UI issues (Construct for placement, edits, wiring,
 // level selection and Load; Run; Reset; Save; Pause; Resume). The bytes are the one codec's size-prefixed WorkshopResponse
@@ -502,6 +492,11 @@ export class WorkshopDriver {
         raiseCloseFindings(await this.shutdown(), 'after the suite');
     }
 
+    /** The same for a driver whose launch may have failed in `before`: then there is none to close. */
+    static async closeAfterSuite(driver: WorkshopDriver | undefined): Promise<void> {
+        await driver?.closeAfterSuite();
+    }
+
     private async shutdown(): Promise<Error[]> {
         try { await this.browser.close(); return []; }
         catch (error) { return [error instanceof Error ? error : new Error(`The browser did not close: ${String(error)}`)]; }
@@ -525,22 +520,20 @@ export class WorkshopDriver {
         try {
             await this.page.waitForFunction(() => {
                 const globals = globalThis;
-                return globals.crossOriginIsolated === true &&
+                return globals.crossOriginIsolated &&
                     !document.getElementById('status') &&
-                    globals.WorkshopPoseRing !== undefined &&
-                    globals.WorkshopPoseRing.hasPoseRing(1) &&
-                    globals.WorkshopAnimation !== undefined &&
-                    globals.WorkshopAnimation.isAnimationQualified(1);
+                    globals.WorkshopPoseRing?.hasPoseRing(1) &&
+                    globals.WorkshopAnimation?.isAnimationQualified(1);
             }, undefined, { timeout: timeoutMs });
         } catch (error) {
             // Name the readiness condition that never held, and what the player sees, so a stuck start is diagnosable.
             const state = await this.page.evaluate(() => ({
-                isolated: globalThis.crossOriginIsolated === true,
-                status: document.getElementById('status')?.textContent?.slice(0, 300) ?? null,
-                notice: document.getElementById('status-notice')?.textContent?.slice(0, 300) ?? null,
+                isolated: globalThis.crossOriginIsolated,
+                status: document.getElementById('status')?.textContent.slice(0, 300) ?? null,
+                notice: document.getElementById('status-notice')?.textContent.slice(0, 300) ?? null,
                 poseRing: globalThis.WorkshopPoseRing?.hasPoseRing(1) ?? null,
                 animationQualified: globalThis.WorkshopAnimation?.isAnimationQualified(1) ?? null,
-            })).catch(stateError => ({ unavailable: String(stateError).slice(0, 200) }));
+            })).catch((stateError: unknown) => ({ unavailable: String(stateError).slice(0, 200) }));
             throw new Error(`Workshop never became ready: ${JSON.stringify(state)}; recent console:\n${this.recentConsole.join('\n')}`,
                 { cause: error });
         }
@@ -900,9 +893,9 @@ export class WorkshopDriver {
                         const read = transaction.objectStore(store).index('place').getAll(place);
                         transaction.oncomplete = () => {
                             connection.close();
-                            const bytes = read.result.at(-1)?.bytes;
-                            if (!(bytes instanceof Uint8Array)) { resolve(null); return; }
-                            resolve([...bytes]);
+                            const newest: unknown = read.result.at(-1);
+                            const bytes = typeof newest === 'object' && newest !== null && 'bytes' in newest ? newest.bytes : undefined;
+                            resolve(bytes instanceof Uint8Array ? [...bytes] : null);
                         };
                         transaction.onabort = () => {
                             connection.close();
@@ -969,7 +962,7 @@ export class WorkshopDriver {
         } finally { this.page.off('console', listener); }
         if (rejections.length !== 1) throw new Error(`loadRefused: expected one UI rejection, got ${rejections.length}`);
         if (acknowledgements.length > 0) throw new Error(`loadRefused: the refused Load issued ${acknowledgements.length} command(s)`);
-        return rejections[0]!;
+        return rejections[0];
     }
 
     async pauseSimulation(): Promise<void> {
@@ -1169,23 +1162,23 @@ export class WorkshopDriver {
     }
 
     // Animation telemetry methods driven by the dedicated 60 Hz WebAssembly animation worker
-    async isAnimationQualified(): Promise<boolean> {
-        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.isAnimationQualified(1) === true);
+    isAnimationQualified(): Promise<boolean> {
+        return this.page.evaluate(() => globalThis.WorkshopAnimation?.isAnimationQualified(1) === true);
     }
 
-    async readAnimationSampleCount(): Promise<number> {
-        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0);
+    readAnimationSampleCount(): Promise<number> {
+        return this.page.evaluate(() => globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0);
     }
 
-    async readLastAnimationSample(targetId: number | string = 2): Promise<AnimationSampleRecord | null> {
-        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null, targetId.toString());
+    readLastAnimationSample(targetId: number | string = 2): Promise<AnimationSampleRecord | null> {
+        return this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null, targetId.toString());
     }
 
-    async readAllAnimationSamples(): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? []);
+    readAllAnimationSamples(): Promise<AnimationSampleRecord[]> {
+        return this.page.evaluate(() => globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? []);
     }
 
-    async readAnimationSamplesForTarget(targetId: number | string = 2): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [], targetId.toString());
+    readAnimationSamplesForTarget(targetId: number | string = 2): Promise<AnimationSampleRecord[]> {
+        return this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [], targetId.toString());
     }
 }
