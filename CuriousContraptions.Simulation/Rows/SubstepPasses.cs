@@ -622,7 +622,9 @@ internal sealed class SubstepPasses
         }
     }
 
-    /// <summary>Warm-applies the <c>Coulomb</c> block whose first row in canonical order is <paramref name="r"/>.</summary>
+    /// <summary>Warm-applies the <c>Coulomb</c> block whose first row in canonical order is <paramref name="r"/>: the remembered impulse
+    /// is a vector in space, and each row takes the share along its own direction of this substep. The directions are perpendicular
+    /// unit vectors, so the shares together are never longer than the vector.</summary>
     private void WarmBlock(RowTable table, RowBodyTable bodies, int r)
     {
         var rows = _blockRows.AsSpan(table.CoulombBlock[r] * RowTable.BlockRows, RowTable.BlockRows);
@@ -631,14 +633,14 @@ internal sealed class SubstepPasses
         var warm = table.Warm[head];
         var radius = table.Coefficient[r] * MathF.Max(0f, warm.NormalTotal);
         var squared = 0f;
-        for (var k = 0; k < rows.Length; k++) if (rows[k] >= 0) squared += Square(warm.Impulse[k]);
+        for (var k = 0; k < rows.Length; k++) if (rows[k] >= 0) squared += Square(Vector3.Dot(warm.Impulse, table.Direction[rows[k]]));
         var length = MathF.Sqrt(squared);
         var scale = length > radius ? radius / length : 1f;
         for (var k = 0; k < rows.Length; k++)
         {
             var row = rows[k];
             if (row < 0) continue;
-            var impulse = warm.Impulse[k] * scale;
+            var impulse = Vector3.Dot(warm.Impulse, table.Direction[row]) * scale;
             if (Islands.RowAsleep[row]) { _held[row] = impulse; _committed[row] = true; continue; }
             StartImpulse[row] = impulse;
             Apply(table, bodies, row, impulse);
@@ -665,7 +667,7 @@ internal sealed class SubstepPasses
     }
 
     /// <summary>The warm commit (L8), into the rows' slots for the next substep: every committed exact row's impulse with its activity
-    /// and side after Push and after Relax, and a <c>Coulomb</c> block, on its head, with its rows' impulses without their Kick pass and its normal rows'
+    /// and side after Push and after Relax, and a <c>Coulomb</c> block, on its head, with its impulse in space without the Kick pass and its normal rows'
     /// committed total. A row that committed nothing keeps nothing.</summary>
     private void KeepImpulses(RowTable table)
     {
@@ -691,7 +693,7 @@ internal sealed class SubstepPasses
         var rows = _blockRows.AsSpan(table.CoulombBlock[r] * RowTable.BlockRows, RowTable.BlockRows);
         if (!_committed[r]) { table.Warm[rows[0]] = default; return; }
         var impulse = Vector3.Zero;
-        for (var k = 0; k < rows.Length; k++) if (rows[k] >= 0) impulse[k] = WithoutKick(rows[k]);
+        foreach (var row in rows) if (row >= 0) impulse += WithoutKick(row) * table.Direction[row];
         var normal = 0f;
         for (var i = table.NormalStart[r]; i < table.NormalStart[r] + table.NormalCount[r]; i++)
             normal += table.NormalShare[i] * Impulse[table.NormalRows[i]];

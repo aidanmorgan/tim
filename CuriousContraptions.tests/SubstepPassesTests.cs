@@ -135,6 +135,30 @@ public sealed class SubstepPassesTests
         Assert.True(turn * radius <= creep, $"on {degrees}° the ball turned {turn:F4} rad in 60 s");
     }
 
+    // A ball held by its rolling resistance on a loose plate, on a 2° ramp that faces a corner of the room, gets no speed across the ramp:
+    // nothing pushes it there (Physics Core §5.6 item 3). The plate trembles by less than a degree, which chooses another pair of rolling
+    // axes. Failure excluded: rolling resistance remembered as two numbers along those axes, so that what held the ball uphill comes back
+    // across the ramp. It turns the ball by g × sin 2° ÷ (0.4 × 0.1 m) = 8.6 rad/s², in one substep of 1/480 s to 1.8 mm/s at its surface,
+    // against 0.
+    [Fact]
+    public void ABallHeldByItsRollingResistanceOnALoosePlateIsNotTurnedAcrossTheRamp()
+    {
+        var across = Vector3.Normalize(new Vector3(1f, 0f, -1f));
+        var turn = Quaternion.CreateFromAxisAngle(across, 2f * MathF.PI / 180f);
+        var up = Vector3.Transform(Vector3.UnitY, turn);
+        var material = new LawMaterial(0f, .1f, .5f, .05f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(Vector3.Zero, new(3f, .25f, 3f), turn, material);
+        scene.Box(.3f * up, new(.1f, .05f, .1f), .5f, material, turn);
+        var ball = scene.Sphere(.45f * up, .1f, 2f, material, Vector3.Zero, Vector3.Zero, 0f, LawScene.Gravity);
+        var world = scene.Admit();
+        world.Step(2 * world.TicksPerSecond, (tick, state) =>
+        {
+            var speed = Vector3.Dot(state[ball].Velocity, across);
+            Assert.True(MathF.Abs(speed) < .0005f, $"tick {tick}: {1000f * speed:F2} mm/s across the ramp");
+        });
+    }
+
     // A rolling row's warm key needs a matching patch normal (Physics Core §5.6 item 3; failure excluded: a rolling row warm-started
     // from a block whose normal has turned away, so Push spins the body by an impulse no current contact gives). A 1 kg body (inverse
     // inertia 6 kg⁻¹·m⁻²) pressed onto a floor (−g·h normal velocity each substep) with an angular load of 1 rad/s² about the floor's
@@ -313,6 +337,7 @@ public sealed class SubstepPassesTests
                 new(RowSourceTable.ContactPairs, 0, pair, k, 0), RowSoftness.Rigid, RowBoundKind.Coulomb,
                 RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
             table.AddEntry(body, k == 0 ? t1 : t2, Vector3.Zero);
+            table.Direction[r] = k == 0 ? t1 : t2;
             table.Coefficient[r] = friction; table.CoulombBlock[r] = 0; table.PatchNormal[r] = normal;
             table.AddNormalRow(normalRow, 1f);
         }
@@ -328,6 +353,7 @@ public sealed class SubstepPassesTests
             new(RowSourceTable.ContactPairs, 0, pair, 3, 0), RowSoftness.Rigid, RowBoundKind.Coulomb,
             RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
         table.AddEntry(body, Vector3.Zero, axis);
+        table.Direction[r] = axis;
         table.Coefficient[r] = coefficient; table.CoulombBlock[r] = block; table.PatchNormal[r] = normal;
         table.AddNormalRow(normalRow, 1f);
     }

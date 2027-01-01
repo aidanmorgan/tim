@@ -108,7 +108,7 @@ public sealed class RowTableTests
                 new(RowSourceTable.ContactPairs, 0, 1, 0, 0), RowSoftness.Rigid, RowBoundKind.Coulomb,
                 RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick);
             table.AddEntry(1, Vector3.UnitX, Vector3.Zero);
-            table.CoulombBlock[slip] = 0; table.PatchNormal[slip] = Vector3.UnitY;
+            table.CoulombBlock[slip] = 0; table.PatchNormal[slip] = Vector3.UnitY; table.Direction[slip] = Vector3.UnitX;
             table.AddNormalRow(normal, 1f);
             if (given && value == OnceGiven.Friction) table.Coefficient[slip] = .5f;
         }
