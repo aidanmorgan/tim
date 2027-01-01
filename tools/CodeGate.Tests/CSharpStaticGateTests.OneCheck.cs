@@ -40,7 +40,8 @@ public sealed partial class CSharpStaticGateTests
         "run --file SNAPSHOT/tools/anvil/CheckStagedTests.cs",
     ];
 
-    private const string GateTestStep = "test SNAPSHOT/tools/CodeGate.Tests/CodeGate.Tests.csproj -nologo --no-build --filter FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests -noAutoResponse -- RunConfiguration.TreatNoTestsAsError=true";
+    // Defect: `dotnet test` puts a host of its own around the program, and that host aborted after every test had passed.
+    private const string GateTestStep = "SNAPSHOT/tools/CodeGate.Tests/bin/Debug/net10.0/CodeGate.Tests.dll -reporter json -noColor -class CuriousContraptions.Tests.CSharpStaticGateTests -class CuriousContraptions.Tests.WorkshopUiFailureTests";
 
     // After the builds, because these read TypeScript that the builds write.
     private static readonly string[] TypedSteps =

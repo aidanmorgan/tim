@@ -13,6 +13,12 @@ internal sealed class CheckScene : IDisposable
         exit 1
         """;
 
+    /// <summary>The report of the gate tests in which the second of the two fails.</summary>
+    public const string FailedGateTest = """
+        echo "$clean" | sed -e 's/"test-passed","TestUniqueID":"2"/"test-failed","TestUniqueID":"2","Messages":["a catch-all"]/' -e 's/"TestsFailed":0/"TestsFailed":1/'
+
+        """;
+
     private static readonly string StandIn = Path.Combine(TestRepository.Fixtures, "check-tool.sh");
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("check-scene-");
     private readonly string commands;

@@ -14,6 +14,7 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 - **The code gate has a test project of its own**, `tools/CodeGate.Tests`. It holds the six classes that read compiler logs or sources and start no Workshop: `CSharpStaticGateTests`, `WireSchemaGuards`, `WireEnumMirrorTests`, `GameFloatGuardTests`, `WorkshopUiFailureTests` and `VendoredFlatBuffersIdentityTests`. They are moved, not copied.
 - **The commit check runs no Godot.** Its solution build leaves the import out. The full round still imports, for the tests of the game.
 - **The commit check scores the C# limits** from the compiler logs that it makes anyway: maintainability index 25, cyclomatic complexity 20, cognitive complexity 25, with the same shrinking list. `VerifyPolicy.cs --maintainability` and `--write-complexity-list` are deleted. Before, a commit could pass while a member was over a limit, and only the separate gate run showed it.
+- **The commit check starts the gate's test program itself.** `dotnet test` put a host around it, and on 2 January that host [aborted](deferred-work.md#gate-test-host-abort) after every test had passed. The check now reads the program's own JSON report. It refuses an exit code other than 0, an end by a signal, a failed test, a report that broke off, no test, a skipped or not-run test, a missing class, and totals that differ from the reported tests. The raw file keeps both outputs whole, for every tool that a signal ends.
 - **Coupling stays a recorded run**, `VerifyPolicy.cs --coupling`, because it needs builds of its own. A SnapshotApproval now asks for a commit that went through the normal hooks, and for that run.
 - **A Clean keeps the published site.** Every build with `--no-incremental` cleans first, and the web project's Clean emptied `AppBundle`, which a lane had published for its browser check. The gate run and the full round did this, not the commit check, which builds in a folder of its own.
 - **A waiting commit names the check it waits for** as soon as that is known, and says nothing before.
@@ -33,6 +34,8 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 | The list only shrinks | `.TheShrinkingListRefusesEverythingButTheSameOrABetterScore`, `.TheListThatIsOfferedOnlyRemovesEntriesAndLowersScores`, `.AListInAnotherFormIsRefused` |
 | A finding names file, member, score and limit | `.ARefusedMemberIsNamedWithItsFileScoreAndLimit`, `.AMemberIsNamedAfterTheTypesThatHoldIt` |
 | The short report of the check gives each violation as a finding of its own, with its place | `CheckCommandTests.EachViolationOfAGateTestIsAFindingWithItsPlaceAndItsWholeReason` |
+| A test program that breaks down after its last test is refused, by its exit code or its signal, and its whole output is kept | `CheckCommandTests.ATestProgramThatBreaksDownAfterItsLastTestIsAFaultThatNamesTheExceptionAndKeepsTheWholeOutput` |
+| A run without a complete result is refused although it ends with 0 | `CheckCommandTests.ARunOfTheGateTestsWithoutACompleteResultIsAFaultAlthoughItEndsWithZero` |
 | A file in no log is refused | `.EveryRepositoryCSharpFileIsCompiledByAProject` |
 | A Clean keeps the published site | `PublishedSiteTests.ACleanKeepsThePublishedSiteAndRemovesTheBundleItWasMadeFrom` |
 | The waiting message | `CommitHooksTests.ACommitThatWaitsSaysNothingUntilItsHolderHasWrittenItsNameAndThenNamesItOnce` |
@@ -43,6 +46,18 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 **The split.** The names of all test cases were listed before and after. They are the same, except one rename from commit-check-2 and the new cases of the limits. In a fresh copy without Godot the moved project passed: 345 passed, 0 failed, 0 skipped, and no file was imported.
 
 **The limits.** All 127 entries of the list got the same score from the new test as they hold. The test took 27 s at load 42.
+
+**The whole commit check,** from its first C# step to its end, one run each on the same machine. The direct start came after these runs.
+
+| | `e86f6088` | The split and the limits |
+|---|---|---|
+| Gate tests, with the typed steps after them | 36 s | 51 s |
+| Everything | 204 s | 197 s |
+| Load, lowest to highest | 21 to 31 | 16 to 28 |
+
+So the limits cost some 15 s. The totals differ by less than the load explains, so they show no gain.
+
+**The direct start.** On the same build and the same logs, `dotnet test` and the program itself gave the same totals: 237 tests, of which one failed in both, because those logs were older than three source files.
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 

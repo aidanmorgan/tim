@@ -226,6 +226,7 @@ public sealed class CheckCommandTests : IDisposable
         const string own = """
             echo "$SharedCompilationId" >> "$STAND_IN/servers"
             [ "${MSBUILDDISABLENODEREUSE:-} ${UseSharedCompilation:-}" = "1 true" ] || { echo "error X1: $* shares its processes"; exit 1; }
+            echo "$clean"
             """;
         foreach (var tool in new[] { "dotnet", "staged-tests", "gate-tests" }) scene.Answer(tool, own);
         for (var run = 0; run < 2; run++)
@@ -261,24 +262,59 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Single(Directory.GetFiles(scene.Temporary, "solution.binlog", SearchOption.AllDirectories));
     }
 
-    /// <summary>The test host broke down after its last test had passed, so its output names no failed test.</summary>
-    [Fact]
-    public async Task ATestHostThatBreaksDownIsAFaultAndItsOutputStays()
+    /// <summary>The program of the gate tests breaks down after its last test has passed and its result is written. On macOS .NET ends such a
+    /// program with the signal ABRT, as on 2 January 2027. The report names the exception, which comes after much other text, and the raw file
+    /// has both outputs whole.</summary>
+    [Theory]
+    [InlineData("kill -ABRT $$", "It was ended by SIGABRT. Unhandled exception. System.IO.IOException: late")]
+    [InlineData("exit 3", "It failed without a finding. Exit code 3. Unhandled exception. System.IO.IOException: late")]
+    public async Task ATestProgramThatBreaksDownAfterItsLastTestIsAFaultThatNamesTheExceptionAndKeepsTheWholeOutput(string end, string reason)
     {
-        scene.Answer("gate-tests", "echo 'The active test run was aborted. Reason: Test host process crashed'; echo 'Unhandled exception. System.Exception: late' >&2; exit 1");
+        scene.Answer("gate-tests", $$"""
+            echo "$clean"
+            { echo 'first words'; head -c 20000 /dev/zero | tr '\0' x; echo; echo 'Unhandled exception. System.IO.IOException: late'; } >&2
+            {{end}}
+            """);
         var (exitCode, report) = await scene.CheckCommitAsync();
         Assert.Equal(2, exitCode);
-        var output = await File.ReadAllTextAsync(report.GetProperty("faults")[0].GetProperty("raw").GetString()!, TestContext.Current.CancellationToken);
-        Assert.Contains("Test host process crashed", output, StringComparison.Ordinal);
-        Assert.Contains("System.Exception: late", output, StringComparison.Ordinal);
+        var fault = Assert.Single(report.GetProperty("faults").EnumerateArray());
+        Assert.Contains(reason, fault.GetProperty("reason").GetString(), StringComparison.Ordinal);
+        using var raw = JsonDocument.Parse(AssertRawOutput(fault));
+        Assert.Equal($"first words\n{new string('x', 20000)}\nUnhandled exception. System.IO.IOException: late\n", raw.RootElement.GetProperty("stderr").GetString());
+        Assert.Contains("\"TestsTotal\":2}", raw.RootElement.GetProperty("stdout").GetString(), StringComparison.Ordinal);
     }
 
-    /// <summary>The first case is the PLAYTEST build: MSBuild gives the full path, and says each error twice.</summary>
+    /// <summary>The exit code alone does not say that the gate tests ran: xUnit ends with 0 when it finds no test, when a test is skipped or
+    /// not run, and when exactly 256 fail. Each answer is a clean report with one thing changed.</summary>
+    [Theory]
+    [InlineData("", "It did not finish its tests.")]
+    [InlineData("""echo "$clean" | sed '$d'""", "It did not finish its tests.")]
+    [InlineData("""echo "$clean" | sed -e '/test-passed/d' -e 's/"TestsTotal":2/"TestsTotal":0/'""", "It ran no test.")]
+    [InlineData("""echo "$clean" | sed '/WorkshopUiFailureTests/d'""", "It ran no test of CuriousContraptions.Tests.WorkshopUiFailureTests.")]
+    [InlineData("""echo "$clean" | sed 's/"TestsSkipped":0/"TestsSkipped":1/'""", "It skipped 1 of its tests, and did not run 0.")]
+    [InlineData("""echo "$clean" | sed 's/"TestsNotRun":0/"TestsNotRun":1/'""", "It skipped 0 of its tests, and did not run 1.")]
+    [InlineData("""echo "$clean" | sed 's/"TestsTotal":2/"TestsTotal":3/'""", "It counted 3 tests with 0 failed, and reported 2 with 0 failed.")]
+    [InlineData("""echo "$clean" | sed 's/"TestsFailed":0/"TestsFailed":1/'""", "It counted 2 tests with 1 failed, and reported 2 with 0 failed.")]
+    public async Task ARunOfTheGateTestsWithoutACompleteResultIsAFaultAlthoughItEndsWithZero(string answer, string reason)
+    {
+        scene.Answer("gate-tests", answer);
+        var (exitCode, report) = await scene.CheckCommitAsync();
+        Assert.Equal(2, exitCode);
+        var fault = Assert.Single(report.GetProperty("faults").EnumerateArray());
+        Assert.Equal("csharp-gate-tests", fault.GetProperty("tool").GetString());
+        Assert.Contains(reason, fault.GetProperty("reason").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The first case is the PLAYTEST build: MSBuild gives the full path, and says each error twice. A failed gate test refuses the
+    /// commit whatever the exit code says.</summary>
     [Theory]
     [InlineData("dotnet", """case "$*" in *playtest.binlog) for i in 1 2; do echo "  $(dirname "$2")/ui/Part.cs(9,3): error CA1822: Mark it static. [$2]"; done; exit 1 ;; esac""", "csharp-playtest", "CA1822", "ui/Part.cs:9", "csharp-web-restore")]
     [InlineData("staged-tests", "printf 'Not staged:\\n  ui/New.cs\\nEnd of the list.\\n' >&2; exit 1", "staged-tests", "staged-source", "ui/New.cs", "csharp-gate-tests")]
     [InlineData("staged-tests", """printf 'Anvil snapshot 0.ts: tests/Part.cs\n"title": "Test skipping is forbidden",\n "message": "Found at line 4",\n "file": "0.ts",\n "line": 4,\n'; exit 1""", "staged-tests", "TEST-001", "tests/Part.cs:4", "csharp-gate-tests")]
-    [InlineData("gate-tests", "printf '  Failed Gate.NoCatchAll(file: \"a\") [2 ms]\\n  Error Message:\\n   ui/Part.cs: a catch-all\\n  Stack Trace:\\n     at Gate\\n'; exit 1", "csharp-gate-tests", "Gate.NoCatchAll(file: \"a\")", "", "tsc-shipped")]
+    [InlineData("gate-tests", CheckScene.FailedGateTest + "exit 1", "csharp-gate-tests", "Gate.Second", "", "tsc-shipped")]
+    [InlineData("gate-tests", CheckScene.FailedGateTest + "exit 0", "csharp-gate-tests", "Gate.Second", "", "tsc-shipped")]
+    [InlineData("gate-tests", """echo "$clean"; echo '{"$type":"test-class-cleanup-failure","Messages":["late"]}'; exit 1""", "csharp-gate-tests", "test-class-cleanup-failure", "", "tsc-shipped")]
+    [InlineData("gate-tests", """echo "$clean"; echo '{"$type":"error","Messages":["late"]}'""", "csharp-gate-tests", "error", "", "tsc-shipped")]
     [InlineData("typed-lint", CheckScene.OxlintFinding, "oxlint-typed", "typescript(no-explicit-any)", "bad.ts:7", null)]
     public async Task ACSharpFindingIsReportedOnceAndTheStepsAfterItAreNamedAsNotRun(string tool, string answer, string name, string rule, string at, string? next)
     {
@@ -298,14 +334,11 @@ public sealed class CheckCommandTests : IDisposable
     {
         scene.Answer("gate-tests", """
             cat <<'END'
-              Failed Gate.EveryMemberMeetsTheLimits [21 s]
-              Error Message:
-               3 C# static gate violation(s):
-            engine/gpu/WorkshopDeclaredPresentation.cs:373 WorkshopDeclaredPresentation.Query: cyclomatic complexity 22, limit 20, not listed. Simplify it; the list takes no new entries.
-            ui/Part.cs: compiled by no project (add it to one, or delete it)
-            The list with every entry that may go or be lowered: /logs/complexity-list.json
-              Stack Trace:
-                 at Gate
+            {"$type":"test-class-starting","TestClassName":"CuriousContraptions.Tests.CSharpStaticGateTests"}
+            {"$type":"test-class-starting","TestClassName":"CuriousContraptions.Tests.WorkshopUiFailureTests"}
+            {"$type":"test-starting","TestUniqueID":"1","TestDisplayName":"Gate.EveryMemberMeetsTheLimits"}
+            {"$type":"test-failed","TestUniqueID":"1","Messages":["3 C# static gate violation(s):\nengine/gpu/WorkshopDeclaredPresentation.cs:373 WorkshopDeclaredPresentation.Query: cyclomatic complexity 22, limit 20, not listed. Simplify it; the list takes no new entries.\nui/Part.cs: compiled by no project (add it to one, or delete it)\nThe list with every entry that may go or be lowered: /logs/complexity-list.json"],"StackTraces":["   at Gate"]}
+            {"$type":"test-assembly-finished","TestsFailed":1,"TestsNotRun":0,"TestsSkipped":0,"TestsTotal":1}
             END
             exit 1
             """);
@@ -367,14 +400,6 @@ public sealed class CheckCommandTests : IDisposable
     {
         AssertFault(await scene.CheckCommitAsync("--built"), "check");
         Assert.Empty(scene.Started);
-    }
-
-    /// <summary>TreatNoTestsAsError ends an empty test run with a failure that names no test.</summary>
-    [Fact]
-    public async Task AnEmptyRunOfTheGateTestsIsAFault()
-    {
-        scene.Answer("gate-tests", "echo 'No test matches the given testcase filter.'; exit 1");
-        AssertFault(await scene.CheckCommitAsync(), "csharp-gate-tests");
     }
 
     public void Dispose() => scene.Dispose();
