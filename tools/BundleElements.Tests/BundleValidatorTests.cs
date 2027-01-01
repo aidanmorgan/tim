@@ -60,7 +60,7 @@ public sealed class BundleValidatorTests
             residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(.015f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(0f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.12f) },
-            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)0 },
+            residence with { Occupancy = 0 },
             residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)3 },
             residence with { Dwell = Abstractions.Mechanical.MechanicalValue.FromParameter("unknown") },
             residence with { Position = new(float.NaN, 0f, 0f) },
@@ -608,10 +608,10 @@ public sealed class BundleValidatorTests
             Signal = new([new SignalContactDescriptor(new("signal"), new(0), new("speed"), new(TargetSelectorKind.AllDynamic))], [], [new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))]) };
         static IReadOnlyList<Bundle.BundleError> Check(Bundle.BundleEntry candidate) => Bundle.BundleValidator.Validate([new("Fixture", candidate)]);
         Assert.Empty(Check(entry));
-        Assert.NotEmpty(Check(entry with { Signal = entry.Signal! with { Nodes = [new SignalContactDescriptor(new("signal"), new(0), new("unknown"), new(TargetSelectorKind.AllDynamic))] } }));
+        Assert.NotEmpty(Check(entry with { Signal = entry.Signal with { Nodes = [new SignalContactDescriptor(new("signal"), new(0), new("unknown"), new(TargetSelectorKind.AllDynamic))] } }));
         Assert.NotEmpty(Check(entry with { Ports = [] }));
         // An internal memory can coexist without public ports.
-        Assert.Empty(Check(entry with { Signal = entry.Signal! with { Nodes = [.. entry.Signal.Nodes, new SignalMemoryDescriptor(new("memory"))] } }));
+        Assert.Empty(Check(entry with { Signal = entry.Signal with { Nodes = [.. entry.Signal.Nodes, new SignalMemoryDescriptor(new("memory"))] } }));
         foreach (var parameter in new[]
         {
             entry.Metadata.Parameters[0] with { Unit = ParameterUnit.Second },
@@ -992,7 +992,7 @@ public sealed class BundleValidatorTests
     [Fact]
     public void APortNormalMustBeAUnitDirection()
     {
-        PortDescriptor Port(Vector3 normal) => new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
+        static PortDescriptor Port(Vector3 normal) => new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
             Vector3.Zero, normal);
         var entry = FixtureBake.Entry(new Fixture { Ports = [Port(-Vector3.UnitY)] }) with
         {

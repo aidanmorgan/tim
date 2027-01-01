@@ -408,7 +408,7 @@ public sealed class WorkshopGpuDeviceTests
             else
             {
                 var source = BinaryPrimitives.ReadUInt32LittleEndian(Record.AsSpan(88));
-                var steps = checked((uint)PhysicsGpuAbi.ReadProfile(Record).Substeps);
+                var steps = checked(PhysicsGpuAbi.ReadProfile(Record).Substeps);
                 BinaryPrimitives.WriteUInt64LittleEndian(Record.AsSpan(PhysicsGpuAbi.HeaderPhysicalRevisionOffset),
                     BinaryPrimitives.ReadUInt64LittleEndian(Record.AsSpan(PhysicsGpuAbi.HeaderPhysicalRevisionOffset)) + 1);
                 BinaryPrimitives.WriteUInt64LittleEndian(Record.AsSpan(40),

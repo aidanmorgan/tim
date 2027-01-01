@@ -160,7 +160,7 @@ public sealed class RopeDrawingTests
     [Fact]
     public async Task ARopeThatIsHardlyLooseIsDrawnAsATightOne()
     {
-        async Task<float> Drawn(float loose)
+        static async Task<float> Drawn(float loose)
         {
             await using var world = await WorkshopIntegrationHarness.Running(Loosened(loose, [WheelRopes.Anchor(1, new(-2, -1.65f, -.16f)),
                 .. Pulleys([default, new(.03f, .17f, .43f)]), WheelRopes.Anchor(9, new(1.44f, -.39f, .43f))]));

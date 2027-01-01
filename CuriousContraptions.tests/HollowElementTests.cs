@@ -32,16 +32,16 @@ public sealed class HollowElementTests
         var axis = NumVector3.Transform(NumVector3.UnitX, turn);
         var down = NumVector3.Transform(-NumVector3.UnitY, turn);
         IWorkshopInstance first = funnel
-            ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), First, (float)(origin.X), (float)(origin.Y), (float)(origin.Z), (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W))
-            : WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, (float)(origin.X), (float)(origin.Y), (float)(origin.Z), (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W));
+            ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), First, origin.X, origin.Y, origin.Z, turn.X, turn.Y, turn.Z, turn.W)
+            : WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, origin.X, origin.Y, origin.Z, turn.X, turn.Y, turn.Z, turn.W);
         var joint = origin + (funnel ? .99f : 1.89f) * axis;
         var near = joint - NumVector3.Transform(new NumVector3(-1.00844f, .182689f, 0), turn);
         var snap = SnapSockets.Find(registry.Definitions, [first], new(new PartId("pipe_bend_45"), Second, false),
             new(near.X, near.Y, near.Z), new(turn.X, turn.Y, turn.Z, turn.W));
         Assert.NotNull(snap);
         var pose = snap.Value;
-        var bend = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_45"), Second, (float)(pose.Position.X), (float)(pose.Position.Y), (float)(pose.Position.Z),
-            (float)(pose.Rotation.X), (float)(pose.Rotation.Y), (float)(pose.Rotation.Z), (float)(pose.Rotation.W));
+        var bend = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe_bend_45"), Second, pose.Position.X, pose.Position.Y, pose.Position.Z,
+            pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W);
         var start = funnel ? origin + .4f * axis + .35f * down : joint - 1.5f * axis + .31f * down;
         var construction = Bench(first, bend, BallAt(start));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
@@ -70,8 +70,8 @@ public sealed class HollowElementTests
     public async Task AConnectedHollowPassageRestoresConstructionAndRepeatsAfterResetAndSaveLoad()
     {
         var turn = AboutZ(-90);
-        var pipe = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, 0, 6, 0, (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W), new InstanceParameterCollection([new(new("length"), 1f)]));
-        var detector = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball_detector"), Second, 0, 5.13f, 0, (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W));
+        var pipe = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, 0, 6, 0, turn.X, turn.Y, turn.Z, turn.W, new InstanceParameterCollection([new(new("length"), 1f)]));
+        var detector = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball_detector"), Second, 0, 5.13f, 0, turn.X, turn.Y, turn.Z, turn.W);
         var lamp = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("lamp"), new(3), 3, 2, 0, 0, 0, 0, 1);
         var construction = Bench(pipe, detector, lamp, BallAt(new(0, 7.2f, 0))) with
         {
@@ -182,7 +182,7 @@ public sealed class HollowElementTests
         new(new(2), WorkshopCadenceSettings.Default(), new(instances));
 
     private static WorkshopGenericInstance BallAt(NumVector3 at) =>
-        WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Ball, (float)(at.X), (float)(at.Y), (float)(at.Z), 0, 0, 0, 1);
+        WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Ball, at.X, at.Y, at.Z, 0, 0, 0, 1);
 
     private static NumQuaternion AboutZ(double degrees) => NumQuaternion.CreateFromAxisAngle(NumVector3.UnitZ, (float)(degrees * Math.PI / 180));
 
@@ -225,7 +225,7 @@ public sealed class HollowElementTests
     {
         var shell = Assert.Single(DeclaredPhysics.Of(new PartId("pipe")).Colliders,
             collider => collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Tube);
-        Assert.Equal(Bore, (double)shell.HalfExtents.X, 1e-6);
+        Assert.Equal(Bore, shell.HalfExtents.X, 1e-6);
         var wall = (double)shell.Radius - shell.HalfExtents.X;
         return Math.Min(5e-3, wall / 2) + WorkshopPhysicsLawHollowTests.SurfaceError;
     }
@@ -294,7 +294,7 @@ public sealed class HollowElementTests
         var down = NumVector3.Transform(-NumVector3.UnitY, tilt);
         var reach = length / 2 + .09f;
         var start = centre + (.4f - reach) * axis + (float)OnWall * down;
-        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, (float)(centre.X), (float)(centre.Y), (float)(centre.Z), (float)(tilt.X), (float)(tilt.Y), (float)(tilt.Z), (float)(tilt.W), new InstanceParameterCollection([new(new("length"), length)])), BallAt(start));
+        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, centre.X, centre.Y, centre.Z, tilt.X, tilt.Y, tilt.Z, tilt.W, new InstanceParameterCollection([new(new("length"), length)])), BallAt(start));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         await ring.Advance(600);
         AssertStraightTraversal(ring.Reads.Select(Body), centre, axis, reach, reach);
@@ -310,7 +310,7 @@ public sealed class HollowElementTests
         registry.Load();
         var tilt = AboutZ(-10);
         var centre = new NumVector3(-2f, Y + .5f, 0);
-        var first = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, (float)(centre.X), (float)(centre.Y), (float)(centre.Z), (float)(tilt.X), (float)(tilt.Y), (float)(tilt.Z), (float)(tilt.W));
+        var first = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, centre.X, centre.Y, centre.Z, tilt.X, tilt.Y, tilt.Z, tilt.W);
         var axis = NumVector3.Transform(NumVector3.UnitX, tilt);
         var godotTilt = new Godot.Quaternion(tilt.X, tilt.Y, tilt.Z, tilt.W);
         var near = centre + 3.9f * axis;
@@ -318,8 +318,8 @@ public sealed class HollowElementTests
             new Godot.Vector3(near.X, near.Y, near.Z), godotTilt);
         Assert.NotNull(snap);
         var pose = snap.Value;
-        var second = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),Second, (float)(pose.Position.X), (float)(pose.Position.Y), (float)(pose.Position.Z), (float)(pose.Rotation.X), (float)(pose.Rotation.Y),
-            (float)(pose.Rotation.Z), (float)(pose.Rotation.W));
+        var second = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),Second, pose.Position.X, pose.Position.Y, pose.Position.Z, pose.Rotation.X, pose.Rotation.Y,
+            pose.Rotation.Z, pose.Rotation.W);
         var joint = new NumVector3(pose.Joint.X, pose.Joint.Y, pose.Joint.Z);
         var down = NumVector3.Transform(-NumVector3.UnitY, tilt);
         var construction = Bench(first, second, BallAt(joint - 1.5f * axis + (float)OnWall * down));
@@ -360,7 +360,7 @@ public sealed class HollowElementTests
         var endMouth = endCollar + .09f * endTangent;
         var startMouth = World(startCollar.X - .09f, startCollar.Y);
         var release = startMouth + new NumVector3(0, .5f, 0);
-        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, part, First, (float)(origin.X), (float)(origin.Y), (float)(origin.Z), (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W)), BallAt(release));
+        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, part, First, origin.X, origin.Y, origin.Z, turn.X, turn.Y, turn.Z, turn.W), BallAt(release));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         await ring.Advance(240);
 
@@ -464,7 +464,7 @@ public sealed class HollowElementTests
     {
         var turn = AboutZ(-90);
         var centre = new NumVector3(0, Y + 1, 0);
-        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), First, (float)(centre.X), (float)(centre.Y), (float)(centre.Z), (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W)),
+        var construction = Bench(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), First, centre.X, centre.Y, centre.Z, turn.X, turn.Y, turn.Z, turn.W),
             BallAt(centre + new NumVector3(.6f, 1.2f, 0)));
         await using var ring = await WorkshopIntegrationHarness.Running(construction);
         await ring.Advance(360);

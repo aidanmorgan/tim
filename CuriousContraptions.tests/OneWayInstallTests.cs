@@ -431,7 +431,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         var second = first with { Presentation = after, PresentationRate = Rate(after), Animation = AnimationCadence.Hz30 };
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: second)).Applicable);
         session.AdvanceBrowserClockTo(session.WorkerNow());
-        var frames = (int)Math.Ceiling(1000.0 / (double)Rate(after).Numerator / FrameStepMilliseconds) + 1;
+        var frames = (int)Math.Ceiling(1000.0 / Rate(after).Numerator / FrameStepMilliseconds) + 1;
         var presented = false;
         for (var frame = 0; frame < frames && !presented; frame++)
             presented = session.Frame(out _);

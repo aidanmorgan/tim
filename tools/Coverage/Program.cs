@@ -51,4 +51,4 @@ catch(Exception error) when(error is IOException or InvalidDataException or Json
 static T Read<T>(string path)=>JsonSerializer.Deserialize<T>(File.ReadAllText(path),CoverageJson.Options)
     ??throw new InvalidDataException("Null coverage document.");
 static void Write<T>(T value)=>Console.WriteLine(JsonSerializer.Serialize(value,CoverageJson.Options));
-enum CoverageOperation { Inventory, AuditInventory, Elements, AuditElements, AuditCapabilities }
+internal enum CoverageOperation { Inventory, AuditInventory, Elements, AuditElements, AuditCapabilities }

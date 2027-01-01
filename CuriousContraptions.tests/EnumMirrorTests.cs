@@ -27,10 +27,10 @@ public sealed class EnumMirrorTests
         .GetType("CuriousContraptions.Abstractions.MirroredToTypeScriptAttribute", throwOnError: true)!;
 
     [Fact]
-    public void EachSchemaEnumInTheShippedJavaScriptHasExactlyItsGeneratedCSharpMembers()
+    public async Task EachSchemaEnumInTheShippedJavaScriptHasExactlyItsGeneratedCSharpMembers()
     {
         var generated = SchemaEnums();
-        var shipped = EnumObjects(WireModule);
+        var shipped = await EnumObjectsAsync(WireModule);
         Assert.Equal(generated.Keys.Order(StringComparer.Ordinal), shipped.Keys.Order(StringComparer.Ordinal));
         foreach (var (name, type) in generated)
             Assert.Equal(Members(type), shipped[name].OrderBy(member => member.Key, StringComparer.Ordinal));
@@ -41,10 +41,10 @@ public sealed class EnumMirrorTests
     }
 
     [Fact]
-    public void EachSchemaEnumsGeneratedTablesNameAndListExactlyItsMembers()
+    public async Task EachSchemaEnumsGeneratedTablesNameAndListExactlyItsMembers()
     {
         var generated = SchemaEnums();
-        using var tables = JsonDocument.Parse(ModuleJson(SchemaTableModule));
+        using var tables = JsonDocument.Parse(await RunNodeAsync(SchemaTableModule, ModuleJsonScript));
         // Exactly two tables per schema enum and nothing else (failure: a set left without tables, or a stray export).
         Assert.Equal(generated.Keys.SelectMany(name => new[] { name + "Names", name + "Values" }).Order(StringComparer.Ordinal),
             tables.RootElement.EnumerateObject().Select(export => export.Name).Order(StringComparer.Ordinal));
@@ -60,25 +60,26 @@ public sealed class EnumMirrorTests
     }
 
     [Fact]
-    public void NoTypeScriptSourceHandDeclaresAnEnumOrAMemberTableOfACSharpOrSchemaEnum()
+    public async Task NoTypeScriptSourceHandDeclaresAnEnumOrAMemberTableOfACSharpOrSchemaEnum()
     {
         var sets = CSharpEnumSets();
         var reserved = sets.Select(set => set.Name).Union(SchemaEnumNames()).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("WorkshopTransportState", reserved); // a generator set, reflected
         Assert.Contains("CrossingKind", reserved);        // a C#-only set in CuriousContraptions.Core, reflected
         Assert.Contains("CommandKind", reserved);         // a schema set, parsed
-        var sources = TrackedTypeScript();
+        var sources = await TrackedTypeScriptAsync();
         // The scan reaches the shipped sources and the node and e2e tools alike.
         Assert.Contains(sources, path => path.StartsWith("CuriousContraptions.web/wwwroot/", StringComparison.Ordinal));
         Assert.Contains(sources, path => path.StartsWith("tools/runtime/", StringComparison.Ordinal));
         Assert.Contains(sources, path => path.StartsWith("tools/e2e/", StringComparison.Ordinal));
-        var hits = sources.SelectMany(path =>
+        var hits = new List<string>();
+        foreach (var path in sources)
         {
-            var text = File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), path));
-            return HandMirrors(text, reserved).Select(name => $"{path}: enum {name}")
-                .Concat(HandTables(text, sets).Select(name => $"{path}: a table of {name} members"));
-        }).ToArray();
-        Assert.True(hits.Length == 0, string.Join(Environment.NewLine, hits));
+            var text = await File.ReadAllTextAsync(Path.Combine(twodog.Engine.ResolveProjectDir(), path), TestContext.Current.CancellationToken);
+            hits.AddRange(HandMirrors(text, reserved).Select(name => $"{path}: enum {name}"));
+            hits.AddRange(HandTables(text, sets).Select(name => $"{path}: a table of {name} members"));
+        }
+        Assert.True(hits.Count == 0,string.Join(Environment.NewLine, hits));
 
         // Controls: the old hand copy (no IntegritySource) is refused in each declaration form; a TypeScript-only set stays legal.
         Assert.Equal(["ActivationNodeKind", "PortRole", "WorkshopTransportState"], HandMirrors(
@@ -134,17 +135,12 @@ public sealed class EnumMirrorTests
             .ToDictionary(type => type.Name, StringComparer.Ordinal);
 
     // Every tracked TypeScript source; generated trees (.wire, .enums) and node_modules are not tracked.
-    private static string[] TrackedTypeScript()
+    private static async Task<string[]> TrackedTypeScriptAsync()
     {
-        var start = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
-            WorkingDirectory = twodog.Engine.ResolveProjectDir() };
-        foreach (var argument in new[] { "ls-files", "-z", "--", "*.ts" }) start.ArgumentList.Add(argument);
-        using var git = Process.Start(start) ?? throw new InvalidOperationException("git could not be started; listing TypeScript sources needs it.");
-        var stdout = git.StandardOutput.ReadToEndAsync();
-        var stderr = git.StandardError.ReadToEndAsync();
-        Assert.True(git.WaitForExit(30_000), "git ls-files did not finish within 30 s.");
-        Assert.True(git.ExitCode == 0, $"git ls-files failed ({git.ExitCode}): {stderr.Result}");
-        var files = stdout.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        var git = await FinishedProcess.RunAsync(new ProcessStartInfo("git", ["ls-files", "-z", "--", "*.ts"]) { WorkingDirectory = twodog.Engine.ResolveProjectDir() },
+            limit: TimeSpan.FromSeconds(30));
+        Assert.True(git.ExitCode == 0, $"git ls-files failed ({git.ExitCode}): {git.Errors}");
+        var files = git.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Where(path => !path.EndsWith(".d.ts", StringComparison.Ordinal) && !path.StartsWith("_bmad", StringComparison.Ordinal)).ToArray();
         Assert.Contains("CuriousContraptions.web/wwwroot/workshop-observation.ts", files);
         return files;
@@ -178,7 +174,7 @@ public sealed class EnumMirrorTests
                 || specifier.Contains(".enums/", StringComparison.Ordinal));
 
     [Fact]
-    public void EachGeneratedEnumInTheShippedJavaScriptHasExactlyItsCSharpOwnersMembers()
+    public async Task EachGeneratedEnumInTheShippedJavaScriptHasExactlyItsCSharpOwnersMembers()
     {
         var owners = MirrorAttribute.Assembly.GetTypes()
             .Where(type => type.IsEnum && type.IsDefined(MirrorAttribute, false))
@@ -189,7 +185,7 @@ public sealed class EnumMirrorTests
         Assert.Equal(["WorkshopDiagnosticCategory",
                 "WorkshopObservationQuery", "WorkshopObservationRefusal", "WorkshopTransportState"],
             owners.Keys.Order(StringComparer.Ordinal));
-        var shipped = EnumObjects(MirroredModule);
+        var shipped = await EnumObjectsAsync(MirroredModule);
         Assert.Equal(owners.Keys.Order(StringComparer.Ordinal), shipped.Keys.Order(StringComparer.Ordinal));
         foreach (var (name, type) in owners)
             Assert.Equal(Members(type), shipped[name].OrderBy(member => member.Key, StringComparer.Ordinal));
@@ -297,25 +293,18 @@ public sealed class EnumMirrorTests
             .OrderBy(member => member.Key, StringComparer.Ordinal);
 
     /// <summary>Every exported enum object of a compiled module, as name to member to value, read by Node.</summary>
-    internal static Dictionary<string, Dictionary<string, long>> EnumObjects(string relativeModule) =>
-        JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, long>>>(RunNode(relativeModule, EnumObjectScript))
+    internal static async Task<Dictionary<string, Dictionary<string, long>>> EnumObjectsAsync(string relativeModule) =>
+        JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, long>>>(await RunNodeAsync(relativeModule, EnumObjectScript))
             ?? throw new InvalidOperationException($"Node returned no enums for {relativeModule}.");
 
-    /// <summary>Every export of a compiled module as JSON, read by Node.</summary>
-    private static string ModuleJson(string relativeModule) => RunNode(relativeModule, ModuleJsonScript);
-
-    private static string RunNode(string relativeModule, string script)
+    private static async Task<string> RunNodeAsync(string relativeModule, string script)
     {
         var path = Path.Combine(twodog.Engine.ResolveProjectDir(), relativeModule);
         Assert.True(File.Exists(path), $"{relativeModule} is missing; the solution build compiles it.");
-        var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in new[] { "--input-type=module", "-e", script, new Uri(path).AbsoluteUri }) start.ArgumentList.Add(argument);
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node could not be started; reading the shipped enums needs it.");
-        var stdout = node.StandardOutput.ReadToEndAsync();
-        var stderr = node.StandardError.ReadToEndAsync();
-        Assert.True(node.WaitForExit(30_000), $"Node did not read {relativeModule} within 30 s.");
-        Assert.True(node.ExitCode == 0, $"Node could not read {relativeModule} ({node.ExitCode}): {stderr.Result}");
-        return stdout.Result;
+        var node = await FinishedProcess.RunAsync(new ProcessStartInfo("node", ["--input-type=module", "-e", script, new Uri(path).AbsoluteUri]),
+            limit: TimeSpan.FromSeconds(30));
+        Assert.True(node.ExitCode == 0, $"Node could not read {relativeModule} ({node.ExitCode}): {node.Errors}");
+        return node.Output;
     }
 
     // TypeScript's numeric enum object also maps each value back to its name; only the name-to-value entries are members.

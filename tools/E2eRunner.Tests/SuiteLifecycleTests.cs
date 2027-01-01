@@ -28,7 +28,7 @@ public sealed class SuiteLifecycleTests : IDisposable
 
     private async Task<SuiteRun> RunAsync(FakeTable table, LaunchChild launch, CancellationToken abort)
     {
-        using var sampler = new ProcessSampler(table, Timeout.InfiniteTimeSpan);
+        await using var sampler = new ProcessSampler(table, Timeout.InfiniteTimeSpan);
         return await SuiteProcess.RunAsync(Launch(), sampler, launch, Grace, abort);
     }
 

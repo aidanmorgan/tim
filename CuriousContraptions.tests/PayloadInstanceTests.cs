@@ -28,7 +28,7 @@ internal static class Payloads
 public sealed class PayloadInstanceTests
 {
     private const int TicksPerSecond = 120;
-    private static readonly float BenchY = (float)WorkshopConstruction.WorkbenchSurface.Value;
+    private static readonly float BenchY = WorkshopConstruction.WorkbenchSurface.Value;
 
     /// <summary>The one placement seam of this suite.</summary>
     internal static IWorkshopInstance Place(PartId kind, ulong id, double x, double y, double z) =>

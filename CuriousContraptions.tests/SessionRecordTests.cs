@@ -29,7 +29,7 @@ public sealed class SessionRecordTests
         Assert.Equal((ulong)repeats + 1, read.Value[^1].Ordinal.Value);
         // The reader is told what it can no longer have, and one that follows along misses nothing.
         Assert.Equal((ulong)(repeats + 1 - kept), read.Dropped);
-        var last = port.Diagnostics(port.Session, new((ulong)repeats));
+        var last = port.Diagnostics(port.Session, new(repeats));
         Assert.Equal((1, 0UL), (last.Value!.Length, last.Dropped));
     }
 

@@ -30,7 +30,7 @@ public sealed class IndependentResidenceGuideTests
         var baseEntry = BaseReceiverEntry;
         return baseEntry with
         {
-            Metadata = baseEntry.Metadata with { Id = id, PaletteOrder = 900 + (int)Math.Abs(id.GetHashCode() % 90) },
+            Metadata = baseEntry.Metadata with { Id = id, PaletteOrder = 900 + Math.Abs(id.GetHashCode() % 90) },
             Mechanical = baseEntry.Mechanical! with
             {
                 ResidenceSensors = sensor is { } onlySensor ? [onlySensor] : [],
@@ -534,7 +534,7 @@ public sealed class IndependentResidenceGuideTests
             WorkshopGoalEvaluator.Evaluate(goal, read, read.Epoch, identities, scene));
 
         var sample = SampleNamedResidence(read, settings);
-        Assert.Equal(installNamed ? time : (ActivationTime?)null, WorkshopGoalEvaluator.Occurrence(goal, sample, identities, scene));
+        Assert.Equal(installNamed ? time : null, WorkshopGoalEvaluator.Occurrence(goal, sample, identities, scene));
         Assert.Null(WorkshopGoalEvaluator.Occurrence(goal with { Body = excluded }, sample, identities, scene));
         if (installNamed)
         {
@@ -1296,7 +1296,7 @@ public sealed class IndependentResidenceGuideTests
             Assert.Equal((frame.Value, pair.Target.Value), (record.Source.Value, record.Other));
             var time = new ActivationTime(record.Ordinal, record.Phase);
             Assert.Equal(time, new ActivationTime(earned.EventOrdinal, earned.EventPhase));
-            Assert.Equal(registered ? time : (ActivationTime?)null, WorkshopGoalEvaluator.Occurrence(goal, sample, identities, scene.Physics));
+            Assert.Equal(registered ? time : null, WorkshopGoalEvaluator.Occurrence(goal, sample, identities, scene.Physics));
 
             if (!registered)
             {

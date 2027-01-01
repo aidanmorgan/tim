@@ -306,7 +306,7 @@ public sealed class ContactObservationTests
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
         // The Tennis ball's declared defaults (bounce 0.85, buoyancy 0, drag 0.04 /s) with the case's mass.
-        WorkshopGenericInstance Ball(ulong instance, float x, float mass) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("tennis"),
+        static WorkshopGenericInstance Ball(ulong instance, float x, float mass) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("tennis"),
             new(instance), x, surface + radius + drop, 0f, 0, 0, 0, 1, new([new(new("mass"), mass), new(new("bounce"), .85f),
                 new(new("radius"), radius), new(new("buoyancy"), 0f), new(new("drag"), .04f)]));
         var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
@@ -706,7 +706,7 @@ public sealed class ContactObservationTests
     public void ATwoColliderStrikerPublishesTheSameInEitherDeclarationOrder()
     {
         const float arrival = 3f;
-        uint Publish(bool sharpFirst)
+        static uint Publish(bool sharpFirst)
         {
             var scene = new LawScene(false);
             var block = scene.StaticBox(Vector3.Zero, new(.5f, BlockHalfHeight, .5f), material: Dead);
@@ -1090,7 +1090,7 @@ public sealed class ContactObservationTests
     [InlineData(ObserverBundleCase.UndefinedRepeat, BundleErrorCode.UndefinedEnum, null)]
     public void ObserverBundleAdmissionReturnsTypedErrors(ObserverBundleCase admission, BundleErrorCode? code, AdmissionRefusal? refusal)
     {
-        var repeat = admission == ObserverBundleCase.UndefinedRepeat ? (IntegrityRepeat)0 : IntegrityRepeat.Once;
+        var repeat = admission == ObserverBundleCase.UndefinedRepeat ? 0 : IntegrityRepeat.Once;
         ContactIntegrityDescriptor Observer(ContactOwnerForm form, params int[] colliders) => new(new(1), new(0), form,
             [.. colliders.Select(c => new BodyColliderIndex(c))], MechanicalValue.Fixed(1f), MechanicalValue.Fixed(.1f), repeat);
         var observer = admission switch

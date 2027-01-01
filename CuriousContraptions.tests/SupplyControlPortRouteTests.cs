@@ -529,7 +529,7 @@ public sealed class SupplyControlPortRouteTests
         ElementPortRejection Rejected(PortDescriptor port) =>
             Assert.Throws<ElementPortRejectedException>(() => ElementPortCatalogue.Declare([(new PartId("s6e_probe"), [port])])).Reason;
         var signalPort = Port(PortRole.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortSignalKind.Pulse);
-        const RunControlLane Undefined = (RunControlLane)0;
+        const RunControlLane Undefined = 0;
         switch (site)
         {
             case "Evaluate": Parameter("operation", () => CompiledSupplyGraph.Evaluate((LogicGateOperation)5, [true, true])); break;
@@ -558,7 +558,7 @@ public sealed class SupplyControlPortRouteTests
                 break;
             case "Admits": Assert.False(SupplyTerminals.Admits(new SupplyLogicDescriptor(new("gate"), LogicGateOperation.Xor, [new("a"), new("b")]), (SupplyTerminal)4)); break;
             case "ValueKind": Parameter("lane", () => RunControlLanes.ValueKind(Undefined)); break;
-            case "TryCreate": Assert.False(RunControlValue.TryCreate((RunControlValueKind)0, ElectricalEnable.Enabled, 0f, out _)); break;
+            case "TryCreate": Assert.False(RunControlValue.TryCreate(0, ElectricalEnable.Enabled, 0f, out _)); break;
             case "combined domain":
                 Assert.Equal(ElementPortRejection.UnsupportedDomain, Rejected(signalPort with { Domain = SimulationDomain.Mechanical | SimulationDomain.Electrical }));
                 break;

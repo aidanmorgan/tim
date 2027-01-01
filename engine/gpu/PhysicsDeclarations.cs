@@ -14,7 +14,7 @@ internal struct SensorColliderSelection
     private int _orientationSlot;
     public GpuColliderId Collider { get; private set; }
     public bool Found { get; private set; }
-    public bool SettledInSlotOrder => _sensor == ActivationSensor.Orientation && Found;
+    public readonly bool SettledInSlotOrder => _sensor == ActivationSensor.Orientation && Found;
 
     public SensorColliderSelection(ActivationSensor sensor)
     {

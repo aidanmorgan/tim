@@ -8,7 +8,7 @@ public sealed class NodeHarnessTests
 {
     private static readonly TimeSpan WallLimit = TimeSpan.FromMinutes(5);
 
-    public static TheoryData<string> Harnesses => new(TestRepository.ListFiles("tools").Where(IsHarness));
+    public static async Task<TheoryData<string>> HarnessesAsync() => new((await TestRepository.ListFilesAsync("tools")).Where(IsHarness));
 
     internal static bool IsHarness(string path) =>
         ((Path.GetDirectoryName(path) == "tools" || path.StartsWith("tools/runtime/", StringComparison.Ordinal))
@@ -16,31 +16,31 @@ public sealed class NodeHarnessTests
         && !BrowserDeferral.Tests.Any(test => test.Runner == DeferredRunner.NodeTest && test.Test == path);
 
     [Theory]
-    [MemberData(nameof(Harnesses))]
-    public void HarnessPasses(string harness)
+    [MemberData(nameof(HarnessesAsync))]
+    public async Task HarnessPasses(string harness)
     {
-        var (run, _, failures) = RunHarness(harness);
+        var (run, _, failures) = await RunHarnessAsync(harness);
         Assert.True(failures.Count == 0, $"{harness}: {string.Join(", ", failures)} (exit {run.ExitCode})\n{run.Output}{run.Error}");
     }
 
     [Fact]
-    public void EmittedModuleWithoutTestsIsRefused()
+    public async Task EmittedModuleWithoutTestsIsRefused()
     {
-        var (emptyRun, emptyTap, emptyFailures) = RunHarness("tools/runtime/worker-contracts.ts");
+        var (emptyRun, emptyTap, emptyFailures) = await RunHarnessAsync("tools/runtime/worker-contracts.ts");
         Assert.Equal(0, emptyRun.ExitCode);
         Assert.Equal(0, emptyTap.Tests);
         Assert.Equal([FileFailure.NoTests], emptyFailures);
 
-        var (_, oneTestTap, oneTestFailures) = RunHarness("tools/runtime/workshop-animation-output.test.ts");
+        var (_, oneTestTap, oneTestFailures) = await RunHarnessAsync("tools/runtime/workshop-animation-output.test.ts");
         Assert.Equal(1, oneTestTap.Tests);
         Assert.Empty(oneTestFailures);
     }
 
-    private static (ProcessResult Run, TapResult Tap, IReadOnlyList<FileFailure> Failures) RunHarness(string source)
+    private static async Task<(ProcessResult Run, TapResult Tap, IReadOnlyList<FileFailure> Failures)> RunHarnessAsync(string source)
     {
         var executable = Path.Combine(".runtime-build", Path.ChangeExtension(source, ".js"));
         Assert.True(File.Exists(Path.Combine(TestRepository.Root, executable)), $"Missing compiled runtime harness: {executable}");
-        var run = Processes.Run("node", ["--experimental-vm-modules", "--test", "--test-reporter=tap", "--test-timeout=120000", executable],
+        var run = await Processes.RunAsync("node", ["--experimental-vm-modules", "--test", "--test-reporter=tap", "--test-timeout=120000", executable],
             TestRepository.Root, WallLimit);
         var tap = TapResult.Parse(run.Output, Path.GetFileName(executable));
         return (run, tap, TapResult.Failures(run.ExitCode, tap));

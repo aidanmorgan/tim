@@ -47,7 +47,7 @@ internal sealed class AnimationImpulseState
     {
         if(id.Value==0||id.Value<=_lastOccurrence.Value)throw new ArgumentException("Impulse identities must increase within their binding.");
         AnimationNumbers.Unit(strength.Value);
-        if(strength.Value<=(float)0)throw new ArgumentOutOfRangeException(nameof(strength));
+        if(strength.Value<= 0) throw new ArgumentOutOfRangeException(nameof(strength));
         if(_accepted==ulong.MaxValue)throw new InvalidOperationException("Impulse occurrence counter exhausted.");
     }
     public void Reserve(int additional)
@@ -117,7 +117,7 @@ internal sealed class AnimationImpulseState
             {
                 var contribution=occurrence.Strength.Value*(retainedFirstFrame?1:_definition.Envelope(elapsed, _envelope));
                 // Logical canonical envelope observation, not a renderer-delta acknowledgement.
-                if((float)contribution>(float)0)occurrence.HasPresented=true;
+                if((float)contribution> 0) occurrence.HasPresented=true;
                 value = _overlap.Fold(value, contribution);
                 _evaluated++;
             }

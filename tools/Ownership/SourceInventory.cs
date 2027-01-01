@@ -19,7 +19,7 @@ public static class SourceInventory
         string[] Usings, string AssemblyName, LanguageVersion Language, NullableContextOptions Nullable,
         bool Unsafe, OutputKind Output, bool Checked, string[] ConfigPaths);
 
-    private static ProjectInputs Resolve(string root, string project, InspectionContext context)
+    private static async Task<ProjectInputs> ResolveAsync(string root, string project, InspectionContext context)
     {
         var diagnostics = context is InspectionContext.ProductionDiagnostic or InspectionContext.TestDiagnostic;
         var generatedDirectory = Path.Combine(root, "tools/Ownership/obj/binding", context switch
@@ -44,9 +44,9 @@ public static class SourceInventory
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot resolve compilation inputs.");
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        var stdout = output.GetAwaiter().GetResult();
-        var stderr = errors.GetAwaiter().GetResult();
+        await process.WaitForExitAsync();
+        var stdout = await output;
+        var stderr = await errors;
         if (process.ExitCode != 0) throw new InvalidDataException(stdout + stderr);
         using var document = JsonDocument.Parse(stdout);
         var items = document.RootElement.GetProperty("Items");
@@ -86,7 +86,7 @@ public static class SourceInventory
             bool.Parse(Property("AllowUnsafeBlocks")), outputKind, bool.Parse(Property("CheckForOverflowUnderflow")), config);
     }
 
-    private static SourcePath[] WebLifecycleInputs(string root)
+    private static async Task<SourcePath[]> WebLifecycleInputsAsync(string root)
     {
         // Source/configuration reconciliation only: no web build, Clean, Publish or AppBundle write.
         var start = new ProcessStartInfo("dotnet")
@@ -99,9 +99,9 @@ public static class SourceInventory
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot evaluate web inputs.");
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        var text = output.GetAwaiter().GetResult();
-        var error = errors.GetAwaiter().GetResult();
+        await process.WaitForExitAsync();
+        var text = await output;
+        var error = await errors;
         if (process.ExitCode != 0) throw new InvalidDataException(text + error);
         using var document = JsonDocument.Parse(text);
         var compile = document.RootElement.GetProperty("Items").GetProperty("Compile").EnumerateArray()
@@ -120,13 +120,13 @@ public static class SourceInventory
             .Distinct().OrderBy(path => path.Value, StringComparer.Ordinal).ToArray();
     }
 
-    public static OwnershipSnapshot Capture(string root)
+    public static async Task<OwnershipSnapshot> CaptureAsync(string root)
     {
-        var animation = Resolve(root, AnimationProject, InspectionContext.AnimationRelease);
-        var main = Resolve(root, MainProject, InspectionContext.ProductionDiagnostic);
-        var tests = Resolve(root, TestProject, InspectionContext.TestDiagnostic);
-        var releaseMain = Resolve(root, MainProject, InspectionContext.ProductionRelease);
-        var releaseTests = Resolve(root, TestProject, InspectionContext.TestRelease);
+        var animation = await ResolveAsync(root, AnimationProject, InspectionContext.AnimationRelease);
+        var main = await ResolveAsync(root, MainProject, InspectionContext.ProductionDiagnostic);
+        var tests = await ResolveAsync(root, TestProject, InspectionContext.TestDiagnostic);
+        var releaseMain = await ResolveAsync(root, MainProject, InspectionContext.ProductionRelease);
+        var releaseTests = await ResolveAsync(root, TestProject, InspectionContext.TestRelease);
         var animationCompilation = Compile(root, animation);
         if (animation.AssemblyName != "CuriousContraptions.Animation")
             throw new InvalidDataException("Animation project assembly identity differs.");
@@ -143,7 +143,7 @@ public static class SourceInventory
             (Kind: InspectionContext.ProductionRelease, Compilation: releaseCompilation, Inputs: releaseMain),
             (Kind: InspectionContext.TestRelease, Compilation: releaseTestCompilation, Inputs: releaseTests)
         };
-        return Inspect(root, contexts, WebLifecycleInputs(root));
+        return Inspect(root, contexts, await WebLifecycleInputsAsync(root));
     }
 
     internal static void RequireReference(ProjectInputs inputs, CSharpCompilation dependency)

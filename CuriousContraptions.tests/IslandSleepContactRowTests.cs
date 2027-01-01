@@ -91,7 +91,7 @@ public sealed class IslandSleepContactRowTests
         Assert.Equal(published, observer.OccurrenceCount);
         Assert.True(end.Asleep(box), "the box is awake at the end of the Run");
         if (published == 0) return;
-        var lastAsleepOrdinal = (uint)(history.Woke!.Value - 1) * stepsPerTick;
+        var lastAsleepOrdinal = (uint)(history.Woke.Value - 1) * stepsPerTick;
         Assert.True(observer.Ordinal > lastAsleepOrdinal,
             $"the observer published at substep {observer.Ordinal}; the box was asleep through substep {lastAsleepOrdinal}");
     }

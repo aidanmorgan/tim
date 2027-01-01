@@ -302,7 +302,7 @@ public sealed class DeclaredPrismaticDriveTests
     [Fact]
     public void ASuppliedBoxWithTheGatesBladeAndLimitsButNoDeclaredDriveNeverActuates()
     {
-        LawWorld Blade(bool drive)
+        static LawWorld Blade(bool drive)
         {
             var scene = new LawScene();
             var frame = scene.StaticBox(new(0, 5, 0), new(.4f, .1f, .4f), colliderOffset: new(0, 2.5f, 0));

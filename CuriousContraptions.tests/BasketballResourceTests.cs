@@ -116,7 +116,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     public void DelayArtworkUsesSharedFullTurnAndSourcePhasePalette()
     {
         var registry=new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var delay=(MachinePart)registry.Create(new PartId("delay"));
+        var delay= registry.Create(new PartId("delay"));
         try
         {
             godot.Tree.Root.AddChild(delay);
@@ -137,7 +137,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
                         delay.ApplyDeclaredProperty(i, WorkshopDeclaredPresentation.Value(binding.Property, binding.StateValues!.Value.Map(phase)));
                 }
                 var actual=((StandardMaterial3D)indicator.MaterialOverride).AlbedoColor;
-                Assert.Equal((float)colour.R,actual.R); Assert.Equal((float)colour.G,actual.G); Assert.Equal((float)colour.B,actual.B);
+                Assert.Equal(colour.R, actual.R); Assert.Equal(colour.G, actual.G); Assert.Equal(colour.B, actual.B);
                 Assert.InRange(Math.Abs(hand.Rotation.Z-(float)((double)(float)(-Math.Tau)*(double)progress)),0,.00001);
             }
         }
@@ -159,7 +159,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     public void ReceiverHaloFollowsTheDeclaredCaptureBlendAndRestsOnItsNeutralPalette()
     {
         var registry=new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var receiver=(MachinePart)registry.Create(new PartId("basket"));
+        var receiver= registry.Create(new PartId("basket"));
         try
         {
             godot.Tree.Root.AddChild(receiver);
@@ -169,7 +169,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.All(receiver.Definition.Presentation.Bindings, binding =>
                 Assert.Equal((CuriousContraptions.Abstractions.PresentationDriver.Event, CuriousContraptions.Abstractions.SimulationEventKind.Captured), (binding.Driver, binding.Event)));
             receiver.ResetPhysicalVisuals(); // construction/Reset restore the declared neutral palette
-            Assert.Equal((float)neutral.R,material.AlbedoColor.R); Assert.Equal((float)neutral.G,material.AlbedoColor.G);
+            Assert.Equal(neutral.R, material.AlbedoColor.R); Assert.Equal(neutral.G, material.AlbedoColor.G);
             var resting=material.AlbedoColor;
             ApplyCue(receiver, 1);
             Assert.Equal(1,material.AlbedoColor.R); Assert.Equal(1,material.AlbedoColor.G); Assert.Equal(1,material.AlbedoColor.B);
@@ -177,12 +177,12 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             // the captured luminance and looked the same. A factor of two keeps them clearly apart.
             Assert.True(resting.Luminance<material.AlbedoColor.Luminance/2, $"The resting halo {resting} is too close to the captured {material.AlbedoColor}.");
             ApplyCue(receiver, .5f);
-            Assert.InRange(material.AlbedoColor.R,(float)neutral.R+.01f,.99f);
+            Assert.InRange(material.AlbedoColor.R, neutral.R + .01f,.99f);
             // A non-finite cue value is refused where it is made, so it never reaches the halo.
             Assert.ThrowsAny<ArgumentException>(() => ApplyCue(receiver, float.NaN));
-            Assert.InRange(material.AlbedoColor.R,(float)neutral.R+.01f,.99f);
+            Assert.InRange(material.AlbedoColor.R, neutral.R + .01f,.99f);
             receiver.ResetPhysicalVisuals();
-            Assert.Equal((float)neutral.R,material.AlbedoColor.R); Assert.Equal((float)neutral.G,material.AlbedoColor.G);
+            Assert.Equal(neutral.R, material.AlbedoColor.R); Assert.Equal(neutral.G, material.AlbedoColor.G);
         }
         finally { receiver.GetParent()?.RemoveChild(receiver); receiver.Free(); }
     }
@@ -191,8 +191,8 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     public void BumperAndSwitchArtworkFollowOneDeclaredBlendAndHoldOnInvalidSamples()
     {
         var registry=new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var bumper=(MachinePart)registry.Create(new PartId("bumper"));
-        var toggle=(MachinePart)registry.Create(new PartId("switch"));
+        var bumper= registry.Create(new PartId("bumper"));
+        var toggle= registry.Create(new PartId("switch"));
         try
         {
             godot.Tree.Root.AddChild(bumper); godot.Tree.Root.AddChild(toggle);
@@ -206,7 +206,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal((float)(203d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             var pressed=new Color("#bff5b0");
             Assert.Equal(-.02f,button.Position.Y);
-            Assert.Equal((float)pressed.G,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.G);
+            Assert.Equal(pressed.G, ((StandardMaterial3D)button.MaterialOverride).AlbedoColor.G);
             // An out-of-range or non-finite cue amount is refused where it is made, so the committed value holds.
             Assert.ThrowsAny<ArgumentException>(() => ApplyCue(bumper, float.NaN));
             Assert.ThrowsAny<ArgumentException>(() => ApplyCue(bumper, 1.5f));
@@ -215,7 +215,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(Vector3.One,head.Scale); Assert.Equal(Vector3.One,ring.Scale);
             Assert.Equal((float)(55d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             Assert.Equal(.06f,button.Position.Y);
-            Assert.Equal((float)toggle.Definition.Color.R,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.R);
+            Assert.Equal(toggle.Definition.Color.R, ((StandardMaterial3D)button.MaterialOverride).AlbedoColor.R);
         }
         finally
         {
@@ -657,7 +657,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             response = default;
             if (NextRead is null) return false;
             if (!_readAdmitted) AdmitPendingRead();
-            response = NextRead!.Value; NextRead = null; _readAdmitted = false;
+            response = NextRead.Value; NextRead = null; _readAdmitted = false;
             return true;
         }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }

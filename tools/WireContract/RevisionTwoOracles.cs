@@ -178,7 +178,7 @@ public static class RevisionTwoOracles
         Check(RevisionTwoCase.AxisX,()=>Require(Direction(Axis.X)==new Vector(1,0,0)));
         Check(RevisionTwoCase.AxisY,()=>Require(Direction(Axis.Y)==new Vector(0,1,0)));
         Check(RevisionTwoCase.AxisZ,()=>Require(Direction(Axis.Z)==new Vector(0,0,1)));
-        Check(RevisionTwoCase.UnknownAxis,()=>Reject(()=>Direction((Axis)0)));
+        Check(RevisionTwoCase.UnknownAxis,()=>Reject(()=>Direction(0)));
         Check(RevisionTwoCase.ExtentGolden,()=>Require(Extent(Axis.Y,-.5,.1,1,.25)==(.25,-.375)));
         Check(RevisionTwoCase.ExtentMinimumReject,()=>Reject(()=>Extent(Axis.Y,-.5,0,1,.25)));
         Check(RevisionTwoCase.ExtentFractionReject,()=>Reject(()=>Extent(Axis.Y,-.5,.1,1,1.01)));
@@ -189,7 +189,7 @@ public static class RevisionTwoOracles
 
     private static void CheckLeaseAccounting(Action<RevisionTwoCase, Action> Check)
     {
-        Edge Full()
+        static Edge Full()
         {
             var edge=new Edge();
             for(ulong i=1;i<=7;i++)edge.Allocate(new(i),65536,LeaseCategory.Data);

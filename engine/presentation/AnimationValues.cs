@@ -19,7 +19,7 @@ internal readonly record struct AnimationPhase
         var reduced = phase % period;
         if (reduced < 0) reduced += period;
         var canonical = (float)reduced;
-        return new(canonical == period ? (float)0 : canonical);
+        return new(canonical == period ? 0 : canonical);
     }
 }
 

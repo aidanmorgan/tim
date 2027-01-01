@@ -3,19 +3,19 @@ namespace CuriousContraptions.E2eRunner;
 /// <summary>Default-deny comparison of the published commit against committed, index and working inputs.</summary>
 internal static class ArtifactSource
 {
-    public static void RequireApplicable(string root, string revision)
+    public static async Task RequireApplicableAsync(string root, string revision)
     {
-        var resolved = Processes.Run("git", ["rev-parse", "--verify", revision + "^{commit}"], root);
+        var resolved = await Processes.RunAsync("git", ["rev-parse", "--verify", revision + "^{commit}"], root).ConfigureAwait(false);
         if (resolved.ExitCode != 0 || resolved.Output.Trim() != revision)
             throw PublishedArtifact.Invalid("The artifact source commit is unknown.");
-        var changed = Names(root, "diff", "--name-only", "-z", "--no-renames", revision, "HEAD")
-            .Concat(Names(root, "diff", "--name-only", "-z", "--no-renames", "--cached", revision))
-            .Concat(Names(root, "diff", "--name-only", "-z", "--no-renames", revision));
-        RefuseProduction(changed);
-        var tracked = Names(root, "ls-files", "-z", "--cached");
+        var committed = await NamesAsync(root, "diff", "--name-only", "-z", "--no-renames", revision, "HEAD").ConfigureAwait(false);
+        var staged = await NamesAsync(root, "diff", "--name-only", "-z", "--no-renames", "--cached", revision).ConfigureAwait(false);
+        var working = await NamesAsync(root, "diff", "--name-only", "-z", "--no-renames", revision).ConfigureAwait(false);
+        RefuseProduction(committed.Concat(staged).Concat(working));
+        var tracked = await NamesAsync(root, "ls-files", "-z", "--cached").ConfigureAwait(false);
         foreach (var path in tracked) RequireSourcePath(root, path);
         var generated = new ArtifactGeneratedPaths(tracked);
-        foreach (var path in Names(root, "ls-files", "-z", "--others"))
+        foreach (var path in await NamesAsync(root, "ls-files", "-z", "--others").ConfigureAwait(false))
         {
             // An audited generated directory is opaque only after its boundary and ancestors are proven ordinary.
             var directory = generated.DirectoryOf(path);
@@ -44,8 +44,8 @@ internal static class ArtifactSource
         if (production is not null) throw PublishedArtifact.Invalid($"Production inputs differ from the artifact commit: {production}.");
     }
 
-    private static string[] Names(string root, params string[] arguments) =>
-        Processes.Git(root, arguments).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    private static async Task<string[]> NamesAsync(string root, params string[] arguments) =>
+        (await Processes.GitAsync(root, arguments).ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     private static bool HarnessOnly(string path) =>
         !path.EndsWith("/.gdignore", StringComparison.Ordinal) && (

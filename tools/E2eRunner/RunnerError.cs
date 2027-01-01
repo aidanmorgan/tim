@@ -36,17 +36,17 @@ public static class Processes
     /// at its limit is stopped (its tree killed once, then one grace wait for its root) and refused as ProcessTimedOut when its root
     /// ended, or ProcessNotStopped when it still runs; its captured text is discarded. A command that exited but whose output stays
     /// open past max(time left before its limit, grace) is refused as ProcessTimedOut; an output it cannot read as ProcessOutputFailed.</summary>
-    public static ProcessResult Run(string file, IEnumerable<string> arguments, string? workingDirectory = null, TimeSpan? limit = null) =>
-        Run(ChildProcess.Start, ProcessLifecycle.Grace, file, arguments, workingDirectory, limit ?? DefaultLimit);
+    public static Task<ProcessResult> RunAsync(string file, IEnumerable<string> arguments, string? workingDirectory = null, TimeSpan? limit = null) =>
+        RunAsync(ChildProcess.Start, ProcessLifecycle.Grace, file, arguments, workingDirectory, limit ?? DefaultLimit);
 
-    /// <summary><see cref="Run(string, IEnumerable{string}, string?, TimeSpan?)"/> through a given launcher and grace.</summary>
-    internal static ProcessResult Run(LaunchChild launch, TimeSpan grace, string file, IEnumerable<string> arguments, string? workingDirectory,
-        TimeSpan limit)
+    /// <summary><see cref="RunAsync(string, IEnumerable{string}, string?, TimeSpan?)"/> through a given launcher and grace.</summary>
+    internal static Task<ProcessResult> RunAsync(LaunchChild launch, TimeSpan grace, string file, IEnumerable<string> arguments,
+        string? workingDirectory, TimeSpan limit)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         var start = new ProcessStartInfo(file) { WorkingDirectory = workingDirectory ?? Directory.GetCurrentDirectory() };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        return RunAsync(launch, grace, start, limit).GetAwaiter().GetResult();
+        return RunAsync(launch, grace, start, limit);
     }
 
     private static async Task<ProcessResult> RunAsync(LaunchChild launch, TimeSpan grace, ProcessStartInfo start, TimeSpan limit)
@@ -73,9 +73,9 @@ public static class Processes
         new(RunnerError.ProcessTimedOut, $"{Command(start)} ran past its {ProcessLifecycle.Seconds(limit)} s limit; {detail}.");
 
     /// <summary>Runs git in a repository and returns its output, or throws a typed GitFailed refusal.</summary>
-    public static string Git(string repository, params string[] arguments)
+    public static async Task<string> GitAsync(string repository, params string[] arguments)
     {
-        var result = Run("git", ["-C", repository, .. arguments]);
+        var result = await RunAsync("git", ["-C", repository, .. arguments]).ConfigureAwait(false);
         if (result.ExitCode != 0)
             throw new RunnerException(RunnerError.GitFailed, $"git {string.Join(' ', arguments)} exited {result.ExitCode}: {result.Error.Trim()}");
         return result.Output;

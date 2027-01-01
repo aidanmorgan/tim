@@ -44,7 +44,7 @@ public sealed partial class PalettePlacementTests
                 var (part, other) = (registry.Create(id), registry.Create(id));
                 part.PreparePreview();
                 other.PreparePreview();
-                (Color, float, BaseMaterial3D.DepthDrawModeEnum)[] Look(MachinePart of) =>
+                static (Color, float, BaseMaterial3D.DepthDrawModeEnum)[] Look(MachinePart of) =>
                     Drawn(of).Select(material => (material.AlbedoColor, Opacity(material), material.DepthDrawMode)).ToArray();
                 var (own, others) = (Look(part), Look(other));
                 Assert.NotEmpty(own);
