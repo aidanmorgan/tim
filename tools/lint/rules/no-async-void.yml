@@ -2,7 +2,7 @@ id: no-async-void
 language: csharp
 severity: error
 message: 'No async void, not even in an override, a signal handler, a local function or a lambda for an event or an Action. Start a Task that catches its own failure, and keep it where its owner can await it.'
-note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(), and button.Pressed += () => Opening = OpenAsync(). An async lambda is read where the syntax shows that nobody gets its Task: behind +=, and where void, Action or EventHandler is written. An async lambda passed as an argument, or assigned to an Action that is declared elsewhere, is the same fault; that needs types and is not read here. Every += counts, so a lambda for an event of Func<Task> is refused too, although that one gives its Task back: make a method of it, and add the method.'
+note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(), and button.Pressed += () => Opening = OpenAsync(). An async lambda is read where the syntax shows that nobody gets its Task: behind +=, and where void, Action or EventHandler is written. An async lambda passed as an argument, or assigned to an Action that is declared elsewhere, is the same fault; that needs types, and the build refuses it (VSTHRD101). Every += counts, so a lambda for an event of Func<Task> is refused too, although that one gives its Task back: make a method of it, and add the method.'
 utils:
   hands-no-task-back:
     any: [{ kind: identifier }, { kind: qualified_name }, { kind: generic_name }, { kind: nullable_type }]
