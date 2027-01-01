@@ -38,3 +38,21 @@ Code: `210df8e2`, `37dad6a2`, `8e05c05b` and `a0aac02a`, with main merged up to 
 - On the merge of `a733a16c`: `AgentHooksTests` only, because nothing else it changed is executed by the tests or the page.
 - 0 failed and 0 skipped in all of them. One process of an earlier run ended inside libgodot with signal 11, the rare known crash in `deferred-work.md`; it did not come back.
 - The pictures of the table are from the build before the merges of `d88a8ff7` and `166a20c4`; the play-through is from after them.
+
+## Entry 2: repair after the first review (1 January 2027, implementation owner)
+
+Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belong to N1, except the third.
+
+| Finding | Repair | Native test |
+| :--- | :--- | :--- |
+| A reason is ambiguous when parts share a title | "the marked Domino", and that part has the ring of a chosen part while the line stands | `TheDominoThatIsMeantIsMarked`, `OfTwoBasketballsTheGoalsIsMeant` |
+| After a fall, every sentence gave way to the reason | Only the sentence about the fall gives way | `AfterAFallWordsStillHaveTheirReadingTime` |
+| N3: a refused change of lesson did not assert the words | Test only | `ALevelChosenDuringARunEndsItFirst` |
+| Two reasons had no test | Test only: a ball on a Ramp, and a tied Balloon that hangs at rest | `APartThatIsHeldUpSaysSo` |
+| The two times were not asserted, and could read the same | Both times are asserted; equal times are said in words | `ASignalThatCameTooEarlySaysBothTimes`, `ALampThatMissesItsTurnSaysHow` |
+
+- `TwoSignalsInTheWrongOrderAreNamed` is gone. `ASignalThatCameWithoutTheFirstIsNamed` and `ASignalThatCameTooEarlySaysBothTimes` cover its two cases.
+- The limit of Entry 1 about a ball that hangs at rest is gone.
+- While a part is marked, the part that the player chose has no ring. It has it again afterwards.
+- **Checks on `ae1c227f`:** the 50 classes of Entry 1, 3,268 passed; `WorkshopWallTests`, 10 passed; `E2eRunner.Tests`, 714 passed; the harness, 38 passed. 0 failed and 0 skipped. `tsc -p tools/e2e` and the lint check are clean.
+- **Open:** the look in Chrome. The Release build was stopped for the full round of another lane. To see: whether the ring on the Domino is plain enough in a Run, and that it goes with Back to building.
