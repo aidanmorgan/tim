@@ -47,17 +47,19 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 
 **The limits.** All 127 entries of the list got the same score from the new test as they hold. The test took 27 s at load 42.
 
-**The whole commit check,** from its first C# step to its end, one run each on the same machine. The direct start came after these runs.
+**The whole commit check,** from its first C# step to its end, one run each on the same machine.
 
-| | `e86f6088` | The split and the limits |
-|---|---|---|
-| Gate tests, with the typed steps after them | 36 s | 51 s |
-| Everything | 204 s | 197 s |
-| Load, lowest to highest | 21 to 31 | 16 to 28 |
+| | `e86f6088` | `e510288c`, the split and the limits | `736da3f8`, with the direct start | `0a90e0f7`, merged with main |
+|---|---|---|---|---|
+| Gate tests, with the typed steps after them | 36 s | 51 s | 72 s | 42 s |
+| Everything | 204 s | 197 s | 265 s | 175 s |
+| Load, lowest to highest | 21 to 31 | 16 to 28 | 25 to 30 | 9 to 21 |
 
-So the limits cost some 15 s. The totals differ by less than the load explains, so they show no gain.
+**These runs show no gain in time.** The load moves the total by more than the change does: the slowest and the quickest run have the same steps. The limits add work to the gate tests, some 15 s in the second run. The direct start was made so that a sound commit is not refused, not for speed.
 
 **The direct start.** On the same build and the same logs, `dotnet test` and the program itself gave the same totals: 237 tests, of which one failed in both, because those logs were older than three source files.
+
+**The coupling,** on `0a90e0f7`: `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <lane>` ended with 0 and no violation: contract 6822, model 9, intrusive 0. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/coupling-0a90e0f7.txt`. The commit after it changes only this record.
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
