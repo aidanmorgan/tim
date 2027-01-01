@@ -12,10 +12,8 @@ using System.Text.Json.Nodes;
 if (args.Length > 0)
 {
     if (args[0] == "--bmad-check") return await CustomizationCheck.RunAsync(args[1..]);
-    if (args[0] == "--maintainability") return await MaintainabilityGate.RunAsync(args[1..]);
-    if (args[0] == "--write-complexity-list") return await MaintainabilityGate.WriteListAsync(args[1..]);
     if (args[0] == "--coupling") return await CouplingGate.RunAsync(args[1..]);
-    await Console.Error.WriteLineAsync("Unknown operation; use no arguments, --bmad-check, --maintainability, --write-complexity-list or --coupling.");
+    await Console.Error.WriteLineAsync("Unknown operation; use no arguments, --bmad-check or --coupling.");
     return 1;
 }
 
@@ -787,8 +785,8 @@ internal static class CustomizationCheck
     // The role cards the prompts cite and the spec template the spec customization names: a worktree without them cannot run the loop.
     private static readonly string[] Companions = ["role-cards.md", "bmad-spec-template.md"];
     private static readonly string[] CommonLayers = ["blind-hunter", "edge-case-hunter", "verification-gap", "element-free-engine"];
-    private const string MaintainabilityHook = "--maintainability --project-root";
-    // The same run's coupling check is mandatory on every approving route and must be stated as such.
+    private const string GateHook = "--coupling --project-root";
+    // The coupling check is mandatory on every approving route and must be stated as such.
     private const string CouplingHook = "Balanced coupling is mandatory";
 
     public static async Task<int> RunAsync(string[] args)
@@ -1059,14 +1057,13 @@ internal static class CustomizationCheck
             Add(Problem.MissingHook, "implementation_handoff verification ownership");
     }
 
-    // Every route loads the protocol and runs VerifyPolicy. Every approving route also runs the maintainability gate (E9);
+    // Every route loads the protocol and runs VerifyPolicy. Every approving route also runs the coupling gate (E9);
     // an exact partial lens review grants no approval, so it needs no gate.
     private static string[] RequiredMarkers(Route route) => route == Route.ReviewPartial
         ? ["bmad-loop-protocol.md", "VerifyPolicy.cs"]
-        : ["bmad-loop-protocol.md", "VerifyPolicy.cs", MaintainabilityHook, CouplingHook];
+        : ["bmad-loop-protocol.md", "VerifyPolicy.cs", GateHook, CouplingHook];
 
-    // The maintainability gate and its mandatory coupling check are required on approving routes, not on an exact partial
-    // lens review.
+    // The coupling gate is required on approving routes, not on an exact partial lens review.
     private static async Task<int> GateHookFixturesAsync(string root, JsonObject schema, Func<JsonObject> fixture)
     {
         MissingGateRefused(schema, fixture());
@@ -1078,12 +1075,12 @@ internal static class CustomizationCheck
     private static void MissingGateRefused(JsonObject schema, JsonObject input)
     {
         var prepend = (JsonArray)input["workflow"]!["activation_steps_prepend"]!;
-        foreach (var step in prepend.Where(step => Text(step).Contains(MaintainabilityHook, StringComparison.Ordinal)).ToArray())
+        foreach (var step in prepend.Where(step => Text(step).Contains(GateHook, StringComparison.Ordinal)).ToArray())
             prepend.Remove(step);
         if (Validate(schema, input, Route.Auto, [], _ => true).Findings is not
-            [{ Kind: Problem.MissingHook, Detail: MaintainabilityHook }, { Kind: Problem.MissingHook, Detail: CouplingHook }])
-            throw new InvalidOperationException("Fixture failed: missing maintainability gate hook refused");
-        Console.WriteLine("PASS missing maintainability gate hook refused");
+            [{ Kind: Problem.MissingHook, Detail: GateHook }, { Kind: Problem.MissingHook, Detail: CouplingHook }])
+            throw new InvalidOperationException("Fixture failed: missing coupling gate hook refused");
+        Console.WriteLine("PASS missing coupling gate hook refused");
     }
 
     // The gate command alone is not enough: a hook that no longer states coupling is mandatory is refused.
@@ -1102,11 +1099,11 @@ internal static class CustomizationCheck
         var (partialSchema, partial) = await LoadAsync(root, Skill(Route.ReviewPartial));
         ((JsonObject)partial["workflow"]!)["activation_steps_prepend"] = new JsonArray(
             ((JsonArray)partial["workflow"]!["activation_steps_prepend"]!).Select(Text)
-                .Where(step => !step.Contains(MaintainabilityHook, StringComparison.Ordinal))
+                .Where(step => !step.Contains(GateHook, StringComparison.Ordinal))
                 .Select(step => (JsonNode?)JsonValue.Create(step)).ToArray());
         if (Validate(partialSchema, partial, Route.ReviewPartial, ["prose"], _ => true).Findings.Count != 0)
-            throw new InvalidOperationException("Exact partial review must not require the maintainability gate.");
-        Console.WriteLine("PASS partial review control needs no maintainability gate");
+            throw new InvalidOperationException("Exact partial review must not require the coupling gate.");
+        Console.WriteLine("PASS partial review control needs no coupling gate");
     }
 
     private static void CheckShape(JsonObject schema, JsonObject value, string prefix, List<Finding> errors)
@@ -1302,43 +1299,16 @@ internal static class CustomizationCheck
 }
 
 /// <summary>
-/// Maintainability gate (owner rule, 5 November 2026; rule family E9 of _bmad/custom/project-engineering-contract.md).
-/// The .NET SDK's code-metrics analyzer scores every analysed type and member, and SonarAnalyzer scores the cognitive
-/// complexity (S3776) of every member. The limits are in <see cref="ComplexityList"/>, with the shrinking list of the
-/// members that were over them when they were lowered (owner, 31 December 2026). Every production project must also pass
-/// <see cref="CouplingGate"/>, read from the same builds. Scope is every C# compile the pre-commit static gate builds:
-/// the solution, its PLAYTEST variant, the web host and every file-based app. The exclusions are all listed here: test
-/// projects (IsTestProject=true; owner rule, 6 November 2026), the vendored FlatBuffers runtime (CSharpStaticGate=false
-/// turns analyzers off) and FlatBuffers-compiler output marked &lt;auto-generated&gt;. The rules and thresholds are
-/// injected for this run only, so normal builds keep the root .editorconfig as their only analyzer configuration.
-/// Every gate build writes its outputs under the gate's temporary folder (--artifacts-path), never into the checkout's
-/// bin and obj folders, so a normal verification build made before the gate is still current after it. A
-/// canary method that breaks every limit must be reported for every rule, and the same method in a test project for
-/// none, so a run whose injection or test exclusion silently failed cannot pass.
+/// The builds whose IL <see cref="CouplingGate"/> reads: the solution, its PLAYTEST variant and the web host. Each writes its outputs
+/// under the gate's temporary folder (--artifacts-path), never into the checkout's bin and obj folders, so a normal verification build made
+/// before the gate is still current after it.
 /// </summary>
-internal static partial class MaintainabilityGate
+internal static class CouplingBuilds
 {
-    private const string AnalyzerPackage = "SonarAnalyzer.CSharp";
-    private const string AnalyzerVersion = "10.38.0.16364";
-    private const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
-    private const string CognitiveRule = "S3776";
+    internal sealed record Build(string Label, string[] Arguments);
 
-    internal sealed record Build(string Label, string[] Arguments, bool Coupling);
-
-    public static Task<int> RunAsync(string[] args) => GuardAsync("Maintainability gate", "--maintainability", args, GateAsync);
-
-    /// <summary>Writes the list from a gate run. It can remove entries and lower scores, never the reverse.</summary>
-    public static Task<int> WriteListAsync(string[] args) => GuardAsync("Complexity list", "--write-complexity-list", args, async (root, work) =>
-    {
-        var scores = await ScoreAsync(root, work, []);
-        var list = ComplexityList.Shrink(scores, await ComplexityList.PublishedAsync(root));
-        ComplexityList.Save(root, list);
-        Console.WriteLine($"{ComplexityList.FilePath}: {list.Length} entries");
-        return 0;
-    });
-
-    // Shared entry for both gates: resolve the root, give the gate a temporary folder and refuse on tool failure.
-    internal static async Task<int> GuardAsync(string name, string operation, string[] args, Func<string, string, Task<int>> gate)
+    // Resolves the root, gives the gate a temporary folder and refuses on tool failure.
+    internal static async Task<int> GuardAsync(string[] args, Func<string, string, Task<int>> gate)
     {
         try
         {
@@ -1346,9 +1316,9 @@ internal static partial class MaintainabilityGate
             {
                 [] => Directory.GetCurrentDirectory(),
                 ["--project-root", var path] => Path.GetFullPath(path),
-                _ => throw new ArgumentException($"Usage: {operation} [--project-root <path>]")
+                _ => throw new ArgumentException("Usage: --coupling [--project-root <path>]")
             };
-            var work = Directory.CreateTempSubdirectory("maintainability-gate-");
+            var work = Directory.CreateTempSubdirectory("coupling-gate-");
             // The compiler reports real paths, so the root and the work folder are compared as real paths too.
             try { return await gate(CouplingGate.RealPath(root), CouplingGate.RealPath(work.FullName)); }
             finally { work.Delete(true); }
@@ -1356,578 +1326,55 @@ internal static partial class MaintainabilityGate
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException or BadImageFormatException)
         {
-            await Console.Error.WriteLineAsync(name +" refused: " + error.Message);
+            await Console.Error.WriteLineAsync("Coupling gate refused: " + error.Message);
             return 1;
         }
     }
 
-    private static async Task<int> GateAsync(string root, string work)
-    {
-        ComplexityListSelfCheck.Verify();
-        var list = ComplexityList.Load(root);
-        var published = await ComplexityList.PublishedAsync(root);
-        var coupling = new List<CouplingGate.Report>();
-        var scores = await ScoreAsync(root, work, coupling);
-        var faults = ComplexityList.Judge(scores, list, published);
-        foreach (var fault in faults) Console.WriteLine(ComplexityList.Describe(fault));
-        var couplingViolations = CouplingGate.Print(coupling);
-        var total = faults.Length + couplingViolations;
-        var verdict = total == 0 ? "PASS" : "FAIL";
-        Console.WriteLine($"Maintainability gate ({ComplexityList.Limits}, balanced coupling; test projects excluded; " +
-            $"{list.Length} listed): violations={total} (metrics={faults.Length}, coupling={couplingViolations}). {verdict}");
-        return total == 0 ? 0 : 1;
-    }
-
-    // Every member over a limit, once, with its worst score: conditional code can score differently in each build.
-    private static async Task<MemberScore[]> ScoreAsync(string root, string work, List<CouplingGate.Report> coupling)
-    {
-        var inventory = Path.Combine(work, "inventory");
-        var targets = WriteInjection(work, inventory, await AnalyzerAsync(work));
-        await CanaryAsync(work, targets, inventory);
-        await CouplingGate.CanaryAsync(work);
-        var scores = new List<MemberScore>();
-        await foreach (var build in BuildsAsync(root, work))
-        {
-            scores.AddRange(await AnalyseAsync(root, build, targets, inventory));
-            // The inventory folder is emptied for each build, so each build's IL is read before the next build runs.
-            if (build.Coupling) coupling.Add(CouplingGate.Analyse(root, inventory, CouplingGate.Classify));
-        }
-        return [.. scores.GroupBy(score => (score.Metric, score.File, score.Line, score.Member))
-            .Select(group => group.OrderByDescending(ComplexityList.Excess).First())
-            .OrderBy(score => score.Metric).ThenByDescending(ComplexityList.Excess)
-            .ThenBy(score => score.File, StringComparer.Ordinal).ThenBy(score => score.Line)];
-    }
-
-    // The analyzer's diagnostic ID is the boundary string; anything else is refused.
-    private static Metric ParseRule(string rule) => rule switch
-    {
-        "CA1505" => Metric.MaintainabilityIndex,
-        "CA1502" => Metric.CyclomaticComplexity,
-        CognitiveRule => Metric.CognitiveComplexity,
-        _ => throw new InvalidOperationException("Unexpected complexity rule: " + rule)
-    };
-
-    // The pinned analyzer, through NuGet's own cache; no project of the repository references it.
-    private static async Task<string> AnalyzerAsync(string work)
-    {
-        var directory = Directory.CreateDirectory(Path.Combine(work, "analyzer")).FullName;
-        var project = Path.Combine(directory, "analyzer.csproj");
-        await File.WriteAllTextAsync(project, $"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-              <ItemGroup><PackageDownload Include="{AnalyzerPackage}" Version="[{AnalyzerVersion}]" /></ItemGroup>
-            </Project>
-            """);
-        var (restored, log) = await ExecuteAsync(directory, "dotnet", ["restore", project, "-nologo", "-v", "q"]);
-        if (restored != 0) throw new InvalidOperationException($"Cannot restore {AnalyzerPackage} {AnalyzerVersion}: {log}");
-        var (read, packages) = await ExecuteAsync(directory, "dotnet", ["msbuild", project, "-getProperty:NuGetPackageRoot"]);
-        if (read != 0) throw new InvalidOperationException("Cannot read the NuGet package folder: " + packages);
-        var path = Path.Combine(packages.Trim(), AnalyzerPackage.ToLowerInvariant(), AnalyzerVersion, "analyzers", AnalyzerPackage + ".dll");
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path)));
-        return hash == AnalyzerSha256 ? path
-            : throw new InvalidOperationException($"{path} is not the pinned {AnalyzerPackage} {AnalyzerVersion}.");
-    }
-
-    // The package turns on its other rules by default, and a category setting does not turn them off, so each is named.
-    // Its assembly holds every rule ID as a string; an ID missed here fails the build, because warnings are errors.
-    private static SortedSet<string> OtherRules(string analyzer)
-    {
-        using var image = new PEReader(File.OpenRead(analyzer));
-        var reader = image.GetMetadataReader();
-        var rules = new SortedSet<string>(StringComparer.Ordinal);
-        for (var handle = System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1); !handle.IsNil;
-            handle = System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(reader, handle))
-            if (reader.GetUserString(handle) is var text && text != CognitiveRule && SonarRule().IsMatch(text)) rules.Add(text);
-        return rules;
-    }
-
-    private static string WriteInjection(string work, string inventory, string analyzer)
-    {
-        var config = Path.Combine(work, "maintainability.globalconfig");
-        var thresholds = Path.Combine(work, "CodeMetricsConfig.txt");
-        var cognitive = Path.Combine(work, "SonarLint.xml");
-        string[] severities = [.. new[] { "CA1505", "CA1502", CognitiveRule }.Select(rule => $"dotnet_diagnostic.{rule}.severity = warning"),
-            .. OtherRules(analyzer).Select(rule => $"dotnet_diagnostic.{rule}.severity = none")];
-        File.WriteAllText(config, "is_global = true\n" + string.Join('\n', severities) + "\n");
-        // CA1505 reports an index below its value; CA1502 and S3776 report a complexity above theirs.
-        File.WriteAllText(thresholds, $"CA1505: {ComplexityList.Limit(Metric.MaintainabilityIndex)}\n" +
-            $"CA1502: {ComplexityList.Limit(Metric.CyclomaticComplexity)}\n");
-        var limit = ComplexityList.Limit(Metric.CognitiveComplexity);
-        File.WriteAllText(cognitive, $"""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <AnalysisInput><Rules><Rule><Key>{CognitiveRule}</Key><Parameters>
-              <Parameter><Key>threshold</Key><Value>{limit}</Value></Parameter>
-              <Parameter><Key>propertyThreshold</Key><Value>{limit}</Value></Parameter>
-            </Parameters></Rule></Rules></AnalysisInput>
-            """);
-        var targets = Path.Combine(work, "maintainability.targets");
-        // The three rules stay warnings so every project still builds and reports; all other warnings remain errors.
-        // Test projects (IsTestProject=true) receive no configuration and no analyzer, so no rule runs on them.
-        File.WriteAllText(targets, $"""
-            <Project>
-              <PropertyGroup><WarningsNotAsErrors>$(WarningsNotAsErrors);CA1505;CA1502;{CognitiveRule}</WarningsNotAsErrors></PropertyGroup>
-              <ItemGroup Condition="'$(IsTestProject)' != 'true'">
-                <EditorConfigFiles Include="{System.Security.SecurityElement.Escape(config)}" />
-                <AdditionalFiles Include="{System.Security.SecurityElement.Escape(thresholds)}" />
-                <AdditionalFiles Include="{System.Security.SecurityElement.Escape(cognitive)}" />
-                <Analyzer Include="{System.Security.SecurityElement.Escape(analyzer)}" />
-              </ItemGroup>
-            {CouplingGate.InventoryTarget(inventory)}
-            </Project>
-            """);
-        return targets;
-    }
-
-    private static async Task CanaryAsync(string work, string targets, string inventory)
-    {
-        var reported = await AnalyseAsync(work, CanaryBuild(work, "Canary", ""), targets, inventory);
-        foreach (var metric in Enum.GetValues<Metric>())
-            foreach (var member in new[] { TopLevel, "Canary.Inner.Score" })
-                if (!reported.Any(score => score.Metric == metric && score.Member == member && score.File == Path.Combine("Canary", "Canary.cs")))
-                    throw new InvalidOperationException($"The canary's {member} was not reported for {metric}, so its rule did not run or its name was misread.");
-        // The same member in a test project is the control: any report means the test exclusion failed.
-        if ((await AnalyseAsync(work, CanaryBuild(work, "TestCanary", "#:property IsTestProject=true\n"), targets, inventory)).Length != 0)
-            throw new InvalidOperationException("The test-project canary was reported, so test projects are not excluded.");
-        Console.WriteLine("PASS canary reported for every metric; test-project canary not reported");
-    }
-
-    private static Build CanaryBuild(string work, string name, string header)
-    {
-        var directory = Directory.CreateDirectory(Path.Combine(work, name)).FullName;
-        var branches = string.Concat(Enumerable.Range(1, 120).Select(i => $"            if (x == {i}) y += {i} * x % 7;\n"));
-        var file = Path.Combine(directory, name + ".cs");
-        // The top-level statements and a member of a nested type break every limit. The first line is no statement.
-        File.WriteAllText(file, $$"""
-            {{header}}// The canary of the maintainability gate.
-            var x = args.Length;
-            var y = Canary.Inner.Score(x);
-            {{branches}}System.Console.WriteLine(y);
-            static class Canary
-            {
-                public static class Inner
-                {
-                    public static int Score(int x)
-                    {
-                        var y = 0;
-            {{branches}}            return y;
-                    }
-                }
-            }
-            """);
-        return new(name, ["build", file, "--artifacts-path", Path.Combine(work, name + "-artifacts")], Coupling: false);
-    }
-
-    internal static async IAsyncEnumerable<Build> BuildsAsync(string root, string work)
+    internal static IEnumerable<Build> All(string work)
     {
         // Each project build writes to its own folder under the gate's temporary directory, so the checkout's bin and obj
         // folders, and the normal verification builds and compiler logs made from them, are left as they were. The one
         // exception is the root game project: the Godot SDK fixes its output under .godot/mono/temp. The PLAYTEST build
         // therefore runs first here, so that this project is left in its usual variant. It compiles the whole solution a
         // second time on purpose: in a folder of its own it finds no output of another build to refer to.
-        // Godot runs in none of them: the gate reads compiled assemblies and compiler output, never an imported or exported file.
+        // Godot runs in none of them: the gate reads compiled assemblies, never an imported or exported file.
+        // File-based apps have no project references, so coupling has nothing to read in them.
         yield return new("playtest", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:TwoDogAutoImport=false", "-p:PlaytestDiagnostics=true",
-            .. Isolated(work, "playtest")], Coupling: true);
-        yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:TwoDogAutoImport=false", .. Isolated(work, "solution")], Coupling: true);
+            .. Isolated(work, "playtest")]);
+        yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:TwoDogAutoImport=false", .. Isolated(work, "solution")]);
         yield return new("web", ["build", "CuriousContraptions.web/CuriousContraptions.web.csproj", "-noAutoResponse",
-            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", "-p:TwoDogExportPack=false", .. Isolated(work, "web")], Coupling: true);
-        // File-based apps reject MSBuild-only switches; a separate artifacts path never overwrites a running app.
-        // They have no project references, so coupling reads only the three project builds above.
-        foreach (var app in await FileBasedAppsAsync(root))
-            yield return new(app, ["build", app, "--artifacts-path", Path.Combine(work, "apps", app)], Coupling: false);
+            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", "-p:TwoDogExportPack=false", .. Isolated(work, "web")]);
     }
 
     private static string[] Isolated(string work, string label) => ["--artifacts-path", Path.Combine(work, "builds", label)];
 
-    // A file-based app is a C# file whose first line is a #: directive; tracked or new, never ignored.
-    private static async Task<string[]> FileBasedAppsAsync(string root)
-    {
-        var (exitCode, output) = await ExecuteAsync(root, "git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.cs"]);
-        if (exitCode != 0) throw new InvalidOperationException("Cannot list repository C# files: " + output);
-        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(path => File.Exists(Path.Combine(root, path)) &&
-                File.ReadLines(Path.Combine(root, path)).FirstOrDefault()?.StartsWith("#:", StringComparison.Ordinal) == true)
-            .Order(StringComparer.Ordinal).ToArray();
-    }
-
-    private static async Task<MemberScore[]> AnalyseAsync(string root, Build build, string targets, string inventory)
-    {
-        var output = await CompileAsync(root, build, targets, inventory);
-        MemberScore[] scores = [.. DiagnosticLine().Matches(output).Select(match => ReadScore(root, match))];
-        // A changed message would otherwise go unread, and its member unscored.
-        var reported = RuleMention().Count(output);
-        return scores.Length == reported ? scores
-            : throw new InvalidOperationException($"{build.Label}: read {scores.Length} of {reported} complexity reports.");
-    }
-
-    private static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
-    {
-        int Number(string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var file = match.Groups["file"].Value;
-        return new(ParseRule(match.Groups["rule"].Value), Path.GetRelativePath(root, file), Number("line"),
-            match.Groups["name"].Value is "<Main>$" or "top-level file" ? TopLevel : MemberAt(File.ReadAllLines(file), Number("line"), Number("column")),
-            Number("score"));
-    }
-
-    private const string TopLevel = "top-level statements";
-
-    // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
-    // the types that hold it. A type is found by its indentation, which the formatting rules fix; a closing brace shows
-    // that a type at its own indentation has ended.
-    internal static string MemberAt(string[] lines, int line, int column)
-    {
-        var text = lines[line - 1];
-        var name = Identifier().Match(text[(column - 1)..]);
-        var member = name.Success ? name.Value : text[(column - 1)..].Trim();
-        var indent = text.Length - text.TrimStart().Length;
-        foreach (var candidate in lines[..(line - 1)].Reverse())
-            if (candidate.TrimStart() is ['}', ..] closing) indent = Math.Min(indent, candidate.Length - closing.Length);
-            else if (TypeDeclaration().Match(candidate) is { Success: true } type && type.Groups["indent"].Length < indent)
-            {
-                member = type.Groups["name"].Value + "." + member;
-                indent = type.Groups["indent"].Length;
-            }
-        return member;
-    }
-
     // Rebuilds from scratch with the injected targets, into the build's own output folder; the emptied inventory folder
     // then lists only this build's projects.
-    internal static async Task<string> CompileAsync(string root, Build build, string targets, string inventory)
+    internal static async Task CompileAsync(string root, Build build, string targets, string inventory)
     {
         if (Directory.Exists(inventory)) Directory.Delete(inventory, true);
         Directory.CreateDirectory(inventory);
         string[] arguments = [.. build.Arguments, "-nologo", "-v", "q", "--no-incremental",
             "-p:CustomAfterMicrosoftCommonTargets=" + targets];
         var (exitCode, output) = await ExecuteAsync(root, "dotnet", arguments);
-        return exitCode == 0 ? output : throw new InvalidOperationException(
-            $"{build.Label} build failed (exit {exitCode}); the gate scores only a compiling candidate.\n{output}");
+        if (exitCode != 0) throw new InvalidOperationException(
+            $"{build.Label} build failed (exit {exitCode}); the gate reads only a compiling candidate.\n{output}");
     }
 
-    internal static async Task<(int ExitCode, string Output)> ExecuteAsync(string directory, string executable, string[] arguments)
+    private static async Task<(int ExitCode, string Output)> ExecuteAsync(string directory, string executable, string[] arguments)
     {
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = directory, RedirectStandardOutput = true,
             RedirectStandardError = true, UseShellExecute = false
         };
-        // Diagnostics are parsed from their English text.
-        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start " + executable + ".");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        // The output is data when the command succeeds, so a warning on the error stream is only part of a failure.
-        return (process.ExitCode, await output + (process.ExitCode == 0 ? "" : await error));
-    }
-
-    [System.Text.RegularExpressions.GeneratedRegex(
-        @"^\s*(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): warning (?<rule>CA1505|CA1502|S3776): (?:'(?<name>[^']+)' has a (?:maintainability index|cyclomatic complexity) of '|Refactor this (?<name>.+?) to reduce its Cognitive Complexity from )(?<score>\d+)",
-        System.Text.RegularExpressions.RegexOptions.Multiline)]
-    private static partial System.Text.RegularExpressions.Regex DiagnosticLine();
-
-    [System.Text.RegularExpressions.GeneratedRegex("warning (?:CA1505|CA1502|S3776):")]
-    private static partial System.Text.RegularExpressions.Regex RuleMention();
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"^S\d{3,5}$")]
-    private static partial System.Text.RegularExpressions.Regex SonarRule();
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"^@?\w+")]
-    private static partial System.Text.RegularExpressions.Regex Identifier();
-
-    [System.Text.RegularExpressions.GeneratedRegex(
-        @"^(?<indent>\s*)(?:(?:public|internal|private|protected|file|static|sealed|abstract|partial|readonly|ref|unsafe|new) )*(?:class|struct|interface|record(?: class| struct)?) (?<name>\w+)")]
-    private static partial System.Text.RegularExpressions.Regex TypeDeclaration();
-}
-
-internal enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
-/// <summary>One member over a limit, as a gate build reported it.</summary>
-internal sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
-/// <summary>One entry of the list: the member, and the score it may not exceed.</summary>
-internal sealed record ListedMember(string File, string Member, Metric Metric, int Score)
-{
-    public (string, string, Metric) Key => (File, Member, Metric);
-}
-internal enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
-/// <summary>One reason to refuse. Listed is the score on the list, or on main's list for Raised.</summary>
-internal sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
-
-/// <summary>
-/// The complexity limits, and the shrinking list of the members that were over them when the owner lowered them
-/// (31 December 2026). An entry holds one member's score for one metric. A member that is not listed must meet the limit;
-/// a listed one may not get worse, and its entry follows every improvement until it is removed. Nothing is ever added:
-/// the list is compared with the one in the commit this checkout shares with origin/main. No entry lifts a member over
-/// the ceilings, which are the limits of 5 November 2026. When the list is empty, delete it and this class's list rules.
-/// </summary>
-internal static class ComplexityList
-{
-    public const string FilePath = "tools/anvil/complexity-list.json";
-
-    public static int Limit(Metric metric) => metric switch
-    {
-        Metric.MaintainabilityIndex => 25,
-        Metric.CyclomaticComplexity => 20,
-        Metric.CognitiveComplexity => 25,
-        _ => throw new ArgumentOutOfRangeException(nameof(metric))
-    };
-
-    // Cognitive complexity had no limit before, so it has no ceiling.
-    private static int? Ceiling(Metric metric) => metric switch
-    {
-        Metric.MaintainabilityIndex => 20,
-        Metric.CyclomaticComplexity => 25,
-        Metric.CognitiveComplexity => null,
-        _ => throw new ArgumentOutOfRangeException(nameof(metric))
-    };
-
-    public static string Limits => $"CA1505 index >= {Limit(Metric.MaintainabilityIndex)}, CA1502 cyclomatic complexity <= " +
-        $"{Limit(Metric.CyclomaticComplexity)}, S3776 cognitive complexity <= {Limit(Metric.CognitiveComplexity)}";
-
-    // How far a score is past a value; a maintainability index gets worse as it falls.
-    private static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
-
-    public static int Excess(MemberScore score) => Past(score.Metric, score.Score, Limit(score.Metric));
-
-    private static bool OverCeiling(MemberScore score) =>
-        Ceiling(score.Metric) is { } ceiling && Past(score.Metric, score.Score, ceiling) > 0;
-
-    public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[] published)
-    {
-        var listed = list.DistinctBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Score);
-        var members = Members(scores);
-        return [.. members.SelectMany(member => JudgeMember([.. member], listed)),
-            .. list.GroupBy(entry => entry.Key).Where(entries => entries.Count() > 1).Select(entries => Refuse(ListFault.Repeated, entries.First())),
-            .. list.Where(entry => !members.Contains(entry.Key)).Select(entry => Refuse(ListFault.NotNeeded, entry)),
-            .. list.SelectMany(entry => JudgeEntry(entry, published))];
-    }
-
-    // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
-    private static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
-        scores.OrderByDescending(Excess).ToLookup(score => (score.File, score.Member, score.Metric));
-
-    private static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
-    {
-        var worst = scores[0];
-        int? entry = listed.TryGetValue((worst.File, worst.Member, worst.Metric), out var score) ? score : null;
-        if (JudgeScore(worst, entry) is { } kind) yield return Refuse(kind, worst, entry);
-        foreach (var other in scores.Skip(1)) yield return Refuse(ListFault.OverLimit, other, null);
-    }
-
-    private static ListFault? JudgeScore(MemberScore score, int? listed)
-    {
-        if (OverCeiling(score)) return ListFault.OverCeiling;
-        if (listed is not { } value) return ListFault.OverLimit;
-        return Past(score.Metric, score.Score, value) switch
-        {
-            > 0 => ListFault.Worse,
-            < 0 => ListFault.Improved,
-            _ => null
-        };
-    }
-
-    private static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
-    {
-        var before = published.FirstOrDefault(other => other.Key == entry.Key);
-        if (before is null) yield return Refuse(ListFault.Added, entry);
-        else if (Past(entry.Metric, entry.Score, before.Score) > 0)
-            yield return Refuse(ListFault.Raised, entry) with { Listed = before.Score };
-    }
-
-    private static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
-        new(kind, score.Metric, score.File, score.Line, score.Member, score.Score, listed);
-
-    private static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
-        new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
-
-    /// <summary>The list these scores allow: only main's entries, removed or lowered.
-    /// A member that got worse keeps main's score, so the gate still refuses it.</summary>
-    public static ListedMember[] Shrink(MemberScore[] scores, ListedMember[] published)
-    {
-        var worst = Members(scores).Select(member => member.First()).ToArray();
-        var before = published.ToDictionary(entry => entry.Key);
-        return [.. worst.Select(List).Where(entry => before.ContainsKey(entry.Key))
-            .Select(entry => Past(entry.Metric, entry.Score, before[entry.Key].Score) > 0 ? before[entry.Key] : entry)];
-
-        static ListedMember List(MemberScore score) => new(score.File, score.Member, score.Metric, score.Score);
-    }
-
-    public static string Describe(ComplexityFault fault)
-    {
-        var place = fault.Line > 0 ? $"{fault.File}:{fault.Line}" : fault.File;
-        return $"FAIL {Label(fault.Metric)} {place} {fault.Member}: {Reason(fault)}";
-    }
-
-    private static string Reason(ComplexityFault fault) => fault.Kind switch
-    {
-        ListFault.OverLimit => $"{fault.Score}, limit {Limit(fault.Metric)}, not listed. Simplify it; the list takes no new entries.",
-        ListFault.OverCeiling => $"{fault.Score}, over the ceiling {Ceiling(fault.Metric)}, which no entry lifts. Simplify it.",
-        ListFault.Worse => $"{fault.Score}, limit {Limit(fault.Metric)}, listed {fault.Listed}. This checkout made it worse; bring it back to {fault.Listed} or better.",
-        ListFault.Improved => $"{fault.Score}, limit {Limit(fault.Metric)}, listed {fault.Listed}. It improved: set its entry in {FilePath} to {fault.Score}.",
-        ListFault.NotNeeded => $"listed {fault.Listed}, but it now meets the limit {Limit(fault.Metric)} or is gone. Remove its entry from {FilePath}.",
-        ListFault.Added => $"listed {fault.Listed}, but main does not list it. Remove the entry and simplify the member to the limit {Limit(fault.Metric)}.",
-        ListFault.Raised => $"listed {fault.Score}, but main lists {fault.Listed}. Restore main's entry.",
-        ListFault.Repeated => $"listed more than once in {FilePath}. Keep one entry.",
-        _ => throw new ArgumentOutOfRangeException(nameof(fault))
-    };
-
-    private static string Label(Metric metric) => metric switch
-    {
-        Metric.MaintainabilityIndex => "MI",
-        Metric.CyclomaticComplexity => "CC",
-        Metric.CognitiveComplexity => "COG",
-        _ => throw new ArgumentOutOfRangeException(nameof(metric))
-    };
-
-    private static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
-        ? metric : throw new InvalidOperationException($"{FilePath} names an unknown metric: {label}");
-
-    public static ListedMember[] Load(string root) => Parse(File.ReadAllText(Path.Combine(root, FilePath)));
-
-    /// <summary>The list in the commit this checkout shares with origin/main. A commit without one is refused.</summary>
-    public static async Task<ListedMember[]> PublishedAsync(string root)
-    {
-        var shared = (await GitAsync(root, "merge-base", "HEAD", "origin/main")).Trim();
-        return Parse(await GitAsync(root, "show", $"{shared}:{FilePath}"));
-    }
-
-    private static async Task<string> GitAsync(string root, params string[] arguments)
-    {
-        var (exitCode, output) = await MaintainabilityGate.ExecuteAsync(root, "git", arguments);
-        return exitCode == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {output}");
-    }
-
-    public static ListedMember[] Parse(string json)
-    {
-        try { return [.. JsonNode.Parse(json)!.AsArray().Select(ReadEntry)]; }
-        catch (Exception error) when (error is JsonException or FormatException or NullReferenceException)
-        {
-            throw new InvalidOperationException($"{FilePath} is not a list of file, member, metric and score: {error.Message}", error);
-        }
-    }
-
-    private static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
-        ? new(entry["file"]!.GetValue<string>(), entry["member"]!.GetValue<string>(),
-            ParseMetric(entry["metric"]!.GetValue<string>()), entry["score"]!.GetValue<int>())
-        : throw new InvalidOperationException($"{FilePath}: every entry needs exactly file, member, metric and score.");
-
-    // One entry a line, in a fixed order, so that lanes that remove distant entries merge cleanly. Neighbouring removals
-    // conflict in git; the answer to such a conflict is to remove both.
-    public static void Save(string root, ListedMember[] list)
-    {
-        var lines = list.OrderBy(entry => entry.File, StringComparer.Ordinal).ThenBy(entry => entry.Member, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Metric).Select(entry => "  " + new JsonObject
-            {
-                ["file"] = entry.File, ["member"] = entry.Member, ["metric"] = Label(entry.Metric), ["score"] = entry.Score
-            }.ToJsonString());
-        File.WriteAllText(Path.Combine(root, FilePath), "[\n" + string.Join(",\n", lines) + "\n]\n");
-    }
-}
-
-/// <summary>The list rules' own decision, checked before every gate run, as the gate checks its canaries.</summary>
-internal static class ComplexityListSelfCheck
-{
-    private sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
-
-    private static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
-    private static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
-
-    private static readonly Case[] Cases =
-    [
-        new("nothing over a limit", [], [], [], []),
-        new("a listed member at its score", [Scored(30)], [Listed(30)], [Listed(30)], []),
-        new("an unlisted member", [Scored(30)], [], [], [ListFault.OverLimit]),
-        new("another metric of a listed member", [Scored(22, Metric.CyclomaticComplexity)], [Listed(30)], [Listed(30)],
-            [ListFault.OverLimit, ListFault.NotNeeded]),
-        new("a member of the same name in another file", [Scored(30) with { File = "B.cs" }], [Listed(30)], [Listed(30)],
-            [ListFault.OverLimit, ListFault.NotNeeded]),
-        new("a worse complexity", [Scored(31)], [Listed(30)], [Listed(30)], [ListFault.Worse]),
-        new("a worse index", [Scored(22, Metric.MaintainabilityIndex)], [Listed(23, Metric.MaintainabilityIndex)],
-            [Listed(23, Metric.MaintainabilityIndex)], [ListFault.Worse]),
-        new("an improvement not recorded", [Scored(28)], [Listed(30)], [Listed(30)], [ListFault.Improved]),
-        new("an improvement recorded", [Scored(28)], [Listed(28)], [Listed(30)], []),
-        new("a better index recorded", [Scored(24, Metric.MaintainabilityIndex)], [Listed(24, Metric.MaintainabilityIndex)],
-            [Listed(23, Metric.MaintainabilityIndex)], []),
-        new("an entry no longer needed", [], [Listed(30)], [Listed(30)], [ListFault.NotNeeded]),
-        new("a renamed member", [Scored(30)], [Listed(30, member: "Old")], [Listed(30, member: "Old")], [ListFault.OverLimit, ListFault.NotNeeded]),
-        new("an added entry", [Scored(30)], [Listed(30)], [], [ListFault.Added]),
-        new("a raised entry", [Scored(31)], [Listed(31)], [Listed(30)], [ListFault.Raised]),
-        new("a repeated entry", [Scored(30)], [Listed(30), Listed(30)], [Listed(30)], [ListFault.Repeated]),
-        new("a second overload", [Scored(30), Scored(27, line: 9)], [Listed(30)], [Listed(30)], [ListFault.OverLimit]),
-        new("a listed member over the ceiling", [Scored(26, Metric.CyclomaticComplexity)], [Listed(26, Metric.CyclomaticComplexity)],
-            [Listed(26, Metric.CyclomaticComplexity)], [ListFault.OverCeiling]),
-        new("a listed member at the ceiling", [Scored(25, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)],
-            [Listed(25, Metric.CyclomaticComplexity)], []),
-    ];
-
-    public static void Verify()
-    {
-        foreach (var test in Cases)
-        {
-            ListFault[] found = [.. ComplexityList.Judge(test.Scores, test.List, test.Published).Select(fault => fault.Kind)];
-            Require(found.SequenceEqual(test.Expected), $"{test.Name}: expected [{string.Join(", ", test.Expected)}], found [{string.Join(", ", found)}]");
-        }
-        Require(ComplexityList.Shrink([Scored(30)], []).Length == 0, "the list takes no new entry");
-        Require(ComplexityList.Shrink([Scored(28)], [Listed(30)]) is [{ Score: 28 }], "an improvement lowers its entry");
-        Require(ComplexityList.Shrink([Scored(31)], [Listed(30)]) is [{ Score: 30 }], "a worse score does not raise its entry");
-        Require(ComplexityList.Shrink([Scored(26, Metric.CyclomaticComplexity)], [Listed(25, Metric.CyclomaticComplexity)]) is [{ Score: 25 }],
-            "a member that rose over a ceiling keeps its entry");
-        Require(ComplexityList.Parse(Entry("COG", "30")) is [{ Metric: Metric.CognitiveComplexity, Score: 30 }], "an entry is read");
-        foreach (var malformed in Malformed) RequireRefused(malformed);
-        foreach (var (name, expected) in Names) RequireNamed(name, expected);
-        Console.WriteLine($"PASS complexity list rules: {Cases.Length + Malformed.Length + Names.Length + 5} cases");
-    }
-
-    // Each member's name appears once in the source below, so it gives the position that the analyzer would report.
-    private static readonly (string Name, string Expected)[] Names =
-        [("Inside", "Outer.Edge.Inside"), ("Beside", "Outer.Beside"), ("Local", "Outer.Local"), ("After", "Outer.After"), ("Other", "Second.Other")];
-
-    private static readonly string[] NamedSource = """
-        sealed class Outer<T> where T : struct
-        {
-            readonly record struct Edge(int A)
-            {
-                public int Inside() => A;
-            }
-            int Beside()
-            {
-                static int Local() => 1;
-            }
-            int After => 2;
-        }
-        static class Second
-        {
-            static int Other;
-        }
-        """.Split('\n');
-
-    private static void RequireNamed(string name, string expected)
-    {
-        var line = Array.FindIndex(NamedSource, text => text.Contains(name, StringComparison.Ordinal));
-        var found = MaintainabilityGate.MemberAt(NamedSource, line + 1, NamedSource[line].IndexOf(name, StringComparison.Ordinal) + 1);
-        Require(found == expected, $"{name} is {expected}, not {found}");
-    }
-
-    private static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
-
-    private static readonly string[] Malformed =
-    [
-        Entry("LOC", "30"),
-        Entry("COG", "\"30\""),
-        Entry("COG", "30,\"reason\":\"later\""),
-        """[{"file":"A.cs","name":"Run","metric":"COG","score":30}]""",
-        "{}",
-        "",
-    ];
-
-    private static void RequireRefused(string json)
-    {
-        try { ComplexityList.Parse(json); }
-        catch (InvalidOperationException) { return; }
-        throw new InvalidOperationException("Complexity list self-check failed: this list was not refused: " + json);
-    }
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition) throw new InvalidOperationException("Complexity list self-check failed: " + message);
+        return (process.ExitCode, await output + await error);
     }
 }
 
@@ -1984,7 +1431,7 @@ internal static class CouplingGate
         ["CuriousContraptions.Bundle/CuriousContraptions.Bundle.csproj"] = Kind.Engine,
     };
 
-    public static Task<int> RunAsync(string[] args) => MaintainabilityGate.GuardAsync("Coupling gate", "--coupling", args, GateAsync);
+    public static Task<int> RunAsync(string[] args) => CouplingBuilds.GuardAsync(args, GateAsync);
 
     private static async Task<int> GateAsync(string root, string work)
     {
@@ -1993,9 +1440,10 @@ internal static class CouplingGate
         await File.WriteAllTextAsync(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
         await CanaryAsync(work);
         var reports = new List<Report>();
-        await foreach (var build in MaintainabilityGate.BuildsAsync(root, work).Where(build => build.Coupling))
+        foreach (var build in CouplingBuilds.All(work))
         {
-            await MaintainabilityGate.CompileAsync(root, build, targets, inventory);
+            await CouplingBuilds.CompileAsync(root, build, targets, inventory);
+            // The inventory folder is emptied for each build, so each build's IL is read before the next build runs.
             reports.Add(Analyse(root, inventory, Classify));
         }
         var violations = Print(reports);
@@ -2377,7 +1825,7 @@ internal static class CouplingGate
         var targets = Path.Combine(work, "coupling-canary.targets");
         await File.WriteAllTextAsync(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
         WriteFixture(root);
-        await MaintainabilityGate.CompileAsync(root, new("coupling canary", ["build", "Fixture.slnx"], Coupling: true), targets, inventory);
+        await CouplingBuilds.CompileAsync(root, new("coupling canary", ["build", "Fixture.slnx"]), targets, inventory);
         var report = Analyse(root, inventory, FixtureKind);
         string[] actual = [.. report.Violations.Select(Describe).Order(StringComparer.Ordinal)];
         var controls = report.Dependencies.Any(dependency => dependency is { Strength: Strength.Contract, Symbol: "Fixture.Port" })

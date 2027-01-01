@@ -124,7 +124,9 @@ Build/Auto expose no spec-template or individual-step override: activation hooks
 
 **Trigger:** every Auto, Build (including oneshot and small-change), Code Review or engineering Review approval, whatever the change touches. The gate scores all production and tool code, not only the diff, so a clean diff does not pass it on its own. Test projects are excluded.
 
-**Tool and scores:** two analyzers check every analysed C# member against three limits. The .NET SDK's code metrics give the first two, and also score types; SonarAnalyzer, pinned by version and checksum and used only in the gate's own builds, gives the third.
+**Two parts:** the code check of every commit scores the members (`CSharpStaticGateTests.EveryMemberMeetsTheComplexityLimitsOrItsEntryOnTheShrinkingList`), so a commit that went through the normal hooks has passed the limits. `VerifyPolicy.cs --coupling` checks the coupling between projects, and is run and recorded.
+
+**Limits:** two analyzers check every analysed C# member against three limits. The .NET SDK's code metrics give the first two, and also score types; SonarAnalyzer, pinned by version and checksum and used only by the gate test, gives the third.
 - **Maintainability index (CA1505, 0–100): at least 25.**
 - **Cyclomatic complexity (CA1502): at most 20.** It counts the independent paths through a member. The index blends size and complexity logarithmically, so a short member with heavy branching can still have a good index.
 - **Cognitive complexity (S3776): at most 25.** It counts how hard a member is to follow: nested branches cost more than flat ones, and a flat `switch` costs little.
@@ -138,11 +140,11 @@ Build/Auto expose no spec-template or individual-step override: activation hooks
 - No entry lifts a member over cyclomatic complexity 25 or under maintainability index 20, the limits of 5 November.
 - An entry names one member of one type in one file, without its parameters, so a parameter can be added to a listed member. When overloads share the name, the entry covers the worst of them and the others meet the limit. The tool cannot see which overload that is, so a reviewer refuses a change that simplifies one overload and makes another worse under the same entry.
 
-`--write-complexity-list` in place of `--maintainability` updates the entries from a gate run. The list is deleted, with the code that reads it, once it is empty.
+When an entry is out of date, the failing test writes the list as it may become beside the compiler logs and names that file. It only removes entries and lowers scores. Put those changes into `complexity-list.json`. The list is deleted, with the code that reads it, once it is empty.
 
 Class coupling (CA1506) and depth of inheritance (CA1501) are deliberately not gated. CA1506 counts every framework, Godot and FlatBuffers type a class uses, which is not what the architecture's coupling model measures, so balanced coupling is gated instead (below). The only inheritance-depth hit comes from Godot's own control hierarchy.
 
-**Balanced coupling:** the same command applies the [Balanced Coupling model](../../docs/design/architecture-and-isolation.md#3-balanced-coupling-couplingdev) to every dependency between two production projects. It reads the compiled IL of the same builds.
+**Balanced coupling:** `VerifyPolicy.cs --coupling` applies the [Balanced Coupling model](../../docs/design/architecture-and-isolation.md#3-balanced-coupling-couplingdev) to every dependency between two production projects. It reads the compiled IL of builds of its own.
 - **Strength.** Contract: a public type or member of a declared contract project, either the Abstractions family or the FlatBuffers wire contract. Model: a public type or member of any other project. Intrusive: non-public code reached through `InternalsVisibleTo`, an `UnsafeAccessor` method or `BindingFlags.NonPublic` reflection, or one source file compiled into two production assemblies. Functional coupling leaves no trace in metadata and stays with review.
 - **Distance.** Every measured dependency crosses a project boundary. Coupling inside one project is left to the metrics above and to review.
 - **Volatility.** Declared in the tool. Engine and element projects are volatile; the Abstractions, the wire contract and tools are stable. New `elements/*` and `tools/*` projects are classified by path. Any other new project is refused until the owner declares its kind.
@@ -154,27 +156,29 @@ Class coupling (CA1506) and depth of inheritance (CA1501) are deliberately not g
 
 Repair a coupling finding in one of three ways: integrate through a contract (move the type or surface into an Abstractions project), remove the intrusive path, or remove the dependency. Merging projects to shorten the distance changes declared boundaries and needs an owner decision.
 
-`dotnet run --file tools/anvil/VerifyPolicy.cs -- --maintainability --project-root <root>` builds every C# compile the pre-commit static gate builds: the solution, its PLAYTEST variant, the web host and every file-based app. It injects the three metric rules and their limits for that run only. The first run on a machine downloads the pinned analyzer from NuGet. Before scoring anything it runs two canaries. The metric canary must be reported for every rule, and the same code in a test project for none. The list rules check themselves against fixed cases. The coupling fixture solution must produce exactly one finding per strength and rule, with its clean controls passing. Output lines are `FAIL MI`, `FAIL CC`, `FAIL COG` and `FAIL COUPLING`, with an `EDGE` count for each failing dependency between two projects. The command exits non-zero on any violation or failed build. `--coupling` runs the coupling check alone for diagnosis; it does not replace the gate. The tool lists every exclusion:
-- test projects (`IsTestProject=true`), printed as `EXCLUDED test project`;
+**The limits' test** builds nothing. It repeats each compiler call in the five logs of the commit check (the solution, the projects of its PLAYTEST variant, the web host and both file-based apps) and runs the three rules over it. A production file that is in none of the logs fails another test of the same class. Each finding names the file, the member, the score and the limit. Not scored:
+- test projects (`IsTestProject=true`; a project that says so must be named `*Tests`);
 - the vendored FlatBuffers runtime (static-gate opt-out);
 - FlatBuffers-compiler output marked `<auto-generated>`.
 
-File-based apps are scored by the metrics. They have no project references, so coupling does not apply to them. A production project that references a test project is refused.
+To run it without a commit: make the [five logs](../../docs/delivery-workflow.md#local-test-authority), then `dotnet run --project tools/TestRound -c Debug -- --processes 1 --class CSharpStaticGateTests tools/CodeGate.Tests`.
+
+**The coupling command**, `dotnet run --file tools/anvil/VerifyPolicy.cs -- --coupling --project-root <root>`, builds the solution, its PLAYTEST variant and the web host into a temporary folder. Before that, a fixture solution must produce exactly one finding per strength and rule, with its clean controls passing. It prints `FAIL COUPLING` lines, with an `EDGE` count for each failing dependency between two projects, and `EXCLUDED test project` for each project left out, and exits non-zero on any violation or failed build. File-based apps have no project references, so coupling does not apply to them. A production project that references a test project is refused.
 
 **Plan:** in the existing Code Map/verification plan, name the gate and its executor. Design new members to stay within the limits, and changed ones too unless they are listed. Design new dependencies between projects as contract coupling, or as model coupling to a stable project. When the gate already fails, include the refactor closure for every failure in the slice scope; a failure is not deferred to another slice. A listed member that the slice does not touch is not in its scope.
 
 **Accept:** apply the [loop protocol's Maintainability gate](bmad-loop-protocol.md#maintainability-gate) to the actual final candidate:
-- A passing run is required.
-- Balanced coupling is mandatory on every approving route. It runs inside the gate command; `--coupling` on its own never replaces the gate. A run whose output lacks the `Coupling dependencies:` summary or either canary `PASS` line is **Incomplete**.
-- Every type, member or coupling dependency on a `FAIL` line, including pre-existing code outside the diff, is a confirmed high finding. It is repaired by a behaviour-preserving, forward-only refactor with behavioural test coverage, then independently re-reviewed.
+- The candidate is a commit that went through the normal hooks, which proves the limits.
+- Balanced coupling is mandatory on every approving route: a passing `--coupling` run on that candidate is recorded. A run whose output lacks the `Coupling dependencies:` summary or the canary `PASS` line is **Incomplete**.
+- Every type, member or coupling dependency that either part reports, including pre-existing code outside the diff, is a confirmed high finding. It is repaired by a behaviour-preserving, forward-only refactor with behavioural test coverage, then independently re-reviewed.
 - The following are each a **Fail**:
   - suppressions (`#pragma`, `SuppressMessage`, editorconfig severity or exclusions);
   - marking hand-written code as generated;
   - moving code out of the gate's build scope;
   - changing a declared project kind or volatility;
   - marking a production project as a test project (`IsTestProject`), or moving production code into a test project;
-  - changing a limit, dropping a metric rule or coupling check, or changing the tool so the gate is weaker;
+  - changing a limit, dropping a metric rule or coupling check, or changing the test or the tool so the gate is weaker;
   - adding an entry to the shrinking list or raising a score in it.
 - A failing run is **Fail**. A refused, missing or stale run (including a non-compiling candidate) is **Incomplete**.
 
-**Sources:** [maintainability gate tool](../../tools/anvil/VerifyPolicy.cs), [loop protocol](bmad-loop-protocol.md#maintainability-gate), [CA1505](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1505), [CA1502](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1502), [S3776](https://rules.sonarsource.com/csharp/RSPEC-3776/), [code metrics values](https://learn.microsoft.com/visualstudio/code-quality/code-metrics-values), [Balanced Coupling in the architecture](../../docs/design/architecture-and-isolation.md#3-balanced-coupling-couplingdev), [coupling.dev](https://coupling.dev).
+**Sources:** [the limits' test](../../tools/CodeGate.Tests/CSharpStaticGateTests.Complexity.cs), [coupling tool](../../tools/anvil/VerifyPolicy.cs), [loop protocol](bmad-loop-protocol.md#maintainability-gate), [CA1505](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1505), [CA1502](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1502), [S3776](https://rules.sonarsource.com/csharp/RSPEC-3776/), [code metrics values](https://learn.microsoft.com/visualstudio/code-quality/code-metrics-values), [Balanced Coupling in the architecture](../../docs/design/architecture-and-isolation.md#3-balanced-coupling-couplingdev), [coupling.dev](https://coupling.dev).

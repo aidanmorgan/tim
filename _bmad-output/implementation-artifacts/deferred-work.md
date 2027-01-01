@@ -1859,6 +1859,21 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open for the cause.
 
+<a id="gate-test-host-abort"></a>
+
+### The host of `dotnet test` aborted after every gate test had passed (2 January 2027)
+
+- **source:** the commit check of `lane-random-machines`, 04:31:54. The same staged files passed at the second attempt.
+- **summary:** all 192 gate tests had passed and the result was printed. Then the run ended with "Test host process crashed" and exit code 1, so the hook refused the commit.
+- **evidence:** signal `SIGABRT`: a .NET exception that nothing caught, on a pool thread. Report: `dotnet-2027-01-02-043155.ips` in `~/Library/Logs/DiagnosticReports`. The exception's name is not known: `dotnet test` passes on only the beginning of the host's error output, and there an ordinary message of the Workshop's start fills it.
+- **which process:** the test runner's own host, not the one that runs the tests. `dotnet test` starts `testhost.dll` in a process named `dotnet`, and that starts the test program in a process with the name of its project, which alone holds the Workshop and Godot. Seen in the process list of a run of `tools/CodeGate.Tests`; the report names `dotnet`.
+- **what follows:** neither the Workshop's start nor Godot's shutdown ran in the process that aborted, so `tools/CodeGate.Tests` ([record](spec-commit-check-3.md)) does not remove this. Starting the test program directly, without `dotnet test`, would leave that host out.
+- **not the same as** the [crashes of Godot](#godot-exporter-crash) or the two crashes of the full suite in October 2026: those ended with code 139.
+- **cause:** not known.
+- **if it comes again:** keep the report and the raw output. To learn the exception's name, set `DOTNET_DbgEnableMiniDump=1` for a run.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="arch-9a-row-count"></a>
 
 ### `arch-9a-catalogue` expects 22 rows in the parts list (1 January 2027)

@@ -483,8 +483,8 @@ public sealed partial class CSharpStaticGateTests
     }
 
     /// <summary>One Csc task run in a gate build's binary log: the project, the compiler command line (as tokens) and
-    /// the Sources items the task received.</summary>
-    private sealed record CscRun(string Binlog, string Project, string[] Arguments, string[] Sources)
+    /// the Sources items the task received. IsTest: the project was evaluated with IsTestProject=true.</summary>
+    private sealed record CscRun(string Binlog, string Project, bool IsTest, string[] Arguments, string[] Sources)
     {
         public string ProjectDirectory => Path.GetDirectoryName(Project) ?? "";
         public string ProjectName => Path.GetFileNameWithoutExtension(Project);
@@ -518,16 +518,18 @@ public sealed partial class CSharpStaticGateTests
     // Shared semantic seam: use the same real Csc sources, references, defines and options as the static gate.
     internal static IEnumerable<MatchingCompile> MatchingCompiles()
     {
-        foreach (var run in CscRuns.Value)
-        {
-            var arguments = CSharpCommandLineParser.Default.Parse(run.Arguments, run.ProjectDirectory, sdkDirectory: null);
-            var trees = run.Sources.Select(path => run.Resolve(path)).Distinct(StringComparer.Ordinal)
-                .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), arguments.ParseOptions, path));
-            var references = arguments.MetadataReferences.Select(reference =>
-                MetadataReference.CreateFromFile(run.Resolve(reference.Reference), reference.Properties));
-            yield return new(run.ProjectName, run.ProjectDirectory, arguments,
-                CSharpCompilation.Create(run.ProjectName, trees, references, arguments.CompilationOptions));
-        }
+        foreach (var run in CscRuns.Value) yield return Replay(run);
+    }
+
+    private static MatchingCompile Replay(CscRun run)
+    {
+        var arguments = CSharpCommandLineParser.Default.Parse(run.Arguments, run.ProjectDirectory, sdkDirectory: null);
+        var trees = run.Sources.Select(path => run.Resolve(path)).Distinct(StringComparer.Ordinal)
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), arguments.ParseOptions, path));
+        var references = arguments.MetadataReferences.Select(reference =>
+            MetadataReference.CreateFromFile(run.Resolve(reference.Reference), reference.Properties));
+        return new(run.ProjectName, run.ProjectDirectory, arguments,
+            CSharpCompilation.Create(run.ProjectName, trees, references, arguments.CompilationOptions));
     }
 
     private static string[] CommandLineTokens(string commandLine)
@@ -554,8 +556,11 @@ public sealed partial class CSharpStaticGateTests
         var runs = new List<CscRun>();
         var commandLines = new Dictionary<(int, int, int), (string Project, string CommandLine)>();
         var sources = new Dictionary<(int, int, int), string[]>();
+        var tests = new HashSet<string>(StringComparer.Ordinal);
         ReplayBuildLog(binlog, raised =>
         {
+            if (raised is Microsoft.Build.Framework.ProjectEvaluationFinishedEventArgs { ProjectFile: { } file, Properties: { } properties } && IsTestProject(properties))
+                tests.Add(file);
             if (raised.BuildEventContext is not { } context) return;
             var key = (context.NodeId, context.ProjectContextId, context.TaskId);
             if (raised is Microsoft.Build.Framework.TaskCommandLineEventArgs { TaskName: "Csc" } command)
@@ -568,10 +573,15 @@ public sealed partial class CSharpStaticGateTests
         {
             var directory = Path.GetDirectoryName(project) ?? "";
             var compiled = sources.GetValueOrDefault(key, []).Select(spec => Path.GetFullPath(Path.Combine(directory, spec))).ToArray();
-            runs.Add(new(binlog, project, CommandLineTokens(commandLine), compiled));
+            runs.Add(new(binlog, project, tests.Contains(project), CommandLineTokens(commandLine), compiled));
         }
         return runs;
     }
+
+    /// <summary>A binary log gives the evaluated properties as pairs of a name and a value.</summary>
+    private static bool IsTestProject(System.Collections.IEnumerable properties) =>
+        properties.Cast<System.Collections.DictionaryEntry>().Any(property => property is { Key: "IsTestProject", Value: string value } &&
+            value.Equals("true", StringComparison.OrdinalIgnoreCase));
 
     internal static void ReplayBuildLog(string binlog, Action<Microsoft.Build.Framework.BuildEventArgs> visit)
     {
@@ -806,7 +816,9 @@ public sealed partial class CSharpStaticGateTests
     ];
     private static bool IsPinnedRefPackAnalyzer(string analyzer, string project) =>
         File.Exists(analyzer) && IsPinnedRefPackIdentity(Path.GetRelativePath(NuGetRoot, analyzer).Replace('\\', '/'),
-            project, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(analyzer))));
+            project, PackageFileIdentity(analyzer));
+
+    private static string PackageFileIdentity(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
     private static bool IsPinnedRefPackIdentity(string path, string project, string sha256) =>
         RefPackCompiles.Contains(project, StringComparer.Ordinal) &&

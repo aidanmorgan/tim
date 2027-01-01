@@ -98,6 +98,7 @@ internal sealed class CheckScene : IDisposable
     {
         var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
         start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
+        start.Environment.Remove("CSHARP_STATIC_GATE_REPOSITORY");
         start.Environment.Remove("CSHARP_GATE_STAGED_HOOK");
         // Nor may the project's real tools, which npm and some shells put on the path.
         var path = Environment.GetEnvironmentVariable("PATH")!.Split(':').Where(entry => !entry.EndsWith("node_modules/.bin", StringComparison.Ordinal));

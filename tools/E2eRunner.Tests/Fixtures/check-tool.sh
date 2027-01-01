@@ -1,9 +1,10 @@
 #!/bin/sh
 # Stands in for every tool that the code check (tools/lint/check-tools.ts) and the Git hooks start; the name it is started by says which.
-# STAND_IN is a folder. The script adds a line to "started" there: its folder, its CSHARP_STATIC_GATE_BINLOGS and its command.
+# STAND_IN is a folder. The script adds a line to "started" there: its folder, its CSHARP_STATIC_GATE_BINLOGS and
+# CSHARP_STATIC_GATE_REPOSITORY, and its command.
 # A shell file there with the tool's name gives the answer. Without one the tool finds nothing.
 name=$(basename "$0")
-echo "$(basename "$(pwd -P)")|${CSHARP_STATIC_GATE_BINLOGS:-}|$name $*" >> "$STAND_IN/started"
+echo "$(basename "$(pwd -P)")|${CSHARP_STATIC_GATE_BINLOGS:-}${CSHARP_STATIC_GATE_REPOSITORY:+ $CSHARP_STATIC_GATE_REPOSITORY}|$name $*" >> "$STAND_IN/started"
 clean=
 tool=$name
 case "$name $*" in

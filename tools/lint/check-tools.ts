@@ -110,6 +110,16 @@ function buildErrors(run: Run, log: string): Finding[] {
     return compilerErrors(run);
 }
 
+/** A failed test is one finding. A gate test that lists its violations, one in each line, gives a finding for each. */
+function gateTestFindings(run: Run): Finding[] {
+    const failed = matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gmu, 'gate-tests');
+    return failed.flatMap(failure => {
+        const violations = /^\s*\d+ C# static gate violation\(s\):\n(?<lines>[^]+)$/u.exec(failure.message)?.groups?.['lines'];
+        return violations === undefined ? [failure]
+            : matches(violations, /^\s*(?:(?<place>[^\s:]+\.\w+(?::\d+)?):? )?(?<message>\S.*)$/gmu, failure.rule);
+    });
+}
+
 /** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
 function typeFindings(run: Run): Finding[] {
     const found = compilerErrors(run);
@@ -226,7 +236,7 @@ const TYPED_NAMES = TYPED.map(({ tool }) => tool).join(', ');
  * hides a warning, without response files, so none adds a switch, and with a binary log. The gate tests read from those logs what each
  * compiler run received.
  */
-function csharpChecks(snapshot: string, logs: string): Check[] {
+function csharpChecks(snapshot: string, repository: string, logs: string): Check[] {
     const solution = path.join(snapshot, 'CuriousContraptions.slnx');
     const web = path.join(snapshot, 'CuriousContraptions.web/CuriousContraptions.web.csproj');
     // One project at a time: a fresh tree restored in parallel races on shared obj/ files.
@@ -252,11 +262,12 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         // It reads the index of the repository, the folder that it runs in.
         { tool: Tool.StagedTests, command: ['dotnet', 'run', '--file', path.join(snapshot, 'tools/anvil/CheckStagedTests.cs')], findings: stagedTestFindings },
         // TreatNoTestsAsError: a guard that is missing or has another name must fail, not pass as an empty run.
-        { tool: Tool.GateTests, environment: { CSHARP_STATIC_GATE_BINLOGS: logs },
+        // They score the C# from the logs, and compare the list of the listed members with main's, which the snapshot does not hold.
+        { tool: Tool.GateTests, environment: { CSHARP_STATIC_GATE_BINLOGS: logs, CSHARP_STATIC_GATE_REPOSITORY: repository },
             command: ['dotnet', 'test', path.join(snapshot, 'tools/CodeGate.Tests/CodeGate.Tests.csproj'), '-nologo', '--no-build', '--filter',
                 'FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests',
                 '-noAutoResponse', '--', 'RunConfiguration.TreatNoTestsAsError=true'],
-            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gmu, 'gate-tests') },
+            findings: gateTestFindings },
     ];
 }
 
@@ -428,7 +439,7 @@ async function runCSharp(checks: readonly Check[], repository: string, reports: 
 
 /** The C# steps, and after them the typed steps. */
 async function runBuilds(repository: string, reports: string, interrupted: AbortSignal): Promise<Outcome> {
-    const checks = csharpChecks(process.cwd(), mkdtempSync(path.join(reports, 'binlogs-')));
+    const checks = csharpChecks(process.cwd(), path.resolve(repository), mkdtempSync(path.join(reports, 'binlogs-')));
     const results = await runCSharp(checks, repository, reports, interrupted);
     if (allClean(results)) results.push(...await runTyped(reports, interrupted));
     return { results, notRun: stepsLeft([...checks, ...TYPED], results) };

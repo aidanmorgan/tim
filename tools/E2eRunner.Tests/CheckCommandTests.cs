@@ -292,6 +292,35 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal(next, report.TryGetProperty("notRun", out var left) ? left.GetString()?.Split(',', ':')[0] : null);
     }
 
+    /// <summary>A gate test lists everything it refuses in one message. As one finding, all but the first would be cut off.</summary>
+    [Fact]
+    public async Task EachViolationOfAGateTestIsAFindingWithItsPlaceAndItsWholeReason()
+    {
+        scene.Answer("gate-tests", """
+            cat <<'END'
+              Failed Gate.EveryMemberMeetsTheLimits [21 s]
+              Error Message:
+               3 C# static gate violation(s):
+            engine/gpu/WorkshopDeclaredPresentation.cs:373 WorkshopDeclaredPresentation.Query: cyclomatic complexity 22, limit 20, not listed. Simplify it; the list takes no new entries.
+            ui/Part.cs: compiled by no project (add it to one, or delete it)
+            The list with every entry that may go or be lowered: /logs/complexity-list.json
+              Stack Trace:
+                 at Gate
+            END
+            exit 1
+            """);
+        var (_, report) = await scene.CheckCommitAsync();
+        var findings = Assert.Single(report.GetProperty("issues").EnumerateArray()).GetProperty("findings").EnumerateArray()
+            .Select(finding => (finding.GetProperty("rule").GetString(), finding.GetProperty("at").GetString(), finding.GetProperty("message").GetString()));
+        Assert.Equal(
+        [
+            ("Gate.EveryMemberMeetsTheLimits", "engine/gpu/WorkshopDeclaredPresentation.cs:373",
+                "WorkshopDeclaredPresentation.Query: cyclomatic complexity 22, limit 20, not listed. Simplify it; the list takes no new entries."),
+            ("Gate.EveryMemberMeetsTheLimits", "ui/Part.cs", "compiled by no project (add it to one, or delete it)"),
+            ("Gate.EveryMemberMeetsTheLimits", "", "The list with every entry that may go or be lowered: /logs/complexity-list.json"),
+        ], findings);
+    }
+
     /// <summary>GitHub's run after its builds. It says that the rest is not run, so that nobody takes it for the whole check.</summary>
     [Fact]
     public async Task TheRunOnBuiltSourcesStartsOnlyTheTypedStepsAndNamesTheRestAsNotRun()

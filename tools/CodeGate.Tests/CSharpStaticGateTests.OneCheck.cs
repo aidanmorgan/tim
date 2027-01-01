@@ -50,7 +50,8 @@ public sealed partial class CSharpStaticGateTests
         "oxlint --type-aware -c .oxlintrc.typed.json -f json",
     ];
 
-    /// <summary>What the programs receive, from stand-ins that write down their folder, their CSHARP_STATIC_GATE_BINLOGS and their arguments.</summary>
+    /// <summary>What the programs receive, from stand-ins that write down their folder, their CSHARP_STATIC_GATE_BINLOGS and
+    /// CSHARP_STATIC_GATE_REPOSITORY, and their arguments.</summary>
     [Fact]
     public async Task TheCodeCheckOfACommitStartsEveryToolAndEveryStepOfTheCSharpGate()
     {
@@ -76,13 +77,14 @@ public sealed partial class CSharpStaticGateTests
             start.Environment["PATH"] = $"{commands}:{Environment.GetEnvironmentVariable("PATH")}";
             start.Environment["STAND_IN"] = directory.FullName;
             start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
+            start.Environment.Remove("CSHARP_STATIC_GATE_REPOSITORY");
             var check = await FinishedProcess.RunAsync(start);
             Assert.True(check.ExitCode == 0, check.Errors);
             Assert.Equal("""{"ok":true}""", check.Output.Trim());
 
             var started = await File.ReadAllLinesAsync(Path.Combine(directory.FullName, "started"), TestContext.Current.CancellationToken);
             Assert.Equal(QuickTools.Select(tool => $"snapshot||{tool}"), started.Take(QuickTools.Length).Order(StringComparer.Ordinal));
-            Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS|dotnet {GateTestStep}", .. TypedSteps.Select(step => $"snapshot||{step}")],
+            Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS {repository}|dotnet {GateTestStep}", ..TypedSteps.Select(step => $"snapshot||{step}")],
                 started.Skip(QuickTools.Length).Select(step => LogFolder().Replace(SnapshotFolder().Replace(step, "SNAPSHOT"), "LOGS")));
         }
         finally
@@ -106,14 +108,14 @@ public sealed partial class CSharpStaticGateTests
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
     /// <summary>Defect: these builds want only the compiler, but without TwoDogAutoImport=false they also run Godot's importer, and without
-    /// TwoDogExportPack=false its exporter. Either can crash, and then fails a sound full round or maintainability gate. The commit check's own
+    /// TwoDogExportPack=false its exporter. Either can crash, and then fails a sound full round or coupling gate. The commit check's own
     /// builds are in <see cref="CSharpSteps"/>. The solution build of the round imports on purpose: the tests of CuriousContraptions.tests
     /// start the Workshop, which loads imported icons.</summary>
     [Theory]
     [InlineData("tools/anvil/VerifyPolicy.cs", "yield return new(\"playtest\", [\"build\", \"CuriousContraptions.slnx\", \"-noAutoResponse\", \"-p:TwoDogAutoImport=false\", \"-p:PlaytestDiagnostics=true\",")]
-    [InlineData("tools/anvil/VerifyPolicy.cs", "yield return new(\"solution\", [\"build\", \"CuriousContraptions.slnx\", \"-noAutoResponse\", \"-p:TwoDogAutoImport=false\", .. Isolated(work, \"solution\")], Coupling: true);")]
+    [InlineData("tools/anvil/VerifyPolicy.cs", "yield return new(\"solution\", [\"build\", \"CuriousContraptions.slnx\", \"-noAutoResponse\", \"-p:TwoDogAutoImport=false\", .. Isolated(work, \"solution\")]);")]
     [InlineData(".claude/skills/full-round/full-round.sh", "dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -noAutoResponse \"-bl:$logs/web.binlog\" &&")]
-    [InlineData("tools/anvil/VerifyPolicy.cs", "\"-p:WasmBuildOnlyAfterPublish=true\", \"-p:TwoDogAutoImport=false\", \"-p:TwoDogExportPack=false\", .. Isolated(work, \"web\")], Coupling: true);")]
+    [InlineData("tools/anvil/VerifyPolicy.cs", "\"-p:WasmBuildOnlyAfterPublish=true\", \"-p:TwoDogAutoImport=false\", \"-p:TwoDogExportPack=false\", .. Isolated(work, \"web\")]);")]
     public void TheBuildsThatWantOnlyTheCompilerRunNoGodot(string file, string line) =>
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
