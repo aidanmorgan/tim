@@ -10,9 +10,9 @@
 // 5. Unpowered control: a gate with no supply blocks the ball even while an unwired battery is enabled in run.
 // 6. Save/Load preserves both wires of the two-circuit bench exactly, and the loaded bench replays both circuits.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
@@ -21,10 +21,6 @@ import { decodeSavedConstruction, authoredState, parameter, declaredSocket } fro
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, committedEnable, snapshotEntries } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
-
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
-
 
 interface Point { x: number; y: number }
 // World (x, z) on the bench to its screen pixel (the cat-051 projection).
