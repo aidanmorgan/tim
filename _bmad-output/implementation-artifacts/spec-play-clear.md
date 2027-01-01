@@ -407,6 +407,20 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
       Typing --> Typing: an answer comes, and the typing stays
       Typing --> Shown: Enter, Escape or a press elsewhere ends the typing
   ```
+
+  A click on the bench during a Run ends the typing before it chooses anything, whether it meets a part, a strand or nothing. Until 2 January 2027 it chose first, and the typed number was lost without a word.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> TypingInARun
+      TypingInARun: The number of the chosen part is being typed
+      TypingInARun --> Asked: a click on the bench, and the number can be taken
+      TypingInARun --> Refused: a click on the bench, and it cannot
+      Asked: The machine is asked for the number, then the click chooses
+      Refused: The part stays chosen, its number is the old one, the line names the limits
+      Refused --> Chosen: the next click
+      Asked --> Chosen
+  ```
 - **N20** At 1440 × 900 and on a smaller page the controls of Fine rotate are in sight after one press.
 - **N21** After more than 40 changes the last Undo and the switched-off button say that older ones are not kept. Control: with fewer, there is nothing to undo.
 - **N22** In a Run each key that only builds says "Press Back to building first."; while building it does its work.

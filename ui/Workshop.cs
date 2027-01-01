@@ -508,9 +508,16 @@ public partial class Workshop : Node3D
         {
             if (!mouse.Pressed) { _dragging = _lifting = false; ReleaseWithTool(mouse.Position); }
             else if (ToolInUse is { } domain) PressWithTool(mouse.Position, domain);
-            else if (_inRun) ChooseAt(AimAt(mouse.Position));
+            else if (_inRun) ClickInARun(mouse.Position);
             else Click(mouse.Position);
         }
+    }
+
+    /// <summary>Chooses what is there, behind the number that this press ends. After a refused number the choice stays, and the line says why.</summary>
+    private void ClickInARun(Vector2 screen)
+    {
+        EndNumbers();
+        if (!_numberRefused) ChooseAt(AimAt(screen));
     }
 
     private void HandleMouseMotion(InputEventMouseMotion motion)

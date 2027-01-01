@@ -247,18 +247,73 @@ public sealed partial class PalettePlacementTests
         void Answer() { client.Complete(); Frame(scene); }
         void Mark(string with) { foreach (var click in with) Click(Middle(field), click == 'd'); }
         void Click(Vector2 at, bool twice) => ClickOnce(scene, at, twice);
-        void Type(string letters)
-        {
-            foreach (var letter in letters)
-            {
-                var code = letter switch { '.' => Key.Period, '\n' => Key.Enter, _ => (Key)letter };
-                using var key = new InputEventKey { Keycode = code, PhysicalKeycode = code, Unicode = letter == '\n' ? 0 : letter, Pressed = true };
-                Send(key);
-                Frame(scene);
-            }
-        }
+        void Type(string letters) => TypeLetters(scene, letters);
         static string Limit(float value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }));
+
+    /// <summary>What the player clicks while the number of a Run is still being typed.</summary>
+    public enum ClickedInARun { OtherPart, Wire, FreeBench }
+
+    /// <summary>A click on the bench in a Run first gives the machine the number that is being typed; one that the machine cannot take keeps
+    /// its part chosen, and the next click counts again. failure: the speed is still 6, or the line says nothing and the number is gone.</summary>
+    [Theory]
+    [InlineData(ClickedInARun.OtherPart, "9")]
+    [InlineData(ClickedInARun.Wire, "9")]
+    [InlineData(ClickedInARun.FreeBench, "9")]
+    [InlineData(ClickedInARun.OtherPart, "-")]
+    [InlineData(ClickedInARun.Wire, "99")]
+    [InlineData(ClickedInARun.FreeBench, "99")]
+    public Task ANumberOfARunCountsBeforeTheClickThatLeavesIt(ClickedInARun clicked, string typed) => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, "Power");
+        var wire = OnPage(scene, StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X)));
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        ChooseMotor();
+        var motor = PanelWords(scene);
+        Assert.Equal("Speed: 6 rad/s", Speed());
+
+        var field = Assert.Single(Descendants<LineEdit>(RowOf(scene, "speed")));
+        ClickOnce(scene, Middle(field), false);
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed);
+        Assert.Equal(typed, field.Text);
+        Leave();
+        var taken = typed == "9";
+        Assert.Equal((!taken, !taken), (PanelWords(scene) == motor, Status(scene) == "Speed must be between 0 and 20 rad/s."));
+        if (!taken)
+        {
+            Leave();
+            Assert.NotEqual(motor, PanelWords(scene));
+        }
+
+        Ended(scene.World.PlaybackWorkshop(WorkshopCommandKind.Step));
+        Frame(scene);
+        ChooseMotor();
+        Assert.Equal(taken ? "Speed: 9 rad/s" : "Speed: 6 rad/s", Speed());
+
+        void ChooseMotor() => Press(scene, PlaceOf(2));
+        void Leave() => Press(scene, clicked switch
+        {
+            ClickedInARun.OtherPart => PlaceOf(1),
+            ClickedInARun.Wire => wire,
+            ClickedInARun.FreeBench => EmptyBench(scene),
+            _ => throw new ArgumentOutOfRangeException(nameof(clicked), clicked, null)
+        });
+        Vector2 PlaceOf(ulong part) => OnPage(scene, scene.World.Parts.Single(standing => standing.AuthoredId == new GpuBodyId(part)).Position);
+        string Speed() => Assert.Single(Descendants<Label>(Choices(scene)), label => label.Text.StartsWith("Speed:", StringComparison.Ordinal)).Text;
+    });
+
+    private void TypeLetters(Workshop scene, string letters)
+    {
+        foreach (var letter in letters)
+        {
+            var code = letter switch { '.' => Key.Period, '-' => Key.Minus, '\n' => Key.Enter, _ => (Key)letter };
+            using var key = new InputEventKey { Keycode = code, PhysicalKeycode = code, Unicode = letter == '\n' ? 0 : letter, Pressed = true };
+            Send(key);
+            Frame(scene);
+        }
+    }
 
     private void ClickOnce(Workshop scene, Vector2 at, bool twice)
     {

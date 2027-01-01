@@ -79,4 +79,6 @@ Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belo
 - Cause, shown natively with real clicks and keys: a double click on 2.5 marked only the 5, and the refusal of 50 between the clicks and the first digit took the mark away. The order of the words was right.
 - Repair in `NumberRow`. `ANumberThatIsTypedOverAMarkedOneTakesItsPlace`: 7 of its 8 cases failed before it, and the eighth is the plain triple click. `ANumberThatIsOnlyMarkedStays`.
 - Checks on the repair before its commit: `PalettePlacementTests`, `RunCommandOrderTests` and `PlayerWordsTests`, 1,474 passed, 0 failed, 0 skipped.
-- Open: the same paces in Chrome. Digits that open a tool straight after Enter have another cause and are in `deferred-work.md`.
+- Found in the review of `d465eb35`, older than this repair: in a Run a click on the bench chose before the typed number was sent, so the number was lost and the line said nothing. `ANumberOfARunCountsBeforeTheClickThatLeavesIt`, on the real machine: all 6 cases failed before the repair in `Workshop.ClickInARun`.
+- In the run before that repair `TheMachineOnTheBenchCannotBeDeleted` failed too, with "Handle is not initialized", the fault of the Godot test host in `deferred-work.md`. With the repair `PalettePlacementTests` had 1,228 passed, 0 failed, 0 skipped.
+- Open: the same paces and the number of a Run in Chrome. Digits that open a tool straight after Enter have another cause and are in `deferred-work.md`.
