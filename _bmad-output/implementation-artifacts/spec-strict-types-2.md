@@ -78,6 +78,13 @@ The blind review of `ae9d340c` found 1 to 4, the informed review 2, 5 and 6. All
 
 The blind re-check of `f9a543e9` passed with one low finding: the note of `no-definite-assignment-ts` still advised `Promise.withResolvers()`. It now shows the ordinary constructor.
 
+# Repair after the publication
+
+`b1b121d7` is on main, but GitHub did not deploy it (run 53090557887): the export packed `tsconfig.json` and `tsconfig.shipped.json`, and the publish check refuses a pack with files that are not the game's. No check before the push had shown it.
+
+- `export_presets.cfg`: every preset leaves out `tsconfig*.json`.
+- `CSharpStaticGateTests.NoExportPacksTheSettingsFilesOfTheRepository`: every `.json` file in the repository's own folder must be left out by every preset. The commit hook runs this class, so the next such file stops at its commit.
+
 # Run log
 
 - First round of 15 classes: 575 passed, 1 failed, 0 skipped. `EventRingConsumerTests` refused a `DataView` in the Simulation's `worker.ts`, where the events' words had been a `BigUint64Array`. The worker has its `BigUint64Array` again; the test was not changed.
