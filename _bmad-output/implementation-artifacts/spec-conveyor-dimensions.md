@@ -4,7 +4,7 @@ type: 'feature'
 created: '2027-01-01'
 status: 'in-review'
 baseline_revision: '1a60888eeedaf03611f0195339ecfba19b5065e9'
-review_loop_iteration: 0
+review_loop_iteration: 1
 followup_review_recommended: true
 context:
   - '{project-root}/AGENTS.md'
@@ -49,6 +49,8 @@ deferred:
 | R4b | Underside contact: the same section | the upright belt carries the ball |
 | G1 | The bundle refuses a binding whose target, component or parameter does not exist, that is stated twice, that resizes something that has no size, or whose default disagrees with the declared place | the valid declaration is admitted |
 | G2 | A free part put down at a size other than its default rests on the surface at that size | the default size |
+| G3 | A ball put down where a resized Conveyor's input wheel stands goes beside it, and the game takes it there | the default size, where that place is free |
+| G4 | A part without a body may move its ports and sockets by a setting | a collider, hinge or rim binding on it is refused, typed |
 
 </intent-contract>
 
@@ -137,3 +139,5 @@ Commands and results are in the [run log](run-logs/conveyor-dimensions.md). Shar
 | R4b | `ConveyorTests.UndersideContact_IsNotDriven` |
 | G1 | `BundleValidatorTests` (geometry binding rows) |
 | G2 | `PlacementPoseTests.ADroppedWeightRestsOnThePlateFaceUprightOnItsBaseAndOnItsSide` |
+| G3 | `PutDownTests.APartPointedAtTheBareBenchNeverClimbs` (the two Conveyor cases) |
+| G4 | `IndependentSignalCompositionTests.IndependentLogicCompilesRunsAndRetainsNodeProvenanceAcrossTheCascade`, `SignalBundleValidatorTests.ABodylessPartBindsItsPortsAndNoPhysicalGeometry` |

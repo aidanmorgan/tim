@@ -589,6 +589,12 @@ public sealed class BundleValidatorTests
             ([hinge with { Offset = .1f }], Bundle.BundleErrorCode.OutOfRange, ".Default"),
         })
             Assert.Equal(new Bundle.BundleError(code, "fixture.GeometryBindings" + field), Assert.Single(Check(bindings)));
+
+        // A literal null in place of the list is refused when the bundle is read; an empty list is read (the control).
+        var json = System.Text.Json.Nodes.JsonNode.Parse(Bundle.BundleSchema.WriteEntries([fixture with { GeometryBindings = [] }]))!;
+        Assert.Empty(Assert.Single(Bundle.BundleSchema.Read(json.ToJsonString()).Elements).GeometryBindings);
+        json["Elements"]![0]!["GeometryBindings"] = null;
+        Assert.Throws<System.Text.Json.JsonException>(() => Bundle.BundleSchema.Read(json.ToJsonString()));
     }
 
     [Fact]

@@ -444,7 +444,7 @@ public static partial class WorkshopPhysicsCompiler
 
         private static void ValidateBodylessGeometry(BundleEntry entry)
         {
-            if (entry.Mechanical is not null || entry.Colliders.Count != 0 || entry.GeometryBindings.Count != 0 ||
+            if (entry.Mechanical is not null || entry.Colliders.Count != 0 ||
                 entry.Presentation.Bodies.Count != 0 || entry.Footprint.MovingBodies != 0 ||
                 entry.Footprint.PrismaticConstraints != 0 || entry.Footprint.RevoluteConstraints != 0)
                 throw new ArgumentException("Logical owner declares inconsistent physical geometry.");

@@ -35,3 +35,18 @@ Append-only. Contract: [spec-conveyor-dimensions](../spec-conveyor-dimensions.md
 | `npm run lint:check` | worktree before 2cb0b13a | ok |
 | `VerifyPolicy.cs --maintainability` | worktree before 2cb0b13a | PASS, 127 listed, 0 violations |
 | Commit hook | 2cb0b13a, 7ecdc158 | passed |
+
+## E4 Repair after the first review
+
+- Reviews of 3c119e65: blind Pass, informed Fail with two repairs. `origin/main` at b1b121d7 merged first (e2d4476e); rules read.
+- The compiler refused a part without a body as soon as it bound any geometry, also a port, which admission allows. That term is gone. Admission still refuses a collider, hinge or rim binding on such a part with `UnresolvedReference`, now tested.
+- The put-down beside a resized Conveyor's moved wheel is tested, with the default size as control. The code was right; only the proof was missing.
+- Added as well: a Run of a 1 x 4 m and of a 10 x 0.6 m Conveyor, and of a 6 x 2 m one turned by 90 degrees. A literal null for `GeometryBindings` is refused with `JsonException` when the bundle is read; a test now says so.
+- The game has no command that copies a part, so there is no copy that could lose its size.
+- The Motor's belt that looks crossed at 10 x 4 m is in deferred work, with the treads.
+
+| Check | Commit | Result |
+|---|---|---|
+| IndependentSignalCompositionTests, ConveyorTests, PutDownTests, SignalBundleValidatorTests, BundleValidatorTests, before the repair | worktree on e2d4476e | Red: Failed 25, Passed 225, Skipped 0, Total 250. 23 are the compiler's refusal of the bodyless part; two were mistakes in the new tests (a missing setting, the end of a message), corrected |
+| The same with the other signal, port, scene, placement and bundle classes (15 classes) | worktree on e2d4476e, as committed with this entry | Failed 0, Passed 882, Skipped 0, Total 882 (game 583, bundle 299) |
+| `npm run lint:check` | the same | ok |

@@ -56,7 +56,11 @@ public sealed class IndependentSignalCompositionTests
         Logical("clock", Clock, 301, true),
         Compose(Logical("counter", Counter, 302), composition),
         Compose(Logical("latch", Memory, 303), composition),
-        Logical("delay", Delay, 304)
+        // No body, and a setting that lowers its output: 0 at the default 1 s, −0.45 m at the bench's 0.1 s.
+        Logical("delay", Delay, 304) with
+        {
+            GeometryBindings = [new(GeometryTarget.ForPort(new("ActivationOut")), GeometryComponent.OffsetY, new("delay_seconds"), .5f, -.5f)]
+        }
     ];
 
     private static WorkshopGenericInstance Instance(PartId part, ulong id, float x, string? parameter = null, float value = 0f) =>
@@ -95,6 +99,9 @@ public sealed class IndependentSignalCompositionTests
         var scene = harness.Simulation.Scene;
         Assert.Contains(new GpuBodyId(2), scene.Owners);
         Assert.DoesNotContain(scene.Physics.Bodies.ToArray(), body => body.Id == new GpuBodyId(2) || body.Id == new GpuBodyId(4));
+        // The bodyless delay's output stands where its setting puts it. Failure: the part is refused, or the port stays at 0, 0.45 m away.
+        var output = DeclaredPorts.Current.LocalPosition(Instance(Delay, 4, 3, "delay_seconds", .1f), new("ActivationOut"));
+        Assert.InRange(Vector3.Distance(new(.72f, -.45f, 0f), output), 0f, .001f);
         if (composition == Composition.Bodyless)
             Assert.DoesNotContain(scene.Physics.Bodies.ToArray(), body => body.Id == new GpuBodyId(3) || body.Id == new GpuBodyId(5));
         else

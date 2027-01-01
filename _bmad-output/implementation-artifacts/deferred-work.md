@@ -9,6 +9,7 @@
 - **evidence:** the mappings are `Identity`, `SineCyclesToUnit`, `StateValues` and `ClampToEndpoints`; none wraps.
 - **files:** `schemas/workshop_wire.fbs` (`PresentationValueMapping`), `CuriousContraptions.Abstractions/ElementPresentation.cs`, the bundle's validation, the animation evaluator and its worker, the wire codec; then `conveyor.tscn` and the Conveyor's declaration.
 - **other users:** every drawn drive belt and chain, whose links move the same way along their route.
+- **also in this slice, the look of a drive belt between wheels that stand far apart sideways:** in the angled view the belt from a Motor to a 10 by 4 m Conveyor looks crossed, like a figure eight. Its way does not cross and the Conveyor turns the right way (review of conveyor-dimensions, 1 January 2027): `Connector` in `engine/gpu/MechanicalLinkPresentation.cs` (called by `Route`) bends each strand, and the bends overlap when they are seen at an angle. Straight strands between the same points did not cross at any size or angle the reviewer tried.
 - **likely home:** `ENGINE-CAPABILITY-INSTANCES` (wrap mapping), then a small data slice for the Conveyor.
 - **owner:** the coordinator.
 - **status:** open.

@@ -464,14 +464,16 @@ public sealed class ConveyorTests
 
     // CAT-019 Dimensions: a ball dropped at x 2.5 m, z 0.8 m is over a 6 × 2 m belt and outside the default 3 × 1.2 m one. Over the long
     // belt its centre comes down to the belt top + 0.34 m and it is carried off the +X end, more than 0.5 m on. Failure: the settings
-    // change no solid → it falls past the belt (centre below the belt's middle), as it must at the default size.
+    // change no solid → it falls past the belt (centre below the belt's middle), as it must at the default size. The shortest and widest
+    // belt and the longest and narrowest one carry a ball too, each at a place where the default belt is not.
     [Theory]
-    [InlineData(6f, 2f, true)]
-    [InlineData(3f, 1.2f, false)]
-    public async Task LengthAndWidth_ResizeTheBelt(float length, float width, bool carried)
+    [InlineData(6f, 2f, 2.5f, .8f, true)]
+    [InlineData(1f, 4f, -.2f, 1.7f, true)]
+    [InlineData(10f, .6f, 4.3f, 0f, true)]
+    [InlineData(3f, 1.2f, 2.5f, .8f, false)]
+    public async Task LengthAndWidth_ResizeTheBelt(float length, float width, float dropX, float dropZ, bool carried)
     {
-        const float dropX = 2.5f;
-        var construction = Driven(ConveyorPart(3, length, width), 20f, BallPart(4, dropX, BallRestY + .02f, .8f));
+        var construction = Driven(ConveyorPart(3, length, width), 20f, BallPart(4, dropX, BallRestY + .02f, dropZ));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
 
         var (lowest, furthest) = (float.PositiveInfinity, dropX);
@@ -675,16 +677,18 @@ public sealed class ConveyorTests
         else Assert.True(furthest > .5f, $"the belt carried the ball only {furthest} m");
     }
 
-    [Fact]
-    public async Task RotatedConveyor_AlignsTransportAlongRotatedLocalX()
+    // Turned 90° about Y, local +X is world −Z and local +Z is world +X. The ball on the 6 × 2 m belt starts at local (−2.5, 0.8), where
+    // the turned default belt is not. Failure: the size is applied along the world's axes → the ball is beside the belt and falls.
+    [Theory]
+    [InlineData(3f, 1.2f, 0f, .5f)]
+    [InlineData(6f, 2f, .8f, 2.5f)]
+    public async Task RotatedConveyor_AlignsTransportAlongRotatedLocalX(float length, float width, float startX, float startZ)
     {
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
-        var battery = PlacedParts.Battery(new(1), 0, ConveyorY, -5, enabled: ElectricalEnable.Enabled);
-        var motor = MotorPart(2, speed: 6f, torque: 20f, position: new Vector3(0, ConveyorY, -2), rotation: rotation);
-        var conveyor = ConveyorPart(3, rotation: rotation);
-        // Local +X rotated 90° about Y becomes world -Z.
-        // Authored at local -0.5 along local X, which is world z = 0.5.
-        var ball = BallPart(4, x: 0f, y: BallRestY, z: 0.5f);
+        var battery = PlacedParts.Battery(new(1), 0, ConveyorY, -8, enabled: ElectricalEnable.Enabled);
+        var motor = MotorPart(2, speed: 6f, torque: 20f, position: new Vector3(0, ConveyorY, -5), rotation: rotation);
+        var conveyor = ConveyorPart(3, length, width, rotation: rotation);
+        var ball = BallPart(4, x: startX, y: BallRestY, z: startZ);
 
         var construction = new WorkshopConstruction(
             new(2),
@@ -699,8 +703,9 @@ public sealed class ConveyorTests
         Assert.True(harness.Committed.Bodies.TryGet(ball.Id, out var ballBody));
         var pos = Origin(ballBody);
 
-        Assert.True(pos.Z - 0.5f < -0.1f, $"Rotated conveyor should transport ball along world -Z (local +X), got z={pos.Z}.");
-        Assert.InRange(pos.X, -0.05f, 0.05f);
+        Assert.True(pos.Z - startZ < -0.1f, $"Rotated conveyor should transport ball along world -Z (local +X), got z={pos.Z}.");
+        Assert.InRange(pos.X, startX - 0.05f, startX + 0.05f);
+        Assert.InRange(pos.Y, BallRestY - .05f, BallRestY + .05f);
     }
 
     [Fact]
