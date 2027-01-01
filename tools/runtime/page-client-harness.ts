@@ -4,12 +4,12 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { HarnessPort } from './harness-port.js';
+import { realmExports } from './realm-exports.js';
 import { WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
-type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
-    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'newestTick' | 'readTick' |
-    'send' | 'acknowledgement' | 'completeAcknowledgement'>;
+const clientExports = ['create', 'dispose', 'status', 'readEvents', 'openObservationEvents', 'readObservationEvents', 'closeObservationEvents',
+    'eventBytes', 'newestTick', 'readTick', 'send', 'acknowledgement', 'completeAcknowledgement'] as const;
 type PlatformConnection = {
     bootstrap: Uint8Array;
     toWorker(data: object): void;
@@ -45,13 +45,13 @@ export async function pageClient(connection?: PlatformConnection) {
         const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
             : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
-                isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
+                stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
         }, { context });
     });
     await module.evaluate();
-    const api = module.namespace as unknown as ClientApi;
+    const api = realmExports<Pick<typeof ClientModule, typeof clientExports[number]>>(module.namespace, clientExports);
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1),
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});

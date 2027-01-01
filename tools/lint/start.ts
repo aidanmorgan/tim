@@ -8,6 +8,10 @@ import { pathToFileURL } from 'node:url';
 type Tools = typeof import('./check-tools.ts');
 type Command = (interrupted: AbortSignal) => Promise<void>;
 
+/** An import by a path that is made here has no type. */
+const isTools = (value: unknown): value is Tools => typeof value === 'object' && value !== null &&
+    ['check', 'similar'].every(name => typeof Reflect.get(value, name) === 'function');
+
 async function compileAndRun(choose: (tools: Tools) => Command, interrupted: AbortSignal) {
     const folder = mkdtempSync(join(tmpdir(), 'check-tools-'));
     try {
@@ -15,7 +19,8 @@ async function compileAndRun(choose: (tools: Tools) => Command, interrupted: Abo
         const compiled = join(folder, 'check-tools.mjs');
         const compilerOptions = { target: ts.ScriptTarget.ES2024, module: ts.ModuleKind.ESNext };
         writeFileSync(compiled, ts.transpileModule(readFileSync(new URL('check-tools.ts', import.meta.url), 'utf8'), { compilerOptions }).outputText);
-        const tools: Tools = await import(pathToFileURL(compiled).href);
+        const tools: unknown = await import(pathToFileURL(compiled).href);
+        if (!isTools(tools)) throw new Error('check-tools.ts must export check and similar.');
         await choose(tools)(interrupted);
     } finally { rmSync(folder, { recursive: true }); }
 }

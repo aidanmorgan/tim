@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Expression, Node } from 'typescript';
 
 const root = realpathSync(process.cwd());
-const require = createRequire(join(root, 'package.json'));
-const compiler = require.resolve('typescript');
+const compiler = fileURLToPath(import.meta.resolve('typescript'));
 assert.equal(compiler, join(root, 'node_modules/typescript/lib/typescript.js'));
 assert.equal(realpathSync(compiler), compiler);
-const ts: typeof import('typescript') = require(compiler);
+const { default: ts } = await import('typescript');
 
 function unwrap(expression: Expression): Expression {
     while (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) ||
