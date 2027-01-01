@@ -329,7 +329,7 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
 
         public async Task Until(Func<bool> shown)
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var guard = new StallGuard(transport);
             while (true)
             {
                 // One frame of a 60 Hz screen, while a machine that runs makes its two ticks.
@@ -344,7 +344,7 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
                 godot.Engine.Iteration();
                 scene.World._Process(0); scene._Process(0);
                 if (shown()) return;
-                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"The page stays at {Phase}, \"{Status}\".");
+                Assert.False(guard.Stalls(), $"The page stays at {Phase}, \"{Status}\".");
                 await Task.Delay(1, TestContext.Current.CancellationToken);
             }
         }
