@@ -1673,9 +1673,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the Chrome check of [the slice](run-logs/spec-rope-lined-up.md), E6.
 - **summary:** a Hook .2 m or more over the wheel's axis and a Weight level with it: the bench draws the rope under the wheel, and it comes off as the Weight falls. Main draws it the same, but there the parts stood out of line and the rope came round to the top. Five of 18 measured machines held on main and are lost; eight others are won.
-- **likely cause:** `RopeGeometry.Laid` takes the far way when the straight line between the two neighbours clears the wheel on the side of its mark. Read, not tried.
-- **idea:** where that line passes the wheel on the side of its mark, lay the rope on that side. It concerns ropes with a fixed end, so the Weight on the ramp and the Weights beside the groove must be measured with it: another rule for a fixed end lost those.
-- **owner:** the rope lane; the coordinator decides whether it belongs to this slice.
+- **cause:** `RopeGeometry.Laid` takes the far way when the straight line between the two neighbours clears the wheel on the side of its mark.
+- **tried:** laying the rope on the side where that line passes, in two variants ([E7](run-logs/spec-rope-lined-up.md)). On the mark's side only, all 18 hold and a drag no longer jumps, but the Weight on the ramp, the five Weights beside the groove that hold now, and the lower wheels of a tackle are lost. Neither was kept.
+- **owner:** the coordinator decides which machines count for more.
 - **status:** open.
 
 <a id="rope-sag-sideways"></a>

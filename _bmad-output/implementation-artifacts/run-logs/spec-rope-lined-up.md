@@ -67,4 +67,23 @@ Chrome first played a Hook that stood .2 m too high, and the rope came off. None
 
 Eight are won and five are lost. Both builds draw the rope under the wheel in the five. On main the parts stood out of line, and the falling Weight carried the rope round the front of the wheel to its top within .5 s. In one plane it stays under and comes off within .7 s. So main held them by the same crookedness that lost the others.
 
-Likely cause, read from `RopeGeometry.Laid` and not tried: where the straight line between Hook and Weight clears the top of the wheel, the rope is laid the far way, under it. [Recorded](../deferred-work.md#rope-under-from-a-higher-hook) for a decision.
+Cause: where the straight line between Hook and Weight clears the top of the wheel, `RopeGeometry.Laid` lays the rope the far way, under it. E7 tried two cures. [Recorded](../deferred-work.md#rope-under-from-a-higher-hook).
+
+## E7. Two cures of the higher Hook, tried and not kept
+
+- **A, either side:** where the line clears the wheel, above or below, the rope is laid on the side where the line passes.
+- **B, the mark's side:** the same, but only where the line passes on the side of the mark, the top. A line that clears the wheel below still goes over.
+
+| Machines, 15 s | Slice | A | B |
+| :--- | :--- | :--- | :--- |
+| 18 higher Hooks, over | 13 | 18 | 18 |
+| 18 lifts | 12 over | none over | as the slice |
+| Hook and Weight 1 m lower | over | off | over |
+| Hook below and the line under the wheel, 5 machines | 5 over | 5 off | 5 over |
+| Weight beside the groove, 9 machines | 5 over | none over | none over |
+| Weight on the ramp | over | not measured | off |
+| Loose over the wheel | off | not measured | over |
+| `flatThree`, `tackle`, `large-tackle` | under their lower wheels | not measured | laid past the lower wheels |
+| Drag of a Weight or Hook, steps of 1 cm, largest step of the length | .28 to .34 m in 11 of 12 | .30 to .34 m in 7 of 12 | .008 m, none |
+
+With A the bench refused `flatTwo`, a Weight over two level wheels ("These are too close for a rope."), which ended the run, so that machine and the 28 after it were not measured. It loses the ordinary machine: with both loads below the wheel the line always passes under it. B cures the Hook and the drag. But with a Weight beside the groove the rope, laid past the top, comes off as the falling Weight pulls it taut; laid under, the same crookedness carried it round to the top. And it takes ropes off the lower wheels of a tackle, which hang between two higher wheels. The order was to stop if the ramp or the groove was lost, so the rule stays as it was.
