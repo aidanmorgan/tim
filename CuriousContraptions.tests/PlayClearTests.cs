@@ -35,6 +35,8 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.", DepthLimits = "Depth must be between -4 and 4 m.";
+
     /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
     /// so.</summary>
     [Fact]
@@ -46,13 +48,153 @@ public sealed partial class PalettePlacementTests
         depth.End();
         Assert.Equal(2f, depth.Value);
         Assert.DoesNotContain("set to that", Status(scene), StringComparison.Ordinal); // control
-        foreach (var (typed, taken, words) in new[] { ("9", 4f, "Depth can be at most 4 m, so it is set to that."), ("-9", -4f, "Depth can be at least -4 m, so it is set to that.") })
+        foreach (var (typed, taken, words) in new[] { ("9", 4f, "Depth can be at most 4 m, so it is set to that."), ("-9", -4f, DepthAtItsLeast) })
         {
             depth.Typed = typed;
             depth.End();
             Assert.Equal((taken, words), (depth.Value, Status(scene)));
         }
     });
+
+    public enum DepthChange { Typed, LayerList, PageUpKey }
+
+    /// <summary>The words about the limit go as soon as the depth is another one, and no other words do. failure: after -9 the depth is 0 and
+    /// the line still says that it is set to -4.</summary>
+    [Theory]
+    [InlineData(DepthChange.Typed)]
+    [InlineData(DepthChange.LayerList)]
+    [InlineData(DepthChange.PageUpKey)]
+    public void TheWordsAboutTheDepthsLimitGoWithTheLimit(DepthChange way) => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        scene.CancelTool();
+        var before = Status(scene);
+        foreach (var (typed, words) in new[] { ("-9", DepthAtItsLeast), ("abc", DepthLimits) })
+        {
+            TypeDepth(scene, "-4");
+            TypeDepth(scene, typed);
+            Assert.Equal((-4f, words), (DepthRow(scene).Value, Status(scene)));
+            Change();
+            Assert.NotEqual(-4f, DepthRow(scene).Value);
+            Assert.Equal(before, Status(scene));
+        }
+
+        NextKey(scene);
+        TypeDepth(scene, "-9"); // control: newer words stay
+        Action(scene, "↺ Undo");
+        Change();
+        Assert.NotEqual(-4f, DepthRow(scene).Value);
+        Assert.Equal("There is nothing to undo.", Status(scene));
+
+        void Change()
+        {
+            switch (way)
+            {
+                case DepthChange.Typed: TypeDepth(scene, "0"); break;
+                case DepthChange.LayerList:
+                    var layers = Assert.IsAssignableFrom<OptionButton>(Named(scene, "LayerPicker"));
+                    var middle = Enumerable.Range(0, layers.ItemCount).Single(index => layers.GetItemMetadata(index).AsSingle() == 0);
+                    layers.EmitSignal(OptionButton.SignalName.ItemSelected, middle);
+                    break;
+                case DepthChange.PageUpKey: Strike(scene, Key.Pageup, Key.Pageup); break;
+                default: throw new ArgumentOutOfRangeException(nameof(way), way, null);
+            }
+        }
+    });
+
+    /// <summary>"abc" is refused until a depth is typed that can be read, the one that the row has too. failure: 2 is taken and the line still
+    /// names the limits as if 2 had been refused.</summary>
+    [Theory]
+    [InlineData("2", 2f)]
+    [InlineData("0", 0f)]
+    public void ARefusedDepthIsForgottenOnceOneIsTaken(string typed, float taken) => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        scene.CancelTool();
+        var before = Status(scene);
+        TypeDepth(scene, "abc");
+        Assert.Equal((0f, DepthLimits), (DepthRow(scene).Value, Status(scene)));
+        TypeDepth(scene, typed);
+        Assert.Equal((taken, before), (DepthRow(scene).Value, Status(scene)));
+    });
+
+    /// <summary>A click elsewhere ends the typing as Enter does. failure: 0 is typed after a refusal, the depth was 0 already, and the line
+    /// still names the limits.</summary>
+    [Fact]
+    public void AClickElsewhereTakesTheDepthThatItHad() => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        var label = Assert.Single(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Depth (-4 to 4 m)");
+        TypeAndLeave("-");
+        Assert.Equal(DepthLimits, Status(scene));
+        TypeAndLeave("0");
+        Assert.DoesNotContain("must be between", Status(scene), StringComparison.Ordinal);
+
+        void TypeAndLeave(string typed)
+        {
+            TypeByMouse(scene, field, typed);
+            Mouse(Middle(label), true);
+            Mouse(Middle(label), false);
+            Frame(scene);
+            Assert.False(field.HasFocus());
+        }
+    });
+
+    /// <summary>"abc" typed while a change is on its way: once the change is over, the limits are named again only if no depth was taken
+    /// since. failure: the line refuses a depth after it was taken.</summary>
+    [Theory]
+    [InlineData("2")]
+    [InlineData("0")]
+    [InlineData(null)] // control: the answer shows the same depth again, and that takes no words away
+    public void ARefusedDepthIsNamedAgainOnlyUntilOneIsTaken(string? typed) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("ball"), new(0, 3, 0));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+        client.HoldNextCompletion = true;
+        PressKey(scene, Key.Delete);
+        Assert.True(client.HasHeldCompletion);
+        TypeDepth(scene, "abc");
+        Assert.Equal((0f, DepthLimits), (DepthRow(scene).Value, Status(scene)));
+        if (typed is not null) TypeDepth(scene, typed);
+        Assert.Equal(typed is null, Status(scene) == DepthLimits);
+        client.Complete();
+        Frame(scene);
+        Assert.Empty(scene.World.Parts);
+        Assert.Equal(typed is null, Status(scene) == DepthLimits);
+    }));
+
+    public enum HeldChange { MovesTheDepth, IsRefused, LeavesTheDepth }
+
+    /// <summary>-9 typed while a change is on its way: once the change is over, the words about the limit are said again only if the depth is
+    /// still that limit. failure: the line says that the depth is set to -4 while it is .5, or after a refusal that something is not done, although the
+    /// depth was set.</summary>
+    [Theory]
+    [InlineData(HeldChange.MovesTheDepth)]
+    [InlineData(HeldChange.IsRefused)]
+    [InlineData(HeldChange.LeavesTheDepth)] // control
+    public void TheDepthsLimitIsSaidAgainOnlyWhileItHolds(HeldChange change) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("ball"), new(0, 3, 0));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+        client.HoldNextCompletion = true;
+        if (change == HeldChange.IsRefused) client.Answer = PlacementAnswer.Rejected;
+        PressKey(scene, change == HeldChange.LeavesTheDepth ? Key.Delete : Key.Pageup);
+        client.Answer = PlacementAnswer.Applied;
+        Assert.True(client.HasHeldCompletion);
+        TypeDepth(scene, "-9");
+        Assert.Equal((-4f, DepthAtItsLeast), (DepthRow(scene).Value, Status(scene)));
+        client.Complete();
+        Frame(scene);
+        Assert.Equal(change == HeldChange.MovesTheDepth ? .5f : -4f, DepthRow(scene).Value, .01f);
+        switch (change)
+        {
+            case HeldChange.MovesTheDepth: Assert.Equal(PartSelected, Status(scene)); break;
+            case HeldChange.IsRefused: Assert.Equal(Refused, Status(scene)); break;
+            case HeldChange.LeavesTheDepth: Assert.Equal(DepthAtItsLeast, Status(scene)); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
+        }
+    }));
 
     /// <summary>Fine rotate shows what it opens, and closes it again. failure: at 1440 × 900 the controls open below the menu's lower edge and
     /// the press seems to do nothing.</summary>

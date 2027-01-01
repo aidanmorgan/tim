@@ -19,8 +19,9 @@ public partial class Workshop
     /// <param name="PutBack">Shows again what the machine has, when this was refused or dropped.</param>
     /// <param name="OfThisMachine">Names something of the machine on the bench. It is forgotten when another machine comes there.</param>
     /// <param name="OfRun">The press on Run.</param>
+    /// <param name="OnlyWords">Says something again. Nothing is left undone when it is dropped.</param>
     private sealed record Press(string Handler, Func<Task<bool>> Work, Action? PutBack = null, SetNumber? Number = null, bool OfThisMachine = false,
-        bool OfRun = false)
+        bool OfRun = false, bool OnlyWords = false)
     {
         public TaskCompletionSource<bool> Answer { get; } = new();
         /// <summary>Where the player asked for it. A refusal after a wait stands there too.</summary>
@@ -119,7 +120,7 @@ public partial class Workshop
             if (!_workshopUiRemoved) dropped.PutBack?.Invoke();
             dropped.Answer.SetResult(false);
         }
-        return all.Length > 0;
+        return Array.Exists(all, press => !press.OnlyWords);
     }
 
     /// <summary>Another machine is on the bench. What was asked of the old one's parts by name is forgotten.</summary>
