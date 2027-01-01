@@ -1,0 +1,430 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ochre"]
+albedo_color = Color(0.839, 0.612, 0.278, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Green"]
+albedo_color = Color(0.29, 0.671, 0.58, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Coral"]
+albedo_color = Color(0.871, 0.439, 0.345, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Base"]
+material = SubResource("Mat_Navy")
+size = Vector3(0.9, 0.12, 0.7)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.3, 0.94, 0.1)
+
+[sub_resource type="BoxMesh" id="Mesh_Arm"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.4, 0.16, 0.1)
+
+[sub_resource type="BoxMesh" id="Mesh_Cheek"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.06, 0.3, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_Bar"]
+material = SubResource("Mat_Ochre")
+size = Vector3(0.16, 0.98, 0.16)
+
+[sub_resource type="BoxMesh" id="Mesh_BarTooth"]
+material = SubResource("Mat_Ochre")
+size = Vector3(0.045, 0.04, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_Pad"]
+material = SubResource("Mat_Green")
+size = Vector3(0.6, 0.06, 0.6)
+
+[sub_resource type="BoxMesh" id="Mesh_RimLong"]
+material = SubResource("Mat_Green")
+size = Vector3(0.6, 0.1, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_RimShort"]
+material = SubResource("Mat_Green")
+size = Vector3(0.06, 0.1, 0.48)
+
+[sub_resource type="CylinderMesh" id="Mesh_Gear"]
+material = SubResource("Mat_Coral")
+top_radius = 0.18
+bottom_radius = 0.18
+height = 0.12
+radial_segments = 64
+rings = 1
+
+[sub_resource type="BoxMesh" id="Mesh_GearTooth"]
+material = SubResource("Mat_Coral")
+size = Vector3(0.045, 0.04, 0.12)
+
+[sub_resource type="CylinderMesh" id="Mesh_BeltWheel"]
+material = SubResource("Mat_Navy")
+top_radius = 0.13
+bottom_radius = 0.13
+height = 0.06
+radial_segments = 48
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_Axle"]
+material = SubResource("Mat_Navy")
+top_radius = 0.0625
+bottom_radius = 0.0625
+height = 0.27
+radial_segments = 32
+rings = 1
+
+[sub_resource type="QuadMesh" id="Mesh_Spoke"]
+material = SubResource("Mat_Gold")
+size = Vector2(0.03, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Base"]
+size = Vector3(0.9, 0.12, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.3, 0.94, 0.1)
+
+[sub_resource type="BoxShape3D" id="Shape_Arm"]
+size = Vector3(0.4, 0.16, 0.1)
+
+[sub_resource type="BoxShape3D" id="Shape_Cheek"]
+size = Vector3(0.06, 0.3, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_Bar"]
+size = Vector3(0.16, 0.98, 0.16)
+
+[sub_resource type="BoxShape3D" id="Shape_Tooth"]
+size = Vector3(0.045, 0.04, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Pad"]
+size = Vector3(0.6, 0.06, 0.6)
+
+[sub_resource type="BoxShape3D" id="Shape_RimLong"]
+size = Vector3(0.6, 0.1, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_RimShort"]
+size = Vector3(0.06, 0.1, 0.48)
+
+[sub_resource type="CylinderShape3D" id="Shape_Gear"]
+radius = 0.18
+height = 0.12
+
+[sub_resource type="CylinderShape3D" id="Shape_BeltWheel"]
+radius = 0.13
+height = 0.06
+
+[sub_resource type="CylinderShape3D" id="Shape_Axle"]
+radius = 0.0625
+height = 0.27
+
+[node name="rack_pinion" type="Node3D"]
+
+[node name="Loc_Port_Drive" type="Node3D" parent="."]
+position = Vector3(0.3, 0.8, 0.185)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Base" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("Mesh_Base")
+
+[node name="Post" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.53, -0.15)
+mesh = SubResource("Mesh_Post")
+
+[node name="Arm" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.2, 0.8, -0.15)
+mesh = SubResource("Mesh_Arm")
+
+[node name="Cheek" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.13, 0.8, 0)
+mesh = SubResource("Mesh_Cheek")
+
+[node name="col_base" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Base")
+
+[node name="col_post" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.53, -0.15)
+shape = SubResource("Shape_Post")
+
+[node name="col_arm" type="CollisionShape3D" parent="."]
+position = Vector3(0.2, 0.8, -0.15)
+shape = SubResource("Shape_Arm")
+
+[node name="col_cheek" type="CollisionShape3D" parent="."]
+position = Vector3(-0.13, 0.8, 0)
+shape = SubResource("Shape_Cheek")
+
+[node name="Rack" type="Node3D" parent="Visual"]
+
+[node name="Bar" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0, 1.16, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Tooth_0" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.74764, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_1" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.85236, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_2" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.95708, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_3" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.0618, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_4" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.16652, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_5" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.27124, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_6" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.37596, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Tooth_7" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.48068, 0)
+mesh = SubResource("Mesh_BarTooth")
+
+[node name="Pad" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0, 1.68, 0)
+mesh = SubResource("Mesh_Pad")
+
+[node name="RimFront" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0, 1.76, 0.27)
+mesh = SubResource("Mesh_RimLong")
+
+[node name="RimBack" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0, 1.76, -0.27)
+mesh = SubResource("Mesh_RimLong")
+
+[node name="RimLeft" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(-0.27, 1.76, 0)
+mesh = SubResource("Mesh_RimShort")
+
+[node name="RimRight" type="MeshInstance3D" parent="Visual/Rack"]
+position = Vector3(0.27, 1.76, 0)
+mesh = SubResource("Mesh_RimShort")
+
+[node name="col_bar" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0, 1.16, 0)
+shape = SubResource("Shape_Bar")
+
+[node name="col_tooth_0" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.74764, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_1" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.85236, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_2" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 0.95708, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_3" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.0618, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_4" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.16652, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_5" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.27124, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_6" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.37596, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_tooth_7" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.0925, 1.48068, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_pad" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0, 1.68, 0)
+shape = SubResource("Shape_Pad")
+
+[node name="col_rim_front" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0, 1.76, 0.27)
+shape = SubResource("Shape_RimLong")
+
+[node name="col_rim_back" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0, 1.76, -0.27)
+shape = SubResource("Shape_RimLong")
+
+[node name="col_rim_left" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(-0.27, 1.76, 0)
+shape = SubResource("Shape_RimShort")
+
+[node name="col_rim_right" type="CollisionShape3D" parent="Visual/Rack"]
+position = Vector3(0.27, 1.76, 0)
+shape = SubResource("Shape_RimShort")
+
+[node name="Gear" type="Node3D" parent="Visual"]
+position = Vector3(0.3, 0.8, 0)
+
+[node name="Root" type="MeshInstance3D" parent="Visual/Gear"]
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Gear")
+
+[node name="Tooth_0" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0.1925, 0, 0)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_1" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0.1667099, 0.09625, 0)
+quaternion = Quaternion(0, 0, 0.258819, 0.9659258)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_2" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0.09625, 0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.5, 0.8660254)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_3" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0, 0.1925, 0)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_4" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(-0.09625, 0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.8660254, 0.5)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_5" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(-0.1667099, 0.09625, 0)
+quaternion = Quaternion(0, 0, 0.9659258, 0.258819)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_6" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(-0.1925, 0, 0)
+quaternion = Quaternion(0, 0, 1, 0)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_7" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(-0.1667099, -0.09625, 0)
+quaternion = Quaternion(0, 0, 0.9659258, -0.258819)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_8" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(-0.09625, -0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.8660254, -0.5)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_9" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0, -0.1925, 0)
+quaternion = Quaternion(0, 0, 0.7071068, -0.7071068)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_10" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0.09625, -0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.5, -0.8660254)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="Tooth_11" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0.1667099, -0.09625, 0)
+quaternion = Quaternion(0, 0, 0.258819, -0.9659258)
+mesh = SubResource("Mesh_GearTooth")
+
+[node name="BeltWheel" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0, 0, 0.14)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_BeltWheel")
+
+[node name="Axle" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0, 0, 0.035)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Axle")
+
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Gear"]
+position = Vector3(0, 0.065, 0.1705)
+mesh = SubResource("Mesh_Spoke")
+
+[node name="col_gear" type="CollisionShape3D" parent="Visual/Gear"]
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Gear")
+
+[node name="col_gear_tooth_0" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0.1925, 0, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_1" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0.1667099, 0.09625, 0)
+quaternion = Quaternion(0, 0, 0.258819, 0.9659258)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_2" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0.09625, 0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.5, 0.8660254)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_3" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0, 0.1925, 0)
+quaternion = Quaternion(0, 0, 0.7071068, 0.7071068)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_4" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(-0.09625, 0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.8660254, 0.5)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_5" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(-0.1667099, 0.09625, 0)
+quaternion = Quaternion(0, 0, 0.9659258, 0.258819)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_6" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(-0.1925, 0, 0)
+quaternion = Quaternion(0, 0, 1, 0)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_7" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(-0.1667099, -0.09625, 0)
+quaternion = Quaternion(0, 0, 0.9659258, -0.258819)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_8" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(-0.09625, -0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.8660254, -0.5)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_9" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0, -0.1925, 0)
+quaternion = Quaternion(0, 0, 0.7071068, -0.7071068)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_10" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0.09625, -0.1667099, 0)
+quaternion = Quaternion(0, 0, 0.5, -0.8660254)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_gear_tooth_11" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0.1667099, -0.09625, 0)
+quaternion = Quaternion(0, 0, 0.258819, -0.9659258)
+shape = SubResource("Shape_Tooth")
+
+[node name="col_belt_wheel" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0, 0, 0.14)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_BeltWheel")
+
+[node name="col_axle" type="CollisionShape3D" parent="Visual/Gear"]
+position = Vector3(0, 0, 0.035)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Axle")
