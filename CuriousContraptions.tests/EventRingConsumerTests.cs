@@ -947,7 +947,8 @@ public sealed class EventRingConsumerTests
             ["value", "observation"]),
         (WorkshopClient,
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
-                "Uint8Array(bootstrapBytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(bytes"],
+                // The one of the session is a copy of its 16 bytes, which the Animation worker takes over.
+                "Uint8Array(bootstrapBytes", "Uint8Array(session", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
             ["bytes", "bootstrap", "bootstrap", "animationControl", "owned"]),
     ];

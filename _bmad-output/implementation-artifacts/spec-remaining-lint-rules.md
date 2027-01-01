@@ -50,6 +50,8 @@ The eight rules that wait for the files of other lanes have findings in those fi
 
 `lastOf` in `tools/e2e/last-of.ts` gives the last recorded row, and says so when there is none. Before, that failed on a property of `undefined`.
 
+One C# guard is corrected for the style rules, `GuardOnlyTheEventRingMemoryViewsTheRingAndEveryAccessorIsAtomic` in `EventRingConsumerTests`. It lists every typed array that `workshop-client.ts` makes. `new Uint8Array(session)` was `session.slice()`, which the guard did not count, so its list has one entry more. Nothing in it is loosened: every view, every access to `.buffer` and every use of `Atomics` is still compared with a complete list.
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
@@ -81,6 +83,11 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- On the clean commit `528e1907`, the style rules on main at `79bf418b`. Logs: `logs-style-final`.
+  - Five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped. Run `20270101T070532.7125300Z-4f828ab9`.
+  - The other 34 classes in files that name a `.ts` or `.js` file: 1062 passed, 1 failed, 0 skipped; 15 deferred browser tests are left out. Run `20270101T073054.8146340Z-8a49cf04`. The one failure is the ring guard. This branch needed the entry above; the guard's stale name `animationControl` is repaired on main in `6342a2bb`, which is not merged here yet.
+  - The Node harnesses: 338 passed, 0 failed, 0 skipped.
+  - Chrome, on a local publish: 28 of 28 checks of `playtest.ts`, and the refused start. `BundleElements --check-pack` passed on the same publish.
 - On the clean commit `cff4db9b`, which holds main at `e83b7724` (the Conveyor's dimensions): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped (141 in `CuriousContraptions.tests`, 84 in `E2eRunner.Tests`). Recorded as run `20270101T060738.2217720Z-852e5fd5`. Logs: `logs-conveyor`. The same classes had passed on `b49d1ed0`, before that merge (`logs-repairs`); they were repeated because `CSharpStaticGateTests` reads every C# source. The new C# has no finding of `no-async-void`.
 - On the clean commit `b49d1ed0`, which holds main at `52f10d87`:
   - The Node harnesses by themselves: 338 passed, 0 failed, 0 skipped. Log: `logs-repairs/harnesses.tap`.
