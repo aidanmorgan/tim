@@ -16,11 +16,7 @@ internal static class DriverVocabulary
         ["counter"] = new PartId("counter"), ["clock"] = new PartId("clock"), ["latch"] = new PartId("latch"),
     };
 
-    /// <summary>The driver calls whose arguments name parts: members of <see cref="ToolEnum"/>, whose texts are the keys of
-    /// <see cref="ToolKinds"/>.</summary>
-    public static readonly IReadOnlyList<string> PlacingMethods = ["selectTool", "stackUnderLiftedBall"];
-
-    /// <summary>The driver's enum of parts.</summary>
+    /// <summary>The driver's enum of parts. Its texts are the keys of <see cref="ToolKinds"/>.</summary>
     public const string ToolEnum = "ToolKind";
 
     /// <summary>The driver call whose argument names a level: a member of <see cref="LevelEnum"/>.</summary>
