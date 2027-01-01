@@ -14,7 +14,7 @@ import { ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/cur
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -65,16 +65,16 @@ describe('PKG-3: Delay Box and Impact Switch element packages E2E', () => {
     async function build(switchWired: boolean): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
         await driver.selectPartAt(SWITCH.x, SWITCH.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(BALL_LIFT_PX, SWITCH.x, SWITCH.y);
-        await driver.selectTool('switch');
+        await driver.selectTool(ToolKind.Switch);
         await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
-        await driver.selectTool('delay');
+        await driver.selectTool(ToolKind.Delay);
         await driver.placeOnCanvas(DELAY.x, DELAY.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(LAMP.x, LAMP.y);
         // Delay rows: [Delay: 1 s, Connect ActivationOut] → the lamp's ActivationIn.
         await connect(DELAY, LAMP);

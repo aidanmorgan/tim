@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 describe('ENGINE-CORE-2c: Endpoint-Sampled Sensors & Dwell Tick Counter (Decoupled Sensor Evaluation)', () => {
@@ -25,7 +25,7 @@ describe('ENGINE-CORE-2c: Endpoint-Sampled Sensors & Dwell Tick Counter (Decoupl
     });
 
     test('1. Qualified Receiver Capture with Dwell at <= 1.5 m/s: ball settles in Receiver and triggers capture with visual halo', { timeout: 120000 }, async () => {
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Listen for any solver, sensor root-finding, or transport errors in console
         const errors: string[] = [];
@@ -45,12 +45,12 @@ describe('ENGINE-CORE-2c: Endpoint-Sampled Sensors & Dwell Tick Counter (Decoupl
         driver.page.on('console', errorHandler);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -102,19 +102,19 @@ describe('ENGINE-CORE-2c: Endpoint-Sampled Sensors & Dwell Tick Counter (Decoupl
 
     test('2. Fast Through-Pass Rejection (> 1.5 m/s): high-speed transit through receiver region without dwell does NOT trigger capture', { timeout: 120000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509), tilt -10 deg and lift 50px so ball launches through/over Receiver at high speed
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -10);
         await driver.selectPartAt(674, 509);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(50, 674, 509);
 
         // Start simulation: ball speeds over/through Receiver region

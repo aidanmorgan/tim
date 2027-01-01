@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -92,8 +92,8 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     async function buildTwoPlates(loaded: Point): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        for (const [tool, at] of [['powered_gate', GATE_1], ['powered_gate', GATE_2], ['pressure_plate', PLATE_1],
-            ['pressure_plate', PLATE_2], ['battery', BATTERY_1], ['battery', BATTERY_2]] as const) {
+        for (const [tool, at] of [[ToolKind.PoweredGate, GATE_1], [ToolKind.PoweredGate, GATE_2], [ToolKind.PressurePlate, PLATE_1],
+            [ToolKind.PressurePlate, PLATE_2], [ToolKind.Battery, BATTERY_1], [ToolKind.Battery, BATTERY_2]] as const) {
             await driver.selectTool(tool);
             await driver.placeOnCanvas(at.x, at.y);
         }
@@ -102,7 +102,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         await wire(PLATE_2, GATE_2);
         await wire(BATTERY_2, PLATE_2);
         // F.6 F-1 (C-Plate): the bowling ball placed from the drawer onto the flat plate rests on its face; no gizmo lift.
-        await driver.selectTool('bowling');
+        await driver.selectTool(ToolKind.Bowling);
         await driver.placeOnCanvas(loaded.x, loaded.y);
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);
@@ -171,8 +171,8 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     test('4. Twenty-four activation parts: Build admits them, only G1 opens, Reset and Save/Load are exact', { timeout: 600000 }, async () => {
         await buildTwoPlates(PLATE_1);
         const fives = Array.from({ length: 5 });
-        const extras = [...Array.from({ length: 7 }, () => 'pressure_plate' as const), ...fives.map(() => 'counter' as const),
-            ...fives.map(() => 'clock' as const), ...fives.map(() => 'latch' as const)];
+        const extras = [...Array.from({ length: 7 }, () => ToolKind.PressurePlate), ...fives.map(() => ToolKind.Counter),
+            ...fives.map(() => ToolKind.Clock), ...fives.map(() => ToolKind.Latch)];
         for (const [i, tool] of extras.entries()) {
             const at = screen(-6 + (i % 6), -3 + Math.floor(i / 6) * 1.5);
             await driver.selectTool(tool);

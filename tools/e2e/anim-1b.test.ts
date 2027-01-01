@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import type { AnimationSampleRecord } from './workshop-driver.ts';
 
 // delayed_signal authored identities: ball 1, switch 2, lamp 3; the placed Delay receives 4.
@@ -60,7 +60,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
     });
 
     test('1. Switch depression ramps to 1 on the declared curve while the unconnected lamp stays neutral', { timeout: 120000 }, async () => {
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
         assert.equal(await driver.isAnimationQualified(), true, 'Animation worker must be qualified');
 
         await driver.run();
@@ -84,12 +84,12 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
     test('2. Delay progress fill wired through UI buttons rises monotonically to 1, the lamp lights after, Reset neutralises and Save/Load re-animates', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
 
-        await driver.selectTool('delay');
+        await driver.selectTool(ToolKind.Delay);
         await driver.placeOnCanvas(DELAY_SCREEN.x, 480);
-        await driver.connectActivation({ ...SWITCH_SCREEN, panel: 'locked' }, DELAY_SCREEN);
-        await driver.connectActivation({ ...DELAY_SCREEN, panel: 'delay' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...SWITCH_SCREEN, panel: ConnectPanel.Locked }, DELAY_SCREEN);
+        await driver.connectActivation({ ...DELAY_SCREEN, panel: ConnectPanel.Delay }, LAMP_SCREEN);
         await driver.save();
 
         await driver.run();
@@ -119,7 +119,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
         // Save/Load: a fresh page loads the wired construction and animates it again.
         await driver.reload();
-        await driver.selectLevel('delayed_signal');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
         await driver.load();
         await driver.run();
         const relit = await waitFor(async () => (await driver.readLastAnimationSample(LAMP_TARGET))?.value === 1, 10000);
@@ -132,9 +132,9 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
     test('3. Bumper squash pulse rises and returns to neutral when struck; an un-struck bumper emits nothing', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
-        await driver.stackUnderLiftedBall('bumper', 150);
+        await driver.stackUnderLiftedBall(ToolKind.Bumper, 150);
         await driver.run();
 
         const struck = await waitFor(async () => {
@@ -161,12 +161,12 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
         // Negative control: the same ball drop beside an un-struck bumper emits no pulse.
         await driver.reload();
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(150, 720, 485);
-        await driver.selectTool('bumper');
+        await driver.selectTool(ToolKind.Bumper);
         await driver.placeOnCanvas(1000, 600);
         await driver.run();
         await driver.page.waitForTimeout(3000);

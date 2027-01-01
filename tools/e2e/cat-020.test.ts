@@ -15,7 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -126,22 +126,22 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
     async function buildCounterBench(lifts: readonly number[]): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(1000, 600);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(1080, 510);
-        await driver.selectTool('ball_detector');
+        await driver.selectTool(ToolKind.BallDetector);
         await driver.placeOnCanvas(450, 485);
         await driver.selectPartAt(450, 485);
         await driver.tiltSelectedByFineRotate(-18);
-        await driver.selectTool('counter');
+        await driver.selectTool(ToolKind.Counter);
         await driver.placeOnCanvas(920, 510);
 
         // Wire Link 1: Counter ActivationOut -> Lamp ActivationIn (Counter has 2 buttons, row 0 is at 745)
@@ -168,9 +168,9 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
         await driver.page.waitForTimeout(200);
 
         for (const lift of lifts) {
-            await driver.selectTool('basketball');
+            await driver.selectTool(ToolKind.Basketball);
             await driver.placeOnCanvas(450, 485);
-            await driver.setPartMode('move');
+            await driver.setPartMode(PartMode.Move);
             await driver.liftSelectedPart(lift, 450, 485);
         }
         await driver.page.keyboard.press('Escape');

@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { authoredState, decodeSavedConstruction } from './workshop-wire.ts';
 
 describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose Publishing)', () => {
@@ -37,7 +37,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         driver.page.on('console', errorHandler);
 
         // Select Basketball and place on canvas at (720, 485) -> (px ~ 0, py ~ 3.0, pz ~ 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Run simulation: ball drops from py ~ 3.0 m down to workbench floor

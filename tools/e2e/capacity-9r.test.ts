@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import type { InstanceRecord } from './.wire/curious-contraptions/wire.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { assertLoadRestores, assertSnapshotEqual } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
@@ -50,7 +50,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
 
     async function placeBends(points: readonly { x: number; y: number }[]): Promise<void> {
         for (const point of points) {
-            await driver.selectTool('pipe_bend_90');
+            await driver.selectTool(ToolKind.PipeBend90);
             await driver.placeOnCanvas(point.x, point.y);
         }
     }
@@ -113,7 +113,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
             await driver.selectPartAt(CRADLE.x, CRADLE.y);
             await driver.tiltSelectedByFineRotate(CRADLE_STEPS);
         }
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(CRADLE.x, CRADLE.y);
         return driver.captureSnapshot({ bodies: 1 });
     }

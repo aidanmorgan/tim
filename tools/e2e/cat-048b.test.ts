@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { HeldKey, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -37,13 +37,13 @@ describe('CAT-048b: Clear Pipe Level E2E (Through the looking tube)', () => {
     async function openLevel(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectLevel('clear_pipe');
+        await driver.selectLevel(WorkshopLevel.ClearPipe);
     }
 
     // The pipe placed at the centre (0, 3, 0) -> screen (720, 485), tilted by -9 fine-rotate steps (-45 deg about Z).
     async function buildSolvedBench(): Promise<RunResetSnapshot> {
         await openLevel();
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-9);
@@ -71,8 +71,8 @@ describe('CAT-048b: Clear Pipe Level E2E (Through the looking tube)', () => {
         await openLevel();
 
         // Verify pipe tool is selectable in authored inventory (count 1)
-        await driver.selectTool('pipe');
-        await driver.pressKey('Escape');
+        await driver.selectTool(ToolKind.Pipe);
+        await driver.pressKey(HeldKey.Escape);
 
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -115,7 +115,7 @@ describe('CAT-048b: Clear Pipe Level E2E (Through the looking tube)', () => {
 
         await driver.reload();
         assert.equal(await driver.readCaptured(), 0, 'Captured count must be reset after reload');
-        await driver.selectLevel('clear_pipe');
+        await driver.selectLevel(WorkshopLevel.ClearPipe);
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);

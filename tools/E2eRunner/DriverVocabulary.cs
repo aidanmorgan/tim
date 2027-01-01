@@ -16,11 +16,18 @@ internal static class DriverVocabulary
         ["counter"] = new PartId("counter"), ["clock"] = new PartId("clock"), ["latch"] = new PartId("latch"),
     };
 
-    /// <summary>The driver calls whose string-literal arguments name parts (through <see cref="ToolKinds"/>).</summary>
+    /// <summary>The driver calls whose arguments name parts: members of <see cref="ToolEnum"/>, whose texts are the keys of
+    /// <see cref="ToolKinds"/>.</summary>
     public static readonly IReadOnlyList<string> PlacingMethods = ["selectTool", "stackUnderLiftedBall"];
 
-    /// <summary>The driver call whose string-literal arguments name levels.</summary>
+    /// <summary>The driver's enum of parts.</summary>
+    public const string ToolEnum = "ToolKind";
+
+    /// <summary>The driver call whose argument names a level: a member of <see cref="LevelEnum"/>.</summary>
     public const string LevelMethod = "selectLevel";
+
+    /// <summary>The driver's enum of levels. Its texts are the level IDs.</summary>
+    public const string LevelEnum = "WorkshopLevel";
 
     /// <summary>Driver methods that exercise one area beyond placement. selectTool and placeOnCanvas are used by every suite, so the
     /// Palette and BenchPlacement areas are declared only by palette-placement, the suite that proves every palette part.</summary>

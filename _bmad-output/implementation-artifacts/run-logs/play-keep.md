@@ -196,3 +196,26 @@ Repairs the one blocking finding on `d469da5b`: a refused Save was told while an
 - **Test, seen to fail first in all six rows:** `TheAnswerToASaveWaitsForTheMachineToConfirm` (a part placed, "Start again", another level, Undo; and the Save itself confirmed late, refused and stored).
 - **Changed tests:** an answer is now told in the next frame, so nine older tests draw that frame before they read the words.
 - **Random play, scratch only:** every other press is now confirmed late, and the browser answers some Saves meanwhile.
+
+## Terminal receipt — 1 January 2027 (playtest lane)
+
+- **Published:** commit `1a60888e`, Pages run 53077454502, build mark 639343692808907947.
+- **Live playtest: PASS**, in Chrome through Playwright with a player's controls only, in the angled view. No fault and no page or console error.
+- **Three later builds.** All contain this work, and each went live while the play went on: `52f10d87` (Pages run 53094204010, mark 639343793193316770), `e83b7724` (Pages run 53097103741, mark 639343806215375073) and `79bf418b` (Pages run 53099161731, mark 639343819778489958). The play also covers what the player meets of `b1b121d7`: first load, leave and return, Runs.
+
+| Played | Mark ends in | Result |
+| --- | --- | --- |
+| Three saves in the workshop and one in a lesson; each loaded, also from another level; Undo of each Load; a reload | 6770 | PASS |
+| Delete with its question | 6770 | PASS |
+| Reload, leave and come back, a second tab, Runs of 15 s | 6770, then 5073 | PASS. A new version arrived with a reload; the machine and the save were still there |
+| Start again and its Undo; two tabs that save in turn | 5073 | PASS |
+| 23 saves in the workshop and 23 in a lesson | 9958 | PASS. All are there after a reload. "Kept by the game" holds 19, and the bench is the twentieth |
+| Save and Load pressed in a Run | 9958 | PASS. Refused: "Press Back to building before saving." or "… loading." |
+| Save followed at once by other presses | 9958 | PASS |
+| Save, then the tab closed | 9958 | PASS in six tries that closed 0.2 to 1 s after the press. Closed with no pause at all, that save was once missing from the list; the bench was complete |
+
+**Small things, on the coordinator's playability list:** the save lost when the tab closes with no pause; emptied benches stand in "Kept by the game" as "0 parts"; rows with the same minute and number of parts look alike; the frame of the highlighted row is cut off at the left; the view stands about 7 px lower after a Load.
+
+**Not tested live:** two tabs in the same moment; a browser that refuses or answers late; the sentence "Saved, without what you changed since."; a part placed at once after Save; whole Runs of 30 s in the points of `b1b121d7`; use of the cache, which Chrome's figures did not show.
+
+**Not part of the live play:** a damaged save can't be reached with a player's controls; checked locally on `f9a543e9`.

@@ -3,7 +3,7 @@
 // UI operations via typed TypeScript driver, and Save/Load persistence.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 
 describe('ENGINE-CORE-2a1: Dual-Sphere Simulation and Pure TypeScript Playwright E2E', () => {
     let driver: WorkshopDriver;
@@ -51,7 +51,7 @@ describe('ENGINE-CORE-2a1: Dual-Sphere Simulation and Pure TypeScript Playwright
         await driver.reload();
 
         // Select Basketball tool via typed driver method
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
 
         // Click workbench canvas at (720, 485) -> places ball near (0, 3, 0)
         await driver.placeOnCanvas(720, 485);
@@ -83,11 +83,11 @@ describe('ENGINE-CORE-2a1: Dual-Sphere Simulation and Pure TypeScript Playwright
         await driver.reload();
 
         // Place Basketball 1 at left [666, 468] (~ x = -1, y = 3, z = 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(666, 468);
 
         // Place Basketball 2 at right [774, 502] (~ x = 1, y = 3, z = 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(774, 502);
 
         // Start simulation
@@ -124,11 +124,11 @@ describe('ENGINE-CORE-2a1: Dual-Sphere Simulation and Pure TypeScript Playwright
         await driver.reload();
 
         // Place Basketball 1 at left [666, 468]
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(666, 468);
 
         // Place Basketball 2 at right [774, 502]
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(774, 502);
 
         // Save via driver

@@ -8,37 +8,35 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-
-type DriverTool = Parameters<WorkshopDriver['selectTool']>[0];
 
 // Free palette rows in order (engine/gpu/WorkshopInventory.cs). `partId` is the saved-construction wire identity. Springboard has no
 // driver tool, so its row is pressed directly at its palette row centre, exactly as cat-062 selects it.
 const PALETTE = [
-    { title: 'Basketball', tool: 'basketball', partId: 'ball' },
-    { title: 'Receiver', tool: 'receiver', partId: 'basket' },
-    { title: 'Impact switch', tool: 'switch', partId: 'switch' },
-    { title: 'Signal lamp', tool: 'lamp', partId: 'lamp' },
-    { title: 'Wall', tool: 'wall', partId: 'wall' },
-    { title: 'Delay', tool: 'delay', partId: 'delay' },
-    { title: 'Pinball bumper', tool: 'bumper', partId: 'bumper' },
-    { title: 'Ramp', tool: 'ramp', partId: 'ramp' },
-    { title: 'Domino', tool: 'domino', partId: 'domino' },
-    { title: 'Bowling ball', tool: 'bowling', partId: 'bowling' },
-    { title: 'Battery', tool: 'battery', partId: 'battery' },
+    { title: 'Basketball', tool: ToolKind.Basketball, partId: 'ball' },
+    { title: 'Receiver', tool: ToolKind.Receiver, partId: 'basket' },
+    { title: 'Impact switch', tool: ToolKind.Switch, partId: 'switch' },
+    { title: 'Signal lamp', tool: ToolKind.Lamp, partId: 'lamp' },
+    { title: 'Wall', tool: ToolKind.Wall, partId: 'wall' },
+    { title: 'Delay', tool: ToolKind.Delay, partId: 'delay' },
+    { title: 'Pinball bumper', tool: ToolKind.Bumper, partId: 'bumper' },
+    { title: 'Ramp', tool: ToolKind.Ramp, partId: 'ramp' },
+    { title: 'Domino', tool: ToolKind.Domino, partId: 'domino' },
+    { title: 'Bowling ball', tool: ToolKind.Bowling, partId: 'bowling' },
+    { title: 'Battery', tool: ToolKind.Battery, partId: 'battery' },
     { title: 'Springboard', tool: null, partId: 'spring' },
-    { title: 'Pipe', tool: 'pipe', partId: 'pipe' },
-    { title: 'Ball detector', tool: 'ball_detector', partId: 'ball_detector' },
-    { title: 'Pipe bend 45', tool: 'pipe_bend_45', partId: 'pipe_bend_45' },
-    { title: 'Pipe bend 90', tool: 'pipe_bend_90', partId: 'pipe_bend_90' },
-    { title: 'Funnel', tool: 'funnel', partId: 'funnel' },
-    { title: 'Powered gate', tool: 'powered_gate', partId: 'powered_gate' },
-    { title: 'Pressure plate', tool: 'pressure_plate', partId: 'pressure_plate' },
-    { title: 'Counter', tool: 'counter', partId: 'counter' },
-    { title: 'Clock', tool: 'clock', partId: 'clock' },
-    { title: 'State latch', tool: 'latch', partId: 'latch' },
-] as const satisfies readonly { title: string; tool: DriverTool | null; partId: string }[];
+    { title: 'Pipe', tool: ToolKind.Pipe, partId: 'pipe' },
+    { title: 'Ball detector', tool: ToolKind.BallDetector, partId: 'ball_detector' },
+    { title: 'Pipe bend 45', tool: ToolKind.PipeBend45, partId: 'pipe_bend_45' },
+    { title: 'Pipe bend 90', tool: ToolKind.PipeBend90, partId: 'pipe_bend_90' },
+    { title: 'Funnel', tool: ToolKind.Funnel, partId: 'funnel' },
+    { title: 'Powered gate', tool: ToolKind.PoweredGate, partId: 'powered_gate' },
+    { title: 'Pressure plate', tool: ToolKind.PressurePlate, partId: 'pressure_plate' },
+    { title: 'Counter', tool: ToolKind.Counter, partId: 'counter' },
+    { title: 'Clock', tool: ToolKind.Clock, partId: 'clock' },
+    { title: 'State latch', tool: ToolKind.Latch, partId: 'latch' },
+] as const satisfies readonly { title: string; tool: ToolKind | null; partId: string }[];
 
 // Wire identities of the undelivered parts (engine/UndeliveredParts.cs): never offered, so never saved.
 const UNDELIVERED = ['tennis', 'balloon'] as const;
@@ -118,7 +116,7 @@ describe('Story 9R.0c: every Free palette part places on the bench; undelivered 
         await driver.reload();
         const errorsBefore = errors.length;
         // selectTool scrolls the palette to its end; the row above Pipe was the Balloon before Story 9R.0c.
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.clickAt(ROW_X, scrolledRowY(PIPE_ROW - 1));
         const saved = await placeAndSave();
         assert.deepEqual(saved, ['spring'], 'The row before Pipe must be Springboard');

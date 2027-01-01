@@ -18,7 +18,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 | One style, `6c296eba` | 7 rules, repaired by `oxlint --fix` alone; its message holds the command, which another lane can run on its own files |
 | One style, `92088337` | `prefer-template`, `typescript/prefer-enum-initializers`, `typescript/no-inferrable-types`; repaired by a script, which cannot be run again elsewhere |
 | One style, by hand | 17 rules: `typescript/method-signature-style`, `typescript/explicit-module-boundary-types`, `unicorn/switch-case-braces`, `import/first`, `unicorn/no-useless-undefined`, `unicorn/prefer-spread`, `func-names`, `unicorn/no-useless-spread`, `arrow-body-style`, `prefer-named-capture-group`, `unicorn/no-negated-condition`, `unicorn/prefer-ternary`, `unicorn/no-lonely-if`, `import/no-duplicates`, `no-duplicate-imports`, `unicorn/prefer-class-fields`, `unicorn/prefer-global-this`. Every other file is also repaired for the 12 rules in the next row |
-| Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`. With them go on, first, `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort`; and of the style rules `typescript/explicit-function-return-type` (`allowExpressions`), `typescript/consistent-type-imports`, `typescript/no-import-type-side-effects`, `typescript/consistent-type-definitions`, `import/consistent-type-specifier-style`, `no-nested-ternary`, `unicorn/no-array-for-each`, `require-unicode-regexp`, `curly` (`multi-line`), `unicorn/import-style`, `unicorn/relative-url-style` (`always`) and `unicorn/prefer-at` |
+| The last 20 rules, by hand | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts` were repaired last, because other lanes were changing them. With them went on, first, `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort`; and of the style rules `typescript/explicit-function-return-type` (`allowExpressions`), `typescript/consistent-type-imports`, `typescript/no-import-type-side-effects`, `typescript/consistent-type-definitions`, `import/consistent-type-specifier-style`, `no-nested-ternary`, `unicorn/no-array-for-each`, `require-unicode-regexp`, `curly` (`multi-line`), `unicorn/import-style`, `unicorn/relative-url-style` (`always`) and `unicorn/prefer-at` |
 
 # Rules that stay off
 
@@ -28,7 +28,9 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-The 20 rules that wait for the files of other lanes have findings in those six files only, checked with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, now repaired. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
+No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does: its types come from the Playwright of this Mac, which GitHub does not have.
+
+The last 20 rules had findings in those six files only, checked beforehand with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, repaired earlier. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
 # For the reviewer
 
@@ -51,6 +53,16 @@ The 20 rules that wait for the files of other lanes have findings in those six f
 `lastOf` in `tools/e2e/last-of.ts` gives the last recorded row, and says so when there is none. Before, that failed on a property of `undefined`.
 
 One C# guard is corrected for the style rules, `GuardOnlyTheEventRingMemoryViewsTheRingAndEveryAccessorIsAtomic` in `EventRingConsumerTests`. It lists every typed array that `workshop-client.ts` makes. `new Uint8Array(session)` was `session.slice()`, which the guard did not count, so its list has one entry more. That array is a copy of `session`, the 16 bytes of the session's start that `create` has itself copied from its argument `bootstrapBytes`. It cannot be the ring's memory: a typed array made from another typed array always gets memory of its own, and the page refuses an event ring that arrives before that point. The same guard holds the text of `postTo`, which now names its return type, `: void`. Nothing in it is loosened: every view, every access to `.buffer` and every use of `Atomics` is still compared with a complete list.
+
+# Closed sets in the browser suites
+
+The informed review of `8a60f638` found closed sets in `tools/e2e` that were unions of texts, which decision 24ay does not allow. They are enums now: in the driver `WorkshopLevel`, `ToolKind`, `HeldKey`, `PartMode`, `Precision` and `ConnectPanel`; beside them `TubePart`, `MouthEnd` and `Coordinate` in `tube-mouths.ts`, and the scenes of `cat-015a-sidekick`, `cat-037`, `cat-052` and `cat-052-lamp`. Every member keeps its old text, so names of tests, messages and pictures are unchanged. This command finds the unions of texts that are left:
+
+`ast-grep run -l ts --kind union_type tools/e2e | rg "'"`
+
+They are seven lines in `workshop-wire.ts` and `cat-020.test.ts`, and each names properties of a generated record for `Pick` or `Omit`. Those are keys of a type, no set of values. The callers need no search: `tsc -p tools/e2e` refuses a text where an enum is expected. Two things stay texts. IDs of saved parts, such as `powered_gate` in a saved construction, are compared with decoded data. `signalLampTarget` in `cat-037` gives an animation target, which is an ID like `LATCH_TARGET`, so its type is `string` in place of `'9' | '8'`.
+
+`LiteralPlacementsAndLevelsAreDeclared` in `TimingDeclarationTests` looked for texts in the calls that place a part or choose a level. It now looks for the members of the driver's enums and reads their texts from the driver, so it compares the same names with the catalogue as before. It also fails when a call is given a text, when a member does not exist, and when it finds no placement or no level at all.
 
 # The merge of `f9a543e9`
 

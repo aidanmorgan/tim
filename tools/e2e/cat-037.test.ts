@@ -21,7 +21,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 
@@ -53,7 +53,9 @@ const CHOICE_SET_BAR = { x: 134, y: 673 };
 const CHOICE_RESET_RING = { x: 134, y: 730 };
 const BATTERY_RUN_TOGGLE = { x: 138, y: 822 }; // "Disable supply" / "Enable supply" while Running or Paused
 
-type ResetWiring = 'none' | 'delay' | 'same-source';
+enum ResetWiring { None = 'none', Delay = 'delay', SameSource = 'same-source' }
+/** The Battery's button in a run, named by its label. */
+enum SupplyToggle { Disable = 'Disable', Enable = 'Enable' }
 interface BladeSample { t: number; py: number }
 interface Rgb { r: number; g: number; b: number }
 
@@ -92,14 +94,14 @@ async function assertIconOnlyChoices(driver: WorkshopDriver): Promise<void> {
 
 async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true): Promise<void> {
     await driver.reload();
-    await driver.selectTool('powered_gate'); await driver.placeOnCanvas(GATE.x, GATE.y);
-    await driver.selectTool('latch'); await driver.placeOnCanvas(LATCH.x, LATCH.y);
-    await driver.selectTool('battery'); await driver.placeOnCanvas(BATTERY.x, BATTERY.y);
-    await driver.selectTool('basketball'); await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
-    await driver.selectPartAt(SWITCH.x, SWITCH.y); await driver.setPartMode('move'); await driver.liftSelectedPart(150, SWITCH.x, SWITCH.y);
-    await driver.selectTool('switch'); await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
-    if (reset === 'delay') { await driver.selectTool('delay'); await driver.placeOnCanvas(DELAY.x, DELAY.y); }
-    await driver.selectTool('lamp'); await driver.placeOnCanvas(SIGNAL_LAMP.x, SIGNAL_LAMP.y);
+    await driver.selectTool(ToolKind.PoweredGate); await driver.placeOnCanvas(GATE.x, GATE.y);
+    await driver.selectTool(ToolKind.Latch); await driver.placeOnCanvas(LATCH.x, LATCH.y);
+    await driver.selectTool(ToolKind.Battery); await driver.placeOnCanvas(BATTERY.x, BATTERY.y);
+    await driver.selectTool(ToolKind.Basketball); await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
+    await driver.selectPartAt(SWITCH.x, SWITCH.y); await driver.setPartMode(PartMode.Move); await driver.liftSelectedPart(150, SWITCH.x, SWITCH.y);
+    await driver.selectTool(ToolKind.Switch); await driver.placeOnCanvas(SWITCH.x, SWITCH.y);
+    if (reset === ResetWiring.Delay) { await driver.selectTool(ToolKind.Delay); await driver.placeOnCanvas(DELAY.x, DELAY.y); }
+    await driver.selectTool(ToolKind.Lamp); await driver.placeOnCanvas(SIGNAL_LAMP.x, SIGNAL_LAMP.y);
 
     // Battery rows: [Battery settings, Connect Supply] → Supply to PowerIn on the latch (single text choice).
     await connect(driver, BATTERY, ROW_LAST, LATCH, TEXT_CHOICE);
@@ -110,12 +112,12 @@ async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true
     if (!setWired) return;
     // Switch rows: [Connect ActivationOut] → the latch offers icon-only bar (Set) and ring (Reset); choose the bar.
     await connect(driver, SWITCH, ROW_LAST, LATCH, CHOICE_SET_BAR, () => assertIconOnlyChoices(driver));
-    if (reset === 'delay') {
+    if (reset === ResetWiring.Delay) {
         // Switch rows: [Connect ActivationOut, Disconnect signal] → Delay ActivationIn (single text choice).
         await connect(driver, SWITCH, ROW_SECOND_LAST, DELAY, TEXT_CHOICE);
         // Delay rows: [Delay: 1 s, Connect ActivationOut, Disconnect signal] → choose the ring (Reset) on the latch.
         await connect(driver, DELAY, ROW_SECOND_LAST, LATCH, CHOICE_RESET_RING);
-    } else if (reset === 'same-source') {
+    } else if (reset === ResetWiring.SameSource) {
         // The same switch also drives the ring (Reset): one impact requests Set and Reset on the same tick.
         await connect(driver, SWITCH, ROW_SECOND_LAST, LATCH, CHOICE_RESET_RING);
     }
@@ -136,12 +138,12 @@ function assertWiring(bytes: Uint8Array, reset: ResetWiring): void {
         ['latch', 'lamp', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
         ['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.SetIn],
     ];
-    assert.equal(ids.get('lamp'), reset === 'delay' ? 7n : 6n, 'Signal lamp is the last placed part');
-    if (reset === 'delay') {
+    assert.equal(ids.get('lamp'), reset === ResetWiring.Delay ? 7n : 6n, 'Signal lamp is the last placed part');
+    if (reset === ResetWiring.Delay) {
         expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
             ['delay', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
     }
-    if (reset === 'same-source') expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
+    if (reset === ResetWiring.SameSource) expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
     assert.equal(construction.connectionsLength(), expected.length, 'Exactly the authored links are saved');
     for (const [from, to, domain, out, input] of expected) {
         const source = ids.get(from), target = ids.get(to);
@@ -203,7 +205,7 @@ async function latchSampleCount(driver: WorkshopDriver): Promise<number> {
 }
 
 // B: the latch ActivationOut is a level; the Signal lamp it drives (Memory cosmetic, target = lamp id + 2) lights and darkens with it.
-const signalLampTarget = (reset: ResetWiring): '9' | '8' => reset === 'delay' ? '9' : '8';
+const signalLampTarget = (reset: ResetWiring): string => reset === ResetWiring.Delay ? '9' : '8';
 async function signalLampBlend(driver: WorkshopDriver, reset: ResetWiring): Promise<number | null> {
     const sample = await driver.readLastAnimationSample(signalLampTarget(reset));
     return sample ? sample.value : null;
@@ -224,7 +226,7 @@ async function bulbColour(driver: WorkshopDriver, tag: string): Promise<Rgb> {
 const isBulbLit = (c: Rgb): boolean => c.r > 230 && c.g > 210;   // #fff0a5 with #e9b24c emission
 const isBulbDark = (c: Rgb): boolean => c.r < 200 && c.g < 200;  // slate #556573 bulb
 
-async function toggleBattery(driver: WorkshopDriver, expectedLabel: 'Disable' | 'Enable'): Promise<void> {
+async function toggleBattery(driver: WorkshopDriver, expectedLabel: SupplyToggle): Promise<void> {
     await driver.selectPartAt(BATTERY.x, BATTERY.y);
     await driver.page.screenshot({ path: `.anvil/cat-037-battery-${expectedLabel.toLowerCase()}.png` });
     await driver.clickAt(BATTERY_RUN_TOGGLE.x, BATTERY_RUN_TOGGLE.y);
@@ -249,9 +251,9 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
 
     test('1. Negative control (SetIn unwired: supplied gate closed 6.5 s, latch Off), then typed SetIn wiring through the UI', { timeout: 150000 }, async () => {
         errors.length = 0;
-        await build(driver, 'none', false);
+        await build(driver, ResetWiring.None, false);
         const latchBefore = await latchSampleCount(driver);
-        const lampBefore = await signalLampSampleCount(driver, 'none');
+        const lampBefore = await signalLampSampleCount(driver, ResetWiring.None);
         await driver.run();
         try {
             const samples = await sampleBlade(driver, 6500, 'unset');
@@ -259,14 +261,14 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(max(samples) < CLOSED_MAX_PY, `Battery → Latch → Gate stays closed while the latch was never Set, max py=${max(samples)}`);
             assert.equal(await latchSampleCount(driver), latchBefore, 'An Off latch drives no Memory animation');
             assert.ok(isSlate(await lampColour(driver, 'unset')), 'Never-Set latch lamp stays Slate');
-            assert.equal(await signalLampSampleCount(driver, 'none'), lampBefore, 'Latch ActivationOut stays low: the Signal lamp never animates');
+            assert.equal(await signalLampSampleCount(driver, ResetWiring.None), lampBefore, 'Latch ActivationOut stays low: the Signal lamp never animates');
             assert.ok(isBulbDark(await bulbColour(driver, 'unset')), 'Signal lamp stays dark while the latch was never Set');
         } finally {
             await driver.reset();
         }
         // Wire the Set through the contextual UI: Switch [Connect ActivationOut] → choose SetIn (bar) on the latch.
         await connect(driver, SWITCH, ROW_LAST, LATCH, CHOICE_SET_BAR, () => assertIconOnlyChoices(driver));
-        assertWiring((await driver.save()).slot, 'none');
+        assertWiring((await driver.save()).slot, ResetWiring.None);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
@@ -285,7 +287,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(blend !== null && blend > 0.99, `Memory blend reaches On, got ${blend}`);
             assert.ok(Math.abs(rockerAngle(blend!) - ROCKER_ON) < 0.01, `Rocker at +0.25 rad, got ${rockerAngle(blend!)}`);
             assert.ok(isGold(await lampColour(driver, 'on')), 'Latch lamp is Gold while On');
-            const signal = await signalLampBlend(driver, 'none');
+            const signal = await signalLampBlend(driver, ResetWiring.None);
             assert.ok(signal !== null && signal > 0.99, `Latch ActivationOut high: the Signal lamp lights, blend ${signal}`);
             assert.ok(isBulbLit(await bulbColour(driver, 'on')), 'Signal lamp bulb is lit while the latch is On');
         } finally {
@@ -301,13 +303,13 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             const opened = await sampleBlade(driver, 2500, 'interrupt-open');
             assert.ok(after_(opened, 2000).every(s => s.py > OPEN_MIN_PY), 'Gate open after the Set');
 
-            await toggleBattery(driver, 'Disable');
+            await toggleBattery(driver, SupplyToggle.Disable);
             const interrupted = await sampleBlade(driver, 3000, 'interrupt-off');
             assert.ok(max(after_(interrupted, 2200)) < CLOSED_MAX_PY, `Disabled supply de-energises the gate, max py=${max(after_(interrupted, 2200))}`);
             assert.ok(isGold(await lampColour(driver, 'interrupted')), 'Memory stays On (Gold) while its supply is interrupted');
 
             // The impact switch is single-shot per Run and its ball is at rest on it: no new Set can occur.
-            await toggleBattery(driver, 'Enable');
+            await toggleBattery(driver, SupplyToggle.Enable);
             const restored = await sampleBlade(driver, 3000, 'interrupt-restored');
             assert.ok(min(after_(restored, 2200)) > OPEN_MIN_PY, `Remembered On state re-energises the gate, min py=${min(after_(restored, 2200))}`);
 
@@ -343,11 +345,11 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
 
     test('4. Simultaneous Set and Reset resolve Off (Reset dominance): the gate never opens and the latch never shows On', { timeout: 150000 }, async () => {
         errors.length = 0;
-        await build(driver, 'same-source');
-        assertWiring((await driver.save()).slot, 'same-source');
+        await build(driver, ResetWiring.SameSource);
+        assertWiring((await driver.save()).slot, ResetWiring.SameSource);
         const latchBefore = await latchSampleCount(driver);
         const switchBefore = (await driver.readAnimationSamplesForTarget(SWITCH_TARGET)).length;
-        const lampBefore = await signalLampSampleCount(driver, 'same-source');
+        const lampBefore = await signalLampSampleCount(driver, ResetWiring.SameSource);
         await driver.run();
         try {
             const samples = await sampleBlade(driver, 4000, 'dominance');
@@ -357,7 +359,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(max(samples) < CLOSED_MAX_PY, `Reset dominates the coincident Set, max py=${max(samples)}`);
             assert.equal(await latchSampleCount(driver), latchBefore, 'No On transition was ever committed');
             assert.ok(isSlate(await lampColour(driver, 'dominance')), 'Lamp stays Slate');
-            assert.equal(await signalLampSampleCount(driver, 'same-source'), lampBefore, 'The Signal lamp never lights');
+            assert.equal(await signalLampSampleCount(driver, ResetWiring.SameSource), lampBefore, 'The Signal lamp never lights');
         } finally {
             await driver.reset();
         }
@@ -366,15 +368,15 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
 
     test('5. Reset pulse after the Set: On (open, Gold, +0.25 rad), then Off (closed, Slate, −0.25 rad) and stays Off', { timeout: 150000 }, async () => {
         errors.length = 0;
-        await build(driver, 'delay');
-        assertWiring((await driver.save()).slot, 'delay');
+        await build(driver, ResetWiring.Delay);
+        assertWiring((await driver.save()).slot, ResetWiring.Delay);
         await driver.run();
         try {
             const first = await sampleBlade(driver, 1300, 'set-reset-on');
             const onBlend = await latchBlend(driver);
             assert.ok(onBlend !== null && onBlend > 0.99, `Latch On between Set and Reset, blend ${onBlend}`);
             assert.ok(isGold(await lampColour(driver, 'pulse-on')), 'Lamp Gold between Set and Reset');
-            const signalOn = await signalLampBlend(driver, 'delay');
+            const signalOn = await signalLampBlend(driver, ResetWiring.Delay);
             assert.ok(signalOn !== null && signalOn > 0.99, `Signal lamp lit between Set and Reset, blend ${signalOn}`);
             assert.ok(isBulbLit(await bulbColour(driver, 'pulse-on')), 'Signal lamp bulb lit between Set and Reset');
             const rest = await sampleBlade(driver, 3700, 'set-reset-off');
@@ -385,7 +387,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(offBlend !== null && offBlend < 0.01, `Latch Off after the Reset pulse, blend ${offBlend}`);
             assert.ok(Math.abs(rockerAngle(offBlend!) - ROCKER_OFF) < 0.01, `Rocker back at −0.25 rad, got ${rockerAngle(offBlend!)}`);
             assert.ok(isSlate(await lampColour(driver, 'pulse-off')), 'Lamp Slate after the Reset pulse');
-            const signalOff = await signalLampBlend(driver, 'delay');
+            const signalOff = await signalLampBlend(driver, ResetWiring.Delay);
             assert.ok(signalOff !== null && signalOff < 0.01, `Signal lamp dark after the Reset pulse, blend ${signalOff}`);
             assert.ok(isBulbDark(await bulbColour(driver, 'pulse-off')), 'Signal lamp bulb dark after the Reset pulse');
         } finally {
@@ -399,7 +401,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
         await driver.reload();
         await driver.load();
         // F3: decode the loaded workbench itself (re-saved from it), not the slot written before the reload; an empty load would fail.
-        assertWiring((await driver.save()).slot, 'delay');
+        assertWiring((await driver.save()).slot, ResetWiring.Delay);
         await driver.run();
         try {
             const samples = await sampleBlade(driver, 5000, 'replay');
@@ -407,7 +409,7 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(max(after_(samples, 4000)) < CLOSED_MAX_PY, 'Replay closes the gate after the Reset');
             const blends = (await driver.readAnimationSamplesForTarget(LATCH_TARGET)).map(s => s.value);
             assert.ok(blends.some(v => v > 0.99) && lastOf(blends) < 0.01, 'Replay drives the latch On then Off');
-            const lamp = (await driver.readAnimationSamplesForTarget(signalLampTarget('delay'))).map(s => s.value);
+            const lamp = (await driver.readAnimationSamplesForTarget(signalLampTarget(ResetWiring.Delay))).map(s => s.value);
             assert.ok(lamp.some(v => v > 0.99) && lastOf(lamp) < 0.01, 'Replay lights the Signal lamp, then darkens it');
         } finally {
             await driver.reset();

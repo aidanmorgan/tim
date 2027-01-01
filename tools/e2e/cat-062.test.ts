@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, decodeWorkshopResponse, authoredState, parameter } from './workshop-wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
@@ -9,7 +9,7 @@ import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
 const evidence = process.env.SPRING_EVIDENCE_DIR ?? `.anvil/springboard-ui-${Date.now()}`;
 async function construct(driver: WorkshopDriver, route: SpringRoute): Promise<Uint8Array> {
-    await driver.selectTool('basketball'); await driver.placeOnCanvas(720,485);
+    await driver.selectTool(ToolKind.Basketball); await driver.placeOnCanvas(720,485);
     await driver.clickAt(60,844); await driver.liftSelectedPart(90);
     await driver.clickAt(130,715); // actual Springboard palette row
     await driver.placeOnCanvas(route === SpringRoute.Centred ? 720 : 960,485);
