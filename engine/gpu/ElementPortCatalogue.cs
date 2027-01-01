@@ -196,9 +196,6 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
     private static ElementPortRejectedException Refused(ElementPortRejection reason, PartId element, int index, string detail) =>
         new(reason, $"'{element}'.Ports[{index}] {detail}.");
 
-    /// <summary>Whether the bundle declares this element (with or without ports).</summary>
-    public bool Declares(PartId element) => _ports.ContainsKey(element);
-
     /// <summary>The element's declared ports in declaration order.</summary>
     public ReadOnlySpan<WorkshopPort> Of(PartId element) =>
         _ports.TryGetValue(element, out var ports) ? ports.AsSpan()

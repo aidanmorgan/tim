@@ -70,7 +70,8 @@ internal static class GeometryBindingValidation
     private static bool HasCollider(BundleEntry entry, LocalColliderReference collider) =>
         PackageBodyGeometry.Colliders(entry, collider.Body) is { } colliders && (uint)collider.Collider.Value < (uint)colliders.Count;
 
-    /// <summary>The declared position of a hinge, port, rim or socket; null when the entry declares no such target.</summary>
+    /// <summary>The declared position of a hinge, port, rim or socket; null when the entry declares no such target.
+    /// An undefined kind is none either: <see cref="Target"/> reports it, and the other rules still run.</summary>
     private static Vector3? Declared(BundleEntry entry, GeometryTarget target) => target.Kind switch
     {
         GeometryTargetKind.Hinge => (entry.Mechanical?.Hinges ?? []).Where((_, index) => index == target.Coordinate?.Index)
@@ -79,7 +80,7 @@ internal static class GeometryBindingValidation
         GeometryTargetKind.Rim => entry.Ports.Where(port => port.Id == target.Port).Select(port => port.MechanicalRim?.Centre).FirstOrDefault(),
         GeometryTargetKind.Socket => (entry.SnapSockets?.SocketLocators ?? []).Where(locator => locator.Id == target.Socket)
             .Select(locator => (Vector3?)locator.Position).FirstOrDefault(),
-        _ => null
+        GeometryTargetKind.Collider or _ => null
     };
 
     /// <summary>A cylinder is (r, h, r): its radial lanes are bound together or not at all, so every evaluation keeps X = Z.</summary>

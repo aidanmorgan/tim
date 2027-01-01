@@ -48,7 +48,8 @@ switch (operation)
             RuntimeQualified = false, BindingErrors = current.Diagnostics.Length,
             CallCount = current.Calls.Length, ContextCallerCount = current.ConservativeContextCallers.Length
         }, OwnershipAudit.Json)); break;
-    default: throw new InvalidOperationException("Unsupported operation.");
+    case Operation.Oracles:
+    default: throw new InvalidOperationException($"Unsupported operation {operation}.");
 }
 return 0;
 }

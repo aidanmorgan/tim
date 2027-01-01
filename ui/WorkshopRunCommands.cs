@@ -24,7 +24,7 @@ public partial class Workshop
     /// <summary>Whether Space and the Run button are the way back to building: from the press on Run, and after a stopped simulation.</summary>
     private bool IsMachineShown => _runWishes.IsOpen || World.WorkshopPhase == WorkshopSimulationPhase.Faulted;
     /// <summary>Whether Reset can be asked: always with a machine, and in Build unless an edit or a save is on its way.</summary>
-    private bool TakesReset => CanResetAuthority && (_runWishes.IsOpen || !_gpuPending);
+    private bool TakesReset => CanResetAuthority && (_runWishes.IsOpen || !GpuPending);
     private PartPanelForm PanelForm => Builds ? PartPanelForm.Building : MachineTakesCommands ? PartPanelForm.Machine : PartPanelForm.Neither;
 
     /// <summary>Asks something of the machine behind the numbers that this press ends. After a refused number it is not asked for, because
@@ -120,7 +120,10 @@ public partial class Workshop
         WorkshopCommandKind.Resume => "Resuming.",
         WorkshopCommandKind.Step => "Taking one step.",
         WorkshopCommandKind.CutRope => StandsStill ? "The rope is cut when the machine goes on." : "The rope is cut in a moment.",
-        _ => null
+        WorkshopCommandKind.Run or WorkshopCommandKind.ConfigureRunControl => null,
+        WorkshopCommandKind.Initialize or WorkshopCommandKind.Construct or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+            WorkshopCommandKind.ConfigureCadence or WorkshopCommandKind.Save or WorkshopCommandKind.ObserveMemory or _ =>
+            throw new System.ArgumentOutOfRangeException(nameof(kind), kind, "This command is not one that the player gives to the machine.")
     };
 
     /// <summary>The wish that the status line told last, and the state of the line then.</summary>
@@ -142,7 +145,7 @@ public partial class Workshop
         // From the press on Run this button is the way back, so it looks pressed for Reset only.
         _run.Wanted = _reset.Wanted = _runWishes.Has(WorkshopCommandKind.Reset);
         foreach (var (kind, button) in _playbackControls) button.Wanted = _runWishes.Has(kind);
-        if ((_runWishes.IsOpen || !_gpuPending) && PanelForm != _drawnPanelForm) RefreshSettingsList();
+        if ((_runWishes.IsOpen || !GpuPending) && PanelForm != _drawnPanelForm) RefreshSettingsList();
         RefreshCut();
         RefreshRunControlObservation();
         KeepRefusalReadable();
@@ -206,7 +209,7 @@ public partial class Workshop
     private void ResetRun()
     {
         if (!CanResetAuthority || _runWishes.Has(WorkshopCommandKind.Reset)) return;
-        var overdue = (_gpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
+        var overdue = (GpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
         if (!overdue || (IsMachineShown && !_runWishes.IsHeld))
         {
             var dropped = GiveUpWaiting();

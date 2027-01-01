@@ -75,8 +75,6 @@ public partial class MachineWorld
     private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn) => drawn.Following is { } following
         ? RopeSpanRead.Between(drawn.Presentation.Ropes, following.Ropes, drawn.Part) : drawn.Presentation.Ropes.ToArray();
 
-    public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
-
     internal async Task InitializeWorkshop(Func<Task<IWorkshopClient>> createClient)
     {
         if (WorkshopPhase != WorkshopPhase.Uninitialized) throw new InvalidOperationException("Workshop already initialized.");
@@ -113,7 +111,9 @@ public partial class MachineWorld
                     CuriousContraptions.Abstractions.PresentationAxes.X => size.X,
                     CuriousContraptions.Abstractions.PresentationAxes.Y => size.Y,
                     CuriousContraptions.Abstractions.PresentationAxes.Z => size.Z,
-                    _ => throw new ArgumentException("Invalid declared resize axis.")
+                    CuriousContraptions.Abstractions.PresentationAxes.None or CuriousContraptions.Abstractions.PresentationAxes.XZ or
+                        CuriousContraptions.Abstractions.PresentationAxes.All or _ =>
+                        throw new ArgumentException($"A resize parameter must select one axis, not {binding.Axis}.")
                 };
         var result = new InstanceParameterCollection(values);
         result.Validate(part);
@@ -246,7 +246,9 @@ public partial class MachineWorld
             WorkshopCommandKind.Run => WorkshopPhase.Starting,
             WorkshopCommandKind.Reset => WorkshopPhase.Resetting,
             WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or WorkshopCommandKind.Step or WorkshopCommandKind.Save or WorkshopCommandKind.ConfigureRunControl or WorkshopCommandKind.CutRope => previous,
-            _ => throw new ArgumentException("Unsupported scene command.")
+            WorkshopCommandKind.Initialize or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+                WorkshopCommandKind.ConfigureCadence or WorkshopCommandKind.ObserveMemory or _ =>
+                throw new ArgumentException($"Unsupported scene command {kind}.")
         };
         try
         {
@@ -460,7 +462,6 @@ public partial class MachineWorld
         {
             if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
             _parts.Remove(part);
-            _bodies.Remove(part);
             RemoveChild(part);
             part.Free();
         }
@@ -474,7 +475,6 @@ public partial class MachineWorld
             AddChild(part);
             preparation.TransferAttached(part);
             _parts.Add(part);
-            _bodies.Add(part);
         }
         _installedParts = new([.. _parts], preparation.Physics.Bodies);
     }

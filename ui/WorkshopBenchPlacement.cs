@@ -25,7 +25,7 @@ public static class WorkshopBenchPlacement
         PlacementRefusal.RestOutsideBench => "Standing here, the part would reach too high.",
         PlacementRefusal.IntoPart => "There is no room here. Another part is in the way.",
         PlacementRefusal.NoRoom => "There is no room here. Point at a free place, or move something first.",
-        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a refused pose has a refusal message.")
+        PlacementRefusal.None or _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a refused pose has a refusal message.")
     };
 
     /// <summary>The player's text for an edit refused because two bodies start inside each other: both parts by name, the edited one

@@ -63,8 +63,6 @@ public static partial class PhysicsGpuAbi
 
     /// <summary>The exact length a world buffer must have, derived from its own header's populations.</summary>
     public static int ByteLength(ReadOnlySpan<byte> header) => PhysicsWorldLayout.Read(header).ByteLength;
-    // A binary eighth-second primary segment bounds elapsed-value quantization.
-    public const uint PrimarySegmentSteps = WorkshopCadenceSettings.PhysicalFrequency / 8;
 
     public static byte[] Admission(IPhysicsSceneDeclaration scene, SimulationEpoch epoch, WorkshopGpuProfile profile)
     {

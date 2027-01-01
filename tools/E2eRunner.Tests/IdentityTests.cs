@@ -84,7 +84,8 @@ public sealed class IdentityTests : IDisposable
 
     /// <summary>A run of the real engine and preview that needs no suite toolchain (no tsx: any file fails before its process).</summary>
     private (RunOptions Options, RunDependencies Dependencies, string Output) Run(string bundle, IPortSource ports, IBundleWatcher watcher,
-        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Func<Task>? verifyArtifact = null)
+        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Func<Task>? verifyArtifact = null,
+        Func<ProcessSampler>? startSampler = null, TextWriter? errors = null)
     {
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
@@ -98,6 +99,8 @@ public sealed class IdentityTests : IDisposable
             ParentEnvironment = Environment.GetEnvironmentVariables(),
             WallLimit = TimeSpan.FromMinutes(2),
             SuitePath = suitePath,
+            StartSampler = startSampler ?? ProcessSampler.StartOnThisMachine,
+            Errors = errors ?? Console.Error,
         };
         return (new RunOptions(_work.FullName, output, bundle, "lifecycle-test", files, 1, null, [], new Dictionary<string, string>()), dependencies,
             output);
@@ -428,6 +431,65 @@ public sealed class IdentityTests : IDisposable
         Assert.Equal(Verdict.Pass, summary.Verdict);
         Assert.True(stoppedBeforeSummary);
         Assert.True(File.Exists(Path.Combine(output, "summary.json")));
+    }
+
+    /// <summary>A sampler whose first sample is already reading the process table when the run receives it. That read fails only once the run
+    /// has begun to dispose the sampler, so a run that reports before it disposes never learns of the failure.</summary>
+    private static ProcessSampler SamplerThatFailsAtItsEnd()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var ending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sampler = new ProcessSampler(new FakeTable([], [])
+        {
+            DuringRead = async _ =>
+            {
+                await ending.Task.WaitAsync(token);
+                throw new InvalidOperationException("ps broke");
+            },
+        }, Timeout.InfiniteTimeSpan, new EndingClock(ending));
+        sampler.SampleOnTick();
+        return sampler;
+    }
+
+    /// <summary>A clock whose timer never ticks and says when it is disposed, which is the first act of the sampler's disposal.</summary>
+    private sealed class EndingClock(TaskCompletionSource ending) : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new Still(ending);
+
+        private sealed class Still(TaskCompletionSource ending) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() => ending.TrySetResult();
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
+    }
+
+    // A run that finishes disposes its sampler, and so waits for the sample still being read, before it writes its header. The header then
+    // names that sample's failure.
+    [Fact]
+    public async Task AFinishedRunNamesTheFailureOfItsLastSampleInItsHeader()
+    {
+        using var watcher = new SilentWatcher();
+        var (options, dependencies, _) = Run(Bundle("last-sample", "one"), new CountingPorts(), watcher, [], label => label,
+            startSampler: SamplerThatFailsAtItsEnd);
+        var summary = await RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken);
+        Assert.Equal(Verdict.Pass, summary.Verdict);
+        Assert.Contains("process sampling ended early (InvalidOperationException: ps broke)", summary.Header["sampler"], StringComparison.Ordinal);
+    }
+
+    // A run that fails writes no header. It disposes its sampler, names the failure of the last sample in the error output and throws its
+    // own error.
+    [Fact]
+    public async Task AFailedRunNamesTheFailureOfItsLastSampleInTheErrorOutput()
+    {
+        using var watcher = new SilentWatcher();
+        await using var errors = new StringWriter();
+        var failure = new RunnerException(RunnerError.UndeclaredSuite, "boom is not declared");
+        var (options, dependencies, _) = Run(Bundle("failing-sample", "one"), new CountingPorts(), watcher,
+            [new ScheduledFile("boom", SuiteTiming.Parallel)], _ => throw failure, startSampler: SamplerThatFailsAtItsEnd, errors: errors);
+        Assert.Same(failure, await Assert.ThrowsAsync<RunnerException>(() =>
+            RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken)));
+        Assert.Equal("process sampling ended early (InvalidOperationException: ps broke)", errors.ToString().Trim());
     }
 
     // VG4: a run whose file fails before the end leaves through its catch path: the preview is stopped, the file's refusal

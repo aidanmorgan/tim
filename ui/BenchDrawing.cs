@@ -249,6 +249,7 @@ public partial class BenchDrawing : Control
                         using (var set = Set(words.Words, words.Place.Size.X - NameRoom.X))
                             set.Draw(_control.GetCanvasItem(), words.Place.Position + NameRoom / 2, BenchPicture.Edge);
                         break;
+                    default: throw new System.Diagnostics.UnreachableException($"The bench cannot draw a {paint.GetType().Name}.");
                 }
         }
     }

@@ -212,7 +212,7 @@ To find out first, before commit 3: how to tell whether a part hides the strand 
 Risks:
 
 - `MachineWorld.RopeOf` throws while the installed scene is older than the construction. Choose from what is drawn, and look up the rope only on a newly installed construction, as `DrawnConnections` does.
-- In a Run ropes move under a pointer at rest, so the strand under it is worked out again when the picture changes, and not otherwise. With 150 strands a move of the pointer stays within a frame.
+- In a Run ropes move under a pointer at rest, so the strand under it is worked out again in each frame, by the rule of the click; what is drawn changes only when the answer does. With 150 strands a move of the pointer stays within a frame.
 - The page draws only when something changes (DRAW-ON-CHANGE). Band and rings compare before they write.
 
 <a id="part-2"></a>

@@ -1,3 +1,4 @@
+using CuriousContraptions.Gpu;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -54,7 +55,7 @@ internal static class CatalogueImpact
             if (element is not ExpressionElementSyntax { Expression: InvocationExpressionSyntax invocation } ||
                 invocation.ArgumentList.Arguments.FirstOrDefault()?.Expression is not MemberAccessExpressionSyntax member ||
                 member.Expression is not IdentifierNameSyntax { Identifier.ValueText: "SuiteId" } ||
-                !Enum.TryParse<SuiteId>(member.Name.Identifier.ValueText, out var id) || !Enum.IsDefined(id) ||
+                !ClosedSet.TryParseName<SuiteId>(member.Name.Identifier.ValueText, out var id) ||
                 !result.TryAdd(id, invocation)) return null;
         }
         return result;

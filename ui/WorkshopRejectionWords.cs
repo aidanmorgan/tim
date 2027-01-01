@@ -43,11 +43,11 @@ internal static class WorkshopRejectionWords
         WorkshopTransportException => "It is not clear whether this was done. If the machine no longer answers, reload the page.",
         WorkshopEditRejectedException edit => request switch
         {
-            RefusedRequest.Load => OfSavedMachine(edit.Reason),
+            RefusedRequest.Load => OfReason(edit.Reason).Save,
             RefusedRequest.Lesson or RefusedRequest.StartAgain => LevelNotBuilt,
             RefusedRequest.Kept => KeptFromElsewhere,
             // A change of difficulty can meet the same rules as an edit.
-            RefusedRequest.Edit or RefusedRequest.Difficulty => OfEdit(edit.Reason),
+            RefusedRequest.Edit or RefusedRequest.Difficulty => OfReason(edit.Reason).Edit,
             _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request.")
         },
         // Only counted in the list of saves, so it is told of a kept machine alone.
@@ -55,35 +55,35 @@ internal static class WorkshopRejectionWords
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a declared refusal has words.")
     };
 
-    private static string OfEdit(WorkshopEditRejection reason) => reason switch
-    {
-        WorkshopEditRejection.FixedPart => FixedPart,
-        WorkshopEditRejection.NotConfigurable => NothingToSet,
-        WorkshopEditRejection.OutOfRange => OutsideRange,
-        WorkshopEditRejection.IdentityExhausted => MachineFull,
-        WorkshopEditRejection.PuzzleSettings => "The lesson does not allow this, so nothing changed.",
-        WorkshopEditRejection.InventoryUnsupported => "This lesson does not use this part.",
-        WorkshopEditRejection.InventoryExceeded => NoMoreOfThese,
-        WorkshopEditRejection.UnsupportedPart => "This game does not have this part.",
-        WorkshopEditRejection.SaveSettingsMismatch => SaveFromElsewhere,
-        WorkshopEditRejection.InitialOverlap => "Two parts would start inside each other. Move one of them away.",
-        WorkshopEditRejection.LogicInputsExceeded => "This part has more inputs than the game can use.",
-        // What is left are the causes of a refused connection, which throw for any other value.
-        _ => ConnectionCauses.Text(reason)
-    };
+    private const string SaveDoesNotFit = "This save does not fit this lesson any more.";
 
-    /// <summary>Why the saved machine is not put on the bench. The player has changed nothing, so the words are about the save.</summary>
-    private static string OfSavedMachine(WorkshopEditRejection reason) => reason switch
+    /// <summary>Why a change was refused, and why a saved machine is not put on the bench. With a save the player has changed nothing, so
+    /// those words are about the save.</summary>
+    private static (string Edit, string Save) OfReason(WorkshopEditRejection reason) => reason switch
     {
-        WorkshopEditRejection.SaveSettingsMismatch => SaveFromElsewhere,
-        WorkshopEditRejection.UnsupportedPart => "This save uses a part that this game does not have.",
-        WorkshopEditRejection.InitialOverlap => "In this save two parts start inside each other.",
-        WorkshopEditRejection.IdentityExhausted => "This save has more parts than a machine can take.",
-        WorkshopEditRejection.FixedPart or WorkshopEditRejection.NotConfigurable or WorkshopEditRejection.OutOfRange or
-            WorkshopEditRejection.PuzzleSettings or WorkshopEditRejection.InventoryUnsupported or WorkshopEditRejection.InventoryExceeded or
-            WorkshopEditRejection.LogicInputsExceeded => "This save does not fit this lesson any more.",
-        _ when ConnectionCauses.Has(reason) => "This save connects parts in a way that this game does not allow.",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
+        WorkshopEditRejection.FixedPart => (FixedPart, SaveDoesNotFit),
+        WorkshopEditRejection.NotConfigurable => (NothingToSet, SaveDoesNotFit),
+        WorkshopEditRejection.OutOfRange => (OutsideRange, SaveDoesNotFit),
+        WorkshopEditRejection.IdentityExhausted => (MachineFull, "This save has more parts than a machine can take."),
+        WorkshopEditRejection.PuzzleSettings => ("The lesson does not allow this, so nothing changed.", SaveDoesNotFit),
+        WorkshopEditRejection.InventoryUnsupported => ("This lesson does not use this part.", SaveDoesNotFit),
+        WorkshopEditRejection.InventoryExceeded => (NoMoreOfThese, SaveDoesNotFit),
+        WorkshopEditRejection.UnsupportedPart => ("This game does not have this part.", "This save uses a part that this game does not have."),
+        WorkshopEditRejection.SaveSettingsMismatch => (SaveFromElsewhere, SaveFromElsewhere),
+        WorkshopEditRejection.InitialOverlap =>
+            ("Two parts would start inside each other. Move one of them away.", "In this save two parts start inside each other."),
+        WorkshopEditRejection.LogicInputsExceeded => ("This part has more inputs than the game can use.", SaveDoesNotFit),
+        WorkshopEditRejection.MalformedConnection or WorkshopEditRejection.ConnectionsNotAllowed or WorkshopEditRejection.PartHasNoSocket or
+            WorkshopEditRejection.SocketKindDiffers or WorkshopEditRejection.SocketDirectionSame or WorkshopEditRejection.SamePart or
+            WorkshopEditRejection.PulseIntoLevelInput or WorkshopEditRejection.AlreadyConnected or WorkshopEditRejection.DriveInputTaken or
+            WorkshopEditRejection.DriveOutputTaken or WorkshopEditRejection.RopeEndTaken or WorkshopEditRejection.LevelIntoPulsedInput or
+            WorkshopEditRejection.RopeTooShort or WorkshopEditRejection.RopeTooLong or WorkshopEditRejection.RopeClosesRing or
+            WorkshopEditRejection.RopeMeetsBodyTwice or WorkshopEditRejection.SecondPowerSource or
+            WorkshopEditRejection.LevelDrivesLevelInputOnly or WorkshopEditRejection.LevelInputFollowsOneLevel or
+            WorkshopEditRejection.PowerInputSupplied or WorkshopEditRejection.NonmonotoneFeedback or WorkshopEditRejection.InactivePort or
+            WorkshopEditRejection.StoreRouteTarget =>
+            (ConnectionCauses.Text(reason), "This save connects parts in a way that this game does not allow."),
+        WorkshopEditRejection.None or _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };
 
     /// <summary>The words of a request that was not carried out, for what was asked. One that a newer request took over names no reason of its
@@ -103,7 +103,7 @@ internal static class WorkshopRejectionWords
         RefusedRequest.Lesson or RefusedRequest.StartAgain => tooLarge ? "This level is too large for this device." : LevelNotBuilt,
         RefusedRequest.Difficulty => tooLarge ? "At this difficulty the machine is too large for this device." : "This difficulty is not possible with your machine.",
         RefusedRequest.Kept => tooLarge ? "Your last machine here is now too large for this device. It is still in Load." : KeptFromElsewhere,
-        _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request for a whole machine.")
+        RefusedRequest.Edit or _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request for a whole machine.")
     };
 
     private static string Of(WorkshopRejection reason) => reason switch
@@ -124,7 +124,7 @@ internal static class WorkshopRejectionWords
         // A newer installation may have taken the place of this one, which is no defect and is not logged.
         WorkshopRejection.Transport => "That did not get through, so nothing changed. Try again.",
         WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
+        WorkshopRejection.None or _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };
 
     /// <summary>The words of a stopped simulation. Until Reset nothing else can be done with it, so they name Reset alone, or the
@@ -133,7 +133,13 @@ internal static class WorkshopRejectionWords
     {
         WorkshopRejection.IdentityExhausted => Of(fault),
         WorkshopRejection.Capacity => "This device could not keep up with the machine. Press Back to building.",
-        _ => "Something went wrong, and it was logged. Press Back to building."
+        WorkshopRejection.None or WorkshopRejection.Busy or WorkshopRejection.InvalidConstruction or WorkshopRejection.WrongRevision or
+            WorkshopRejection.WrongPhase or WorkshopRejection.GpuAdmission or WorkshopRejection.InvalidRead or WorkshopRejection.StaleGeneration or
+            WorkshopRejection.Cancelled or WorkshopRejection.AlreadyCommitted or WorkshopRejection.Transport or WorkshopRejection.UnknownRopeSpan or
+            WorkshopRejection.RopeAlreadyCut or WorkshopRejection.UnknownRunControl or WorkshopRejection.ForeignRunControl or
+            WorkshopRejection.RunControlKindMismatch or WorkshopRejection.RunControlOutOfRange =>
+            "Something went wrong, and it was logged. Press Back to building.",
+        _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "Not a reason for a stop.")
     };
 
     /// <summary>The words of a refused Reset. The run goes on, so no part can be taken away to make room.</summary>

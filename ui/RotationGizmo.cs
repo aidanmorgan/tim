@@ -27,10 +27,12 @@ public partial class RotationGizmo : Node3D
     private Action? _restoreResize;
     private bool _previewedResize;
     private Vector3 Direction(int axis) => ResizeMode && _target != null ? _target.GlobalBasis * Axes[axis] : Axes[axis];
+    /// <summary>Chooses the handles. They show, and can be taken, once <see cref="Follow"/> has put them around the part chosen now.</summary>
     public void Show(PartHandles handles)
     {
         End(true);
         Shown = handles;
+        Visible = false;
     }
     private Quaternion _start;
     private Vector2 _lastMouse;

@@ -177,7 +177,8 @@ public sealed record CurrentCatalogue(PlannedCatalogue[] Elements, PlannedFixtur
             ModeDimension.OpticalChannel => choice is ModeChoice.Broadband or ModeChoice.Red or ModeChoice.Green or ModeChoice.Blue or ModeChoice.Yellow or ModeChoice.Cyan or ModeChoice.Magenta or ModeChoice.White,
             ModeDimension.AcousticTone => choice is ModeChoice.Low or ModeChoice.Mid or ModeChoice.High,
             ModeDimension.TubeAngle => choice is ModeChoice.Degrees45 or ModeChoice.Degrees90,
-            _ => false
+            ModeDimension.Lifecycle => false, // No planned mode names a lifecycle choice.
+            _ => throw new InvalidDataException($"Undefined planned mode dimension {dimension}.")
         };
         if (!valid) throw new InvalidDataException("Planned mode value belongs to another dimension.");
         return new(dimension, choice);

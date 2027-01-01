@@ -197,7 +197,7 @@ public partial class Workshop
         { Refuse(WorkshopRejectionWords.ChooseMovable); return true; }
         CancelPosePreview();
         if (Mathf.IsEqualApprox(part.Position.Z, (float)_depth.Value)) { Refuse("The part is already at this depth. Choose another depth first."); return true; }
-        var moved = CommitSelectedPosition(part, part.Position with { Z = (float)_depth.Value });
+        var moved = CommitSelectedPosition(part, part.Position with { Z = _depth.Value });
         RefreshLayers();
         RefreshLayerAppearance();
         return await moved;
@@ -373,7 +373,7 @@ public partial class Workshop
     /// <summary>A gold ring around the opening the preview or drag would snap to; presentation only, never a World part.</summary>
     private void ShowSnap(SnapJoin? snap)
     {
-        if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
+        if (snap is not { } joined) { _snapMarker?.Visible = false; return; }
         var radius = joined.Bore + SnapRingClearance;
         _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
@@ -583,7 +583,7 @@ public partial class Workshop
     {
         _workshopUiRemoved = true;
         _observation?.Retire("Workshop scene removed.");
-        _gpuPending = true;
+        GpuPending = true;
         RemoveUiAnimations();
         ClearCameraMotion();
         if (_cameraFocusWindow is { } window)
