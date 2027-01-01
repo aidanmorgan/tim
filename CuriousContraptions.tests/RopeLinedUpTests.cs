@@ -191,19 +191,28 @@ public sealed class RopeLinedUpTests
     }
 
     /// <summary>A Weight is dragged up past the height of the wheel, the other one hanging below. The rope that the bench draws follows
-    /// it: no step of a centimetre turns the rope round to the other side of the wheel, which would change its length by .3 m or more at
-    /// once. At the wheel's own height the rope went from over the wheel to under it.</summary>
+    /// it: no step of a centimetre changes its length at once by more than the step, and it stays over the wheel. With the grooves out of
+    /// line its length jumped by .16 m. By the old rule it went from over the wheel to under it, .47 m longer at once, when the Weight was
+    /// about .67 m over the wheel.</summary>
     [Fact]
-    public void TheRopeDoesNotJumpWhileAWeightIsDraggedPastTheHeightOfTheWheel()
+    public async Task TheRopeDoesNotJumpWhileAWeightIsDraggedPastTheHeightOfTheWheel()
     {
+        static WorkshopConstruction Dragged(float above) => WheelRopes.Roped(
+            Weight(1, 2, -1.2f, WheelHeight - .6f), Pulley(2, 0, WheelHeight), Weight(3, 2, 1.2f, WheelHeight + above));
         float? before = null;
-        for (var above = -.6f; above <= .6f; above += .01f)
+        for (var above = -.6f; above <= 1f; above += .01f)
         {
-            var length = WheelRopes.Roped(Weight(1, 2, -1.2f, WheelHeight - .6f), Pulley(2, 0, WheelHeight), Weight(3, 2, 1.2f, WheelHeight + above))
-                .Connections.Sum(leg => leg.RopeLength!.Value);
+            var length = Dragged(above).Connections.Sum(leg => leg.RopeLength!.Value);
             // The end moves .01 m, so the rope can be no more than that longer or shorter.
             if (before is { } last) Assert.True(MathF.Abs(length - last) < .02f, $"{above} m over the wheel the rope went from {last} to {length} m.");
             before = length;
+        }
+        // The ties stand .42 m over the middles of the Weights and the wheel's radius is .4 m: from .67 m up the straight line between the
+        // ties passes over the wheel without touching it.
+        foreach (var above in (float[])[0f, .55f, .65f])
+        {
+            await using var world = await WorkshopIntegrationHarness.Building(Dragged(above));
+            Assert.True(LiesOver(world.Committed), $"With the Weight {above} m over the wheel the rope is not drawn over it.");
         }
     }
 
