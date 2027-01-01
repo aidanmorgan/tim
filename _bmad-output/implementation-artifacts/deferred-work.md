@@ -1482,6 +1482,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
 - **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
+- **not this fault:** the crash of 1 January 2027, 20:49, in a commit check. It has an entry of its own, the next one.
+- **status:** open.
+
+### A commit check failed once because a `dotnet` process crashed after the last gate test (1 January 2027)
+
+- **source:** the first attempt to commit `573d5184` on `csharp-rules-2`, step `csharp-gate-tests` of the commit check.
+- **summary:** the step ended with code 1 and "Test host process crashed", although every test in it had passed. The commit was refused, and no test was named.
+- **evidence:**
+  - The step's output: "Passed! Failed: 0, Passed: 184, Skipped: 0, Duration: 31 s", then "The active test run was aborted. Reason: Test host process crashed". It runs `CSharpStaticGateTests` and `WorkshopUiFailureTests`; the output does not say which test ran last.
+  - Report: `dotnet-2027-01-01-204934.ips` in `~/Library/Logs/DiagnosticReports`. Process `dotnet`, started 20:48:41, ended 20:49:33, load average about 65. SIGABRT ("abort() called") on thread 18 of 23, a worker of .NET's thread pool.
+  - Frames from the top: `__pthread_kill`, `pthread_kill`, `abort`, then in `libcoreclr.dylib` `PROCAbort`, `TerminateProcess`, `SfiNextWorker`, `DispatchExSecondPass`, `DispatchManagedException` and `IL_Throw`, then five managed frames without a name. So a C# exception was thrown on a pool thread, nothing caught it, and .NET ended the process.
+- **why it is not the crash of 17:23 in the entry above:** that one was SIGSEGV at address 0x4 inside `libgodot-debug.dylib`, on the finalizer thread. Here no frame of any thread lies in `libgodot`.
+- **which program:** the host that `dotnet test` starts, and not the program with the tests. "Test host process crashed" is what `dotnet test` says of that host. The tests run in a process of their own, whose reports are named `CuriousContraptions.tests` and show a thread "2dog test thread"; this report has neither. The host runs code of Microsoft and xunit only, none of ours.
+- **cause:** probable, from reading xunit 3.2.2; the report names neither the exception nor the managed methods. The host answers every line that the test program prints, by a write to its input (`TestProcessLauncherAdapter.Run`, a lambda on a pool thread without a catch). The program can already have ended when the last answer is written, more easily on a loaded computer. The write then fails, and .NET ends the host. xunit 4.0.4 has the same unguarded write, so an upgrade is no repair.
+- **why no output names the exception:** `dotnet test` keeps only the first 8192 characters of the host's error output. The start messages of the Godot tests fill them, and everything after is dropped.
+- **repeats:** the second attempt, on the same staged files, passed. `Retired/dotnet-2026-12-31-065708.ips` is very probably the same fault: a pool thread, after five minutes, with an equal distance between its last two managed frames. Five other `dotnet` reports (31 December 23:10, 23:19 twice and 23:37, 1 January 00:28) end in an exception that nobody caught, but on other threads and within a second or so; what those programs were is not known.
+- **repair:** let the step start the test program itself, as `tools/TestRound` does. Then there is no such host, and the step's raw output keeps the whole error output.
+- **likely home:** `csharp-rules-2`, after it has merged main, which changed the same files.
+- **owner:** the lane of `csharp-rules-2`.
 - **status:** open.
 
 ### "Your machine is kept." can come up to ten seconds too early (PLAY-KEEP, 31 December 2026)

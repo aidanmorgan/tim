@@ -40,7 +40,7 @@ internal static class LawBalls
 internal static class LawTile
 {
     private static CuriousContraptions.Abstractions.ColliderDescriptor Box => Assert.Single(DeclaredPhysics.Of(new PartId("domino")).Colliders, collider => collider.ShapeKind == CuriousContraptions.Abstractions.ColliderShapeKind.Box);
-    public static Vector3 HalfExtents => new((float)Box.HalfExtents.X, (float)Box.HalfExtents.Y, (float)Box.HalfExtents.Z);
+    public static Vector3 HalfExtents => new(Box.HalfExtents.X, Box.HalfExtents.Y, Box.HalfExtents.Z);
     public static float Mass => MassFixtures.Evaluate(DeclaredPhysics.Of(new PartId("domino")).Mechanical!.MassFrame, []).Mass;
     public static LawMaterial Material => new((float)Box.Material.Restitution, (float)Box.Material.BounceThreshold,
         (float)Box.Material.Friction, (float)Box.Material.RollingResistance);
@@ -64,7 +64,7 @@ internal readonly record struct LawMaterial(float Restitution, float Threshold, 
 /// </summary>
 internal sealed partial class LawScene
 {
-    public static readonly float BenchY = (float)WorkshopConstruction.WorkbenchSurface.Value;
+    public static readonly float BenchY = WorkshopConstruction.WorkbenchSurface.Value;
     public static readonly float Gravity = -(float)WorkshopConstruction.Gravity.Value;
     private readonly List<RigidBodyDeclaration> _bodies = [];
     private readonly List<AmbientLoadDeclaration> _ambientLoads = [];
@@ -80,7 +80,7 @@ internal sealed partial class LawScene
     public LawScene(bool bench = true)
     {
         if (!bench) return;
-        var height = WorkshopInput.Position((float)(BenchY));
+        var height = WorkshopInput.Position(BenchY);
         var plane = new GpuBodyId(_next++);
         _bodies.Add(new(plane, plane, RigidMotionKind.Static, new(0, height.Cell, 0), new(0f, height.Local, 0f), CanonicalRotation.Identity,
             default, default, new(0f), default, new(0f), default));
@@ -114,7 +114,7 @@ internal sealed partial class LawScene
         Vector3 half, float mass, LawMaterial material, Vector3 velocity, Vector3 angular, float drag, float gravity, Vector3 colliderOffset)
     {
         var id = new GpuBodyId(_next++);
-        var x = WorkshopInput.Position((float)(position.X)); var y = WorkshopInput.Position((float)(position.Y)); var z = WorkshopInput.Position((float)(position.Z));
+        var x = WorkshopInput.Position(position.X); var y = WorkshopInput.Position(position.Y); var z = WorkshopInput.Position(position.Z);
         var dynamic = motion == RigidMotionKind.Dynamic;
         _bodies.Add(new(id, id, motion, new(x.Cell, y.Cell, z.Cell), new(x.Local, y.Local, z.Local),
             CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W),
@@ -125,12 +125,12 @@ internal sealed partial class LawScene
         var collider = new GpuColliderId(_next++);
         _colliderOf[id] = collider;
         _colliders.Add(new(collider, id, materialId, shape,
-            new(new((float)colliderOffset.X, (float)colliderOffset.Y, (float)colliderOffset.Z), CanonicalRotation.Identity),
+            new(new(colliderOffset.X, colliderOffset.Y, colliderOffset.Z),CanonicalRotation.Identity),
             new((float)(shape is ColliderShapeKind.Sphere or ColliderShapeKind.Cylinder ? radius : 0f)),
             shape switch
             {
-                ColliderShapeKind.Box => new((float)half.X, (float)half.Y, (float)half.Z),
-                ColliderShapeKind.Cylinder => new(0f, (float)half.Y, 0f),
+                ColliderShapeKind.Box => new(half.X, half.Y, half.Z),
+                ColliderShapeKind.Cylinder => new(0f, half.Y, 0f),
                 _ => default
             }));
         return id;
@@ -213,7 +213,7 @@ internal sealed partial class LawScene
         LawMaterial material)
     {
         var id = new GpuBodyId(_next++);
-        var x = WorkshopInput.Position((float)(position.X)); var y = WorkshopInput.Position((float)(position.Y)); var z = WorkshopInput.Position((float)(position.Z));
+        var x = WorkshopInput.Position(position.X); var y = WorkshopInput.Position(position.Y); var z = WorkshopInput.Position(position.Z);
         _bodies.Add(new(id, id, RigidMotionKind.Static, new(x.Cell, y.Cell, z.Cell), new(x.Local, y.Local, z.Local),
             CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W), default, default, new(0f), default, new(0f), default));
         var collider = new GpuColliderId(_next++);

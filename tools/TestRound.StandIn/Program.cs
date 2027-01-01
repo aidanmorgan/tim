@@ -109,7 +109,20 @@ internal static class Program
                 resultsNotSent = 1;
                 Run(name, "test-passed", 1);
                 break;
-            default: await Interrupt(test).ConfigureAwait(false); break;
+            case StandInClass.Slow:
+            case StandInClass.Killed:
+            case StandInClass.LeavesHalfway:
+            case StandInClass.BrokenLine:
+            case StandInClass.UnknownLine:
+            case StandInClass.CleanupFailure:
+            case StandInClass.ErrorMessage:
+            case StandInClass.Hangs:
+            case StandInClass.Loops:
+                await Interrupt(test).ConfigureAwait(false);
+                break;
+            case StandInClass.First:
+            case StandInClass.Second:
+            default: throw new InvalidOperationException($"{test.Class} is healthy.");
         }
     }
 
@@ -132,7 +145,23 @@ internal static class Program
             case StandInClass.UnknownLine: Console.WriteLine("{\"$type\":\"test-forgotten\"}"); break;
             case StandInClass.CleanupFailure: Write("test-class-cleanup-failure", ("Messages", Failure)); break;
             case StandInClass.ErrorMessage: Write("error-message", ("Messages", Failure)); break;
-            default: throw new InvalidOperationException($"No behaviour for {test.Class}.");
+            case StandInClass.First:
+            case StandInClass.Second:
+            case StandInClass.NeverRun:
+            case StandInClass.RunsAnotherClass:
+            case StandInClass.ResultTwice:
+            case StandInClass.Skipped:
+            case StandInClass.NotRun:
+            case StandInClass.Failed:
+            case StandInClass.FailedButEndsWithZero:
+            case StandInClass.UnfinishedTheory:
+            case StandInClass.RowLost:
+            case StandInClass.Unlisted:
+            case StandInClass.EndsWithOne:
+            case StandInClass.NeverFinishes:
+            case StandInClass.FinishesTwice:
+            case StandInClass.FinishesWithAnotherTotal:
+            default: throw new InvalidOperationException($"{test.Class} does not interrupt a test.");
         }
         Finished(test.Name, "test-passed", 1);
         CaseFinished(test.Name, 1);

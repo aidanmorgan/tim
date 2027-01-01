@@ -280,7 +280,10 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             WorkshopCommandKind.Initialize => _construction with { Settings = settings!.Value },
             WorkshopCommandKind.Construct => construction!.Value,
             WorkshopCommandKind.ConfigureCadence => _construction with { Settings = settings!.Value },
-            _ => null
+            WorkshopCommandKind.Run or WorkshopCommandKind.Reset or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+                WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or WorkshopCommandKind.Step or WorkshopCommandKind.Save or
+                WorkshopCommandKind.ObserveMemory or WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         };
         var scene = authored is { } source
             ? WorkshopSceneCompiler.Compile(_core, _bundle, source, new(Session.Low, Session.High), new(sequence.Value)) : null;
@@ -573,7 +576,11 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         {
             WorkshopCommandKind.Construct or WorkshopCommandKind.ConfigureCadence => WorkshopSimulationPhase.Admitting,
             WorkshopCommandKind.Reset => WorkshopSimulationPhase.Resetting,
-            _ => (WorkshopSimulationPhase?)null
+            null or WorkshopCommandKind.Initialize or WorkshopCommandKind.Run or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+                WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or WorkshopCommandKind.Step or WorkshopCommandKind.Save or
+                WorkshopCommandKind.ObserveMemory or WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl =>
+                (WorkshopSimulationPhase?)null,
+            _ => throw new ArgumentOutOfRangeException(nameof(arrival), arrival.CancelTarget?.Command.Kind, null)
         };
         var liveTarget = arrival.CancelTarget is not null;
         return response.Result switch
@@ -666,7 +673,10 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         {
             WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting => playback == WorldPlayback.Building,
             WorkshopSimulationPhase.Resetting => true,
-            _ => false
+            WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Building or
+                WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused or WorkshopSimulationPhase.Completed or
+                WorkshopSimulationPhase.Faulted or WorkshopSimulationPhase.Disposed => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(response), response.Phase, null)
         };
     }
 

@@ -156,7 +156,7 @@ public static partial class Program
     private sealed class CommandHost : IWorkshopCommandHost
     {
         public RuntimeSessionId Session => Program.Session;
-        public WorkshopSchedule? Schedule => _schedule;
+        public WorkshopSchedule? Schedule => InstalledSchedule;
         public bool InstallationPending => ScheduleInstallation.Pending;
         public IWorkshopInstallation Installation { get; } = new Installation();
         public WorkshopMemoryMeasurement CaptureMemory() => Core.Memory.Capture();
@@ -255,7 +255,7 @@ public static partial class Program
         public async ValueTask<TickAttempt> Advance()
         {
             var tickStarted = ObservationMilliseconds();
-            var result = await RunTick.Advance(Simulation, () => _schedule, PublishTick, RetireRunTransport);
+            var result = await RunTick.Advance(Simulation, () => InstalledSchedule, PublishTick, RetireRunTransport);
             if (owner != RunTick.Owner) return TickAttempt.Stopped;
             if (result.Outcome is WorkshopCommandOutcome.Superseded or WorkshopCommandOutcome.Cancelled) return TickAttempt.Superseded;
             if (result.Outcome != WorkshopCommandOutcome.Applied) return TickAttempt.Stopped;

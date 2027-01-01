@@ -235,7 +235,8 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             ColliderShapeKind.Box => new HollowPartner(ColliderShapeKind.Box, centre, u0, u1, u2, 0f, half.X, half.Y, half.Z),
             ColliderShapeKind.Cylinder => new HollowPartner(ColliderShapeKind.Cylinder, centre, u0, u1, u2, half.X, 0f, half.Y, 0f),
-            _ => throw new InvalidOperationException("A chamber region is a box or a cylinder.")
+            ColliderShapeKind.Sphere or ColliderShapeKind.Plane or ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum or _ =>
+                throw new InvalidOperationException("A chamber region is a box or a cylinder.")
         };
         var (exit, reach, across, beside) = (BoxFace)ReadU32(row, PhysicsGpuAbi.ChamberExitOffset) switch
         {

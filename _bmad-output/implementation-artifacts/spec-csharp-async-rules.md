@@ -17,9 +17,16 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 |---|---|
 | First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
 | Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
-| Third, the next C# slice | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails; the free switches over enums (IDE0010, IDE0072); the free findings of IDE1006 and CA1802 |
-| After `play-next` is merged | `NativeClient` |
-| When the held files are free, with one full round | the held findings; VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on |
+| Third, this slice (`csharp-rules-2`) | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); the free switches over enums (IDE0010, IDE0072); the free findings of IDE1006, CA1802 and IDE0004; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
+| When the held files are free, with one full round | the held findings; VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on, each in the commit that brings it to zero |
+
+Three parts are slices of their own. None of them has started:
+
+| Later slice | What it holds | Waits for |
+|---|---|---|
+| Blocking waits, whole | VSTHRD002 goes on. Held: `PalettePlacementTests` 840, 899, 912; `PressOrderTests` 461; `WorkshopHintTests` 44; `EventRingProducerTests` 751, 752. Free, but done together with them because they share their callers: `KeepingTests.Ended` 1269 and `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126, which becomes `CreateAsync` and `await using` | `play-next` for the first three files, `random-machines` for `EventRingProducerTests` |
+| Static state | `DeclaredPhysics` (`engine/gpu/DeclaredPhysics.cs` 19, 20) keeps the catalogue's physics in two writable statics: 78 uses in 26 files of the game, 410 in 111 test files. With it a guard test: a writable static stands only in the type that holds the program's entry point. That test also meets `PluginsCallback._initializer` (read by a callback from unmanaged code, so it needs a check in Chrome), `HollowContactQuery.searchDistances`, `ElementPortCatalogue` 301, `PuzzleCatalogue` 13 and `Harness.Passed` in `VerifyPolicy` | a time when few lanes are open, because it changes 137 files; `unused-csharp` for the two catalogues |
+| Typed identities in the memory layout | about 50 lines that hand a raw `ulong` to `CompiledMemoryLayout` 114 to 121 and `CompiledRuntimeContracts` 174 to 181. The types exist already: `PrismaticConstraintId`, `RevoluteConstraintId`, `CompliantSurfaceId`, `MechanicalTransmissionId`. The other raw identities follow: `ActivationGraph` 20 and 71, `ScalarObservations`, `WorkshopSavePrevalidation`, `AirflowSceneValidation` 103, `PhysicsDeclarations` 671, `FluidContractValues` 13, `ElementMetadata` 11, `PartDefinition` 38 | `random-machines`, which changes the solver files that call the layout |
 
 The rules that stay off have their reasons beside them in `.editorconfig`. IDE0370 stays off for good: it calls the `!` in `private PhysicsTickInputs _rowInputs = null!;` (`WorkshopPhysicsEngine.RowCapture.cs` 27) needless, and without it the compiler refuses the line (CS8625).
 
@@ -31,7 +38,7 @@ The second part repairs needless casts in the free files, but the rule stays off
 |---|---|
 | `random-machines` and `cylinder-extent`, which both change these files: 76 | `PlacementPoseTests` 23, `CompoundMassAndRollingTests` 12, `VisibleSolidColliderTests` 11, `WeightTests` 8, `EventRingProducerTests` 6, `OrientationSensorTests` 5, `PressurePlateTests` 4, `WorkshopPhysicsEngineTests` 3, `DominoGuardTests` 2, `TrampolineTests` 2 |
 | `play-next`: 6 | `WorkshopHintTests` 4, `WorkshopIntegrationHarnessTests` 1, `ui/WorkshopGuidance.cs` 1 |
-| Left at main's text, because it belonged to another lane: 18 | `WorkshopPhysicsLawTests` 18. No open lane changes it now, so the next C# slice can take it |
+| No lane: 18 | `WorkshopPhysicsLawTests` 18, repaired in the third part |
 
 # Blocking waits, second part
 
@@ -54,7 +61,7 @@ rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\
 |---|---|
 | `EventRingProducerTests` 750 to 752, 849, 850; `PressOrderTests` 461; `WorkshopHintTests` 44; `PalettePlacementTests` 840, 899, 912, 1499 | held files |
 | `KeepingTests` `Ended`, 1269 | part of the held `PalettePlacementTests` class, whose `InTurn` is synchronous |
-| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: after `play-next` is merged, which changes some of those files.** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
+| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: the later slice "Blocking waits, whole".** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
 | `CSharpStaticGateTests.Run` 387 to 389 | lists the repository's files for `Files`, a static field from which other static fields are computed. A static initializer cannot await |
 | `PartRegistryTests` 421 | deliberate, on an event and not on a Task: the test is about a finalizer that stands still |
 | `PortableAnimationTests` 648, `worker.Join()` | deliberate: the test measures time and allocations on a thread of its own, which ends before the results are read. The Task that the thread runs is awaited, so its failure is seen |
@@ -70,6 +77,8 @@ rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\
 # Open fault: a test process crashed on the finalizer thread
 
 It happened once, on 1 January 2027. What is and is not shown stands in `deferred-work.md`, "A bench test fails now and then on two errors of Godot's test renderer". No line of the second part changes who makes, holds or frees a Godot object, or when. If the crash comes again, run that process's tests in turns on this branch and on `166a20c4`.
+
+Another crash refused the first attempt to commit `573d5184`. It is not this one, and has its own entry there: "A commit check failed once because a `dotnet` process crashed after the last gate test".
 
 # Findings that the second part starts from
 

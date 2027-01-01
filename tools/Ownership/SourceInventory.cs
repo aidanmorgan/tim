@@ -196,6 +196,7 @@ public static class SourceInventory
                         symbol = model.GetDeclaredSymbol(eventDeclaration); form = StorageForm.Event; break;
                     case ParameterSyntax parameter when parameter.Parent?.Parent is TypeDeclarationSyntax and not RecordDeclarationSyntax:
                         symbol = model.GetDeclaredSymbol(parameter); form = StorageForm.PrimaryCapture; break;
+                    default: break; // No other syntax declares storage.
                 }
                 if (symbol is IFieldSymbol { IsConst: true }) continue;
                 if (symbol is not null) declared.Add(symbol, (node, form));

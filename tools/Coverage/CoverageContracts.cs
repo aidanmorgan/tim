@@ -44,7 +44,7 @@ public sealed record CoverageSummary(int Sources,int Unreviewed,int Changed,int 
 internal static class EnumNames<T> where T:struct,Enum
 {
     public static readonly IReadOnlyDictionary<string,T> All=
-        Enum.GetNames<T>().ToDictionary(name=>name,name=>Enum.Parse<T>(name),StringComparer.Ordinal);
+        Enum.GetValues<T>().ToDictionary(value=>value.ToString(),StringComparer.Ordinal);
 }
 
 /// <summary>Strict external JSON boundary. Enum casing and integer values are rejected.</summary>

@@ -112,7 +112,9 @@ internal static class Program
                     FailurePoint.Restore=>new FailureExpectation(AuthorityResult.IntegrityLost,UiResult.Indeterminate),
                     FailurePoint.ProcessDeath=>new FailureExpectation(AuthorityResult.Unknown,UiResult.Indeterminate),
                     FailurePoint.Admitted=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Pending),
-                    _=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Unchanged)
+                    FailurePoint.Schema or FailurePoint.Candidate or FailurePoint.Capture or FailurePoint.Mutation or FailurePoint.Seal or
+                        FailurePoint.BeforeCommit or FailurePoint.Storage=>new FailureExpectation(AuthorityResult.Unchanged,UiResult.Unchanged),
+                    _=>throw new InvalidOperationException($"No expectation for the failure point {point}.")
                 };
                 Require(ContractFixture.Expected(point,mutation)==expected);
             },point:point,mutation:mutation);

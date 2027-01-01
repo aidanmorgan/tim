@@ -144,7 +144,8 @@ public static class OwnershipOracles
                 AssemblyOwner.AnimationKernel => OwnershipRule.AnimationAuthority,
                 AssemblyOwner.SimulationHost => OwnershipRule.HostState,
                 AssemblyOwner.GodotPresenter => OwnershipRule.SceneResource,
-                _ => throw new InvalidOperationException("Unreviewed current guard owner.")
+                AssemblyOwner.Geometry or AssemblyOwner.SimulationCore or AssemblyOwner.ConstructionCompiler or AssemblyOwner.Protocol or
+                    AssemblyOwner.AnimationHost or _ => throw new InvalidOperationException($"Unreviewed current guard owner {owner}.")
             };
             var assignment = new OwnershipAssignment(identity, owner, Task, rule, OwnershipAudit.Fingerprint(member));
             OwnershipPolicy.Validate(member, assignment);

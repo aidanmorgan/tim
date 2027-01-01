@@ -8,7 +8,7 @@ public static partial class Program
     private static IWorkshopScheduleInstallation? _scheduleInstallation;
     private static IWorkshopScheduleInstallation ScheduleInstallation =>
         _scheduleInstallation ?? throw new InvalidOperationException("Worker scheduling is not installed.");
-    private static WorkshopSchedule? _schedule => ScheduleInstallation.Installed;
+    private static WorkshopSchedule? InstalledSchedule => ScheduleInstallation.Installed;
     private static ulong _nextProjection;
     [JSImport("reserveTicks", "workshopGpu")] private static partial int ReserveTicks(int payloadBytes, int depth);
     private static ScheduleTransition? _commandTransition;

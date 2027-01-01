@@ -79,7 +79,8 @@ internal static class GeometryBindingValidation
         GeometryTargetKind.Rim => entry.Ports.Where(port => port.Id == target.Port).Select(port => port.MechanicalRim?.Centre).FirstOrDefault(),
         GeometryTargetKind.Socket => (entry.SnapSockets?.SocketLocators ?? []).Where(locator => locator.Id == target.Socket)
             .Select(locator => (Vector3?)locator.Position).FirstOrDefault(),
-        _ => null
+        GeometryTargetKind.Collider => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(target), target.Kind, null)
     };
 
     /// <summary>A cylinder is (r, h, r): its radial lanes are bound together or not at all, so every evaluation keeps X = Z.</summary>
