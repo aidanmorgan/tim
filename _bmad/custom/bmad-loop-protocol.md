@@ -29,7 +29,7 @@ Run once when a session starts or resumes, before the first build, and record th
 5. **The slice's own diff.** Keep the recorded `baseline_revision`. Once the lane has merged main, every command in this protocol, the role cards and native steps 03 and 04 that diffs from `<baseline_revision>` diffs from `$(git merge-base origin/main HEAD)` instead, so that main's own changes are not reviewed as the slice's.
 6. **Check it.** In each lane `git merge-base --is-ancestor origin/main HEAD` succeeds. The coordinator checks this after the merges and before every dispatch, and does not hand work to a lane where it fails. For the Edit and Write tools, and only in worktrees under `.claude/worktrees`, `.claude/hooks/lane-current.sh` enforces it (owner decision 24bd): it refuses an edit in a lane that is behind, except that a lane with uncommitted work is only told until it commits.
 
-A paused worktree holds no lane. Merge main into it before any work in it restarts. Measurement copies pinned to an old commit on purpose, and review copies, are not lanes. What a finished slice leaves behind is removed in the last step of the [publish-slice](../../.claude/skills/publish-slice/SKILL.md) skill.
+A paused worktree holds no lane. Merge main into it before any work in it restarts. Measurement copies pinned to an old commit on purpose, and review copies, are detached worktrees (`git worktree add --detach`) and are not lanes; a worktree with a branch is a lane. What a finished slice leaves behind is removed in the last step of the [publish-slice](../../.claude/skills/publish-slice/SKILL.md) skill.
 
 ## Role cards
 

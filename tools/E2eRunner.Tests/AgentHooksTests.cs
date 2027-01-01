@@ -110,18 +110,22 @@ public sealed class AgentHooksTests
         Assert.Contains("read the changed rules again", reason, StringComparison.Ordinal);
         Assert.Contains(await GitAsync(scene, lane, "rev-parse", "--short", "origin/main"), reason, StringComparison.Ordinal);
         Assert.Contains("AGENTS.md", reason, StringComparison.Ordinal);
-        Assert.Contains(".claude/skills/publish", reason, StringComparison.Ordinal);
+        // An old lane would get a list of many skills, in which the rules are lost.
+        Assert.DoesNotContain(".claude/skills", reason, StringComparison.Ordinal);
         Assert.DoesNotContain("other.cs", reason, StringComparison.Ordinal);
         Assert.DoesNotContain(".claude/rules/same.md", reason, StringComparison.Ordinal);
     }
 
-    /// <summary>The commit hook may need more edits before it takes the work, so the lane is stopped only after its commit.</summary>
-    [Fact]
-    public async Task ALaneFinishesItsUncommittedWorkAndIsStoppedFromItsCommitToItsMerge()
+    /// <summary>The commit hook may need more edits before it takes the work, so the lane is stopped only after its commit. A new file that
+    /// was never staged is work too.</summary>
+    [Theory]
+    [InlineData("work.cs")]
+    [InlineData("new/new.cs")]
+    public async Task ALaneFinishesItsUncommittedWorkAndIsStoppedFromItsCommitToItsMerge(string name)
     {
         using var scene = new CheckScene();
         var lane = await CreateLaneBehindMainAsync(scene);
-        var file = Path.Combine(lane, "work.cs");
+        var file = Path.Combine(lane, name);
         await WriteAsync(file, "// half done");
 
         using (var answer = JsonDocument.Parse(await AskAboutEditAsync(scene, file)))
@@ -131,7 +135,8 @@ public sealed class AgentHooksTests
             Assert.Contains("merge origin/main", output.GetProperty("additionalContext").GetString(), StringComparison.Ordinal);
         }
 
-        await GitAsync(scene, lane, "commit", "-qam", "done");
+        await GitAsync(scene, lane, "add", "-A");
+        await GitAsync(scene, lane, "commit", "-qm", "done");
         ReasonOfRefusal(await AskAboutEditAsync(scene, file));
 
         await GitAsync(scene, lane, "merge", "-q", "--no-edit", "origin/main");
@@ -193,6 +198,34 @@ public sealed class AgentHooksTests
         var lane = await CreateLaneBehindMainAsync(scene);
 
         Assert.Equal("", await AskAsync(Path.Combine(TestRepository.Root, LaneHook), new { file_path = Path.Combine(lane, "work.cs") }));
+    }
+
+    /// <summary>Git fails in both: one folder is in no repository, and the other repository has no origin/main.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFolderThatOnlyLooksLikeALaneIsLetThroughWithoutAMessage(bool isRepository)
+    {
+        using var scene = new CheckScene();
+        await CreateLaneBehindMainAsync(scene);
+        var folder = Directory.CreateDirectory(Path.Combine(scene.Temporary, ".claude", "worktrees", "lane")).FullName;
+        if (isRepository) await GitAsync(scene, folder, "init", "-q");
+
+        Assert.Equal("", await AskAboutEditAsync(scene, Path.Combine(folder, "work.cs")));
+    }
+
+    /// <summary>A hook that cannot read its input must not look like one that found nothing. Exit 1 is shown and refuses nothing; exit 2
+    /// would refuse.</summary>
+    [Theory]
+    [InlineData("", true, "the input is empty")]
+    [InlineData("not JSON", true, "parse error")]
+    [InlineData("", false, "not found")]
+    public async Task AnInputThatTheLaneHookCannotReadIsAVisibleHookError(string input, bool hasJq, string cause)
+    {
+        var result = await RunAsync(Path.Combine(TestRepository.Root, LaneHook), input, hasJq ? Environment.GetEnvironmentVariable("PATH")! : "/no-such-folder");
+
+        Assert.Equal((1, ""), (result.ExitCode, result.Output));
+        Assert.Contains(cause, Assert.Single(result.Error.TrimEnd().Split('\n')), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -270,16 +303,23 @@ public sealed class AgentHooksTests
 
     private static async Task<string> AskAsync(string script, object toolInput)
     {
+        var result = await RunAsync(script, JsonSerializer.Serialize(new { tool_input = toolInput }), Environment.GetEnvironmentVariable("PATH")!);
+        Assert.Equal((0, ""), (result.ExitCode, result.Error));
+        return result.Output;
+    }
+
+    private static async Task<ProcessResult> RunAsync(string script, string input, string path)
+    {
         var start = new ProcessStartInfo("sh", [script])
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
+        start.Environment["PATH"] = path;
         using var hook = Process.Start(start)!;
-        await hook.StandardInput.WriteAsync(JsonSerializer.Serialize(new { tool_input = toolInput }));
+        await hook.StandardInput.WriteAsync(input);
         hook.StandardInput.Close();
         var said = await Task.WhenAll(hook.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken), hook.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken));
         await hook.WaitForExitAsync(TestContext.Current.CancellationToken);
-        Assert.Equal((0, ""), (hook.ExitCode, said[1]));
-        return said[0];
+        return new(hook.ExitCode, said[0], said[1]);
     }
 }
