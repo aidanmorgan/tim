@@ -111,6 +111,11 @@ Both reviewers passed all seven parts and dropped none. Their findings, repaired
 
 **Proof** on `8aa5a683`, which holds the merges of `1f0ca479` and `e018a413`: the classes of the seven parts, the shared and catalogue classes, source-scan and static gates, and the whole registration list, run with `tools/TestRound`. 3,136 passed, 0 failed, 0 skipped, 0 not run (2,656 + 92 + 264 + 28 + 96). Gate builds, lint, maintainability and whitespace are clean. Only this record changed afterwards.
 
+## E7 Terminal receipt of the batch (1 January 2027, playtest lane)
+
+- **Published:** commit `021f595ed033aa0876cb5d8025cf85e28f61f32b`, Pages run 52971574000 success, build mark 639343212239943981.
+- **Live playtest: PASS**, 1 January 2027. What was played, and one finding on the Ball diverter for batch 5, is in [the contract's receipt](../spec-element-batch-3.md#terminal-receipt--1-january-2027).
+
 ## Close note
 
 - **Recurring finding classes:** a part's id that is a word in the solver's sources or in a built bundle (E3); balls that settle in a corner which falling balls never find (E2); catalogue-walking tests found only by the whole project (E4).

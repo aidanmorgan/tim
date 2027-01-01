@@ -7,16 +7,17 @@ import { execFile } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 import { promisify } from 'node:util';
-import type { BrowserContext, Page } from 'playwright';
+import type { BrowserContext, BrowserType, Page } from 'playwright';
 import { RunWords, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
+import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as typeof import('playwright');
+const { chromium } = requireMcp('playwright') as { readonly chromium: BrowserType };
 const execute = promisify(execFile);
 
 /** The groups of the parts list, in its order, by the names the bundle writes. */
@@ -36,7 +37,7 @@ export interface ShippedPart { readonly id: string; readonly name: string; reado
 
 /** Every shipped part in palette order, from the element bundle the build writes. */
 export function shippedParts(repository: URL): readonly ShippedPart[] {
-    const bundle = JSON.parse(readFileSync(new URL('elements/elements.bundle.json', repository), 'utf8')) as { Elements: BundledPart[] };
+    const bundle = JSON.parse(readFileSync(new URL('./elements/elements.bundle.json', repository), 'utf8')) as { Elements: BundledPart[] };
     return bundle.Elements.map(({ Metadata: { Id, Category: group, DisplayName, PaletteOrder } }) => ({ id: Id, name: DisplayName, category: member(categories, group, Id), order: PaletteOrder }))
         .toSorted((a, b) => categories.indexOf(a.category) - categories.indexOf(b.category) || a.order - b.order);
 }
@@ -47,10 +48,10 @@ interface ShippedLesson {
     readonly inventory: readonly { readonly part: string }[] | Readonly<Record<string, number>>;
 }
 const shippedLessons = JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as readonly ShippedLesson[];
-const titleOf = (lesson: ShippedLesson) => lesson.title ?? lesson.presentation?.title ?? '';
+const titleOf = (lesson: ShippedLesson): string => lesson.title ?? lesson.presentation?.title ?? '';
 /** The names of the lessons that can be played; the page's list leaves out the planned ones. */
 export const lessonTitles: readonly string[] = shippedLessons
-    .filter(lesson => member(Object.values(Availability), lesson.availability, titleOf(lesson)) === Availability.Playable).map(titleOf);
+    .filter(lesson => member(Object.values(Availability), lesson.availability, titleOf(lesson)) === Availability.Playable).map(lesson => titleOf(lesson));
 
 /** The part ids the named lesson's palette offers, from the shipped lesson list. */
 function offered(title: string): ReadonlySet<string> {
@@ -134,12 +135,12 @@ export class Player implements Watched {
     private balls = firstBalls();
     /** The view as last measured; null when the bench does not show at the documented angle. */
     private view: View | null = null;
-    private readonly scratch = mkdtempSync(join(tmpdir(), 'playtest-'));
+    private readonly scratch = mkdtempSync(path.join(tmpdir(), 'playtest-'));
 
     private constructor(context: BrowserContext, page: Page, eye: Page, parts: readonly ShippedPart[], output: string) {
         this.context = context; this.page = page; this.eye = eye; this.parts = parts; this.output = output;
         // Everything the page writes to its console is kept beside the pictures; only errors and warnings count as problems.
-        const keep = (line: string) => { appendFileSync(join(output, 'console.log'), `${new Date().toISOString()} ${line}\n`); };
+        const keep = (line: string): void => { appendFileSync(path.join(output, 'console.log'), `${new Date().toISOString()} ${line}\n`); };
         keep('page opened'); page.on('console', message => { keep(`[${message.type()}] ${message.text()}`); }); page.on('pageerror', error => { keep(`[page error] ${error.message}`); });
         page.on('console', message => { if (message.type() === 'error' || message.type() === 'warning') this.consoleProblems.push(`[${message.type()}] ${message.text()}`); });
         page.on('pageerror', error => this.consoleProblems.push(`[page error] ${error.message}`));
@@ -196,31 +197,31 @@ export class Player implements Watched {
     }
 
     async shot(name: string): Promise<string> {
-        const path = join(this.output, `${name}.png`);
-        await this.page.screenshot({ path });
-        return path;
+        const picture = path.join(this.output, `${name}.png`);
+        await this.page.screenshot({ path: picture });
+        return picture;
     }
     async look(region: Region = bench): Promise<Buffer> { return await this.page.screenshot({ clip: region }); }
 
     /** The text a player can read in a region of the screen. */
     async read(region: Region): Promise<readonly Seen[]> {
-        const path = join(this.scratch, 'seen.png');
-        writeFileSync(path, await this.look(region));
-        const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', recognise, path], { timeout: 60_000 });
+        const picture = path.join(this.scratch, 'seen.png');
+        writeFileSync(picture, await this.look(region));
+        const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', recognise, picture], { timeout: 60_000 });
         const lines = JSON.parse(stdout) as { text: string; left: number; bottom: number; width: number; height: number }[];
         return lines.map(line => ({
             text: line.text, left: region.x + line.left * region.width, x: region.x + (line.left + line.width / 2) * region.width,
             y: region.y + (1 - line.bottom - line.height / 2) * region.height, right: region.x + (line.left + line.width) * region.width,
         }));
     }
-    private async find(label: string, region: Region, admits: (line: Seen) => boolean = () => true): Promise<Seen> {
+    private async findText(label: string, region: Region, admits: (line: Seen) => boolean = () => true): Promise<Seen> {
         const wanted = plain(label);
         let seen: readonly Seen[] = [];
         // Recognition can drop a short word from a tall picture, so after a look at the whole region come its lower and upper parts.
         const half = region.height / 2;
         const looks = [region, { ...region, y: region.y + half, height: half }, { ...region, height: Math.min(half, 130), width: Math.min(region.width, 230) }, region];
         for (const look of looks) {
-            seen = (await this.read(look)).filter(admits);
+            seen = (await this.read(look)).filter(line => admits(line));
             const found = seen.find(line => plain(line.text) === wanted) ?? seen.find(line => nearly(plain(line.text), wanted))
                 ?? seen.findLast(line => plain(line.text).startsWith(wanted))
                 // An icon beside a label can be read as a letter or two before it.
@@ -236,7 +237,7 @@ export class Player implements Watched {
         throw new Error(`Cannot see "${label}" on the screen; it shows: ${seen.map(line => line.text).join(' | ')}`);
     }
     async clickText(label: string, region: Region = dock): Promise<void> {
-        const found = await this.find(label, region);
+        const found = await this.findText(label, region);
         await this.click(found.x, found.y);
     }
 
@@ -267,9 +268,9 @@ export class Player implements Watched {
             if (context === null) throw new Error('No 2D canvas to read a picture.');
             context.drawImage(image, 0, 0);
             const bytes = new Blob([context.getImageData(0, 0, image.width, image.height).data]);
-            const read = await new Promise<string>((done, failed) => {
-                const reader = new FileReader(); reader.onerror = () => { failed(new Error('The picture could not be read.')); };
-                reader.onload = () => { done(String(reader.result)); }; reader.readAsDataURL(bytes);
+            const read = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader(); reader.onerror = () => { reject(new Error('The picture could not be read.')); };
+                reader.onload = () => { resolve(String(reader.result)); }; reader.readAsDataURL(bytes);
             });
             return { width: image.width, data: read.slice(read.indexOf(',') + 1) };
         }, picture.toString('base64'));
@@ -290,7 +291,8 @@ export class Player implements Watched {
         let seen: Edges = { left: width, right: 0, top: Infinity, bottom: 0 }, inRow = 0;
         for (let i = 0; i < data.length; i += 4) {
             const x = i / 4 % width, y = Math.floor(i / 4 / width);
-            inRow = isBenchTop(data[i], data[i + 1], data[i + 2]) ? (x === 0 ? 1 : inRow + 1) : 0;
+            if (x === 0) inRow = 0;
+            inRow = isBenchTop(data[i], data[i + 1], data[i + 2]) ? inRow + 1 : 0;
             // Three such dots side by side are bench; one alone is the edge of something else.
             if (inRow >= 3) seen = { left: Math.min(seen.left, x - 2), right: Math.max(seen.right, x), top: Math.min(seen.top, y), bottom: y };
         }
@@ -305,8 +307,9 @@ export class Player implements Watched {
     async difference(before: Buffer, after: Buffer): Promise<number> {
         const { data: first } = await this.pixels(before), { data: second } = await this.pixels(after);
         let changed = 0;
-        for (let i = 0; i < first.length; i += 4)
+        for (let i = 0; i < first.length; i += 4) {
             if (Math.abs(first[i] - second[i]) + Math.abs(first[i + 1] - second[i + 1]) + Math.abs(first[i + 2] - second[i + 2]) > 45) changed++;
+        }
         return changed / (first.length / 4);
     }
     /** The button that starts a Run or ends it, found by its word. */
@@ -316,7 +319,7 @@ export class Player implements Watched {
             seen = await this.read(buttonRow);
             for (const line of seen) {
                 // The button's icon can be read as a letter or two before its word.
-                const read = line.text.toLowerCase().replaceAll(/[^a-z]/g, '');
+                const read = line.text.toLowerCase().replaceAll(/[^a-z]/gu, '');
                 const says = Object.values(RunButton).find(word => read.endsWith(word) && read.length <= word.length + 2);
                 if (says !== undefined) return { says, at: [line.x, line.y] };
             }
@@ -354,7 +357,7 @@ export class Player implements Watched {
         await this.wait(600);
         const line = await this.checkStatus(button);
         // Load closes the menu by itself; the others leave it open.
-        if ((await this.read({ ...menuPanel, height: 46 })).some(seen => /workshop/i.test(seen.text))) await this.openMenu();
+        if ((await this.read({ ...menuPanel, height: 46 })).some(seen => /workshop/iu.test(seen.text))) await this.openMenu();
         if (button === MenuButton.ResetCamera) { await this.wait(300); await this.measureView(); }
         return line;
     }
@@ -369,11 +372,11 @@ export class Player implements Watched {
         const shown = this.lesson === null ? this.parts : this.parts.filter(candidate => this.lesson?.has(candidate.id));
         if (!shown.includes(part)) throw new Error(`This lesson does not offer ${part.id}.`);
         const headings = [...new Set(shown.map(candidate => candidate.category))];
-        const place = (one: ShippedPart) => 130 + 52 * shown.indexOf(one) + 18 * headings.indexOf(one.category);
+        const place = (one: ShippedPart): number => 130 + 52 * shown.indexOf(one) + 18 * headings.indexOf(one.category);
         const row = place(part);
         await this.key('Escape');
         if (this.lesson !== null) { await this.click(120, row); return; }
-        const notch = 294.75, end = place(shown[shown.length - 1]) - 846;
+        const notch = 294.75, end = place(lastOf(shown)) - 846;
         await this.wheel(120, 400, -12);
         const notches = Math.max(0, Math.ceil((row - 840) / notch));
         await this.wheel(120, 400, notches); await this.wait(150);
@@ -400,7 +403,7 @@ export class Player implements Watched {
         await this.key('Escape');
         await this.clickPart(placed);
         // The dock's title starts left of the palette icons, so a palette row of the same name is not taken for it.
-        await this.find(placed.part.name, dock, line => line.left < 47);
+        await this.findText(placed.part.name, dock, line => line.left < 47);
     }
 
     /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts and the part where it ends. */
@@ -431,8 +434,9 @@ export class Player implements Watched {
         await this.click(right, down);
         await this.settleEdit(`placing ${part.name}`);
         let placed: Placed = { part, at: await this.standing(part.name, x) };
-        for (const axis of [Axis.Y, Axis.X, Axis.Z])
+        for (const axis of [Axis.Y, Axis.X, Axis.Z]) {
             if (Math.abs(wanted[axis] - placed.at[axis]) > 0.05) placed = await this.pull(placed, axis, wanted[axis]);
+        }
         await this.select(placed);
         return placed;
     }
@@ -463,14 +467,18 @@ export class Player implements Watched {
         return best.spread > 4 ? null : best.height;
     }
 
-    private async handles(kind: Handles): Promise<void> { await this.clickText(kind); await this.wait(200); }
+    /** Presses Move or Turn. A description may begin with the same word ("Turn its wheel with a belt"), so a longer line is not the button. */
+    private async handles(kind: Handles): Promise<void> {
+        const { x, y } = await this.findText(kind, dock, line => plain(line.text).length <= kind.length + 2);
+        await this.click(x, y); await this.wait(200);
+    }
     /** The length of the selected part's arrows and the radius of its rings in metres, measured on the picture along an arrow. */
     private async handleReach(placed: Placed): Promise<number> {
         await this.handles(Handles.Arrows);
         for (const axis of [Axis.Y, Axis.X, Axis.Z]) {
             const seen = await this.colours(reaches.map(reach => this.onScreen(along(placed.at, axis, reach))));
             const tip = seen.findLastIndex(colour => isHandle(colour, axis));
-            if (tip >= 0) return reaches[tip] - 0.15;
+            if (tip !== -1) return reaches[tip] - 0.15;
         }
         throw new Error(`Cannot see the arrows of ${placed.part.name}.`);
     }
@@ -488,7 +496,7 @@ export class Player implements Watched {
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
         await this.select(placed);
         const reach = await this.handleReach(placed), start = this.balls[axis], [first, second] = ringPlane[axis];
-        const ring = (angle: number) => this.onScreen(along(along(placed.at, first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
+        const ring = (angle: number): ScreenPoint => this.onScreen(along(along(placed.at, first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
         const snaps = degrees % 15 === 0, steps = Math.max(8, Math.ceil(Math.abs(degrees) / 5));
         await this.handles(Handles.Rings);
         await this.page.mouse.move(...ring(start)); await this.wait(60);
@@ -537,8 +545,9 @@ export class Player implements Watched {
     existing(id: string, x: number, y: number): Placed { return { part: this.partNamed(id), at: [x, y, 0] }; }
     /** Watches a running lesson until the game says it is solved. */
     async watchForSolved(seconds: number): Promise<boolean> {
-        for (const end = Date.now() + seconds * 1000; Date.now() < end; await this.wait(300))
-            if ((await this.read({ x: 490, y: 5, width: 740, height: 56 })).some(line => /solved/i.test(line.text))) return true;
+        for (const end = Date.now() + seconds * 1000; Date.now() < end; await this.wait(300)) {
+            if ((await this.read({ x: 490, y: 5, width: 740, height: 56 })).some(line => /solved/iu.test(line.text))) return true;
+        }
         return false;
     }
 

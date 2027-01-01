@@ -2,7 +2,7 @@
 title: 'Lint rules for the mistakes that recurred in two months of corrections'
 type: 'chore'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'done'
 baseline_commit: 'e018a413fe75711a967e68fa789f552fcadf4c61'
 review_tier: 'engine tier; three review passes and the closing check are used, one reviewer approves the exact merge (coordinator, 31 December 2026)'
 ---
@@ -35,3 +35,9 @@ Owner, 31 December 2026: "can we add more ast-grep and oxc rules for common mist
 - 31 December 2026: merged `021f595e` (element batch 3 and the playtest tool). The rules reported nothing in the new parts and eight places in the playtest tool. Seven `replace` calls with a global pattern became `replaceAll`, with the same result. The eighth was a false alarm: `unicorn/no-array-method-this-argument` cannot see types and took the tool's own `find(label, region)` for the array method, so that rule is not used.
 - 31 December 2026, checks on `4de93794`: lint, policy fixtures, five builds and maintainability pass; the affected classes 1,970 passed, 0 failed, 0 skipped. The Release page in Chrome: it starts and runs; leaving during a Run ends both workers without an error, and the page starts and runs again after coming back; a start without its simulation worker tells the player why.
 - 31 December 2026, one reviewer on `4de93794`: Pass. Item 2 corrected after it; only this record changed.
+
+# Terminal receipt — 1 January 2027
+
+- **Published:** commit `3aeda2753d75ab5f27616d876a06f29fee48a184`, Pages run 52977706146 success, build mark 639343238446347347 on the live page.
+- **Live playtest: PASS**, 1 January 2027, in Chrome through Playwright with a player's controls only. The game plays as before: the page starts, parts are placed, whole Runs end by themselves, Back to building restores the bench, and leaving the page during a Run and coming back works. No crash and no page or console error.
+- **Not tested:** a start that fails, on the live page.

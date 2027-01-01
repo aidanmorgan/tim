@@ -4,7 +4,7 @@
 // exact Run/Reset restoration, and Save/Load persistence roundtrip.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 
 describe('ENGINE-CORE-2a2: TGS Soft Solver Resting Contact and Dissipative Bounce Restitution', () => {
     let driver: WorkshopDriver;
@@ -19,7 +19,7 @@ describe('ENGINE-CORE-2a2: TGS Soft Solver Resting Contact and Dissipative Bounc
 
     test('1. Stable resting contact: Basketball settles on workbench without bounce jitter or position projection', { timeout: 120000 }, async () => {
         // Select Basketball tool via typed driver method
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
 
         // Click workbench canvas at (720, 485) -> places ball near (0, 3, 0)
         await driver.placeOnCanvas(720, 485);
@@ -69,7 +69,7 @@ describe('ENGINE-CORE-2a2: TGS Soft Solver Resting Contact and Dissipative Bounc
         await driver.reload();
 
         // Place Basketball at (720, 485)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Start simulation
@@ -142,7 +142,7 @@ describe('ENGINE-CORE-2a2: TGS Soft Solver Resting Contact and Dissipative Bounc
         await driver.reload();
 
         // Place Basketball at (720, 485)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Run for 2500 ms (dissipating through bounces)
@@ -176,7 +176,7 @@ describe('ENGINE-CORE-2a2: TGS Soft Solver Resting Contact and Dissipative Bounc
         await driver.reload();
 
         // Place Basketball at (720, 485)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Save construction

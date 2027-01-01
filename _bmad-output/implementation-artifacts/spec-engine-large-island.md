@@ -2,7 +2,7 @@
 title: 'Walls stand, and large piles cost less: one ascent for every island (ENGINE-LARGE-ISLAND, first slice)'
 type: 'performance'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '9fb885f3'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -186,3 +186,34 @@ The blind reviewer's notes on the third pass, none of which asks for a repair he
 1. **A row joins or leaves on the kept factor,** without a new one. A first trial saves about 0.3 to 0.4 of the 0.8 factorisations of a solve. It is a slice of its own.
 2. **Faster fronts:** a cheaper factorisation where one is needed. Together these shorten the halts above.
 3. **Contacts, rows and collision of a pile:** about 86 M instructions a tick, measured on an older build of this lane.
+
+## Terminal receipt — 1 January 2027
+
+- **Published:** commit `ba91b74bb9b5fc122bb01846b95cb96885d988bd`, Pages run 53012921674 success, build mark 639343377227693321 on the live page.
+- **Live playtest: PASS with one known limit** (the pyramid of 30 Weights, below), 1 January 2027, in Chrome through Playwright with a player's controls only, in the angled view. No page or console error.
+- **Pages played on:** this build and later ones whose game is the same: 639343404283419979, 639343445493053829 and 639343491667790536.
+
+Each scene ran its whole 30 s of game time; the real time is given for each Run. Back to building restored every bench.
+
+| Played | Real time | Seen on the live page |
+| --- | --- | --- |
+| Brick wall of 30 lying Dominoes, 9, 8, 7 and 6 long, every brick on two others | 30.1, 30.1 s | Falls together from gaps of about 15 cm, then stands as built |
+| Brick wall of 8, 7, 8 and 7 | 30.0, 30.3 s | Two end bricks of the third course lie past their support and tip; by 3 s the middle gives way to the front and rests. Alike in both Runs |
+| The same wall, a Bowling ball falls on it | 30.2, 30.2 s | The ball rolls off; the wall ends much as without it |
+| 30 upright Dominoes in columns, three high, alone and struck by a Bowling ball | 29.9 to 30.3 s | Stands; topples plausibly and rests |
+| Pyramid of 30 lying Dominoes, 16, 9, 4 and 1 | 30.3, 30.0 s | Stands |
+| Pyramid of 14 Weights, 9, 4 and 1 | 30.5, 30.3 s | Stands |
+| **Pyramid of 30 Weights,** 16, 9, 4 and 1 | over 240, 230 s | Stands, in slow motion; the first Run was left at 28.6 s of game time. The page says that it runs slowly |
+| The same, nudged by a Basketball | 180, 207 s | As above |
+| Tray of 48 Basketballs | 30.1, 30.2 s | They settle and rest |
+| Heap of 120 Basketballs, one Run | 79 s | Slow motion without a halt over 0.8 s. The engine before took 133 and 140 s and stood still for about 20 s |
+| Loaded Tipsy platforms and Impact lever, a Bowling ball on a Trap door | 30.2, 30.1 s | Even loads stay level; the uneven one tips |
+| Motor pressing a block against a Wall | 30.2, 30.2 s | The block stays pressed; the belt lets the Motor run on |
+| Machine with all seven parts of element batch 3, also after Save and Load | 30.0 to 30.1 s | As before |
+| Older machine of 13 kinds of parts with rope, belt, power and signal, also after Save and Load | 30.2, 30.0 s | As before |
+
+**Known limit.** The pyramid of 30 Weights runs about eight times slower than its clock; 14 Weights and 30 square Dominoes do not. The builder's native comparison says that this slice did not make it worse: the engine before costs roughly 70 to 100 times more a tick there. He names an older fault as the cause: the collision of cylinders reads .12 to .17 mm of extent that is not there, and that keeps pushing the Weights apart. The cure is being built and goes out with the slice of random machines, whose live playtest plays this pyramid twice.
+
+**The wall that gave way** is put down to its tipping ends: the wall without them stood from the same gaps. That is a comparison of two walls, not a trace of the fall.
+
+**Not tested:** the exact size between 14 and 30 Weights at which it becomes slow, and piles of more than 120 parts. The Mac was under load from other work, so the long times may be somewhat high; the other scenes kept real time under the same load.

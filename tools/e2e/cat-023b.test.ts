@@ -9,11 +9,15 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type AnimationSampleRecord, type WorkshopBodyPose } from './workshop-driver.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
+import type { AnimationSampleRecord, WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
 import { decodeWorkshopResponse } from './workshop-wire.ts';
-import { type BodyRead, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
-function bodyState(b: BodyRead) {
+interface Vector { x: number; y: number; z: number }
+interface BodyState { id: bigint; cell: Vector; local: Vector; rotation: Vector & { w: number }; com: Vector; velocity: Vector; angularVelocity: Vector }
+function bodyState(b: BodyRead): BodyState {
     return {
         id: b.id(),
         cell: { x: b.cell()!.x(), y: b.cell()!.y(), z: b.cell()!.z() },
@@ -31,7 +35,7 @@ const TILE_IDS = ['4', '5', '6', '7'];
 const LAMP_TARGET = '5';                  // activation node 3 + 2; full glow is the f32 channel value 1
 // Front view of the authored level: screen x = 720 + 65.2 m, tiles stand at y = 0.1 m on screen row 676 (calibrated through the pose ring).
 const TILE_Y = 676;
-const tileScreenX = (x: number) => Math.round(720 + 65.2 * x);
+const tileScreenX = (x: number): number => Math.round(720 + 65.2 * x);
 const CHAIN_X = [-4, -3, -2, -1];
 const END_SCREEN = { x: tileScreenX(0.1), y: TILE_Y };
 const LAMP_SCREEN = { x: 915, y: 612 };
@@ -64,14 +68,14 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 5
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
         if (await fn()) return true;
-        await new Promise(resolve => setTimeout(resolve, stepMs));
+        await new Promise(resolve => { setTimeout(resolve, stepMs); });
     }
     return fn();
 }
 
 async function placeChain(driver: WorkshopDriver, xs: number[]): Promise<void> {
     for (const x of xs) {
-        await driver.selectTool('domino');
+        await driver.selectTool(ToolKind.Domino);
         await driver.placeOnCanvas(tileScreenX(x), TILE_Y);
     }
 }
@@ -165,24 +169,24 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
     });
 
     test('1. Four dominoes wired end → lamp topple in sequence, the lamp lights and CCGOAL_SOLVED prints exactly once', { timeout: 150000 }, async () => {
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         await placeChain(driver, CHAIN_X);
-        await driver.connectActivation({ ...END_SCREEN, panel: 'locked' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...END_SCREEN, panel: ConnectPanel.Locked }, LAMP_SCREEN);
         await driver.save();
         assertEndRestored('authored saved end Domino');
         assert.equal(await driver.readLastAnimationSample(LAMP_TARGET), null, 'No lamp sample before Run');
 
         await driver.run();
         const first = await bodies(driver);
-        assert.deepEqual([...first.keys()].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0), [BALL_ID, END_ID, ...TILE_IDS], 'Ball, end Domino and four tiles are published');
-        TILE_IDS.forEach((id, i) => assertUprightPlacement(first.get(id)!, CHAIN_X[i], `tile ${id}`));
+        assert.deepEqual([...first.keys()].toSorted((one, other) => Number(one) - Number(other)), [BALL_ID, END_ID, ...TILE_IDS], 'Ball, end Domino and four tiles are published');
+        for (const [i, id] of TILE_IDS.entries()) assertUprightPlacement(first.get(id)!, CHAIN_X[i], `tile ${id}`);
         assertEndDominoBeforeImpact(first.get(END_ID)!, 'end Domino');
         const ball = first.get(BALL_ID)!;
         assert.ok(Math.abs(ball.px + 4.4) < 0.01 && ball.py > 2.5, `The locked ball starts above the first tile position (got ${ball.px.toFixed(2)}, ${ball.py.toFixed(2)})`);
 
         const passed = await watchCascade(driver, [...TILE_IDS, END_ID], 8000);
         assert.equal(passed.size, 5, `Every tile and the end Domino pass 45 deg (passed: ${[...passed.keys()].join(',')})`);
-        const order = [...passed.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+        const order = [...passed.entries()].toSorted((a, b) => a[1] - b[1]).map(([id]) => id);
         assert.deepEqual(order, [...TILE_IDS, END_ID], 'The tiles topple in chain order, the end Domino last');
         assert.equal(new Set(passed.values()).size, 5, 'Each body passes the threshold in a distinct committed sample');
 
@@ -197,7 +201,7 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
         const lampHistory = (await driver.readAnimationSamplesForTarget(LAMP_TARGET)).map((s: AnimationSampleRecord) => s.value);
         assert.ok(lampHistory.length >= 5, `The lamp publishes its glow ramp (${lampHistory.length} samples)`);
         for (let i = 1; i < lampHistory.length; i++) assert.ok(lampHistory[i] >= lampHistory[i - 1], 'The lamp glow never restarts: one emission');
-        assert.equal(lampHistory[lampHistory.length - 1], 1, 'The lamp holds full glow');
+        assert.equal(lastOf(lampHistory), 1, 'The lamp holds full glow');
         const end = (await bodies(driver)).get(END_ID)!;
         assert.ok(tiltDegrees(end) > 60, `The end Domino lies toppled (${tiltDegrees(end).toFixed(1)} deg)`);
         await driver.reset(500);
@@ -206,17 +210,17 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
 
     test('2. Three dominoes leave a gap: the chain breaks, the end Domino stays upright and the lamp never lights', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         const threeChain = [-4, -3, -1];
         await placeChain(driver, threeChain);
-        await driver.connectActivation({ ...END_SCREEN, panel: 'locked' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...END_SCREEN, panel: ConnectPanel.Locked }, LAMP_SCREEN);
 
         await driver.run();
         const placedIds = ['4', '5', '6'];
         const first = await bodies(driver);
-        placedIds.forEach((id, i) => assertUprightPlacement(first.get(id)!, threeChain[i], `tile ${id}`));
+        for (const [i, id] of placedIds.entries()) assertUprightPlacement(first.get(id)!, threeChain[i], `tile ${id}`);
         const passed = await watchCascade(driver, ['4', '5'], 6000);
-        assert.deepEqual([...passed.keys()].sort(), ['4', '5'], 'The ball topples the first two tiles');
+        assert.deepEqual([...passed.keys()].toSorted(), ['4', '5'], 'The ball topples the first two tiles');
         await driver.page.waitForTimeout(4000);
         const all = await bodies(driver);
         assert.ok(tiltDegrees(all.get('6')!) < 2, `The tile beyond the gap is never struck (${tiltDegrees(all.get('6')!).toFixed(2)} deg)`);
@@ -229,15 +233,15 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
 
     test('3. A Domino tilted 5 deg through Fine rotate and wired to a lamp rocks back without emitting', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectTool('domino');
+        await driver.selectTool(ToolKind.Domino);
         await driver.placeOnCanvas(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(FREE_LAMP_SCREEN.x, FREE_LAMP_SCREEN.y);
         await driver.selectPartAt(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.setPartMode('move', 1);
+        await driver.setPartMode(PartMode.Move, 1);
         await driver.liftSelectedPart(LOWER_TILTED_TO_BENCH_PX, FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
         await driver.tiltSelectedByFineRotate(1);                        // 5° about Z; the tile goes over past 8.3°
-        await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: 'domino' }, FREE_LAMP_SCREEN);
+        await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: ConnectPanel.Domino }, FREE_LAMP_SCREEN);
 
         await driver.run();
         const first = (await bodies(driver)).get('1')!;
@@ -261,13 +265,13 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
     test('4. Save / reload / Load restores the wired chain and solves; Reset rearms the sensor and a second Run solves again', { timeout: 150000 }, async () => {
         // Ordering dependency: a fresh page loads the construction test 1 saved to IndexedDB (four tiles, end → lamp wire).
         await driver.reload();
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         await driver.load();
         assertEndRestored('loaded end Domino');
         await driver.run();
         const loaded = await bodies(driver);
-        assert.deepEqual([...loaded.keys()].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0), [BALL_ID, END_ID, ...TILE_IDS], 'Load restores the ball, the end Domino and the four tiles');
-        TILE_IDS.forEach((id, i) => assertUprightPlacement(loaded.get(id)!, CHAIN_X[i], `loaded tile ${id}`));
+        assert.deepEqual([...loaded.keys()].toSorted((one, other) => Number(one) - Number(other)), [BALL_ID, END_ID, ...TILE_IDS], 'Load restores the ball, the end Domino and the four tiles');
+        for (const [i, id] of TILE_IDS.entries()) assertUprightPlacement(loaded.get(id)!, CHAIN_X[i], `loaded tile ${id}`);
         assertEndDominoBeforeImpact(loaded.get(END_ID)!, 'loaded end Domino');
         assert.ok(await waitFor(async () => (await driver.readCaptured()) === 1, 10000), 'The loaded wired chain solves');
         assert.ok(await waitFor(async () => (await driver.readLastAnimationSample(LAMP_TARGET))?.value === 1, 3000), 'The loaded lamp lights');
@@ -277,7 +281,7 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
         assertEndRestored('reset end Domino');
         await driver.run();                                       // Run the restored construction
         const restored = await bodies(driver);
-        TILE_IDS.forEach((id, i) => assertUprightPlacement(restored.get(id)!, CHAIN_X[i], `reset tile ${id}`));
+        for (const [i, id] of TILE_IDS.entries()) assertUprightPlacement(restored.get(id)!, CHAIN_X[i], `reset tile ${id}`);
         assertEndDominoBeforeImpact(restored.get(END_ID)!, 'reset end Domino');
         assert.ok(await waitFor(async () => (await driver.readCaptured()) === 2, 10000), 'The second Run solves again: the sensor was rearmed by Reset');
         assert.ok((await driver.readAnimationSamplesForTarget(LAMP_TARGET)).length > litSamples, 'The lamp lights again in the new world');
