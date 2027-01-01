@@ -71,3 +71,12 @@ Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belo
 - Seen in Chrome on the Release build of `d65c3f2a`: the name is plain to see beside the Domino and beside the Basketball, after a turn of the view and at 853 by 480 and 720 by 450, and it goes with Back to building.
 - After the review: the test also moves the view until the part has left the page and back.
 - Main merged up to `4e553d76`.
+
+## Entry 5: the words about a number, N19 (2 January 2027, implementation owner)
+
+- Checks on `8eb0eeaa`: 21 affected, guard and source-reading classes, 2,208 passed, 0 failed, 0 skipped; the maintainability gate found nothing; the cases of N19 were right in Chrome on the local Release build.
+- Live playtest of `c94fa205`: cases 1, 2, 3, 5 and 6 passed, case 4 failed. 50 and then 2.5 in the Height of a Wall left the limits on the line: 3 of 3 at 60 ms between keys and 200 ms after Enter, never at 90 and 300 ms.
+- Cause, shown natively with real clicks and keys: a double click on 2.5 marked only the 5, and the refusal of 50 between the clicks and the first digit took the mark away. The order of the words was right.
+- Repair in `NumberRow`. `ANumberThatIsTypedOverAMarkedOneTakesItsPlace`: 7 of its 8 cases failed before it, and the eighth is the plain triple click. `ANumberThatIsOnlyMarkedStays`.
+- Checks on the repair before its commit: `PalettePlacementTests`, `RunCommandOrderTests` and `PlayerWordsTests`, 1,474 passed, 0 failed, 0 skipped.
+- Open: the same paces in Chrome. Digits that open a tool straight after Enter have another cause and are in `deferred-work.md`.

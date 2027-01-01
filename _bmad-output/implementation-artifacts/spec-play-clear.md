@@ -389,7 +389,24 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 - **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
 - **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
 - **N18** At 853 and 720 units every tool, Goal, Menu and the picker are clear of each other and on the page, and each click takes what it points at. Control: at 1440 the tools have their words and key numbers.
-- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits, and takes what the line said of them away, also when it is the number that the row had. So do a change of the number by anything else and the going of its row. What was added to these words about presses that waited goes with them, and none of them stand on the bench. Control: newer words of something else stay. The same for every number: the settings, the numbers of a Run and the depth.
+- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits, and takes what the line said of them away, also when it is the number that the row had. So do a change of the number by anything else and the going of its row. What was added to these words about presses that waited goes with them, and none of them stand on the bench. Control: newer words of something else stay. The same for every number: the settings, the numbers of a Run and the depth. A double click marks the whole number, and an answer that changes a marked number leaves the new one marked, so what is typed takes its place. A number that is only marked stays as it is.
+
+  What was wrong until 2 January 2027: a double click marked only the digits on one side of the point, and an answer that came after the clicks took the mark away. 2.5 typed over 2.5 then gave "2.2.5" or "2.52.5", which is no number, and the line named the limits for the right number. The browser counts quick clicks across two numbers as a double click, so a quick typist met it with three clicks too.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> Shown
+      Shown: The number of the field, nothing marked
+      Marked: The whole number is marked
+      Typing: What the player has typed so far
+      Shown --> Marked: double click, at the lift
+      Shown --> Typing: a letter goes in where the caret stands
+      Marked --> Marked: an answer changes the number
+      Marked --> Typing: the first letter takes the number's place
+      Marked --> Shown: a single click, Escape or a press elsewhere, and nothing is sent
+      Typing --> Typing: an answer comes, and the typing stays
+      Typing --> Shown: Enter, Escape or a press elsewhere ends the typing
+  ```
 - **N20** At 1440 × 900 and on a smaller page the controls of Fine rotate are in sight after one press.
 - **N21** After more than 40 changes the last Undo and the switched-off button say that older ones are not kept. Control: with fewer, there is nothing to undo.
 - **N22** In a Run each key that only builds says "Press Back to building first."; while building it does its work.

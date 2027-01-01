@@ -176,6 +176,100 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
+    /// <summary>When the answer to the change before comes: with the refusal of 50 before the clicks on the field or between them and the first
+    /// digit, or there without any refusal.</summary>
+    public enum AnswerComes { RefusedBeforeTheClicks, RefusedBeforeTheDigits, TakenBeforeTheDigits }
+
+    /// <summary>A double click marks the whole number, and an answer that comes then leaves it marked, so what is typed takes its place.
+    /// failure: a double click on 2.5 marks the 5, or the refusal of 50 puts 2.5 back with nothing marked. 3.5 makes 2.3.5 or 3.52.5 of it,
+    /// which is no number, and the line names the limits for the right number. Control: until it is typed the line names them for 50.</summary>
+    /// <param name="clicks">d is the second click of a double one for the browser, which counts quick clicks across numbers; s is any other.</param>
+    [Theory]
+    [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "3.5")]
+    [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("dsd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("sd", AnswerComes.RefusedBeforeTheDigits, "3.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "3.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "2.5")]
+    [InlineData("sds", AnswerComes.TakenBeforeTheDigits, "3.5")]
+    public void ANumberThatIsTypedOverAMarkedOneTakesItsPlace(string clicks, AnswerComes comes, string typed) =>
+        InTurn(() => InWindow(new(1440, 900), new("wall"), (scene, client) =>
+    {
+        Godot.Input.EmulateTouchFromMouse = false;
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Enter(scene, "height", "2.5");
+        Frame(scene);
+        var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "height");
+        client.HoldNextCompletion = true;
+        Click(Middle(StepOf(scene, "width", 1)), false);
+        Assert.True(client.HasHeldCompletion);
+        if (comes != AnswerComes.TakenBeforeTheDigits)
+        {
+            Mark("sds");
+            Type("50\n");
+        }
+
+        if (comes == AnswerComes.RefusedBeforeTheClicks) Answer();
+        Mark(clicks);
+        if (comes != AnswerComes.RefusedBeforeTheClicks) Answer();
+        Assert.Equal(comes != AnswerComes.TakenBeforeTheDigits, Status(scene) == "Height must be between 0.4 and 6 m."); // control
+        Type(typed + "\n");
+        Assert.Equal((typed, typed), (field.Text, Limit(Setting(scene, "height"))));
+        Assert.DoesNotContain("must be between", Status(scene), StringComparison.Ordinal);
+
+        void Answer() { client.Complete(); Frame(scene); }
+        void Mark(string with) { foreach (var click in with) Click(Middle(field), click == 'd'); }
+        void Click(Vector2 at, bool twice) => ClickOnce(scene, at, twice);
+        void Type(string letters)
+        {
+            foreach (var letter in letters)
+            {
+                var code = letter switch { '.' => Key.Period, '\n' => Key.Enter, _ => (Key)letter };
+                using var key = new InputEventKey { Keycode = code, PhysicalKeycode = code, Unicode = letter == '\n' ? 0 : letter, Pressed = true };
+                Send(key);
+                Frame(scene);
+            }
+        }
+        static string Limit(float value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }));
+
+    private void ClickOnce(Workshop scene, Vector2 at, bool twice)
+    {
+        Mouse(at, MouseButton.Left, true, twice);
+        Mouse(at, MouseButton.Left, false);
+        Frame(scene);
+    }
+
+    /// <summary>A number that is only marked stays as it is when the player leaves it with Escape or for another number. failure: the double
+    /// click alone empties the number or sends a change.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANumberThatIsOnlyMarkedStays(bool escape) => InWindow(new(1440, 900), new("wall"), (scene, client) =>
+    {
+        Godot.Input.EmulateTouchFromMouse = false;
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Enter(scene, "height", "2.5");
+        Frame(scene);
+        var (row, width) = (RowOf(scene, "height"), RowOf(scene, "width"));
+        var (field, edits) = (Assert.Single(Descendants<LineEdit>(row)), client.EditCount);
+        ClickOnce(scene, Middle(field), false);
+        ClickOnce(scene, Middle(field), true);
+        Assert.Equal("2.5", field.GetSelectedText());
+        if (escape)
+        {
+            using var key = new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true };
+            Send(key);
+        }
+        else ClickOnce(scene, width.NumberRect.GetCenter(), false);
+        godot.Engine.Iteration();
+        Assert.Equal((2.5f, "2.5", edits), (Setting(scene, "height"), field.Text, client.EditCount));
+        Assert.False(field.IsEditing());
+    });
+
     /// <summary>What a number must be stands on the line alone, also while a press on the bench is under way. failure: the limits of the
     /// depth appear on the part where the connection was made.</summary>
     [Fact]

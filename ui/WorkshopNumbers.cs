@@ -58,6 +58,8 @@ public partial class NumberRow : HBoxContainer
     private float _last;
     /// <summary>The player has typed since the typing last ended, perhaps the number that stood there.</summary>
     private bool _touched;
+    /// <summary>The last press of the mouse on the number was the second of a double click.</summary>
+    private bool _doubleClicked;
 
     /// <summary>The number that the machine has.</summary>
     private float Accepted
@@ -108,7 +110,8 @@ public partial class NumberRow : HBoxContainer
             if (input is InputEventKey { AltPressed: false } key && (key.CtrlPressed || key.MetaPressed)) key.Unicode = 0;
             // The field reports a new text only at the end of the frame, when the typing may be over.
             _touched |= input is InputEventKey { Pressed: true, Unicode: not 0 };
-            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger) return;
+            if (!IsFinger(finger)) { MarkWhole(finger); return; }
             _field.AcceptEvent(); // The field would open the keyboard for it.
             if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
         };
@@ -127,6 +130,24 @@ public partial class NumberRow : HBoxContainer
             button.LetGo += End;
             return button;
         }
+    }
+
+    /// <summary>A double click marks the whole number. The field would take the point for the end of a word and mark only the digits on one
+    /// side of it. It marks them at the press, so the rest follows at the lift.</summary>
+    private void MarkWhole(InputEventMouseButton click)
+    {
+        if (click.Pressed) _doubleClicked = click.DoubleClick;
+        else if (_doubleClicked) _field.SelectAll();
+    }
+
+    /// <summary>Writes another number into the field. Where the old one was marked the new one is, so what is typed takes its place.</summary>
+    private void Write(float value)
+    {
+        var words = Words(value);
+        if (_field.Text == words) return; // Writing the same again would take the mark away.
+        var marked = _field.HasSelection();
+        _field.Text = words;
+        if (marked) _field.SelectAll();
     }
 
     /// <summary>The engine reports a finger as a mouse with this device.</summary>
@@ -250,7 +271,7 @@ public partial class NumberRow : HBoxContainer
     public void Show(float value)
     {
         Value = _last = Accepted = value;
-        _field.Text = Words(value);
+        Write(value);
     }
 
     /// <summary>The machine has taken or refused <paramref name="sent"/> and now has <paramref name="accepted"/>. A number that the player
@@ -277,7 +298,7 @@ public partial class NumberRow : HBoxContainer
     {
         var typing = IsTyping;
         Value = value;
-        if (!typing) _field.Text = Words(value);
+        if (!typing) Write(value);
     }
 
     /// <summary>A browser that shows another page never reports the lift. The change waits until every control has heard of it.</summary>

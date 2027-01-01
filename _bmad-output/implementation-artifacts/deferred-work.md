@@ -1875,6 +1875,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="digits-after-enter-take-a-tool"></a>
+
+### Digits typed at once after Enter and a click open a tool (the words about a number, 2 January 2027)
+
+- **source:** the live playtest of `c94fa205`.
+- **summary:** when a number field is clicked with no time at all after Enter, the next digit goes to the tools' shortcuts: 2 opens Power, 3 opens Signal, and the number is not set. Not seen with 100 ms between them.
+- **evidence:** the same clicks and keys without a browser type into the field. So it is not the marking of the number, repaired on the same day. A guess from reading the engine's `library_godot_input.js`, not checked: its text element takes the keyboard by a timer of 100 ms and gives it back when it is hidden.
+- **destination:** the next slice that changes how the page hears the keyboard. First find the cause in Chrome.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="run-number-takes-limit-silently"></a>
 
 ### A number that takes its limit in a Run would not say so (the words about a number, 2 January 2027)
