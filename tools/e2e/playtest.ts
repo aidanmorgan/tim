@@ -100,12 +100,13 @@ async function runSignalMachine(player: Player, lamp: Placed): Promise<string> {
     return `the ball lit the lamp and Reset restored the bench; about ${frames.toFixed(0)} frames a second`;
 }
 
-/** Loads the saved machine on a newly opened page. Reset camera shows it as it was shown when it was saved. */
+/** Loads the newest save on a newly opened page. Reset camera shows it as it was shown when it was saved. */
 async function loadSaved(player: Player, built: Buffer): Promise<void> {
-    const said = await player.menuTop(MenuButton.Load);
+    await player.menuTop(MenuButton.Load);
+    await player.key('Enter'); // The list opens with its first row chosen.
     await player.menuTop(MenuButton.ResetCamera);
     const left = await player.difference(built, await player.look());
-    expect(left < 0.01, `After Load, ${(left * 100).toFixed(2)}% of the picture differs from the saved machine; the game said "${said}".`);
+    expect(left < 0.01, `After Load, ${(left * 100).toFixed(2)}% of the picture differs from the saved machine.`);
 }
 
 /** One lesson of each goal kind, built where the lesson's own answer puts the parts. */

@@ -66,6 +66,7 @@ public partial class Workshop
         FitParts(layout.Parts);
         FitSide(_objectivePanel, _goalScroll, layout.SidePanel(GoalWidth));
         FitSide(_optionsPanel, _menuScroll, layout.SidePanel(MenuWidth));
+        FitSide(_savesPanel, _savesScroll, layout.SidePanel(MenuWidth));
         FitStatus(layout);
         Stand(_success, layout.Solved);
     }

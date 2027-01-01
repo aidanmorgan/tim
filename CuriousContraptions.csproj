@@ -60,6 +60,7 @@
         <Compile Include="ui/MachineKeeper.cs" />
         <Compile Include="ui/EngineLog.cs" />
         <Compile Include="ui/WorkshopKeeping.cs" />
+        <Compile Include="ui/WorkshopSaves.cs" />
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopRejectionWords.cs" />

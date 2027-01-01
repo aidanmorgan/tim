@@ -36,10 +36,11 @@ public partial class Workshop
         var presentation = authored ? PuzzleCatalogue.Presentation(id) : null;
         _picker.Select(CurrentPuzzleIndex);
         _inventory = authored ? WorkshopInventoryPolicy.Authored(World.Construction.Puzzle) : World.Registry.Free;
-        _title.Text = presentation?.Title ?? FreeWorkshopTitle;
+        _title.Text = TitleOf(id);
         _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Back to building restores its starting arrangement.";
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
         _optionsPanel.Visible = _objectivePanel.Visible = false;
+        CloseSaves();
         OfferTools();
         ShowPrecision();
         _openingWords = presentation?.Task;

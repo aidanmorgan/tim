@@ -205,7 +205,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     test('1. Free workshop placement & wiring: place gate, basketball, plate, and battery; wire Battery -> Plate -> Gate', { timeout: 150000 }, async () => {
         await buildPlateBench('none');
         // The saved slot records both electrical links (Gate is slot 0, Plate is slot 2, Battery is slot 3)
-        assertPressurePlateWiring(await driver.readSavedSlot(), 3, 2, 0);
+        assertPressurePlateWiring(await driver.readNewestSave(), 3, 2, 0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
@@ -242,7 +242,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     test('5. State persistence: Save / reload / Load preserves gate, battery, plate and electrical links bit-identically', { timeout: 150000 }, async () => {
         // captureSnapshot saves the bench with the bowling ball on the plate.
         const s0 = await buildPlateBench('bowling');
-        const initialSaved = await driver.readSavedSlot();
+        const initialSaved = await driver.readNewestSave();
         assertPressurePlateWiring(initialSaved, 3, 2, 0);
 
         // Reload page, then Load the saved state
@@ -250,7 +250,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         await driver.load();
         const loaded = await driver.captureSnapshot(bench('bowling'));
         assertLoadRestores(s0, loaded);
-        const loadedSaved = await driver.readSavedSlot();
+        const loadedSaved = await driver.readNewestSave();
         assert.deepEqual(authoredState(loadedSaved), authoredState(initialSaved), 'Authored state must roundtrip exactly');
         assertPressurePlateWiring(loadedSaved, 3, 2, 0);
 
@@ -264,7 +264,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
 
     test('6. Sum: two dominoes (0.8 kg) on the plate close its contact, the gate opens and the ball passes', { timeout: 150000 }, async () => {
         const s0 = await buildPlateBench('dominoes');
-        const plate = decodeSavedConstruction(await driver.readSavedSlot()).construction()!.instances(2)!;
+        const plate = decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(2)!;
         assert.equal(parameter(plate, 'minimum_mass'), 0.5, 'the plate keeps its 0.5 kg minimum');
         assertOpened(await runAndSample(s0, 3500), 'two dominoes');
         await assertDominoesStand(['5', '6']);

@@ -149,7 +149,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
 
     test('1. A ball on P1 opens only G1; Reset matches the snapshot (both plates Empty, both gates closed)', { timeout: 240000 }, async () => {
         const s0 = await buildTwoPlates(PLATE_1);
-        const circuits = savedCircuits(await driver.readSavedSlot());
+        const circuits = savedCircuits(await driver.readNewestSave());
         assert.deepEqual(circuits.links, ['3→1', '4→2', '5→3', '6→4'].sort(), 'B1 → P1 → G1 and B2 → P2 → G2');
         assert.deepEqual(circuits.minimums, [0.5, 0.5]);
         for (const cycle of ['first run', 'second run']) {
@@ -178,7 +178,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
             await driver.placeOnCanvas(at.x, at.y);
         }
         const s0 = await driver.captureSnapshot(BENCH);
-        const bytes = await driver.readSavedSlot();
+        const bytes = await driver.readNewestSave();
         const construction = decodeSavedConstruction(bytes).construction()!;
         const kinds = Array.from({ length: construction.instancesLength() }, (_, i) => construction.instances(i)!.partId());
         assert.equal(kinds.length, 29, `all 29 parts are on the bench, got ${kinds.length}`);
@@ -190,7 +190,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
-        assert.deepEqual(authoredState(await driver.readSavedSlot()), authoredState(bytes), 'Load restores the authored state');
+        assert.deepEqual(authoredState(await driver.readNewestSave()), authoredState(bytes), 'Load restores the authored state');
         assertOnlyOpens(await runAndSample(loaded, 3500), BLADES[0], 'loaded 24-part bench, P1 loaded');
         await resetMatches(loaded);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
@@ -198,12 +198,12 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
 
     test('3. Save/Load preserves both circuits and minimum_mass; the loaded bench opens only G1', { timeout: 240000 }, async () => {
         const s0 = await buildTwoPlates(PLATE_1);
-        const initialSaved = await driver.readSavedSlot();
+        const initialSaved = await driver.readNewestSave();
         await driver.reload();
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
-        const loadedSaved = await driver.readSavedSlot();
+        const loadedSaved = await driver.readNewestSave();
         assert.deepEqual(authoredState(loadedSaved), authoredState(initialSaved), 'Load restores the authored state');
         assert.deepEqual(savedCircuits(loadedSaved), savedCircuits(initialSaved));
         assertOnlyOpens(await runAndSample(loaded, 3500), BLADES[0], 'loaded bench, P1 loaded');
