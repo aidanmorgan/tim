@@ -1341,6 +1341,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner and destination:** `PLAY-KEEP`.
 - **status:** done by PLAY-KEEP (31 December 2026): `RefusedRequest.Lesson` and `RefusedRequest.Difficulty` have their own words.
 
+<a id="cylinder-deep-in-a-solid"></a>
+
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; the limit is stated in `docs/design/hollow-sdf-geometry.md` §3, "Flat faces of thin solids".
@@ -1348,6 +1350,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** the informed reviewer's 60,000 random poses against a distance and depth in double precision. Wrong means that moving by the contact's depth and way leaves more than 2 mm and a tenth of the depth. Of 24,990 overlaps with a box deeper than 1 mm, 2,154 are wrong (3,148 before the slice's kernel repair); of 24,425 between two cylinders, 3,437 (4,488 before). 5,374 of these 5,591 are 20 mm deep or more. Between 1 and 5 mm it is 5 of 685 and between 5 and 10 mm 33 of 993, the same poses in number as before the repair. The blind reviewer's example: a disc of 0.21 by 0.015 m half length, 19.8 mm in a box's edge, is said to be 10.2 mm deep the opposite way. In the implementer's walks out of a round board's edge, in steps of 2 mm, the contact's way sometimes turns back on the step before, from 3 mm deep; out of a straight edge a Weight's body does so only deeper than 60 mm.
 - **in play:** the closing reviewer threw a Weight down onto a second Weight that stands at the bench's right edge, 600 times. In 2 throws a Weight sank deeper into the bench's edge than the 5 mm that the design allows (`docs/design/physics-core-and-soa.md`, Temporary Penetration): throw 165 (seed 5365) 19.05 mm, over 5 mm for 17 ticks; throw 230 (seed 5430) 24.55 mm, 51 ticks. In the traced one, 165, it came free by itself and fell as it should. The kernel before the slice's two repairs (57f5d4a3) gives the same depths. Of 400 gentle drops at the edge none passed 5 mm; the deepest was 2.1 mm. The path is `CylinderBoxClosest`. Likely cause, not proven: the direction of the deepest contact switches by about 90 degrees while the depth grows. Since the end of a cylinder on a box is held at four points of its rim (the slice's last repair) none of the same 600 throws passes 5.5 mm. That does not close this entry: `CylinderBoxClosest` is unchanged, and the poses are judged as before.
 - **to reproduce:** the standing Weight is upright up to 0.3 m inside the edge at x = 8.4 m; the other starts 1.6 to 2.6 m above the bench top within 0.5 m of it in x and z, turned at random, at up to 6 m/s downwards and up to 2 m/s in x and z. Throw n draws from `new Random(5200 + n)`. The probes `ZrBcMany.cs.txt` and `ZrBcTrace.cs.txt` are in the git-ignored `.tools/bench/` of the bench-edge worktree.
+- **also from it, a standing Weight that never sleeps (ENGINE-RANDOM-MACHINES, 1 January 2027):** a standing Weight slides into the corner of a floor and two walls, where the floor slab ends exactly at the walls' faces. 360 directions, 10 s each. Where the floor runs on under the walls, all sleep on the engines of `4e220e71` and later.
+
+  | Engine | Awake, floor ends at the walls | Awake, floor runs on |
+  | --- | --- | --- |
+  | `8159c01b`, live | 36 | 32 |
+  | `4e220e71`, cylinder reach repaired | 0 | 0 |
+  | `72383da6`, friction memory repaired too | 0 | 0 |
+  | `83014abf`, with the slice's repairs | 23 | 0 |
+
+  - **Trace, directions 270 and 90 degrees on `83014abf`:** the Weight is 1.3 to 1.4 mm in the floor and 0.188 mm in the wall. Every 17 to 20 ticks (at 110, 127, 144, 162 and at 104, 121, 138, 156) all its floor contacts are gone for one substep. It falls 0.04 mm, and the slow push out of the floor begins again.
+  - **Cause:** the way out past the floor's edge is as short as the overlap with the wall. When the floor contact claims no more than that, its depth is cut to it (`NoDeeperThan` in the cylinder and box query). The slice's repairs do not make this, they let the Weight rest 0.188 mm in the wall, where before it stood clear of it.
+  - **In play:** nothing shows. From 10 to 30 s the awake ones move 0 mm sideways and 0.11 mm up and down, and neither tilt nor turn; on the live engine 0.84 mm up and down. They only keep costing time.
 - **why it can wait:** it is rare, it was there before the slice, and a start with parts in each other is refused.
 - **what it could need:** the pair's own depth where a feature's way does not free the pair, for two cylinders as for a cylinder and a box.
 - **owner:** a new slice, `ENGINE-CYLINDER-BOX-EDGE`, among the next contact repairs.
@@ -1423,6 +1437,42 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **cause:** the limit of the design, not a slip in the code: a group with a kick is solved at most twice, and the better paid of the two results stands ([at most two solves](../../docs/design/physics-core-and-soa.md#kick-solves)). One trace each; no other cause was found.
 - **what it could need:** a better estimate of the push when more contacts close in the second solve. A third solve costs every kick in a crowd.
 - **owner:** ENGINE-LOADED-KICK, not scheduled.
+- **status:** open.
+
+<a id="wheel-depth-in-corner"></a>
+
+### A wheel sent into a corner goes deeper into a surface than the design allows (random machines, 1 January 2027)
+
+- **source:** seen by the builder of the cylinder repair `4e220e71`, measured again for ENGINE-RANDOM-MACHINES.
+- **summary:** a wheel of 0.3 m radius, 0.12 m thick and 1 kg slides at 2.1 m/s into the corner of a floor and two walls. Lying flat it goes 7.3 mm into a surface, set down on its rim at 40 degrees 8.2 mm. [Physics Core §7](../../docs/design/physics-core-and-soa.md#game-grade-envelope) allows 5 mm.
+- **evidence:** the deepest of 24 directions, 15 degrees apart. A Weight and a can in the same corner stay below 3.8 mm.
+- **not changed by the repairs:** 7.29 and 8.14 mm without those of ENGINE-RANDOM-MACHINES, 7.26 and 8.20 mm with them.
+- **cause:** not traced.
+- **owner:** none yet; the contact of cylinders.
+- **status:** open.
+
+<a id="second-push-moves-nothing"></a>
+
+### Most second solves of Push change nothing that shows (random machines, 1 January 2027)
+
+- **source:** the cost analysis of ENGINE-RANDOM-MACHINES.
+- **summary:** where a contact has let go, its kept friction leaves Push and Push is solved a second time ([design](../../docs/design/physics-core-and-soa.md#let-go)). In a settling pile that friction is mostly too small to move anything.
+- **evidence:** a pyramid of 30 Weights, seven starts of 30 s each, about 3,300 second solves a start. In 78 % the friction moves no body by more than one rounding step of its place in the substep. In another 15 % it stays below the speed at which a part counts as resting, and in 7 % it is above it.
+- **what it costs:** 15,758 of 218,508 factorisations, 7 %, since the second solve starts from the contacts the first one ended with. In the worst tick 75 of 716.
+- **what it could need:** a way to tell beforehand that the second solve changes nothing, without a threshold that lets a body be pulled along.
+- **owner:** none yet.
+- **status:** open, low.
+
+<a id="rim-in-corner-awake"></a>
+
+### Weights and cans set down on their rim in a corner often never sleep (random machines, 1 January 2027)
+
+- **source:** seen by the builder of the cylinder repair `4e220e71`, measured again for ENGINE-RANDOM-MACHINES.
+- **summary:** a Weight or a can slides on its rim, at 40 degrees, into the corner of a floor and two walls. After 10 s about half are still awake. They still lean, and turn on at up to 3.2 rad/s; the fastest moves at 0.26 m/s.
+- **evidence:** of 24 directions each, 10 Weights and 11 cans are awake, and 2 of 24 wheels. Lying ones sleep. Of the standing ones one Weight does not; that is another fault, traced in [the entry on a cylinder deep in another solid](#cylinder-deep-in-a-solid).
+- **hardly changed by the repairs:** without those of ENGINE-RANDOM-MACHINES 11 Weights, 13 cans and 2 wheels are awake, the fastest at 0.32 m/s.
+- **cause:** not traced. [ENGINE-SPIN-REST](../planning-artifacts/epics.md) is near it, but these turn about a slanted axis and not on one point.
+- **owner:** none yet; look at it with ENGINE-SPIN-REST.
 - **status:** open.
 
 ### A settling pile of 256 bodies is 20 to 110 times too slow for a running game (strong parts, 30 December 2026)
@@ -1697,13 +1747,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the rope lane.
 - **status:** open, deferred.
 
-<a id="break-it-not-tried"></a>
-
 ### Flat boxes slip up to 0.75 mm sideways while a wall of them lands (friction memory, 1 January 2027)
 
 - **source:** the trace of a wall of thirty Domino-sized boxes without pips, set down 0.4 m apart in height.
 - **summary:** the boxes leave their plane by 0.75 mm in three ticks, when the upper courses land at 1.8 m/s; afterwards none moves and all sleep. Friction kept along the wrong direction was the larger part, 2.4 mm, and is repaired. Why the landing itself is not the same in front and behind was not examined; nobody sees it in play.
 - **status:** open, low.
+
+<a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet
 

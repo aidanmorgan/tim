@@ -102,6 +102,13 @@ internal sealed class RowView
         InversePrincipalMoment[b] = inverseMoments; Velocity[b] = velocity; Spin[b] = spin;
     }
 
+    /// <summary>Lets the next solve of this view start from the activity and sides <paramref name="solved"/> ended with.</summary>
+    public void WarmFrom(KernelResult solved)
+    {
+        solved.FinalActive.AsSpan(0, RowCount).CopyTo(WarmActive);
+        solved.FinalSide.AsSpan(0, RowCount).CopyTo(WarmSide);
+    }
+
     /// <summary>Opens a row with every field at its neutral value: rigid, a fixed equality bound, in every pass, no warm state.</summary>
     public int AddRow(RowSoftness softness, RowBoundKind bound, RowPasses passes, float target)
     {

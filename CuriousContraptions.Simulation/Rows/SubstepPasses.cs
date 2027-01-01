@@ -13,7 +13,8 @@ namespace CuriousContraptions.Simulation.Rows;
 /// with its accumulated impulses clamped to its coefficient times the previous substep's committed normal total, into the velocity
 /// both Push and Relax start from.</item>
 /// <item>Push solves each island from that velocity; where a <c>Coulomb</c> block's contact presses nothing in it, the contact has let go,
-/// the block's impulses leave Push's start velocity, and Push is solved again from there. Its velocities only move positions (L7
+/// the block's impulses leave Push's start velocity, and Push is solved again from there, its exact rows from the activity and side
+/// the first solve ended with. Its velocities only move positions (L7
 /// integrates them) and are then discarded.</item>
 /// <item>Relax solves each island's totals from the substep-start velocity after the loads, re-applying the same warm impulses, so
 /// Push's impulses are never counted again.</item>
@@ -107,7 +108,11 @@ internal sealed class SubstepPasses
             var view = Islands.ViewOf(island);
             Islands.BuildView(table, bodies, bodySet, rowSet, SolverPass.Push, step, view, _state);
             var result = _kernel.Solve(view, SolverPass.Push);
-            if (!result.Discarded && LetGo(view, result)) result = _kernel.Solve(view, SolverPass.Push);
+            if (!result.Discarded && LetGo(view, result))
+            {
+                view.WarmFrom(result);
+                result = _kernel.Solve(view, SolverPass.Push);
+            }
             diagnostics.RecordSolve(SolverPass.Push, view, result);
             for (var k = 0; k < rowSet.Length; k++) (_pushActive[rowSet[k]], _pushSide[rowSet[k]]) = (result.FinalActive[k], result.FinalSide[k]);
             for (var k = 0; k < bodySet.Length; k++)

@@ -54,6 +54,16 @@ The scene does not settle the side. With the coordinator's consent the assertion
 
 Main `8159c01b` (element batch 4) was merged in `e76c8f88`. The random machines are drawn from bodies and joints, not from catalogue parts, so its five parts are not among them.
 
+## R8 The price of the second Push, and the closing measurements
+
+`45f80d48`, which remembers friction as a direction in space, was merged in `83014abf`, and everything was measured again. The figures are in the contract.
+
+- **The pyramid.** Its worst tick had gone from 891 to 1,752 million instructions, above the live engine's 1,521. Two thirds of that were the factorisations of the second Push solve. It began again from the contacts of the substep before, and not from those the first solve had just found.
+- **Repair.** It now starts from the first solve's contacts. Worst tick 1,334; factorisations of the second solve in it 75 for 295.
+- **The same answer.** Both starts were solved side by side on the same rows, 3,865 times in seven starts of the pyramid and 3,619 times in three of the ball heap. The bodies' speeds differ by at most 0.0035 mm/s and 0.00002 rad/s. No contact pulls, no free one closes faster than 0.003 mm/s, no pressed one misses its speed by more than 0.0006 mm/s, and no solve stopped early. Push holds no friction row, so there is no friction bound to check. The later paths of a tumbling pile differ, because such small differences grow.
+- **Behaviour after it:** no gain in 400 and 1,320 scenes, no breach in 880 random machines, bounces the same. All loaded bridges sleep, one of ten later than before, at tick 356 for 223. Of 400 struck stacks 20 stay awake for 17, each with a ball that spins on its place.
+- **Weights in a corner.** The traces and the comparison of the engines are in [deferred work](../deferred-work.md#cylinder-deep-in-a-solid).
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
