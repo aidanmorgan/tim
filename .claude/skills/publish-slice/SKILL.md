@@ -11,10 +11,10 @@ One lane publishes at a time. Work in the slice's own worktree.
 2. **Merge main.** `git fetch origin`, then merge `origin/main` if the lane does not already hold it. Never rebase or force-push. Keep both sides in shared documents. If you end the merge with `git commit`, run that in the background: its check [waits for the other lanes](../../../_bmad/custom/bmad-loop-protocol.md#one-code-check).
 3. **Test the merge.** The merge hook ran the quick code checks on a merge without conflicts, and the push hook runs them again on the pushed commit; a fast-forward runs no hook. If either says that the checks did not run, stop. Then run what the Proportionate testing table in `AGENTS.md` requires for the merged change. Use the `full-round` skill only where the table asks for a full round.
 
-   **The pack.** The commit check does not export the game's files. Check them here when the slice changes scenes, art, export settings or packages, that is, when this names a file, or when the slice adds a file or folder to the repository's root:
+   **The pack.** The commit check does not export the game's files. Check them here when the slice changes scenes, art, export settings, packages or the tools that write and check the parts list, that is, when this names a file, or when the slice adds a file or folder to the repository's root:
 
    ```sh
-   git diff --name-only origin/main HEAD -- project.godot export_presets.cfg Directory.Build.props CuriousContraptions.csproj 'CuriousContraptions.web/*.csproj' assets content elements scenes engine ui ':!engine/*.cs*' ':!ui/*.cs*'
+   git diff --name-only origin/main HEAD -- project.godot export_presets.cfg '*.gdignore' Directory.Build.props CuriousContraptions.csproj 'CuriousContraptions.web/*.csproj' assets content elements scenes schemas engine ui tools/BundleElements CuriousContraptions.Bundle ':!engine/*.cs' ':!engine/*.cs.uid' ':!ui/*.cs' ':!ui/*.cs.uid'
    ```
 
    Then run this with `run_in_background`, about 3 minutes, with the toolchain of `global.json`:

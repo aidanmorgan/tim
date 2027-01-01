@@ -239,6 +239,8 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         command: ['dotnet', 'build', path.join(snapshot, 'tools/anvil', file), '-nologo', '-v', 'q', `-bl:${logs}/${log}.binlog`] });
     return [
         restore(Tool.SolutionRestore, solution),
+        // It also lets Godot import the game's files. The gate tests need that: every class of their project first starts the Workshop, which
+        // loads imported icons.
         build(Tool.SolutionBuild, 'solution', solution),
         // The projects that the browser preview compiles with other switches, against the references that the solution build has just made.
         build(Tool.PlaytestBuild, 'playtest', path.join(snapshot, 'CuriousContraptions.Playtest.slnf'), '--no-dependencies', '-p:PlaytestDiagnostics=true'),
