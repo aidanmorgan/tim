@@ -229,8 +229,7 @@ public sealed partial class PalettePlacementTests
     private static void ChooseLesson(Workshop scene, PuzzleId lesson)
     {
         var picker = Assert.IsType<OptionButton>(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker)));
-        var title = lesson.IsAuthored ? PuzzleCatalogue.Presentation(lesson).Title : Workshop.FreeWorkshopTitle;
-        var index = Enumerable.Range(0, picker.ItemCount).Single(item => picker.GetItemText(item) == title);
+        var index = LevelList.Item(picker, lesson);
         picker.Select(index);
         picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
         Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);

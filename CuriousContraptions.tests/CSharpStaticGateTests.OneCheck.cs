@@ -45,12 +45,13 @@ public sealed partial class CSharpStaticGateTests
     private static readonly string[] TypedSteps =
     [
         "tsc -p tsconfig.shipped.json --pretty false",
+        "tsc -p tools/e2e --pretty false",
         "oxlint --type-aware -c .oxlintrc.typed.json -f json",
     ];
 
     /// <summary>What the programs receive, from stand-ins that write down their folder, their CSHARP_STATIC_GATE_BINLOGS and their arguments.</summary>
     [Fact]
-    public void TheCodeCheckOfACommitStartsEveryToolAndEveryStepOfTheCSharpGate()
+    public async Task TheCodeCheckOfACommitStartsEveryToolAndEveryStepOfTheCSharpGate()
     {
         var directory = Directory.CreateTempSubdirectory("one-check-");
         try
@@ -66,16 +67,15 @@ public sealed partial class CSharpStaticGateTests
                 Path.Combine(programs, "ast-grep"), Path.Combine(programs, "oxlint"), Path.Combine(programs, "tsc"), Path.Combine(programs, "depcruise"),
             }) File.CreateSymbolicLink(link, Path.Combine(Root, "tools/E2eRunner.Tests/Fixtures/check-tool.sh"));
 
-            var start = new ProcessStartInfo("node", [Path.Combine(Root, "tools/lint/check.ts"), "--commit", repository]) { WorkingDirectory = snapshot, RedirectStandardOutput = true };
+            var start = new ProcessStartInfo("node", [Path.Combine(Root, "tools/lint/check.ts"), "--commit", repository]) { WorkingDirectory = snapshot };
             start.Environment["PATH"] = $"{commands}:{Environment.GetEnvironmentVariable("PATH")}";
             start.Environment["STAND_IN"] = directory.FullName;
             start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
-            using var check = Process.Start(start) ?? throw new InvalidOperationException("Could not start node.");
-            Assert.Equal("""{"ok":true}""", check.StandardOutput.ReadToEnd().Trim());
-            check.WaitForExit();
-            Assert.Equal(0, check.ExitCode);
+            var check = await FinishedProcess.RunAsync(start);
+            Assert.True(check.ExitCode == 0, check.Errors);
+            Assert.Equal("""{"ok":true}""", check.Output.Trim());
 
-            var started = File.ReadAllLines(Path.Combine(directory.FullName, "started"));
+            var started = await File.ReadAllLinesAsync(Path.Combine(directory.FullName, "started"), TestContext.Current.CancellationToken);
             Assert.Equal(QuickTools.Select(tool => $"snapshot||{tool}"), started.Take(QuickTools.Length).Order(StringComparer.Ordinal));
             Assert.Equal([.. CSharpSteps.Select(step => $"repository||dotnet {step}"), $"repository|LOGS|dotnet {GateTestStep}", .. TypedSteps.Select(step => $"snapshot||{step}")],
                 started.Skip(QuickTools.Length).Select(step => LogFolder().Replace(SnapshotFolder().Replace(step, "SNAPSHOT"), "LOGS")));

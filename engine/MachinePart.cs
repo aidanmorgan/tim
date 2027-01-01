@@ -79,7 +79,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         {
             if (!float.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             _pickRadius = value;
-            if (_highlight is not null) _highlight.Mesh = WorkshopArtwork.RingMesh(value, HighlightThickness);
+            _highlight?.Mesh = WorkshopArtwork.RingMesh(value, HighlightThickness);
         }
     }
     private const float HighlightThickness = .025f;
@@ -797,7 +797,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
     public void SetSelected(bool selected)
     {
-        if (_highlight is not null) _highlight.Visible = selected;
+        _highlight?.Visible = selected;
     }
 }
 

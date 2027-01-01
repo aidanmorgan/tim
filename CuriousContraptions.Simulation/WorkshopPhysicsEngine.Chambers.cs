@@ -10,7 +10,7 @@ namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
-    private MaterialQueryWorkspace _materialQueries = new MaterialQueryWorkspace();
+    private readonly MaterialQueryWorkspace _materialQueries = new MaterialQueryWorkspace();
     private readonly QueryResults<RegionHit> _chamberHits = new();
     private readonly List<(SimBody Body, MaterialQueryResult Overlap)> _chamberBodies = [];
     private readonly List<int> _clearanceObstacles = [];

@@ -210,7 +210,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         Assert.Equal(2,scene.SupplyGraph.Nodes.Length);
         Assert.Equal(battery.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Source).Owner);
         Assert.Equal(gate.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Consumer).Owner);
-        bool NoContact(SupplyNodeId owner)=>throw new InvalidOperationException("Direct supply consulted a contact.");
+        static bool NoContact(SupplyNodeId owner)=>throw new InvalidOperationException("Direct supply consulted a contact.");
         Assert.True(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Enabled]),NoContact, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
         Assert.False(TickControlComposition.Compose(scene.SupplyGraph,new([ElectricalEnable.Disabled]),NoContact, PlacedParts.InitialElectrical(scene), PlacedParts.InitialStores(scene)).Supplied(0));
         Assert.Empty(scene.Electrical.Bindings.ToArray());

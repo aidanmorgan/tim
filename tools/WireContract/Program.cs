@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using CuriousContraptions.WireDesign;
 
-enum Oracle
+internal enum Oracle
 {
     HeaderPositive, UnknownMessage, UnknownSender, UnknownRecipient,
     SameContext, WrongRoute, HeaderTruncated, EnvelopeTooLarge, UnknownFlags,
@@ -15,30 +15,30 @@ enum Oracle
     FutureDoesNotBlock, HeaderWidth, ConstructionWidth, EntityWidth, TopologyBodyWidth,
     AnimationDefinitionWidth, DiagnosticWidths, ReservationAccounting
 }
-sealed record Result(Oracle Oracle,bool Passed,string Detail);
-static class Program
+internal sealed record Result(Oracle Oracle,bool Passed,string Detail);
+internal static class Program
 {
-    static readonly List<Result> Results=[];
-    static void Check(Oracle oracle,Action action)
+    private static readonly List<Result> Results=[];
+    private static void Check(Oracle oracle,Action action)
     {
         try { action();Results.Add(new(oracle,true,"Passed")); }
         catch(Exception error) when(error is InvalidOperationException or ArgumentException){Results.Add(new(oracle,false,error.Message));}
     }
-    static void Require(bool predicate)
+    private static void Require(bool predicate)
     {if(!predicate)throw new InvalidOperationException("Oracle mismatch.");}
-    static void Reject(Action action)
+    private static void Reject(Action action)
     {
         try{action();}
         catch(Exception error) when(error is ArgumentException or JsonException or OverflowException){return;}
         throw new InvalidOperationException("Invalid fixture was accepted.");
     }
-    static int Main()
+    private static int Main()
     {
         var header=new HeaderFixture(MessageKind.Commands,RuntimeRole.Browser,RuntimeRole.Simulation,126,0,11,1);
         void Invalid(Oracle oracle,HeaderFixture value)=>Check(oracle,()=>Reject(()=>ContractFixture.Validate(value)));
         Check(Oracle.HeaderPositive,()=>Require(ContractFixture.ReadHeader(JsonSerializer.Serialize(header))==header));
         Invalid(Oracle.UnknownMessage,header with{Kind=(MessageKind)65535});
-        Invalid(Oracle.UnknownSender,header with{Sender=(RuntimeRole)0});
+        Invalid(Oracle.UnknownSender,header with{Sender= 0 });
         Invalid(Oracle.UnknownRecipient,header with{Recipient=(RuntimeRole)255});
         Invalid(Oracle.SameContext,header with{Recipient=RuntimeRole.Browser});
         Invalid(Oracle.WrongRoute,header with{Recipient=RuntimeRole.Animation});

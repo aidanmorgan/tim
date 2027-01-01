@@ -8,7 +8,7 @@ namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
-    private HashSet<PhysicalRequestTarget> _requestTargets = new(4);
+    private readonly HashSet<PhysicalRequestTarget> _requestTargets = new(4);
 
     private delegate bool RequestExists(WorkshopPhysicsEngine engine, PhysicalRequestTarget target,
         ReadOnlySpan<byte> world, PhysicsWorldLayout layout);

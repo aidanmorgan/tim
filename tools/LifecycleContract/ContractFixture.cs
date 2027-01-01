@@ -45,7 +45,7 @@ public sealed record Schema(
     [property:JsonRequired] uint StepTicks);
 public static class ContractFixture
 {
-    static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly JsonSerializerOptions JsonOptions = new()
     { UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow };
     public static Schema Read(string json)
     {

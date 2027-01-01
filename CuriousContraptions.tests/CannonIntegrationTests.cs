@@ -343,7 +343,7 @@ public sealed class CannonIntegrationTests
     public async Task OpeningTheMuzzleGateDoesNotReplayAnExpiredRequest()
     {
         var vertical = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
-        IWorkshopInstance Part(string kind, ulong id, Vector3 position, Quaternion rotation) =>
+        static IWorkshopInstance Part(string kind, ulong id, Vector3 position, Quaternion rotation) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new(kind), new(id), position.X, position.Y, position.Z,
                 rotation.X, rotation.Y, rotation.Z, rotation.W);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),

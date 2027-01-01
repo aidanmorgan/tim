@@ -18,7 +18,7 @@ internal static class TestRepository
     public static string Fixtures => Path.Combine(Root, "tools", "E2eRunner.Tests", "Fixtures");
 
     /// <summary>Tracked plus untracked-but-not-ignored files under the given pathspecs.</summary>
-    public static IReadOnlyList<string> ListFiles(params string[] pathspecs) =>
-        [.. Processes.Git(Root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", .. pathspecs])
+    public static async Task<IReadOnlyList<string>> ListFilesAsync(params string[] pathspecs) =>
+        [.. (await Processes.GitAsync(Root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", .. pathspecs]))
             .Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(path => File.Exists(Path.Combine(Root, path))).Distinct().Order(StringComparer.Ordinal)];
 }

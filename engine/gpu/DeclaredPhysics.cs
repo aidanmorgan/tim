@@ -6,6 +6,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Bundle;
+using System.Threading;
 
 namespace CuriousContraptions.Gpu;
 
@@ -17,7 +18,7 @@ public static class DeclaredPhysics
 {
     private static ImmutableDictionary<PartId, BundleEntry>? _entries;
     private static string? _identity;
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
 
     public static IReadOnlyDictionary<PartId, BundleEntry> Entries => _entries ??
         throw new InvalidOperationException("The physical element bundle is not installed.");

@@ -177,6 +177,7 @@ dotnet_diagnostic.IDE0029.severity = warning
 dotnet_diagnostic.IDE0030.severity = warning
 dotnet_diagnostic.IDE0033.severity = warning
 dotnet_diagnostic.IDE0036.severity = warning
+dotnet_diagnostic.IDE0040.severity = warning
 dotnet_diagnostic.IDE0041.severity = warning
 dotnet_diagnostic.IDE0043.severity = warning
 dotnet_diagnostic.IDE0054.severity = warning
@@ -204,10 +205,12 @@ dotnet_diagnostic.IDE0220.severity = warning
 dotnet_diagnostic.IDE0240.severity = warning
 dotnet_diagnostic.IDE0241.severity = warning
 dotnet_diagnostic.IDE0250.severity = warning
+dotnet_diagnostic.IDE0251.severity = warning
 dotnet_diagnostic.IDE0260.severity = warning
 dotnet_diagnostic.IDE0280.severity = warning
 dotnet_diagnostic.IDE0302.severity = warning
 dotnet_diagnostic.IDE0304.severity = warning
+dotnet_diagnostic.IDE0330.severity = warning
 dotnet_diagnostic.IDE0340.severity = warning
 dotnet_diagnostic.IDE0360.severity = warning
 dotnet_diagnostic.IDE0380.severity = warning
@@ -258,7 +261,7 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Worksho
 [ui/MachineKeeper.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.MachineKeeper.FailureOf(System.Threading.Tasks.Task,System.Boolean)
 [ui/WorkshopPuzzle.cs]
-dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
+dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(CuriousContraptions.Gpu.PuzzleId)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
 
 # Test synchronization context that records every exception that a press or an input lets escape, so a test can assert
 # that none did (an escape ends the .NET runtime in the browser). Recording all of them is its only purpose.

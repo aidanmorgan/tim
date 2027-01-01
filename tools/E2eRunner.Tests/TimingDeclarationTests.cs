@@ -17,9 +17,9 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CatalogueAndSuiteFilesAreABijection()
+    public async Task CatalogueAndSuiteFilesAreABijection()
     {
-        var files = TestRepository.ListFiles("tools/e2e").Where(SuiteCatalogue.IsSuitePath).ToArray();
+        var files = (await TestRepository.ListFilesAsync("tools/e2e")).Where(SuiteCatalogue.IsSuitePath).ToArray();
         var declared = SuiteCatalogue.All.Select(declaration => SuiteCatalogue.RelativePath(declaration.Id)).ToArray();
         AssertNone(files.Except(declared).Select(file => $"{file}: undeclared suite (add a SuiteId and a catalogue entry)")
             .Concat(declared.Except(files).Select(file => $"{file}: declared but missing"))
@@ -82,6 +82,8 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     private static partial Regex StringLiteral();
     [GeneratedRegex(@"\b(ToolKind|WorkshopLevel)\.(\w+)\b")]
     private static partial Regex DriverMember();
+    [GeneratedRegex(@"\b(ToolKind|WorkshopLevel)\s+as\s+\w+")]
+    private static partial Regex RenamedEnum();
     [GeneratedRegex(@"export enum (\w+) \{([^}]*)\}")]
     private static partial Regex ExportedEnum();
     [GeneratedRegex(@"(\w+)\s*=\s*'([^']*)'")]
@@ -97,6 +99,17 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
         return EnumMember().Matches(declaration.Groups[2].Value).ToDictionary(member => member.Groups[1].Value, member => member.Groups[2].Value);
     }
 
+    /// <summary>The comparison below finds the driver's enums by their names, so a suite that gives one another name would go uncompared.</summary>
+    private static IEnumerable<string> RenamedEnums(string name, ScannedSource source) => RenamedEnum().Matches(source.Code)
+        .Select(renamed => $"{name}:{source.LineOf(renamed.Index)} renames {renamed.Groups[1].Value}; import it by its own name");
+
+    [Theory]
+    [InlineData("import { ToolKind as Kind } from './workshop-driver.ts';", "suite:1 renames ToolKind; import it by its own name")]
+    [InlineData("import {\n    WorkshopDriver,\n    WorkshopLevel\n        as Level,\n} from './workshop-driver.ts';", "suite:3 renames WorkshopLevel; import it by its own name")]
+    [InlineData("import { ToolKind, WorkshopDriver as Driver } from './workshop-driver.ts'; // ToolKind as Kind", null)]
+    public void ASuiteMustNotRenameAnEnumOfTheDriver(string text, string? violation) =>
+        Assert.Equal(violation is null ? [] : [violation], RenamedEnums("suite", new ScannedSource(text)));
+
     [Fact]
     public void LiteralPlacementsAndLevelsAreDeclared()
     {
@@ -108,6 +121,7 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
         {
             var name = SuiteCatalogue.FileName(declaration.Id);
             var source = new ScannedSource(TestRepository.Read(SuiteCatalogue.RelativePath(declaration.Id)));
+            violations.AddRange(RenamedEnums(name, source));
             foreach (Match call in PlacingCall().Matches(source.Code))
             {
                 var open = call.Index + call.Length - 1;
@@ -163,7 +177,7 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
     public void ElementPackagesMatchDirectoriesAndBundle()
     {
         var directories = Directory.EnumerateDirectories(Path.Combine(TestRepository.Root, "elements")).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal);
-        var context = new ImpactContext(TestRepository.Root, _ => null);
+        var context = new ImpactContext(TestRepository.Root, _ => Task.FromResult<string?>(null));
         Assert.NotNull(context.Packages);
         Assert.Equal(directories, context.Packages.Keys.Order(StringComparer.Ordinal));
         var bundle = ImpactContext.BundleElements(TestRepository.Read(ImpactContext.BundlePath));

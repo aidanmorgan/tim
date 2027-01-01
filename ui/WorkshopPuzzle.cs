@@ -7,20 +7,9 @@ namespace CuriousContraptions;
 
 public partial class Workshop
 {
-    private Label _success = null!;
-    private PuzzleId[] _puzzleChoices = [];
-    private int CurrentPuzzleIndex => Array.IndexOf(_puzzleChoices, World.Construction.Puzzle.Id);
-
-    private void SelectModeFromPicker(int index) => AskToBuild(() => SelectModeAsync(index), () => _picker.Select(CurrentPuzzleIndex));
-
-    private async Task<bool> SelectModeAsync(int index)
+    private async Task<bool> SelectModeAsync(PuzzleId level)
     {
-        try
-        {
-            if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
-            var level = _puzzleChoices[index];
-            return await OpenLevelAsync(level, await Fetched(_keeper.ReadAsync(level)));
-        }
+        try { return await OpenLevelAsync(level, await Fetched(_keeper.ReadAsync(level))); }
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics, RefusedRequest.Lesson);
@@ -34,7 +23,7 @@ public partial class Workshop
         var id = World.Construction.Puzzle.Id;
         var authored = id.IsAuthored;
         var presentation = authored ? PuzzleCatalogue.Presentation(id) : null;
-        _picker.Select(CurrentPuzzleIndex);
+        SelectLevel();
         _inventory = authored ? WorkshopInventoryPolicy.Authored(World.Construction.Puzzle) : World.Registry.Free;
         _title.Text = TitleOf(id);
         _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Back to building restores its starting arrangement.";

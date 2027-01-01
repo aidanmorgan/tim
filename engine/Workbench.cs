@@ -35,6 +35,11 @@ public static class Workbench
     public static bool Over(Vector3 point) => MathF.Abs(point.X) <= WorkbenchSolids.Deck.HalfExtents.X &&
         MathF.Abs(point.Z) <= WorkbenchSolids.Deck.HalfExtents.Z;
 
+    /// <summary>A way along the bench from its middle, no longer than to its edge. So far can the camera go, and some of the bench stays on the
+    /// page.</summary>
+    public static Vector3 Within(Vector3 way) => new(Mathf.Clamp(way.X, -WorkbenchSolids.Deck.HalfExtents.X, WorkbenchSolids.Deck.HalfExtents.X), 0,
+        Mathf.Clamp(way.Z, -WorkbenchSolids.Deck.HalfExtents.Z, WorkbenchSolids.Deck.HalfExtents.Z));
+
     private static Vector3 Vector(MetreVector value) => new(value.X, value.Y, value.Z);
 
     private static Color Colour(WorkbenchColour role) => role switch

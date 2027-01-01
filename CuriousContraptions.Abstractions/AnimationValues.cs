@@ -26,13 +26,13 @@ public static class AnimationNumbers
     public static float Unit(float value)
     {
         Finite(value);
-        if (value < (float)0 || value > (float)1) throw new ArgumentOutOfRangeException(nameof(value));
+        if (value < 0 || value > 1) throw new ArgumentOutOfRangeException(nameof(value));
         return value;
     }
     public static float SignedUnit(float value)
     {
         Finite(value);
-        if (value < (float)(-1) || value > (float)1) throw new ArgumentOutOfRangeException(nameof(value));
+        if (value < -1 || value > 1) throw new ArgumentOutOfRangeException(nameof(value));
         return value;
     }
     public static float OscillationCoefficient(float value)
@@ -196,8 +196,8 @@ public readonly record struct AnimationValue
     {
         SameProperty(from, to);
         AnimationNumbers.Unit(progress.Value);
-        if (progress.Value == (float)0) return from;
-        if (progress.Value == (float)1) return to;
+        if (progress.Value == 0) return from;
+        if (progress.Value == 1) return to;
         return FromScalar(from.Property, AnimationNumbers.Interpolate(from.Number, to.Number, progress.Value));
     }
     public static AnimationValue FromScalar(AnimationProperty property, float value)

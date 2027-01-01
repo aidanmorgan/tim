@@ -5,7 +5,9 @@ import test from 'node:test';
 import { CheckList, RunWords, changedShare, missingNames, partsNamed, runWords, saysConnected, saysFault } from './playtest-judgement.js';
 import type { Fault, Watched } from './playtest-judgement.js';
 
-for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.']) {
+for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.',
+    'Not solved yet: Switch was set off, but Lamp never came on. Press Back to building to change the machine.', 'Solved. That was the last lesson. Press Back to building; your machine is still there.',
+    'Solved. Go on to the next lesson, or press Back to building; your machine is still there.']) {
     test(`a Run goes on: ${line}`, () => { assert.equal(runWords(line), RunWords.GoesOn); });
 }
 test('a Run that has had its time is over', () => {
@@ -18,11 +20,11 @@ for (const line of ['This device could not keep up with the machine. Press Back 
     test(`a Run is not known to go on: "${line}"`, () => { assert.equal(runWords(line), RunWords.Unknown); });
 }
 
-for (const line of ['Something went wrong, and it was logged. Reload the page.', 'This lesson does not use this part.', 'The lesson does not allow this, so nothing changed.', 'There are no more of these parts to place.', 'Two parts would start inside each other. Move one of them away.']) {
+for (const line of ['Something went wrong, and it was logged. Reload the page.', 'This lesson does not use this part.', 'The lesson does not allow this, so nothing changed.', 'There are no more of these parts to place.', 'Capacity must be between 60 and 14400 J.', 'Teeth must be a whole number between 8 and 60.', 'Two parts would start inside each other. Move one of them away.']) {
     test(`the player's edit was refused: ${line}`, () => { assert.equal(saysFault(line), true); });
 }
 // Defect: a lesson or an ordinary answer is taken for a fault because of one of its words.
-for (const line of ['Connected: Battery to Flipper, Strike.', 'Drag the part to slide it, or choose Move or Turn.', 'Run the motor only briefly. The spring shoots the ball after it has stopped.']) {
+for (const line of ['Connected: Battery to Flipper, Strike.', 'Capacity can be at most 14400 J, so it is set to that.', 'Drag the part to slide it, or choose Move or Turn.', 'Run the motor only briefly. The spring shoots the ball after it has stopped.']) {
     test(`the player builds on: ${line}`, () => { assert.equal(saysFault(line), false); });
 }
 

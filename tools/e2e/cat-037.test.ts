@@ -16,17 +16,14 @@
 // 5. Reset pulse (AC3): Switch → Delay (1 s) → ResetIn; On (gate open, Gold) after the Set, then Off (closed, Slate) after the Reset.
 // 6. Persistence (AC6): reload, Load the Set/Delay/Reset machine, verify distinct sockets and replay identical behaviour.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 const BLADE_BODY_ID = '4294967810'; // SliderBody(1, 0): (1 << 32) + 256 + 1 * 256 + 2
 const LATCH_TARGET = '4';           // ActivationTarget(latch node 2) = 2 + 2

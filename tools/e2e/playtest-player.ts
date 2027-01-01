@@ -6,11 +6,11 @@
 // action. The game logs a stopped tick to the console too, but only the status line says that a Run goes on.
 import { execFile } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { BrowserContext, BrowserType, Page } from 'playwright';
+import { chromium } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { RunWords, changedShare, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
@@ -19,8 +19,6 @@ import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
 import { clipOf, wholeFrames } from './playtest-clip.ts';
 import type { Frame } from './playtest-clip.ts';
 
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as { readonly chromium: BrowserType };
 const execute = promisify(execFile);
 
 /** The groups of the parts list, in its order, by the names the bundle writes. */
@@ -232,7 +230,9 @@ export class Player implements Watched {
             const found = seen.find(line => plain(line.text) === wanted) ?? seen.find(line => nearly(plain(line.text), wanted))
                 ?? seen.findLast(line => plain(line.text).startsWith(wanted))
                 // An icon beside a label can be read as a letter or two before it.
-                ?? seen.find(line => plain(line.text).endsWith(wanted) && plain(line.text).length <= wanted.length + 2);
+                ?? seen.find(line => plain(line.text).endsWith(wanted) && plain(line.text).length <= wanted.length + 2)
+                // The list of lessons shows "10. A gentle turn", with a mark before the number.
+                ?? seen.find(line => plain(line.text.replace(/^.{1,8}?\. /u, '')) === wanted);
             if (found !== undefined) return found;
             // A narrow panel wraps a long label: its second line stands centred just under the first.
             for (const first of seen) {

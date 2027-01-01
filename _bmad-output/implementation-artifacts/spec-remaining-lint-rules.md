@@ -28,7 +28,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does: its types come from the Playwright of this Mac, which GitHub does not have.
+No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does ([the types of the browser suites](#the-types-of-the-browser-suites)).
 
 The last 20 rules had findings in those six files only, checked beforehand with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, repaired earlier. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
@@ -64,6 +64,20 @@ They are seven lines in `workshop-wire.ts` and `cat-020.test.ts`, and each names
 
 `LiteralPlacementsAndLevelsAreDeclared` in `TimingDeclarationTests` looked for texts in the calls that place a part or choose a level. It now looks for the members of the driver's enums and reads their texts from the driver, so it compares the same names with the catalogue as before. It also fails when a call is given a text, when a member does not exist, and when it finds no placement or no level at all.
 
+# The types of the browser suites
+
+The one code check compiles `tools/e2e` too, after the builds, as the step `tsc-e2e`. Before, only two tests did, and those waited for the browser phase, so a type error in the playtest came out only when somebody played. `package.json` pins `playwright` (the owner approved the package). Installs start no scripts, so no browser is downloaded.
+
+The suites and the playtest also run with that pinned package. Before, eight files loaded the Playwright of the Homebrew MCP by its path, so the types and the run could come from two versions (the review of `62174d1d`). Six of them read only Playwright's picture reader, which is part of `playwright-core`; it is pinned by name too, and the few types they need are in `playwright-pictures.d.ts`. The lint rule `no-second-playwright-ts` refuses a path to another installation, also a relative one.
+
+Deleted: `TypeCheck.cs`, a second compiler (6.0.3) with its own type packages from the npx cache, that nothing but tests started, and `TypeCheckTests` with its two deferred tests. The step `tsc-e2e` covers the first, that every suite compiles. `TheCompilerRefusesAMemberThatPlaywrightDoesNotHave` covers the second, that the real compiler refuses a member that is not there; it runs in every round. Two tests in `TypeCheckBoundaryTests` go with that compiler; they refused when it was missing. 13 tests of the runner stay deferred.
+
+A file elsewhere that only `tools/e2e` imports counts as checked now, so `strict-types.ts` needs no folder for each project any more.
+
+`LiteralPlacementsAndLevelsAreDeclared` also refuses a suite that imports one of the two enums under another name, because it would find nothing to compare in that suite (the blind re-review of `ea4a1035`).
+
+The typed lint rules still leave `tools/e2e` out: they have 784 findings there, 574 of them `no-non-null-assertion`.
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
@@ -95,6 +109,8 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- On the clean commit `6f01a9c9`, which changes only the rule `no-second-playwright-ts` and its cases: the hook and `lint:check` passed; `CSharpStaticGateTests` and `CheckCommandTests`: 141 and 57 passed, 0 failed, 0 skipped. Run `20270101T123456.8972140Z-0f0a8807`. Logs: `logs-playwright-rule`. The run before it, `20270101T123440.8224990Z-aa435e78`, failed: 11 tests of `CSharpStaticGateTests` refused to start because `CSHARP_STATIC_GATE_BINLOGS` was not set. The run that passed used the compiler logs of `73751ff4`; no C# lies between the two commits.
+- On the clean commit `73751ff4`, the types of the browser suites: five new compiler logs with 0 warnings; `check.ts --built` passed, with `tsc-e2e` in it; 25 classes: 589 passed in `E2eRunner.Tests` and 362 in `CuriousContraptions.tests`, 0 failed, 0 skipped; 5 deferred browser tests are left out. Run `20270101T121145.2554470Z-17b51f56`. Logs: `logs-e2e-types-3`. `playtest.ts --smoke` on the live page: 5 of 5, in the installed Google Chrome; no browser was downloaded. Report: `playtest-73751ff4/report.md`.
 - On the clean commit `48d5491f`, which holds main at `6342a2bb` (the asynchronous rules for C#): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `EventRingConsumerTests` and `ElementIsolationTests`: 263 passed, 0 failed, 0 skipped. Run `20270101T081359.3834480Z-0da14347`. Logs: `logs-style-merge-2`. The results below stand for it: between `528e1907` and `48d5491f` no `.ts` or `.json` file changed. The merge did change C#, `.editorconfig`, `Directory.Build.props` and `Directory.Build.targets`, and `WorkshopWireBuildTests` and `TypeCheckBoundaryTests` build with copies of some of these. Main's own runs cover that part: 910 and 378 passed on `6342a2bb`, and the Chrome start on `7b909676`, after which only texts and the ring guard changed.
 - On the clean commit `528e1907`, the style rules on main at `79bf418b`. Logs: `logs-style-final`.
   - Five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped. Run `20270101T070532.7125300Z-4f828ab9`.

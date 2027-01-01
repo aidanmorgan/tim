@@ -167,7 +167,7 @@ public sealed class SignalBundleValidatorTests
     {
         var port = new PortId("ActivationOut");
         var delay = Entry("delay") with { Footprint = default, Colliders = [] };
-        IReadOnlyList<BundleError> Bound(BundleEntry entry, GeometryTarget target) =>
+        static IReadOnlyList<BundleError> Bound(BundleEntry entry, GeometryTarget target) =>
             Check(entry with { GeometryBindings = [new(target, GeometryComponent.OffsetY, new("delay_seconds"), .5f, -.5f)] });
         Assert.Empty(Bound(delay, GeometryTarget.ForPort(port)));
         foreach (var target in new[] { GeometryTarget.ForCollider(0), GeometryTarget.ForHinge(0), GeometryTarget.ForRim(port) })

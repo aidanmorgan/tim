@@ -8,7 +8,7 @@ internal static class BuildImpact
 {
     public const string Solution = "CuriousContraptions.slnx";
 
-    public static IReadOnlySet<PartId>? Parts(string path, ImpactContext context)
+    public static async Task<IReadOnlySet<PartId>?> Parts(string path, ImpactContext context)
     {
         try
         {
@@ -16,7 +16,7 @@ internal static class BuildImpact
             var parts = new HashSet<PartId>();
             if (path == Solution)
             {
-                var before = Parse(context.ReadBase(path));
+                var before = Parse(await context.ReadBaseAsync(path).ConfigureAwait(false));
                 var after = Parse(context.ReadHead(path));
                 if (before is null || after is null) return null;
                 var oldProjects = Projects(before);
@@ -35,8 +35,8 @@ internal static class BuildImpact
             {
                 if (PackageProject(path, context) is not { } part) return null;
                 parts.Add(part);
-                if (context.ReadBase(path) is null && context.ReadHead(path) is null) return null;
-                foreach (var text in new[] { context.ReadBase(path), context.ReadHead(path) })
+                if (await context.ReadBaseAsync(path).ConfigureAwait(false) is null && context.ReadHead(path) is null) return null;
+                foreach (var text in new[] { await context.ReadBaseAsync(path).ConfigureAwait(false), context.ReadHead(path) })
                 {
                     if (text is null) continue;
                     var document = Parse(text);
@@ -44,14 +44,14 @@ internal static class BuildImpact
                 }
             }
 
-            if (!IncludeConsumers(path, context, parts)) return null;
+            if (!await IncludeConsumers(path, context, parts).ConfigureAwait(false)) return null;
             return parts;
         }
         catch (XmlException) { return null; }
         catch (ArgumentException) { return null; }
     }
 
-    private static bool IncludeConsumers(string path, ImpactContext context, HashSet<PartId> parts)
+    private static async Task<bool> IncludeConsumers(string path, ImpactContext context, HashSet<PartId> parts)
     {
         // Include both reference directions at the edit, then transitive consumers; cycles terminate in the set.
         var changed = true;
@@ -61,7 +61,7 @@ internal static class BuildImpact
             foreach (var (directory, part) in context.Packages!)
             {
                 var project = $"elements/{directory}/{directory}.csproj";
-                foreach (var text in new[] { context.ReadBase(project), context.ReadHead(project) })
+                foreach (var text in new[] { await context.ReadBaseAsync(project).ConfigureAwait(false), context.ReadHead(project) })
                 {
                     if (text is null) continue;
                     var document = Parse(text);

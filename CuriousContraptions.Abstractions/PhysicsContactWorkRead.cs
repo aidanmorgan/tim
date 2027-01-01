@@ -27,16 +27,16 @@ public readonly struct PhysicsContactWorkRead
                 throw new ArgumentException("Contact-work identities must be unique and ordered.");
         }
     }
-    public ContactWorkRead this[int index] => index >= 0 && index < Count ? _values![index] :
+    public ContactWorkRead this[int index] => index >= 0 && index < Count ? _values[index] :
         throw new ArgumentOutOfRangeException(nameof(index));
 
     public bool HasSameBits(PhysicsContactWorkRead other)
     {
         if (Count != other.Count) return false;
         for (var i=0; i<Count; i++)
-            if (_values![i].Id != other._values![i].Id || _values![i].Owner != other._values![i].Owner ||
-                _values![i].OccurrenceCount != other._values![i].OccurrenceCount ||
-                _values![i].Store != other._values![i].Store) return false;
+            if (_values[i].Id != other._values[i].Id || _values[i].Owner != other._values[i].Owner ||
+                _values[i].OccurrenceCount != other._values[i].OccurrenceCount ||
+                _values[i].Store != other._values[i].Store) return false;
         return true;
     }
 

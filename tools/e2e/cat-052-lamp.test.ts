@@ -19,9 +19,9 @@
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
 import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
+import { PNG } from 'playwright-core/lib/utilsBundle';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
@@ -29,9 +29,6 @@ import { decodeSavedConstruction, authoredState, declaredPorts } from './worksho
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { lastOf } from './last-of.ts';
-
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
 const LEVEL_REFUSAL = 'This needs a short signal. That one stays on.';

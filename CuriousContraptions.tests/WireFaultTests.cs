@@ -161,7 +161,7 @@ public sealed class WireFaultTests
         var response = PhysicalRead(tick);
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
         Assert.NotNull(decoded.Read.Motion);
-        var motion = decoded.Read.Motion!;
+        var motion = decoded.Read.Motion;
         Assert.Equal(tick == 0 ? 0 : 4, motion.Count);
         Assert.Equal(tick == 0 ? 0u : 4u, motion.Substeps);
         Assert.Equal(tick == 0 ? 0u : (uint)(tick * 4 - 4), motion.FirstOrdinal);

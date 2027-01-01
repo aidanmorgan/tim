@@ -287,7 +287,7 @@ public sealed class ShapeRouteTests
         var (shape, extent) = kind == ColliderShapeKind.Tube
             ? (new HollowPartner(kind, Vector3.Zero, u0, u1, u2, .3f, .2f, .1f, 0f), MathF.Sqrt(.1f * .1f + .3f * .3f))
             : (new HollowPartner(kind, Vector3.Zero, u0, u1, u2, .2f, .05f, .1f, .4f), MathF.Sqrt(.1f * .1f + .4f * .4f));
-        HollowPartner Region(float radius) =>
+        static HollowPartner Region(float radius) =>
             new(ColliderShapeKind.Cylinder, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, radius, radius, 1f, radius);
         Assert.NotEqual(Vector3.UnitY, shape.U1);
         Assert.True(CylindricalContainmentQuery.Contains(Region(extent + Margin), shape, 0f));

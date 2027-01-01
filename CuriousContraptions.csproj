@@ -61,6 +61,12 @@
         <Compile Include="ui/EngineLog.cs" />
         <Compile Include="ui/WorkshopKeeping.cs" />
         <Compile Include="ui/WorkshopSaves.cs" />
+        <Compile Include="ui/WorkshopKeys.cs" />
+        <Compile Include="ui/WorkshopLevels.cs" />
+        <Compile Include="ui/WorkshopMenu.cs" />
+        <Compile Include="ui/WorkshopReasons.cs" />
+        <Compile Include="ui/WorkshopStanding.cs" />
+        <Compile Include="ui/WorkshopUndo.cs" />
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopRejectionWords.cs" />
