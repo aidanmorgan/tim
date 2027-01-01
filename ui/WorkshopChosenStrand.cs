@@ -29,15 +29,13 @@ public partial class Workshop
 
     /// <summary>Where the player last chose something by a click, and in which picture. A further click there goes on to what lies behind.</summary>
     private readonly record struct LastClick(Vector2 At, BenchView View, InstalledParts Machine);
-    /// <summary>What decides which strand a click at the pointer would take.</summary>
-    private readonly record struct PointedFor(Vector2 At, BenchView View, int Strands, bool Free, ChosenStrand? Chosen, MachinePart? Part, LastClick? Last,
-        MarksFor? Marks);
     /// <summary>What the bands were drawn for.</summary>
     private readonly record struct BandsFor(ChosenStrand? Pointed, ChosenStrand? Chosen, BenchView View, int Strands);
 
     private ChosenStrand? _strand, _pointedStrand;
     private LastClick? _lastClick;
-    private PointedFor _pointedFor;
+    /// <summary>The view in which the strand under the pointer was last looked for.</summary>
+    private BenchView _pointedIn;
     private BandsFor _bandsFor;
     private DrawnPieces _pieces = new(default, -1, [], []);
 
@@ -293,16 +291,15 @@ public partial class Workshop
         _drawing.Band(picture);
     }
 
-    /// <summary>Finds what a click at the pointer would take, by the rule of the click itself.</summary>
+    /// <summary>Finds in each frame what a click at the pointer would take, by the rule of the click itself: under a resting pointer a part can
+    /// come in front of the strand or go away. Most frames end at the first look, for strands near the pointer.</summary>
     private void PointAtStrand(BenchView view)
     {
-        var pointed = new PointedFor(_pointer, view, _strandChanges, TakesPointer, _strand, _selected, _lastClick, _marksFor);
-        if (pointed == _pointedFor) return;
         // While the view turns nothing is marked: each picture of it would need the outlines of all parts again.
-        var turns = view != _pointedFor.View;
-        _pointedFor = turns ? pointed with { Free = false } : pointed;
+        var turns = view != _pointedIn;
+        _pointedIn = view;
         _pointedStrand = null;
-        if (turns || !pointed.Free || StrandPicking.Near(PiecesIn(view).OnPage, _pointer, StrandPicking.Reach).IsEmpty ||
+        if (turns || !TakesPointer || StrandPicking.Near(PiecesIn(view).OnPage, _pointer, StrandPicking.Reach).IsEmpty ||
             MarkAt(_pointer, _markPlaces) is not null || _rotationGizmo.HasHandleAt(_camera, _pointer)) return;
         _pointedStrand = TakenByClick(AimAt(_pointer))?.Strand;
     }

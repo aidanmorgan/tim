@@ -277,7 +277,12 @@ public sealed partial class PalettePlacementTests
         Assert.Contains("nothing", beside);
         Assert.DoesNotContain("Battery to Electric motor", beside);
 
+        Press(scene, EmptyBench(scene));
+        MoveTo(scene, at);
+        Assert.Empty(Bands(scene));
         Install(scene, scene.World.Construction with { Instances = new([.. scene.World.Construction.Instances.Take(2)]) });
+        Frame(scene);
+        Assert.Single(Bands(scene)); // The wall is gone from before the wire, and the pointer has not moved.
         Assert.All(TakenAbove(), taken => Assert.Equal("Battery to Electric motor", taken)); // Control: nothing hides the wire.
 
         // The places up to 18 units above the wire, all within the reach of a click and below the tools at the top of the page.
@@ -292,8 +297,41 @@ public sealed partial class PalettePlacementTests
         })];
     });
 
+    /// <summary>In a Run a ball falls past in front of a wire while the pointer rests on it: the mark goes and comes with what a click there
+    /// takes. failure: the wire stays marked while the ball covers it, and the click takes the ball.</summary>
+    [Fact]
+    public Task TheMarkUnderARestingPointerFollowsAPartThatFallsPast() => OnTheRealMachine((scene, harness) =>
+    {
+        var at = OnPage(scene, WireWith(scene, "ball", middle => middle - Away(scene) * 1.5f + Vector3.Up * 1.5f));
+        Phase(scene, WorkshopSimulationPhase.Running);
+        MoveTo(scene, at);
+        Assert.Single(Bands(scene));
+
+        FallUntil(ball => ball.DistanceTo(at) < 12); // The ball is over 20 units wide on the page to each side.
+        Assert.Empty(Bands(scene));
+        Assert.Null(WordsAtPointer(scene));
+        Press(scene, at);
+        Assert.Equal(DescriptionOf("ball"), PanelWords(scene));
+
+        Strike(scene, Key.Escape, Key.Escape);
+        FallUntil(ball => ball.Y > at.Y + 80);
+        Assert.Single(Bands(scene));
+        Press(scene, at);
+        Assert.Equal("Battery to Electric motor", PanelWords(scene));
+
+        void FallUntil(Func<Vector2, bool> there)
+        {
+            for (var tick = 0; !there(OnPage(scene, PartOf(scene, 3).GlobalPosition)); tick++)
+            {
+                Assert.True(tick < 360, $"the ball did not come there in 3 s: {OnPage(scene, PartOf(scene, 3).GlobalPosition)}, pointer {at}");
+                Ended(harness.Advance(1));
+                Frame(scene);
+            }
+        }
+    });
+
     /// <summary>player-experience.md, 4.8, in the front view: a part at another depth is pale, takes no press and hides nothing. failure: the
-    /// player sees a wire through a pale wall and cannot choose it.</summary>
+    /// player sees a wire through a pale wall and cannot choose it, or the mark under a resting pointer stays when the depth changes.</summary>
     [Fact]
     public Task AStrandBehindAPalePartIsChosenInTheFrontView() => OnTheRealMachine(scene =>
     {
@@ -304,7 +342,11 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Battery to Electric motor", PanelWords(scene));
 
         Strike(scene, Key.Escape, Key.Escape);
+        MoveTo(scene, OnPage(scene, at));
+        Assert.Single(Bands(scene));
         for (var step = 0; step < 3; step++) Strike(scene, Key.Pageup, Key.Pageup);
+        Frame(scene);
+        Assert.Empty(Bands(scene)); // The pointer has not moved, and a click takes the wall now.
         Press(scene, OnPage(scene, at));
         Assert.Equal(DescriptionOf("wall"), PanelWords(scene)); // Control: at the wall's own depth it is solid.
     });
