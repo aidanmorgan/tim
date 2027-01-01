@@ -172,21 +172,27 @@ public partial class Workshop
                 if (mark.Sockets.Length == 1) picture.Mark(kind, _points[mark.Sockets[0]].Port.Direction, mark.At, look);
                 else picture.Group(kind, mark.At, mark.Sockets.Length, look);
             }
-            var named = Enumerable.Range(0, _marks.Length).Where(i => _marks[i].Sockets.Length == 1 && _points[_marks[i].Sockets[0]].End.Part == shown.Named)
-                .Select(i => (Mark: i, _points[_marks[i].Sockets[0]].Words)).ToArray();
-            var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => new NameWish(name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X),
-                _nameDirections.TryGetValue(EndOf(name.Mark), out var kept) ? kept : null)).ToArray());
-            _nameDirections = named.Zip(places).ToDictionary(row => EndOf(row.First.Mark), row => row.Second.Direction);
-            for (var i = 0; i < named.Length; i++)
-            {
-                var (mark, words) = named[i];
-                if (places[i].Lead is { } lead) picture.Lead(lead, _marks[mark].At);
-                picture.Label(places[i].Place, words, mark == hovered && LookOf(_marks[mark], true) == MarkLook.Aimed);
-            }
+            PaintPointNames(picture, shown.Named, hovered);
         }
         else _nameDirections = [];
         if (_markedNames is { } names) PaintMarkedNames(picture, names);
         _drawing.Paint(picture);
+    }
+
+    /// <summary>The names of the points of the part that the player has pointed at.</summary>
+    private void PaintPointNames(BenchPicture picture, GpuBodyId? part, int? hovered)
+    {
+        var named = Enumerable.Range(0, _marks.Length).Where(i => _marks[i].Sockets.Length == 1 && EndOf(i).Part == part)
+            .Select(i => (Mark: i, _points[_marks[i].Sockets[0]].Words)).ToArray();
+        var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => new NameWish(name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X),
+            _nameDirections.TryGetValue(EndOf(name.Mark), out var kept) ? kept : null)).ToArray());
+        _nameDirections = named.Zip(places).ToDictionary(row => EndOf(row.First.Mark), row => row.Second.Direction);
+        for (var i = 0; i < named.Length; i++)
+        {
+            var (mark, words) = named[i];
+            if (places[i].Lead is { } lead) picture.Lead(lead, _marks[mark].At);
+            picture.Label(places[i].Place, words, mark == hovered && LookOf(_marks[mark], true) == MarkLook.Aimed);
+        }
 
         ConnectionEnd EndOf(int mark) => _points[_marks[mark].Sockets[0]].End;
     }
