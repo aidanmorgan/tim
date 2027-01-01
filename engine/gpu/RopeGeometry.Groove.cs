@@ -61,7 +61,7 @@ public static partial class RopeGeometry
         if (kept.RopeLiesOn && LiesInGroove(wheel, kept.Normal)) return Slide(kept, wheel, previous, next);
         var beside = FollowPlane(kept, previous.To, next.To);
         if (!LiesInGroove(wheel, beside.Normal)) return beside;
-        return Slant(wheel, beside.Normal, previous, next, Turning(previous.To, next.To, beside)) is { Sweep: > 0f }
+        return Slant(wheel, beside.Normal, previous, next, Turning(wheel, previous.To, next.To, beside)) is { Sweep: > 0f }
             ? Slide(beside, wheel, previous, next) : beside;
     }
 
@@ -133,7 +133,7 @@ public static partial class RopeGeometry
     private static RouteGuideState Slide(RouteGuideState kept, RouteGuide wheel, RouteSide previous, RouteSide next)
     {
         var normal = kept.Normal;
-        if (Slant(wheel, normal, previous, next, Turning(previous.To, next.To, kept)) is not { Sweep: > 0f } here)
+        if (Slant(wheel, normal, previous, next, Turning(wheel, previous.To, next.To, kept)) is not { Sweep: > 0f } here)
             return FollowPlane(kept, previous.To, next.To);
         for (var step = 0; step < SlideSteps; step++)
         {
@@ -152,12 +152,12 @@ public static partial class RopeGeometry
             if (!moved) break;
             if (!(here.Sweep > 0f)) return FollowPlane(kept, previous.To, next.To);
             if (LiesInGroove(wheel, normal)) continue;
-            var beside = FollowPlane(Turned(kept, normal, here.Turning, previous.To, next.To), previous.To, next.To);
-            if (Slant(wheel, beside.Normal, previous, next, Turning(previous.To, next.To, beside)) is not { } way || way.Length > here.Length)
+            var beside = FollowPlane(Turned(kept, normal, here.Turning), previous.To, next.To);
+            if (Slant(wheel, beside.Normal, previous, next, Turning(wheel, previous.To, next.To, beside)) is not { } way || way.Length > here.Length)
                 beside = SlidOver(kept, normal, previous.To, next.To);
             if (!LiesInGroove(wheel, beside.Normal)) return beside;
         }
-        return Turned(kept, normal, here.Turning, previous.To, next.To);
+        return Turned(kept, normal, here.Turning);
     }
 
     /// <summary>The turn to where the slope ends if the length is bowl-shaped here, else a longest step down the slope.</summary>
@@ -200,15 +200,34 @@ public static partial class RopeGeometry
 
     /// <summary>How far a rope in the groove turns from one neighbour to the other, so that the arc is what the two straight pieces leave of it
     /// if they take off what they would in a plane that holds both (<see cref="Tangent"/>).</summary>
-    private static float TurningInGroove(RouteSide previous, RouteSide next, float radius, RouteGuideState state)
+    private static float TurningInGroove(RouteSide previous, RouteSide next, float radius, RouteGuideState state) =>
+        TurningInPlane(previous.To, next.To, state) - TakenAskew(previous, state.Normal, radius) - TakenAskew(next, state.Normal, radius);
+
+    /// <summary>How far a rope turns from one neighbour to the other in its own plane. In a groove the plane need not hold the neighbours, so
+    /// the angle between them in space does not say it. The angle in the plane leaves the full turns open. The way says them: near is a half
+    /// turn at most, and far more than that; each goes on for 60 degrees past the half turn, and up to 120 degrees past the direction in which
+    /// the neighbours meet (<see cref="KeptWay"/>), so that the turning never jumps where the way changes.</summary>
+    private static float TurningInPlane(Vector3 toPrevious, Vector3 toNext, RouteGuideState state)
     {
-        var (first, last) = (Flat(previous.To, state.Normal), Flat(next.To, state.Normal));
-        // The full turns are those of the neighbours' plane.
-        var inPlane = Turning(previous.To, next.To, state);
+        var (first, last) = (Flat(toPrevious, state.Normal), Flat(toNext, state.Normal));
         var turning = MathF.Atan2(Vector3.Dot(Vector3.Cross(first, last), state.Normal), Vector3.Dot(first, last));
-        turning += MathF.Tau * MathF.Round((inPlane - turning) / MathF.Tau);
-        return turning - TakenAskew(previous, state.Normal, radius) - TakenAskew(next, state.Normal, radius);
+        var middle = state.Way switch
+        {
+            RopeWay.Near => MathF.PI / 3f,
+            RopeWay.Far => 5f * MathF.PI / 3f,
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state.Way, "Unknown rope way.")
+        };
+        return turning + MathF.Tau * MathF.Round((middle - turning) / MathF.Tau);
     }
+
+    /// <summary>How far the rope turns on a wheel from one neighbour to the other: in the groove in its own plane, beside it in theirs.</summary>
+    private static float Turning(RouteGuide wheel, Vector3 toPrevious, Vector3 toNext, RouteGuideState state) =>
+        LiesInGroove(wheel, state.Normal) ? TurningInPlane(toPrevious, toNext, state) : Turning(toPrevious, toNext, state);
+
+    /// <summary><see cref="LegsAreTogether(Vector3, Vector3)"/> as the rope on this wheel sees the legs: in the groove in its own plane.</summary>
+    private static bool LegsAreTogether(RouteGuide wheel, Vector3 toPrevious, Vector3 toNext, RouteGuideState state) =>
+        LiesInGroove(wheel, state.Normal) ? LegsAreTogether(Flat(toPrevious, state.Normal), Flat(toNext, state.Normal))
+            : LegsAreTogether(toPrevious, toNext);
 
     /// <summary>How much more a straight piece takes off the turning than it would if the plane held the neighbour; it is never above 0 for a
     /// piece that runs along the wheel, as the neighbour is seen nearer in the plane than it is.</summary>

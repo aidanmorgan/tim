@@ -174,9 +174,10 @@ public sealed class RopeWheelPlaneTests
         { "over the first of two wheels", new(3.4f, -2f, 0f), [new(-.5f, -1.5f, 0f), new(-.5f, -1.5f, 1.5f), new(-.5f, -1.5f, -1.5f)], 2 }
     };
 
-    // W2 with a groove. The pull is at most 4.5, by the contract: across the end 3.7, from turning a plane that stands as far off it as the
-    // flanks can hold it, and along it 1 of the straight piece and 1.5 of its askew angle; 4.7 as inside a plain wheel is allowed. The rope never gets longer by more than step times pull. It gets
-    // shorter at once only where it slides into the groove or over a flank, and not where it stays in the groove or beside it.
+    // W2 with a groove. While the led end is outside the circle the pull is at most 4.5, by the contract: across the end 3.7, from turning a
+    // plane that stands as far off it as the flanks can hold it, and along it 1 of the straight piece and 1.5 of its askew angle. One line leads
+    // it through the wheel, where a plain wheel allows 4.7; that limit stands for all. The rope never gets longer by more than step times
+    // pull. It gets shorter at once only where it slides into the groove or over a flank, and not where it stays in the groove or beside it.
     [Theory]
     [MemberData(nameof(Lines))]
     [MemberData(nameof(OverTheFlankAndBack))]
@@ -194,6 +195,28 @@ public sealed class RopeWheelPlaneTests
             Assert.True(longer <= allowed && (longer >= -allowed || !held.SequenceEqual(InTheGroove(rope))), string.Create(CultureInfo.InvariantCulture,
                 $"{line}, at {rope.A}: {before.TotalLength} m became {now.TotalLength} m at a pull of {pull}"));
             Assert.True(pull <= 4.7f, string.Create(CultureInfo.InvariantCulture, $"{line}, at {rope.A}: a pull of {pull}"));
+            before = now;
+        }
+    }
+
+    // W2 with a groove. Both ends start in line under the wheel, are led aside in front of it, up past the height of its axle and back down. The
+    // rope stays in the groove, so its length changes by no more than each end's step times its pull, and .5 mm for the change of the pull
+    // within a step: 2.6 mm. failure: where the turning is the angle that the ends show in space, the rope gains a whole turn at once at the
+    // height of the axle: 1.732 m became 4.244 m.
+    [Fact]
+    public void ARopeInItsGrooveGainsNoTurnWhenBothEndsPassTheAxleInFrontOfTheWheel()
+    {
+        Vector3[] places = [new(.6f, -.8f, 0f), new(.6f, -.8f, .36f), new(.6f, .005f, .36f), new(.6f, -.3f, .36f)];
+        static Vector3 Across(Vector3 place) => place with { X = -place.X };
+        var rope = new Rope(Across(places[0]), places[0], new RouteGuide(Vector3.Zero, Radius, Groove));
+        var before = rope.Commit();
+        foreach (var place in places.Zip(places.Skip(1)).SelectMany(leg => Steps(leg.First, leg.Second, .001f)))
+        {
+            (rope.A, rope.B) = (Across(place), place);
+            var now = rope.Commit();
+            var pulls = MathF.Max(before.PullA.Length(), now.PullA.Length()) + MathF.Max(before.PullB.Length(), now.PullB.Length());
+            Assert.True(MathF.Abs(now.TotalLength - before.TotalLength) <= .001f * pulls + .0005f, string.Create(CultureInfo.InvariantCulture,
+                $"ends at {rope.A} and {rope.B}: {before.TotalLength} m became {now.TotalLength} m at pulls of {pulls} together"));
             before = now;
         }
     }
@@ -573,8 +596,10 @@ public sealed class RopeWheelPlaneTests
         { new(-.9f, -1.5f, 0f), new(2.9f, -1.5f, .9f), new(2.5f, 0f, .7f) }
     };
 
-    // The groove, W3 over two wheels. How askew the rope lies on one wheel changes the circle to which its straight piece runs on the other, so
-    // each has to be laid with the other as it lies now. failure: a pull that gives or takes energy each time a load swings.
+    // The groove, W3 over two wheels. The piece between the wheels leans sideways, by .3 m, .15 m and .7 m on 2.5 m. failure: a pull that
+    // leaves out that lean, as if each wheel's rope lay in the wheel's own plane, is off sideways by .12, .06 and .27 of the tension, and gives
+    // or takes energy each time a load swings. Not judged here: on which height of its flank the rope lies on the other wheel. In these
+    // rows that is under 1 mm, and a pull that took the floor for it would be off by only .0001.
     [Theory]
     [MemberData(nameof(WheelsOutOfLine))]
     public void EveryPullOverTwoGroovedWheelsOutOfLineIsTheChangeOfTheLength(Vector3 held, Vector3 free, Vector3 second) =>

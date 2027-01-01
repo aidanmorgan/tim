@@ -234,7 +234,7 @@ Each finding was first looked for with a test on the code of d45016b4.
 
 The one lost at 10 degrees is 1 kg level with its Hook, after 7.7 s. In line that same machine came off at 20.7 s before and holds now. `drawnUp` comes off after 1.13 to 1.17 s, as intended; `edgeSlide` was not run again.
 
-**Tests.** The rope, Pulley, bundle, wire and static-gate classes with matching compiler logs: 1,592 passed, 0 failed, 0 skipped (23 classes, one process).
+**Tests.** The rope, Pulley, bundle, wire and static-gate classes with matching compiler logs: 1,592 passed, 0 failed, 0 skipped (23 classes, one process). They ran on the working tree that was then committed as e1c349d4, before that commit existed.
 
 **Pictures in Chrome**, local Release build, no faults and nothing in the console. Two Weights over the Pulley: in the angled view the near ring now stands in front of the rope, where in E10 the rope looked laid round the wheel's edge; from the side the rope runs between the two rings. The rings no longer touch the rim: sky is seen through the 3 cm between them, so they look a little like hoops of their own. The Pulley turned by 30 degrees on the bench: the rope lies over the flanks and its top reaches .49 m, where the mount's underside is at .475 m. By these sizes it goes 1.5 cm into the mount; in the pictures it meets the mount's underside, and no gap or broken end is seen.
 

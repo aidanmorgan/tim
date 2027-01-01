@@ -101,7 +101,9 @@ public static partial class RopeGeometry
     /// <summary>Whether the rope goes far round a wheel and could turn the other way there. Where the legs are nearly opposite it could not:
     /// such a wheel is settled within its span, as the rope may leave it when a wheel beside it turns the other way.</summary>
     private static bool HasChoice(RopeRouteWorkspace workspace, int wheel, int count) =>
-        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace, Before(workspace, wheel), wheel, After(workspace, wheel, count));
+        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace.Wheels[wheel - 1],
+            workspace.Points[Before(workspace, wheel)] - workspace.Points[wheel],
+            workspace.Points[After(workspace, wheel, count)] - workspace.Points[wheel], workspace.Kept[wheel - 1]);
 
     /// <summary>The place of a span, or of what is known at it, for whether the rope turns the other way on its first wheel and on its
     /// last.</summary>
@@ -190,7 +192,7 @@ public static partial class RopeGeometry
         var radius = RadiusOf(guide, kept.Normal);
         var (previous, next) = (before.Last, after.First);
         var state = Follow(kept, guide, previous, next);
-        if (over && (!state.GoesFarRound || !LegsAreTogether(previous.To, next.To))) return float.PositiveInfinity;
+        if (over && (!state.GoesFarRound || !LegsAreTogether(guide, previous.To, next.To, state))) return float.PositiveInfinity;
         var turning = Turned(guide, state, radius, previous, next);
         if (before.Weight < 1f || after.Weight < 1f)
         {
@@ -208,7 +210,7 @@ public static partial class RopeGeometry
     /// length that it has in the plane of its state and on the radius there.</summary>
     private static float Turned(RouteGuide wheel, RouteGuideState state, float radius, RouteSide previous, RouteSide next)
     {
-        var turning = Turning(previous.To, next.To, state);
+        var turning = Turning(wheel, previous.To, next.To, state);
         if (RadiusOf(wheel, state.Normal) == radius && !LiesInGroove(wheel, state.Normal)) return turning;
         return Slant(wheel, state.Normal, previous, next, turning) is { } way
             ? (way.Whole - Reckoned(previous, radius) - Reckoned(next, radius)) / radius : turning;

@@ -217,10 +217,9 @@ public static partial class RopeGeometry
         return kept with { Normal = sine < OneLine ? normal : cross / sine, Way = RopeWay.Near };
     }
 
-    /// <summary>The rope in the groove once its plane has turned. The way follows the turning, except where <see cref="FollowPlane"/> keeps it.</summary>
-    private static RouteGuideState Turned(RouteGuideState kept, Vector3 normal, float turning, Vector3 toPrevious, Vector3 toNext) =>
-        LegsAreTogether(toPrevious, toNext) ? kept with { Normal = normal }
-            : kept with { Normal = normal, Way = turning <= MathF.PI ? RopeWay.Near : RopeWay.Far };
+    /// <summary>The rope in the groove once its plane has turned. The way follows the turning in that plane.</summary>
+    private static RouteGuideState Turned(RouteGuideState kept, Vector3 normal, float turning) =>
+        kept with { Normal = normal, Way = turning <= MathF.PI ? RopeWay.Near : RopeWay.Far };
 
     private static bool LegsAreTogether(Vector3 toPrevious, Vector3 toNext) => Vector3.Dot(Unit(toPrevious), Unit(toNext)) >= KeptWay;
 

@@ -1768,6 +1768,43 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the solver slice ENGINE-SOLVER-STALL, which the lane random-machines records.
 - **status:** open.
 
+<a id="rope-end-before-the-hub"></a>
+
+### The rope's law is rough for an end inside the wheel's circle, in front of the hub (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the blind review of 7dd37028, measured again in the game's code by the implementer, [E13](run-logs/spec-rope-lined-up.md). Places x, y, z in metres from the wheel's axis.
+- **summary:** the law holds while both ends stand more than .44 m from the wheel's middle: in 1,980,848 random steps of 2 mm the greatest pull is 2.6 times the tension, and the length grows at once 3 times, by at most 9 mm. With an end nearer:
+  - The length grows at once 122 times, in two of them by more than .3 m, at most .453 m.
+  - Held end (-1.034, .801, -.124), eye near (.052, -.036, -.105): the pull is up to 4.8 on eight ways to that place. Held end (-.578, -.093, -1.771), eye (.019, .009, .178): 12.9 if the rope is laid there, at most 1.8 on eight ways to it.
+  - Held end (.545, -.235, .067), eye led towards (.299, -.193, .045): on one of eight ways the rope is off the wheel, and there the pull differs from the change of the length by up to 2.1 and the length grows by 5.7 cm at once.
+  - Held end (-.477, 1.053, -.211), eye (.092, .118, .168): the length grows by 11 cm in a step of 2 mm.
+- **cause of the jumps:** the rope leaves the groove because the turning that is left does not reach round, without counting what the end inside the circle takes of it. Over the flank it is then laid on the circle of .44 m, where it does lie on, and is taken up again, longer. Two repairs were tried and dropped, because each made the random steps worse ([E13](run-logs/spec-rope-lined-up.md)).
+- **what a player sees:** 52 machines were played for 30 s each, with Weights before the hub, beside it and drawn up to it. No Weight is thrown and no swing grows. The game refuses a Weight whose eye stands right at the hub. One Weight is [moved at once](#weight-moved-at-once-in-a-jam); there the law is smooth.
+- **status:** a known limit, decided by the coordinator, 2 January 2027.
+
+<a id="rope-laid-over-the-flank"></a>
+
+### A rope laid askew and more than half round starts over the flank, where a led one lies in the groove (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the implementer, while repairing the blind review of 7dd37028, [E13](run-logs/spec-rope-lined-up.md).
+- **summary:** the same two ends give two answers. A rope that goes more than half round and whose ends' plane stands more than 11.5° off the wheel is laid over the flank. Led to the same place from in line, it stays in the groove. In nine placements the two differ from .1 to .3 m aside on. Example, the ends (-1.1, -.3, 0) and (1.1, -.3, .2) from the wheel's axis: laid 2.714 m, in the groove 2.653 m.
+- **what a player sees:** a Weight that hangs from the wheel's rim, its Rope anchor 2.2 m to the other side: up to .4 m in front of the wheel it hangs still. With the anchor .6 m in front the Weight swings 21 to 23 cm in depth, and 43 to 58 cm with it 2 m in front. The rope stays on the wheel for 30 s in all 20 machines played.
+- **tried and taken back:** starting such a rope in the groove. Then the Weights above hang still, within 3 mm and 1.1 cm, and laid and led agree, save for one end .3 m under the axle and 1 m or more aside. But of the 60 machines with a turned Pulley one is lost: Hook (-2.4, 0), 4 kg Weight at (.6, -1.5), the Pulley turned by 46°: the rope comes off after 22.7 s and holds for 30 s with the present start. Two accepted tests state the present start, `RopeStartTests.AWeightSwingsToOppositeAnAnchorInFrontOfTheWheel` and `RopeSectionTests.AnEndBeforeTheWheelDrawsTheRopeOverTheFlankOnlyFromFarOut`.
+- **decision:** the coordinator, 2 January 2027: start in the groove only if no series gets worse. One did, so the start stays as it was.
+- **status:** a known limit, open. Whoever takes it up finds out first why that one machine loses its rope.
+
+<a id="weight-moved-at-once-in-a-jam"></a>
+
+### A Weight that is jammed between its rope and the wheel can be moved 12 cm in one tick (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the implementer's play, [E13](run-logs/spec-rope-lined-up.md); 1 of 52 machines.
+- **summary:** the eye goes from y = .096 to .217 m in tick 10, while the Weight's speed stays under .1 m/s. That is 1.5 J of height. Then the Weight falls, comes off the wheel and swings below.
+- **how to see it:** Rope anchor at (-.8, -.3, .5), a 1 kg Weight with its eye at (.2, .1, .28), the places x, y, z measured from the Pulley's axis. The Pulley stands upright at (0, 0, 0), 6 m over the bench's surface. The rope runs anchor, Pulley, Weight and is as short as fits. The eye moves from (.2346, .0957, .2917) after tick 9 to (.2358, .2167, .2932) after tick 10.
+- **cause:** not the rope's length: worked out on these ticks it is smooth, and the rope is only 2 mm too long, 1.184 against 1.182 m. Without the rope the same Weight is not lifted. A reading, not shown: the rope pulls the Weight almost straight against the contact with the wheel, and the correction of the places for both together slides it far along them.
+- **before:** the same in 2afdb9f7. Not looked for on main.
+- **destination:** the solver slice ENGINE-ROPE-CONTACT-SNAP.
+- **status:** open.
+
 <a id="rope-way-jumps-above-the-wheel"></a>
 
 ### The drawn rope jumps when an end is dragged sideways above the wheel (ROPE-LINED-UP, 1 January 2027)
