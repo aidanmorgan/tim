@@ -36,6 +36,8 @@ internal sealed class RunWishes
         Drop(_ => true);
     }
     public bool Has(WorkshopCommandKind kind) => _line.Unanswered.Any(wish => wish.Kind == kind);
+    /// <summary>The way back to building that is asked for and not answered; null when none is.</summary>
+    public RunWish? Back => _line.Unanswered.FirstOrDefault(wish => wish.Kind == WorkshopCommandKind.Reset);
     public bool HasCut(RopeSpanId rope) => _line.Unanswered.Any(wish => wish.Rope == rope);
 
     /// <summary>The newest value asked for a run control, or null when none is unanswered.</summary>

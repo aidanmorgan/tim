@@ -78,13 +78,14 @@ public partial class Workshop
     /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)
     {
-        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !Builds || TypesInAField) return false;
+        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || TypesInAField) return false;
         for (var place = 0; place < ConnectionKinds.InToolOrder.Length; place++)
         {
             if (key.PhysicalKeycode != ConnectionToolBar.KeyOf(place)) continue;
             var domain = ConnectionKinds.InToolOrder[place];
             if (!_tools.Shown.Contains(domain)) return false;
-            ChooseConnectionTool(domain);
+            if (_inRun) SayBuildFirst();
+            else ChooseConnectionTool(domain);
             return true;
         }
         return false;
@@ -96,5 +97,5 @@ public partial class Workshop
     private const string RunningWords = "Back to building restores the starting arrangement.";
 
     /// <summary>During Run nothing can be connected, and the tools are away.</summary>
-    private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, Builds, Layout.ShowsKeys);
+    private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, Builds, Layout.ShowsWords, Layout.ShowsKeys);
 }

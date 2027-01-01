@@ -22,7 +22,9 @@ internal static class UndoWords
         if (undone.FirstOrDefault(part => back.All(other => other.Id != part.Id)) is { } placed) return $"{title(placed.PartId)} placed";
         if (back.FirstOrDefault(part => undone.All(other => other.Id != part.Id)) is { } removed) return $"{title(removed.PartId)} removed";
         if (undone.Zip(back).FirstOrDefault(pair => !pair.First.Equals(pair.Second)) is not ({ } after, { } before)) return null;
-        var done = after.Cell != before.Cell || after.Local != before.Local ? "moved" : after.Rotation != before.Rotation ? "turned" : "changed";
+        // A part that stands on the bench gets another place with another size, so the settings come first.
+        var set = after is WorkshopGenericInstance now && before is WorkshopGenericInstance was && !now.Parameters.Equals(was.Parameters);
+        var done = set ? "changed" : after.Cell != before.Cell || after.Local != before.Local ? "moved" : after.Rotation != before.Rotation ? "turned" : "changed";
         return $"{title(after.PartId)} {done}";
     }
 

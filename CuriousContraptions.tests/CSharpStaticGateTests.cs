@@ -333,7 +333,7 @@ public sealed partial class CSharpStaticGateTests
         "[ui/MachineKeeper.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.MachineKeeper.FailureOf(System.Threading.Tasks.Task,System.Boolean)",
         "[ui/WorkshopPuzzle.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(CuriousContraptions.Gpu.PuzzleId)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)",
         "[CuriousContraptions.tests/PalettePlacementTests.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Tests.PalettePlacementTests.EscapeRecorder.Post(System.Threading.SendOrPostCallback,System.Object)",
         "[CuriousContraptions.tests/**.cs]",
@@ -1214,7 +1214,7 @@ public sealed partial class CSharpStaticGateTests
         ("ui/WorkshopConnections.cs", "Workshop.ChangeConnection"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
-        ("ui/WorkshopPuzzle.cs", "Workshop.SelectModeFromPicker"), ("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),
+        ("ui/WorkshopLevels.cs", "Workshop.ChooseLevel"),("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),
         ("ui/Workshop.cs", "Workshop.Click"), ("ui/Workshop.cs", "Workshop.DeleteSelected"), ("ui/Workshop.cs", "Workshop.UndoLastAsync"),
         // The bench placement proposal refuses with the typed rejection only (a plain ArgumentException is a defect there).
         // CaptureInstance is not listed: its ball capture's registry guards are defects, not refusals.

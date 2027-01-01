@@ -177,8 +177,7 @@ public sealed class NativeSceneFixture : FixtureBase, IAsyncLifetime
             Assert.NotEmpty(PuzzleCatalogue.Playable);
             var first = PuzzleCatalogue.Playable[0];
             var picker = Assert.IsType<OptionButton>(scene.FindChild(WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker), true, false));
-            Assert.Equal(PuzzleCatalogue.Playable.Count + 1, picker.ItemCount);
-            Assert.Equal(PuzzleCatalogue.Presentation(first).Title, picker.GetItemText(0));
+            Assert.Equal(0, LevelList.Item(picker, first));
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, 0L);
             for (var turn = 0; turn < 120 && scene.World.Construction.Puzzle.Id != first; turn++)
             {
