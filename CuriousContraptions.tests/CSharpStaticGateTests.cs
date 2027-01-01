@@ -92,6 +92,7 @@ public sealed partial class CSharpStaticGateTests
             "<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>",
             "<Nullable>enable</Nullable>",
             "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+            "<ItemGroup Label=\"CSharpStaticGateAsyncRules\" Condition=\"'$(CSharpStaticGate)' != 'false'\">",
             "<PropertyGroup Label=\"CSharpStaticGateVendoredOptOut\" Condition=\"'$(CSharpStaticGate)' == 'false'\">",
             "<RunAnalyzers>false</RunAnalyzers>",
             "<EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>",
@@ -142,6 +143,34 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA1849.severity = warning",
         "dotnet_diagnostic.CA1823.severity = warning",
         "dotnet_diagnostic.CA2008.severity = warning",
+        "dotnet_diagnostic.VSTHRD013.severity = warning",
+        "dotnet_diagnostic.VSTHRD100.severity = warning",
+        "dotnet_diagnostic.VSTHRD101.severity = warning",
+        "dotnet_diagnostic.VSTHRD103.severity = warning",
+        "dotnet_diagnostic.VSTHRD105.severity = warning",
+        "dotnet_diagnostic.VSTHRD107.severity = warning",
+        "dotnet_diagnostic.VSTHRD112.severity = warning",
+        "dotnet_diagnostic.VSTHRD113.severity = warning",
+        "dotnet_diagnostic.VSTHRD114.severity = warning",
+        "dotnet_diagnostic.VSTHRD115.severity = warning",
+        "dotnet_diagnostic.VSTHRD116.severity = warning",
+        "dotnet_diagnostic.VSTHRD117.severity = warning",
+        "dotnet_diagnostic.VSTHRD002.severity = none",
+        "dotnet_diagnostic.VSTHRD110.severity = none",
+        "dotnet_diagnostic.VSTHRD111.severity = none",
+        "dotnet_diagnostic.VSTHRD003.severity = none",
+        "dotnet_diagnostic.VSTHRD200.severity = none",
+        "dotnet_diagnostic.VSTHRD202.severity = none",
+        "dotnet_diagnostic.VSTHRD001.severity = none",
+        "dotnet_diagnostic.VSTHRD004.severity = none",
+        "dotnet_diagnostic.VSTHRD010.severity = none",
+        "dotnet_diagnostic.VSTHRD011.severity = none",
+        "dotnet_diagnostic.VSTHRD012.severity = none",
+        "dotnet_diagnostic.VSTHRD102.severity = none",
+        "dotnet_diagnostic.VSTHRD104.severity = none",
+        "dotnet_diagnostic.VSTHRD106.severity = none",
+        "dotnet_diagnostic.VSTHRD108.severity = none",
+        "dotnet_diagnostic.VSTHRD109.severity = none",
         "dotnet_diagnostic.CA2000.severity = warning",
         "dotnet_diagnostic.CA2213.severity = warning",
         "dotnet_code_quality.CA2000.excluded_type_names_with_derived_types = T:Godot.Node",
@@ -167,6 +196,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA1713.severity = warning",
         "dotnet_diagnostic.CA1813.severity = warning",
         "dotnet_diagnostic.CA1820.severity = warning",
+        "dotnet_diagnostic.CA1851.severity = warning",
         "dotnet_diagnostic.CA1867.severity = warning",
         "dotnet_diagnostic.CA2002.severity = warning",
         "dotnet_diagnostic.CA2207.severity = warning",
@@ -209,6 +239,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.CA5387.severity = warning",
         "dotnet_diagnostic.CA5388.severity = warning",
         "dotnet_diagnostic.CA5389.severity = warning",
+        "dotnet_diagnostic.CA5392.severity = warning",
         "dotnet_diagnostic.CA5393.severity = warning",
         "dotnet_diagnostic.CA5398.severity = warning",
         "dotnet_diagnostic.CA5399.severity = warning",
@@ -768,6 +799,9 @@ public sealed partial class CSharpStaticGateTests
         ("microsoft.extensions.logging.abstractions", "Microsoft.Extensions.Logging.Generators.dll", ["tools/TraceAllocations/TraceAllocations.csproj"]),
         ("microsoft.net.illink.tasks", "ILLink.CodeFixProvider.dll", TrimLinkedCompiles(Files)),
         ("microsoft.net.illink.tasks", "ILLink.RoslynAnalyzer.dll", TrimLinkedCompiles(Files)),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.dll", ExpectedCompiles),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.CSharp.dll", ExpectedCompiles),
+        ("microsoft.visualstudio.threading.analyzers", "Microsoft.VisualStudio.Threading.Analyzers.CodeFixes.dll", ExpectedCompiles),
         ("xunit.analyzers", "xunit.analyzers.dll", XunitProjects),
         ("xunit.analyzers", "xunit.analyzers.fixes.dll", XunitProjects),
     ];
@@ -933,6 +967,7 @@ public sealed partial class CSharpStaticGateTests
     [
         "Microsoft.CodeAnalysis.NetAnalyzers.dll", "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
         "Microsoft.CodeAnalysis.CodeStyle.dll", "Microsoft.CodeAnalysis.CSharp.CodeStyle.dll",
+        "Microsoft.VisualStudio.Threading.Analyzers.dll", "Microsoft.VisualStudio.Threading.Analyzers.CSharp.dll",
     ];
     private const string AnalysisLevelConfig = "analysislevel_10_recommended.globalconfig";
     private static readonly string[] PinnedNoWarn = ["1701", "1702", "8002", "IL2121"];
@@ -981,7 +1016,7 @@ public sealed partial class CSharpStaticGateTests
 
     private static IEnumerable<string> AnalyzerInputViolations(CscRun run, string project, string where)
     {
-        // Analyzers: the four .NET analyzer and code-style assemblies, and only pinned assemblies from the SDK, or from
+        // Analyzers: the .NET analyzer, code-style and asynchronous-code assemblies, and only pinned assemblies from the SDK, or from
         // their pinned NuGet package.
         var analyzers = run.Values("analyzer").Select(run.Resolve).ToArray();
         foreach (var analyzer in analyzers)
@@ -1053,12 +1088,13 @@ public sealed partial class CSharpStaticGateTests
         }
     }
 
-    // The package-source config holds only the two pinned 2dog.xunit rules, for sections under the NuGet root.
+    // The package-source config holds only the four pinned 2dog.xunit rules, for sections under the NuGet root.
     private static IEnumerable<string> PackageConfigViolations(string config) => File.ReadAllLines(config)
         .Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#'))
         .Where(line => line != "is_global = true" &&
             !(line.StartsWith("[" + NuGetRoot.Replace('\\', '/') + "/2dog.xunit/", StringComparison.Ordinal) && line.EndsWith(']')) &&
-            line is not ("dotnet_diagnostic.CA1711.severity = none" or "dotnet_diagnostic.CA1001.severity = none"));
+            line is not ("dotnet_diagnostic.CA1711.severity = none" or "dotnet_diagnostic.CA1001.severity = none" or
+                "dotnet_diagnostic.VSTHRD101.severity = none" or "dotnet_diagnostic.VSTHRD200.severity = none"));
 
     [Fact]
     public void EveryLoggedCompileReceivedThePinnedCompilerInputs()
@@ -1491,7 +1527,7 @@ public sealed partial class CSharpStaticGateTests
         ["tools/runtime/FlatcCompiler.targets:ValidateWireAccessorOutput"] = "b2729fa445d102b097c1a4cdea27dadd0e46e720087937bcc2233b796717034b",
         ["tools/runtime/FlatcCompiler.targets:ProvisionFlatBuffersCompiler"] = "0f5aa758bca20aead5d8b46c1859ed05ead0c8d0c51d64902e631dc1f56e1439",
         ["tools/runtime/FlatcCompiler.targets:DeleteFlatcTemporary"] = "35489d0e128d31cb8ff5b8cff2a122f58a8756878c482059d787bc1e30a906a1",
-        // The 2dog.xunit package-source analyzer exclusion (CA1711, CA1001).
+        // The 2dog.xunit package-source analyzer exclusion (CA1711, CA1001, VSTHRD101, VSTHRD200).
         ["Directory.Build.targets:ExcludePackageCompileSourcesFromAnalyzers"] = "add02e050a6440638d100c9ae07e742391968e2d16e8c6bb8c6c120f58b12425",
         // The worker publish bundles and the web host's bundle assembly (no compile settings).
         ["CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj:GetWorkshopAnimationBundle"] = "6e753bc5f9af26f3adb5dc7ff95b6aedacef0bebe20b765f16f7c083166b7050",

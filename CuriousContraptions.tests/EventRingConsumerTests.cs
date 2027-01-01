@@ -949,7 +949,7 @@ public sealed class EventRingConsumerTests
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
                 "Uint8Array(bootstrapBytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
-            ["bytes", "bootstrap", "bootstrap", "animationControl", "owned"]),
+            ["bytes", "bootstrap", "bootstrap", "control", "owned"]),
     ];
 
     // Architecture guard (docs/testing-guidance.md): a plain (non-atomic) access on either side of the ring behaves identically under any

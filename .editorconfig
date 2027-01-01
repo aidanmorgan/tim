@@ -11,7 +11,8 @@ generated_code = true
 # C# static gate (Story 9R.0). Directory.Build.props sets AnalysisLevel 10.0-recommended,
 # EnforceCodeStyleInBuild and TreatWarningsAsErrors; this file raises correctness rules beyond that level.
 # Every exclusion below is scoped to named files or symbols and carries its justification; the spec
-# (_bmad-output/implementation-artifacts/spec-9r-0-csharp-static-gate.md) lists them all.
+# (_bmad-output/implementation-artifacts/spec-9r-0-csharp-static-gate.md) lists them all. Only the rules of the asynchronous-code
+# package that stay off are off for every file, each with its reason (spec-csharp-async-rules.md in the same folder).
 # CuriousContraptions.tests/CSharpStaticGateTests.cs pins every key and value in this file, so changing any of
 # them fails the test until its pinned copy changes too (both show in the diff for review). It is the only
 # analyzer configuration file allowed in the repository.
@@ -28,6 +29,47 @@ dotnet_diagnostic.CA1849.severity = warning
 dotnet_diagnostic.CA1823.severity = warning
 # Task continuations without an explicit TaskScheduler.
 dotnet_diagnostic.CA2008.severity = warning
+# Asynchronous code (Microsoft.VisualStudio.Threading.Analyzers; owner decision 24az). VSTHRD101 refuses what the lint check
+# cannot see: an async lambda passed as an argument for an Action, or assigned to an Action declared elsewhere.
+dotnet_diagnostic.VSTHRD013.severity = warning
+dotnet_diagnostic.VSTHRD100.severity = warning
+dotnet_diagnostic.VSTHRD101.severity = warning
+dotnet_diagnostic.VSTHRD103.severity = warning
+dotnet_diagnostic.VSTHRD105.severity = warning
+dotnet_diagnostic.VSTHRD107.severity = warning
+dotnet_diagnostic.VSTHRD112.severity = warning
+dotnet_diagnostic.VSTHRD113.severity = warning
+dotnet_diagnostic.VSTHRD114.severity = warning
+dotnet_diagnostic.VSTHRD115.severity = warning
+dotnet_diagnostic.VSTHRD116.severity = warning
+dotnet_diagnostic.VSTHRD117.severity = warning
+# The package switches most of its rules on by itself, so each one that stays off needs a line.
+# These two go on when their findings are repaired; some are in files that other lanes are changing (spec-csharp-async-rules.md).
+# VSTHRD002: a wait that blocks a thread. VSTHRD110: a Task that nobody keeps.
+dotnet_diagnostic.VSTHRD002.severity = none
+dotnet_diagnostic.VSTHRD110.severity = none
+# Off: it asks for ConfigureAwait, which chooses where the rest of a method runs. The game's code must go on where it began: Godot's
+# main thread, or the browser's single thread. The console tools have no such context, so there it changes nothing.
+dotnet_diagnostic.VSTHRD111.severity = none
+# Off: it refuses to await a Task that was started elsewhere. Decision 24az asks for exactly that: MachineKeeper keeps its tasks
+# and awaits them (await _last.Level).
+dotnet_diagnostic.VSTHRD003.severity = none
+# Off: it is about names only, such as BrowserWorkshopClient.Create, which would have to be CreateAsync.
+dotnet_diagnostic.VSTHRD200.severity = none
+# Off: it takes async away from a method that only awaits one call. What fails before that call would then be thrown at the
+# caller and no longer be in the Task: MachineKeeper.SendAsync writes the machine (bytes()) inside its Task.
+dotnet_diagnostic.VSTHRD202.severity = none
+# Off: these ask for the main-thread switch and the JoinableTaskFactory of Visual Studio, which this game does not have.
+dotnet_diagnostic.VSTHRD001.severity = none
+dotnet_diagnostic.VSTHRD004.severity = none
+dotnet_diagnostic.VSTHRD010.severity = none
+dotnet_diagnostic.VSTHRD011.severity = none
+dotnet_diagnostic.VSTHRD012.severity = none
+dotnet_diagnostic.VSTHRD102.severity = none
+dotnet_diagnostic.VSTHRD104.severity = none
+dotnet_diagnostic.VSTHRD106.severity = none
+dotnet_diagnostic.VSTHRD108.severity = none
+dotnet_diagnostic.VSTHRD109.severity = none
 # Disposables dropped before disposal, and disposable fields their owner never disposes. Godot-owned objects are
 # excluded by type: after AddChild the scene tree owns and frees a Node, and an exported or loaded Resource is
 # shared through Godot's resource cache (a field holding one must not dispose it). Other Godot objects
@@ -60,6 +102,7 @@ dotnet_diagnostic.CA1066.severity = warning
 dotnet_diagnostic.CA1713.severity = warning
 dotnet_diagnostic.CA1813.severity = warning
 dotnet_diagnostic.CA1820.severity = warning
+dotnet_diagnostic.CA1851.severity = warning
 dotnet_diagnostic.CA1867.severity = warning
 dotnet_diagnostic.CA2002.severity = warning
 dotnet_diagnostic.CA2207.severity = warning
@@ -104,6 +147,7 @@ dotnet_diagnostic.CA5386.severity = warning
 dotnet_diagnostic.CA5387.severity = warning
 dotnet_diagnostic.CA5388.severity = warning
 dotnet_diagnostic.CA5389.severity = warning
+dotnet_diagnostic.CA5392.severity = warning
 dotnet_diagnostic.CA5393.severity = warning
 dotnet_diagnostic.CA5398.severity = warning
 dotnet_diagnostic.CA5399.severity = warning

@@ -1,0 +1,61 @@
+---
+title: 'The build refuses asynchronous code that nobody can await'
+type: 'chore'
+created: '2027-01-01'
+status: 'in-progress'
+baseline_commit: '79bf418b'
+review_tier: 'one informed review'
+---
+
+# Contract
+
+Owner, 31 December 2026: "we should never accept async void as it causes race conditions that are hard to diagnose", and "Don't plan rules, add them and ship them". The lint check reads the syntax only. An async lambda passed as an argument for an `Action`, or assigned to an `Action` declared elsewhere, needs types, so the build refuses it (VSTHRD101).
+
+The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analyzers only. A rule goes on in the commit that brings its findings to zero, without a suppression or a list of excused files.
+
+| Part | Rules |
+|---|---|
+| This one | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
+| The second, with one full round | VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0040, IDE0044, IDE0062, IDE0072, IDE0251, IDE0330, IDE0370, IDE1006, CA1802 |
+
+The rules that stay off have their reasons beside them in `.editorconfig`.
+
+# For the reviewer
+
+- One file of our packages breaks VSTHRD101: `GodotTestFramework.cs` of 2dog.xunit, line 95. It is compiled from the package folder and cannot be changed here. Its lambda catches every failure itself. The rule is off for the files in the package folder only, through the list in `Directory.Build.targets` that CA1711 and CA1001 already used. VSTHRD200 stands in that list as well: it is off for this repository, but `.editorconfig` does not reach files outside it, and the package's own default is a warning.
+- `CSharpStaticGateTests` requires the two analyzer assemblies in every compile, so the package cannot fall out unseen.
+- `PluginsCallback.cs` names a search path because CA5392 asks for one. libgodot is linked into the page, and nothing is searched for.
+
+# Findings that the second part starts from
+
+Measured at `79bf418b`. Lines move; the files are the guide.
+
+**Held**: in `ui/`, `Simulation/Rows/`, `PalettePlacementTests`, or a file that `random-machines`, `cylinder-extent`, `rope-lined-up` or `play-next` changes.
+
+| Rule | Places |
+|---|---|
+| VSTHRD110, 31 | `CuriousContraptions.tests/PalettePlacementTests.cs` 1497, 4016; `ui/Workshop.cs` 581, 582, 593, 727, 753, 944, 999; `ui/WorkshopAtmosphere.cs` 32; `ui/WorkshopConfiguration.cs` 114; `ui/WorkshopConnections.cs` 92; `ui/WorkshopGpu.cs` 63, 222; `ui/WorkshopGuidance.cs` 71, 72, 73, 77, 78, 94, 148, 149, 710; `ui/WorkshopKeeping.cs` 195; `ui/WorkshopNumbers.cs` 283; `ui/WorkshopPresses.cs` 56, 64; `ui/WorkshopPuzzle.cs` 14; `ui/WorkshopRunCommands.cs` 168; `ui/WorkshopSaves.cs` 192; `ui/WorkshopStrands.cs` 312 |
+| VSTHRD002, 5 | `CuriousContraptions.tests/EventRingProducerTests.cs` 751, 752; `CuriousContraptions.tests/PalettePlacementTests.cs` 840, 899, 912 |
+| IDE0004, 78 | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs` 537 (3), 538 (4), 921 (2), 1009, 1048, 1050; `CuriousContraptions.tests/DominoGuardTests.cs` 10, 23; `CuriousContraptions.tests/EventRingProducerTests.cs` 16, 286, 522, 523, 576 (2); `CuriousContraptions.tests/OrientationSensorTests.cs` 79, 89, 317, 324, 329; `CuriousContraptions.tests/PlacementPoseTests.cs` 42 (3), 140 (7), 153, 204, 213 (7), 257, 333, 357, 605; `CuriousContraptions.tests/PressurePlateTests.cs` 536, 640, 641, 642; `CuriousContraptions.tests/TrampolineTests.cs` 564, 926; `CuriousContraptions.tests/VisibleSolidColliderTests.cs` 1010 (7), 1183 (4); `CuriousContraptions.tests/WeightTests.cs` 313 (2), 633 (3), 640 (3); `CuriousContraptions.tests/WorkshopIntegrationHarnessTests.cs` 14; `CuriousContraptions.tests/WorkshopPhysicsEngineTests.cs` 225, 750, 752; `ui/WorkshopGuidance.cs` 211 |
+| IDE0010, 12 | `CuriousContraptions.Simulation/Rows/BudgetResolver.cs` 257; `CuriousContraptions.Simulation/Rows/FiniteWorkAdmission.cs` 42; `CuriousContraptions.tests/PalettePlacementTests.cs` 920, 2215, 4438, 4611, 4645; `CuriousContraptions.tests/PresentationRouteTests.cs` 316, 876; `ui/BenchDrawing.cs` 204; `ui/SwipeList.cs` 50; `ui/Workshop.cs` 578 |
+| IDE0031, 3 | `ui/Workshop.cs` 208, 209; `ui/WorkshopGuidance.cs` 390 |
+| IDE0044, 1 | `CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs` 65 |
+| IDE0062, 6 | `CuriousContraptions.tests/OrientationSensorTests.cs` 321; `CuriousContraptions.tests/RopeTests.cs` 1044, 1094; `CuriousContraptions.tests/TrampolineTests.cs` 865; `CuriousContraptions.tests/WeightTests.cs` 170; `CuriousContraptions.tests/WorkshopPhysicsEngineTests.cs` 19 |
+| IDE0072, 47 | `CuriousContraptions.Simulation/Rows/DriveLedger.cs` 52; `CuriousContraptions.Simulation/Rows/ExactRowSolver.Ascent.cs` 122; `CuriousContraptions.Simulation/Rows/ExactRowSolver.cs` 706, 850, 988; `CuriousContraptions.Simulation/Rows/IslandKernel.cs` 385; `CuriousContraptions.Simulation/Rows/RowTable.cs` 188, 200; `CuriousContraptions.tests/CompoundMassAndRollingTests.cs` 126; `CuriousContraptions.tests/FrameBeforeAnAnswerTests.cs` 31; `CuriousContraptions.tests/PalettePlacementTests.cs` 3168, 3176, 3558, 6403, 6415; `CuriousContraptions.tests/PlacementPoseTests.cs` 635; `CuriousContraptions.tests/PresentationRouteTests.cs` 90, 100, 452, 865, 1228, 1341, 1817, 2344, 2350, 2409, 3118; `CuriousContraptions.tests/TrampolineTests.cs` 178, 300; `CuriousContraptions.tests/VisibleSolidColliderTests.cs` 595, 740, 763; `CuriousContraptions.tests/WeightTests.cs` 598; `ui/RunWishes.cs` 53; `ui/Workshop.cs` 608, 870, 880; `ui/WorkshopBenchPlacement.cs` 21; `ui/WorkshopKeeping.cs` 121, 290; `ui/WorkshopRejectionWords.cs` 57, 75, 99, 108, 131; `ui/WorkshopRunCommands.cs` 116; `ui/WorkshopStrands.cs` 356 |
+| IDE0370, 8 | `CuriousContraptions.tests/PresentationRouteTests.cs` 2882; `CuriousContraptions.tests/PressurePlateTests.cs` 94 (2); `CuriousContraptions.tests/VisibleSolidColliderTests.cs` 1337, 1424; `CuriousContraptions.tests/WorkshopPhysicsLawSensorWorkTests.cs` 130; `ui/RotationGizmo.cs` 216; `ui/Workshop.cs` 478 |
+| IDE1006, 1 | `ui/Workshop.cs` 56 |
+| CA1802, 2 | `CuriousContraptions.tests/TrampolineTests.cs` 2114; `CuriousContraptions.tests/WeightTests.cs` 304 |
+
+VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or `_ = ServeWishesAsync()` in `RunAsync` (`ui/WorkshopRunCommands.cs`). They are the same fault: the owner of the press keeps the task. Look also at `ui/WorkshopRunCommands.cs` 48, 213, 215; `ui/WorkshopConfiguration.cs` 151; `ui/WorkshopSaves.cs` 133; `ui/Workshop.cs` 1004; `ui/WorkshopKeeping.cs` 45.
+
+`play-next` had uncommitted work when this was measured, so these are counted as free below but are held too: VSTHRD002 `PressOrderTests` 461, `WorkshopHintTests` 44; IDE0004 `WorkshopHintTests` 82, 116, 238, 249; IDE0010 `CSharpStaticGateTests` 1149, 1874, `WaitingPressTests` 71; IDE0072 `PressOrderTests` 112, `engine/Workbench.cs` 18; IDE0370 `EditBetweenFramesTests` 169; CA1802 `WorkshopHintTests` 35.
+
+**Free**, as findings / files: VSTHRD002 36/18, IDE0004 244/69, IDE0010 55/39, IDE0031 2/1, IDE0040 224/7, IDE0044 19/3, IDE0062 69/58, IDE0072 169/94, IDE0251 2/2, IDE0330 2/2, IDE0370 59/30, IDE1006 1/1, CA1802 4/2. IDE0251 and IDE0330 are in `engine/gpu/` only, and IDE0040 in `tools/` only.
+
+- IDE0072 and IDE0010: each value that is named gets exactly what the discard arm gives today. A value that was really forgotten is a change of behaviour and gets its own test.
+- VSTHRD002 in `PressOrderTests` 461 and `RunCommandOrderTests` 670: awaiting may let posted work run in between. Assert that the task has ended, then await it.
+
+# Checks
+
+- Planted in a scratch copy, in the test project, which also compiles the package's file: an async lambda passed as an argument for an `Action`, and one assigned to an `Action` of another class. The build refused both with VSTHRD101 and reported nothing else. The control, the same lambda for a `Func<Task>`, passed.
+- The builds, tests, publish and Chrome start on the commit stand in the hand-back.
