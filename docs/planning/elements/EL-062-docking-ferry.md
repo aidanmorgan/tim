@@ -1,6 +1,8 @@
 # EL-062 · Docking ferry declaration readiness spec
 
-**Current delivery (24 October 2026):** [EL-062 delivery slice](../invest/named-elements.md#element-062). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
+**Not delivered (1 January 2027).** The ferry was built in element batch 4 and taken out before publication. Branch `ferry-later` (`17a58a95`) keeps the part, its tests and a newer version of this spec with the measurements; start from there, not from the plan below. A powered drive asks for its rated power in every tick, also while it stands. No rating of the ferry served both itself and a Docking lift on one 120 W Battery: at 70 to 88 W the ferry could not always lift its gate from under a Cannonball, and at 88 W the lift no longer raised a Cannonball either. The cause is the drive's power law: the push is the granted power divided by the *commanded* speed, so a held drive on a shared Battery loses its force, while a real one has its full force at a standstill. **It waits for** the owner's decision on that law, or for a gate that needs less force.
+
+**Plan (24 October 2026):** [EL-062 delivery slice](../invest/named-elements.md#element-062). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
 Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `path@a6c914e:Lstart-Lend` and stay retrievable from git history after the Epic 7 purge. Values marked **proposed** are design values the owner may revise.
 
@@ -18,10 +20,10 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | none. Related: the Linear pusher (the declaration shape, delivered), [CAT-051 powered gate](CAT-051-powered_gate.md) (a loader gated by the interlock), [CAT-005 battery](CAT-005-battery.md) |
 | Related identities | EL-220 Docking lift ([todo-429](../requirements.md#todo-429); the vertical sibling, same shape, a separate identity), [EL-061 indexed carousel](EL-061-indexed-carousel.md) (the other carrier; same interlock contract), [EL-055 brake](EL-055-mechanical-brake.md), [EL-063 cable winch](EL-063-cable-winch.md) |
 | Roadmap story | [EL-062 delivery slice](../invest/named-elements.md#element-062); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-ROW-KERNEL (its supplied deck drive) (ENGINE-ISLANDS-SLEEP, a self-locked deck and its cargo at rest, is delivered, `f28772b1`); then S7. No package exists. Planning spec at build-ready detail; no engine story of its own blocks it |
+| Status | Not delivered; waits for the drive's power law (above). No package on main; branch `ferry-later` holds one |
 | Disposition | To deliver as a single element |
 | Planned package | id `docking_ferry`, directory `elements/DockingFerry/`, class `DockingFerryElementDeclaration` |
-| Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
+| Coverage binding | Planned, not yet live (section 7). No CAT number |
 | delivery-batches class | **Not classified** (in none of 1a–2c). The coordinator's guidance is **confirmed**: the ferry is declarable today as a supplied directional slider with endpoint-contact dock outputs. It belongs in the 1b run "Supplied sliders" beside EL-220. **Corrected** on tier: three capabilities it relies on are present but untested (section 3), so the slice is engine tier, not data-only |
 
 ## 2. Declaration
