@@ -69,6 +69,8 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
             case WorkshopCommandKind.Dispose:
                 await Simulation.DisposeAsync();
                 result = new(WorkshopCommandOutcome.Applied, WorkshopRejection.None); break;
+            case WorkshopCommandKind.Cancel:
+            case WorkshopCommandKind.ObserveMemory:
             default: throw new WireFaultException(WireFaultReason.UnknownCommand, $"Command kind {(uint)command.Kind} has no executor.");
         }
         return new(result);

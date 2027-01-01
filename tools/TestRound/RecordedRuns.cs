@@ -37,7 +37,8 @@ internal sealed record RecordedClass(string Program, string Class, ClassOutcome 
     {
         ClassOutcome.Failed => key == Key,
         ClassOutcome.AskedAgain => key.Program == Program && (Class.Length == 0 || key.IsNamed(Class)),
-        _ => false,
+        ClassOutcome.Passed or ClassOutcome.Reused => false,
+        _ => throw new InvalidOperationException($"Undefined outcome {Outcome} of {Class}."),
     };
 }
 

@@ -51,7 +51,9 @@ public readonly record struct WorkshopSchedule(
         WorkshopCommandKind.Resume => ScheduleTransition.Resume,
         WorkshopCommandKind.Step => ScheduleTransition.Step,
         WorkshopCommandKind.Reset => ScheduleTransition.Reset,
-        _ => null
+        WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or WorkshopCommandKind.Save or WorkshopCommandKind.ObserveMemory or
+            WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 }
 
@@ -117,7 +119,8 @@ public readonly record struct ScheduleControlHeader(
             ScheduleTransition.Run or ScheduleTransition.Resume => WorkshopSimulationPhase.Running,
             ScheduleTransition.Pause or ScheduleTransition.Step => WorkshopSimulationPhase.Paused,
             ScheduleTransition.Completed => WorkshopSimulationPhase.Completed,
-            _ => WorkshopSimulationPhase.Building
+            ScheduleTransition.Configure or ScheduleTransition.Reset => WorkshopSimulationPhase.Building,
+            _ => throw new ArgumentOutOfRangeException(nameof(transition), transition, null)
         };
         if (endpoint.Session != Session || endpoint.Cadence != Revision ||
             endpoint.Projection != Projection ||

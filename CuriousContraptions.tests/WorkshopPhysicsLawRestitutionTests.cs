@@ -66,9 +66,9 @@ public sealed class WorkshopPhysicsLawRestitutionTests
 
     public enum Body { Sphere, BoxOnBench, BoxOnBox, CylinderOnCap }
 
-    private static readonly float SphereRadius = .1f;
+    private const float SphereRadius = .1f;
     private static readonly Vector3 BoxHalf = At(.25f, .1f, .15f);
-    private static readonly float CylinderRadius = .2f, CylinderHalf = .15f;
+    private const float CylinderRadius = .2f, CylinderHalf = .15f;
 
     /// <summary>Kinetic plus potential energy (J) of the 1 kg dropped body from its admitted f32 geometry.</summary>
     private static double Energy(Body body, LawBody b)

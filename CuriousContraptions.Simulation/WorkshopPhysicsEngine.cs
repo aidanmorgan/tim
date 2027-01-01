@@ -537,7 +537,6 @@ internal sealed partial class WorkshopPhysicsEngine
             while (_jointPool.Count <= index) _jointPool.Add(new SimJoint());
             var joint = _jointPool[index];
             joint.Offset = prismaticOffset;
-            joint.Retention = null;
             joint.A = _allBodies[aSlot];
             joint.B = _allBodies[bSlot];
             joint.Pa = pa; joint.Qa = qa; joint.Pb = pb; joint.Qb = qb;

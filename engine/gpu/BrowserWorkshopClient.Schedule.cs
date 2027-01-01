@@ -116,7 +116,8 @@ public sealed partial class BrowserWorkshopClient
             ScheduleTransition.Run => WorkshopSimulationPhase.Building,
             ScheduleTransition.Pause => WorkshopSimulationPhase.Running,
             ScheduleTransition.Resume => WorkshopSimulationPhase.Paused,
-            _ => throw new ArgumentOutOfRangeException(nameof(transition))
+            ScheduleTransition.Configure or ScheduleTransition.Step or ScheduleTransition.Completed or ScheduleTransition.Reset or _ =>
+                throw new ArgumentOutOfRangeException(nameof(transition), transition, null)
         };
         if (_orderedPhase != predecessor || !_core.Presentation.MatchesTimedEndpoint(endpoint, _orderedRead))
             throw new ArgumentException("Playback Prepare must keep the exact incumbent physical endpoint.");

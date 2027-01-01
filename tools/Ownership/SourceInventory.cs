@@ -196,21 +196,28 @@ public static class SourceInventory
                         symbol = model.GetDeclaredSymbol(eventDeclaration); form = StorageForm.Event; break;
                     case ParameterSyntax parameter when parameter.Parent?.Parent is TypeDeclarationSyntax and not RecordDeclarationSyntax:
                         symbol = model.GetDeclaredSymbol(parameter); form = StorageForm.PrimaryCapture; break;
+                    default: break; // No other syntax declares storage.
                 }
                 if (symbol is IFieldSymbol { IsConst: true }) continue;
                 if (symbol is not null) declared.Add(symbol, (node, form));
             }
-            foreach (var record in tree.GetRoot().DescendantNodes().OfType<RecordDeclarationSyntax>())
-            {
-                if (model.GetDeclaredSymbol(record) is not INamedTypeSymbol type || record.ParameterList is null) continue;
-                foreach (var parameter in record.ParameterList.Parameters)
-                {
-                    var property = type.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().SingleOrDefault();
-                    if (property is not null && !declared.ContainsKey(property)) declared.Add(property, (parameter, StorageForm.RecordProperty));
-                }
-            }
+            CollectRecordProperties(tree, model, declared);
         }
         return declared;
+    }
+
+    /// <summary>The properties that the parameters of a record declare.</summary>
+    private static void CollectRecordProperties(SyntaxTree tree, SemanticModel model, Dictionary<ISymbol, (SyntaxNode Node, StorageForm Form)> declared)
+    {
+        foreach (var record in tree.GetRoot().DescendantNodes().OfType<RecordDeclarationSyntax>())
+        {
+            if (model.GetDeclaredSymbol(record) is not INamedTypeSymbol type || record.ParameterList is null) continue;
+            foreach (var parameter in record.ParameterList.Parameters)
+            {
+                var property = type.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().SingleOrDefault();
+                if (property is not null && !declared.ContainsKey(property)) declared.Add(property, (parameter, StorageForm.RecordProperty));
+            }
+        }
     }
 
     internal static OwnershipSnapshot Inspect(string root,

@@ -114,6 +114,31 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    /// <summary>What a part offers in a Run is there while the machine still starts, and the words about its number go with it then too.
+    /// failure: the page has no words for that phase, so the click beside the part ends in an error.</summary>
+    [Fact]
+    public void TheWordsAboutANumberGoWhileTheMachineStarts() => InTurn(() =>
+    {
+        var (scene, client) = BenchScene(new("motor"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            client.HoldNextCompletion = true;
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Refresh(scene);
+            Enter(scene, "speed", "abc");
+            Assert.Equal("Speed must be between 0 and 20 rad/s.", Status(scene));
+            Assert.Equal((true, WorkshopSimulationPhase.Starting), (client.HasHeldCompletion, scene.World.WorkshopPhase));
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(-4, 4, 0))));
+            Assert.Equal("Back to building restores the starting arrangement.", Status(scene));
+        }
+        finally
+        {
+            if (client.HasHeldCompletion) client.Complete();
+            Release(scene);
+        }
+    });
+
     /// <summary>"abc" typed while another setting is on its way: once that is done, the limits are named again only if no number was typed
     /// since, and newer words of another setting stay. failure: the line refuses a number that was taken, or the words for the other
     /// setting go.</summary>
