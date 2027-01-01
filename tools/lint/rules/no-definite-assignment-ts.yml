@@ -2,7 +2,7 @@ id: no-definite-assignment-ts
 language: typescript
 severity: error
 message: 'Give this a value where it is declared. The ! only says that it has one.'
-note: 'The compiler then no longer reports a use before the value is there. For a promise, use Promise.withResolvers().'
+note: 'The compiler then no longer reports a use before the value is there. For a promise: let done = () => {}; const end = new Promise<void>(resolve => { done = resolve; });'
 ignores: ['tools/**']
 rule:
   any: [{ kind: variable_declarator }, { kind: public_field_definition }]
