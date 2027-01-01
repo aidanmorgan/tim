@@ -22,14 +22,8 @@ public sealed class RopeStartTests
     /// <summary>One rope through the parts in their order, stored with <paramref name="share"/> of its way.</summary>
     private static WorkshopConstruction Roped(float share, params WorkshopGenericInstance[] parts)
     {
-        var instances = new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray());
-        var links = parts.Zip(parts.Skip(1), (from, to) =>
-            new WorkshopConnection(from.Id, Tie, to.Id, Tie, WorkshopConnectionDomain.Rope, 1f)).ToArray();
-        var route = Assert.Single(RopeTopology.Compile(links, end =>
-            DeclaredPorts.Current.Attachment(parts.Single(part => part.Id == end.Body).PartId, end.Socket)));
-        var ways = RopeSections.Ways(RuntimeTestServices.Core.Geometry, instances, route);
-        return new(new(2), WorkshopCadenceSettings.Default(), instances,
-            Connections: new(route.Spans.Select((span, leg) => span with { RopeLength = share * ways[leg] }).ToArray()));
+        var machine = WheelRopes.Roped(parts);
+        return machine with { Connections = new(machine.Connections.Select(link => link with { RopeLength = share * link.RopeLength }).ToArray()) };
     }
 
     private static Vector3 LastEye(WorkshopRead read) => read.Presentation.Ropes.ToArray()[^1].AttachmentB;
@@ -76,11 +70,11 @@ public sealed class RopeStartTests
     [Fact]
     public async Task AWeightSwingsToOppositeAnAnchorInFrontOfTheWheel()
     {
-        const float groove = .12f, before = .6f;
-        var at = new Vector3(-.4f, Bench + .7f, groove);
+        const float before = .6f;
+        var at = new Vector3(-.4f, Bench + .7f, 0);
         var weight = Weight(3, at, 4);
-        var machine = Roped(1f, Part("rope_anchor", 1, new(2.2f, Bench + .3f, groove + before - .18f)), Part("pulley", 2, new(0, Bench + 3, 0)), weight);
-        var opposite = new Vector2(0, groove) - .4f * Vector2.Normalize(new(2.2f, before));
+        var machine = Roped(1f, Part("rope_anchor", 1, new(2.2f, Bench + .3f, before)), Part("pulley", 2, new(0, Bench + 3, 0)), weight);
+        var opposite = -.4f * Vector2.Normalize(new(2.2f, before));
         await using var world = await WorkshopIntegrationHarness.Running(machine);
         var places = (await world.Advance(WholeRun)).Select(read => new Vector2(LastEye(read).X, LastEye(read).Z)).ToArray();
         var widest = Vector2.Distance(new(Eye(weight, at).X, Eye(weight, at).Z), opposite);
@@ -102,13 +96,12 @@ public sealed class RopeStartTests
         Assert.InRange(eye.Y - LastEye((await world.Advance(1200))[^1]).Y, longer - .05f, longer + .05f);
     }
 
-    /// <summary>The eye of the anchor stands .18 m before it, so both eyes are at the depth of the wheel's groove, .12 m: a Weight hangs
-    /// opposite its anchor and would swing if the anchor stood in front.</summary>
+    /// <summary>All parts stand at one depth: a Weight hangs opposite its anchor and would swing if the anchor stood in front.</summary>
     private static (WorkshopConstruction Machine, Vector3 Eye) Hanging(float share)
     {
-        var at = new Vector3(-.4f, Bench + .7f, .12f);
+        var at = new Vector3(-.4f, Bench + .7f, 0);
         var weight = Weight(3, at, 4);
-        return (Roped(share, Part("rope_anchor", 1, new(2.2f, Bench + .3f, -.06f)), Part("pulley", 2, new(0, Bench + 3, 0)), weight), Eye(weight, at));
+        return (Roped(share, Part("rope_anchor", 1, new(2.2f, Bench + .3f, 0)), Part("pulley", 2, new(0, Bench + 3, 0)), weight), Eye(weight, at));
     }
 
     /// <summary>A heavy end lifts a light one by the length that it falls itself, also where the stored rope is too short, and over a second
@@ -122,7 +115,7 @@ public sealed class RopeStartTests
         Vector3 heavyAt = new(-2.4f, 3.5f, 0), lightAt = new(2.4f, 2, -deeper);
         var (heavy, light) = (Weight(1, heavyAt, 4), Weight(4, lightAt, 1));
         await using var world = await WorkshopIntegrationHarness.Running(
-            Roped(share, heavy, Part("pulley", 2, new(-2, 6, -.12f)), Part("pulley", 3, new(2, 6, -.12f - deeper)), light));
+            Roped(share, heavy, Part("pulley", 2, new(-2, 6, 0)), Part("pulley", 3, new(2, 6, -deeper)), light));
         var end = (await world.Advance(60))[^1];
         var fallen = Eye(heavy, heavyAt).Y - end.Presentation.Ropes.ToArray()[0].AttachmentA.Y;
         var risen = LastEye(end).Y - Eye(light, lightAt).Y;
@@ -152,10 +145,9 @@ public sealed class RopeStartTests
     public async Task ALegWhoseWayIsOutsideTheLimitsStarts(bool far)
     {
         var wheel = far ? new Vector3(60, 60, 60) : new(0, 5, 0);
-        Vector3 besideTheEye = new(0, 0, .18f), groove = new(0, .4f, .12f);
-        var first = far ? new Vector3(-62, -62, -62) : wheel + groove - new Vector3(.03f, 0, 0);
-        var machine = Roped(1f, Part("rope_anchor", 1, first - besideTheEye), Part("pulley", 2, wheel),
-            Part("rope_anchor", 3, wheel + groove + new Vector3(3, 0, 0) - besideTheEye));
+        var top = wheel + new Vector3(0, .4f, 0);
+        var first = far ? new Vector3(-62, -62, -62) : top - new Vector3(.03f, 0, 0);
+        var machine = Roped(1f, Part("rope_anchor", 1, first), Part("pulley", 2, wheel), Part("rope_anchor", 3, top + new Vector3(3, 0, 0)));
         machine = machine with { Connections = new(machine.Connections.Select(link => link with { RopeLength = 1f }).ToArray()) };
         await using var world = await WorkshopIntegrationHarness.Running(machine);
         await world.Advance(2);

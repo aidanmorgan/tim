@@ -54,7 +54,7 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
             await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(machine.Client));
             var rope = new WorkshopConnection(Anchor, new PortId("Tie"), Weight, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
             await world.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), Anchor, 0f, 6f, -.18f, 0f, 0f, 0f, 1f),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), Anchor, 0f, 6f, 0f, 0f, 0f, 0f, 1f),
                 WeightTests.Placed(Weight.Value, 0, 2.4f, 0, 4f),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), Motor, 5f, 4f, 0f, 0f, 0f, 0f, 1f)), Connections: new(rope)));
             var page = new Page(godot, world, machine);

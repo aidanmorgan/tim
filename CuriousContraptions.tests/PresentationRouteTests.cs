@@ -2951,7 +2951,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
             mount.Show();
             part.MoveArtwork(eye, eye.Transform.Translated(Vector3.Down));
-            var expected = CentreBox(new(0, 0, -.12f), new(.55f, .55f, .16f));
+            var expected = CentreBox(new(0, 0, -.3f), new(.55f, .55f, .16f));
             AssertPlacementBounds(expected, Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part)));
             shadows.Follow([part], null, null, true);
             Assert.True(Dashed());
@@ -3286,14 +3286,14 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     {
         var pulley = ForDriver(PresentationDriver.CommittedWheelAngle);
         var guide = Assert.Single(pulley.Entry.Ports);
-        var owner = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(1), 0, 6, -.12f, 0, 0, 0, 1);
+        var owner = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var light = WeightTests.Placed(2, -1, 3, 0, 2);
         var heavy = WeightTests.Placed(3, 1, 3, 0, 6);
         // Same loaded-guide setup as GuideBench: tangent path length from both authored weight ties.
         var left = new System.Numerics.Vector3(-1, 3, 0) + DeclaredPorts.Current.LocalPosition(light, new PortId("Tie"));
         var right = new System.Numerics.Vector3(1, 3, 0) + DeclaredPorts.Current.LocalPosition(heavy, new PortId("Tie"));
         var length = UprightWheels.Lay(left, right,
-            new RouteGuide(new System.Numerics.Vector3(0, 6, -.12f) + guide.GuideOffset, guide.GuideRadius)).TotalLength;
+            new RouteGuide(new System.Numerics.Vector3(0, 6, 0) + guide.GuideOffset, guide.GuideRadius)).TotalLength;
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(owner, light, heavy),
             Connections: new(new WorkshopConnection(light.Id, new PortId("Tie"), owner.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2),
                 new WorkshopConnection(owner.Id, new PortId("Tie"), heavy.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2)));

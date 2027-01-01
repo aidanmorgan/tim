@@ -8,7 +8,7 @@ namespace CuriousContraptions.Tests;
 internal static class UprightWheels
 {
     public static EvaluatedRopeRoute Lay(Vector3 from, Vector3 to, params RouteGuide[] wheels) =>
-        RopeGeometry.Lay(from, to, wheels, Enumerable.Repeat(Vector3.UnitY, wheels.Length).ToArray(), new());
+        RopeGeometry.Lay(from, to, wheels, Enumerable.Repeat(Vector3.UnitY, wheels.Length).ToArray(), RopeLoads.Held, new());
 }
 
 /// <summary>spec-rope-wheel-plane W1 to W3: the length of a tight rope over wheels, that it never jumps, and that its pulls are its
@@ -32,7 +32,7 @@ public sealed class RopeWheelPlaneTests
         {
             (A, B, Wheels) = (a, b, wheels);
             _states = new RouteGuideState[wheels.Length];
-            RopeGeometry.Start(a, b, wheels, marks, _states);
+            RopeGeometry.Start(a, b, wheels, marks, RopeLoads.Held, _states);
         }
 
         public EvaluatedRopeRoute Path() => Path(new());
@@ -98,7 +98,7 @@ public sealed class RopeWheelPlaneTests
     {
         var workspace = new RopeRouteWorkspace();
         var path = RopeGeometry.Lay(new(-Radius, -2f, 0f), new(3f + Radius, 2f, 0f), [new(Vector3.Zero, Radius), new(new(3f, 0f, 0f), Radius)],
-            [Vector3.UnitY, -Vector3.UnitY], workspace);
+            [Vector3.UnitY, -Vector3.UnitY], RopeLoads.Held, workspace);
         var slope = MathF.Asin(.8f / 3f);
         Assert.Equal(4f + MathF.Sqrt(9f - .64f) + 2f * Radius * (MathF.PI / 2f + slope), path.TotalLength, .001f);
         Assert.Equal(RopeTurn.Opposite, workspace.States.Span[0].Turn);
@@ -219,7 +219,7 @@ public sealed class RopeWheelPlaneTests
             Assert.True(MathF.Abs(path.TotalLength - before) <= 1.001f * Vector3.Distance(from, rope.B) + .0005f,
                 string.Create(CultureInfo.InvariantCulture, $"at {-60f - .05f * i} degrees: {before} m became {path.TotalLength} m"));
         }
-        Assert.Equal(RopeGeometry.Lay(rope.A, rope.B, wheels, marks, new()).TotalLength, path.TotalLength, .001f);
+        Assert.Equal(RopeGeometry.Lay(rope.A, rope.B, wheels, marks, RopeLoads.Held, new()).TotalLength, path.TotalLength, .001f);
         Assert.Equal(Radius / reach, Vector3.Dot(path.PullB, On(-140f - 90f)), .001f);
     }
 
@@ -435,7 +435,7 @@ public sealed class RopeWheelPlaneTests
             var a = new Vector3(Next(-2f, -.8f), Next(-2f, -1f), Next(-1.5f, 1.5f));
             var b = new Vector3(2.5f * (wheels - 1) + Next(.8f, 2f), crossed && wheels % 2 == 0 ? Next(1f, 2f) : Next(-2f, -1f), Next(-1.5f, 1.5f));
             var states = new RouteGuideState[wheels];
-            RopeGeometry.Start(a, b, guides, marks, states);
+            RopeGeometry.Start(a, b, guides, marks, RopeLoads.Held, states);
             Vector3[] points = [a, .. guides.Select(guide => guide.Centre), b];
             float Length() => RopeGeometry.EvaluateRoute(points[0], points[^1],
                 [.. guides.Select((guide, i) => guide with { Centre = points[i + 1] })], states, new()).TotalLength;

@@ -990,7 +990,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         Vector3 anchorPos, float angleZRad, float initialRadialDistance)
     {
         var anchorInstance = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1),
-            anchorPos.X, anchorPos.Y, anchorPos.Z - 0.18f, 0f, 0f, 0f, 1f);
+            anchorPos.X, anchorPos.Y, anchorPos.Z, 0f, 0f, 0f, 1f);
 
         var tieOffset = TieOffsetY(mass);
         var sinX = MathF.Sin(angleRad);
@@ -1049,8 +1049,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         TwoPulleyCounterweight(float massA, float massB, float heightA, float heightB, bool reverseWiring = false)
     {
         var a = Placed(1, -2.4f, heightA, 0f, massA);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, -.12f, 0, 0, 0, 1);
-        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, 0f, 0, 0, 0, 1);
+        var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, 0f, 0, 0, 0, 1);
         var b = Placed(4, 2.4f, heightB, 0f, massB);
         var tieA = DeclaredPorts.Current.LocalPosition(a, new PortId("Tie"));
         var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));
@@ -1387,9 +1387,9 @@ public sealed class WeightTests(ITestOutputHelper output)
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -2.0f, 1.0f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1.5f), new(new("height"), .5f), new(new("thickness"), 1.5f)]));
         var a = Placed(1, -2.0f, 3.0f, 0f, 4.0f);
-        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, -.12f, 0, 0, 0, 1);
+        var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, 0f, 0, 0, 0, 1);
         var tieA = DeclaredPorts.Current.LocalPosition(a, new PortId("Tie"));
-        var span = Vector3.Distance(new Vector3(-2f, 3f, 0f) + tieA, new Vector3(-2f, 6f, -.12f));
+        var span = Vector3.Distance(new Vector3(-2f, 3f, 0f) + tieA, new Vector3(-2f, 6f, 0f));
         var openConnection = new WorkshopConnection(a.Id, new PortId("Tie"), p1.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, p1, shelf),
             Connections: new(openConnection));

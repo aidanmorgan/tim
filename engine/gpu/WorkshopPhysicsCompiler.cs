@@ -627,7 +627,7 @@ public static partial class WorkshopPhysicsCompiler
             for (var routeIndex = 0; routeIndex < routes.Length; routeIndex++)
             {
                 var route = routes[routeIndex];
-                var lengths = RopeSections.StartLengths(core.Geometry, construction.Instances, route);
+                var lengths = RopeSections.StartLengths(core.Geometry, construction, route);
                 for (var order = 0; order < route.Spans.Length; order++)
                 {
                     var a = route.Attachments[order]; var b = route.Attachments[order + 1];

@@ -1044,7 +1044,7 @@ public sealed class PutDownTests
             return real.HollowOverlaps(partner, declaration, slop);
         }
         public EvaluatedRopeRoute EvaluateRopeRoute(System.Numerics.Vector3 from, System.Numerics.Vector3 destination, ReadOnlySpan<RouteGuide> guides,
-            ReadOnlySpan<System.Numerics.Vector3> marks) => real.EvaluateRopeRoute(from, destination, guides, marks);
+            ReadOnlySpan<System.Numerics.Vector3> marks, RopeLoads loads) => real.EvaluateRopeRoute(from, destination, guides, marks, loads);
         public float SurfaceDistance(HollowPartner partner, System.Numerics.Vector3 point, out System.Numerics.Vector3 surface,
             out System.Numerics.Vector3 outward) => real.SurfaceDistance(partner, point, out surface, out outward);
         public System.Numerics.Vector3[] DrawRope(RopeSpanRead span) => real.DrawRope(span);

@@ -23,7 +23,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     public Task RopesOfAMovingBeamAreDrawnFromItsTiesAndCutTakesTheChosenOne(bool fromLever) => InWorkshop(async (scene, harness) =>
     {
         var weight = WeightTests.Placed(2, -Arm, 1, 0, 4);
-        var anchor = Part("rope_anchor", 3, Arm, 5, -.18f);
+        var anchor = Part("rope_anchor", 3, Arm, 5, 0);
         // The later-compiled rope is connected first, so its place among the connections is not its place among the ropes.
         await Build(scene, [Part("impact_lever", 1, 0, 3, 0), weight, anchor],
             Rope(Lever, TieB, anchor.Id, Tie, fromLever), Rope(Lever, TieA, weight.Id, Tie, fromLever));
@@ -142,7 +142,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     public Task ARopeFromABeamOverAPulleyIsKnottedOnlyAtItsEndsAndCutTakesTheChosenSpan(bool fromLever) => InWorkshop(async (scene, harness) =>
     {
         var weight = WeightTests.Placed(2, 4, 3, 0, 4);
-        var pulley = Part("pulley", 3, 3, 6, -.12f);
+        var pulley = Part("pulley", 3, 3, 6, 0);
         await Build(scene, [Part("impact_lever", 1, 0, 3, 0), weight, pulley],
             Rope(pulley.Id, Tie, weight.Id, Tie, fromLever), Rope(Lever, TieB, pulley.Id, Tie, fromLever));
         Vector3 LeverEnd() => BeamPoint(scene, harness, Lever, Arm);
@@ -178,7 +178,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         // The anchor's eye is 4 m above the level beam's tie; the 4 kg Weight stands on the bench at -0.46 m, its tie 0.5771 m up.
         var end = toAnchor ? new Vector3(arm, 9, 0) : new(arm, -.46f + .5771f, 0);
         var parts = new WorkshopInstances(TiltedLever(5, degrees),
-            toAnchor ? Part("rope_anchor", 2, arm, 9, -.18f) : WeightTests.Placed(2, arm, -.46f, 0, 4));
+            toAnchor ? Part("rope_anchor", 2, arm, 9, 0) : WeightTests.Placed(2, arm, -.46f, 0, 4));
         var (tie, socket) = (TiltedTie(5, degrees, arm), arm < 0 ? TieA : TieB);
         var rope = Measured(parts, Lever, socket, new(2), Tie);
         Assert.InRange(rope.RopeLength!.Value, tie.DistanceTo(end) - Tied, tie.DistanceTo(end) + Tied);
@@ -194,8 +194,8 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     public async Task ARopeFromATiltedBeamOverAPulleyIsAsLongAsItsGapsAndLeavesTheBeamAtRest(float degrees)
     {
         var tie = TiltedTie(5, degrees);
-        var parts = new WorkshopInstances(TiltedLever(5, degrees), Part("pulley", 2, 4, tie.Y - .4f, -.12f),
-            Part("rope_anchor", 3, 7, tie.Y, -.18f));
+        var parts = new WorkshopInstances(TiltedLever(5, degrees), Part("pulley", 2, 4, tie.Y - .4f, 0),
+            Part("rope_anchor", 3, 7, tie.Y, 0));
         var first = Measured(parts, Lever, TieB, new(2), Tie);
         var second = Measured(parts, new(2), Tie, new(3), Tie);
         Assert.InRange(first.RopeLength!.Value, 4 - tie.X - Tied, 4 - tie.X + Tied);
@@ -209,7 +209,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     public Task ARopeFollowsTheBeamThatIsTiltedAfterTying() => InWorkshop(async (scene, harness) =>
     {
         var rope = Rope(Lever, TieB, new(2), Tie, true);
-        await Build(scene, [TiltedLever(5, 0), Part("rope_anchor", 2, Arm, 9, -.18f)], rope);
+        await Build(scene, [TiltedLever(5, 0), Part("rope_anchor", 2, Arm, 9, 0)], rope);
         WorkshopConnection Tied() => Assert.Single(scene.World.Construction.Connections);
         Assert.InRange(Tied().RopeLength!.Value, 3.99f, 4.01f);
 
