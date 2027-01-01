@@ -59,6 +59,23 @@ public sealed partial class FallenPartTests
         Assert.EndsWith(wired ? "s, and Signal lamp has to follow at least 1 s later" + ToBuilding : ToBuilding, page.Status, StringComparison.Ordinal);
     });
 
+    /// <summary>N1, the same goal the other way round, with no time between the two. failure: the order is the wrong way round and the line
+    /// names the wrong part.</summary>
+    [Theory]
+    [InlineData(false, "Impact switch came on, but Signal lamp was never set off")]
+    [InlineData(true, "Impact switch came on too early, at ")]
+    public Task TwoSignalsInTheWrongOrderAreNamed(bool wired, string reason) => PlayLesson("delayed_signal", static lesson =>
+    {
+        var goal = lesson["goal"]!;
+        (goal["source"], goal["target"], goal["minimum_seconds"]) = ("fixture_3", "fixture_2", 0);
+    }, lesson => wired ? lesson : Unbuilt(lesson), async page =>
+    {
+        await page.Run();
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        Assert.StartsWith(NotSolved + reason, page.Status, StringComparison.Ordinal);
+        Assert.Equal(wired, page.Status.EndsWith(" s and has to be first" + ToBuilding, StringComparison.Ordinal));
+    });
+
     /// <summary>N1, a goal that wants a part broken: nothing strikes the Balloon, which rises until the Run is over. failure: the clock stops and
     /// the line does not say what was missing.</summary>
     [Fact]
