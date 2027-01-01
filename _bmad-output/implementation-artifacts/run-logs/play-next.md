@@ -1,0 +1,40 @@
+# Run log: PLAY-NEXT
+
+Append-only. Nobody reads it fully; a prompt cites the entry it needs.
+
+## Entry 1: part A built and played in Chrome (1 January 2027, implementation owner)
+
+Code: `210df8e2`, `37dad6a2`, `8e05c05b` and `a0aac02a`, with main merged up to `a733a16c`. The contract is [PLAY-NEXT](../spec-play-clear.md#play-next).
+
+| Row | Native test | Chrome, Release build, mouse and keyboard, 1440 × 900 |
+| :--- | :--- | :--- |
+| N1 | `ABallThatMissesSaysWhereItLies`, `ALampThatMissesItsTurnSaysHow`, `TwoSignalsInTheWrongOrderAreNamed`, `ABalloonThatIsNotStruckIsStillWhole`, `TheFreeWorkshopHasNothingToSolve`, `EveryKindOfGoalHasItsReason` | A ball on the bench; a lamp too early; a Domino never set off. Rim, fallen ball and balloon: none |
+| N2 | `ASolvedLessonLeadsToTheNext`, `TheLastLessonSaysThatItWasTheLast` | Lessons 1 to 3 through Next lesson. The last lesson: none |
+| N3 | `TheLessonsAreNumberedAndTheFreeWorkshopStandsApart`, `ALevelChosenDuringARunEndsItFirst` | Numbers, ticks, ticks after a reload, a lesson chosen in a Run |
+| N7 | `SettingsLeavesTheButtonsOfThePartWhereTheyAre` | The buttons before and after Settings |
+| N9 | `PausedStandsBesideTheClock` | Paused with Menu closed |
+| N10 | `ForgivingAndPreciseStandAtTheEndsOfTheSlider` | Both words at their ends |
+| N11 | none: only a player can show it | Open. The implementer knows the game, so this needs someone who does not |
+| N18 | Cases of `PageTests` at 853 × 533 and 720 × 450 | The same two sizes and 1280 × 720 |
+| N19 | `ANumberBeyondALimitSaysWhichLimitItTook`, `TheDepthSaysHowFarItGoes`, `NumberRowTests` | A radius beyond its limits, and letters |
+| N20 | `FineRotateOpensInSight` | Fine rotate at 1440 × 900 |
+| N21 | `UndoSaysWhenItGoesBackNoFurther` | none |
+| N22 | `AKeyThatBuildsSaysWhyItRestsInARun` | One key in a Run |
+| N23 | `HeldCameraKeysKeepTheBenchOnThePage` | Two pairs of keys held |
+| N24 | `AShortcutWritesNoLetterIntoANumber`, `APartStandsOnTheBenchAtEverySize`, `APartInTheAirKeepsItsHeightWhenItsSizeChanges`, `AWallPulledHigherStaysOnTheBench`, `ABallMadeLargerRestsOnTheBenchInARun` | Ctrl+G and Command+J in a field; a Tennis ball made larger, at rest and in a Run |
+
+**What only playing showed.**
+- After a change of size, Undo said "Tennis ball moved", because a part that stands on the bench gets a new place too. It says "changed" now, and `APartStandsOnTheBenchAtEverySize` holds it.
+- The playing tool could not find the lessons 10 to 15 in the numbered list: 20 of 28 checks passed. The list was right, and the tool is repaired.
+
+**Known limits.**
+- A part that stands on another part which is made larger is not moved.
+- The reason for a ball that hangs at rest and touches nothing has no test.
+- A narrower window does not fit the view again, so at 720 units the parts list covers some of the bench. It did so before.
+
+**Checks.**
+- On `a0aac02a`: 50 affected, guard and source-reading classes of `CuriousContraptions.tests`, 3,261 passed; `E2eRunner.Tests`, 696 passed; the harness `playtest-judgement`, 38 passed.
+- On `ae3262d5`, which brought the rope repair: the eight classes that lay or draw a rope, or read the lessons or parts, 1,349 passed. The full play-through of its Release build, 28 of 28 checks.
+- On the merge of `a733a16c`: `AgentHooksTests` only, because nothing else it changed is executed by the tests or the page.
+- 0 failed and 0 skipped in all of them. One process of an earlier run ended inside libgodot with signal 11, the rare known crash in `deferred-work.md`; it did not come back.
+- The pictures of the table are from the build before the merges of `d88a8ff7` and `166a20c4`; the play-through is from after them.
