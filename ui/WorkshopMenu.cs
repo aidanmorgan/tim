@@ -57,6 +57,7 @@ public partial class Workshop
         row.AddChild(depth);
         depth.Stepped += Take;
         depth.Ended += Take;
+        depth.Read += () => DropDepthWords(typed: true);
         return depth;
 
         void Take()
@@ -66,7 +67,7 @@ public partial class Workshop
             depth.Show((float)_depth.Value);
             if (range.Takes(typed)) return;
             var limit = Math.Clamp(typed, range.Minimum, range.Maximum);
-            SayOfANumber(name.Taken(typed, limit), new(limit));
+            SayOfANumber(name.Taken(typed, limit), new(new(limit), UntilTyped: false));
         }
     }
 }

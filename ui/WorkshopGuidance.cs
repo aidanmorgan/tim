@@ -166,7 +166,7 @@ public partial class Workshop
         _layerDepth.Show((float)_depth.Value);
         RefreshLayers();
         RefreshLayerAppearance();
-        DropDepthLimit();
+        DropDepthWords();
     }
 
     private WorkshopButton _moveToLayer = null!;

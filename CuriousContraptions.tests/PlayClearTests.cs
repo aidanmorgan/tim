@@ -35,7 +35,7 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.";
+    private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.", DepthLimits = "Depth must be between -4 and 4 m.";
 
     /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
     /// so.</summary>
@@ -68,12 +68,17 @@ public sealed partial class PalettePlacementTests
     {
         scene.CancelTool();
         var before = Status(scene);
-        TypeDepth(scene, "-9");
-        Assert.Equal((-4f, DepthAtItsLeast), (DepthRow(scene).Value, Status(scene)));
-        Change();
-        Assert.NotEqual(-4f, DepthRow(scene).Value);
-        Assert.Equal(before, Status(scene));
+        foreach (var (typed, words) in new[] { ("-9", DepthAtItsLeast), ("abc", DepthLimits) })
+        {
+            TypeDepth(scene, "-4");
+            TypeDepth(scene, typed);
+            Assert.Equal((-4f, words), (DepthRow(scene).Value, Status(scene)));
+            Change();
+            Assert.NotEqual(-4f, DepthRow(scene).Value);
+            Assert.Equal(before, Status(scene));
+        }
 
+        NextKey(scene);
         TypeDepth(scene, "-9"); // control: newer words stay
         Action(scene, "↺ Undo");
         Change();
@@ -90,16 +95,80 @@ public sealed partial class PalettePlacementTests
                     var middle = Enumerable.Range(0, layers.ItemCount).Single(index => layers.GetItemMetadata(index).AsSingle() == 0);
                     layers.EmitSignal(OptionButton.SignalName.ItemSelected, middle);
                     break;
-                case DepthChange.PageUpKey: PressKey(scene, Key.Pageup); break;
+                case DepthChange.PageUpKey: Strike(scene, Key.Pageup, Key.Pageup); break;
                 default: throw new ArgumentOutOfRangeException(nameof(way), way, null);
             }
         }
     });
 
+    /// <summary>"abc" is refused until a depth is typed that can be read, the one that the row has too. failure: 2 is taken and the line still
+    /// names the limits as if 2 had been refused.</summary>
+    [Theory]
+    [InlineData("2", 2f)]
+    [InlineData("0", 0f)]
+    public void ARefusedDepthIsForgottenOnceOneIsTaken(string typed, float taken) => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        scene.CancelTool();
+        var before = Status(scene);
+        TypeDepth(scene, "abc");
+        Assert.Equal((0f, DepthLimits), (DepthRow(scene).Value, Status(scene)));
+        TypeDepth(scene, typed);
+        Assert.Equal((taken, before), (DepthRow(scene).Value, Status(scene)));
+    });
+
+    /// <summary>A click elsewhere ends the typing as Enter does. failure: 0 is typed after a refusal, the depth was 0 already, and the line
+    /// still names the limits.</summary>
+    [Fact]
+    public void AClickElsewhereTakesTheDepthThatItHad() => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        var label = Assert.Single(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Depth (-4 to 4 m)");
+        TypeAndLeave("-");
+        Assert.Equal(DepthLimits, Status(scene));
+        TypeAndLeave("0");
+        Assert.DoesNotContain("must be between", Status(scene), StringComparison.Ordinal);
+
+        void TypeAndLeave(string typed)
+        {
+            TypeByMouse(scene, field, typed);
+            Mouse(Middle(label), true);
+            Mouse(Middle(label), false);
+            Frame(scene);
+            Assert.False(field.HasFocus());
+        }
+    });
+
+    /// <summary>"abc" typed while a change is on its way: once the change is over, the limits are named again only if no depth was taken
+    /// since. failure: the line refuses a depth after it was taken.</summary>
+    [Theory]
+    [InlineData("2")]
+    [InlineData("0")]
+    [InlineData(null)] // control: the answer shows the same depth again, and that takes no words away
+    public void ARefusedDepthIsNamedAgainOnlyUntilOneIsTaken(string? typed) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("ball"), new(0, 3, 0));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+        client.HoldNextCompletion = true;
+        PressKey(scene, Key.Delete);
+        Assert.True(client.HasHeldCompletion);
+        TypeDepth(scene, "abc");
+        Assert.Equal((0f, DepthLimits), (DepthRow(scene).Value, Status(scene)));
+        if (typed is not null) TypeDepth(scene, typed);
+        Assert.Equal(typed is null, Status(scene) == DepthLimits);
+        client.Complete();
+        Frame(scene);
+        Assert.Empty(scene.World.Parts);
+        Assert.Equal(typed is null, Status(scene) == DepthLimits);
+    }));
+
     public enum HeldChange { MovesTheDepth, IsRefused, LeavesTheDepth }
 
     /// <summary>-9 typed while a change is on its way: once the change is over, the words about the limit are said again only if the depth is
-    /// still that limit. failure: the line says that the depth is set to -4 while it is .5, or the reason of a refusal is gone.</summary>
+    /// still that limit. failure: the line says that the depth is set to -4 while it is .5, or after a refusal that something is not done, although the
+    /// depth was set.</summary>
     [Theory]
     [InlineData(HeldChange.MovesTheDepth)]
     [InlineData(HeldChange.IsRefused)]
@@ -121,7 +190,7 @@ public sealed partial class PalettePlacementTests
         switch (change)
         {
             case HeldChange.MovesTheDepth: Assert.Equal(PartSelected, Status(scene)); break;
-            case HeldChange.IsRefused: Assert.StartsWith(Refused, Status(scene), StringComparison.Ordinal); break;
+            case HeldChange.IsRefused: Assert.Equal(Refused, Status(scene)); break;
             case HeldChange.LeavesTheDepth: Assert.Equal(DepthAtItsLeast, Status(scene)); break;
             default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
         }
