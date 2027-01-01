@@ -13,6 +13,9 @@ public sealed class MechanicalBrakeElementDeclaration : IHingeElement, ISupplyEl
     /// <summary>The drum and its double pulley are one body of one density: its mass (kg), the distance of its centre in front of the drum's
     /// middle, and its moments about and across the shaft.</summary>
     private const float DrumMass = .5f, DrumCentre = .07934f, AxialMoment = .025338f, TransverseMoment = .019253f;
+    /// <summary>The drive's greatest speed (rad/s). The drum is held at 0, so this only sizes the power that the brake asks of its Battery. It is
+    /// small because holding uses none, and a Battery shares its power by what its parts ask for.</summary>
+    private const float RatedSpeed = .01f;
     /// <summary>The radius of both belt pulleys, and how far in front of the back plate their middles lie.</summary>
     private const float PulleyRadius = .22f, InnerPulley = .245f, OuterPulley = .365f;
     private static readonly PortId DriveIn = new("DriveIn");
@@ -46,7 +49,7 @@ public sealed class MechanicalBrakeElementDeclaration : IHingeElement, ISupplyEl
         [new(new(0), new(new(0, 0, .12f), Quaternion.Identity), new(Vector3.Zero, Quaternion.Identity), -MathF.PI, MathF.PI, RevoluteTravel.Continuous,
             MechanicalValue.Fixed(0), MechanicalValue.Fixed(0), MechanicalValue.Fixed(.02f), MechanicalValue.Fixed(0), BodiesCollide: false,
             new(MassFrameDeclaration.Constant(DrumMass, new(0, 0, DrumCentre), new(TransverseMoment, TransverseMoment, AxialMoment), Quaternion.Identity, 0f, new(0, -9.81f, 0))),
-            Drive: new(MechanicalValue.Fixed(0), MechanicalValue.FromParameter(Torque), MechanicalValue.Fixed(20f)))];
+            Drive: new(MechanicalValue.Fixed(0), MechanicalValue.FromParameter(Torque), MechanicalValue.Fixed(RatedSpeed)))];
 
     public SupplyGraphDescriptor SupplyGraph => new([new SupplyConsumerDescriptor(Consumer, [new SupplyDriveTarget(Shaft)])], [],
         [new(PowerIn, new(Consumer, SupplyTerminal.PowerIn))]);

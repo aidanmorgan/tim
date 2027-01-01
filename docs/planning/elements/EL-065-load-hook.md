@@ -9,7 +9,7 @@
 | ID / name / type | EL-065 · Load hook · Mechanical. The player sees "Hook" |
 | Requirement anchor | [element-065](../requirements.md#element-065) (`sequence-task-618`); scope index [todo-193](../requirements.md#todo-193) |
 | Owner | [S333](../invest/scope-corrections.md#s333); slice `named-el-065` |
-| Disposition | Single element. A rope tied to a load never lets go; the hook holds by contact alone, so a load that is set down comes free and one that it misses stays |
+| Disposition | Single element. A rope is tied to its load; the hook holds by contact alone, so a load that it misses stays, and one that is flung up can come off. A load that is set down stands by itself, but the hook stays in its ring |
 | Package | id `hook`, directory `elements/LoadHook/` |
 
 ## 2. Declaration
@@ -44,6 +44,7 @@ Nothing is missing. **Conformance:** declaration data only; contact and rope law
 | H4, H5 | Every drawn solid is solid, and the mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | H9 | A wire on its socket is refused | — | `ItsSocketTakesOnlyARope` |
 | H10 | The load stays on the hook when the lift stops short, with a Weight up to twice as heavy as the load on the other side | A Weight, a Hanging bucket and a Cage | `ALiftThatStopsShortKeepsItsLoad` |
+| H11 | A load that the hook sets down on a Conveyor stands there by itself. The hook stays in its ring, so the running belt carries both away | The belt first stands, then runs | `ALoadThatIsSetDownStaysOnTheHook` |
 
 A much heavier Weight stops so hard that it can fling the load off the open hook: 1 kg against 4 kg came off, 1 kg against 8 kg was caught again. The description says so, and no row claims either.
 

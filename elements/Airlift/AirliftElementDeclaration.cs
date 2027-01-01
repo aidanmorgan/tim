@@ -15,8 +15,9 @@ public sealed class AirliftElementDeclaration : IAirflowSourceElement, ISupplyEl
     private const string Force = "force";
     /// <summary>The top of the blower's housing, where a ball stands and the air comes out.</summary>
     private const float Floor = .6f;
-    /// <summary>The speed of the air (m/s). It bounds how fast a ball can rise.</summary>
-    private const float AirSpeed = 8f;
+    /// <summary>The speed of the air (m/s). It bounds how fast a ball can rise, and with the force it sets the power that the Airlift asks of
+    /// its Battery, also while it is empty: 80 W by default, which leaves some for another part.</summary>
+    private const float AirSpeed = 4f;
     private const float JoinRange = .45f, JoinAngle = MathF.PI / 9f;
     /// <summary>The tube stands between the foot's room, which ends 1.9 m up, and the bend at the top, which starts 1 m below the upper
     /// mouth's middle: it is the height less 2.9 m long, and its middle lies half the height plus 0.45 m up.</summary>
@@ -26,10 +27,10 @@ public sealed class AirliftElementDeclaration : IAirflowSourceElement, ISupplyEl
     private static readonly LocalSupplyNodeId Consumer = new("consumer");
 
     public ElementMetadata Metadata => new(Id: "airlift", ElementCategory.Power, "Airlift",
-        "Blows balls up a clear tube and out at the top. Roll them in at the foot, one at a time. It needs power. Heavy balls need more force, and a Battery that gives more power. A Cannonball is too heavy for it.",
+        "Blows balls up a clear tube and out at the top. Roll them in at the foot, one at a time. Parts on one Battery share its power, so give it a Battery of its own. Heavy balls need more force, and a Battery that gives more power. A Cannonball is too heavy for it.",
         new(.4f, .72f, .79f, 1f), 304, "res://elements/Airlift/icon.svg", ScenePath: "res://elements/Airlift/airlift.tscn",
         [new(Height, "Exit height", ParameterUnit.Metre, ParameterKind.Real, 3f, 7f, 4f, []),
-         new(Force, "Force", ParameterUnit.Newton, ParameterKind.Real, 0f, 60f, 14f, [])]);
+         new(Force, "Force", ParameterUnit.Newton, ParameterKind.Real, 0f, 60f, 20f, [])]);
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
     public KinematicMode KinematicMode => KinematicMode.Static;

@@ -102,6 +102,34 @@ public sealed class LoadHookTests(ITestOutputHelper output)
         Assert.InRange(Vector3.Distance(machine.At(Load), load), 0f, .02f);
     }
 
+    // H11. The hook sets a load down on a Conveyor. The load stands there by itself, and the hook stays in its ring: when the belt starts, the
+    // load takes the hook along. A hook that slipped out would stay under its pulley, more than a metre behind.
+    [Fact]
+    public async Task ALoadThatIsSetDownStaysOnTheHook()
+    {
+        const ulong belt = 6, motor = 7, battery = 8;
+        const float mass = 1f, top = 1.32f;
+        var plumb = new Vector3(WheelRopes.Wheel.X - WheelRopes.Radius, Bench, WheelRopes.Wheel.Z);
+        var bar = Standing("weight", mass, 0).Bar;
+        var start = plumb + new Vector3(0, top + .3f, 0);
+        var roped = WheelRopes.Roped(Part("hook", Hook, start + new Vector3(0, bar + Reach, 0)), WheelRopes.Pulley(Left, Vector3.Zero),
+            WheelRopes.Pulley(Right, new(2, 0, 0)), WheelRopes.Weight(Counter, new(2 + WheelRopes.Radius, -2.5f, 0), .25f)); // lighter than the hook alone
+        await using var machine = await Start(roped with
+        {
+            Instances = new([.. roped.Instances, Part("weight", Load, start, Turn(Vector3.UnitY, 90), ("mass", mass)),
+                Part("conveyor", belt, plumb + new Vector3(.9f, top - .12f, 0)), Part("motor", motor, plumb + new Vector3(-4, 1.5f, 0)),
+                Part("battery", battery, plumb + new Vector3(-4, 4, 0))]),
+            Connections = new([.. roped.Connections, Feed(battery, motor), Shaft(motor, belt)])
+        });
+        await machine.Enable(battery, false);
+        await machine.Advance(3 * Hz);
+        Assert.InRange(Vector3.Distance(machine.At(Load), plumb + new Vector3(0, top, 0)), 0f, .05f);
+        await machine.Enable(battery, true);
+        Assert.True(await machine.Until(5 * Hz, () => machine.At(Load).X > plumb.X + 1.2f), $"the load is at {machine.At(Load)}, the hook at {machine.At(Hook)}");
+        output.WriteLine($"hook {machine.At(Hook) - plumb}, load {machine.At(Load) - plumb}");
+        Assert.InRange(machine.At(Load).X - machine.At(Hook).X, -.5f, .5f);
+    }
+
     // H9. Its socket takes a rope and nothing else.
     [Fact]
     public void ItsSocketTakesOnlyARope() =>

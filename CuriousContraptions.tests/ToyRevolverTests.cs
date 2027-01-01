@@ -6,9 +6,10 @@ using static CuriousContraptions.Tests.Machine;
 namespace CuriousContraptions.Tests;
 
 /// <summary>EL-095 Ball blaster on the production Run, one test per row of its spec (docs/planning/elements/EL-095-toy-revolver.md §5).</summary>
-public sealed class ToyRevolverTests(ITestOutputHelper output)
+[Collection<NativeSceneCollectionDefinition>]
+public sealed class ToyRevolverTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    private const ulong Blaster = 1, Ball = 2, Trigger = 3, Striker = 4, Power = 5, Barrier = 6;
+    private const ulong Blaster = 1, Ball = 2, Trigger = 3, Striker = 4, Power = 5, Barrier = 6, Second = 7;
     private static readonly Vector3 Stand = new(0, Bench + 1.03f, 0);
     private static readonly Quaternion Up = Turn(Vector3.UnitZ, 90);
 
@@ -55,7 +56,8 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
     }
 
     // A2, A3, A6, A7, A8. A signal shoots nothing, and none comes later, when the barrel is empty, when the ball is too wide for it, when it is
-    // not charged or not yet, and when something stands before its mouth.
+    // not charged or not yet, when something stands before its mouth, and when a second ball lies in the barrel. That one jams it: nothing the
+    // blaster does moves either ball.
     [Theory]
     [InlineData("nothing", 5f, 16f, 1f, 1f, FiniteWorkRequestResult.Empty)]
     [InlineData("ball", 5f, 16f, 1f, 1f, FiniteWorkRequestResult.Empty)]
@@ -63,6 +65,8 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
     [InlineData("tennis", 5f, 16f, 1f, 0f, FiniteWorkRequestResult.Uncharged)]
     [InlineData("tennis", 2f, 4f, 1f, 1f, FiniteWorkRequestResult.Uncharged)] // charging at 4 W it is ready only after two seconds
     [InlineData("wall", 5f, 16f, 1f, 1f, FiniteWorkRequestResult.Obstructed)]
+    [InlineData("two", 5f, 16f, 1f, 1f, FiniteWorkRequestResult.Ambiguous)] // a second ball lies on the first
+    [InlineData("second", 15f, 16f, 1f, 1f, FiniteWorkRequestResult.Ambiguous)] // a second ball comes in at the mouth and has come to rest on the first
     public async Task ItShootsOnlyAReadyBall(string what, float fall, float power, float charge, float enabled, FiniteWorkRequestResult answer)
     {
         WorkshopGenericInstance[] others = what switch
@@ -70,6 +74,8 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
             "nothing" => [],
             "ball" => [Part("ball", Ball, Stand + new Vector3(0, .85f, 0))], // on the mouth of the raised barrel
             "wall" => [Loaded("tennis", .25f, Up), Part("wall", Barrier, Stand + new Vector3(0, .61f, 0), Turn(Vector3.UnitX, 90), ("width", 1), ("height", 1), ("thickness", .12f))],
+            "two" => [Loaded("tennis", .25f, Up), Part("tennis", Second, Stand + new Vector3(0, .252f, 0))],
+            "second" => [Loaded("tennis", .25f, Up), Part("tennis", Second, Stand + new Vector3(0, .85f, 0))],
             _ => [Loaded(what, .25f, Up)]
         };
         await using var machine = await Start(Struck(fall, Up, others, ("initial_charge", charge), ("enabled", enabled), ("charge_power", power)));
@@ -80,8 +86,9 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
         Assert.Equal(charge > 0 && enabled > 0 ? 8f : 0f, Ready(machine), .1f);
     }
 
-    // A4, A4b. Pointing up, it catches the ball again and shoots it six times, which takes what it holds; with 98 J it shoots twelve times.
+    // A4, A4b. Pointing up, it catches the ball again and shoots it six times, which takes what it holds; with 98 J it shoots twelve times, with 8 J once.
     [Theory]
+    [InlineData(8f, 1u)]
     [InlineData(50f, 6u)]
     [InlineData(98f, 12u)]
     public async Task ItHoldsEnoughForSoManyShots(float magazine, uint shots)
@@ -118,4 +125,9 @@ public sealed class ToyRevolverTests(ITestOutputHelper output)
         RefusesValue("toy_revolver", "enabled", 2f);
         RefusesConnection([Part("toy_revolver", Blaster, Stand), Part("battery", Power, Stand + new Vector3(3, 0, 0))], Feed(Power, Blaster, input: "ActivationIn"));
     }
+
+    // A13. The six dots are printed on the front of the grip.
+    [Fact]
+    public void TheDotsArePrinted() => AssertPrinted(godot, "toy_revolver",
+        [.. Enumerable.Range(0, 6).Select(dot => ($"Visual/Dot{dot}", new Vector3(0, 0, .125f), Vector3.UnitZ))]);
 }

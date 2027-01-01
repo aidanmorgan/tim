@@ -20,12 +20,13 @@
 - **Body.** One static body: a clear barrel along X with a bore of 0.56 m, closed at the back, a drum of six rods around it, a muzzle ring, grip and foot.
 - **Chamber.** The rear of the barrel. It takes one ball 0.45 to 0.55 m wide that is nearly at rest.
 - **Shot.** A store of 8 J, filled from the blaster's own supply, pushes the ball out at up to 12 m/s. A Tennis ball leaves at 6.8 m/s.
+- **One ball at a time.** With two balls in the barrel it cannot tell which one to shoot, so it answers every signal with "ambiguous" and shoots neither, also when the second ball rolls in behind the first. A shot does not free it. The player goes back to building and takes one ball out; a Reset only puts both balls back where the Run started. The description says to load one.
 - **Port.** `ActivationIn` "Fire" at the foot of the grip.
 
 | Parameter | Type, unit | Range | Default | Reason |
 | --- | --- | --- | --- | --- |
 | `magazine`, "Energy held" | Real, J | 8 to 98 | 50 | 50 is six shots, 8 is one, 98 is twelve |
-| `charge_power`, "Charging power" | Real, W | 4 to 32 | 16 | Ready again after half a second |
+| `charge_power`, "Charging power" | Real, W | 4 to 32 | 16 | Ready again after half a second at 16 W, two seconds at 4 W |
 | `initial_charge`, "Charge at start" | Real | 0 to 1 | 1 | How full it is at Run |
 | `enabled`, "Charging" | Choice | Disabled, Enabled | Enabled | Changeable during a Run |
 
@@ -51,10 +52,10 @@ Nothing is missing. **Conformance:** declaration data only; chamber, store, fini
 | Row | Given / Then | Control and boundary | Test |
 | --- | --- | --- | --- |
 | A1, A10 | A signal shoots the loaded ball along the barrel, a Baseball faster than a Tennis ball | Twice over a Reset and after a load | `ToyRevolverTests.ASignalShootsTheLoadedBall` |
-| A2, A3, A6, A7, A8 | It shoots nothing, then or later, when it is empty, not charged, not yet charged, given a Basketball or blocked | A1 | `ItShootsOnlyAReadyBall` |
+| A2, A3, A6, A7, A8 | It shoots nothing, then or later, when it is empty, not charged, not yet charged, given a Basketball, blocked, or holding a second ball, placed there or rolled in behind the first | A1 | `ItShootsOnlyAReadyBall` |
 | A4, A4b | Pointing up it catches its ball and shoots it again until its supply is used: six times, or twelve with 98 J | Then it answers "not charged", its lamp stays dark and its six dots are out | `ItHoldsEnoughForSoManyShots` |
 | A9 | Values outside their ranges and a power wire on Fire are refused | — | `WrongSettingsAndConnectionsAreRefused` |
-| A13 | Every drawn solid is solid | — | `VisibleSolidColliderTests` row |
+| A13 | Every drawn solid is solid, and the dots are printed on the grip | — | `VisibleSolidColliderTests` row and `TheDotsArePrinted` |
 
 ## 6. Open questions
 

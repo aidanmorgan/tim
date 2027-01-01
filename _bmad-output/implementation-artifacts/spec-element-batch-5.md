@@ -4,7 +4,7 @@ type: 'feature'
 created: '2027-01-01'
 status: 'in-review'
 baseline_revision: 'a8a4a01a'
-review_loop_iteration: 0
+review_loop_iteration: 1
 followup_review_recommended: true
 context:
   - '{project-root}/AGENTS.md'
@@ -35,7 +35,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); anything of element batch 4 (cams, docking lift, docking ferry, rack drive); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are A1–A8 (Airlift), A1–A8 (Large clear pipe), C1–C14 without C8 and C9 (Brake), A1–A15 without A3 (Electric mixer), K1–K11 (Hanging bucket), C1–C11 (Cage), H1–H10 (Hook) and A1–A13 without A5, A11 and A12 (Ball blaster). Each row names its test. For the Ball diverter: a Pool ball on the exact middle goes by at Wedge position 0, and a Basketball still stops there.
+**Acceptance:** section 5 of each element's spec. The rows are A1–A9 (Airlift), A1–A8 (Large clear pipe), C1–C17 without C8 and C9 (Brake), A1–A15 without A3 (Electric mixer), K1–K11 (Hanging bucket), C1–C11 (Cage), H1–H11 (Hook) and A1–A13 without A5, A11 and A12 (Ball blaster). Each row names its test. For the Ball diverter: a Pool ball on the exact middle goes by at Wedge position 0, and a Basketball still stops there.
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -122,7 +122,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 1. Hang a Hook over a Pulley, a heavier Weight on the other end. Place the Hook so that its bowl passes through the ring of a Weight on the bench. Run. The Hook lifts the Weight.
 2. Move the Weight a third of a metre aside. The Hook goes up alone.
 
-**Limit:** the player has to put the hook through the ring; nothing pulls it in. A Weight more than twice as heavy as the load can throw it off when the lift stops.
+**Limit:** the player has to put the hook through the ring; nothing pulls it in. A load that is set down stays on the hook. A Weight more than twice as heavy as the load can throw it off when the lift stops.
 
 ### EL-095 Ball blaster
 
@@ -130,7 +130,7 @@ These steps are for the live playtest. A Run lasts 30 seconds. Every part's icon
 2. Turn the blaster to point up, with a Clock on Fire. It catches the ball and shoots it again, six times, while the dots on its grip go out.
 3. Without a ball it does nothing on a signal.
 
-**Limit:** Tennis balls and Baseballs fit. A Ball (a Basketball) does not.
+**Limit:** Tennis balls and Baseballs fit. A Ball (a Basketball) does not. One ball at a time: a second one in the barrel jams it until the player goes back to building and takes one out.
 
 ### One machine with all eight
 

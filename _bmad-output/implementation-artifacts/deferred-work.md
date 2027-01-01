@@ -1668,6 +1668,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the rope lane.
 - **status:** open, deferred.
 
+<a id="idle-parts-keep-their-share"></a>
+
+### Idle powered parts keep a share of the Battery that nobody gets back (element batch 5, 1 January 2027)
+
+- **source:** the first review of element batch 5, finding F4.
+- **summary:** a part that has power but does little or no work still takes its full share of a common Battery. The other parts on that Battery get less than they need, although the Battery has power left.
+- **evidence, by arithmetic from the drive request:** a default Motor asks for 400 W, also when nothing resists it. A default Airlift on the same 120 W Battery asks for 80 W, gets 20 W and does not lift a Basketball. The ferry and the lift of element batch 4 are the other case.
+- **cause:** a drive asks for its rated power in every tick while it is enabled ([drive request](../../docs/design/multi-domain-simulation.md#drive-request)), and the grants are shared in proportion to the requests. What a part does not use stays in the Battery and is not offered to the others in that tick.
+- **until then:** the descriptions of the Airlift and the Electric mixer tell the player to give them a Battery of their own.
+- **likely home:** the drive law that waits for the owner.
+- **owner:** the owner, for the law; the engine lane, for the work.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet

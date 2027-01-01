@@ -142,7 +142,7 @@ The Cage (EL-070) hangs from a rope and keeps a ball between solid bars. How far
 <a id="s333"></a>
 ### S333 · Hook: it holds by contact alone
 
-The Hook (EL-065) lifts what its bowl reaches under. No part is named, joined or attracted, so a load comes free when it is set down and one that the hook misses stays.
+The Hook (EL-065) lifts what its bowl reaches under. No part is named, joined or attracted, so a load that the hook misses stays, and one that is flung up can come off. A load that is set down stands by itself, but the hook stays in its ring until something moves it out.
 
 <a id="s665"></a>
 ### S665 · Ball blaster: a limited number of shots

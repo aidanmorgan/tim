@@ -21,7 +21,7 @@ public sealed class MixerElementDeclaration : IHingeElement, ISupplyElement, ISc
     private static readonly CoordinateReference Spindle = new(CoordinateKind.Revolute, 0);
 
     public ElementMetadata Metadata => new(Id: "mixer", ElementCategory.Power, "Electric mixer",
-        "Turns a paddle in a bowl while it has power. A fast paddle throws light balls out over the two low sides. A slow one only stirs them.",
+        "Turns a paddle in a bowl while it has power. A fast paddle throws light balls out over the two low sides. A slow one only stirs them. Parts on one Battery share its power, so give it a Battery of its own.",
         new(.4f, .72f, .79f, 1f), 342, "res://elements/Mixer/icon.svg", ScenePath: "res://elements/Mixer/mixer.tscn",
         [new(Speed, "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 1f, 10f, 6f, [], RunEdit: ParameterRunEdit.RunControl),
          new(Torque, "Turning force", ParameterUnit.NewtonMetre, ParameterKind.Real, 1f, 12f, 8f, [])]);

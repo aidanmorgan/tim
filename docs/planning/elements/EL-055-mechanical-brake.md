@@ -17,7 +17,7 @@
 - **Interfaces.** `IHingeElement`, `ISupplyElement`, `ISceneGeometryElement`.
 - **Stand (body 0, static).** A foot, a back plate 1.2 × 1 × 0.2 m, two pad blocks beside the drum, a lamp and a socket.
 - **Drum (body 1, hinge).** A drum of radius 0.36 m with two belt pulleys of radius 0.22 m in front of it, one behind the other, on one shaft along Z. 0.5 kg of one density. It turns without end, with a drag of 0.02 N·m·s.
-- **Drive.** Target speed 0, at most `torque_capacity`, supplied. Holding a shaft that stands still does no work, so it uses no energy.
+- **Drive.** Target speed 0, at most `torque_capacity`, supplied. Holding a shaft that stands still does no work, so it uses no energy. Its greatest speed is 0.01 rad/s. That number limits no movement; it only sizes the power that the brake asks of its Battery: 0.3 W by default and 2 W at 200 N·m. A Battery shares its power among what its parts ask for, so a brake that asked for a motor's speed would take power from the others and use none of it.
 - **Ports.** `DriveIn` "Turning in" on the inner pulley, `Drive` "Turning out" on the outer one, and `PowerIn` "Power in". A belt from each pulley passes through; the brake is the middle of the train.
 
 | Parameter | Type, unit | Range | Default | Reason |
@@ -55,6 +55,9 @@ Nothing is missing. **Conformance:** declaration data only; hinge, drive, supply
 | C12 | The lamp is lit while the brake has power | — | `TheLampShowsThatTheBrakeHolds` |
 | C13 | Markings are printed flat, every drawn solid is solid, and the drum's mass data are its solids' own | — | `VisibleSolidColliderTests` and `CompoundInertiaTests` rows |
 | C14 | At its greatest force it stops the strongest, fastest Motor with a Cannonball on the Conveyor, holds both, and lets go without power | One ordinary Battery each | `ItStopsAndHoldsTheStrongestMotorWithItsLoad` |
+| C15 | A holding brake leaves the power of its ordinary Battery to a default Airlift, which lifts a Basketball | Default and greatest force; no brake on the Battery | `AHoldingBrakeLeavesThePowerToTheOtherParts` |
+| C16 | On one ordinary Battery with its motor, the brake holds the motor | Without the brake's wire the motor runs | `OnOneBatteryTheBrakeHoldsItsMotor` |
+| C17 | A slipping brake keeps its whole force at speed: a motor that turns it at 12 rad/s against 30 N·m pays 360 W | It uses no energy | `ASlippingBrakeKeepsItsForceAtSpeed` |
 
 ## 6. Open questions
 

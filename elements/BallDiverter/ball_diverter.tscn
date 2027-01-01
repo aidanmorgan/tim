@@ -158,7 +158,7 @@ shape = SubResource("Shape_Shoe")
 position = Vector3(-0.24, 0.21, 0.02)
 shape = SubResource("Shape_Nose")
 
-[node name="col_inlet_floor"type="CollisionShape3D" parent="Visual/Tray"]
+[node name="col_inlet_floor" type="CollisionShape3D" parent="Visual/Tray"]
 position = Vector3(-1.085, -0.04, 0)
 shape = SubResource("Shape_InletFloor")
 
@@ -240,7 +240,7 @@ mesh = SubResource("Mesh_Shoe")
 position = Vector3(-0.24, 0.21, 0.02)
 mesh = SubResource("Mesh_Nose")
 
-[node name="InletFloor"type="MeshInstance3D" parent="Visual/Tray"]
+[node name="InletFloor" type="MeshInstance3D" parent="Visual/Tray"]
 position = Vector3(-1.085, -0.04, 0)
 mesh = SubResource("Mesh_InletFloor")
 

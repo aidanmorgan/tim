@@ -14,7 +14,7 @@ public sealed class AirliftTests(NativeSceneFixture godot, ITestOutputHelper out
     /// <summary>The upper mouth slopes down, and so does a pipe that joins it.</summary>
     private static readonly Quaternion Sloping = Turn(Vector3.UnitZ, -7.5f);
     private static readonly WorkshopConnection Wired = Feed(Power, Lift);
-    private static WorkshopGenericInstance Placed(float force = 14, float height = Outlet) =>
+    private static WorkshopGenericInstance Placed(float force = 20, float height = Outlet) =>
         Part("airlift", Lift, new(0, Bench, 0), null, ("force", force), ("height", height));
     private static WorkshopGenericInstance Supply(float watts = 120, float charge = 10000) =>
         Part("battery", Power, new(-5, 2, 4), null, ("power_limit", watts), ("capacity", charge));
@@ -59,8 +59,8 @@ public sealed class AirliftTests(NativeSceneFixture godot, ITestOutputHelper out
     [Theory]
     [InlineData("ball", .34f, 9f, 120f, false)]
     [InlineData("ball", .34f, 14f, 120f, true)]
-    [InlineData("bowling", .28f, 14f, 120f, false)]
-    [InlineData("bowling", .28f, 60f, 480f, true)]
+    [InlineData("bowling", .28f, 20f, 120f, false)]
+    [InlineData("bowling", .28f, 60f, 240f, true)] // 60 N at 4 m/s: all the power it can use
     [InlineData("bowling", .28f, 60f, 120f, false)]
     [InlineData("cannonball", .32f, 60f, 480f, false)] // 58.9 N: too heavy, as the description says
     [InlineData("tennis", .25f, 60f, 120f, true)]
@@ -68,6 +68,18 @@ public sealed class AirliftTests(NativeSceneFixture godot, ITestOutputHelper out
     {
         await using var machine = await Start([Placed(force), Supply(watts), Standing(ball, radius)], Wired);
         Assert.Equal(rises, await machine.Until(10 * Hz, () => machine.At(Cargo).Y > Bench + Outlet - .31f));
+    }
+
+    // A9. On one ordinary Battery with a part that stands idle, a Basketball still rises. Empty, the Airlift asks for 80 W of the 120, and so
+    // does the mixer, so each gets 60 W, which is 15 N here. Air of 8 m/s at 14 N would get no more than 9 N, less than the 9.8 N that the ball weighs.
+    [Theory]
+    [InlineData("airlift")]
+    [InlineData("mixer")]
+    [InlineData("linear_pusher")]
+    public async Task ItStillLiftsBesideAnIdlePart(string other)
+    {
+        await using var machine = await Start([Placed(), Supply(), Standing("ball", .34f), Part(other, Beside, new(8, Bench + 1.2f, 0))], Wired, Feed(Power, Beside));
+        Assert.True(await machine.Until(10 * Hz, () => Delivered(machine)), $"the ball is at {machine.At(Cargo)}");
     }
 
     // A3. The air works only inside the tower, and an empty tower costs nothing.
@@ -99,7 +111,7 @@ public sealed class AirliftTests(NativeSceneFixture godot, ITestOutputHelper out
     public async Task BallsRollInAndOutThroughPipes()
     {
         var turn = Turn(Vector3.UnitZ, -8);
-        var middle = new Vector3(-Entry,Bench + 1.25f, 0) - Vector3.Transform(new(1.89f, 0, 0), turn);
+        var middle = new Vector3(-Entry, Bench + 1.25f, 0) - Vector3.Transform(new(1.89f, 0, 0), turn);
         var authored = Scene([Placed(), Supply(), Part("pipe", In, middle, turn), Part("pipe", Out, new Vector3(Exit, Bench + Outlet - .02f, 0) + Vector3.Transform(new(1.89f, 0, 0), Sloping), Sloping),
             Part("ball", Cargo, middle + Vector3.Transform(new(-1.2f, -.3f, 0), turn))], Wired);
         Assert.Equal(authored, Reloaded(authored));

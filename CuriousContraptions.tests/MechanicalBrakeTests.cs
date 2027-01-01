@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    private const ulong Motor = 1, Brake = 2, Belt = 3, Cargo = 4, MotorPower = 5, BrakePower = 6, Gate = 7, Order = 8;
+    private const ulong Motor = 1, Brake = 2, Belt = 3, Cargo = 4, MotorPower = 5, BrakePower = 6, Gate = 7, Order = 8, Lift = 9, Lifted = 10;
     /// <summary>A held shaft's travel (rad): 2 mm at the pulley's rim, less than a player can see.</summary>
     private const float Held = .01f;
     private static readonly WorkshopConnection[] Belts = [Feed(MotorPower, Motor), Shaft(Motor, Brake), Shaft(Brake, Belt)];
@@ -66,8 +66,56 @@ public sealed class MechanicalBrakeTests(NativeSceneFixture godot, ITestOutputHe
         Assert.InRange(machine.Paid(BrakePower) - before, 0f, .01f);
     }
 
-    // C14. At its greatest force the brake stops the strongest, fastest motor with the heaviest ball on the belt, on one ordinary Battery for
-    // both, and holds it with its load until the brake loses its power.
+    // C15. A holding brake leaves the power of its Battery to the other parts: on the same ordinary Battery a default Airlift still lifts a
+    // Basketball. A brake that asked for its force at a motor's 20 rad/s (600 W, 4000 W) would leave it 14 W or 2 W, and the ball would stay
+    // down. The control has no brake on the Battery, and the shaft turns.
+    [Theory]
+    [InlineData(30f, true)]
+    [InlineData(200f, true)]
+    [InlineData(30f, false)]
+    public async Task AHoldingBrakeLeavesThePowerToTheOtherParts(float capacity, bool braked)
+    {
+        await using var machine = await Start(
+            [.. Line(capacity), Part("airlift", Lift, new(9, Bench, 0)), Part("ball", Lifted, new(9, Bench + .6f + .342f, 0))],
+            [.. Belts, Feed(BrakePower, Lift), .. braked ? new[] { Applied } : []]);
+        Assert.True(await machine.Until(10 * Hz, () => machine.At(Lifted).Y > Bench + 4 - .31f), $"the ball is at {machine.At(Lifted)}");
+        if (braked) Assert.InRange(MathF.Abs(machine.Joint(Brake).Coordinate), 0f, Held);
+        else Assert.InRange(machine.Joint(Brake).Speed, 5.7f, 6.1f);
+    }
+
+    // C16. The first machine a player builds: one ordinary Battery for the motor and its brake. The brake holds the motor. Without its wire the
+    // motor runs.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnOneBatteryTheBrakeHoldsItsMotor(bool braked)
+    {
+        await using var machine = await Start(Line(), [Feed(BrakePower, Motor), Shaft(Motor, Brake), Shaft(Brake, Belt), .. braked ? new[] { Applied } : []]);
+        await machine.Advance(3 * Hz);
+        if (braked) Assert.InRange(MathF.Abs(machine.Joint(Brake).Coordinate), 0f, Held);
+        else Assert.InRange(machine.Joint(Brake).Speed, 5.7f, 6.1f);
+    }
+
+    // C17. A slipping brake keeps its whole force at speed. A motor of 480 W pushes with 40 N·m at 12 rad/s and turns the shaft against the
+    // brake's 30 N·m, so in one second it pays 30 × 12 = 360 J and a little drag. A brake whose force faded with the speed would leave only
+    // the drag to pay, about 10 J.
+    [Fact]
+    public async Task ASlippingBrakeKeepsItsForceAtSpeed()
+    {
+        await using var machine = await Start(
+            [Part("motor", Motor, new(-3, 2, 0), null, ("torque", 100f), ("speed", 12f)), .. Line()[1..]], [.. Belts, Applied]);
+        Assert.True(await machine.Until(5 * Hz, () => machine.Joint(Brake).Speed > 11.5f), $"the shaft turns at {machine.Joint(Brake).Speed}");
+        await machine.Advance(Hz);
+        var before = machine.Paid(MotorPower);
+        await machine.Advance(Hz);
+        var paid = machine.Paid(MotorPower) - before;
+        output.WriteLine($"the shaft slips at {machine.Joint(Brake).Speed} rad/s, the motor paid {paid} J, the brake {machine.Paid(BrakePower)} J");
+        Assert.InRange(paid, 320f, 400f);
+        Assert.InRange(machine.Paid(BrakePower), 0f, .01f);
+    }
+
+    // C14. At its greatest force the brake stops the strongest, fastest motor with the heaviest ball on the belt, each on an ordinary Battery
+    // of its own, and holds it with its load until the brake loses its power.
     [Fact]
     public async Task ItStopsAndHoldsTheStrongestMotorWithItsLoad()
     {

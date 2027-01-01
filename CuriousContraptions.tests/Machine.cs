@@ -134,7 +134,7 @@ internal sealed class Machine : IAsyncDisposable
         return new(q.X, q.Y, q.Z, q.W);
     }
 
-    /// <summary>The committed row of a part's one joint:its coordinate, speed and whether its drive is supplied.</summary>
+    /// <summary>The committed row of a part's one joint: its coordinate, speed and whether its drive is supplied.</summary>
     public ActuatorDriveRead Joint(ulong part) => Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part));
 
     /// <summary>What a part's one powered slider is doing.</summary>

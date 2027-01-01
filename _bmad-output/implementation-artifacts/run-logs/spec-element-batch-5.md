@@ -6,7 +6,7 @@ Append-only. Contract: [spec-element-batch-5.md](../spec-element-batch-5.md). En
 
 Read from native Runs of the shipped parts. These are measurements, not acceptance bounds.
 
-- **Airlift.** 9 N leaves a Basketball at the foot; 14 N raises it. A Bowling ball needs about 60 N, which takes a Battery of 480 W. A Cannonball weighs 58.9 N and stays down at the greatest force: 480 W is 60 N at 8 m/s, and no Battery gives more.
+- **Airlift** (before the repair in E6, at 8 m/s). 9 N leaves a Basketball at the foot; 14 N raises it. A Bowling ball needs about 60 N, which takes a Battery of 480 W. A Cannonball weighs 58.9 N and stays down at the greatest force: 480 W is 60 N at 8 m/s, and no Battery gives more.
 - **Brake.** It holds a motor a tenth weaker than its own torque and slips against one a tenth stronger. Its default is 30 N·m. At 200 N·m it stops a motor of 100 N·m and 20 rad/s with a Cannonball on the belt.
 - **Electric mixer.** At speed 10 and the default 8 N·m, with a Cannonball in the bowl, it turns 30 to 33 rad in 20 s and keeps the ball in. At 12 N·m it turns 163 to 175 rad and throws the ball out.
 - **Ball blaster.** The default store is 8 J. A Tennis ball leaves at 6.7 to 6.8 m/s and a Baseball at about 10.3 m/s. A store of 50 J gives six shots and 98 J gives twelve.
@@ -88,3 +88,11 @@ None of these was a fault of the game; each shows where a player has to look.
 - A click on the middle of the Brake takes "Turning in". "Turning out" is the right pulley.
 - The Hanging bucket has two rope points, so a click on its middle asks which one.
 - Shift snaps a move to 0.1 m. In the ring of a 1 kg Weight the Hook did not fit at any of the snapped heights tried; a larger ring takes it, and a drag without Shift can stop at any height.
+
+## E6 Repair after the first review
+
+- **Brake.** Its drive was rated at 20 rad/s, which only sized its request: 600 W by default. It is now rated at 0.01 rad/s and asks for 0.3 W; holding and slipping are the same. On the old rating both rows with a holding Brake beside an Airlift failed (the ball stayed at the foot), and the rows for holding on one Battery and for slipping at speed passed.
+- **Airlift.** The air is 4 m/s instead of 8 and the default force 20 N instead of 14, so it asks for 80 W instead of 112. Measured at 20 N: a Basketball is out of a 4 m tower after 2.6 s (2.8 s before) and of a 7 m one after 4.2 s; a Tennis ball, Pool ball and Baseball are out at 7 m after 2.1 to 2.5 s; a Bowling ball at 60 N and 240 W after 3.2 s at 3 m and 6.1 s at 7 m. A Cannonball stays. On one ordinary Battery a Basketball is out after 2.6 s beside a mixer, a Linear pusher or a Brake. Beside a Motor it stays at the foot.
+- **Ball blaster.** Two balls in the barrel answer "ambiguous" to every signal and neither moves; while the second still bounces at the mouth the answer is "obstructed". Only taking one out while building frees the barrel. With 8 J it shoots once.
+- **Hook.** The spec said that a load comes free when it is set down. It does not. In eight cases (1 and 4 kg, the hook facing either way, the belt started at once or after 3 s) the belt took the hook along in the ring. The spec, the scope correction and the description now say so, and H11 tests it.
+- **Ball diverter.** Two lost spaces in its scene file are back.

@@ -8,8 +8,8 @@ using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Elements.ToyRevolver;
 
-/// <summary>EL-095: a toy that shoots one ball at a time out of its barrel when a signal comes. It holds its own supply, enough for six
-/// shots, and charges itself between them. The barrel lies along X with its mouth at +X; the origin is its middle.</summary>
+/// <summary>EL-095: a toy that shoots one ball at a time out of its barrel when a signal comes. It holds its own supply, by default enough
+/// for six shots, and charges itself between them. The barrel lies along X with its mouth at +X; the origin is its middle.</summary>
 public sealed class ToyRevolverElementDeclaration : IEnergyStoreElement, IChamberRegionElement, IFiniteWorkActuatorElement, ISupplyElement, ISignalElement, ISceneGeometryElement
 {
     /// <summary>What one shot passes on to the ball, in joules.</summary>
@@ -21,7 +21,7 @@ public sealed class ToyRevolverElementDeclaration : IEnergyStoreElement, IChambe
     private static readonly SignalNodeId Release = new("release");
 
     public ElementMetadata Metadata => new(Id: "toy_revolver", ElementCategory.Motion, "Ball blaster",
-        "Put a Tennis ball or a Baseball in its barrel. A signal shoots it out. It needs no wire for power: it holds enough for six shots and gets ready again in half a second.",
+        "Put one Tennis ball or one Baseball in its barrel. A signal shoots it out. Two balls jam it until you go back to building and take one out. It needs no wire for power: it holds enough for several shots and needs a moment between them.",
         new(.4f, .72f, .79f, 1f), 173, "res://elements/ToyRevolver/icon.svg", ScenePath: "res://elements/ToyRevolver/toy_revolver.tscn",
         [
             new("magazine", "Energy held", ParameterUnit.Joule, ParameterKind.Real, Shot, 98f, 50f, [], ParameterEditorPolicy.Clamp),
@@ -57,8 +57,8 @@ public sealed class ToyRevolverElementDeclaration : IEnergyStoreElement, IChambe
     public IReadOnlyList<SignalPortBinding> SignalPorts => [new(ActivationIn, new(Release, SignalTerminal.Input))];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.FiniteWorkReleased, FiniteWork: new(1)), new(SimulationEventKind.ElectricalPowered)];
 
-    /// <summary>One dot on the grip is lit for each shot that is left besides the one that is ready; the lamp is blue with a ball in the
-    /// barrel and gold when it is ready to shoot; the trigger moves with each shot.</summary>
+    /// <summary>The six dots on the grip go out one after another as the supply runs down; the lamp is blue with a ball in the barrel and gold
+    /// when it is ready to shoot; the trigger moves with each shot.</summary>
     public ElementPresentation Presentation => new(.9f, PresentationAxes.None,
     [
         .. Enumerable.Range(0, Dots).SelectMany(Dot),
@@ -70,7 +70,8 @@ public sealed class ToyRevolverElementDeclaration : IEnergyStoreElement, IChambe
             ImpulsePeak: new(.08f / .53f), ImpulseVisibility: AnimationImpulseVisibility.DeferUntilVisible, ImpulseTiming: AnimationImpulseTiming.EventTimeRetainFirstFrame)
     ], [], [], []);
 
-    /// <summary>A dot stands for 8 J of the 50 that it holds by default.</summary>
+    /// <summary>A dot stands for 16% of all the energy that the blaster can hold: one shot of 8 J at the default 50 J, more or less than one at
+    /// another setting.</summary>
     private static IEnumerable<PresentationBinding> Dot(int index) =>
     [
         Dot(index, PresentationProperty.AlbedoRed, 85f / 255f, 247f / 255f),

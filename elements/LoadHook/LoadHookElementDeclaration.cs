@@ -4,7 +4,7 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Elements.LoadHook;
 
-/// <summary>EL-065: a crane hook on the end of a rope. It lifts what its bowl reaches under and lets go when that is set down. The origin
+/// <summary>EL-065: a crane hook on the end of a rope. It lifts what its bowl reaches under, by contact alone. The origin
 /// is where the rope is tied, at its top; the open side is +X.</summary>
 public sealed class LoadHookElementDeclaration : IMechanicalElement, ISceneGeometryElement
 {
@@ -16,7 +16,7 @@ public sealed class LoadHookElementDeclaration : IMechanicalElement, ISceneGeome
     private static readonly PortId Tie = new("Tie");
 
     public ElementMetadata Metadata => new(Id: "hook", ElementCategory.Motion, "Hook",
-        "Hangs on a rope and lifts what it reaches under. Put it through the ring of a Weight, the handle of a bucket or the ring of a cage. A fast lift that stops suddenly can throw the load off.",
+        "Hangs on a rope and lifts what it reaches under. Put it through the ring of a Weight, the handle of a bucket or the ring of a cage. It stays there when the load is set down. A fast lift that stops suddenly can throw the load off.",
         new(.8f, .85f, .87f, 1f), 106, "res://elements/LoadHook/icon.svg", ScenePath: "res://elements/LoadHook/load_hook.tscn", []);
     public ElementFootprint Footprint => new(1, 1, 0, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope;

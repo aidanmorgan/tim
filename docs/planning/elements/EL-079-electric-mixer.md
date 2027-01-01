@@ -18,6 +18,7 @@
 - **Bowl (body 0, static).** Six sides round an open middle 1.7 m across, on a floor 2.4 × 0.1 × 2.2 m. Four sides are 0.5 m high. Two neighbours, toward +X and 60° further round to the back, are sills 0.1 m high. A column at −X carries the motor head over the bowl.
 - **Paddle (body 1, hinge).** A bar 1.4 × 0.3 × 0.04 m on a spindle, 0.8 kg of one density. It turns without end about the upright axis, from +X toward the back.
 - **Drive.** `speed`, at most `torque`, stopping acceleration as the Motor's; supplied.
+- **Known limit.** It asks its Battery for its turning force at 10 rad/s, 80 W by default, also while it is blocked or has little to push. The Battery shares its power among all requests, used or not, so another part on the same ordinary Battery may get too little, and the mixer itself gets 20 W beside a default Motor. A default Airlift still lifts a Basketball beside it. The description tells the player to give the mixer a Battery of its own. The rule is the engine's: [deferred work](../../../_bmad-output/implementation-artifacts/deferred-work.md#idle-parts-keep-their-share).
 - **Port.** `PowerIn` "Power in" on the column.
 - **Material.** The bowl has friction 0.05 and no bounce, so that balls slide past the corners instead of jamming the paddle.
 
