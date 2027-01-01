@@ -13,8 +13,10 @@ internal static class UndoWords
     /// <param name="back">The machine before the change, which is on the bench again.</param>
     /// <param name="title">The name of a part.</param>
     /// <param name="sockets">The names of the ends of a connection between two parts of that machine.</param>
-    public static string Of(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title, SocketWords sockets) =>
-        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, sockets)
+    /// <param name="whole">The ends of the whole strand with this connection, as it lies there again. A rope is taken away with all its legs.</param>
+    public static string Of(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title, SocketWords sockets,
+        Func<WorkshopConnection, WorkshopConnection> whole) =>
+        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, sockets, whole)
             ?? (undone.Atmosphere != back.Atmosphere ? "atmosphere changed" : "the last change")}.";
 
     private static string? OfParts(WorkshopInstances undone, WorkshopInstances back, Func<PartId, string> title)
@@ -28,12 +30,13 @@ internal static class UndoWords
         return $"{title(after.PartId)} {done}";
     }
 
-    private static string? OfConnections(WorkshopConstruction undone, WorkshopConstruction back, SocketWords sockets)
+    private static string? OfConnections(WorkshopConstruction undone, WorkshopConstruction back, SocketWords sockets,
+        Func<WorkshopConnection, WorkshopConnection> whole)
     {
         foreach (var made in undone.Connections)
             if (!back.Connections.Any(made.Joins)) return sockets.WasConnected(made);
         foreach (var dropped in back.Connections)
-            if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(dropped);
+            if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(whole(dropped));
         return null;
     }
 }

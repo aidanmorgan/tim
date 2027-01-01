@@ -1886,6 +1886,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
 - **again:** 2 January 2027, 00:32:36, load about 64, in the commit check of a change to documents only. Again code 139 and address 0x0, but at `libgodot-editor.dylib+70557628`, called from `+75743632` (`dotnet-2027-01-02-003242.ips`). The same files passed at the next attempt. A third report in the same library, `dotnet-2027-01-01-234553.ips` (`+14274932`, `+70280284`), is of an export in `lane-test-runner`.
 - **the import crashes too:** 2 January 2027, 02:34:09, in the commit check of a merge in `lane-random-machines`. Code 139 came from `TwoDogImportGodotProject` in the solution build: the same program on the same library, but it imports the files and exports nothing. Report: `dotnet-2027-01-02-023410.ips` (`+7437848`, called from `+70200836`). The three reports above are all exports.
+- **the import again:** 2 January 2027, 06:06:54, load about 27, in the commit check of the merge of `2390e466` into `play-strands`. Code 139 from `TwoDogImportGodotProject`, address 0x10 on Godot's "WorkerThread 6": `libgodot-editor.dylib+3191228`, called from `+70200896`, close to the caller of 02:34. Report: `dotnet-2027-01-02-060654.ips`. The same merge had been built without an error a few minutes before.
 - **cause:** not known. The offsets differ each time, and neither commit changed a scene, asset or C# of the game.
 - **what still can crash:** the commit check and the full round no longer run the export, and the maintainability gate runs neither ([record](spec-commit-check-2.md)). The import still runs in the commit check and the full round, so a crash there can still refuse a sound commit or end a sound round. Their tests need it: every class of `CuriousContraptions.tests`, the two gate classes included, first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
 - **what would take the import out of the commit check:** the two gate classes in a test project that does not start the Workshop. The compiler calls are the same without the import.
@@ -1923,6 +1924,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** no player can meet it. The two numbers that a Run offers, the speed of the Electric motor and of the Mixer, are refused beyond their limits.
 - **destination:** the slice that first declares a number for a Run that takes its limit.
 - **owner:** unassigned.
+- **status:** open.
+
+<a id="strand-not-named-again"></a>
+
+### A strand is not named again after newer words until the pointer has left it (PLAY-STRANDS part 1, 2 January 2027)
+
+- **source:** the Chrome check of `551f8903`.
+- **summary:** when the page says something newer while the pointer is on a strand, the line does not name that strand again, however far the pointer moves along it, until the pointer has left it once. A player meets it when he pulls a part, presses `Escape` and moves along its rope, or presses Undo with the pointer on a rope. The band is drawn and a click chooses the strand all that time.
+- **cause:** `ShowButtonWords` in `ui/WorkshopButtonWords.cs` takes a strand as newly reached only when it is another one than before.
+- **repair and test:** about 3 lines, written down in the [contract](spec-play-strands.md#strand-named-again).
+- **why not now:** the reviews of part 1 are at the hard stop (decision 24aq), and the mark and the click agree.
+- **destination:** PLAY-STRANDS part 2, its first item.
+- **owner:** the implementer of part 2.
 - **status:** open.
 
 <a id="break-it-not-tried"></a>

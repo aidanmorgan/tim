@@ -324,7 +324,7 @@ public sealed partial class PalettePlacementTests
             {
                 case Interruption.Undo or Interruption.Load: Assert.Equal(1, parts); break;
                 case Interruption.Run: Assert.Contains(client.Commands.Skip(commands), command => command.Kind == WorkshopCommandKind.Run); break;
-                case Interruption.Remove: Assert.Equal((2, "Choose a part that can be moved first."), (parts, Status(scene))); break;
+                case Interruption.Remove: Assert.Equal((2, "Choose a part or a connection first."), (parts, Status(scene))); break;
                 case Interruption.Save: Assert.Equal(SavedWords, Status(scene)); break;
             }
             Assert.Empty(godot.Errors.Drain());

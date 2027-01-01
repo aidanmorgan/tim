@@ -145,8 +145,8 @@ public partial class Workshop
         // From the press on Run this button is the way back, so it looks pressed for Reset only.
         _run.Wanted = _reset.Wanted = _runWishes.Has(WorkshopCommandKind.Reset);
         foreach (var (kind, button) in _playbackControls) button.Wanted = _runWishes.Has(kind);
-        if ((_runWishes.IsOpen || !GpuPending) && PanelForm != _drawnPanelForm) RefreshConnectionChoices();
-        RefreshCuts();
+        if ((_runWishes.IsOpen || !GpuPending) && PanelForm != _drawnPanelForm) RefreshSettingsList();
+        RefreshCut();
         RefreshRunControlObservation();
         KeepRefusalReadable();
     }

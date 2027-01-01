@@ -122,7 +122,7 @@ internal static class BenchPoints
     }
 
     /// <summary>Whether a place is inside a convex outline. An outline without area contains nothing.</summary>
-    private static bool Contains(ImmutableArray<Vector2> outline, Vector2 at)
+    public static bool Contains(ImmutableArray<Vector2> outline, Vector2 at)
     {
         var (left, right) = (false, false);
         for (var i = 0; i < outline.Length; i++)

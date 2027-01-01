@@ -16,23 +16,33 @@ public readonly record struct ButtonWords(string Name, string Does, string About
 }
 
 /// <summary>While the mouse rests on a button, or the keyboard has it, the hint line says what the button does; a switched-off one says why.
+/// Of a strand under the mouse it says which one that is.
 /// Nothing floats over the page (visual-and-ux-design.md, "Text and states").</summary>
 public partial class Workshop
 {
     /// <summary>Stands in the place of the status line, whose own words stay as they are.</summary>
     private Label _buttonWords = null!;
-    private WorkshopButton? _spokenOf;
-    /// <summary>How much the status line had said when the player came to the button.</summary>
+    /// <summary>The button or the strand that the player has come to last.</summary>
+    private (WorkshopButton? Button, ChosenStrand? Strand) _spokenOf;
+    /// <summary>Where the pointer was when the page last spoke of a strand, until it moves away from it. A strand that goes and comes back under
+    /// a resting pointer, as when a part passes in front, is not one that the player has come to.</summary>
+    private Vector2? _strandSpokenAt;
+    /// <summary>How much the status line had said when the player came there.</summary>
     private int _saidBefore;
 
-    /// <summary>Words that the page says while the player rests on the button are newer than the button's, so they are shown.</summary>
+    /// <summary>Words that the page says while the player rests on a button or a strand are newer than theirs, so they are shown.</summary>
     private void ShowButtonWords()
     {
         var button = ButtonAtHand();
-        if (button != _spokenOf) (_spokenOf, _saidBefore) = (button, _status.Said);
-        var words = button?.Words is { } known && _status.Said == _saidBefore && !StatusIsNeeded
-            ? known.Say(button.Disabled ? WhyOff(button) : null) : null;
-        if (words is not null) _buttonWords.Text = words;
+        var strand = button is null ? SpokenStrand : null;
+        var comesTo = button != _spokenOf.Button || (strand is not null && strand != _spokenOf.Strand && _strandSpokenAt != _pointer);
+        if (comesTo) (_spokenOf, _saidBefore) = ((button, strand), _status.Said);
+        if (strand is not null) _strandSpokenAt = _pointer;
+        else if (_strandSpokenAt != _pointer) (_strandSpokenAt, _spokenOf.Strand) = (null, null);
+        var words = _status.Said != _saidBefore || StatusIsNeeded ? null
+            : strand is not null ? $"{NameOf(strand)}. Click to choose it."
+            : button?.Words?.Say(button.Disabled ? WhyOff(button) : null);
+        if (words is not null && words != _buttonWords.Text) _buttonWords.Text = words;
         (_buttonWords.Visible, _status.Visible) = (words is not null, words is null);
     }
 

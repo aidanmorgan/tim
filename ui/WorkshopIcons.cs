@@ -108,7 +108,7 @@ public static class WorkshopIcons
             "↓" => ("Lower", "arrow-down", "lower the part by half a metre"),
             "Zoom +" => ("Zoom in", "zoom-in", "show the machine larger"),
             "Zoom −" => ("Zoom out", "zoom-out", "show more of the bench"),
-            "Remove" => ("Remove", "trash", "take the selected part away"),
+            "Remove" => ("Remove", "trash", "take the chosen part or connection away"),
             "Save" => ("Save", "save", "put this machine away as a new save"),
             "Load" => ("Load", "folder-open", "show your saves"),
             "Close" => ("Close", "x", "put the list away"),
