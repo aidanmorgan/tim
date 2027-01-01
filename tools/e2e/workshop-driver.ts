@@ -2,9 +2,8 @@
 // Encapsulates browser interaction, canvas placement, UI actions, and pose ring reading via Playwright.
 // Waits are condition waits on signals the page already exposes (read-only observation, never control): rendered animation frames,
 // the CCGPU command acknowledgement console line, pose-ring publications, the IndexedDB save slot and the CCGOAL_SOLVED console line.
-import { createRequire } from 'node:module';
 import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
-import type * as Playwright from 'playwright';
+import { chromium } from 'playwright';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
 import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase } from './.wire/curious-contraptions/wire.ts';
@@ -12,9 +11,6 @@ import type { WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
 import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
-
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as typeof Playwright;
 
 export interface WorkshopBodyPose {
     /** Lossless decimal UInt64 at the browser observation boundary. */

@@ -61,9 +61,10 @@ public sealed partial class FallenPartTests
         Assert.Equal(NotSolved + reason + ToBuilding, page.Status);
     });
 
-    /// <summary>N1, two parts with one name: the row of dominoes has a gap before the last, which is the goal's. The ring of the chosen part
-    /// marks it. failure: "Domino was never set off" while fallen Dominoes lie in view, or the ring stays when the words have gone. Control: the
-    /// part that the player chose has the ring before the reason, and again while the line says that the machine is paused.</summary>
+    /// <summary>N1, two parts with one name: the row of dominoes has a gap before the last, which is the goal's. Its name in a box and the ring of
+    /// the chosen part mark it. failure: "Domino was never set off" while fallen Dominoes lie in view, or the marks stay when the words have
+    /// gone. Control: the part that the player chose has the ring before the reason, and again while the line says that the machine is paused,
+    /// and no name stands on the bench then.</summary>
     [Fact]
     public Task TheDominoThatIsMeantIsMarked() => PlayLesson("domino_effect", static _ => { },
         static lesson => lesson.WithoutInstance(lesson.Instances.Where(part => !part.Locked).MaxBy(part => part.Cell.X)!.Id), async page =>
@@ -72,18 +73,59 @@ public sealed partial class FallenPartTests
         await page.Run();
         page.Choose(goal.Target);
         Assert.Equal([goal.Target], page.Ringed);
+        Assert.Empty(page.Named);
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         Assert.Equal(NotSolved + "the marked Domino was never set off" + ToBuilding, page.Status);
         Assert.Equal([goal.Body], page.Ringed);
+        await page.Until(() => page.Named.Any());
+        page.NamedOnlyAndClear(goal.Body, "Domino", "at rest");
         page.Press("Pause");
         await page.Until(() => page.Status.StartsWith("Paused.", StringComparison.Ordinal));
         Assert.Equal([goal.Target], page.Ringed);
+        await page.Until(() => !page.Named.Any());
         page.Press("Resume");
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         Assert.Equal([goal.Body], page.Ringed);
+        await page.Until(() => page.Named.Any());
         page.Press("↶ Reset");
         await page.Until(() => page.Phase == WorkshopSimulationPhase.Building);
         Assert.DoesNotContain(goal.Body, page.Ringed);
+        await page.Until(() => !page.Named.Any());
+    });
+
+    /// <summary>N1: the name of the marked part goes with the view and the page. failure: after a turn of the view or in a small window the box
+    /// stands where the part was, over the part, under the parts list or off the page, or it names a part that the page does not show. Control:
+    /// in the next frame after the first, with nothing changed, it stands where it stood.</summary>
+    [Fact]
+    public Task TheNameOfTheMarkedPartGoesWithTheView() => PlayLesson("wind_then_release", static lesson =>
+        lesson["placements"]!.AsArray().Single(part => part!["slot"]!.GetValue<string>() == "payload")!["instance"]!["cell"] = new JsonArray(-64, 20, 0),
+    Unbuilt, async page =>
+    {
+        const string title = "Basketball";
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        await page.Run();
+        await page.Until(() => page.Named.Any());
+        var first = page.NamedOnlyAndClear(goal.Body, title, "at rest");
+        await page.Until(static () => true);
+        Assert.Equal(first, page.NamedOnlyAndClear(goal.Body, title, "a frame later"));
+        var places = new List<Rect2>();
+        for (var turn = 1; turn <= 8; turn++)
+        {
+            page.Press("View ↷");
+            await page.Until(static () => true);
+            places.Add(page.NamedOnlyAndClear(goal.Body, title, $"turn {turn}"));
+        }
+        Assert.True(places.Exists(place => !place.Intersects(first)), $"first at {first}, then at {string.Join("; ", places)}");
+        foreach (var size in new Vector2I[] { new(853, 480), new(720, 450) })
+            await page.OnWindow(size, () => page.NamedOnlyAndClear(goal.Body, title, $"{size}"));
+        // Near enough that the bench is wider than the page, the ball leaves it on the left and comes back.
+        for (var step = 0; step < 6; step++) page.Press("Zoom +");
+        page.Hold(Key.D);
+        Assert.False(page.IsOnPage(goal.Body), "the ball is still on the page");
+        Assert.StartsWith(NotSolved, page.Status, StringComparison.Ordinal);
+        Assert.Empty(page.Named);
+        page.Hold(Key.A);
+        page.NamedOnlyAndClear(goal.Body, title, "back on the page");
     });
 
     /// <summary>N1, two Basketballs: the one that the goal wants lies on the bench, or has fallen off it, where no mark can be seen. failure: the
@@ -100,6 +142,38 @@ public sealed partial class FallenPartTests
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         Assert.Equal(NotSolved + reason + ToBuilding, page.Status);
         Assert.Equal(marked ? [goal.Body] : [], page.Ringed);
+        await page.Until(static () => true);
+        if (marked) page.NamedOnlyAndClear(goal.Body, "Basketball", "at rest");
+        else Assert.Empty(page.Named);
+    });
+
+    /// <summary>N1 with PLAY-STRANDS R10: the reason marks one of two Basketballs, and the player clicks a rope. failure: the name and the ring of
+    /// the ball stay beside the words about the rope, or the rope's name goes at once. Let go, the reason comes back with both, before any
+    /// reading time is over.</summary>
+    [Fact]
+    public Task AStrandChosenBesideTheReasonGoesFirst() => PlayLesson("first_principles", static lesson => Allow(lesson, "rope_anchor", "weight", "ball"),
+        static lesson => With(Unbuilt(lesson), [PlayRun.Part("rope_anchor", 201, new(0, 4, 0)), PlayRun.Part("weight", 202, new(0, 2, 0)),
+            PlayRun.Part("ball", 203, new(6, 0, 0))], Rope(201, 202, 2)), async page =>
+    {
+        const string reason = NotSolved + "the marked Basketball lies on the bench, not in Basket" + ToBuilding;
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        await page.Run();
+        await page.Until(() => page.Status == reason && page.Named.Any());
+        page.NamedOnlyAndClear(goal.Body, "Basketball", "at rest");
+        page.Scene.KeepingClock = new StoppedClock();
+
+        page.PressAt(new(0, 3, 0));
+        var began = page.Scene.World.DisplaySimulationTime;
+        await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 2);
+
+        Assert.StartsWith("Rope: Rope anchor to Weight.", page.Status, StringComparison.Ordinal);
+        Assert.Empty(page.Named);
+        Assert.DoesNotContain(goal.Body, page.Ringed); // A Rope anchor has a ring in its own shape.
+
+        page.PressAt(new(-1.5f, 3, 0));
+        await page.Until(() => page.Status == reason && page.Named.Any());
+        Assert.Contains(goal.Body, page.Ringed);
+        page.NamedOnlyAndClear(goal.Body, "Basketball", "after the rope is let go");
     });
 
     /// <summary>N1: the ball has fallen off, and then the player cuts a rope. failure: the reason takes the place of "Rope cut." at once, because

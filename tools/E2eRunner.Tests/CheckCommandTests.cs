@@ -15,7 +15,7 @@ public sealed class CheckCommandTests : IDisposable
     {
         var (exitCode, report) = await scene.CheckAsync();
         Assert.Equal(0, exitCode);
-        Assert.Equal("""{"ok":true,"notRun":"C# builds and gate tests: only a commit runs them; tsc-shipped, oxlint-typed: they need the builds, so only a commit and GitHub run them"}""", report.GetRawText());
+        Assert.Equal("""{"ok":true,"notRun":"C# builds and gate tests: only a commit runs them; tsc-shipped, tsc-e2e, oxlint-typed: they need the builds, so only a commit and GitHub run them"}""", report.GetRawText());
         Assert.Empty(Directory.GetFileSystemEntries(scene.Temporary));
     }
 
@@ -182,7 +182,7 @@ public sealed class CheckCommandTests : IDisposable
         scene.Answer(tool, answer);
         var (exitCode, report) = await scene.CheckAsync("--commit", scene.Repository);
         Assert.Equal(expected, exitCode);
-        Assert.Equal("C# builds and gate tests, tsc-shipped, oxlint-typed: the tools before them did not pass", report.GetProperty("notRun").GetString());
+        Assert.Equal("C# builds and gate tests, tsc-shipped, tsc-e2e, oxlint-typed: the tools before them did not pass", report.GetProperty("notRun").GetString());
         Assert.DoesNotContain(scene.Started, start => start.Contains("|dotnet ", StringComparison.Ordinal));
         Assert.Equal(QuickTools, scene.Started.Length);
     }
@@ -220,14 +220,16 @@ public sealed class CheckCommandTests : IDisposable
     {
         var (exitCode, report) = await scene.CheckAsync("--built");
         Assert.Equal((0, """{"ok":true,"notRun":"quick tools, C# builds and gate tests: --built leaves them out"}"""), (exitCode, report.GetRawText()));
-        Assert.Equal(["snapshot||tsc -p tsconfig.shipped.json --pretty false", "snapshot||oxlint --type-aware -c .oxlintrc.typed.json -f json"], scene.Started);
+        Assert.Equal(["snapshot||tsc -p tsconfig.shipped.json --pretty false", "snapshot||tsc -p tools/e2e --pretty false",
+            "snapshot||oxlint --type-aware -c .oxlintrc.typed.json -f json"], scene.Started);
         Assert.Empty(Directory.GetFileSystemEntries(scene.Temporary));
     }
 
-    /// <summary>The first answer is an error of the compiler, which ends the stage before the typed lint.</summary>
+    /// <summary>The first two answers are errors of the compiler, which end the stage before the steps after them.</summary>
     [Theory]
     [InlineData("shipped-types", "echo \"ui/page.ts(3,5): error TS2322: Type 'undefined' is not assignable to type 'string'.\"; exit 2", "tsc-shipped", "TS2322", "ui/page.ts:3", 1)]
-    [InlineData("typed-lint", CheckScene.OxlintFinding, "oxlint-typed", "typescript(no-explicit-any)", "bad.ts:7", 2)]
+    [InlineData("browser-types", "echo \"tools/e2e/playtest.ts(8,2): error TS2339: Property 'gone' does not exist on type 'Page'.\"; exit 2", "tsc-e2e", "TS2339", "tools/e2e/playtest.ts:8", 2)]
+    [InlineData("typed-lint", CheckScene.OxlintFinding, "oxlint-typed", "typescript(no-explicit-any)", "bad.ts:7", 3)]
     public async Task AFindingInTheBuiltSourcesIsReported(string tool, string answer, string name, string rule, string at, int started)
     {
         scene.Answer(tool, answer);
@@ -245,6 +247,7 @@ public sealed class CheckCommandTests : IDisposable
     [Theory]
     [InlineData("shipped-types", "echo \"ui/page.ts(4,1): error TS2307: Cannot find module '../../tools/e2e/.wire/curious-contraptions/wire.js' or its corresponding type declarations.\"; exit 2", "tsc-shipped")]
     [InlineData("shipped-types", "echo \"ui/page.ts(4,1): error TS2307: Cannot find module '../../tools/e2e/.enums/mirrored.js' or its corresponding type declarations.\"; exit 2", "tsc-shipped")]
+    [InlineData("browser-types", "echo \"tools/e2e/capacity.ts(4,1): error TS2307: Cannot find module './.wire/curious-contraptions/wire.ts' or its corresponding type declarations.\"; exit 2", "tsc-e2e")]
     [InlineData("typed-lint", "echo 'Failed to find tsgolint executable' >&2; exit 1", "oxlint-typed")]
     public async Task ATypedStepThatCannotReadTheTypesIsAFault(string tool, string answer, string name)
     {

@@ -223,11 +223,53 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         public IEnumerable<GpuBodyId> Ringed => scene.World.Parts.Where(part =>
             part.GetChildren().OfType<MeshInstance3D>().Any(mesh => mesh is { Mesh: TorusMesh, Visible: true })).Select(part => part.AuthoredId);
 
+        /// <summary>Holds a key of the camera for ten seconds of frames, as far as the view goes.</summary>
+        public void Hold(Key code)
+        {
+            using var down = new InputEventKey { Keycode = code, Pressed = true };
+            using var up = new InputEventKey { Keycode = code, Pressed = false };
+            scene._UnhandledInput(down);
+            for (var frame = 0; frame < 600; frame++) scene._Process(.016);
+            scene._UnhandledInput(up);
+        }
+
+        /// <summary>Whether the middle of a part is on the page.</summary>
+        public bool IsOnPage(GpuBodyId id) => scene.GetViewport().GetVisibleRect().HasPoint(
+            Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition));
+
+        /// <summary>The names that stand in boxes on the bench.</summary>
+        public IEnumerable<string> Named => Assert.Single(All<BenchDrawing>()).Paints.OfType<BenchWords>().Select(name => name.Words);
+
+        /// <summary>That one name stands on the bench, with a line to this part: on the page, and clear of the part and of everything that can be
+        /// pressed or read there. Gives its place.</summary>
+        public Rect2 NamedOnlyAndClear(GpuBodyId id, string title, string when)
+        {
+            var (drawing, camera) = (Assert.Single(All<BenchDrawing>()), Assert.Single(All<Camera3D>()));
+            var name = Assert.Single(drawing.Paints.OfType<BenchWords>());
+            Assert.Equal(title, name.Words);
+            Assert.Equal(Control.MouseFilterEnum.Ignore, drawing.MouseFilter);
+            var seen = scene.World.Parts.Single(part => part.AuthoredId == id).FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()
+                .Where(mesh => mesh is { Mesh: not TorusMesh } && mesh.IsVisibleInTree())
+                .SelectMany(mesh => mesh.Mesh.GetFaces().Select(corner => camera.UnprojectPosition(mesh.GlobalTransform * corner))).ToArray();
+            var part = seen.Aggregate(new Rect2(seen[0], Vector2.Zero), static (box, corner) => box.Expand(corner));
+            Assert.True(scene.GetViewport().GetVisibleRect().Encloses(name.Place), $"{when}: the name at {name.Place} leaves the page");
+            Assert.False(part.Intersects(name.Place), $"{when}: the name at {name.Place} covers its part at {part}");
+            foreach (var control in All<Control>().Where(control => control is BaseButton or PanelContainer or Label && control.IsVisibleInTree()))
+                Assert.False(control.GetGlobalRect().Intersects(name.Place), $"{when}: the name at {name.Place} lies under {control.Name} at {control.GetGlobalRect()}");
+            var line = Assert.Single(drawing.Paints.OfType<BenchLine>(), line => line.Line.Length == 2).Line;
+            Assert.True(name.Place.Grow(1).HasPoint(line[0]), $"{when}: the line begins at {line[0]}, away from the name at {name.Place}");
+            Assert.True(part.HasPoint(line[1]), $"{when}: the line ends at {line[1]}, away from the part at {part}");
+            return name.Place;
+        }
+
         /// <summary>Presses a part where the camera shows it.</summary>
-        public void Choose(GpuBodyId id)
+        public void Choose(GpuBodyId id) => PressAt(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition);
+
+        /// <summary>Presses the picture where the camera shows this place of the bench.</summary>
+        public void PressAt(Vector3 place)
         {
             using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition) };
+                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(place) };
             scene._UnhandledInput(press);
         }
 

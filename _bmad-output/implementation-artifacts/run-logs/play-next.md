@@ -62,3 +62,12 @@ Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belo
 - Only the fall of the goal's own part gives way to the reason at once. `AFallAfterTheGoalsPartHasItsReadingTime`.
 - `TheDominoThatIsMeantIsMarked` also pauses and resumes: the chosen part has the ring while the line says "Paused", and the goal's Domino has it again after Resume.
 - Signals at the same moment have one wording, with or without a minimum time: "and has to come later".
+
+## Entry 4: the name beside the marked part (1 January 2027, implementation owner)
+
+- Checks on `5dadc956`: 18 affected, guard and source-reading classes, 2,058 passed, 0 failed, 0 skipped.
+- Seen in Chrome on `5dadc956`: the ring is on the right part and goes with Back to building, but it can hardly be seen: `#efffbd` on the cream bench. The ring stays as it is here; its edge belongs to PLAY-CONTRAST, where the note now stands. The contrast was not measured.
+- So the marked part also has its name beside it, in the lit box and with the thin line that the connection points already use. `TheDominoThatIsMeantIsMarked`, `TheNameOfTheMarkedPartGoesWithTheView`, `OfTwoBasketballsTheGoalsIsMeant`.
+- Seen in Chrome on the Release build of `d65c3f2a`: the name is plain to see beside the Domino and beside the Basketball, after a turn of the view and at 853 by 480 and 720 by 450, and it goes with Back to building.
+- After the review: the test also moves the view until the part has left the page and back.
+- Main merged up to `4e553d76`.

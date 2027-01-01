@@ -1,0 +1,14 @@
+id: no-second-playwright-ts
+language: typescript
+severity: error
+message: 'Import Playwright by its package name. package.json pins the one version, for the types and for the run.'
+note: 'A path to another installation gives a version that the type check does not see. An installation of this computer is missing on every other one.'
+files: ['tools/**/*.ts']
+rule:
+  any:
+    - any: [{ kind: string }, { kind: template_string }]
+      regex: '(?i)^.(/|~|file:|\$\{).*playwright'
+    - any: [{ kind: string }, { kind: template_string }]
+      regex: '(?i)^.(\.\.?/|/(opt|usr|Users|home)/).*node_modules'
+    - kind: binary_expression
+      regex: '(?is)^.\.\.?/.*node_modules'

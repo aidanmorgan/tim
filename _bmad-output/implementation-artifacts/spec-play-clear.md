@@ -314,15 +314,22 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
    No lesson has a rule or a sentence of its own. While something still moves, the line stays as it is now. The Free workshop has no goal and gets no such sentence.
 
-   Where several parts share the title of the goal's part, the line says "the marked Domino", and that part wears the ring of a chosen part for as long as the line stands:
+   Where several parts share the title of the goal's part, the line says "the marked Domino", and that part has its name beside it in a lit box, and the ring of a chosen part, for as long as the line stands:
 
    ```mermaid
    stateDiagram-v2
        [*] --> Chosen
-       Chosen: The ring is on the part that the player chose
-       Marked: The ring is on the parts that the line calls marked
+       Chosen: No name box. The ring is on the part that the player chose
+       state "The line calls a part marked" as Marked {
+           [*] --> Seen
+           Seen: Name box beside the part, and the ring
+           Away: No box, because the page does not show the part
+           Seen --> Seen: the view, the page or the part moves, and the box goes with it
+           Seen --> Away: the part leaves the page or goes behind a panel
+           Away --> Seen: the part is in sight again
+       }
        Chosen --> Marked: the line gives a reason with a marked part
-       Marked --> Chosen: the line says something else
+       Marked --> Chosen: the line says something else, as at Pause or when the goal is reached
        Marked --> Chosen: Back to building
    ```
 2. **A solved lesson leads on.** With "SOLVED!" comes a button "Next lesson" beside it. It opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says that it was the last.
@@ -364,7 +371,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
 ### Acceptance
 
-- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, one that came on too early and one at the same moment; a balloon still whole. Where parts share a title, the goal's part alone is marked, until the line changes or the player goes back to building. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
+- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, one that came on too early and one at the same moment; a balloon still whole. Where parts share a title, the goal's part alone is marked, with its name in a lit box clear of the part and the panels at every page size and in every view, until the line changes or the player goes back to building. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
 - **N2** After "SOLVED!" one press opens the next lesson with its task; after the last lesson no button is offered; Back to building shows the machine that solved it.
 - **N3** The list has numbered lessons, a tick at each solved one, also after a reload, and none at the others. During a Run it opens, and the chosen lesson is ready to build.
 - **N4** The first part put down in a fresh browser brings the sentence about the outlines; the second part and a reload do not bring it again.
@@ -412,6 +419,8 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 - **F6** Chrome, in the crowded machine of 133 parts: the pointer from free to full and back; reason and sign appear without a click, and nothing flickers while the pointer rests.
 
 ## PLAY-CONTRAST
+
+From PLAY-NEXT (1 January 2027): the ring of a chosen part, `#efffbd`, is almost lost on the cream bench. It was seen on a Domino and on a Basketball in Chrome and has not been measured. It needs an edge as well.
 
 ### The rule
 

@@ -45,6 +45,7 @@ public sealed partial class CSharpStaticGateTests
     private static readonly string[] TypedSteps =
     [
         "tsc -p tsconfig.shipped.json --pretty false",
+        "tsc -p tools/e2e --pretty false",
         "oxlint --type-aware -c .oxlintrc.typed.json -f json",
     ];
 

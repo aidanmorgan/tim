@@ -190,7 +190,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 ### 14. What a part does
 
 1. Every part says what it does, in its own `Description`. While the mouse rests on its row in the parts list, or the keyboard has the row, the status line says it: "Battery: Gives power through a power wire. A machine that uses a lot can empty it." On a grey row the reason comes first: "Battery: press Back to building first." and then the description.
-2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole and take at most half of the panel, so that its first controls are in sight without scrolling.
+2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole, and the panel's first controls are in sight without scrolling.
 3. A description says what the part does when something happens to it, what it needs for that, and what surprises. It consists of whole plain sentences, follows the rules for the player's words, names sockets as they are named on the bench, and fits the status line of the smallest window.
 
 <a id="lessons"></a>
@@ -205,7 +205,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
    | `ActivatedAfter` | The first part was never set off; the second never came on; it came on too early, with both times, or at the same moment when both times would read the same |
    | `IntegrityBroken` | The part is still whole |
 
-   When several parts on the bench have the title of the goal's part, the title does not say which one is meant. The line then says "the marked Domino", and that part, and no other, wears the ring of a chosen part until the line says something else or the player goes back to building. After that the chosen part has the ring again. A part that has fallen off cannot show a ring, so it is "the Domino that the goal needs".
+   When several parts on the bench have the title of the goal's part, the title does not say which one is meant. The line then says "the marked Domino", and that part, and no other, is marked until the line says something else or the player goes back to building. Its name stands beside it in the lit box that a connection point has when a click takes it, with a thin line to the part, and it wears the ring of a chosen part. The box covers neither the part nor a panel, moves with the part and the view, and takes no press. A part that the page does not show has no box. Afterwards the chosen part has the ring again. A part that has fallen off cannot be marked, so it is "the Domino that the goal needs".
 
 3. **A solved lesson leads on.** Beside "SOLVED!" stands the button "Next lesson", which opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says: "Solved. That was the last lesson. Press Back to building; your machine is still there."
 4. **The list shows the way.** Each lesson has its number, "1. First principles", also in the closed list. The Free workshop stands apart from them at the end. A lesson that the player has solved has a tick, which the browser keeps beside [the kept machines](#kept) and never drops by itself. If the browser does not give the ticks, the list stands without them.
