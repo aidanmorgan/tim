@@ -88,9 +88,9 @@ public sealed partial class PalettePlacementTests
     /// <summary>What the line says about a number goes when its row goes. failure: no part is chosen, and the line still says what the
     /// speed must be.</summary>
     [Theory]
-    [InlineData(RowGoes.Undone)]
-    [InlineData(RowGoes.Removed)]
-    [InlineData(RowGoes.ClickedBeside)]
+    [InlineData(RowGoes.Undone)] // control
+    [InlineData(RowGoes.Removed)] // control
+    [InlineData(RowGoes.ClickedBeside)] // control
     [InlineData(RowGoes.ClickedBesideInARun)]
     public void TheWordsAboutANumberGoWithItsRow(RowGoes way)
     {
@@ -148,6 +148,56 @@ public sealed partial class PalettePlacementTests
         }
         finally { Release(scene); }
     });
+
+    /// <summary>A height that is refused in its turn stops what waits behind it, and the line says both of the number. failure: the height that
+    /// the Wall has is typed, and the line still says what it must be.</summary>
+    [Fact]
+    public void ARefusedNumberIsForgottenWithWhatWaitedBehindIt() => InTurn(() =>
+    {
+        const string both = "Height must be between 0.4 and 6 m. What was still waiting is not done.";
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            OpenSettings(scene);
+            var had = RowOf(scene, "height").Typed;
+            client.HoldNextCompletion = true;
+            Action(scene, "Turn 90°");
+            Assert.True(client.HasHeldCompletion);
+            Enter(scene, "height", "50");
+            PressKey(scene, Key.Delete);
+            client.Complete();
+            Frame(scene);
+            Assert.Equal(both, Status(scene));
+            Assert.Single(scene.World.Parts);
+            Enter(scene, "height", had);
+            Assert.DoesNotContain("must be between", Status(scene), StringComparison.Ordinal);
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>What a number must be stands on the line alone, also while a press on the bench is under way. failure: the limits of the
+    /// depth appear on the part where the connection was made.</summary>
+    [Fact]
+    public void TheLimitsOfANumberTakeNoPlaceOnTheBench() => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("battery"), new(-2, 3, 0));
+        PlaceAt(scene, new("motor"), new(2, 3, 0));
+        Frame(scene);
+        TakeTool(scene, "Power");
+        Press(scene, SocketAt(scene, 1, "Supply"));
+        client.HoldNextCompletion = true;
+        Press(scene, SocketAt(scene, 2, "PowerIn"));
+        Assert.True(client.HasHeldCompletion);
+        TypeDepth(scene, "abc");
+        Frame(scene);
+        Assert.Equal(DepthLimits, Status(scene));
+        Assert.DoesNotContain(DepthLimits, Names(scene));
+        client.Complete();
+        Frame(scene);
+        Assert.Equal(DepthLimits, Status(scene));
+        Assert.DoesNotContain(DepthLimits, Names(scene));
+    }));
 
     /// <summary>A bench with one part whose numbers are open: its settings, or what can be set in a Run.</summary>
     private Workshop SettingsOf(string part, bool runs)

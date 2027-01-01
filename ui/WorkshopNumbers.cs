@@ -333,14 +333,21 @@ public partial class Workshop
     /// <summary>The last words about a number, as long as they hold.</summary>
     private NumberWords? _numberWords;
 
-    /// <summary>The one place that says something of a number's limits.</summary>
+    /// <summary>The one place that says something of a number's limits. It stands on the line alone: the number has no place on the bench.</summary>
     private void SayOfANumber(NumberWords words)
     {
         if (_workshopUiRemoved) return;
         _numberWords = words;
-        if (words.UntilTyped) Refuse(words.Words);
-        else SayNotDone(words.Words);
+        SayNotDone(words.Words);
         words.Said = _status.Said;
+    }
+
+    /// <summary>Adds to a refusal that what waited is not done. Behind words about a number it goes with them.</summary>
+    private void SayWaitingDropped()
+    {
+        var ofNumber = _numberWords?.Said == _status.Said ? _numberWords : null;
+        ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        ofNumber?.Said = _status.Said;
     }
 
     /// <summary>Says it at the typing, and if it still holds again when what is under way then has written its own words.</summary>
@@ -355,14 +362,12 @@ public partial class Workshop
         }, OnlyWords: true));
     }
 
-    /// <summary>Ends the words about the number in this row, and takes them off the page if nothing newer was said.</summary>
+    /// <summary>Ends the words about the number in this row, and takes them off the line if nothing newer was said.</summary>
     private void TakeBackWordsOf(NumberRow row)
     {
         if (_numberWords is not { } told || told.Row != row) return;
         _numberWords = null;
-        if (_workshopUiRemoved || told.Said != _status.Said) return;
-        _reason = null;
-        SayWhereThingsStand();
+        if (!_workshopUiRemoved && told.Said == _status.Said) SayWhereThingsStand();
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
