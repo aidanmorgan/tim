@@ -26,8 +26,8 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>A press waits for the answer and is then done, with the change in the machine first. After a refusal it is not done and the
-    /// reason stays to be read. failure: the press is lost without a word, or the machine starts, is saved or is undone without the number
-    /// that the player has just set.</summary>
+    /// reason stays to be read. A save has its copy of the machine, so a press behind it is done at once, whatever becomes of the save. failure:
+    /// the press is lost without a word, or the machine starts, is saved or is undone without the number that the player has just set.</summary>
     [Theory]
     [MemberData(nameof(EveryPress))]
     public void APressWaitsForTheAnswerAndIsThenDone(Awaited awaited, BenchPress press) => InTurn(() => Await(awaited, press));
@@ -58,7 +58,10 @@ public sealed partial class PalettePlacementTests
             var (cannon, battery) = (scene.World.Construction.Instances[0].Id, scene.World.Construction.Instances[1].Id);
             Ended(scene.ChangeConnectionAsync(new(battery, new("Supply"), cannon, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Action(scene, "Save");
-            Assert.Equal("Saved in this browser.", Status(scene));
+            Frame(scene);
+            Assert.Equal(SavedWords, Status(scene));
+            // The same machine is not saved twice.
+            if (awaited is Awaited.Save or Awaited.FailedSave || press == BenchPress.Save) store.Bytes = [];
             if (press == BenchPress.Place) Choose(scene, new("ball"));
             if (press == BenchPress.MoveToLayer) TypeDepth(scene, "1");
             if (awaited is Awaited.TypedNumber or Awaited.UnreadableNumber) OpenSettings(scene);
@@ -91,18 +94,29 @@ public sealed partial class PalettePlacementTests
             scene._Process(0);
 
             Perform();
+            if (awaited is Awaited.Save or Awaited.FailedSave)
+            {
+                // Only another save waits for the browser. The buttons show the state of the last frame.
+                scene._Process(0);
+                Assert.Equal(press != BenchPress.Save, Done());
+                if (awaited == Awaited.Save) saved.SetResult();
+                else saved.SetException(new IOException("The storage is full."));
+                scene._Process(0);
+                Assert.True(Done(), "the press was lost: " + Status(scene));
+                if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
+                Assert.Empty(godot.Errors.Drain());
+                return;
+            }
             Assert.False(Done(), "the press did not wait");
-            Assert.Equal(commands + (awaited is Awaited.Edit or Awaited.RefusedEdit or Awaited.TypedNumber ? 1 : 0), client.Commands.Count);
+            Assert.Equal(commands + (awaited == Awaited.UnreadableNumber ? 0 : 1), client.Commands.Count);
             if (client.HasHeldCompletion) client.Complete();
-            if (awaited == Awaited.Save) saved.SetResult();
-            if (awaited == Awaited.FailedSave) saved.SetException(new IOException("The storage is full."));
             Ended(edit);
             scene._Process(0);
 
-            if (awaited is Awaited.Edit or Awaited.Save or Awaited.TypedNumber)
+            if (awaited is Awaited.Edit or Awaited.TypedNumber)
             {
                 Assert.True(Done(), "the press was lost: " + Status(scene));
-                if (awaited != Awaited.Save) Assert.Equal(900f, Assert.IsType<WorkshopGenericInstance>(
+                Assert.Equal(900f, Assert.IsType<WorkshopGenericInstance>(
                     client.Commands[commands].Construction!.Value.Instances.Single(part => part.Id == battery)).Parameters[new("capacity")]);
             }
             else
@@ -110,15 +124,13 @@ public sealed partial class PalettePlacementTests
                 Assert.False(Done(), "the press was done after a refusal");
                 Assert.Equal(commands + (awaited == Awaited.RefusedEdit ? 1 : 0), client.Commands.Count);
                 Assert.Equal((WorkshopSimulationPhase.Building, start), (scene.World.WorkshopPhase, Battery()));
-                if (awaited == Awaited.FailedSave) Assert.StartsWith("Not saved. An earlier save stays as it was.", Status(scene), StringComparison.Ordinal);
-                else Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
+                Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
                 // The next press is a new one.
                 NextKey(scene);
                 Perform();
                 scene._Process(0);
                 Assert.True(Done(), "the refusal holds back the next press too: " + Status(scene));
             }
-            if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
             Assert.Empty(godot.Errors.Drain());
 
             WorkshopGenericInstance? Find() => scene.World.Construction.Instances.SingleOrDefault(part => part.Id == battery) as WorkshopGenericInstance?;
@@ -174,9 +186,8 @@ public sealed partial class PalettePlacementTests
                 BenchPress.Configure => Descendants<LineEdit>(Choices(scene)).Any(),
                 BenchPress.Lesson => scene.World.Construction.Puzzle.Id == new PuzzleId("first_principles"),
                 BenchPress.Atmosphere => scene.World.Construction.Atmosphere == AtmospherePreset.Vacuum,
-                BenchPress.Save => client.Commands.Count(command => command.Kind == WorkshopCommandKind.Save) == (awaited == Awaited.Save ? 3 : 2) &&
-                    Status(scene) == "Saved in this browser.",
-                BenchPress.Load => Status(scene).StartsWith("Loaded.", StringComparison.Ordinal),
+                BenchPress.Save => store.Bytes.Length > 0 && Status(scene) == (awaited == Awaited.Save ? "This machine is saved already." : SavedWords),
+                BenchPress.Load => Named(scene, "SavesPanel").Visible,
                 _ => throw new ArgumentOutOfRangeException(nameof(press))
             };
         }

@@ -10,7 +10,7 @@ import type { StressData, StressReply, StressResult } from './event-ring-fixture
 test('prepared rings are advertised to browser and Animation only after commit and publication', async () => {
     const worker = await eventWorker(), port = new HarnessPort(); await worker.seatAnimationPort(port);
     // The seated port first carries the ring of ticks; the event rings follow it.
-    const rings = () => port.messages.filter(message => !('tickRing' in (message as object)));
+    const rings = () => port.messages.filter(message => !(typeof message === 'object' && message !== null && 'tickRing' in message));
     worker.imports.prepareEvents(publication(3n, 3, 0n, 2n));
     assert.equal(worker.posted.length, 0); assert.equal(rings().length, 0);
     worker.imports.commitEvents(); assert.equal(worker.posted.length, 0);

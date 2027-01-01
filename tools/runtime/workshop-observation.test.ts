@@ -11,6 +11,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { MessagePort, MessageChannel } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
@@ -37,10 +38,9 @@ class HarnessMessageChannel {
             get onmessage() { return handler; }, close: () => channel.port1.close() };
     }
 }
-// Node's ports implement MessageEvent transfer at runtime. Their ambient types omit the DOM callback properties.
-function workerEvent(data: unknown, ports: readonly MessagePort[] = []) {
-    return new MessageEvent('message', { data, ports: [...ports] as unknown as globalThis.MessagePort[] });
-}
+interface WorkerEvent { data: unknown; ports?: readonly MessagePort[] }
+/** The worker has done everything that it can do before something else happens. */
+const settled = () => setImmediate();
 
 async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}) {
     let imports: ManagedImports | undefined;
@@ -53,8 +53,8 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: host } } }),
         getConfig: () => ({ mainAssemblyName: 'BoundaryControl' })
     };
-    const self: { onmessage: (event: Pick<MessageEvent, 'data' | 'ports'>) => Promise<void>; postMessage(message: Posted, transfer?: Transferable[]): void; close(): void } = {
-        onmessage: async () => { throw new Error('Worker has not installed its message handler.'); },
+    const self: { onmessage(event: Required<WorkerEvent>): void; postMessage(message: Posted, transfer?: Transferable[]): void; close(): void } = {
+        onmessage: () => { throw new Error('Worker has not installed its message handler.'); },
         postMessage: (message, transfer = []) => { messages.push(structuredClone(message, { transfer })); if (message.ready) signalReady(); },
         close: () => { closed++; }
     };
@@ -62,9 +62,8 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, queueMicrotask, Promise, Error, URL, SharedArrayBuffer, Atomics, performance,
         // The worker's one interval never fires by itself, so the harness process can exit.
         setInterval: () => 1, clearInterval: () => {}, ...additionalGlobals });
-    const dotnet = new vm.SyntheticModule(['dotnet'], function () {
-        this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
-    }, { context });
+    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: async () => runtime };
+    const dotnet = new vm.SyntheticModule(['dotnet'], function () { this.setExport('dotnet', builder); }, { context });
     const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
     await module.link(name => {
@@ -74,8 +73,11 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         throw Error('Unexpected worker import');
     });
     await module.evaluate();
-    const ingress = ({ data, ports = [] }: { data: unknown; ports?: readonly MessagePort[] }) =>
-        self.onmessage(workerEvent(data, ports));
+    /** The worker gets the message at once, and gives nothing back; the promise ends when it has settled. */
+    const ingress = async ({ data, ports = [] }: WorkerEvent) => {
+        self.onmessage({ data, ports });
+        await settled();
+    };
     /** The worker's ring of ticks, as the page finds it. */
     const ticks = () => {
         const reader = new tickRing.TickRingReader();
@@ -111,13 +113,13 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     const recordingConsole = { ...console, error: (...items: unknown[]) => { logged.push(items.map(String).join(' ')); } };
     const boundary = await loadWorker(host, { console: recordingConsole });
     const { self, messages, imports } = boundary;
-    const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode } });
+    void self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode } });
     await boundary.ready;
     assert.equal(preparations, 1);
     assert.equal(messages.filter(item => item.acknowledgement).length, 0, 'preparation cannot publish a world');
     assert.equal(boundary.ticks().newest, 0);
     releasePreparation();
-    await preparing;
+    await settled();
     const afterTheTick = () => Promise.resolve();
     imports.reserveTicks(64, 4); // as the installation of a machine does before its first tick
     const postedBefore = messages.length;
@@ -132,12 +134,12 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     assert.equal(flushes, 0, 'the tick itself does not wait for the trace');
     await afterTheTick();
     assert.equal(flushes, 1);
-    const command = self.onmessage({ data: { bytes: new Uint8Array(72) } });
+    void self.onmessage({ data: { bytes: new Uint8Array(72) } });
     imports.observationReady(true);
     await afterTheTick();
     assert.equal(flushes, 1, 'active command suppresses observation flush');
     release('');
-    await command;
+    await settled();
     assert.equal(flushes, 2);
     throwOutput = true;
     const failuresBefore = messages.filter(item => item.failure).length;
@@ -147,18 +149,18 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     assert.equal(messages.filter(item => item.failure).length, failuresBefore, 'observation failure is contained');
     assert.deepEqual(logged, ['Error: Output unavailable'], 'and logged, never swallowed');
     throwOutput = false;
-    const reset = self.onmessage({ data: { bytes: new Uint8Array(72) } });
+    void self.onmessage({ data: { bytes: new Uint8Array(72) } });
     const sequence = new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]);
     imports.reserveAcknowledgement(new Uint8Array(64), sequence, true);
     assert.equal(messages.filter(message => message.acknowledgement).length, 0, 'a formed reply cannot appear before dispatch releases');
     assert.equal(flushes, 3);
     release('1');
-    await reset;
+    await settled();
     assert.equal(messages.at(-1)!.sequence!.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
     assert.equal(flushes, 4, 'the trace of a run that a command ended follows its answer');
-    const nextRun = self.onmessage({ data: { bytes: new Uint8Array(72) } });
+    void self.onmessage({ data: { bytes: new Uint8Array(72) } });
     release('');
-    await nextRun;
+    await settled();
     assert.equal(messages.filter(item => item.failure).length, failuresBefore, 'the recovered transport accepts the next Run');
 
     // Story 9A.3 negative control: the deleted raw stall flag, the raw memory channel and the receipt of a read are unknown envelopes,
@@ -259,15 +261,13 @@ for (const route of Object.values(TerminalRoute).filter(route => typeof route ==
         const attached = structuredClone({ animationPort: channel.port1 }, { transfer: [channel.port1] });
         await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
         // Node's MessagePort implements this browser event slot, although its ambient type omits it.
-        const port = attached.animationPort as MessagePort & { onmessage: ((event: MessageEvent) => void) | null };
-        assert.equal(port.onmessage, null, 'one-way: the Simulation never listens on the Animation port');
+        assert.equal(Reflect.get(attached.animationPort, 'onmessage'), null,'one-way: the Simulation never listens on the Animation port');
         const closing = once(attached.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
         try {
             if (route === TerminalRoute.Good) {
                 const delivered = nextScheduleControl(channel.port2);
                 worker.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Animation);
-                const data = await delivered as { scheduleControl: Uint8Array };
-                assert.deepEqual(Array.from(data.scheduleControl), [1]);
+                assert.deepEqual(Array.from(await delivered), [1]);
                 assert.equal(worker.messages.filter(item => item.failure).length, 0);
                 assert.equal(worker.closed, 0);
                 return;
@@ -305,15 +305,24 @@ for (const route of Object.values(TerminalRoute).filter(route => typeof route ==
 // The next schedule control on the Animation side of the port; the ring of ticks posted when the port is seated comes first.
 function nextScheduleControl(port: MessagePort) {
     const timeout = AbortSignal.timeout(5000);
-    return new Promise<unknown>((resolve, reject) => {
+    return new Promise<Uint8Array>((resolve, reject) => {
         const listener = (value: unknown) => {
             if (value === null || typeof value !== 'object' || !('scheduleControl' in value)) return;
-            port.off('message', listener); resolve(value);
+            assert.ok(value.scheduleControl instanceof Uint8Array);
+            port.off('message', listener); resolve(value.scheduleControl);
         };
         port.on('message', listener);
         timeout.addEventListener('abort', () => { port.off('message', listener); reject(timeout.reason); }, { once: true });
     });
 }
+
+// Defect: the program fails while it refuses a message, nobody hears of it, and the player goes on with a worker that has stopped working.
+test('a worker whose program fails on a message that it refuses ends with its reason', async () => {
+    const worker = await loadWorker({ InitializeHost: () => {}, RejectUnknownEnvelope: () => { throw new Error('The program has stopped.'); } });
+    await worker.self.onmessage({ data: { unexpected: true } });
+    assert.deepEqual(worker.messages.filter(item => item.failure), [{ failure: true, detail: 'Error: The program has stopped.' }]);
+    assert.equal(worker.closed, 1);
+});
 
 enum UnexpectedTransfer { UnknownKey, MixedEnvelope, AllowedKeys }
 
@@ -346,8 +355,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
         // The incumbent Animation port still carries the Simulation's one-way controls.
         const delivered = nextScheduleControl(incumbent.port2);
         worker.imports.scheduleControl(new Uint8Array([7]), WorkshopRuntimeRole.Animation);
-        const data = await delivered as { scheduleControl: Uint8Array };
-        assert.deepEqual(Array.from(data.scheduleControl), [7]);
+        assert.deepEqual(Array.from(await delivered), [7]);
         assert.equal(worker.messages.filter(item => item.failure).length, 0);
         assert.equal(worker.closed, 0);
     } finally {
@@ -381,8 +389,8 @@ test('the memory query travels the command transport and a third outstanding com
     };
     const { self, messages, imports } = await loadWorker(host);
     const query = new Uint8Array([0x51, 0x4d, 0x0c, 0x00]), other = new Uint8Array([1, 2, 3]);
-    const first = self.onmessage({ data: { bytes: query } });
-    const second = self.onmessage({ data: { bytes: other } });
+    void self.onmessage({ data: { bytes: query } });
+    void self.onmessage({ data: { bytes: other } });
     await self.onmessage({ data: { bytes: new Uint8Array([9]) } });
     assert.deepEqual(dispatched, [{ length: 4, first: 0x51 }, { length: 3, first: 1 }], 'the query buffer reaches the managed decoder unchanged');
     assert.equal(messages.at(-1)!.detail, 'The Workshop command transport already holds its two outstanding commands.');
@@ -390,10 +398,10 @@ test('the memory query travels the command transport and a third outstanding com
     const sequence = new Uint8Array(8); sequence[0] = 1;
     imports.reserveAcknowledgement(new Uint8Array(16), sequence, false);
     releases[0]('1');
-    await first;
+    await settled();
     assert.equal(new DataView(messages.at(-1)!.sequence!.buffer).getBigUint64(0, true), 1n, 'its acknowledgement carries its sequence');
     releases[1]('');
-    await second;
+    await settled();
     console.log(JSON.stringify({ memoryQueryOnCommandTransport: true }));
 });
 
@@ -411,20 +419,20 @@ test('messages keep their order, wait for no reader, and every tick names the la
         : message.failedAttempt ? ['failed attempt ' + message.failedAttempt[0]]
         : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
     publish(1);
-    const writer = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    void self.onmessage({ data: { bytes: new Uint8Array([1]) } });
     imports.reserveAcknowledgement(new Uint8Array([11]), new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]), false);
     publish(2); publish(3);
     imports.scheduleControl(new Uint8Array([12]), WorkshopRuntimeRole.Browser);
     publish(4);
-    const refusal = self.onmessage({ data: { bytes: new Uint8Array([2]) } });
+    void self.onmessage({ data: { bytes: new Uint8Array([2]) } });
     imports.reserveAcknowledgement(new Uint8Array([13]), new Uint8Array([2, 0, 0, 0, 0, 0, 0, 0]), false);
     ready.get(2)!('2');
-    await refusal;
+    await settled();
     imports.failedAttempt(new Uint8Array([14]));
     publish(5);
     assert.deepEqual(seen(), [], 'nothing passes an answer that is not ready');
     ready.get(1)!('1');
-    await writer;
+    await settled();
     assert.deepEqual(seen(), ['answer 11', 'control 12', 'answer 13', 'failed attempt 14']);
     const ring = ticks();
     assert.deepEqual([1, 2, 3, 4, 5].map(tick => [ring.read(tick)?.[0], ring.header(tick)]), [0, 1, 1, 2, 4].map((message, index) =>
@@ -447,35 +455,35 @@ test('command acknowledgements keep their producing schedule', async () => {
     const delivery = () => messages.flatMap(message => message.acknowledgement
         ? [{ command: message.sequence![0], owner: message.acknowledgement[0] }]
         : message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : []);
-    const first = dispatch(1);
+    void dispatch(1);
     reserve(1, 10);
-    const second = dispatch(2);
+    void dispatch(2);
     imports.scheduleControl(new Uint8Array([20]), WorkshopRuntimeRole.Browser);
     await dispatch(3);
     assert.equal(messages.at(-1)!.rejected, true);
     assert.deepEqual(delivery(), []);
 
     releases.get(1)!('1');
-    await first;
+    await settled();
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }]);
-    const third = dispatch(3);
+    void dispatch(3);
     assert.ok(releases.has(3), 'the exact original dispatch slot is reusable while the second remains unresolved');
 
     imports.scheduleControl(new Uint8Array([30]), WorkshopRuntimeRole.Browser);
     reserve(3, 30);
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }]);
     releases.get(3)!('3');
-    await third;
+    await settled();
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }, { command: 3, owner: 30 }]);
     releases.get(2)!('');
-    await second;
-    const settled = delivery();
-    const retiring = dispatch(4);
+    await settled();
+    const before = delivery();
+    void dispatch(4);
     reserve(4, 40);
     imports.dispose();
     releases.get(4)!('4');
-    await retiring;
-    assert.deepEqual(delivery(), settled, 'retirement discards the reservation before its delivery');
+    await settled();
+    assert.deepEqual(delivery(), before, 'retirement discards the reservation before its delivery');
     assert.equal(messages.filter(message => message.failure).length, 0);
 });
 
@@ -508,9 +516,9 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
         imports.reserveAcknowledgement(builder.asUint8Array(), identity, false);
     }
     const a = 9_007_199_254_740_993n, b = a + 1n;
-    const first = dispatch(1);
+    void dispatch(1);
     if (order === ReservationOrder.Fifo) reserve(a, CommandOutcome.Applied, SimulationPhase.Running, 3n);
-    const second = dispatch(2);
+    void dispatch(2);
     if (order === ReservationOrder.Fifo) reserve(b, CommandOutcome.Rejected, SimulationPhase.Building, 4n);
     else reserve(b, CommandOutcome.Applied, SimulationPhase.Disposed, 3n);
     const delivered = () => messages.flatMap(message => {
@@ -521,10 +529,10 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
     });
     if (order === ReservationOrder.Fifo) {
         ready.get(2)!(b.toString());
-        await second;
+        await settled();
         assert.deepEqual(delivered(), []);
         ready.get(1)!(a.toString());
-        await first;
+        await settled();
         assert.deepEqual(delivered(), [
             { key: a, sequence: a, outcome: CommandOutcome.Applied, phase: SimulationPhase.Running, projection: 3n },
             { key: b, sequence: b, outcome: CommandOutcome.Rejected, phase: SimulationPhase.Building, projection: 4n }
@@ -533,16 +541,16 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
         // Managed dispatch returns no reservation for the Step retired by Dispose.
         if (order === ReservationOrder.RetirementBeforeDispose) {
             ready.get(1)!('');
-            await first;
+            await settled();
             assert.deepEqual(delivered(), []);
         }
         ready.get(2)!(b.toString());
-        await second;
+        await settled();
         const disposed = { key: b, sequence: b, outcome: CommandOutcome.Applied, phase: SimulationPhase.Disposed, projection: 3n };
         assert.deepEqual(delivered(), [disposed], 'the exact Dispose ACK posts while the Step dispatch can still be held');
         if (order === ReservationOrder.DisposeBeforeRetirement) {
             ready.get(1)!('');
-            await first;
+            await settled();
         }
         assert.deepEqual(delivered(), [disposed]);
     }
@@ -557,10 +565,10 @@ test('incumbent publication retirement wins over its draining dispatch failure',
         InitializeHost: () => {}, ...envelopeRejections([]),
         Dispatch: () => new Promise<string>((_, reject) => { failPause = reject; })
     });
-    const pause = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    void self.onmessage({ data: { bytes: new Uint8Array([1]) } });
     imports.retire('incumbent publication failed');
     failPause(new Error('pause could not drain the publication'));
-    await pause;
+    await settled();
     const failure = messages.filter(message => message.failure);
     assert.equal(failure.length, 1);
     assert.equal(failure[0].detail, 'incumbent publication failed');
@@ -588,12 +596,12 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
         PrepareGpu: () => new Promise<void>((_, reject) => { rejectPreparation = reject; })
     };
     const boundary = await loadWorker(host);
-    const pending = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     await boundary.ready;
     assert.equal(boundary.messages.filter(item => item.ready).length, 1);
     if (control === StartupControl.DisposeThenReject) boundary.imports.dispose();
     rejectPreparation(Error('fixture preparation rejection'));
-    await pending;
+    await settled();
     const expected = control === StartupControl.Reject ? 1 : 0;
     assert.equal(boundary.closed, expected);
     assert.equal(boundary.messages.filter(item => item.failure).length, expected);

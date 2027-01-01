@@ -1,0 +1,12 @@
+id: no-definite-assignment-ts
+valid:
+  - 'let a: number;'
+  - 'let a: boolean = !b;'
+  - 'class A { b: number = 1; }'
+  - 'class A { b = !c; }'
+  - 'class A { b?: number; }'
+invalid:
+  - 'let a!: number;'
+  - 'let a: number, b!: () => void;'
+  - 'class A { b!: number; }'
+  - 'class A { private readonly b!: number; }'

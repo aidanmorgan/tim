@@ -122,10 +122,10 @@ function publishEvents() {
     const ready = committedEvents;
     if (!ready || disposed) return;
     for (let offset = EVENT_HEADER_BYTES / 8; offset < ready.words.length; offset += EVENT_SLOT_BYTES / 8) {
-        const sequence = ready.words[offset];
+        const [sequence, ...payload] = ready.words.subarray(offset, offset + EVENT_SLOT_BYTES / 8);
+        if (sequence === undefined) throw new Error('An event record has no sequence.');
         ready.ring.publishSequence(sequence, 0n);
-        for (let word = 1; word < EVENT_SLOT_BYTES / 8; word++)
-            ready.ring.storePayload(sequence, word, ready.words[offset + word]);
+        for (const [index, word] of payload.entries()) ready.ring.storePayload(sequence, index + 1, word);
         ready.ring.publishSequence(sequence, sequence);
     }
     ready.ring.storeWriteSequence(ready.sequence);
@@ -161,8 +161,7 @@ function enqueue(item: PlainEgress | AcknowledgementEgress) {
 }
 
 function flushEgress() {
-    while (egress.length) {
-        const item = egress[0];
+    for (let item = egress[0]; item; item = egress[0]) {
         if ('envelope' in item) {
             egress.shift();
             self.postMessage(item.envelope, [item.bytes.buffer]);
@@ -285,8 +284,11 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
+/** What the page may send. Nothing is known of a value until this worker has looked at it. */
+interface PageMessage { bootstrap?: unknown; captureMode?: unknown; animationPort?: unknown; bytes?: unknown }
+
 // Each envelope is known by its one main field, and may hold no field that the kind does not name.
-function allowedKeys(data: Record<string, unknown>) {
+function allowedKeys(data: PageMessage) {
     if (data.bootstrap instanceof Uint8Array) return ['bootstrap', 'captureMode'];
     if (data.animationPort instanceof MessagePort) return ['animationPort'];
     return data.bytes instanceof Uint8Array ? ['bytes'] : [];
@@ -320,44 +322,47 @@ function attachAnimation(port: MessagePort) {
     } catch (error) { retire(String(error)); }
 }
 
+async function receive(event: MessageEvent<unknown>) {
+    const data: PageMessage = event.data !== null && typeof event.data === 'object' ? event.data : {};
+    const transferredPort = data.animationPort instanceof MessagePort ? data.animationPort : undefined;
+    if (disposed) { closeUnownedPorts(event.ports); return; }
+    const keys = Object.keys(data), allowed = allowedKeys(data);
+    const unsupported = keys.filter(key => !allowed.includes(key));
+    const exactTransfer = transferredPort
+        ? event.ports.length === 1 && event.ports[0] === transferredPort
+        : event.ports.length === 0;
+    if (unsupported.length || !exactTransfer) {
+        rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
+        return;
+    }
+    if (data.bootstrap instanceof Uint8Array) {
+        await bootstrapSession(data.bootstrap, data.captureMode);
+        return;
+    }
+    if (transferredPort) {
+        attachAnimation(transferredPort);
+        return;
+    }
+    // Every command and query (memory observation among them) is one typed buffer for the managed decoder. Any other envelope,
+    // a retired channel name included, is refused by name with its typed reason and recorded in this worker's fault log.
+    const bytes = data.bytes;
+    if (!(bytes instanceof Uint8Array)) {
+        rejectEnvelope(keys, event.ports);
+        return;
+    }
+    if (activeRequests >= 2) {
+        self.postMessage({ rejected: true, detail: host.RejectSaturatedCommand() });
+        return;
+    }
+    await dispatchCommand(bytes);
+}
+
 const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();
 
-    self.onmessage = async event => {
-        const data: Record<string, unknown> = event.data !== null && typeof event.data === 'object' ? event.data as Record<string, unknown> : {};
-        const transferredPort = data.animationPort instanceof MessagePort ? data.animationPort : undefined;
-        if (disposed) { closeUnownedPorts(event.ports); return; }
-        const keys = Object.keys(data), allowed = allowedKeys(data);
-        const unsupported = keys.filter(key => !allowed.includes(key));
-        const exactTransfer = transferredPort
-            ? event.ports.length === 1 && event.ports[0] === transferredPort
-            : event.ports.length === 0;
-        if (unsupported.length || !exactTransfer) {
-            rejectEnvelope(unsupported.length ? unsupported : keys, event.ports);
-            return;
-        }
-        if (data.bootstrap instanceof Uint8Array) {
-            await bootstrapSession(data.bootstrap, data.captureMode);
-            return;
-        }
-        if (transferredPort) {
-            attachAnimation(transferredPort);
-            return;
-        }
-        // Every command and query (memory observation among them) is one typed buffer for the managed decoder. Any other envelope,
-        // a retired channel name included, is refused by name with its typed reason and recorded in this worker's fault log.
-        const bytes = data.bytes;
-        if (!(bytes instanceof Uint8Array)) {
-            rejectEnvelope(keys, event.ports);
-            return;
-        }
-        if (activeRequests >= 2) {
-            self.postMessage({ rejected: true, detail: host.RejectSaturatedCommand() });
-            return;
-        }
-        await dispatchCommand(bytes);
-    };
+    // The browser drops what a handler gives back, so a message that fails ends the worker with its reason here.
+    self.onmessage = event => { receive(event).catch((error: unknown) => retire(String(error))); };
     self.postMessage({ awaitingBootstrap: true });
 } catch (error) { retire(String(error)); }

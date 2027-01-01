@@ -4,10 +4,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
+import { realmExports } from './realm-exports.js';
 
 const startSource = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/workshop-start.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/workshop-isolation.js', import.meta.url), 'utf8');
-type IsolationApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
+const isolationExports = ['FileFailure', 'prepareIsolation', 'requireIsolation', 'watchIsolation', 'isolationQualified', 'waitForQualification',
+    'stopIsolation', 'startupMilliseconds'] as const;
+type IsolationApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js'), typeof isolationExports[number]>;
 interface Port { close(): void; onmessage?: ((event: { data: unknown }) => void) | null; }
 /** What a changed worker does when it is asked: it takes over and activates, takes over and is then replaced, takes over and is stopped before it
  * answers, must wait, is replaced before it answers, or answers as the worker of the previous version does. */
@@ -43,7 +46,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     const element = (id: string) => { const found = elements.get(id) ?? { style: {}, textContent: '', hidden: true }; elements.set(id, found); return found; };
     let elapsed = 0, nextTimer = 0, reloads = 0, otherTabOpen = true, answerLate = () => {};
     const stages: LoadingStage[] = [];
-    let admitRegistration = () => {}, refuseRegistration: (error: Error) => void = () => {};
+    let admitRegistration = () => {}, refuseRegistration: (error: unknown) => void = () => {};
     const registrationHeld = new Promise<void>((resolve, reject) => { admitRegistration = resolve; refuseRegistration = reject; });
     const registration = { scope: 'https://example.test/tim/', installing: changedWorker(installing), waiting: changedWorker(waiting, () => !otherTabOpen),
         update: async () => { if (published !== undefined) registration.waiting = changedWorker(published); },
@@ -102,16 +105,16 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     const module = new vm.SourceTextModule(source, { context });
     await module.link(() => { throw new Error('Unexpected isolation dependency.'); });
     await module.evaluate();
-    const api = module.namespace as unknown as IsolationApi;
+    const api = realmExports<IsolationApi>(module.namespace, isolationExports);
     return {
         /** The start fails; what the player then reads, and whether the page loads itself again. */
         fail: async (missingFile = true) => {
             const before = reloads;
-            await (vm.runInContext('workshopStart', context) as typeof workshopStart).recover('It failed.', missingFile);
+            await realmExports<Pick<typeof workshopStart, 'recover'>>(vm.runInContext('workshopStart', context), ['recover']).recover('It failed.', missingFile);
             return { reads: element('status-notice').textContent, restarts: reloads > before };
         },
         /** An error as the browser itself makes it for the page. */
-        errorOfPage: (name: 'TypeError' | 'Error') => vm.runInContext(`new ${name}('The script did not come.')`, context) as Error,
+        errorOfPage: (name: 'TypeError' | 'Error'): unknown => vm.runInContext(`new ${name}('The script did not come.')`, context),
         api, timers, failures, stages, storage, admitRegistration, refuseRegistration, get reloads() { return reloads; },
         prepare: () => api.prepareIsolation(error => failures.push(error instanceof Error ? error : new Error(String(error))), stage => stages.push(stage)),
         advance: (value: number) => { elapsed = value; },
@@ -129,8 +132,8 @@ test('established isolation permits delayed runtime loading and records actual u
     assert.doesNotThrow(() => h.api.requireIsolation());
     assert.equal(retired, 0); assert.equal(h.failures.length, 0);
     h.api.isolationQualified();
-    assert.equal(h.api.isolationEvidence().navigationToUsableMilliseconds, 9000);
-    assert.equal(h.api.isolationEvidence().phase, 2);
+    assert.equal(h.api.startupMilliseconds(), 9000);
+    await h.api.waitForQualification();
 });
 
 // Defect: a slow connection, whose downloads hold the handshake up, is refused because time has passed.
@@ -170,6 +173,17 @@ for (const [name, fileFailure] of [['TypeError', true], ['Error', false]] as con
         const h = await harness({ heldRegistration: true }), preparing = h.prepare(); h.refuseRegistration(h.errorOfPage(name));
         assert.equal(await preparing, false); assert.equal(h.failures[0] instanceof h.api.FileFailure, fileFailure);
     });
+
+// Defect: the player reads of a ServiceWorker and a scope, and pressing Reload never helps. Control, above: a browser that does keep site data.
+test('a browser that blocks site data is told apart, and the player reads what to allow', async () => {
+    const h = await harness({ heldRegistration: true, refuseStorage: true }), preparing = h.prepare(); h.refuseRegistration(h.errorOfPage('Error'));
+    assert.equal(await preparing, false);
+    assert.equal(h.failures[0].message, 'The game needs site data, and this browser blocks it. Allow site data for this page, then reload.');
+    // Some browsers then have no service workers at all.
+    const without = await harness({ serviceWorkers: false, refuseStorage: true });
+    assert.equal(await without.prepare(), false);
+    assert.equal(without.failures[0].message, h.failures[0].message);
+});
 
 test('the reason is shown even when the transport cleanup throws', async () => {
     const h = await harness(); assert.equal(await h.prepare(), true);
@@ -222,6 +236,13 @@ test('a marker that an earlier start left behind takes no reload from a later st
     assert.equal(await hard.prepare(), false); assert.equal(hard.failures.length, 0); assert.equal(hard.reloads, 1);
     const reloaded = await harness({ storage, origin: 160100 });
     assert.equal(await reloaded.prepare(), true); assert.equal(reloaded.api.startupMilliseconds(), 100);
+});
+
+// Defect: a marker of which one part is missing is believed, and the page thinks that its planned reload is spent.
+test('a marker with a part missing is ignored whole', async () => {
+    const storage = new Map([['workshop-start:/tim/', JSON.stringify({ startedAt: 1, lastNavigation: 99999, isolationReload: true })]]);
+    const h = await harness({ isolated: false, storage });
+    assert.equal(await h.prepare(), false); assert.equal(h.failures.length, 0); assert.equal(h.reloads, 1);
 });
 
 // Defect: a deployment that changes the worker tells every returning player to close all game windows, or the page waits for ever for the

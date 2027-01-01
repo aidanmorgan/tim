@@ -27,7 +27,7 @@ public sealed class WorkshopUiFailureTests
         { new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, Developers), "This machine cannot take any more parts." },
         { new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, Developers),
             "This save comes from another version of the game and cannot be opened." },
-        { new WorkshopSaveRejectedException(WorkshopSaveRejection.UnknownElement, Developers), "This save uses a part that this game does not have." },
+        { new WorkshopSaveRejectedException(WorkshopSaveRejection.UnknownElement, Developers), "Your last machine here cannot be opened in this version of the game." },
         { new WorkshopTransportException(new(new(1), new(1), default, default, default), WorkshopTransportState.TimedOut, new TimeoutException("late")),
             "It is not clear whether this was done. If the machine no longer answers, reload the page." },
     };
@@ -54,18 +54,9 @@ public sealed class WorkshopUiFailureTests
         Assert.Equal(words.Length, words.Distinct().Count());
     }
 
-    /// <summary>Everything that can refuse a Load: each rule of an edit, each check of a save, and the settings of a part.</summary>
-    public static IEnumerable<Exception> RefusedLoads() =>
-    [
-        .. Enum.GetValues<WorkshopEditRejection>().Where(reason => reason != WorkshopEditRejection.None)
-            .Select(reason => new WorkshopEditRejectedException(reason, Developers)),
-        .. Enum.GetValues<WorkshopSaveRejection>().Where(reason => reason != WorkshopSaveRejection.None)
-            .Select(reason => new WorkshopSaveRejectedException(reason, Developers)),
-        Setting(null), Setting(new("reach"))
-    ];
-
-    private static WorkshopSaveRejectedException Setting(ParameterId? parameter) =>
-        new(WorkshopSaveRejection.OutOfRange, Developers) { Setting = new(new("fan"), parameter) };
+    /// <summary>Everything that can refuse a machine of the list. A save that cannot be read is not in it.</summary>
+    public static IEnumerable<Exception> RefusedLoads() => Enum.GetValues<WorkshopEditRejection>().Where(reason => reason != WorkshopEditRejection.None)
+        .Select(reason => new WorkshopEditRejectedException(reason, Developers));
 
     // failure: a player who presses Load reads "There are no more of these parts to place.", or the message that is written for the log.
     [Fact]
@@ -84,13 +75,6 @@ public sealed class WorkshopUiFailureTests
     [InlineData(WorkshopEditRejection.InventoryUnsupported)]
     public void ASaveOfALessonThatHasChangedSaysSo(WorkshopEditRejection reason) => Assert.Equal("This save does not fit this lesson any more.",
         WorkshopUiFailure.Report(new WorkshopEditRejectedException(reason, Developers), new WorkshopDiagnostics(), RefusedRequest.Load));
-
-    // failure: the player cannot tell which setting of the save it is, or what it may be.
-    [Theory]
-    [InlineData("reach", "This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m.")]
-    [InlineData(null, "This save cannot be loaded: the settings of the part \"Fan\" are not those that it has in this game.")]
-    public void ASettingThatDoesNotFitIsNamedAsOnThePage(string? parameter, string words) =>
-        Assert.Equal(words, Report(Setting(parameter is null ? null : new(parameter))).Status);
 
     // A real rule's refusal reaches the handler typed, with its reason and message.
     [Fact]

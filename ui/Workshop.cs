@@ -184,8 +184,7 @@ public partial class Workshop : Node3D
             var choices = new List<PuzzleId>(authoredChoices);
             choices.Insert(Math.Min(1, choices.Count), default);
             _puzzleChoices = choices.ToArray();
-            foreach (var choice in _puzzleChoices)
-                _picker.AddItem(choice.IsAuthored ? PuzzleCatalogue.Presentation(choice).Title : FreeWorkshopTitle);
+            foreach (var choice in _puzzleChoices) _picker.AddItem(TitleOf(choice));
             PresentMode();
             _picker.Select(Array.IndexOf(_puzzleChoices, default(PuzzleId)));
             unavailable = "GPU UNAVAILABLE";
@@ -270,9 +269,8 @@ public partial class Workshop : Node3D
     {
         (button.Text, button.CustomMinimumSize, button.MouseDefaultCursorShape) = (text, new(40, 40), Control.CursorShape.PointingHand);
         button.AddThemeFontSizeOverride("font_size", 15);
-        button.AddThemeColorOverride("font_color", Navy);
-        button.AddThemeColorOverride("font_hover_color", Navy);
-        button.AddThemeColorOverride("font_pressed_color", Navy);
+        foreach (var words in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
+            button.AddThemeColorOverride(words, Navy);
         button.AddThemeStyleboxOverride("normal", Style(accent ? new("#f7cb52") : new("#ffffff00")));
         button.AddThemeStyleboxOverride("hover", Style(accent ? new("#ffe38a") : new("#fff4d8")));
         button.AddThemeStyleboxOverride("pressed", Style(accent ? new("#dbae38") : new("#cbbd9b")));
@@ -354,6 +352,7 @@ public partial class Workshop : Node3D
         {
             _optionsPanel.Visible = !_optionsPanel.Visible;
             _objectivePanel.Visible = false;
+            CloseSaves();
         });
         _menuButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu);
         _canvas.AddChild(_menuButton);
@@ -379,6 +378,7 @@ public partial class Workshop : Node3D
             _objectivePanel.Visible = !_objectivePanel.Visible;
             _task.Visible = _hintButton.Visible = _objectivePanel.Visible;
             _optionsPanel.Visible = false;
+            CloseSaves();
             if (!_objectivePanel.Visible) HideHint();
         });
         _goalButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Goal);
@@ -452,6 +452,7 @@ public partial class Workshop : Node3D
         _depthText.Visible = false;
         _optionsContents.AddChild(_depthText);
         _optionsPanel.Visible = false;
+        MakeSavesPanel();
         GetViewport().SizeChanged += ResizeInterface;
         ResizeInterface();
     }
@@ -761,16 +762,18 @@ public partial class Workshop : Node3D
         if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
         Select(null);
         var (undone, step) = (World.Construction, _undo[^1]);
-        var accepted = await SubmitConstruction(step);
+        var exchange = _exchanges.TryGetValue(step.Revision, out var exchanged) ? exchanged : (Exchange?)null;
+        var accepted = (await PutOnBench(step, RefusedRequest.Edit, exchange?.Bench ?? _keeper.Bench)).Applied;
         if (_workshopUiRemoved) return false;
         if (accepted)
         {
             _undo.RemoveAt(_undo.Count - 1);
-            FollowDepth(undone, undo: true);
+            if (undone.Puzzle.Id == step.Puzzle.Id) FollowDepth(undone, undo: true);
+            else PresentWithUndo();
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
+        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -938,43 +941,51 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(_ =>
+    private void Save() => Ask(press =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
-        // There is one save, and nobody means to replace a machine by nothing.
-        else if (World.Construction.Instances.Count == 0) RefuseEmptySave();
+        else if (World.Construction.Instances.Count == 0) SayNotDone("The bench is empty, so nothing was saved.");
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
-        else return StoreAsync();
+        else
+        {
+            var machine = new WorkshopSavedConstruction(World.Construction, _nextId);
+            var before = _storing;
+            _storing = UnwaitedAsync(() => StoreAsync(machine, before));
+            return NoteSaveAsync();
+        }
         return Task.FromResult(true);
     });
-    /// <summary>True when the construction is stored.</summary>
-    private async Task<bool> StoreAsync()
+
+    /// <summary>The last Save until its answer is given.</summary>
+    private Task _storing = Task.CompletedTask;
+
+    /// <summary>Gives the browser the machine as it was at the press. Building goes on until it answers.</summary>
+    /// <param name="before">The Save before this one, whose answer comes first.</param>
+    private async Task StoreAsync(WorkshopSavedConstruction machine, Task before)
     {
-        var stored = false;
+        var storing = _keeper.SaveAsync(machine);
+        if (!storing.IsCompleted) _status.Text = "Saving your machine. One moment.";
+        _askedBrowser = _status.Said;
+        _untoldSaves.Enqueue(machine.Construction);
+        var answer = await storing;
+        await before;
+        _lateAnswers.Enqueue((() => WordsOfNextSave(answer), IsDone: answer == SaveAnswer.Stored));
+    }
+
+    /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>
+    private async Task<bool> NoteSaveAsync()
+    {
         _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
-            var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
-            await SaveStore.Save(StoredPlace.OwnSave, bytes);
-            stored = true;
-            if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
-            if (_workshopUiRemoved) return true;
-            // The browser has the save, which can be loaded again whatever the machine answers.
             if (!result.Applicable || result.Result.Outcome != WorkshopCommandOutcome.Applied)
-                EngineLog.Error($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
-            _status.Text = Saved;
+                EngineLog.Error($"The machine did not take note of a save: {result.Result.Outcome}, {result.Result.Reason}.");
         }
-        catch (Exception error)
-        {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (_workshopUiRemoved) return stored;
-            if (stored) _status.Text = Saved;
-            else SayNotDone("Not saved. An earlier save stays as it was. " + failure);
-        }
+        catch (Exception error) { WorkshopUiFailure.Report(error, Diagnostics); }
         finally { FinishFileEdit(); }
-        return stored;
+        return true;
     }
 
     private void FinishFileEdit()
@@ -985,57 +996,12 @@ public partial class Workshop : Node3D
         RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }
 
-    private void LoadSave() => Ask(_ =>
+    private void LoadSave() => Ask(press =>
     {
         _tools.LetGo();
-        if (!CanEdit) { ShowBuildActionRefusal("Press Back to building before loading."); return Task.FromResult(true); }
+        if (!CanEdit) { ShowBuildActionRefusal(LoadsInBuilding); return Task.FromResult(true); }
         CancelPosePreview();
-        return FetchAsync();
+        _ = UnwaitedAsync(ShowSavesAsync);
+        return Task.FromResult(true);
     });
-    /// <summary>True when the stored construction is on the bench.</summary>
-    private async Task<bool> FetchAsync()
-    {
-        var (applied, submitted) = (false, false);
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
-        try
-        {
-            var encoded = await SaveStore.Load(StoredPlace.OwnSave);
-            if (_workshopUiRemoved) return false;
-            if (encoded.Length == 0) { SayNotDone("Nothing is saved in this browser yet."); return false; }
-            // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
-            // codec's typed refusal.
-            var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
-            if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
-            if (await MachineOfAsync(saved.Construction.Puzzle.Id) is not { } replaced) return false;
-            // SubmitConstruction owns the existing GPU admission and installation barrier.
-            var priorRevision = World.Construction.Revision;
-            _gpuPending = false;
-            submitted = true;
-            var accepted = await SubmitConstruction(saved.Construction, RefusedRequest.Load);
-            // Authority may have committed even if subsequent scene restoration failed.
-            applied = World.Construction.Revision.Value > priorRevision.Value &&
-                World.Construction.Instances.Equals(saved.Construction.Instances) &&
-                World.Construction.Puzzle == saved.Construction.Puzzle &&
-                World.Construction.Connections.Equals(saved.Construction.Connections);
-            if (applied) _nextId = new(Math.Max(_nextId.Value, saved.NextBodyId.Value));
-            if (_workshopUiRemoved) return false;
-            if (!accepted)
-            {
-                if (applied) _status.Text = LoadedInPart;
-                return false;
-            }
-            PresentLoaded(replaced);
-            return true;
-        }
-        catch (Exception error)
-        {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics, RefusedRequest.Load);
-            if (!_workshopUiRemoved) SayNotDone(applied ? LoadedInPart
-                : submitted ? "It is not clear whether the save was loaded. Reload the page."
-                : $"{failure} {MachineStays}");
-            return false;
-        }
-        finally { FinishFileEdit(); }
-    }
 }

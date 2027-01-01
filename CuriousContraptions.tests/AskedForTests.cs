@@ -55,46 +55,30 @@ public sealed partial class PalettePlacementTests
         if (afterwards == Afterwards.AnotherTool) Assert.Equal("Belt", ToolTaken(scene));
     }));
 
-    /// <summary>A connection that waits behind a refusal or a failed save is not made, and the reason can be read; the next try is made.
+    /// <summary>A connection that waits behind a refusal is not made, and the reason can be read; the next try is made.
     /// failure: it is made in a machine that the player has not seen, or connecting stays blocked.</summary>
-    [Theory]
-    [InlineData(Awaited.RefusedEdit)]
-    [InlineData(Awaited.FailedSave)]
-    public void AConnectionBehindARefusalIsNotMade(Awaited awaited) => InTurn(() =>
+    [Fact]
+    public void AConnectionBehindARefusalIsNotMade() => InTurn(() =>
     {
-        var store = new MemoryStore();
         PlacementClient? client = null;
-        OnPageOf(() => { (var made, client) = BenchScene(new("ball"), PlacementAnswer.Applied, store); return made; }, 1366, 650, 1, scene =>
+        OnPageOf(() => { (var made, client) = BenchScene(new("ball"), PlacementAnswer.Applied); return made; }, 1366, 650, 1, scene =>
         {
             PlaceAt(scene, new("battery"), new(-2, 3, 0));
             PlaceAt(scene, new("motor"), new(2, 3, 0));
             Frame(scene);
             TakeTool(scene, "Power");
-            var saved = new TaskCompletionSource();
-            Task edit = Task.CompletedTask;
-            if (awaited == Awaited.RefusedEdit)
-            {
-                client!.Answer = PlacementAnswer.Rejected;
-                edit = AskForCapacity(scene, client);
-                client.Answer = PlacementAnswer.Applied;
-            }
-            else
-            {
-                store.SaveReady = saved.Task;
-                Action(scene, "Save");
-                store.SaveReady = null;
-            }
+            client!.Answer = PlacementAnswer.Rejected;
+            var edit = AskForCapacity(scene, client);
+            client.Answer = PlacementAnswer.Applied;
             Connect();
             Assert.Empty(scene.World.Construction.Connections);
-            if (awaited == Awaited.RefusedEdit) client!.Complete();
-            else saved.SetException(new IOException("The storage is full."));
+            client.Complete();
             Ended(edit);
             Frame(scene);
             Assert.Empty(scene.World.Construction.Connections);
-            Assert.StartsWith(awaited == Awaited.RefusedEdit ? Refused : "Not saved. An earlier save stays as it was.", Status(scene), StringComparison.Ordinal);
+            Assert.StartsWith(Refused, Status(scene), StringComparison.Ordinal);
             Connect();
             Assert.Single(scene.World.Construction.Connections);
-            if (awaited == Awaited.FailedSave) godot.Errors.Expect("The storage is full.");
 
             void Connect()
             {

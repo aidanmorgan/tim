@@ -33,10 +33,9 @@ export function fetchingMachine() { reportStage(LoadingStage.FetchingMachine); }
 /** The time since the player opened the page, including the part before the planned reload. */
 export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;
-let navigationToUsableMilliseconds: number | undefined;
-let resolveQualified!: () => void, rejectQualified!: (error: unknown) => void, rejectFailure!: (error: unknown) => void;
-const qualification = new Promise<void>((resolve, reject) => { resolveQualified = resolve; rejectQualified = reject; });
-const failure = new Promise<never>((_, reject) => { rejectFailure = reject; });
+let qualify = () => {}, refuse: (error: unknown) => void = () => {};
+const failure = new Promise<never>((_, reject) => { refuse = reject; });
+const qualification = bounded(new Promise<void>(resolve => { qualify = resolve; }));
 qualification.catch(() => {}); failure.catch(() => {});
 function navigationTime() {
     const value = performance.timeOrigin + performance.now();
@@ -51,7 +50,7 @@ export function stopIsolation(error: unknown) {
     navigator.serviceWorker?.removeEventListener('controllerchange', changedController);
     const cleanup = pendingCleanup; pendingCleanup = undefined; cleanup?.(error);
     workshopStart.forget();
-    rejectFailure(error); rejectQualified(error);
+    refuse(error);
     const callback = retire; retire = undefined;
     // The player sees the reason even if the transport's own cleanup throws.
     try { callback?.(error); } finally { showFailure?.(error); }
@@ -65,15 +64,18 @@ function changedController() {
 }
 function bounded<T>(operation: Promise<T>) { return Promise.race([operation, failure]); }
 function waitForController() {
-    if (navigator.serviceWorker.controller) return Promise.resolve(navigator.serviceWorker.controller!);
+    const present = navigator.serviceWorker.controller;
+    if (present) return Promise.resolve(present);
     return new Promise<ServiceWorker>((resolve, reject) => {
-        const finish = (error?: unknown) => {
+        const stop = () => {
             navigator.serviceWorker.removeEventListener('controllerchange', changed);
             pendingCleanup = undefined;
-            if (error) reject(error); else resolve(navigator.serviceWorker.controller!);
         };
-        const changed = () => { if (navigator.serviceWorker.controller) finish(); };
-        pendingCleanup = finish;
+        const changed = () => {
+            const arrived = navigator.serviceWorker.controller;
+            if (arrived) { stop(); resolve(arrived); }
+        };
+        pendingCleanup = error => { stop(); reject(error); };
         navigator.serviceWorker.addEventListener('controllerchange', changed);
         changed();
     });
@@ -163,8 +165,14 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
     reload({ ...attempt, [kind]: true });
     return false;
 }
+/** A browser that blocks site data refuses the page its storage too, and throws at the first look at it. */
+function blocksSiteData() {
+    try { void sessionStorage.getItem(''); return false; } catch { return true; }
+}
+const needsSiteData = 'The game needs site data, and this browser blocks it. Allow site data for this page, then reload.';
 /** The browser refuses a worker whose script did not arrive with a TypeError, and one that it does not allow with another error. */
 function scriptFailure(error: unknown): never {
+    if (blocksSiteData()) throw new Error(needsSiteData, { cause: error });
     throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
 }
 /** What the loading screen says first: why the page has loaded itself again, or whether it still has to. */
@@ -189,7 +197,7 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
     try {
         const attempt = workshopStart.attempt;
         if (!globalThis.isSecureContext || !navigator.serviceWorker)
-            throw new Error('Unsupported: secure service-worker isolation is required.');
+            throw new Error(globalThis.isSecureContext && blocksSiteData() ? needsSiteData : 'Unsupported: secure service-worker isolation is required.');
         reportStage(openingStage(attempt));
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
         const registration = await bounded(navigator.serviceWorker.register(script.href,
@@ -232,13 +240,7 @@ export function watchIsolation(callback: (error: unknown) => void) {
 }
 export function isolationQualified() {
     requireIsolation();
-    navigationToUsableMilliseconds ??= startupMilliseconds();
     phase = Phase.qualified;
-    resolveQualified();
+    qualify();
 }
 export function waitForQualification() { return qualification; }
-export function isolationEvidence() {
-    return { phase, isolated: globalThis.crossOriginIsolated === true,
-        controlled: navigator.serviceWorker.controller === controller, scope: scope.href,
-        navigationToUsableMilliseconds };
-}

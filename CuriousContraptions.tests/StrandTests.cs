@@ -313,7 +313,7 @@ public sealed partial class PalettePlacementTests
                 case Interruption.Run: Press(scene, Middle(RunButton(scene))); break;
                 case Interruption.Remove: Strike(scene, Key.Delete, Key.Delete); break;
                 case Interruption.Save: Action(scene, "Save"); break;
-                case Interruption.Load: Action(scene, "Load"); break;
+                case Interruption.Load: LoadFirst(scene); break;
                 case Interruption.Lesson: Open(scene, new("domino_effect")); break;
             }
             Frame(scene);
@@ -325,7 +325,7 @@ public sealed partial class PalettePlacementTests
                 case Interruption.Undo or Interruption.Load: Assert.Equal(1, parts); break;
                 case Interruption.Run: Assert.Contains(client.Commands.Skip(commands), command => command.Kind == WorkshopCommandKind.Run); break;
                 case Interruption.Remove: Assert.Equal((2, "Choose a part that can be moved first."), (parts, Status(scene))); break;
-                case Interruption.Save: Assert.Equal("Saved in this browser.", Status(scene)); break;
+                case Interruption.Save: Assert.Equal(SavedWords, Status(scene)); break;
             }
             Assert.Empty(godot.Errors.Drain());
         }

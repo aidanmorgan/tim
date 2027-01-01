@@ -47,7 +47,7 @@ internal sealed class CheckScene : IDisposable
         var programs = Directory.CreateDirectory(Path.Combine(tree, "node_modules", ".bin")).FullName;
         foreach (var program in new[] { "ast-grep", "oxlint", "tsc", "depcruise", "node" }) File.CreateSymbolicLink(Path.Combine(programs, program), StandIn);
         var scripts = Directory.CreateDirectory(Path.Combine(tree, "tools", "lint")).FullName;
-        foreach (var script in new[] { "no-suppressions.sh", "complexity-canary.sh" }) File.CreateSymbolicLink(Path.Combine(scripts, script), StandIn);
+        foreach (var script in new[] { "no-suppressions.sh", "lint-canary.sh" }) File.CreateSymbolicLink(Path.Combine(scripts, script), StandIn);
         Directory.CreateSymbolicLink(Path.Combine(tree, "node_modules", "typescript"), Path.Combine(TestRepository.Root, "node_modules", "typescript"));
     }
 

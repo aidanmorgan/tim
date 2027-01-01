@@ -1,7 +1,4 @@
 using System;
-using System.Globalization;
-using System.Linq;
-using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -27,25 +24,16 @@ internal static class WorkshopRejectionWords
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     /// <summary><see cref="NotKept"/>, said of a level that the player has left.</summary>
     public static string NotKeptIn(PuzzleId level) =>
-        $"This browser does not keep your machine in {(level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop")}. A reload loses it.";
-    public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
-    public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
-
-    /// <summary>Why the changes in a level are not kept; null when they are, or when that is told by <see cref="NotKept"/>.</summary>
-    internal static string? NotWritten(Keeping state) => state switch
-    {
-        Keeping.NotFetched => NotFetched,
-        Keeping.Withheld => "Your machine is still in this browser. Changes here are not kept.",
-        Keeping.WithheldUnwritten => "This browser may not have your machine yet. Changes here are not kept.",
-        _ => null
-    };
+        $"This browser does not keep your machine in {NameOf(level)}. A reload loses it.";
+    /// <summary>A level as it is called within a sentence.</summary>
+    public static string NameOf(PuzzleId level) => level.IsAuthored ? $"\"{PuzzleCatalogue.Presentation(level).Title}\"" : "the Free workshop";
+    public const string NotFetched = "Your machine here could not be fetched. It may still be in Load.";
+    public const string KeptFromElsewhere = "Your last machine here cannot be opened in this version of the game.";
+    public static string SavesFromElsewhere(int count) => $"{count} {(count == 1 ? "save" : "saves")} cannot be opened in this version of the game.";
 
     private const string LevelNotBuilt = "This level cannot be opened.";
 
-    // Said of a save, whether its own check or a rule of the machine refuses it.
     private const string SaveFromElsewhere = "This save comes from another version of the game and cannot be opened.";
-    private const string SaveWithUnknownPart = "This save uses a part that this game does not have.";
-    private const string SaveWithWrongConnection = "This save connects parts in a way that this game does not allow.";
 
     /// <summary>The words of a declared refusal that reached the page as an exception, for what was asked. Its message goes to the log
     /// alone.</summary>
@@ -61,9 +49,8 @@ internal static class WorkshopRejectionWords
             RefusedRequest.Edit or RefusedRequest.Difficulty => OfEdit(edit.Reason),
             _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request.")
         },
-        WorkshopSaveRejectedException when request == RefusedRequest.Kept => KeptFromElsewhere,
-        WorkshopSaveRejectedException { Setting: { } setting } => "This save cannot be loaded: " + OfSetting(setting),
-        WorkshopSaveRejectedException save => OfSave(save.Reason),
+        // Only counted in the list of saves, so it is told of a kept machine alone.
+        WorkshopSaveRejectedException => KeptFromElsewhere,
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a declared refusal has words.")
     };
 
@@ -88,37 +75,15 @@ internal static class WorkshopRejectionWords
     private static string OfSavedMachine(WorkshopEditRejection reason) => reason switch
     {
         WorkshopEditRejection.SaveSettingsMismatch => SaveFromElsewhere,
-        WorkshopEditRejection.UnsupportedPart => SaveWithUnknownPart,
+        WorkshopEditRejection.UnsupportedPart => "This save uses a part that this game does not have.",
         WorkshopEditRejection.InitialOverlap => "In this save two parts start inside each other.",
         WorkshopEditRejection.IdentityExhausted => "This save has more parts than a machine can take.",
         WorkshopEditRejection.FixedPart or WorkshopEditRejection.NotConfigurable or WorkshopEditRejection.OutOfRange or
             WorkshopEditRejection.PuzzleSettings or WorkshopEditRejection.InventoryUnsupported or WorkshopEditRejection.InventoryExceeded or
             WorkshopEditRejection.LogicInputsExceeded => "This save does not fit this lesson any more.",
-        _ when ConnectionCauses.Has(reason) => SaveWithWrongConnection,
+        _ when ConnectionCauses.Has(reason) => "This save connects parts in a way that this game does not allow.",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };
-
-    private static string OfSave(WorkshopSaveRejection reason) => reason switch
-    {
-        WorkshopSaveRejection.UnknownElement => SaveWithUnknownPart,
-        WorkshopSaveRejection.InvalidConnection => SaveWithWrongConnection,
-        WorkshopSaveRejection.NotBase64 or WorkshopSaveRejection.Truncated or WorkshopSaveRejection.TrailingBytes or
-            WorkshopSaveRejection.UnknownIdentifier or WorkshopSaveRejection.VerifierRejected or WorkshopSaveRejection.MissingField or
-            WorkshopSaveRejection.UndefinedEnum or WorkshopSaveRejection.NonFinite or WorkshopSaveRejection.OutOfRange or
-            WorkshopSaveRejection.DuplicateInstance or WorkshopSaveRejection.UnresolvedReference or WorkshopSaveRejection.InvalidAllocator =>
-            "This save is damaged and cannot be opened.",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
-    };
-
-    /// <summary>The settings that do not fit, by the names and the limits that their part shows.</summary>
-    private static string OfSetting(RefusedSetting refused)
-    {
-        var part = DeclaredPhysics.Of(refused.Part).Metadata;
-        if (refused.Parameter is not { } parameter) return $"the settings of the part \"{part.DisplayName}\" are not those that it has in this game.";
-        var setting = part.Parameters.Single(declared => declared.Key == parameter.Value);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"\"{setting.Label}\" of the part \"{part.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}{ParameterUnitLabels.After(setting.Unit)}.");
-    }
 
     /// <summary>The words of a request that was not carried out, for what was asked. One that a newer request took over names no reason of its
     /// own.</summary>
@@ -136,7 +101,7 @@ internal static class WorkshopRejectionWords
         RefusedRequest.Load => tooLarge ? "The machine in this save is too large for this device." : "The machine in this save cannot be built.",
         RefusedRequest.Lesson or RefusedRequest.StartAgain => tooLarge ? "This level is too large for this device." : LevelNotBuilt,
         RefusedRequest.Difficulty => tooLarge ? "At this difficulty the machine is too large for this device." : "This difficulty is not possible with your machine.",
-        RefusedRequest.Kept => tooLarge ? "Your last machine here is now too large for this device." : KeptFromElsewhere,
+        RefusedRequest.Kept => tooLarge ? "Your last machine here is now too large for this device. It is still in Load." : KeptFromElsewhere,
         _ => throw new ArgumentOutOfRangeException(nameof(request), request, "Not a request for a whole machine.")
     };
 

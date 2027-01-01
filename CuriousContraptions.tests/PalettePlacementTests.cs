@@ -365,7 +365,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var plate = PlacedParts.Plate(new(1), 0, height, 0, .5f);
-            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
+            store.Add(StoredPlace.MachineOf(default), WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(plate)), new(2))));
             Open(scene, default); // A level that opens with its kept machine has nothing to undo.
             Choose(scene, new PartId("ball"));
             var before = scene.World.Construction;
@@ -676,7 +676,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(priorSends)).Kind);
-                Assert.Equal("Saved in this browser.", VisibleStatus(scene));
+                Frame(scene);
+                Assert.Equal(SavedWords, VisibleStatus(scene));
                 var savedWorld = scene.World;
                 return WorkshopSaveCodec.Decode(savedWorld.Core.Codecs.Commands, savedWorld.Core.Supply, savedWorld.Bundle,
                     savedWorld.Registry.Elements, store.Bytes).NextBodyId;
@@ -722,7 +723,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 world.Construction.Settings, new(1), new(.5f));
             // A non-maximal next body ID passes the editor's own ID gate but overflows compiled identity space.
             var next = new GpuBodyId(ulong.MaxValue - 1);
-            store.Replace(lesson.Puzzle.Id, WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
+            store.Add(StoredPlace.MachineOf(lesson.Puzzle.Id),WorkshopSaveCodec.Encode(world.Core.Supply, world.Bundle, new(lesson, next)));
             Open(scene, lesson.Puzzle.Id); // A level that opens with its kept machine has nothing to undo.
             var loaded = world.Construction;
             Assert.Equal(lesson.Puzzle, loaded.Puzzle);
@@ -790,7 +791,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 store.Bytes = [];
                 await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
                 Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(sent)).Kind);
-                Assert.Equal("Saved in this browser.", VisibleStatus(scene));
+                Frame(scene);
+                Assert.Equal(SavedWords, VisibleStatus(scene));
                 var saved = WorkshopSaveCodec.Decode(world.Core.Codecs.Commands, world.Core.Supply, world.Bundle,
                     world.Registry.Elements, store.Bytes);
                 Assert.Equal(next, saved.NextBodyId);
@@ -1582,8 +1584,10 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied, store);
         try
         {
-            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(scene.World.Construction, exhausted));
-            Action(scene, "Load");
+            var ramp = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ramp"), new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
+            store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(scene.World.Construction with { Instances = new(ramp) }, exhausted));
+            LoadFirst(scene);
+            store.Bytes = []; // The same machine is not saved twice.
             var before = scene.World.Construction;
             var commands = client.EditCount;
             var picker = Assert.Single(Descendants<OptionButton>(scene),
@@ -1593,10 +1597,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
             Assert.Equal(LevelRefused, Status(scene));
-            Assert.Empty(Undo(scene));
-            Assert.Equal(commands, client.EditCount);
             Action(scene, "Save");
             Assert.Equal(exhausted, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, store.Bytes).NextBodyId);
+            // The one step is still that of the Load.
+            Assert.Empty(Undo(scene));
+            Assert.Empty(Undo(scene));
+            Assert.Equal((commands + 1, 0), (client.EditCount, PartCount(scene)));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -2000,7 +2006,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             using var scope = DeclaredPhysics.Scoped([entry]);
             var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, id, new(1), -2f, 3f, 0f, 0f, 0f, 0f, 1f);
             // A level that opens with its kept machine has nothing to undo.
-            store.Replace(default, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            store.Add(StoredPlace.MachineOf(default), WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
                 new(new(new(2), WorkshopCadenceSettings.Default(), new(placed)), new(2))));
             Open(scene, default);
             Assert.Equal(AsLeft, VisibleStatus(scene));
@@ -2023,30 +2029,30 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
-    // ENGINE-CAPABILITY-INSTANCES Q8: the Load button refuses a stored save whose inventory rows differ from its catalogue's (wall × 2
+    // ENGINE-CAPABILITY-INSTANCES Q8: the list does not offer a stored save whose inventory rows differ from its catalogue's (wall × 2
     // against the catalogue's wall × 1). Nothing reaches the authority and the bench keeps its construction; the same lesson with
-    // its catalogue's rows then loads through the same button.
+    // its catalogue's rows then loads from the list.
     [Fact]
-    public void ALoadWhoseInventoryDiffersFromItsCatalogueIsRefusedAndLeavesTheBenchUnchanged()
+    public void ASaveWhoseInventoryDiffersFromItsCatalogueIsOnlyCountedAndLeavesTheBenchUnchanged()
     {
         var store = new MemoryStore();
         var (scene, client) = BenchScene(PuzzleInventoryTests.Ramp, PlacementAnswer.Applied, store);
         try
         {
+            // The page installs the shipped lessons when it starts, so this one takes their place only now.
             using var catalogue = PuzzleCatalogue.Scoped(PuzzleInventoryTests.TwoRowCatalogue());
             var lesson = PuzzleInventoryTests.Create(revision: 2);
             var prior = scene.World.Construction;
             var requests = client.EditCount;
             store.Bytes = SaveFixture.Forged(lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(PuzzleInventoryTests.Ramp, 2),
                 new(PuzzleInventoryTests.Wall, 2)]) } }, 5000);
-            Action(scene, "Load");
-            Assert.Equal("This save does not fit this lesson any more. Your machine stays as it is.", VisibleStatus(scene));
-            Assert.Equal(prior, scene.World.Construction);
-            Assert.Equal(requests, client.EditCount);
+            Assert.Empty(SaveRows(scene));
+            Assert.Equal("1 save cannot be opened in this version of the game.", ListWords(scene));
+            Assert.Equal((prior, requests), (scene.World.Construction, client.EditCount));
 
             store.Bytes = SaveFixture.Forged(lesson, 5000);
-            Action(scene, "Load");
-            Assert.Equal("Loaded.", VisibleStatus(scene));
+            LoadFirst(scene);
+            Assert.StartsWith("Loaded.", VisibleStatus(scene), StringComparison.Ordinal);
             Assert.Equal(lesson.Puzzle.Inventory, scene.World.Construction.Puzzle.Inventory);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -2066,7 +2072,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             PlaceAt(scene, new("wall"), new(-3, 3, 0));
             Action(scene, "Save");
-            Assert.Equal("Saved in this browser.", VisibleStatus(scene));
+            Frame(scene);
+            Assert.Equal(SavedWords, VisibleStatus(scene));
             var prior = scene.World.Construction;
             Choose(scene, new("wall"));
             (client.Answer, client.RejectedFor) = (PlacementAnswer.Rejected, reason);
@@ -2075,7 +2082,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.EndsWith(ofTheEdit, VisibleStatus(scene), StringComparison.Ordinal);
 
             var requests = client.EditCount;
-            Action(scene, "Load");
+            LoadFirst(scene);
             Assert.Equal(requests + 1, client.EditCount); // The simulation was asked, and it refused.
             Assert.Equal(ofTheSave + " Your machine stays as it is.", VisibleStatus(scene));
             Assert.Equal(prior, scene.World.Construction);
@@ -2574,7 +2581,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             const float height = 3f;
             var pipe = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(1), -2.22f, height, 0, 0, 0, 0, 1);
             store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(pipe)), new(2)));
-            Action(scene, "Load");
+            LoadFirst(scene);
             Choose(scene, new PartId("ball_detector"));
             HoldNearPipe(scene);
             Assert.Empty(ClickBench(scene));
@@ -3807,12 +3814,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene.World._Process(0);
     }
 
+    /// <summary>The list of saves ends a resize, and an Undo does not wait for the browser to give the list. failure: the half-made size stays, or the
+    /// page stands still while the browser does not answer.</summary>
     [Fact]
-    public async Task HeldEmptyLoadCancelsResizeAndKeepsUndo()
+    public async Task AListThatIsStillFetchedCancelsAResizeAndHoldsNoUndoBack()
     {
         var id = new PartId("spring");
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new MemoryStore { LoadReady = ready.Task };
+        var answer = new TaskCompletionSource();
+        var store = new MemoryStore { LoadReady = answer.Task };
         var (scene, client) = BenchScene(id, PlacementAnswer.Applied, store);
         try
         {
@@ -3827,31 +3836,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             DragResizeX(scene, part, .25f);
             Assert.InRange(part.Dimensions.X, 1.47f, 1.53f);
 
-            var undone = Task.CompletedTask;
-            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Load")),
-                release: () => ready.TrySetResult(), checkHeld: loaded =>
-                {
-                    Assert.False(loaded.IsCompleted);
-                    Assert.False(PaletteButton(scene, id).Disabled);
-                    Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
-                    Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
-                    Assert.Empty(EndGesture(scene, false));
-                    PressKey(scene, Key.Escape);
-                    // An Undo during the load waits for it, and is dropped with it.
-                    undone = scene.UndoAsync();
-                    Assert.False(undone.IsCompleted);
-                    Assert.Equal(requests, client.EditCount);
-                    Assert.Equal(prior, scene.World.Construction);
-                    return Task.CompletedTask;
-                });
-            await undone;
-            Assert.Equal("Nothing is saved in this browser yet. What was still waiting is not done.", VisibleStatus(scene));
+            Action(scene, "Load");
             Assert.False(PaletteButton(scene, id).Disabled);
+            Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
             Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
-            Assert.Equal(requests, client.EditCount);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal((requests, prior), (client.EditCount, scene.World.Construction));
             await scene.UndoAsync();
             Assert.Empty(scene.World.Parts);
             Assert.Equal(requests + 1, client.EditCount);
+            answer.SetResult();
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -3889,7 +3883,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             DragResizeX(scene, part, .125f);
             Assert.InRange(part.Dimensions.X, 1.22f, 1.28f);
             await HoldNativeEditorAcknowledgement(transport,
-                () => ObserveEditorCompletion(scene, () => Action(scene, "Load")), () =>
+                () => ObserveEditorCompletion(scene, () => LoadFirst(scene)), () =>
                 {
                     Assert.Equal(requests + 1, transport.SentCommands);
                     Assert.Equal(prior, scene.World.Construction);
@@ -4580,7 +4574,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
-    public enum PendingEditorCommand { AcceptedPuzzle, RefusedPuzzle, Run, Reset, Save, Load }
+    public enum PendingEditorCommand { AcceptedPuzzle, RefusedPuzzle, Run, Reset, Save }
 
     [Theory]
     [InlineData(PendingEditorCommand.AcceptedPuzzle)]
@@ -4588,13 +4582,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(PendingEditorCommand.Run)]
     [InlineData(PendingEditorCommand.Reset)]
     [InlineData(PendingEditorCommand.Save)]
-    [InlineData(PendingEditorCommand.Load)]
     public void LevelAndLayerControlsAnswerDuringAWaitAndAreOffDuringARun(PendingEditorCommand command)
     {
-        var storageReady = new TaskCompletionSource();
         var store = new MemoryStore();
-        if (command == PendingEditorCommand.Save) store.SaveReady = storageReady.Task;
-        if (command == PendingEditorCommand.Load) store.LoadReady = storageReady.Task;
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
         try
         {
@@ -4617,26 +4607,23 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (command == PendingEditorCommand.Reset) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             var requests = client.Commands.Count;
             client.Answer = command == PendingEditorCommand.RefusedPuzzle ? PlacementAnswer.Rejected : PlacementAnswer.Applied;
-            var waitsOnStorage = command is PendingEditorCommand.Save or PendingEditorCommand.Load;
-            client.HoldNextCompletion = !waitsOnStorage;
+            client.HoldNextCompletion = true;
             switch (command)
             {
                 case PendingEditorCommand.Run: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
                 case PendingEditorCommand.Reset: Action(scene, "↶ Reset"); break;
                 case PendingEditorCommand.Save: Action(scene, "Save"); break;
-                case PendingEditorCommand.Load: Action(scene, "Load"); break;
                 default:
                     picker.Select(index);
                     picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
                     break;
             }
-            Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
-            // A lesson, a save and a load hold nothing back: what the player chooses next waits for the answer.
+            Assert.Equal(requests + 1, client.Commands.Count);
+            // A lesson and a save hold nothing back: what the player chooses next waits for the answer.
             var waits = command is not (PendingEditorCommand.Run or PendingEditorCommand.Reset);
             Assert.Equal((!waits, !waits, waits, !waits), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.Equal(previous, scene.World.Construction);
-            if (waitsOnStorage) storageReady.SetResult();
-            else client.Complete();
+            client.Complete();
             if (command == PendingEditorCommand.Run)
             {
                 Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
@@ -4663,10 +4650,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     case PendingEditorCommand.Save:
                         Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(requests)).Kind);
                         Assert.NotEmpty(store.Bytes);
-                        break;
-                    case PendingEditorCommand.Load:
-                        Assert.Equal("Nothing is saved in this browser yet.", VisibleStatus(scene));
-                        Assert.Equal(requests, client.Commands.Count);
                         break;
                     case PendingEditorCommand.Reset:
                         Assert.Equal(WorkshopCommandKind.Reset, Assert.Single(client.Commands.Skip(requests)).Kind);
