@@ -5,19 +5,17 @@
 // action. The game logs a stopped tick to the console too, but only the status line says that a Run goes on.
 import { execFile } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { BrowserContext, BrowserType, Page } from 'playwright';
+import { chromium } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { RunWords, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
 
-const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as { readonly chromium: BrowserType };
 const execute = promisify(execFile);
 
 /** The groups of the parts list, in its order, by the names the bundle writes. */

@@ -6,10 +6,10 @@ Every suite runs with installed Chrome against the production preview: the bundl
 
 `playtest.ts` plays the game as a person would, with pointer, wheel and keyboard on the visible controls only, and judges it from the screen. It needs macOS (its text recognition reads the canvas) and installed Chrome. It is not a suite: no required run includes it. It takes its parts and lessons from the shipped lists of this tree, whatever game it plays, and prints the commit they come from: play a served game from a tree of the same commit. It reads the status line after every action and exits 1 on any wrong result, fault text or console, page or network problem, and on a Run whose status line does not say that it goes on or has had its time.
 
-It uses enums, which Node does not run itself, so it runs through the tsx version of the browser suites:
+It uses enums, which Node does not run itself, so it runs through the tsx version of the browser suites. Run `npm ci --ignore-scripts` once first, which also installs its Playwright:
 
 ```sh
-npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts                                             # publish this tree, serve it, play it (run `npm ci` once first)
+npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts                                             # publish this tree, serve it, play it
 npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --url https://aidanmorgan.github.io/tim/    # play the live site
 npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>  # the short check before a push, with a closer look at named parts
 ```
@@ -95,8 +95,10 @@ The shipped C# physics engine's numerical laws are stepped natively in `CuriousC
 
 ## Deferred browser tests
 
-Browser/E2E tests are disabled until the post-catalogue browser phase under the AGENTS.md browser exception. The single list in `tools/E2eRunner/BrowserDeferral.cs` gives each test's reason, re-enable gate and owner. It covers the Chrome suites (`tools/e2e/*.test.ts`), the Run/Reset snapshot unit checks above, `tools/workshop-close-findings.test.ts`, `tools/workshop-console.test.ts` and the 15 named `tools/E2eRunner.Tests` methods that need the browser-suite toolchain. That toolchain uses tsx 4.23.15, TypeScript 6.0.3 and @types/node 26.0.1 from the npx cache, Playwright types from the Homebrew Playwright MCP, and the pinned `flatbuffers` runtime from the root `package.json`, installed by `npm ci`.
+Browser/E2E tests are disabled until the post-catalogue browser phase under the AGENTS.md browser exception. The single list in `tools/E2eRunner/BrowserDeferral.cs` gives each test's reason, re-enable gate and owner. It covers the Chrome suites (`tools/e2e/*.test.ts`), the Run/Reset snapshot unit checks above, `tools/workshop-close-findings.test.ts`, `tools/workshop-console.test.ts` and the 13 named `tools/E2eRunner.Tests` methods that need the browser-suite toolchain. That toolchain uses tsx 4.23.15 from the npx cache, and the `playwright` and `flatbuffers` that the root `package.json` pins, installed by `npm ci`.
 
-[`tools/TestRound`](../../docs/delivery-workflow.md#test-round) runs the local tests. It reads this list, never asks for the 15 methods, prints how many it left out, and fails when a listed name no longer exists.
+The types of everything here are checked at every commit and on GitHub, by the step `tsc-e2e` of the [one code check](../../_bmad/custom/bmad-loop-protocol.md#one-code-check). The suites and the player import the same pinned `playwright` that gives the types. It starts the installed Google Chrome; no browser is downloaded.
+
+[`tools/TestRound`](../../docs/delivery-workflow.md#test-round) runs the local tests. It reads this list, never asks for the 13 methods, prints how many it left out, and fails when a listed name no longer exists.
 
 `BrowserDeferralTests` checks the list entries and that a round leaves out exactly those methods. It accounts for every test file of the game system outside the C# test projects as a `NodeHarnessTests` runtime harness or a deferral-list entry. Its named `OutsideTheSystemProof` scope identifies vendored tooling, evidence and runner fixtures. The required full local solution round executes the C# test projects and the admitted runtime harnesses. CI builds and deploys production and supplies artifacts for the post-catalogue browser phase.

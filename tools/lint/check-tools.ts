@@ -35,6 +35,7 @@ enum Tool {
     StagedTests = 'staged-tests',
     GateTests = 'csharp-gate-tests',
     ShippedTypes = 'tsc-shipped',
+    BrowserTypes = 'tsc-e2e',
     TypedLint = 'oxlint-typed',
 }
 
@@ -91,9 +92,9 @@ const compilerErrors = (run: Run): Finding[] =>
     matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gmu, 'build');
 
 /** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
-function shippedTypeFindings(run: Run): Finding[] {
+function typeFindings(run: Run): Finding[] {
     const found = compilerErrors(run);
-    if (found.some(({ rule, message }) => rule === 'TS2307' && /tools\/e2e\/\.(?:wire|enums)\//u.test(message))) {
+    if (found.some(({ rule, message }) => rule === 'TS2307' && /\/\.(?:wire|enums)\//u.test(message))) {
         throw new Error('Generated TypeScript is missing. Build CuriousContraptions.Abstractions first.');
     }
     return found;
@@ -195,7 +196,8 @@ const QUICK: readonly Check[] = [...TOOLS, { tool: Tool.UnusedCode, json: true, 
 
 /** In order: oxlint starts tsgolint, which does not say that an import leads nowhere, and the compiler does. */
 const TYPED: readonly Check[] = [
-    { tool: Tool.ShippedTypes, command: ['tsc', '-p', 'tsconfig.shipped.json', '--pretty', 'false'], findings: shippedTypeFindings },
+    { tool: Tool.ShippedTypes, command: ['tsc', '-p', 'tsconfig.shipped.json', '--pretty', 'false'], findings: typeFindings },
+    { tool: Tool.BrowserTypes, command: ['tsc', '-p', 'tools/e2e', '--pretty', 'false'], findings: typeFindings },
     { tool: Tool.TypedLint, command: ['oxlint', '--type-aware', '-c', '.oxlintrc.typed.json', '-f', 'json'], json: true, findings: oxlintFindings },
 ];
 const TYPED_NAMES = TYPED.map(({ tool }) => tool).join(', ');

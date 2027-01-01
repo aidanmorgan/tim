@@ -20,8 +20,6 @@
     "project": ["**/*.{ts,mts,cts}"],
     // The members of an enum are a closed set, also when no code names one of them. "duplicates" is one value under two names, not unused code.
     "exclude": ["enumMembers", "duplicates"],
-    // The browser suites and the playtest scripts use it. It is installed only where they run.
-    "ignoreDependencies": ["playwright"],
     "ignoreUnresolved": [
         // The .NET build writes it.
         "./_framework/dotnet.js",
