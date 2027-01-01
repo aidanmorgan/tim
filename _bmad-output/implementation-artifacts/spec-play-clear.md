@@ -37,7 +37,7 @@ Desktop only, with mouse and keyboard, at the [page sizes](../../docs/design/pla
 | 9 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
 | 10 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
 
-The coordinator set this order on 26 December 2026; `PLAY-KEEP` and `PLAY-NEXT` came in on 30 December, `PLAY-PARTS` on 31 December.
+The coordinator set this order on 26 December 2026; `PLAY-KEEP` and `PLAY-NEXT` came in on 30 December, `PLAY-PARTS` on 31 December. Since 1 January 2027 both parts of `PLAY-STRANDS` come before `PLAY-CONTRAST`; the order that counts stands in [Player Experience](../../docs/design/player-experience.md#delivery).
 
 **The second playtest.** The tool bar (`c310faeb`, live in `8b58acd9`) was played with mouse and keyboard as by a new player. All kinds of strand can be laid, removed and undone. Where he hesitated goes here:
 
