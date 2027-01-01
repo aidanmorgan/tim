@@ -23,4 +23,11 @@ public partial class Workshop
         _startSaid = _tools is { Taken: not null, Held: null } ? _status.Said : null;
         _toldOfStrand = _strand is not null ? _status.Said : null;
     }
+
+    /// <summary>Says what stands on the line when nothing newer has happened, while building or in a Run.</summary>
+    private void SayWhereThingsStand()
+    {
+        if (_inRun) _status.Text = RunWords(World.WorkshopPhase);
+        else SayWhatCanBeDone();
+    }
 }

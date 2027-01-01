@@ -19,7 +19,7 @@ public partial class Workshop
         /// <summary>Whether these are the controls of a run, not the settings.</summary>
         public bool OfRun { get; } = ofRun;
         public VBoxContainer Box { get; } = new();
-        public List<NumberRow> Numbers { get; } = new(4);
+        public Dictionary<ParameterId, NumberRow> Numbers { get; } = new(4);
         /// <summary>Each shows again what the machine has now.</summary>
         public List<Action> Refreshes { get; } = new(4);
         /// <summary>What each setting does with the value that was sent and the one that the part has then.</summary>
@@ -75,14 +75,18 @@ public partial class Workshop
     private void EndSettings()
     {
         if (_settings is not { } open) return;
-        foreach (var number in open.Numbers) number.End();
+        foreach (var number in open.Numbers.Values) number.End();
     }
 
-    /// <summary>Forgets what is being set. A list that is rebuilt changes no machine.</summary>
+    /// <summary>Forgets what is being set, and what the line says of it. A list that is rebuilt changes no machine.</summary>
     private void DropSettings()
     {
         if (_settings is not { } open) return;
-        foreach (var number in open.Numbers) number.Drop();
+        foreach (var number in open.Numbers.Values)
+        {
+            number.Drop();
+            TakeBackWordsOf(number);
+        }
         _numberPad.Close();
         _settings = null;
     }
@@ -144,7 +148,7 @@ public partial class Workshop
         number.Editable = !open.Part.Locked;
         setting.AddChild(label);
         setting.AddChild(number);
-        open.Numbers.Add(number);
+        open.Numbers.Add(key, number);
         number.Ended += () => set(number.Value);
         open.Answers[key] = number.Answer;
         open.Refreshes.Add(() => { if (PartOf(open) is { } now) number.Refresh(now.Parameters[key]); });
@@ -167,7 +171,8 @@ public partial class Workshop
     {
         if (_inRun) ShowBuildActionRefusal(ReturnToBuilding);
         if (!StillOf(open) || PartOf(open) is not { } part) return true;
-        if (!await ApplyDeclaredParametersAsync(part.Id, new(new Dictionary<ParameterId, float>(part.Parameters.ToDictionary()) { [key] = value }))) return false;
+        var parameters = new Dictionary<ParameterId, float>(part.Parameters.ToDictionary()) { [key] = value };
+        if (!await ApplyDeclaredParametersAsync(part.Id, new(parameters), open.Numbers.GetValueOrDefault(key))) return false;
         if (!IsSetAgain(new(open, key))) ShowAnswer(open, key, value);
         return true;
     }
