@@ -14,8 +14,6 @@ public static class PuzzleCatalogue
     private static IReadOnlyDictionary<PuzzleId, PuzzleDefinition> Definitions => _definitions ?? throw new InvalidOperationException("Puzzle catalogue is not installed.");
     public static IReadOnlyList<PuzzleId> Playable => Definitions.Values.OrderBy(value => value.Presentation.Order).Select(value => value.Entry.Id).ToArray();
 
-    public static bool Contains(PuzzleId id) => Definitions.ContainsKey(id);
-
     internal static PuzzleDefinition Definition(PuzzleId id) =>
         Definitions.TryGetValue(id, out var definition) ? definition :
             throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings, "Unknown or unavailable puzzle.");

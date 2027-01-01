@@ -26,7 +26,8 @@ public sealed class MaterialQueryWorkspace
     {
         ColliderShapeKind.Cylinder => CylindricalContainmentQuery.Contains(region, shape, allowance),
         ColliderShapeKind.Box => BoxContains(region, shape, allowance),
-        _ => throw new ArgumentException("Containment requires a box or cylindrical region.")
+        ColliderShapeKind.Sphere or ColliderShapeKind.Plane or ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum or _ =>
+            throw new ArgumentException($"Containment requires a box or cylindrical region, not {region.Shape}.")
     };
 
     private static bool BoxContains(HollowPartner region, HollowPartner shape, float allowance)

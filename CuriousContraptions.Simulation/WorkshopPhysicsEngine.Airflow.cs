@@ -20,7 +20,6 @@ internal sealed partial class WorkshopPhysicsEngine
         private readonly SimBody[] _bodies = new SimBody[4];
         private readonly Vector3[] _linear = new Vector3[4], _angular = new Vector3[4];
         private int _count;
-        public ImpulseJacobian Row => new(_bodies.AsSpan(0, _count), _linear.AsSpan(0, _count), _angular.AsSpan(0, _count));
 
         public void PrepareRow(float pitch, SimConstraintCoordinate? coordinate)
         {
@@ -38,16 +37,6 @@ internal sealed partial class WorkshopPhysicsEngine
             for (var i = 0; i < _count; i++)
                 if (_bodies[i] == body) { _linear[i] += linear; _angular[i] += angular; return; }
             _bodies[_count] = body; _linear[_count] = linear; _angular[_count++] = angular;
-        }
-
-        public float Rate()
-        {
-            var rate = 0f;
-            for (var i = 0; i < _count; i++)
-                if (_bodies[i].Motion == RigidMotionKind.Dynamic)
-                    rate += Vector3.Dot(_linear[i], _bodies[i].LinearVelocity) +
-                        Vector3.Dot(_angular[i], _bodies[i].AngularVelocity);
-            return rate;
         }
 
         /// <summary>The branch's rate along its row over the substep's window: its dynamic bodies' velocities averaged between the

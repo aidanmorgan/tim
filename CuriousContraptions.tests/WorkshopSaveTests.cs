@@ -250,7 +250,10 @@ public sealed class WorkshopSaveTests
                     var knot = authored.GetProperty("assistance")[precision == 0f ? 0 : precision == 1f ? 2 : 1];
                     foreach (var binding in authored.GetProperty("assistance_bindings").EnumerateArray())
                         if (binding.GetProperty("parameter").ValueKind == System.Text.Json.JsonValueKind.String)
-                            expected[binding.GetProperty("parameter").GetString()!] = F(knot[1 + (int)Enum.Parse<AssistanceValue>(binding.GetProperty("value").GetString()!)]);
+                        {
+                            Assert.True(ClosedSet.TryParseName<AssistanceValue>(binding.GetProperty("value").GetString(), out var bound), binding.ToString());
+                            expected[binding.GetProperty("parameter").GetString()!] = F(knot[1 + (int)bound]);
+                        }
                     Assert.Equal(expected.Count, instance.Parameters.Count);
                     foreach (var (key, value) in expected)
                         Assert.True(BitConverter.SingleToUInt32Bits(value) == BitConverter.SingleToUInt32Bits(instance.Parameters[new(key)]),
@@ -284,7 +287,8 @@ public sealed class WorkshopSaveTests
                     Assert.Equal(PartAllowance.Counted(row.GetProperty("count").GetInt32()), inventory[new(row.GetProperty("part").GetString()!)]);
                 Assert.Equal(lesson.GetProperty("inventory").GetArrayLength(), inventory.Count);
                 var goal = lesson.GetProperty("goal");
-                Assert.Equal(Enum.Parse<WorkshopGoalKind>(goal.GetProperty("kind").GetString()!), construction.Puzzle.Goal.Kind);
+                Assert.True(ClosedSet.TryParseName<WorkshopGoalKind>(goal.GetProperty("kind").GetString(), out var goalKind), goal.ToString());
+                Assert.Equal(goalKind, construction.Puzzle.Goal.Kind);
                 Assert.Equal(integrity ? 0f : F(goal.GetProperty("minimum_seconds")),
                     construction.Puzzle.Goal.MinimumDuration.Value);
                 var profiles = lesson.GetProperty("profiles");

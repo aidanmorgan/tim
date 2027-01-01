@@ -109,7 +109,13 @@ internal static class Program
                 resultsNotSent = 1;
                 Run(name, "test-passed", 1);
                 break;
-            default: await Interrupt(test).ConfigureAwait(false); break;
+            case StandInClass.Slow or StandInClass.Killed or StandInClass.LeavesHalfway or StandInClass.BrokenLine or StandInClass.UnknownLine or
+                StandInClass.CleanupFailure or StandInClass.ErrorMessage or StandInClass.Hangs or StandInClass.Loops:
+                await Interrupt(test).ConfigureAwait(false);
+                break;
+            case StandInClass.First:
+            case StandInClass.Second:
+            default: throw new InvalidOperationException($"{test.Class} is healthy.");
         }
     }
 
@@ -132,7 +138,11 @@ internal static class Program
             case StandInClass.UnknownLine: Console.WriteLine("{\"$type\":\"test-forgotten\"}"); break;
             case StandInClass.CleanupFailure: Write("test-class-cleanup-failure", ("Messages", Failure)); break;
             case StandInClass.ErrorMessage: Write("error-message", ("Messages", Failure)); break;
-            default: throw new InvalidOperationException($"No behaviour for {test.Class}.");
+            case StandInClass.First or StandInClass.Second or StandInClass.NeverRun or StandInClass.RunsAnotherClass or StandInClass.ResultTwice or
+                StandInClass.Skipped or StandInClass.NotRun or StandInClass.Failed or StandInClass.FailedButEndsWithZero or
+                StandInClass.UnfinishedTheory or StandInClass.RowLost or StandInClass.Unlisted or StandInClass.EndsWithOne or
+                StandInClass.NeverFinishes or StandInClass.FinishesTwice or StandInClass.FinishesWithAnotherTotal:
+            default: throw new InvalidOperationException($"{test.Class} does not interrupt a test.");
         }
         Finished(test.Name, "test-passed", 1);
         CaseFinished(test.Name, 1);

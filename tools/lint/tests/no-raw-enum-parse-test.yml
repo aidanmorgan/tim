@@ -1,0 +1,10 @@
+id: no-raw-enum-parse
+valid:
+  - 'class C { bool M(string text) => ClosedSet.TryParseName<Phase>(text, out var phase); }'
+  - 'class C { int M(string text) => int.Parse(text, CultureInfo.InvariantCulture); }'
+  - 'class C { Phase[] M() => Enum.GetValues<Phase>(); }'
+invalid:
+  - 'class C { Phase M(string text) => Enum.Parse<Phase>(text); }'
+  - 'class C { bool M(string text) => Enum.TryParse<Phase>(text, out var phase); }'
+  - 'class C { bool M(string text) => System.Enum.TryParse(text, out Phase phase); }'
+  - 'class C { object M(Type type, string text) => Enum.Parse(type, text); }'

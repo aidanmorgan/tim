@@ -60,6 +60,7 @@ public partial class SwipeList : ScrollContainer
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } lift:
                 Lift(lift);
                 break;
+            default: break; // No other event is part of a swipe.
         }
     }
 

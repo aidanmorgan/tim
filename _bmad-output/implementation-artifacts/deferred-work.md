@@ -1000,11 +1000,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **Live instances:** none in the guard's production scope on ffc510a8.
   - B2a replaced the only by-name parse sites, `BundleSchema.cs` and `AuthoredInstanceTemplate.cs`, with `ClosedSet.TryParseName`.
   - Census: `.tools/g2b/round9-deferred-forms-census.log`.
-  - Outside that scope, `tools/` parses external text by name. None of it is a worker record. The ENGINE-WIRE-ABI sweep should still review:
-    - `tools/anvil/VerifyPolicy.cs:807`: a CLI argument read by `Enum.TryParse` and `IsDefined`, which also accepts a numeric route;
-    - `tools/E2eRunner/Selection.cs:82`: `GetNames` membership, then `Enum.Parse`;
-    - `tools/Coverage/CurrentCatalogue.cs:170-172`;
-    - `tools/E2eRunner/CatalogueImpact.cs:57`.
+  - Outside that scope, no tool reads an enum with `Enum.Parse` or `Enum.TryParse` any more; the lint rule `no-raw-enum-parse` refuses both.
 - **Rationale:** owner decision, 22 December 2026 (AskUserQuestion, "Defer to WIRE-ABI"): latent guard gaps with no live production instance are deferred to ENGINE-WIRE-ABI, because the generated typed fields in W4 enforce schema enums structurally. A record field typed as its schema enum cannot carry a set that a hand-written conversion produced. B2a's round-8 allow-list attempt is recorded in run log E29, with its census of 460 lines in `.tools/g2b/round8-census.txt`. It showed that a syntactic allow-list over C# library generics does not converge.
 - **destination:** `ENGINE-WIRE-ABI` (W4, typing the raw fields). Until then, a hand-written by-name or order table encoding a set into or out of a record is a review-time D2 check (contract D2).
 - **status:** open.
@@ -1631,6 +1627,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **next idea:** a native breakpoint on the two messages while the affected classes run, so that the stack names the material and the thread. Only then change who frees it.
 - **likely home:** a slice of its own on who frees the materials that the parts make.
 - **owner:** PLAY-KEEP made the first tries; the slice named above goes on.
+- **not this fault:** the crash of 1 January 2027, 20:49, in a commit check. It has an entry of its own, the next one.
+- **status:** open.
+
+### A commit check failed once because a `dotnet` process crashed after the last gate test (1 January 2027)
+
+- **source:** the first attempt to commit `573d5184` on `csharp-rules-2`, step `csharp-gate-tests` of the commit check.
+- **summary:** the step ended with code 1 and "Test host process crashed", although every test in it had passed. The commit was refused, and no test was named.
+- **evidence:**
+  - The step's output: "Passed! Failed: 0, Passed: 184, Skipped: 0, Duration: 31 s", then "The active test run was aborted. Reason: Test host process crashed". It runs `CSharpStaticGateTests` and `WorkshopUiFailureTests`; the output does not say which test ran last.
+  - Report: `dotnet-2027-01-01-204934.ips` in `~/Library/Logs/DiagnosticReports`. Process `dotnet`, started 20:48:41, ended 20:49:33, load average about 65. SIGABRT ("abort() called") on thread 18 of 23, a worker of .NET's thread pool.
+  - Frames from the top: `__pthread_kill`, `pthread_kill`, `abort`, then in `libcoreclr.dylib` `PROCAbort`, `TerminateProcess`, `SfiNextWorker`, `DispatchExSecondPass`, `DispatchManagedException` and `IL_Throw`, then five managed frames without a name. So a C# exception was thrown on a pool thread, nothing caught it, and .NET ended the process.
+- **why it is not the crash of 17:23 in the entry above:** that one was SIGSEGV at address 0x4 inside `libgodot-debug.dylib`, on the finalizer thread. Here no frame of any thread lies in `libgodot`.
+- **which program:** the host that `dotnet test` starts, and not the program with the tests. "Test host process crashed" is what `dotnet test` says of that host. The tests run in a process of their own, whose reports are named `CuriousContraptions.tests` and show a thread "2dog test thread"; this report has neither. The host runs code of Microsoft and xunit only, none of ours.
+- **cause:** probable, from reading xunit 3.2.2; the report names neither the exception nor the managed methods. The host answers every line that the test program prints, by a write to its input (`TestProcessLauncherAdapter.Run`, a lambda on a pool thread without a catch). The program can already have ended when the last answer is written, more easily on a loaded computer. The write then fails, and .NET ends the host. xunit 4.0.4 has the same unguarded write, so an upgrade is no repair.
+- **why no output names the exception:** `dotnet test` keeps only the first 8192 characters of the host's error output. The start messages of the Godot tests fill them, and everything after is dropped.
+- **repeats:** the second attempt, on the same staged files, passed. `Retired/dotnet-2026-12-31-065708.ips` is very probably the same fault: a pool thread, after five minutes, with an equal distance between its last two managed frames. Five other `dotnet` reports (31 December 23:10, 23:19 twice and 23:37, 1 January 00:28) end in an exception that nobody caught, but on other threads and within a second or so; what those programs were is not known.
+- **repair:** let the step start the test program itself, as `tools/TestRound` does. Then there is no such host, and the step's raw output keeps the whole error output.
+- **likely home:** `csharp-rules-2`, after it has merged main, which changed the same files.
+- **owner:** the lane of `csharp-rules-2`.
 - **status:** open.
 
 ### "Your machine is kept." can come up to ten seconds too early (PLAY-KEEP, 31 December 2026)
@@ -1959,6 +1974,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **older than the slice:** yes. A straight piece meets only the two wheels at its ends. Before, groove and rope stood .12 m in front, so the piece passed before the wheel's face and cut the rim alone (.02 to .03 m). Now it lies in the wheel's middle plane.
 - **effect on the machine:** none measured; the loads end at the same places on the same sides.
 - **cure:** a rope that rests on a wheel it was not laid over, which is a new general capability.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="ownership-oracles-do-not-run"></a>
+
+### `Ownership --oracles .` does not get as far as its policy check (unused C#, 1 January 2027)
+
+- **source:** the implementer's three runs of the tool on the slice's tree.
+- **summary:** the run ends with "Actual policy capture has binding errors" in `OwnershipOracles.CheckCurrentPolicyAsync`: the compilations that the tool puts together itself have compile errors, although the real builds have none. It stops before it reads one policy entry, so the entry this slice removed is not the cause. The exception is unhandled, and it does not list the errors; `--members .` does.
+- **what it needs first, and its README does not say:** a Release build of `CuriousContraptions.tests` with `PlaytestDiagnostics=true`. Without a Release build its first compilation lacks a reference; a Release build without that property does not compile the tests.
+- **not known yet:** which errors they are, and whether a tree without this slice ends the same way.
+- **who uses it:** no hook, workflow or script runs the program. `tools/Coverage` uses its library for the declared owners (`CurrentOwnerMembership`), and that part works and is tested.
+- **cure:** a slice of its own that repairs the source capture, or deletes it with its oracles and policy and keeps the owner reading.
 - **owner:** unassigned.
 - **status:** open.
 

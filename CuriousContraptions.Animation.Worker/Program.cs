@@ -211,7 +211,8 @@ public static partial class Program
             ScheduleTransition.Run => WorkshopSimulationPhase.Building,
             ScheduleTransition.Pause or ScheduleTransition.Completed => WorkshopSimulationPhase.Running,
             ScheduleTransition.Resume => WorkshopSimulationPhase.Paused,
-            _ => (WorkshopSimulationPhase?)null
+            ScheduleTransition.Configure or ScheduleTransition.Step or ScheduleTransition.Reset => (WorkshopSimulationPhase?)null,
+            _ => throw new ArgumentOutOfRangeException(nameof(transition), transition, null)
         };
         if (predecessor is null) return;
         var matches = MatchesPlaybackEndpoint(endpoint, predecessor.Value);

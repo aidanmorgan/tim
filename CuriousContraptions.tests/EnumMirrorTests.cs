@@ -289,7 +289,7 @@ public sealed class EnumMirrorTests
     }
 
     internal static IEnumerable<KeyValuePair<string, long>> Members(Type type) =>
-        Enum.GetNames(type).Select(name => KeyValuePair.Create(name, Convert.ToInt64(Enum.Parse(type, name), CultureInfo.InvariantCulture)))
+        Enum.GetNames(type).Select(name => KeyValuePair.Create(name, Convert.ToInt64(type.GetField(name)!.GetRawConstantValue(), CultureInfo.InvariantCulture)))
             .OrderBy(member => member.Key, StringComparer.Ordinal);
 
     /// <summary>Every exported enum object of a compiled module, as name to member to value, read by Node.</summary>

@@ -213,7 +213,9 @@ internal sealed record RandomMachine(int Seed, MachineMix Mix, IReadOnlyList<Ran
                 scene.RevoluteDrive(shaft, 5f, 20f, 5f);
                 scene.DrivenSurface(belt, shaft, Vector3.UnitY, .1f);
                 return belt;
-            default: throw new ArgumentOutOfRangeException(nameof(part), part.Kind, "Not a solid.");
+            case RandomPartKind.Hinge or RandomPartKind.Motor or RandomPartKind.Slider or RandomPartKind.Rope:
+                throw new InvalidOperationException($"A {part.Kind} links parts and is no solid.");
+            default: throw new ArgumentOutOfRangeException(nameof(part), part.Kind, "Unknown kind of part");
         }
     }
 

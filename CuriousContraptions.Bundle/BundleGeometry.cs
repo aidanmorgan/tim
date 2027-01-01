@@ -57,7 +57,9 @@ public static class BundleGeometry
         GeometryComponent.HalfExtentX => collider with { HalfExtents = collider.HalfExtents with { X = value } },
         GeometryComponent.HalfExtentY => collider with { HalfExtents = collider.HalfExtents with { Y = value } },
         GeometryComponent.HalfExtentZ => collider with { HalfExtents = collider.HalfExtents with { Z = value } },
-        _ => collider with { Offset = GeometryPositions.WithOffset(collider.Offset, component, value) }
+        GeometryComponent.OffsetX or GeometryComponent.OffsetY or GeometryComponent.OffsetZ =>
+            collider with { Offset = GeometryPositions.WithOffset(collider.Offset, component, value) },
+        _ => throw new ArgumentOutOfRangeException(nameof(component), component, null)
     };
 
     /// <summary>The entry's snap sockets at <paramref name="supplied"/> parameters (ENGINE-CAPABILITY-INSTANCES D15), in declaration

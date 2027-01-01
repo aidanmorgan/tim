@@ -247,7 +247,7 @@ public sealed class SignalNodeNetworkTests
         {
             ContactTriggerRead[] strikes = tick switch { 2 => [Strike(Button, 7)], 5 => [Strike(Second, 19)], _ => [] };
             states.Add(ActivationTestTicks.Advance(network, Bench.Value, states[^1], strikes, new(tick), [],
-                supply: new([new(new(101), true, true), new(new(102), tick >= 4, tick >= 4)]), observations: [new(new(level), 6f)]));
+                supply: new([new(new(101), true), new(new(102), tick >= 4)]), observations: [new(new(level), 6f)]));
             network.ValidateRead(states[^1], new(tick), network.Substeps, Bench.Value);
         }
         bool Lit(int tick, ulong node) => Latch(states[tick], node).Phase == ActivationPhase.Latched;
@@ -311,7 +311,7 @@ public sealed class SignalNodeNetworkTests
                 IntegrityOccurrenceRead[] broken = tick > 1 && random.Next(12) == 0
                     ? [new(observer.Id, Ball, ++breaks, start - (uint)random.Next((int)network.Substeps))] : [];
                 state = ActivationTestTicks.Advance(network, Bench.Value, state, strikes, new(tick), [tile], passes,
-                    new([.. new ulong[] { 101, 102 }.Select(id => (Id: id, On: random.Next(3) != 0)).Select(row => new SupplyOutput(new(row.Id), row.On, row.On))]),
+                    new([.. new ulong[] { 101, 102 }.Select(id => (Id: id, On: random.Next(3) != 0)).Select(row => new SupplyOutput(new(row.Id), row.On))]),
                     Levels(network, random), broken);
                 var refusal = Record.Exception(() => network.ValidateRead(state, new(tick), network.Substeps, Bench.Value));
                 Assert.True(refusal is null, $"seed {seed}, tick {tick}: {refusal?.Message}");

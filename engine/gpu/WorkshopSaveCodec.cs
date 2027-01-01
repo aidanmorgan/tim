@@ -64,7 +64,8 @@ public static class WorkshopSaveCodec
                 WireFaultReason.TrailingBytes => WorkshopSaveRejection.TrailingBytes,
                 WireFaultReason.UnknownIdentifier => WorkshopSaveRejection.UnknownIdentifier,
                 WireFaultReason.VerifierRejected => WorkshopSaveRejection.VerifierRejected,
-                _ => throw new InvalidOperationException($"The save frame cannot fault with {fault.Reason}.", fault),
+                WireFaultReason.MissingField or WireFaultReason.OutOfRange or WireFaultReason.UnknownElement or WireFaultReason.UnknownCommand or _ =>
+                    throw new InvalidOperationException($"The save frame cannot fault with {fault.Reason}.", fault),
             };
             throw new WorkshopSaveRejectedException(reason, "This save cannot be loaded: " + fault.Message, fault);
         }

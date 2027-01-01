@@ -11,9 +11,8 @@ namespace CuriousContraptions.Gpu;
 /// relation.</summary>
 public static class MechanicalLinkPresentation
 {
-    // One centimetre is less than the existing 2.5 cm strand radius: endpoints must visibly meet their rims.
-    public const float PositionAllowance = .01f;
-    private const float ChordAllowance = .006f; // Leaves .004m of the visible allowance for f32 arithmetic.
+    // Endpoints must visibly meet their rims: within .01 m, less than the 2.5 cm strand radius. This leaves .004 m of that for f32 arithmetic.
+    private const float ChordAllowance = .006f;
     private readonly record struct Rim(Vector3 Centre, Vector3 Normal, Vector3 Radial, float Radius, float Scale, float Coordinate);
     private static float Length(Vector3 value)
     {

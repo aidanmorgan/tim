@@ -464,7 +464,8 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         {
             CuriousContraptions.Abstractions.EventPublicationPreparation.StorageUnavailable => WorkshopRejection.Capacity,
             CuriousContraptions.Abstractions.EventPublicationPreparation.SequenceExhausted => WorkshopRejection.IdentityExhausted,
-            _ => throw new ArgumentOutOfRangeException(nameof(reason))
+            CuriousContraptions.Abstractions.EventPublicationPreparation.Ready or _ =>
+                throw new ArgumentOutOfRangeException(nameof(reason), reason, null)
         });
     }
 

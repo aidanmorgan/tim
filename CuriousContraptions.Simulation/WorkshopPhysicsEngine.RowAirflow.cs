@@ -32,20 +32,6 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly List<(int Store, int Source)> _airflowStorePaid = [];
     private Vector3[] _deliveredImpulse = [], _deliveredMoment = [];
 
-    /// <summary>The row substeps' shaft allowances (Multi-Domain §4, shaft-paid airflow row), read by the solver kernel test
-    /// interface.</summary>
-    internal ShaftAllowances RowShaftAllowances => _shaftAllowances;
-
-    /// <summary>The last row substep's ledger payers: the stores in store-handle order, the drive lanes, then one grant payer per
-    /// shaft-paid airflow source holding its allowance.</summary>
-    internal LedgerPayers RowPayers => _ledgerPayers;
-
-    /// <summary>Each airflow source's grantedLimit (N·s) in the last row airflow step, by L1 slot; 0 for a source that did not flow.</summary>
-    internal ReadOnlySpan<float> RowAirflowLimits => _rowAirflowLimits.AsSpan(0, Math.Min(_rowAirflowLimits.Length, _rowLayout.AirflowSources));
-
-    /// <summary>Each airflow source's payer in the last row airflow step, by L1 slot; −1 for a source with none.</summary>
-    internal ReadOnlySpan<int> RowAirflowPayers => _rowAirflowPayers.AsSpan(0, Math.Min(_rowAirflowPayers.Length, _rowLayout.AirflowSources));
-
     /// <summary>The airflow L2S step on the row path (Multi-Domain §4, Airflow source and rotary capture, one mechanism), each source in
     /// slot order over the delivered gather: its payer and what it holds for the substep (its share of its <c>SelfContained</c> store, the
     /// store's balance split over the sources it pays in proportion to their requests (<see cref="ShareAirflowStores"/>), or a shaft-paid

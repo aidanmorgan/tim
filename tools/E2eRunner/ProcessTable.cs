@@ -114,17 +114,21 @@ internal sealed class ProcessSampler : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly Lock _tickGate = new();
     private readonly Dictionary<int, Dictionary<int, string>> _seen = [];
-    private readonly Timer _timer;
+    private readonly ITimer _timer;
     private long _peakRssBytes;
     private int _skipped;
     private string? _firstSkipReason;
     private Task _tickSample = Task.CompletedTask;
 
-    public ProcessSampler(IProcessTable table, TimeSpan interval)
+    public ProcessSampler(IProcessTable table, TimeSpan interval, TimeProvider? clock = null)
     {
         _table = table;
-        _timer = new Timer(_ => SampleOnTick(), null, interval, interval);
+        _timer = (clock ?? TimeProvider.System).CreateTimer(_ => SampleOnTick(), null, interval, interval);
     }
+
+    /// <summary>The sampler of a real run: this machine's process table, every 2 seconds.</summary>
+    public static ProcessSampler StartOnThisMachine() =>
+        new(new ProcessTable(ChildProcess.Start, ProcessTable.SnapshotLimit), TimeSpan.FromSeconds(2));
 
     public long PeakRssBytes { get { lock (_gate) return _peakRssBytes; } }
     public int SkippedSamples { get { lock (_gate) return _skipped; } }

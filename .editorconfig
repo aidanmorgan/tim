@@ -83,6 +83,10 @@ dotnet_diagnostic.IDE0051.severity = warning
 dotnet_diagnostic.IDE0052.severity = warning
 dotnet_diagnostic.IDE0059.severity = warning
 dotnet_diagnostic.IDE0060.severity = warning
+# Internal classes that nothing creates. Without the option, the rule passes over every assembly that shows its internals to a test
+# project.
+dotnet_diagnostic.CA1812.severity = warning
+dotnet_code_quality.CA1812.ignore_internalsvisibleto = true
 
 # Design, reliability, performance and usage rules that Microsoft leaves off by default.
 dotnet_diagnostic.CA1012.severity = warning
@@ -155,6 +159,14 @@ dotnet_diagnostic.CA5400.severity = warning
 dotnet_diagnostic.CA5401.severity = warning
 dotnet_diagnostic.CA5403.severity = warning
 
+# Rules that stay off. Nothing switches them on, so none needs a line; these are the reasons.
+# IDE0370 (a needless !): it also calls the ! in `_rowInputs = null!` needless, and without it the compiler refuses the line (CS8625).
+# IDE0028, IDE0303, IDE0305, IDE0306 (collection expressions): the writer chooses how to copy a list (owner, 31 December 2026).
+# IDE0045, IDE0046 (?: for if): the writer chooses (owner, 31 December 2026).
+# CA1819 (a property that returns an array): off (owner, 31 December 2026).
+# CA1008 (an enum needs a zero member) and CA1028 (an enum is 32 bits): off (owner, 31 December 2026). The wire and the memory layout
+# set the sizes (docs/design/physics-core-and-soa.md).
+
 # Code-style rules. Each needs its own line: EnforceCodeStyleInBuild runs only the rules configured here.
 csharp_style_namespace_declarations = file_scoped
 csharp_style_expression_bodied_methods = when_on_single_line
@@ -175,6 +187,7 @@ dotnet_diagnostic.IDE0026.severity = warning
 dotnet_diagnostic.IDE0027.severity = warning
 dotnet_diagnostic.IDE0029.severity = warning
 dotnet_diagnostic.IDE0030.severity = warning
+dotnet_diagnostic.IDE0031.severity = warning
 dotnet_diagnostic.IDE0033.severity = warning
 dotnet_diagnostic.IDE0036.severity = warning
 dotnet_diagnostic.IDE0040.severity = warning
@@ -216,6 +229,7 @@ dotnet_diagnostic.IDE0360.severity = warning
 dotnet_diagnostic.IDE0380.severity = warning
 dotnet_diagnostic.IDE0390.severity = warning
 dotnet_diagnostic.IDE1005.severity = warning
+dotnet_diagnostic.IDE1006.severity = warning
 dotnet_diagnostic.IDE2004.severity = warning
 dotnet_diagnostic.IDE2005.severity = warning
 

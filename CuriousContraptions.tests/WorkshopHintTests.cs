@@ -32,7 +32,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         scene._Process(0);
         Assert.Equal(1, Control<Label>(scene, WorkshopUiControl.Solved).Modulate.A);
     }
-    private static readonly double QuarterDuration = (double)(float).16 / 4;
+    private const double QuarterDuration = (double)(float).16 / 4;
 
     private Workshop Scene()
     {
@@ -79,7 +79,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Publish((float).896484375);
             scene._Process(QuarterDuration * 2);
             Assert.Equal(.896484375f, hint.Modulate.A);
-            Publish((float)1);
+            Publish(1);
             scene._Process(QuarterDuration);
             Assert.Equal(baseline, hint.Modulate);
             // Inactive frames must not keep owning/writing opacity.
@@ -113,7 +113,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.Equal(quarter, hint.Modulate);
             Press(scene, WorkshopUiControl.Goal);
             Assert.True(hint.IsVisibleInTree());
-            Publish((float)1);
+            Publish(1);
             scene._Process(0);
             Assert.Equal(1, hint.Modulate.A);
             Assert.Equal(quarter.R, hint.Modulate.R);
@@ -228,7 +228,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
                 .Select(target => RuntimeTestServices.Core.UiCurves.CurveFor(target).AnimationTarget).ToArray();
             Assert.Equal(targets.Length, targets.Distinct().Count());
             Assert.All(targets, target => Assert.True(target.Value < RuntimeTestServices.Core.Presentation.TargetBase));
-            Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Hint with { Duration = (float)0 }).Validate());
+            Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Hint with { Duration = 0 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Neutral = (float)1.5 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Target = WorkshopUiTarget.None }).Validate());
         }
@@ -239,7 +239,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     public void CanonicalHintUnitsRejectUndefinedValues()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationDurationSeconds(float.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationDurationSeconds((float)0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationDurationSeconds(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationOpacity(float.PositiveInfinity));
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationOpacity((float)(-.01)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnimationOpacity((float)1.01));

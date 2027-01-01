@@ -211,7 +211,7 @@ public static class CapabilityInputs
                 ObligationKind.ProductWorkflow=>ConsumerKind.ProductWorkflow,
                 ObligationKind.FutureProduct=>ConsumerKind.FutureDeclaration,
                 ObligationKind.Engine or ObligationKind.CurrentConsumer=>ConsumerKind.EngineService,
-                _=>throw new InvalidDataException("Unsupported task classification.")
+                ObligationKind.ResearchContainer or _=>throw new InvalidDataException($"Unsupported task classification {row.Kind}.")
             });
         }
         return source.Origin switch
@@ -222,7 +222,7 @@ public static class CapabilityInputs
             RequirementOrigin.Gap when WorkflowGaps.Contains(source.Id)=>new(ObligationKind.ProductWorkflow,ConsumerKind.ProductWorkflow),
             RequirementOrigin.Element or RequirementOrigin.Thermal or RequirementOrigin.Radiation or RequirementOrigin.Gap=>
                 new(ObligationKind.FutureProduct,ConsumerKind.FutureDeclaration),
-            _=>throw new InvalidDataException("Unsupported source classification.")
+            RequirementOrigin.Task or _=>throw new InvalidDataException($"Unsupported source classification {source.Origin}.")
         };
     }
 

@@ -386,6 +386,50 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); viewport.Free(); }
     }
 
+    /// <summary>The first press, beside the part and its arrows, lets go of the part. The second comes before the next frame, where a turn ring
+    /// of that part would be. failure: the second press reports "Something went wrong" or turns the part that is no longer chosen.</summary>
+    [Fact]
+    public void ASecondPressInTheSameFrameTakesNoHandleThatIsGone()
+    {
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var (camera, gizmo) = (Assert.Single(Descendants<Camera3D>(scene)), Assert.Single(Descendants<RotationGizmo>(scene)));
+            Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle)));
+            var ball = Assert.Single(scene.World.Parts);
+            ShowHandles(PartHandles.Move);
+            var reach = gizmo.HandlePosition(0).DistanceTo(ball.GlobalPosition);
+            var onARing = camera.UnprojectPosition(ball.GlobalPosition + new Vector3(1f, 1f, 0f).Normalized() * reach);
+
+            Press();
+            Assert.Equal(PartHandles.None, gizmo.Shown); // setup precondition: the first press let go of the ball
+            var said = Status(scene);
+            Press();
+            Assert.False(gizmo.Dragging);
+            Assert.Equal(said, Status(scene));
+
+            ShowHandles(PartHandles.Turn); // Control: the same press with the rings shown takes one.
+            Assert.Empty(Click(scene, onARing));
+            Assert.True(gizmo.Dragging);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Empty(godot.Errors.Drain());
+
+            void ShowHandles(PartHandles handles)
+            {
+                Assert.Empty(Select(scene, ball));
+                Assert.Empty(EndGesture(scene, false));
+                gizmo.Show(handles);
+                gizmo.Follow(ball, true, camera);
+            }
+            void Press()
+            {
+                Assert.Empty(Click(scene, onARing));
+                Assert.Empty(EndGesture(scene, false));
+            }
+        }
+        finally { Release(scene); }
+    }
+
     public enum WayToADepth { Place, Drag, EscapedDrag, Arrow, RefusedKey, Undo, UndoneSlide, UndoneDelete }
 
     /// <summary>The depth in use is that of the part that the player has just put down, or that Undo has put back. failure: the player moves a

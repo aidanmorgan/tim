@@ -128,7 +128,7 @@ public partial class Workshop
         try
         {
             CancelPosePreview();
-            _gpuPending = true;
+            GpuPending = true;
             _state.Text = OneMoment;
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
@@ -167,7 +167,7 @@ public partial class Workshop
             }
             return new(false, error is WorkshopTransportException ? null : failure);
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the
