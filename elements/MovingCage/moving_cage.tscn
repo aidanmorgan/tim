@@ -1,0 +1,279 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Mat_Steel"]
+albedo_color = Color(0.8, 0.85, 0.875, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Mat_Coral"]
+albedo_color = Color(0.87, 0.44, 0.35, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="Mesh_Slab"]
+material = SubResource("Mat_Navy")
+size = Vector3(1.2, 0.06, 1.2)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.06, 0.88, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_Bar"]
+material = SubResource("Mat_Steel")
+size = Vector3(0.05, 0.88, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_Guide"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.05, 1.84, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_GateRail"]
+material = SubResource("Mat_Coral")
+size = Vector3(1.12, 0.05, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_GateBar"]
+material = SubResource("Mat_Coral")
+size = Vector3(0.05, 0.78, 0.05)
+
+[sub_resource type="TorusMesh" id="Mesh_Eye"]
+material = SubResource("Mat_Gold")
+inner_radius = 0.11
+outer_radius = 0.17
+rings = 48
+ring_segments = 16
+
+[sub_resource type="BoxMesh" id="Mesh_Weight"]
+material = SubResource("Mat_Navy")
+size = Vector3(1.2, 0.11, 0.11)
+
+[sub_resource type="BoxShape3D" id="Shape_Weight"]
+size = Vector3(1.2, 0.11, 0.11)
+
+[sub_resource type="BoxShape3D" id="Shape_Slab"]
+size = Vector3(1.2, 0.06, 1.2)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.06, 0.88, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Bar"]
+size = Vector3(0.05, 0.88, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_Guide"]
+size = Vector3(0.05, 1.84, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_GateRail"]
+size = Vector3(1.12, 0.05, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_GateBar"]
+size = Vector3(0.05, 0.78, 0.05)
+
+[node name="cage" type="Node3D"]
+
+[node name="Loc_Port_Tie" type="Node3D" parent="."]
+position = Vector3(0, 1.15, 0)
+
+[node name="col_gate_rail_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.085, 0.63)
+shape = SubResource("Shape_GateRail")
+
+[node name="col_gate_rail_1" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.915, 0.63)
+shape = SubResource("Shape_GateRail")
+
+[node name="col_gate_bar_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.3, 0.5, 0.63)
+shape = SubResource("Shape_GateBar")
+
+[node name="col_gate_bar_1" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.5, 0.63)
+shape = SubResource("Shape_GateBar")
+
+[node name="col_gate_bar_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.3, 0.5, 0.63)
+shape = SubResource("Shape_GateBar")
+
+[node name="col_floor" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.03, 0)
+shape = SubResource("Shape_Slab")
+
+[node name="col_roof" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.97, 0)
+shape = SubResource("Shape_Slab")
+
+[node name="col_post_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.57, 0.5, -0.57)
+shape = SubResource("Shape_Post")
+
+[node name="col_post_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.57, 0.5, -0.57)
+shape = SubResource("Shape_Post")
+
+[node name="col_post_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.57, 0.5, 0.57)
+shape = SubResource("Shape_Post")
+
+[node name="col_post_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.57, 0.5, 0.57)
+shape = SubResource("Shape_Post")
+
+[node name="col_bar_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.575, 0.5, -0.3)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.575, 0.5, 0)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.575, 0.5, 0.3)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.575, 0.5, -0.3)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_4" type="CollisionShape3D" parent="."]
+position = Vector3(0.575, 0.5, 0)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_5" type="CollisionShape3D" parent="."]
+position = Vector3(0.575, 0.5, 0.3)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_6" type="CollisionShape3D" parent="."]
+position = Vector3(-0.3, 0.5, -0.575)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_7" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.5, -0.575)
+shape = SubResource("Shape_Bar")
+
+[node name="col_bar_8" type="CollisionShape3D" parent="."]
+position = Vector3(0.3, 0.5, -0.575)
+shape = SubResource("Shape_Bar")
+
+[node name="col_guide_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.585, 0.92, 0.63)
+shape = SubResource("Shape_Guide")
+
+[node name="col_guide_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.585, 0.92, 0.63)
+shape = SubResource("Shape_Guide")
+
+[node name="col_weight" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.75, -0.655)
+shape = SubResource("Shape_Weight")
+
+[node name="col_eye" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.15, 0)
+visible = false
+mesh = SubResource("Mesh_Eye")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Floor" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.03, 0)
+mesh = SubResource("Mesh_Slab")
+
+[node name="Roof" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.97, 0)
+mesh = SubResource("Mesh_Slab")
+
+[node name="Post0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.57, 0.5, -0.57)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.57, 0.5, -0.57)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.57, 0.5, 0.57)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.57, 0.5, 0.57)
+mesh = SubResource("Mesh_Post")
+
+[node name="Bar0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.575, 0.5, -0.3)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.575, 0.5, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.575, 0.5, 0.3)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.575, 0.5, -0.3)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar4" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.575, 0.5, 0)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar5" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.575, 0.5, 0.3)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar6" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.3, 0.5, -0.575)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar7" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.5, -0.575)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Bar8" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.3, 0.5, -0.575)
+mesh = SubResource("Mesh_Bar")
+
+[node name="Guide0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.585, 0.92, 0.63)
+mesh = SubResource("Mesh_Guide")
+
+[node name="Guide1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.585, 0.92, 0.63)
+mesh = SubResource("Mesh_Guide")
+
+[node name="Weight" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.75, -0.655)
+mesh = SubResource("Mesh_Weight")
+
+[node name="Eye" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.15, 0)
+mesh = SubResource("Mesh_Eye")
+
+[node name="Gate" type="Node3D" parent="Visual"]
+
+[node name="Rail0" type="MeshInstance3D" parent="Visual/Gate"]
+position = Vector3(0, 0.085, 0.63)
+mesh = SubResource("Mesh_GateRail")
+
+[node name="Rail1" type="MeshInstance3D" parent="Visual/Gate"]
+position = Vector3(0, 0.915, 0.63)
+mesh = SubResource("Mesh_GateRail")
+
+[node name="Bar0" type="MeshInstance3D" parent="Visual/Gate"]
+position = Vector3(-0.3, 0.5, 0.63)
+mesh = SubResource("Mesh_GateBar")
+
+[node name="Bar1" type="MeshInstance3D" parent="Visual/Gate"]
+position = Vector3(0, 0.5, 0.63)
+mesh = SubResource("Mesh_GateBar")
+
+[node name="Bar2" type="MeshInstance3D" parent="Visual/Gate"]
+position = Vector3(0.3, 0.5, 0.63)
+mesh = SubResource("Mesh_GateBar")

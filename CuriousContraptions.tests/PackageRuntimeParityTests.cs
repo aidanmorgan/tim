@@ -670,6 +670,29 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             [
                 ("counterweight", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 6f, Generic(new("trap_door"), "counterweight"), [])
             ],
+            "cage" =>
+                [("door_opening", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new("cage"), "door_opening"), [])],
+            "toy_revolver" =>
+            [
+                ("magazine", ParameterUnit.Joule, ParameterKind.Real, Lane.Single, 50f, Generic(new("toy_revolver"), "magazine"), []),
+                ("charge_power", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 16f, Generic(new("toy_revolver"), "charge_power"), []),
+                ("initial_charge", ParameterUnit.None, ParameterKind.Real, Lane.Single, 1f, Generic(new("toy_revolver"), "initial_charge"), []),
+                ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
+                    Generic(new("toy_revolver"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
+            "mixer" =>
+            [
+                ("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 6f, Generic(new("mixer"), "speed"), []),
+                ("torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Lane.Single, 8f, Generic(new("mixer"), "torque"), [])
+            ],
+            "brake" =>
+                [("torque_capacity", ParameterUnit.NewtonMetre, ParameterKind.Real, Lane.Single, 30f, Generic(new("brake"), "torque_capacity"), [])],
+            "pipe_large" => [("length", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 3.6f, Generic(new("pipe_large"), "length"), [])],
+            "airlift" =>
+            [
+                ("height", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 4f, Generic(new("airlift"), "height"), []),
+                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 20f, Generic(new("airlift"), "force"), [])
+            ],
             "ball_diverter" => [("position", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, -.5f, Generic(new("ball_diverter"), "position"), [])],
             "screw_slide" =>
                 [("lead", ParameterUnit.MetrePerRadian, ParameterKind.Real, Lane.Single, .05f, Generic(new("screw_slide"), "lead"), [])],

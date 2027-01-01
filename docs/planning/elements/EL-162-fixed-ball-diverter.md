@@ -16,7 +16,7 @@
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`. One static body, no joint, port or store.
 - **Tray.** An inlet 1.12 m wide that opens into two parallel lanes with a divider between them. The tray falls 8° along +X, so a ball that is only put down rolls through. Walls stand 0.45 to 0.53 m high. Two legs with feet carry it. The gold lane is in front (+Z), the blue lane behind.
-- **Wedge.** Two panels 0.87 × 0.4 × 0.06 m that meet in an edge towards the inlet, on a stem that hangs from a shoe on a beam across the tray. The `position` parameter moves these four boxes and their art together.
+- **Wedge.** Two panels 0.87 × 0.4 × 0.06 m that meet at a round post, 0.13 m thick, towards the inlet, on a stem that hangs from a shoe on a beam across the tray. The post closes the gap between the panels' square ends. It stands 2 cm to the front of the wedge's middle, because a ball on the exact line of a round nose balances against it, and players place parts on a grid. The `position` parameter moves these five colliders and their art together.
 - **Material.** Restitution 0.1, friction 0, rolling resistance 0: as polished as the other diverters, so that nothing lodges against the wedge.
 
 | Parameter | Type, unit | Range | Default | Reason |
@@ -30,7 +30,7 @@
 ### Behaviour and numbers
 
 - At either end every ball leaves by the open lane at about 1.9 to 2.0 m/s when it was let go on the tray, and at up to 3.2 m/s from a fast ramp.
-- In the middle two narrow ways are left: a Pool ball goes by on the side where it meets the wedge, and a Basketball stops against it.
+- In the middle two narrow ways are left: a Pool ball goes by on the side where it meets the wedge, one on the exact middle of the inlet goes by on the blue side, and a Basketball stops against it.
 - At ±0.25 m a Basketball and a 0.78 m ball stop and smaller balls pass. The description names both ends of the setting and says that large balls stop in between.
 - With the wedge at an end, a ball 0.88 m across takes the open lane and one of 0.90 m stops. The description promises 0.85 m. Two Basketballs, Cannonballs or Bowling balls that arrive side by side stay in the inlet, so it also says "one behind another".
 
@@ -57,7 +57,7 @@ Stall guards are 12 s or less. A ball has taken a lane when it leaves the tray's
 | --- | --- | --- | --- |
 | A1, A2 | Smallest, largest, light and heavy balls, each let go slowly or rolling in fast, all leave by the open lane | Both ends of the setting | `BallDiverterTests.EveryBallTakesTheOpenLane` |
 | A3 | Three Cannonballs that come down together all leave by the open lane | — | `ACrowdLeavesByTheOpenLane` |
-| A4 | In the middle a Pool ball passes on the side where it meets the wedge and a Basketball stops | Both sides | `InTheMiddleOnlySmallBallsPass` |
+| A4 | In the middle a Pool ball passes on the side where it meets the wedge and a Basketball stops | Both sides and the exact middle | `InTheMiddleOnlySmallBallsPass` |
 | A5 | Reset and a save keep the wedge where it was set; ±0.51 m is refused | — | `ResetAndASaveKeepTheWedge` |
 | A6 | The stripes are printed flat, and every drawn solid is solid | — | `TheMarkingsArePrinted`; `VisibleSolidColliderTests` row |
 

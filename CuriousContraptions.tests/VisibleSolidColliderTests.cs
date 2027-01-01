@@ -312,7 +312,7 @@ public sealed class VisibleSolidColliderTests
             ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
         // EL-162 Ball diverter: the wedge follows its setting; the lane stripes are printed on the floor.
         [new PartId("ball_diverter")] = new([.. Tray, "Visual/Tray/BackWallFront", "Visual/Tray/BackWallBack", "Visual/Tray/Beam", "Visual/Tray/PostFront",
-            "Visual/Tray/PostBack", .. new[] { "PanelFront", "PanelBack", "Stem", "Shoe" }.Select(name => $"Visual/Tray/Plough/{name}")], null, [], LaneStripes, []),
+            "Visual/Tray/PostBack", .. new[] { "PanelFront", "PanelBack", "Stem", "Shoe", "Nose" }.Select(name => $"Visual/Tray/Plough/{name}")], null, [], LaneStripes, []),
         // EL-163 Powered diverter: the toothed bar slides and the blade turns, each on its own body; the lamp and the lane colours are printed.
         [new PartId("diverter_powered")] = new([.. Tray, .. SwungBlade, "Visual/Socket_SelectBlueIn", "Visual/Socket_SelectGoldIn"], null, [],
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/BlueLabel", "Visual/Tray/GoldLabel"], ["Visual/Rack", "Visual/Blade"]),
@@ -321,6 +321,32 @@ public sealed class VisibleSolidColliderTests
             [.. LaneStripes, "Visual/Tray/Lamp", "Visual/Tray/GoldLid", "Visual/Tray/BlueLid", "Visual/Tray/Dash*"], ["Visual/Rack", "Visual/Blade"]),
         // EL-107 Spiral tube: four bent lengths, each drawn with its own chords, and a straight stub and a collar at each mouth.
         [new PartId("spiral_pipe")] = new([], ["Visual/Stub_*", "Visual/Collar_*"], ["Visual/Turn1/Seg_*", "Visual/Turn2/Seg_*", "Visual/Turn3/Seg_*", "Visual/Turn4/Seg_*"], [], []),
+        // EL-069 Hanging bucket: a tapered shell and a rolled rim, both hollow, and a wire handle.
+        [new PartId("hanging_bucket")] = new(["Visual/Floor", "Visual/Lug", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bail{i}")], ["Visual/Shell", "Visual/Rim"], [], [], []),
+        // EL-070 Cage: the gate slides in its guides on a binding, and its colliders with it.
+        [new PartId("cage")] = new(["Visual/Floor", "Visual/Roof", "Visual/Weight", .. Enumerable.Range(0, 4).Select(i => $"Visual/Post{i}"),
+            .. Enumerable.Range(0, 9).Select(i => $"Visual/Bar{i}"), "Visual/Guide0", "Visual/Guide1", "Visual/Gate/Rail0", "Visual/Gate/Rail1",
+            .. Enumerable.Range(0, 3).Select(i => $"Visual/Gate/Bar{i}")], ["Visual/Eye"], [], [], []),
+        // EL-065 Hook: a swivel, a shank and a bowl of six straight lengths.
+        [new PartId("hook")] = new(["Visual/Swivel", "Visual/Neck", "Visual/Shank", .. Enumerable.Range(0, 6).Select(i => $"Visual/Bowl{i}"), "Visual/Tip"], null, [], [], []),
+        // EL-095 Ball blaster: the trigger slides in the grip on a binding; the six dots are printed on the grip.
+        [new PartId("toy_revolver")] = new(["Visual/Breech", .. Enumerable.Range(0, 6).Select(i => $"Visual/Drum{i}"), "Visual/Grip", "Visual/Foot", "Visual/Lamp", "Visual/Socket"],
+            ["Visual/Barrel", "Visual/Muzzle"], [], ["Visual/Trigger", "Visual/Dot*"], []),
+        // EL-079 Electric mixer: the paddle and its spindle turn on their own body.
+        [new PartId("mixer")] = new(["Visual/Floor", .. Enumerable.Range(0, 4).Select(i => $"Visual/Side{i}"), "Visual/Sill0", "Visual/Sill1", "Visual/Column", "Visual/Head",
+            "Visual/Lamp", "Visual/Socket", "Visual/Paddle/Bar", "Visual/Paddle/Spindle"], null, [],
+            ["Visual/Paddle/StripeA", "Visual/Paddle/StripeB"], ["Visual/Paddle"]),
+        // EL-055 Brake: the drum and its double pulley turn on their own body; the pads slide out of their solid blocks on a binding.
+        [new PartId("brake")] = new(["Visual/Base", "Visual/Plate", "Visual/BlockLeft", "Visual/BlockRight", "Visual/Lamp", "Visual/Socket",
+            "Visual/Drum/Brake", "Visual/Drum/PulleyIn", "Visual/Drum/FlangeMiddle", "Visual/Drum/PulleyOut", "Visual/Drum/FlangeFront"], null, [],
+            ["Visual/PadLeft", "Visual/PadRight", "Visual/Drum/Mark", "Visual/Drum/DrumMark0", "Visual/Drum/DrumMark1"], ["Visual/Drum"]),
+        // EL-102 Large clear pipe: the Clear pipe with larger radii.
+        [new PartId("pipe_large")] = new([], ["Visual/Shell", "Visual/CollarStart", "Visual/CollarEnd"], [], [], []),
+        // EL-108 Airlift: the blower's blades and the grille are printed on its housing.
+        [new PartId("airlift")] = new(["Visual/Base", "Visual/Socket",
+            .. new[] { "End", "Front", "Back", "CornerFront", "CornerBack" }.Select(name => $"Visual/Foot/{name}")],
+            ["Visual/Shaft", "Visual/Foot/Stub", "Visual/Foot/Collar", "Visual/Head/Stub", "Visual/Head/Collar"], ["Visual/Head/Bend*"],
+            ["Visual/Well", "Visual/Blades/*", "Visual/Grille/*"], []),
         // EL-116 Wheel: one solid tyre; the rim, the disc, the spokes and the hub are printed on its faces.
         [new PartId("passive_wheel")] = new(["Visual/Tyre"], null, [], ["Visual/Rim", "Visual/Disc", "Visual/Spokes", "Visual/Spoke", "Visual/Mark", "Visual/Hub"], []),
         // EL-097 Pool cue: the stick slides on its own body; its rings and the lamp are printed.
