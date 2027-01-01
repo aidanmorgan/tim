@@ -2,7 +2,7 @@
 // The lines and branches of a nested function also count towards the function around it. Tests are not measured.
 import { globSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 import { analyseFile, DEFAULT_THRESHOLDS } from 'code-multivitals';
 
 const LOWEST_INDEX = 25;
@@ -23,9 +23,9 @@ function sumOf(name: string, terms: number): string {
 
 /** The check must report a function just under the limit (24.9) and a file that does not parse, and must leave a function at the limit alone. */
 function checkItself(): void {
-    const folder = mkdtempSync(join(tmpdir(), 'maintainability-'));
+    const folder = mkdtempSync(path.join(tmpdir(), 'maintainability-'));
     try {
-        const planted = join(folder, 'planted.ts'), broken = join(folder, 'broken.ts');
+        const planted = path.join(folder, 'planted.ts'), broken = path.join(folder, 'broken.ts');
         writeFileSync(planted, sumOf('within', 149) + sumOf('under', 150));
         writeFileSync(broken, 'function broken( {');
         const reported = findings(planted);

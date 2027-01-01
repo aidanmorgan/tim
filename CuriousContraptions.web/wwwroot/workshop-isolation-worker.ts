@@ -12,7 +12,7 @@
     const isPolicyScope = (value: unknown): value is PolicyScope => value !== null && typeof value === 'object'
         && 'registration' in value && 'clients' in value && 'skipWaiting' in value;
     function serviceWorkerScope(): PolicyScope {
-        const own: unknown = self;
+        const own: unknown = globalThis;
         if (!isPolicyScope(own)) throw new Error('The isolation policy runs only as a service worker.');
         return own;
     }
@@ -25,9 +25,9 @@
     // Each build has its own folder, so a file in it never changes and the browser's own store may answer for it. Asking the site whether it
     // has changed would not do: Pages' servers hold one file with different times, and send all of it again when another of them answers.
     // The few files beside the folders keep their addresses from build to build, so the site is asked for them each time.
-    async function load(url: string, signal: AbortSignal) {
+    async function load(url: string, signal: AbortSignal): Promise<{ response: Response; fromStore: boolean }> {
         if (new URL(url).pathname.startsWith(`${scope.pathname}build-`)) {
-            const stored = await fetch(url, { cache: 'only-if-cached', mode: 'same-origin', signal }).catch(() => undefined);
+            const stored = await fetch(url, { cache: 'only-if-cached', mode: 'same-origin', signal }).catch(() => null);
             // The store also keeps a "not found", which a server gives that does not have the new build yet.
             if (stored?.ok) return { response: stored, fromStore: true };
         }

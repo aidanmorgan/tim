@@ -88,8 +88,10 @@ function showAmount(bar: HTMLProgressElement, done: number, total: number): void
         bar.removeAttribute('max');
     }
 }
+/** A file that the engine counts while it loads: its address and its unpacked size. */
+interface LargeFile { file: string; size: number; }
 /** The engine counts the unpacked bytes of all files. The player reads the bytes that travel: the same share of the packed files. */
-function reportDownload(files: { file: string; size: number }[], arrivals: ReadonlyMap<string, Arrival>, current: number, total: number): void {
+function reportDownload(files: LargeFile[], arrivals: ReadonlyMap<string, Arrival>, current: number, total: number): void {
     let packed: number | null = 0, held = 0, travelling = 0, unknown = total <= 0;
     for (const { file, size } of files) {
         const arrival = arrivals.get(file);
@@ -158,7 +160,7 @@ function progressBar(): HTMLProgressElement {
     if (!bar) throw new Error('The page has no progress bar.');
     return bar;
 }
-(async function () {
+(async function startGame() {
     performance.mark('2dog:boot');
 
     const statusOverlay = workshopStart.element('status');
@@ -186,7 +188,8 @@ function progressBar(): HTMLProgressElement {
     }
     /** The lines below the stage. They only explain; nothing stops. */
     function showExplanations(): void {
-        const words = waitsForPlayer ? '' : [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS : '']
+        const slowWords = engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS;
+        const words = waitsForPlayer ? '' : [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? slowWords : '']
             .filter(line => line !== '').join(' ');
         if (statusSlow.textContent !== words) statusSlow.textContent = words;
     }
@@ -235,7 +238,7 @@ function progressBar(): HTMLProgressElement {
 
     /** What has answered, by address. */
     const arrivals = new Map<string, Arrival>();
-    const largeFiles = () => Object.entries(GODOT_CONFIG.fileSizes ?? {}).map(([name, size]) => ({ file: new URL(name, document.baseURI).href, size }));
+    const largeFiles = (): LargeFile[] => Object.entries(GODOT_CONFIG.fileSizes ?? {}).map(([name, size]) => ({ file: new URL(name, document.baseURI).href, size }));
     function explainNoAnswer(): void {
         noAnswer = largeFiles().some(({ file }) => !arrivals.has(file));
         showExplanations();
@@ -320,7 +323,7 @@ function progressBar(): HTMLProgressElement {
             requireIsolation();
             noAnswer = false; engineLoaded = true; showExplanations();
             reportStage(LoadingStage.UnpackingParts);
-            await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
+            await engine.start({ 'args': ['--main-pack', 'godot.pck', ...GODOT_CONFIG['args']] });
             requireIsolation();
             await waitForQualification();
             removeEventListener('error', thrown);

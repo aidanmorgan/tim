@@ -134,7 +134,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
         await driver.showHint();
         const revealed = await waitFor(async () => {
             const fresh = (await driver.readAnimationSamplesForTarget(HINT_TARGET)).slice(hintBefore);
-            return fresh.some((s: AnimationSampleRecord) => s.value < 1) && fresh[fresh.length - 1]?.value === 1;
+            return fresh.some((s: AnimationSampleRecord) => s.value < 1) && fresh.at(-1)?.value === 1;
         }, 5000);
         assert.ok(revealed, 'Hint target must reveal from 0 to 1 while the Delay counts');
         const fresh = (await driver.readAnimationSamplesForTarget(HINT_TARGET)).slice(hintBefore);
@@ -170,7 +170,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
         await driver.showHint();
         const revealed = await waitFor(async () => {
             const fresh = (await driver.readAnimationSamplesForTarget(HINT_TARGET)).slice(hintBefore);
-            return fresh.some((s: AnimationSampleRecord) => s.value < 1) && fresh[fresh.length - 1]?.value === 1;
+            return fresh.some((s: AnimationSampleRecord) => s.value < 1) && fresh.at(-1)?.value === 1;
         }, 5000);
         assert.ok(revealed, 'Hint reveals 0→1 in Build mode without a running world');
         const hintAtHide = (await driver.readAnimationSamplesForTarget(HINT_TARGET)).length;

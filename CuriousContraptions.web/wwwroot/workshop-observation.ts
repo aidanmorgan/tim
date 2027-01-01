@@ -8,7 +8,8 @@ import type { ActivationNodeKind, ActivationOccurrenceKind, ActivationPhase, Act
     SimulationPhase, SupplyConsumerKind, TraceEnd, TraceTimingStatus, TransmissionEngagementPhase, WorkshopCaptureKind, WorkshopCaptureStage,
     WorkshopConnectionDomain, WorkshopFaultKind, WorkshopGoalKind, WorkshopPlacementMode, WorkshopRejection }
     from '../../tools/e2e/.wire/curious-contraptions/wire.js';
-import { WorkshopDiagnosticCategory, WorkshopObservationQuery, WorkshopObservationRefusal } from '../../tools/e2e/.enums/mirrored.js';
+import type { WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../../tools/e2e/.enums/mirrored.js';
+import { WorkshopObservationQuery } from '../../tools/e2e/.enums/mirrored.js';
 // Event/cause phases are fractional time quantities, not closed state sets.
 export type ObservationValue = null | boolean | number | string | ObservationObject | readonly ObservationValue[];
 export interface ObservationObject { readonly [field: string]: ObservationValue; }

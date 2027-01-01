@@ -96,10 +96,7 @@ export class EventRingCursor {
 
     readonly #followers = new Set<EventRingCursor>();
     #closed = false;
-    epoch: bigint; cursor: bigint; lapped: bigint;
-    constructor() {
-        this.epoch = 0n; this.cursor = 0n; this.lapped = 0n;
-    }
+    epoch = 0n; cursor = 0n; lapped = 0n;
 
     // Same-epoch growth preserves each reader's position. A new epoch starts a new sequence.
     attach(buffer: SharedArrayBuffer): void {
@@ -167,7 +164,7 @@ export class EventRingCursor {
         this.lapped += skipped;
         if (records.length === 0) return { records: NO_RECORDS, skipped, epoch: this.epoch };
         const words = new BigUint64Array(records.length * EVENT_SLOT_BYTES / 8);
-        records.forEach((copy, index) => words.set(copy, index * EVENT_SLOT_BYTES / 8));
+        for (const [index, copy] of records.entries()) words.set(copy, index * EVENT_SLOT_BYTES / 8);
         return { records: new Uint8Array(words.buffer), skipped, epoch: this.epoch };
     }
 }

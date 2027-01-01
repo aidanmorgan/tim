@@ -14,11 +14,12 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import { lastOf } from './last-of.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { ActivationNodeKind, ActivationPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import type { InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -31,7 +32,7 @@ const ARMED_LIFTS = [28, 42, 56, 70] as const;
 // The negative control's two balls (the original recipe's lifts).
 const TWO_CROSSING_LIFTS = [50, 100] as const;
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
@@ -77,7 +78,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
     assert.equal(counterTarget?.value(), 3);
 }
 
-function counterRow(snapshot: RunResetSnapshot) {
+function counterRow(snapshot: RunResetSnapshot): Readonly<ActivationMemoryRecordT> {
     const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.PulseCount);
     assert.equal(rows.length, 1, `Expected one committed counter row, got ${rows.length}`);
     return rows[0];
@@ -216,8 +217,8 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
         const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
         assert.ok(maxBladeY > 4.2, `${label}: blade must retract open when counter reaches 3, max py=${maxBladeY}`);
         const lampSamples = await driver.readAnimationSamplesForTarget(LAMP_TARGET);
-        assert.ok(lampSamples.length > lampBefore && lampSamples[lampSamples.length - 1].value > 0.99, `${label}: counter → lamp lights at target`);
-        const finalBall = samples[samples.length - 1].ball;
+        assert.ok(lampSamples.length > lampBefore && lastOf(lampSamples).value > 0.99, `${label}: counter → lamp lights at target`);
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px > 2.0, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         assert.notEqual(counterActivationPhase(paused), ActivationPhase.Clear, `${label}: committed counter activation is Latched (contact closed)`);
@@ -243,7 +244,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
             assert.ok(maxBladeY < 3.2, `Gate blade must remain closed after 2 ball crossings, got max py=${maxBladeY}`);
         }
         // Upstream ball remains stopped by gate (px < 0.2, py > 2.8)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < 0.2, `Upstream ball must remain stopped upstream, got px=${finalBall.px}`);
         assert.ok(finalBall.py > 2.8, `Upstream ball must remain stopped upstream at height, got py=${finalBall.py}`);
         // Boundary: the committed counter is at target - 1 with its contact open before the Reset.

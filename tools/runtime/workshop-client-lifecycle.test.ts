@@ -1,28 +1,46 @@
+// Deterministic controls for the actual JS client at its clock, Worker, timer and managed-delegate boundaries. No browser/GPU qualification is claimed.
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { pathToFileURL } from 'node:url';
 import type { TestContext } from 'node:test';
-
-const clientExports = ['create', 'activate', 'status', 'dispose', 'send', 'now', 'acknowledgement', 'completeAcknowledgement', 'animationControl',
-    'animationReady', 'eventBytes', 'newestTick', 'readTick'] as const;
-type ClientApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), typeof clientExports[number]>;
-interface Timer { callback: () => void; delay: number; }
-interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
-interface HarnessWorker { terminated: boolean; onmessage: (event: { data: unknown }) => void; onerror: (event: { message: string }) => void; onmessageerror: (event: unknown) => void; }
-type Harness = Awaited<ReturnType<typeof clientHarness>>;
-// Deterministic controls for the actual JS client at its clock, Worker, timer and managed-delegate boundaries. No browser/GPU qualification is claimed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nodeTest from 'node:test';
-// Every case is bounded: a harness that can never settle (a creation that fails before its workers exist, a leaked port or timer)
-// fails here within the bound instead of hanging the run.
-const TestBoundMilliseconds = 10_000;
-const test = (name: string, body: (context: TestContext) => void | Promise<void>): void => { nodeTest(name, { timeout: TestBoundMilliseconds }, body); };
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
+import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 import { realmExports } from './realm-exports.js';
+
+const clientExports = ['create', 'activate', 'status', 'dispose', 'send', 'now', 'acknowledgement', 'completeAcknowledgement', 'animationControl',
+    'animationReady', 'eventBytes', 'newestTick', 'readTick'] as const;
+type ClientApi = Pick<typeof ClientModule, typeof clientExports[number]>;
+interface Timer { callback: () => void; delay: number; }
+interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
+interface HarnessWorker { terminated: boolean; onmessage: (event: { data: unknown }) => void; onerror: (event: { message: string }) => void; onmessageerror: (event: unknown) => void; }
+interface Stage { stage: LoadingStage; done?: number; }
+/** The client under test, and the page, clock, workers and Simulation that stand around it. Each `on…` names what the page does when it is called back. */
+interface Harness {
+    api: ClientApi; creation: Promise<number>;
+    intervals: Map<number, Timer>; timers: Map<number, Timer>; workers: HarnessWorker[];
+    errors: unknown[][]; messages: Posted[]; stops: unknown[]; stages: Stage[]; notice: { hidden: boolean };
+    runtimeReady: (index: number) => void; ready: () => Promise<number>; failIsolation: (error: Error) => void;
+    onRetired: (callback: () => void) => void; onOutput: (callback: () => void) => void; onBatch: (callback: () => void) => void;
+    onRead: (callback: () => void) => void; onControl: (callback: () => void) => void; onObservation: (callback: () => void) => void;
+    /** The Simulation commits a tick of `world`, after it has handed over `message` messages for the page. */
+    commitTick: (tick: number, world: number, message?: number) => void;
+    /** How often the page has read its clock; every turn of its service does. */
+    clockReads: () => number; outputCalls: () => number;
+    clock: (value: number) => void; hangSimulation: () => void; resumeSimulation: () => void;
+    removeNotice: () => void; hide: (hidden: boolean) => void;
+    /** One turn of the page's service. A running Simulation has given its sign of work before it; a hung one gives none. */
+    tick: () => void;
+}
+// Every case is bounded: a harness that can never settle (a creation that fails before its workers exist, a leaked port or timer)
+// fails here within the bound instead of hanging the run.
+const TestBoundMilliseconds = 10_000;
+const test = (name: string, body: (context: TestContext) => void | Promise<void>): void => { nodeTest(name, { timeout: TestBoundMilliseconds }, body); };
 /** These two stand for the page's own classes: their module needs a page to load. */
 class FileError extends Error { override name = 'FileError'; }
 class MemoryError extends Error { override name = 'MemoryError'; constructor(cause?: unknown) { super('not enough memory', { cause }); } }
@@ -30,7 +48,7 @@ class MemoryError extends Error { override name = 'MemoryError'; constructor(cau
 const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js');
 const source = readFileSync(path, 'utf8');
 
-async function clientHarness(loadRuntimes = true, failAnimationConstructor = false, captureMode: WorkshopCaptureMode = WorkshopCaptureMode.Production) {
+async function clientHarness(loadRuntimes = true, failAnimationConstructor = false, captureMode: WorkshopCaptureMode = WorkshopCaptureMode.Production): Promise<Harness> {
     const intervals = new Map<number, Timer>(), timers = new Map<number, Timer>(), workers: HarnessWorker[] = [], errors: unknown[][] = [], messages: Posted[] = [];
     let timerId = 0, milliseconds = 0, clockReads = 0, outputCalls = 0, simulationRuns = true;
     let outputCallback: (() => void) | undefined, batchCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
@@ -39,7 +57,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     // The stand-in Simulation's ring of ticks, with its sign of work.
     const ticks = new tickRing.TickRingWriter(4);
     const stops: unknown[] = []; // the reasons handed to the page to show
-    const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
+    const stages: Stage[] = []; // what the loading screen is told
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
     let isolationFailure: Error | undefined;
     const notice = { hidden: true }; let hasNotice = true;
@@ -75,11 +93,14 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     };
     const realm = vm.createContext(context);
     const module = new vm.SourceTextModule(source, { context: realm });
+    const clientImports = (name: string): Record<string, unknown> => {
+        if (name.includes('tick-ring')) return tickRing;
+        if (name.includes('event-ring')) return { EventRingCursor, eventDelivery };
+        return { FileError, MemoryError, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+    };
     await module.link(name => {
-        const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
-            : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : { FileError, MemoryError, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
-        return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
+        const values = clientImports(name);
+        return new vm.SyntheticModule(Object.keys(values), function setExports() { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
     const api = realmExports<ClientApi>(module.namespace, clientExports);
@@ -105,10 +126,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         onBatch: (callback: () => void) => { batchCallback = callback; },
         onRead: (callback: () => void) => { readCallback = callback; },
         onControl: (callback: () => void) => { controlCallback = callback; },
-        /** The Simulation commits a tick of `world`, after it has handed over `message` messages for the page. */
         commitTick: (tick: number, world: number, message = 0) => ticks.write(new Uint8Array([tick]), { world, tick, message, depth: 4 }),
         onObservation: (callback: () => void) => { observationCallback = callback; },
-        /** How often the page has read its clock; every turn of its service does. */
         clockReads: () => clockReads, outputCalls: () => outputCalls,
         clock: (value: number) => { milliseconds = value; },
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
@@ -118,7 +137,6 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
             workers[0].onmessage({ data: { ready: true, captureMode } });
             return creation;
         },
-        /** One turn of the page's service. A running Simulation has given its sign of work before it; a hung one gives none. */
         tick: () => {
             assert.equal(intervals.size, 1);
             const interval = [...intervals.values()][0];
@@ -180,7 +198,8 @@ test('duplicate activation preserves the one original timer and owner state', as
 // Defect: a slow device or connection is refused because time has passed. Correct: only a reported failure ends a start.
 test('a start that takes three hours completes with no error', async () => {
     const h = await clientHarness(false), hour = 60 * 60 * 1000;
-    const expire = (): void => { for (const timer of [...h.timers.values()]) timer.callback(); };
+    // Only the timers that are set now: a callback may set another one.
+    const expire = (): void => { const due = [...h.timers.values()]; for (const timer of due) timer.callback(); };
     h.clock(hour); expire(); h.runtimeReady(0);
     h.clock(2 * hour); expire(); h.runtimeReady(1);
     h.clock(3 * hour); expire();

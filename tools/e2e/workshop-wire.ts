@@ -4,8 +4,8 @@
 // from this module, which declares and re-exports none.
 import * as flatbuffers from 'flatbuffers';
 import { readFileSync } from 'node:fs';
-import { ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable, ElectricalSourceRecord, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, PortRole, Quat4fT, Vec3fT, Vec3iT, SavedConstruction, WireRootIdentifier, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
-import type { ConstructionRecord, EnergyStoreReadRecord, InstanceRecord, WorkshopResponseT } from './.wire/curious-contraptions/wire.ts';
+import { ActivationMemoryRecordT, BodyReadT, BodySleepPhase, CaptureLatchReadT, ContactWorkStoreRecordT, ElectricalEnable, ElectricalSourceRecordT, EnergyStoreReadRecordT, PhysicalCommitRevisionRecordT, Quat4fT, Vec3fT, Vec3iT, SavedConstruction, WireRootIdentifier, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import type { ConstructionRecord, ConstructionRecordT, ElectricalSourceRecord, EnergyStoreReadRecord, InstanceRecord, PortRole, SavedConstructionT, WorkshopResponseT } from './.wire/curious-contraptions/wire.ts';
 import { PortRoleNames, PortRoleValues } from './.enums/schema-tables.ts';
 import { openFrame, rootIdentifier } from '../runtime/wire-frame.ts';
 
@@ -72,7 +72,12 @@ export function parameter(instance: InstanceRecord, key: string): number {
     throw new Error(`Instance ${instance.id()} has no declared parameter '${key}'`);
 }
 
-export function authoredState(bytes: Uint8Array | Buffer) {
+/** What a save says about the bench, without the revision. */
+interface AuthoredState extends Omit<SavedConstructionT, 'construction' | 'pack'> {
+    construction: Omit<ConstructionRecordT, 'revision' | 'pack'>;
+}
+
+export function authoredState(bytes: Uint8Array | Buffer): AuthoredState {
     const { construction, ...save } = decodeSavedConstruction(bytes).unpack();
     // Admission requires construction, although the generated unpack type permits null.
     // The revision belongs to the current page.

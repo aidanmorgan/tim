@@ -86,7 +86,7 @@ function serializeValue(_key: string, value: unknown): unknown {
     if (typeof value === 'bigint') {
         return { i64: value.toString() };
     }
-    return value instanceof Uint8Array ? Array.from(value) : value;
+    return value instanceof Uint8Array ? [...value] : value;
 }
 
 function decodeMutationValue(value: unknown): unknown {

@@ -9,9 +9,17 @@ const game = 'https://example.test/tim/', build = `${game}build-1/`;
 interface Kept { status: number; }
 
 const namedLength = { 'Content-Length': '22451753' };
+interface Requested { address: string; cache?: RequestCache; }
+interface IsolationWorkerHarness {
+    raise: (name: string, event?: object) => Promise<void>;
+    ask: (data: unknown, url?: string) => Promise<unknown[]>;
+    load: (url: string, clientId?: string) => Promise<Response | undefined>;
+    requested: Requested[];
+    readonly told: unknown[]; readonly tookOver: number; readonly claimed: number;
+}
 /** The worker, the windows of the site that are open, what the browser's own store holds, and what an answer says of its length. */
-function worker(windows = [game], store = new Map<string, Kept>(), length: Record<string, string> = namedLength) {
-    const handlers = new Map<string, (event: unknown) => void>(), requested: { address: string; cache?: RequestCache }[] = [], told: unknown[] = [];
+function worker(windows = [game], store = new Map<string, Kept>(), length: Record<string, string> = namedLength): IsolationWorkerHarness {
+    const handlers = new Map<string, (event: unknown) => void>(), requested: Requested[] = [], told: unknown[] = [];
     let tookOver = 0, claimed = 0;
     const context = vm.createContext({ URL, Headers, Response, Error,
         fetch: (address: unknown, options: RequestInit) => {
@@ -25,16 +33,17 @@ function worker(windows = [game], store = new Map<string, Kept>(), length: Recor
             Object.defineProperty(response, 'url', { value: address });
             return Promise.resolve(response);
         },
-        self: { registration: { scope: game }, skipWaiting: () => { tookOver++; return Promise.resolve(); },
-            addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
-            // The starting page has no worker yet after a hard reload, so only a question about all windows finds it.
-            clients: {
-                get: (id: string) => {
-                    if (id === 'unknown') return Promise.reject(new TypeError('no such client'));
-                    return Promise.resolve(id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } });
-                },
-                claim: () => { claimed++; return Promise.resolve(); },
-                matchAll: (options: { includeUncontrolled?: boolean }) => Promise.resolve(options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : []) } } });
+        // As in a browser, the worker's global object is its scope.
+        registration: { scope: game }, skipWaiting: () => { tookOver++; return Promise.resolve(); },
+        addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
+        // The starting page has no worker yet after a hard reload, so only a question about all windows finds it.
+        clients: {
+            get: (id: string) => {
+                if (id === 'unknown') return Promise.reject(new TypeError('no such client'));
+                return Promise.resolve(id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } });
+            },
+            claim: () => { claimed++; return Promise.resolve(); },
+            matchAll: (options: { includeUncontrolled?: boolean }) => Promise.resolve(options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : []) } });
     new vm.Script(source).runInContext(context); // registered as a classic service worker
     const raise = async (name: string, event: object = {}): Promise<void> => {
         let task: Promise<unknown> = Promise.resolve();

@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import path from 'node:path';
 import { sourceFiles } from './source-files.ts';
 
 /**
@@ -18,11 +18,11 @@ const HIDING_KEYS: ReadonlySet<string> = new Set(['knip', 'main', 'module', 'bro
  * a generated file that is not there when a .gitignore names that file.
  */
 function copySources(folder: string): void {
-    const files = sourceFiles(process.cwd(), process.env).filter(file => /\.([cm]?ts|json|gitignore)$/u.test(file));
+    const files = sourceFiles(process.cwd(), process.env).filter(file => /\.(?:[cm]?ts|json|gitignore)$/u.test(file));
     // knip itself finds nothing wrong with an empty folder.
     if (!files.some(file => file.endsWith('ts'))) throw new Error('No TypeScript file was found.');
-    for (const file of files) cpSync(file, join(folder, file));
-    symlinkSync(resolve('node_modules'), join(folder, 'node_modules'));
+    for (const file of files) cpSync(file, path.join(folder, file));
+    symlinkSync(path.resolve('node_modules'), path.join(folder, 'node_modules'));
 }
 
 /**
@@ -41,14 +41,14 @@ function nameTools(file: string, programs: readonly string[]): void {
 }
 
 function main(programs: readonly string[]): void {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'unused-code-')));
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'unused-code-')));
     try {
         copySources(folder);
-        nameTools(join(folder, 'package.json'), programs);
+        nameTools(path.join(folder, 'package.json'), programs);
         // Only the second reporter names a pattern of the configuration that matches no file.
-        const symbols = join(folder, 'symbols.txt');
-        const { status, error } = spawnSync(resolve('node_modules/.bin/knip'),
-            ['--config', resolve('tools/lint/knip.jsonc'), '--no-progress', '--no-suppressions', '--treat-config-hints-as-errors',
+        const symbols = path.join(folder, 'symbols.txt');
+        const { status, error } = spawnSync(path.resolve('node_modules/.bin/knip'),
+            ['--config', path.resolve('tools/lint/knip.jsonc'), '--no-progress', '--no-suppressions', '--treat-config-hints-as-errors',
                 '--reporter', 'json', '--reporter', 'symbols', '--output-file', `symbols=${symbols}`],
             { cwd: folder, stdio: ['ignore', 'inherit', 'inherit'] });
         if (error) throw error;

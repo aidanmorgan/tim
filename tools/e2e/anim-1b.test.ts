@@ -101,7 +101,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         assert.ok(values.length >= 10, `One-second Delay must publish many 60 Hz progress samples (got ${values.length})`);
         assert.ok(monotonic(values), `Progress must increase monotonically (got ${values.slice(0, 12).join(',')}...)`);
         assert.ok(values.some(v => v > 0.1 && v < 0.9), 'Progress must sample the interior of the declared linear fill');
-        assert.equal(values[values.length - 1], 1, 'Progress holds 1 once the timer finishes');
+        assert.equal(values.at(-1), 1, 'Progress holds 1 once the timer finishes');
 
         const lampHistory = await driver.readAnimationSamplesForTarget(LAMP_TARGET);
         assert.ok(progress[0].timestamp < lampHistory[0].timestamp, 'Lamp lights only after the Delay began counting');
@@ -139,7 +139,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
 
         const struck = await waitFor(async () => {
             for (const history of (await bumperSamples(driver)).values()) {
-                if (history.some((s: AnimationSampleRecord) => s.value > 0.5) && history[history.length - 1].value === 0) return true;
+                if (history.some((s: AnimationSampleRecord) => s.value > 0.5) && history.at(-1)?.value === 0) return true;
             }
             return false;
         }, 8000, 50);
@@ -151,7 +151,7 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         const values = history.map((s: AnimationSampleRecord) => s.value);
         const peak = Math.max(...values);
         assert.ok(peak > 0.5 && peak <= 1, `Declared SineSquaredPulse peaks within (0.5, 1] (got ${peak})`);
-        assert.ok(values[0] < peak && values[values.length - 1] === 0, 'Pulse rises from its first sample and settles back to 0');
+        assert.ok(values[0] < peak && values.at(-1) === 0, 'Pulse rises from its first sample and settles back to 0');
         assert.ok(history.every((s: AnimationSampleRecord) => s.property === 5), 'Bumper samples are ColourBlend blends');
 
         await driver.reset(900);

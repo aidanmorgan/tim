@@ -43,7 +43,14 @@ interface WorkerEvent { data: unknown; ports?: readonly MessagePort[] }
 /** The worker has done everything that it can do before something else happens. */
 const settled = (): Promise<void> => setImmediate();
 
-async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}) {
+interface LoadedWorker {
+    /** The worker's ring of ticks, as the page finds it. */
+    ticks: () => tickRing.TickRingReader;
+    /** The worker gets the message at once, and gives nothing back; the promise ends when it has settled. */
+    self: { onmessage: (event: WorkerEvent) => Promise<void> };
+    messages: Posted[]; ready: Promise<void>; readonly closed: number; readonly imports: ManagedImports;
+}
+async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}): Promise<LoadedWorker> {
     let imports: ManagedImports | undefined;
     const messages: Posted[] = [];
     let closed = 0;
@@ -64,22 +71,20 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         // The worker's one interval never fires by itself, so the harness process can exit.
         setInterval: () => 1, clearInterval: () => {}, ...additionalGlobals });
     const builder: { withModuleConfig: () => object; create: () => Promise<object> } = { withModuleConfig: () => builder, create: () => Promise.resolve(runtime) };
-    const dotnet = new vm.SyntheticModule(['dotnet'], function () { this.setExport('dotnet', builder); }, { context });
-    const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
+    const dotnet = new vm.SyntheticModule(['dotnet'], function setExports() { this.setExport('dotnet', builder); }, { context });
+    const eventRing = new vm.SyntheticModule(['EventRingMemory'], function setExports() { this.setExport('EventRingMemory', EventRingMemory); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
     await module.link(name => {
-        if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () { for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
+        if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function setExports() { for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === './_framework/dotnet.js') return dotnet;
         if (name === '../event-ring-cursor.js') return eventRing;
         throw new Error('Unexpected worker import');
     });
     await module.evaluate();
-    /** The worker gets the message at once, and gives nothing back; the promise ends when it has settled. */
     const ingress = async ({ data, ports = [] }: WorkerEvent): Promise<void> => {
         self.onmessage({ data, ports });
         await settled();
     };
-    /** The worker's ring of ticks, as the page finds it. */
     const ticks = (): tickRing.TickRingReader => {
         const reader = new tickRing.TickRingReader();
         reader.attach(present(messages.flatMap(message => message.tickRing ?? []).at(-1)));
@@ -90,8 +95,8 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
 
 // Story 9A.3: the worker refuses every envelope no handler owns through the managed typed rejection, which names its keys
 // (WorkerEnvelopeRejectedException); these stand-ins return the same detail the managed one does.
-const envelopeRejections = (record: (string[] | string)[]) => ({
-    RejectUnknownEnvelope: (keys: string[]) => { record.push(Array.from(keys)); return `Unsupported worker envelope: ${keys.length > 0 ? Array.from(keys).join(', ') : '(no keys)'}`; },
+const envelopeRejections = (record: (string[] | string)[]): Pick<ManagedHost, 'RejectUnknownEnvelope' | 'RejectSaturatedCommand'> => ({
+    RejectUnknownEnvelope: keys => { record.push([...keys]); return `Unsupported worker envelope: ${keys.length > 0 ? [...keys].join(', ') : '(no keys)'}`; },
     RejectSaturatedCommand: () => { record.push('saturated'); return 'The Workshop command transport already holds its two outstanding commands.'; }
 });
 
@@ -271,7 +276,7 @@ for (const route of Object.values(TerminalRoute).filter(member => typeof member 
             if (route === TerminalRoute.Good) {
                 const delivered = nextScheduleControl(channel.port2);
                 worker.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Animation);
-                assert.deepEqual(Array.from(await delivered), [1]);
+                assert.deepEqual([...await delivered], [1]);
                 assert.equal(worker.messages.filter(item => item.failure).length, 0);
                 assert.equal(worker.closed, 0);
                 return;
@@ -329,6 +334,10 @@ test('a worker whose program fails on a message that it refuses ends with its re
 });
 
 enum UnexpectedTransfer { UnknownKey = 0, MixedEnvelope = 1, AllowedKeys = 2 }
+function unexpectedPayload(form: UnexpectedTransfer, transfers: readonly MessagePort[]): object {
+    if (form === UnexpectedTransfer.AllowedKeys) return { bytes: new Uint8Array(24) };
+    return form === UnexpectedTransfer.MixedEnvelope ? { animationPort: transfers[0], unexpected: transfers[1] } : { unexpected: transfers[0] };
+}
 
 for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvelope, UnexpectedTransfer.AllowedKeys]) {
     test(
@@ -342,9 +351,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
         const attached = structuredClone({ animationPort: incumbent.port1 }, { transfer: [incumbent.port1] });
         const incoming = Array.from({ length: form === UnexpectedTransfer.UnknownKey ? 1 : 2 }, () => new MessageChannel());
         const transfers = incoming.map(channel => channel.port1);
-        const payload = form === UnexpectedTransfer.AllowedKeys ? { bytes: new Uint8Array(24) }
-            : form === UnexpectedTransfer.MixedEnvelope ? { animationPort: transfers[0], unexpected: transfers[1] }
-            : { unexpected: transfers[0] };
+        const payload = unexpectedPayload(form, transfers);
         const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'bytes' : 'unexpected';
         const event = structuredClone({ data: payload, ports: transfers }, { transfer: transfers });
         try {
@@ -360,7 +367,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
             // The incumbent Animation port still carries the Simulation's one-way controls.
             const delivered = nextScheduleControl(incumbent.port2);
             worker.imports.scheduleControl(new Uint8Array([7]), WorkshopRuntimeRole.Animation);
-            assert.deepEqual(Array.from(await delivered), [7]);
+            assert.deepEqual([...await delivered], [7]);
             assert.equal(worker.messages.filter(item => item.failure).length, 0);
             assert.equal(worker.closed, 0);
         } finally {
@@ -372,7 +379,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
     });
 }
 
-function assertLateWorkerOutputIsClosed(worker: Awaited<ReturnType<typeof loadWorker>>): void {
+function assertLateWorkerOutputIsClosed(worker: LoadedWorker): void {
     const posted = worker.messages.length;
     worker.imports.retire('late terminal notification');
     worker.imports.observation(new Uint8Array([1]));
@@ -421,9 +428,11 @@ test('messages keep their order, wait for no reader, and every tick names the la
     });
     await self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     const publish = (tick: number): void => imports.publish(new Uint8Array([tick]), 1, tick, 8);
-    const seen = (): string[] => messages.flatMap(message => message.acknowledgement ? [`answer ${message.acknowledgement[0]}`]
-        : message.failedAttempt ? [`failed attempt ${message.failedAttempt[0]}`]
-        : message.scheduleControl ? [`control ${message.scheduleControl[0]}`] : []);
+    const seen = (): string[] => messages.flatMap(message => {
+        if (message.acknowledgement) return [`answer ${message.acknowledgement[0]}`];
+        if (message.failedAttempt) return [`failed attempt ${message.failedAttempt[0]}`];
+        return message.scheduleControl ? [`control ${message.scheduleControl[0]}`] : [];
+    });
     publish(1);
     void self.onmessage({ data: { bytes: new Uint8Array([1]) } });
     imports.reserveAcknowledgement(new Uint8Array([11]), new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]), false);
@@ -458,9 +467,10 @@ test('command acknowledgements keep their producing schedule', async () => {
     const dispatch = (command: number): Promise<void> => self.onmessage({ data: { bytes: new Uint8Array([command]) } });
     const sequence = (command: number): Uint8Array<ArrayBuffer> => new Uint8Array([command, 0, 0, 0, 0, 0, 0, 0]);
     const reserve = (command: number, owner: number): void => imports.reserveAcknowledgement(new Uint8Array([owner]), sequence(command), false);
-    const delivery = () => messages.flatMap(message => message.acknowledgement
-        ? [{ command: message.sequence?.[0], owner: message.acknowledgement[0] }]
-        : message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : []);
+    const delivery = (): { command?: number; owner: number }[] => messages.flatMap(message => {
+        if (message.acknowledgement) return [{ command: message.sequence?.[0], owner: message.acknowledgement[0] }];
+        return message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : [];
+    });
     void dispatch(1);
     reserve(1, 10);
     void dispatch(2);
@@ -527,7 +537,7 @@ for (const order of [ReservationOrder.Fifo, ReservationOrder.RetirementBeforeDis
         void dispatch(2);
         if (order === ReservationOrder.Fifo) reserve(b, CommandOutcome.Rejected, SimulationPhase.Building, 4n);
         else reserve(b, CommandOutcome.Applied, SimulationPhase.Disposed, 3n);
-        const delivered = () => messages.flatMap(message => {
+        const delivered = (): { key: bigint; sequence: bigint; outcome: CommandOutcome; phase: SimulationPhase; projection: bigint }[] => messages.flatMap(message => {
             if (!message.acknowledgement || !message.sequence) return [];
             const response = WorkshopResponse.getRootAsWorkshopResponse(openFrame(message.acknowledgement, WireRootIdentifier.WorkshopResponse));
             const key = new DataView(message.sequence.buffer, message.sequence.byteOffset, message.sequence.byteLength).getBigUint64(0, true);
@@ -639,8 +649,19 @@ test('every byte buffer reaches the one managed decoder', async () => {
 // fired, never after a wall-clock pause. A run that never quiesces (a delivery or timer that keeps scheduling more) fails at
 // QuiescenceLimit steps instead of hanging.
 const QuiescenceLimit = 1000;
-function manualTurns() {
-    const deliveries: number[] = [], timers = new Map<number, { callback: () => void; due: number }>(), cleared = new Set<number>(), closed: string[] = [];
+interface TurnTimer { callback: () => void; due: number; }
+interface ManualTurns {
+    cleared: Set<number>; closed: string[]; timers: Map<number, TurnTimer>;
+    /** What the worker finds in the place of the browser's own. */
+    globals: Record<string, unknown>;
+    /** Every turn message posted so far is delivered in order, including any a delivery posts. */
+    pump: () => void;
+    /** The quiescence point: every posted turn message is delivered, then every live timer fires in due-time order (the
+     * virtual clock advancing to each), pumping after each. */
+    quiesce: () => void;
+}
+function manualTurns(): ManualTurns {
+    const deliveries: number[] = [], timers = new Map<number, TurnTimer>(), cleared = new Set<number>(), closed: string[] = [];
     let handler: ((event: { data: number }) => void) | null = null;
     let receiving = true, sending = true, nextTimer = 0, now = 0;
     class ManualTurnChannel {
@@ -659,7 +680,6 @@ function manualTurns() {
             setTimeout: (callback: () => void, milliseconds: number) => { const id = ++nextTimer; timers.set(id, { callback, due: now + milliseconds }); return id; },
             clearTimeout: (id: number) => { cleared.add(id); timers.delete(id); }
         },
-        /** Every turn message posted so far is delivered in order, including any a delivery posts. */
         pump() {
             for (let delivered = 0; deliveries.length > 0; delivered++) {
                 assert.ok(delivered < QuiescenceLimit, 'the turn channel quiesces: deliveries keep posting turns');
@@ -667,8 +687,6 @@ function manualTurns() {
                 if (receiving && handler) handler({ data });
             }
         },
-        /** The quiescence point: every posted turn message is delivered, then every live timer fires in due-time order (the
-         * virtual clock advancing to each), pumping after each. */
         quiesce() {
             this.pump();
             for (let fired = 0; timers.size > 0; fired++) {
@@ -738,7 +756,7 @@ test('a mixed envelope is rejected atomically', async () => {
     ]) {
         await self.onmessage({ data });
         assert.equal(messages.at(-1)?.rejected, true);
-        assert.match(present(messages.at(-1)?.detail), /Unsupported worker envelope: (memoryRequest|reliableStalled|scheduleControl)$/u);
+        assert.match(present(messages.at(-1)?.detail), /Unsupported worker envelope: (?:memoryRequest|reliableStalled|scheduleControl)$/u);
     }
     assert.equal(dispatches, 0, 'mixed envelopes and the retired inbound schedule control mutate no managed state');
     console.log(JSON.stringify({ mixedEnvelopesRejectedAtomically: true }));
@@ -786,7 +804,7 @@ test('client observation event exports keep two observers independent from UI th
     const { eventWorker } = await import('./event-worker-harness.js');
     const { publication, publish } = await import('./event-ring-fixture.js');
     const client = await pageClient(), worker = await eventWorker();
-    const delivery = (bytes: Uint8Array) => {
+    const delivery = (bytes: Uint8Array): { epoch: bigint; skipped: bigint; sequences: bigint[] } => {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         return { epoch: view.getBigUint64(0, true), skipped: view.getBigUint64(8, true),
             sequences: Array.from({ length: (bytes.length - 16) / 64 }, (_, i) => view.getBigUint64(16 + i * 64, true)) };

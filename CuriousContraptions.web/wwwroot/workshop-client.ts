@@ -1,4 +1,10 @@
 import { OrderedTickReader } from './tick-ring.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileError, MemoryError, LoadingStage } from './workshop-isolation.js';
+// Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
+import { WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
+import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
+
 /** The page's watch over the Simulation: where it says that nothing has been heard for long, and the sign of work that it saw last. */
 interface Silence { readonly notice: HTMLElement; beats: number; milliseconds: number; seen: number; }
 interface Client {
@@ -30,12 +36,6 @@ function envelope(value: unknown): WorkerMessage {
     return value;
 }
 
-import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileError, MemoryError, LoadingStage } from './workshop-isolation.js';
-// Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
-import { WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
-import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
-import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
-
 const clients = new Map<number, Client>();
 let nextClient = 1, retiredSession = false, creating = false;
 function owner(id: number): Client {
@@ -57,6 +57,11 @@ function oldestCommandAge(client: Client, current: number): number {
     for (const pending of client.pending.values()) oldest = Math.max(oldest, current - pending.started);
     for (const receipt of client.acknowledgements.values()) oldest = Math.max(oldest, current - receipt.started);
     return oldest;
+}
+/** Words for the player only: neither state ends or refuses anything. */
+function waitingState(oldest: number): WorkshopTransportState {
+    if (oldest > 2000) return WorkshopTransportState.TimedOut;
+    return oldest > 1000 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
 }
 function failureDetail(error: unknown, seen = new Set<unknown>()): string {
     if (seen.has(error)) return '[circular cause]';
@@ -206,7 +211,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: unknown, a
                 if (!bootstrapStarted || client.ready) throw new Error('Invalid worker bootstrap.');
                 if (reportedMode !== captureMode) throw new Error('Worker capture mode differs from the browser build.');
                 // The two workers get the ends of one channel; the Simulation has its end before any command reaches it.
-                const channel = new MessageChannel(), bootstrap = session.slice();
+                const channel = new MessageChannel(), bootstrap = new Uint8Array(session);
                 worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
                 animation.postMessage({ bootstrap, masterPort: channel.port2 }, [bootstrap.buffer, channel.port2]);
                 client.ready = true;
@@ -334,10 +339,7 @@ export function activate(id: number): void {
         try {
             const current = now();
             watchSimulation(client, silence, current);
-            // Words for the player only: neither state ends or refuses anything.
-            const oldest = oldestCommandAge(client, current);
-            client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
-                : oldest > 1000 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
+            client.state = waitingState(oldestCommandAge(client, current));
         } catch (error) { fail(client, error); }
     }, WatchMilliseconds);
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
@@ -468,10 +470,10 @@ export async function loadConstructions(place: string, most: number): Promise<st
         return { id, time: value.time, bytes: btoa(Array.from(value.bytes, byte => String.fromCodePoint(byte)).join('')) };
     }));
 }
-export function deleteConstructions(entries: number[]): Promise<undefined> {
+export function deleteConstructions(entries: number[]): Promise<void> {
     return withConstructions('readwrite', machines => {
         for (const entry of entries) machines.delete(entry);
-        return () => undefined;
+        return () => {};
     });
 }
 

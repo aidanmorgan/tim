@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import type { InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { assertLoadRestores, assertSnapshotEqual } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -54,7 +55,7 @@ describe('Story 9R.2: a full bench of bends compiles and runs', () => {
         }
     }
 
-    async function saveInstances() {
+    async function saveInstances(): Promise<InstanceRecord[]> {
         const { slot } = await driver.save();
         const construction = decodeSavedConstruction(slot).construction();
         assert.ok(construction, 'The saved slot must hold a construction');

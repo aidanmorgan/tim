@@ -19,7 +19,7 @@ export class MemoryError extends Error {
 }
 // The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
 const scope = new URL('./', location.href);
-const script = new URL('workshop-isolation-worker.js', scope);
+const script = new URL('./workshop-isolation-worker.js', scope);
 // Information only: nothing stops when this many seconds have passed without an answer.
 const SILENT_SECONDS = 5;
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';

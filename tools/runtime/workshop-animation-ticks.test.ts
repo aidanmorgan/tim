@@ -4,6 +4,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import { MessageChannel } from 'node:worker_threads';
 import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
+import type { AnimationWorkerHarness } from './animation-worker-harness.js';
 import { animationWorker } from './animation-worker-harness.js';
 
 // Story 9A.23 D1/D5: the Simulation worker posts each event ring on the master port; every turn first takes the whole records
@@ -98,7 +99,8 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
 
 // ENGINE-ONE-TICK: the master port carries the ring of ticks, never a tick; the worker reads from it the ticks that its host asks for.
 const Depth = 4, InstalledWorld = 1, NoTick = -1;
-function simulationTicks() {
+interface SimulationTicks { ring: SharedArrayBuffer; write: (tick: number, world: number) => void; }
+function simulationTicks(): SimulationTicks {
     const posted: SharedArrayBuffer[] = [], writer = new TickRingWriter(Depth);
     writer.attach({ postMessage: message => { posted.push(message.tickRing); } });
     return { ring: posted[0], write: (tick: number, world: number) =>
@@ -109,7 +111,7 @@ function ringWithTick(): SharedArrayBuffer {
     simulation.write(1, InstalledWorld);
     return simulation.ring;
 }
-async function listening() {
+async function listening(): Promise<{ worker: AnimationWorkerHarness; simulation: SimulationTicks; heard: () => number[][] }> {
     const worker = await animationWorker(), simulation = simulationTicks();
     worker.installed.epoch = InstalledWorld;
     worker.send({ tickRing: simulation.ring });

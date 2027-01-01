@@ -4,15 +4,17 @@
 // the CCGPU command acknowledgement console line, pose-ring publications, the IndexedDB save slot and the CCGOAL_SOLVED console line.
 import { createRequire } from 'node:module';
 import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
+import type * as Playwright from 'playwright';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
-import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
+import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase } from './.wire/curious-contraptions/wire.ts';
+import type { WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
 import { CommandKindNames, CommandOutcomeNames, SimulationPhaseNames, WorkshopRejectionNames } from './.enums/schema-tables.ts';
 import { assertRunAdvanced, assertSnapshotEqual, readSnapshot, snapshotFrom } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const { chromium } = requireMcp('playwright') as typeof import('playwright');
+const { chromium } = requireMcp('playwright') as typeof Playwright;
 
 export interface WorkshopBodyPose {
     /** Lossless decimal UInt64 at the browser observation boundary. */
@@ -407,7 +409,7 @@ export class WorkshopDriver {
         page.setDefaultNavigationTimeout(120000);
         page.on('pageerror', (err: Error) => console.error('PAGE ERROR:', err));
         page.on('worker', (worker: Worker) => {
-            worker.on('close', () => undefined);
+            worker.on('close', () => {});
         });
 
         const driver = new WorkshopDriver(browser, context, page, previewUrl);
@@ -430,7 +432,7 @@ export class WorkshopDriver {
                 this.acknowledgements.push({ error: error instanceof Error ? error.message : String(error) });
             }
         }
-        for (const waiter of [...this.consoleWaiters]) waiter();
+        for (const waiter of this.consoleWaiters) waiter(); // A waiter may remove itself: a Set allows that.
     }
 
     // Resolves true as soon as the condition holds after a console line, false if it still fails when the timeout expires.
@@ -639,9 +641,8 @@ export class WorkshopDriver {
 
     // Toggle the authored puzzle's hint through its real button (reveal on the first press, hide on the next).
     async showHint(): Promise<void> {
-        const anchor = this.currentLevel === 'first_principles' ? UI_ANCHORS.hint.first_principles
-            : this.currentLevel === 'delayed_signal' ? UI_ANCHORS.hint.delayed_signal
-            : this.currentLevel === 'domino_effect' ? UI_ANCHORS.hint.domino_effect : null;
+        const anchors: Partial<Record<WorkshopLevel, { readonly x: number; readonly y: number }>> = UI_ANCHORS.hint;
+        const anchor = anchors[this.currentLevel];
         if (!anchor) throw new Error(`Level ${this.currentLevel} has no hint button`);
         await this.clickAt(anchor.x, anchor.y);
     }
@@ -669,8 +670,7 @@ export class WorkshopDriver {
         const anchor = UI_ANCHORS.dock[this.currentLevel][mode];
         if (!anchor) throw new Error(`Unknown part mode ${mode} for level ${this.currentLevel}`);
         const y = this.currentLevel === 'free_workshop' ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
-        if (mode === 'delete') await this.construct('setPartMode(delete)', () => this.press(anchor.x, y));
-        else await this.clickAt(anchor.x, y);
+        await (mode === 'delete' ? this.construct('setPartMode(delete)', () => this.press(anchor.x, y)) : this.clickAt(anchor.x, y));
     }
 
     // Rotate the selected part about Z in 5° steps through the Workshop menu's Fine rotate row (positive steps press "Tilt +").
@@ -776,7 +776,7 @@ export class WorkshopDriver {
      *  new receiver assistance is one acknowledged edit. */
     async setPrecision(level: 'forgiving' | 'balanced' | 'precise'): Promise<void> {
         if (this.currentLevel === 'free_workshop') throw new Error('setPrecision: the free workshop has no authored precision');
-        const x = level === 'forgiving' ? 1040 : level === 'balanced' ? 1200 : 1396;
+        const x = { forgiving: 1040, balanced: 1200, precise: 1396 }[level];
         await this.openMenu();
         await this.construct(`setPrecision(${level})`, () => this.press(x, 350));
         await this.closeMenu();
@@ -867,7 +867,7 @@ export class WorkshopDriver {
                             connection.close();
                             const bytes = read.result.at(-1)?.bytes;
                             if (!(bytes instanceof Uint8Array)) { resolve(null); return; }
-                            resolve(Array.from(bytes));
+                            resolve([...bytes]);
                         };
                         transaction.onabort = () => {
                             connection.close();
@@ -911,7 +911,7 @@ export class WorkshopDriver {
                     transaction.oncomplete = () => { connection.close(); resolve(); };
                     transaction.onabort = () => { connection.close(); reject(new Error(`Construction slot write aborted: ${transaction.error?.message ?? 'no detail'}`)); };
                 };
-            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES, data: Array.from(bytes) });
+            }), { database: CONSTRUCTION_DATABASE, store: CONSTRUCTION_STORE, place: OWN_SAVES, data: [...bytes] });
     }
 
     /** Story 9A.2: opens the list of saves when the newest save fails structural pre-validation. The Workshop issues no
@@ -1135,32 +1135,22 @@ export class WorkshopDriver {
 
     // Animation telemetry methods driven by the dedicated 60 Hz WebAssembly animation worker
     async isAnimationQualified(): Promise<boolean> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.isAnimationQualified(1) === true;
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.isAnimationQualified(1) === true);
     }
 
     async readAnimationSampleCount(): Promise<number> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0;
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAnimationSampleCount(1) ?? 0);
     }
 
     async readLastAnimationSample(targetId: number | string = 2): Promise<AnimationSampleRecord | null> {
-        return await this.page.evaluate((tid: string) => {
-            return globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null;
-        }, targetId.toString());
+        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readLastAnimationSample(1, tid) ?? null, targetId.toString());
     }
 
     async readAllAnimationSamples(): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate(() => {
-            return globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? [];
-        });
+        return await this.page.evaluate(() => globalThis.WorkshopAnimation?.readAllAnimationSamples(1) ?? []);
     }
 
     async readAnimationSamplesForTarget(targetId: number | string = 2): Promise<AnimationSampleRecord[]> {
-        return await this.page.evaluate((tid: string) => {
-            return globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [];
-        }, targetId.toString());
+        return await this.page.evaluate((tid: string) => globalThis.WorkshopAnimation?.readAnimationSamplesForTarget(1, tid) ?? [], targetId.toString());
     }
 }

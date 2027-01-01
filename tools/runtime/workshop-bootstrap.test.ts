@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import type * as BootstrapModule from '../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js';
+import type * as IsolationModule from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { realmExports } from './realm-exports.js';
 
-type Isolation = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js'), 'FileError' | 'isolationQualified' | 'reportStage' | 'stopIsolation'>;
-type Bootstrap = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js'), 'BootstrapError' | 'BootstrapFailureReason'>;
+type Isolation = Pick<typeof IsolationModule, 'FileError' | 'isolationQualified' | 'reportStage' | 'stopIsolation'>;
+type Bootstrap = Pick<typeof BootstrapModule, 'BootstrapError' | 'BootstrapFailureReason'>;
 const isolationSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation.js', 'utf8');
 const bootstrapSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-bootstrap.js', 'utf8');
 const startSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-start.js', 'utf8');
@@ -28,7 +30,7 @@ const lostFailures = new Map<Scenario, { event: string; failure: () => PageEvent
     [Scenario.EngineExit, { event: 'unhandledrejection', failure: () => ({ reason: { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 } }),
         reason: /engine stopped: Program terminated with exit\(1\)/u }]
 ]);
-const unfit = (file: string) => ({ error: new SyntaxError('Unexpected end of input'), message: 'Unexpected end of input', filename: `https://game.test/${file}` });
+const unfit = (file: string): PageEvent => ({ error: new SyntaxError('Unexpected end of input'), message: 'Unexpected end of input', filename: `https://game.test/${file}` });
 const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon.svg' does not exist.";
 /** Where the site's answer about its build stops until the test lets it go on: before its start, or after its first part. */
 enum Silence { Answer = 0, Body = 1 }
@@ -53,7 +55,16 @@ const engineExit = "throw { name: 'ExitStatus', message: 'Program terminated wit
 const refusal = (): never => { throw new Error('Access is denied for this document.'); };
 const settled = (): Promise<unknown> => new Promise(resolve => { setImmediate(resolve); });
 const restartMarker = JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
-async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}) {
+interface Shown { style: { display: string }; }
+/** The page when its start has ended: what stands on it, what the player has read, and what the page did with the engine. */
+interface Page {
+    overlay: { isConnected: boolean }; splash: Shown; text: Shown; notice: Shown & { value: string }; progress: Shown & { value: number; max: number };
+    slow: { readonly textContent: string }; reload: { hidden: boolean }; explained: string[]; shown: string[]; announced: string[];
+    holdsDownload: boolean; saidWhenOtherTabFinished: string; saidBesideClosing: string | undefined;
+    readonly reloads: number; started: number; quitted: number; loaded: number; failure: unknown; receivedSizes: unknown;
+    letSiteAnswer: () => void; raise: (name: string, event: PageEvent) => void; stop: Isolation['stopIsolation']; bootstrap: Bootstrap;
+}
+async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}): Promise<Page> {
     let letSiteAnswer!: () => void; const siteAnswers = new Promise<void>(resolve => { letSiteAnswer = resolve; });
     let letOtherTabFinish!: () => void; const otherTabFinishes = new Promise<void>(resolve => { letOtherTabFinish = resolve; });
     let holdsDownload = false, saidWhenOtherTabFinished = '', saidBesideClosing: string | undefined;
@@ -74,7 +85,8 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         'status-text': text, 'status-stage': stage, 'status-amount': amount, 'status-slow': slow, 'status-reload': reload };
     const listeners = new Map<string, Set<(event: PageEvent) => void>>();
     const hears: ((event: { data: unknown }) => void)[] = [];
-    const raise = (name: string, event: PageEvent): void => { for (const listener of [...listeners.get(name) ?? []]) listener(event); };
+    // A list of its own: a listener may add or remove one while the event is told.
+    const raise = (name: string, event: PageEvent): void => { const now = [...listeners.get(name) ?? []]; for (const listener of now) listener(event); };
     const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js', addEventListener() {},
         postMessage(_request: unknown, ports: { peer: { onmessage?: (event: { data: unknown }) => void } }[]) {
             queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true, takesOver: false } }));
@@ -475,14 +487,23 @@ test('start scripts that do not fit together replace the loading screen with the
     assert.equal(h.element('status-notice').style.display, 'block'); assert.match(h.element('status-notice').textContent, /do not fit together.*Reload the page/u);
 });
 interface OldPage { mark?: string; site?: string | null; until?: Promise<void>; storage?: Map<string, string>; refused?: Refused; }
+interface PageElement extends Shown { textContent: string; hidden: boolean; }
+interface ScriptEvent { error: unknown; message: string; filename: string; }
+interface Asked { address: string; cache?: RequestCache; }
+interface InlineScript {
+    element: (id: string) => PageElement; errors: string[]; asked: Asked[]; storage: Map<string, string>; context: vm.Context;
+    /** The browser reports that a start script did not arrive. */
+    miss: (source: string) => Promise<void>;
+    readonly reloads: number; raise: (event: ScriptEvent) => void;
+}
 /** Runs the page's own first script over scripted elements: a page with this mark, on a site that shows the given build (null: it cannot be asked)
  * and answers at the given time, in a browser that refuses the page some of its storage. */
-function inlineScript({ mark = 'A', site = mark, until, storage = new Map<string, string>(), refused }: OldPage = {}) {
+function inlineScript({ mark = 'A', site = mark, until, storage = new Map<string, string>(), refused }: OldPage = {}): InlineScript {
     const page = readFileSync('CuriousContraptions.web/wwwroot/index.html', 'utf8');
     const elements = new Map(['status-splash', 'status-progress', 'status-text', 'status-stage', 'status-notice', 'status-reload'].map(id => [id, { style: { display: '' }, textContent: '', hidden: true }]));
-    const element = (id: string) => { const found = elements.get(id); assert.ok(found, id); return found; };
-    const errors: string[] = []; let raise: (event: { error: unknown; message: string; filename: string }) => void = () => {};
-    const asked: { address: string; cache?: RequestCache }[] = []; let reloads = 0;
+    const element = (id: string): PageElement => { const found = elements.get(id); assert.ok(found, id); return found; };
+    const errors: string[] = []; let raise: (event: ScriptEvent) => void = () => {};
+    const asked: Asked[] = []; let reloads = 0;
     const context = vm.createContext({ URL, document: { baseURI: 'https://game.test/build-A/', getElementById: element, querySelector: () => ({ content: mark }) },
         console: { error: (text: string) => errors.push(text) }, location: { href: 'https://game.test/', reload: () => { reloads++; } }, performance: { timeOrigin: 1000, now: () => 1 },
         sessionStorage: refused === Refused.Everything ? { getItem: refusal, setItem: refusal, removeItem: refusal }
@@ -494,13 +515,12 @@ function inlineScript({ mark = 'A', site = mark, until, storage = new Map<string
         },
         addEventListener: (_name: string, listener: typeof raise) => { raise = listener; } });
     vm.runInContext(startSource, context);
-    /** The browser reports that a start script did not arrive. */
     const miss = async (source: string): Promise<void> => {
-        const script = [...page.matchAll(/<script\b([^>]*)>/gu)].find(tag => tag[1].includes(`src="${source}"`)), handler = /onerror="([^"]*)"/u.exec(script?.[1] ?? '');
-        assert.ok(handler, `${source} has no failure handler`);
-        vm.runInContext(handler[1], context); await new Promise(resolve => { setImmediate(resolve); });
+        const script = page.match(/<script\b[^>]*>/gu)?.find(tag => tag.includes(`src="${source}"`)), handler = /onerror="(?<code>[^"]*)"/u.exec(script ?? '')?.groups?.code;
+        assert.ok(handler !== undefined, `${source} has no failure handler`);
+        vm.runInContext(handler, context); await new Promise(resolve => { setImmediate(resolve); });
     };
-    return { element, errors, asked, storage, context, miss, get reloads() { return reloads; }, raise: (event: Parameters<typeof raise>[0]) => raise(event) };
+    return { element, errors, asked, storage, context, miss, get reloads() { return reloads; }, raise: (event: ScriptEvent) => raise(event) };
 }
 
 for (const scenario of [Scenario.HttpFailure, Scenario.NetworkFailure, Scenario.InvalidJson, Scenario.InvalidManifest]) {
@@ -510,7 +530,7 @@ for (const scenario of [Scenario.HttpFailure, Scenario.NetworkFailure, Scenario.
         assert.ok(h.failure instanceof h.bootstrap.BootstrapError);
         assert.equal(h.failure.reason, scenario === Scenario.HttpFailure || scenario === Scenario.NetworkFailure
             ? h.bootstrap.BootstrapFailureReason.ManifestUnavailable : h.bootstrap.BootstrapFailureReason.ManifestInvalid);
-        assert.match(h.notice.value, /StartupFailed: download manifest is (unavailable|invalid)/u);
+        assert.match(h.notice.value, /StartupFailed: download manifest is (?:unavailable|invalid)/u);
         assert.equal(h.overlay.isConnected, true);
     });
 }

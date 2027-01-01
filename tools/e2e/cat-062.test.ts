@@ -3,8 +3,7 @@ import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
 import { WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
-import { decodeWorkshopResponse } from './workshop-wire.ts';
+import { decodeSavedConstruction, decodeWorkshopResponse, authoredState, parameter } from './workshop-wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
@@ -24,8 +23,9 @@ async function construct(driver: WorkshopDriver, route: SpringRoute): Promise<Ui
     assert.equal(ballInst.cell()!.y(), 73);
     return bytes;
 }
-async function observe(driver: WorkshopDriver, milliseconds: number, plateId = '4294968066') {
-    const samples: { sequence: string; timestamp: string; ball: WorkshopBodyPose; plate: WorkshopBodyPose }[]=[];
+interface Sample { sequence: string; timestamp: string; ball: WorkshopBodyPose; plate: WorkshopBodyPose }
+async function observe(driver: WorkshopDriver, milliseconds: number, plateId = '4294968066'): Promise<Sample[]> {
+    const samples: Sample[]=[];
     let previousSequence = -1n, previousTime = -1n;
     const started=Date.now();
     while(Date.now()-started<milliseconds){
@@ -41,7 +41,7 @@ async function observe(driver: WorkshopDriver, milliseconds: number, plateId = '
     }
     return samples;
 }
-function assertDrop(samples: Awaited<ReturnType<typeof observe>>, route: SpringRoute): void {
+function assertDrop(samples: Sample[], route: SpringRoute): void {
     assert.ok(samples.length>60,'More than60 distinct physical publications');
     assert.ok(BigInt(samples.at(-1)!.timestamp)-BigInt(samples[0].timestamp)>2_000_000_000n,'Committed capture time progresses over two seconds');
     const compressed=Math.min(...samples.map(sample=>sample.plate.py));
@@ -142,15 +142,14 @@ for(const configuration of [SpringConfiguration.SoftUndamped,SpringConfiguration
             await construct(driver,SpringRoute.Centred);
             const settings=configurations[configuration];
             await driver.selectPartAt(720,485);
-            if(settings.tilt!==0)await driver.tiltSelectedByFineRotate(settings.tilt/5);
-            else{
+            if(settings.tilt===0){
                 await driver.clickAt(130,790);
                 for(const [y,value] of [[622,settings.stiffness],[662,settings.damping]]){
                     await driver.clickAt(100,y);await driver.page.keyboard.press('Meta+A');
                     await driver.page.keyboard.type(String(value),{delay:40});await driver.page.keyboard.press('Enter');
                 }
                 await driver.clickAt(130,744);
-            }
+            }else await driver.tiltSelectedByFineRotate(settings.tilt/5);
             const { slot: construction } = await driver.save();
             const constFb=decodeSavedConstruction(construction);
             const boardInst=constFb.construction()!.instances(1)!;

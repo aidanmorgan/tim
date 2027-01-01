@@ -15,8 +15,10 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 |---|---|
 | ast-grep, `05d9b3ca` | `no-async-void` also refuses an async lambda given to an event or an `Action` |
 | Rules that find real faults | 30 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/` except `tools/e2e` |
-| One style | the explicit types and the one form for each thing |
-| Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`; with them go on `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort` |
+| One style, `6c296eba` | 7 rules, repaired by `oxlint --fix` alone; its message holds the command, which another lane can run on its own files |
+| One style, `92088337` | `prefer-template`, `typescript/prefer-enum-initializers`, `typescript/no-inferrable-types`; repaired by a script, which cannot be run again elsewhere |
+| One style, by hand | 17 rules: `typescript/method-signature-style`, `typescript/explicit-module-boundary-types`, `unicorn/switch-case-braces`, `import/first`, `unicorn/no-useless-undefined`, `unicorn/prefer-spread`, `func-names`, `unicorn/no-useless-spread`, `arrow-body-style`, `prefer-named-capture-group`, `unicorn/no-negated-condition`, `unicorn/prefer-ternary`, `unicorn/no-lonely-if`, `import/no-duplicates`, `no-duplicate-imports`, `unicorn/prefer-class-fields`, `unicorn/prefer-global-this`. Every other file is also repaired for the 12 rules in the next row |
+| Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`. With them go on, first, `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort`; and of the style rules `typescript/explicit-function-return-type` (`allowExpressions`), `typescript/consistent-type-imports`, `typescript/no-import-type-side-effects`, `typescript/consistent-type-definitions`, `import/consistent-type-specifier-style`, `no-nested-ternary`, `unicorn/no-array-for-each`, `require-unicode-regexp`, `curly` (`multi-line`), `unicorn/import-style`, `unicorn/relative-url-style` (`always`) and `unicorn/prefer-at` |
 
 # Rules that stay off
 
@@ -40,6 +42,14 @@ The eight rules that wait for the files of other lanes have findings in those fi
 
 `tsconfig.shipped.json` names its own libraries. The harnesses may sort with `toSorted`; the shipped code may not, because older browsers lack it, and the compiler refuses it there.
 
+`unicorn/relative-url-style` is set to `always`, because knip finds a script that is started by its address only when that reads `new URL('./x.js', import.meta.url)`.
+
+`no-duplicate-imports` allows one import of types beside one of values from the same module: `import/consistent-type-specifier-style` asks for that form.
+
+`tools/runtime/external-runtime.d.ts` declares a module with a pattern for its name, and TypeScript refuses a relative import in one. `tsconfig.runtime.json` therefore gives `worker-contracts.ts` a name of its own.
+
+`lastOf` in `tools/e2e/last-of.ts` gives the last recorded row, and says so when there is none. Before, that failed on a property of `undefined`.
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
@@ -56,6 +66,16 @@ The repaired behaviour stands in each function that both sides had changed: the 
 - The code check names the settings file to oxlint (`-c .oxlintrc.json`). Without it, a settings file in a subfolder takes over for that folder and can switch a rule off, which `active-rules.ts` would not see. The tree has no such file.
 - In the event ring's stress test, a thread with an unknown role now stops at the check of its data, with an uncaught error. Before, it sent the error as a message. The test fails either way.
 - In the playtest tool, a port that cannot be opened ends the start with its reason. Before, it waited for ever.
+
+The style rules change no behaviour. The compiled scripts of the shipped files, compared with those of `79bf418b`, differ in these points and in layout only. The enums of the wire schema are still written out as numbers, and no script imports anything new.
+
+- All scripts: `length > 0` for `length !== 0` or a bare `length`, and templates for joined texts.
+- `event-ring-cursor.js`: capitals in hexadecimal numbers, three fields with their first values in place of a constructor, and one `for` loop in place of `forEach`.
+- `workshop-bootstrap.js`: two caught values are named `error`; the start function has a name, `startGame`; the choice between two notices has a line of its own; `append` for `appendChild`; a list spread in place of `concat`; `/u` on one pattern.
+- `workshop-client.js`: two imports stand at the top; the choice of the waiting state is a function, `waitingState`; `new Uint8Array(session)` for `session.slice()`; an empty function for one that returns `undefined`; `String.raw` for a doubled backslash.
+- `workshop-isolation-worker.js`: `globalThis` for `self`, which is the same object in a worker; `null` for `undefined` when the browser's store has no answer, which the next line treats alike. The harness's stand-in now makes the worker's scope its global object, as a browser does.
+- `workshop-isolation.js`: `./` before the worker's file name, which gives the same address.
+- `workshop-start.js`: the build's pattern has a named group and `/u`.
 
 # Checks
 

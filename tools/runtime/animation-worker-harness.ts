@@ -19,7 +19,20 @@ class ControlledPort {
     start(): void {} close(): void { this.closed++; this.onmessage = null; }
 }
 
-export async function animationWorker() {
+/** The worker under test: what it was given, what it did with it, and the ways to speak to it. */
+export interface AnimationWorkerHarness {
+    imports: AnimationImports;
+    controls: Uint8Array[]; reads: Uint8Array[]; messages: Posted[]; deliveries: Uint8Array[];
+    installed: { epoch: number }; wanted: { tick: number }; served: { turns: number; deliveriesBefore: number[]; readsBeforeControl: number[] };
+    turn: () => void;
+    receive: (data: unknown, ports?: readonly MessagePort[]) => void;
+    send: (data: unknown, ports?: readonly MessagePort[]) => void;
+    failures: () => number;
+    close: () => void;
+    readonly attachments: number; readonly closed: number; readonly ownedClosed: number; readonly browserControls: number;
+}
+
+export async function animationWorker(): Promise<AnimationWorkerHarness> {
     let imports!: AnimationImports, service!: () => void;
     let attachments = 0, closed = 0, browserControls = 0;
     class ObservedCursor extends eventRingCursor.EventRingCursor {
@@ -55,7 +68,7 @@ export async function animationWorker() {
         Number, Error, Map, BigInt, console, setInterval: (callback: () => void) => { service = callback; return 1; }, clearInterval: () => {} });
     const module = new vm.SourceTextModule(source, { context });
     const synthetic = (values: Record<string, unknown>): vm.SyntheticModule => new vm.SyntheticModule(Object.keys(values),
-        function () { for (const [name, value] of Object.entries(values)) this.setExport(name, value); }, { context });
+        function setExports() { for (const [name, value] of Object.entries(values)) this.setExport(name, value); }, { context });
     await module.link(name => {
         if (name === './_framework/dotnet.js') return synthetic({ dotnet: { withModuleConfig() { return this; }, create: () => Promise.resolve(runtime) } });
         if (name === '../event-ring-cursor.js') return synthetic({ ...eventRingCursor, EventRingCursor: ObservedCursor });

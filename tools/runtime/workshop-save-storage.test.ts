@@ -5,9 +5,10 @@ import vm from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import * as eventRing from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
+import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 import { realmExports } from './realm-exports.js';
 
-type Api = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), 'saveConstruction' | 'loadConstructions' | 'deleteConstructions'>;
+type Api = Pick<typeof ClientModule, 'saveConstruction' | 'loadConstructions' | 'deleteConstructions'>;
 class StorageRequest extends EventTarget {
     onsuccess: ((event: Event) => void) | null = null;
     result: unknown;
@@ -20,7 +21,19 @@ interface Transaction { readonly request: StorageRequest; oncomplete?: () => voi
 /** What a browser does with the page's request to open its database. */
 interface Opening { result: unknown; error: Error | null; onupgradeneeded?: () => void; onblocked?: () => void; onerror?: () => void; onsuccess?: () => void; }
 const own = 'saved';
-async function harness(initial?: unknown, open = (request: Opening) => { request.onsuccess?.(); }, time = 0) {
+interface StorageHarness {
+    api: Api; stores: string[]; deletedDatabases: string[];
+    readonly current: Transaction; readonly durable: unknown; readonly closed: number;
+    /** Ends when the page has opened its next transaction. */
+    opened: () => Promise<void>;
+}
+/** What the page's client imports. The start of the page is not under test here. */
+function clientImports(name: string): Record<string, unknown> {
+    if (name.includes('tick-ring')) return tickRing;
+    if (name.includes('event-ring')) return eventRing;
+    return { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, stopIsolation: () => {}, reportStage: () => {} };
+}
+async function harness(initial?: unknown, open = (request: Opening): void => { request.onsuccess?.(); }, time = 0): Promise<StorageHarness> {
     const stores: string[] = [], deletedDatabases: string[] = [];
     let durable = new Map<number, Entry>(initial === undefined ? [] : [[1, { place: own, time, bytes: initial }]]);
     let current!: Transaction, closed = 0, last = durable.size;
@@ -28,7 +41,7 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
     let transactionOpened = new Promise<void>(resolve => { opened = resolve; });
     const database = {
         close() { closed++; },
-        createObjectStore(name: string) { stores.push(name); return { createIndex() { return undefined; } }; },
+        createObjectStore(name: string) { stores.push(name); return { createIndex() {} }; },
         transaction(_store: string, mode: string) {
             const draft = new Map(durable), waiting: StorageRequest[] = [];
             const ask = (work: () => unknown): StorageRequest => { const request = new StorageRequest(work); waiting.push(request); return request; };
@@ -73,9 +86,8 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
     });
     const module = new vm.SourceTextModule(readFileSync('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8'), { context });
     await module.link(name => {
-        const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing : name.includes('event-ring') ? eventRing
-            : { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, stopIsolation: () => {}, reportStage: () => {} };
-        return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
+        const values = clientImports(name);
+        return new vm.SyntheticModule(Object.keys(values), function setExports() { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();
     return { api: realmExports<Api>(module.namespace, ['saveConstruction', 'loadConstructions', 'deleteConstructions']), stores, deletedDatabases, get current() { return current; }, get durable() { return durable.get(1)?.bytes; }, get closed() { return closed; },

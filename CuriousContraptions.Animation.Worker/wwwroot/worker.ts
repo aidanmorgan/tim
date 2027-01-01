@@ -1,7 +1,8 @@
-declare const self: { postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { TickRingReader } from '../tick-ring.js';
+
+declare const self: { postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
 function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {

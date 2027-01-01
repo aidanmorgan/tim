@@ -48,7 +48,8 @@ function flatten(root: string, value: unknown): SnapshotEntry[] {
         if (EXCLUDED_PATHS.has(path)) return;
         if (Array.isArray(field)) {
             add(`${path}.length`, field.length);
-            field.forEach((row: unknown, index) => visit(`${path}[${rowKey(row, index)}]`, row));
+            const rows: readonly unknown[] = field;
+            for (const [index, row] of rows.entries()) visit(`${path}[${rowKey(row, index)}]`, row);
         } else if (field !== null && typeof field === 'object') {
             for (const [key, child] of Object.entries(field)) visit(`${path}.${key}`, child);
         } else if (field === null || typeof field === 'number' || typeof field === 'bigint' ||
@@ -98,7 +99,8 @@ export function assertLoadRestores(expected: RunResetSnapshot, loaded: RunResetS
 
 function display(value: SnapshotValue | undefined): string {
     if (Object.is(value, -0)) return '-0';
-    return typeof value === 'bigint' ? `${value}n` : typeof value === 'string' ? JSON.stringify(value) : String(value);
+    if (typeof value === 'bigint') return `${value}n`;
+    return typeof value === 'string' ? JSON.stringify(value) : String(value);
 }
 
 function compare(expected: RunResetSnapshot, actual: RunResetSnapshot, label: string, ignored: ReadonlySet<string>): void {

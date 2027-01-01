@@ -13,7 +13,7 @@ enum LoadStep { Runtime = 0, Exports = 1 }
 interface Posted { failure?: boolean; fileFailure?: boolean; memoryFailure?: boolean; detail?: string }
 const lostFile = new Error('dotnet.native.wasm could not be downloaded');
 
-async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
+async function load(path: string, failing: LoadStep, cause: Error = lostFile): Promise<{ posted: Posted[]; closed: number; cause: Error }> {
     const posted: Posted[] = [];
     let closed = 0;
     const step = (current: LoadStep): Promise<void> => current === failing ? Promise.reject(cause) : Promise.resolve();
@@ -33,7 +33,7 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     await worker.link(name => {
         const values = modules[name];
         if (!values) throw new Error(`Unexpected worker import ${name}`);
-        return new vm.SyntheticModule(Object.keys(values), function () {
+        return new vm.SyntheticModule(Object.keys(values), function setExports() {
             for (const [key, value] of Object.entries(values)) this.setExport(key, value);
         }, { context });
     });

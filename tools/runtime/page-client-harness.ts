@@ -17,7 +17,21 @@ interface PlatformConnection {
     schedule: (control: Uint8Array) => void;
 }
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
-export async function pageClient(connection?: PlatformConnection) {
+type ClientApi = Pick<typeof ClientModule, typeof clientExports[number]>;
+export interface PageClientHarness {
+    api: ClientApi; id: number;
+    deliver: (data: unknown) => void;
+    deliverEvents: (buffer: SharedArrayBuffer) => void;
+    dispose: () => void;
+}
+/** What the page's client imports. The start of the page is not under test here. */
+function clientImports(specifier: string): Record<string, unknown> {
+    if (specifier.includes('tick-ring')) return tickRing;
+    if (specifier.includes('event-ring-cursor')) return { EventRingCursor, eventDelivery };
+    return { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+        stopIsolation: () => {}, reportStage: () => {} };
+}
+export async function pageClient(connection?: PlatformConnection): Promise<PageClientHarness> {
     const workers: PlatformWorker[] = [];
     class PlatformWorker {
         onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -43,16 +57,13 @@ export async function pageClient(connection?: PlatformConnection) {
     const source = await fs.readFile('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8');
     const module = new vm.SourceTextModule(source, { context });
     await module.link(specifier => {
-        const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
-            ? { EventRingCursor, eventDelivery }
-            : { FileError: class extends Error {}, MemoryError: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
-                stopIsolation: () => {}, reportStage: () => {} };
-        return new vm.SyntheticModule(Object.keys(exports), function () {
+        const exports = clientImports(specifier);
+        return new vm.SyntheticModule(Object.keys(exports), function setExports() {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
         }, { context });
     });
     await module.evaluate();
-    const api = realmExports<Pick<typeof ClientModule, typeof clientExports[number]>>(module.namespace, clientExports);
+    const api = realmExports<ClientApi>(module.namespace, clientExports);
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1),
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});

@@ -53,7 +53,7 @@ const workshopStart = (() => {
     async function newBuildPublished(): Promise<boolean> {
         try {
             const answer = await fetch(site.href, { cache: 'reload' });
-            const published = answer.ok ? /<meta name="build" content="([^"]*)">/u.exec(await answer.text())?.[1] : undefined;
+            const published = answer.ok ? /<meta name="build" content="(?<build>[^"]*)">/u.exec(await answer.text())?.groups?.['build'] : undefined;
             return published !== undefined && published !== pageMark();
         } catch { return false; } // No connection: a failed start shows its own reason.
     }

@@ -2,13 +2,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-
-const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy, declaredSocket } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+
+const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
+const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
+
+interface Accounting { unique:Buffer[]; debit:number; credit:number }
+interface Payment { tick:bigint; debit:number }
+interface Transfers { credits:number[]; paid:Payment[][]; debit:number; credit:number }
+interface IndicatorPicture { gold:number; marks:boolean[]; terminal:boolean }
 
 function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]): void {
     const saved = decodeSavedConstruction(bytes);
@@ -25,7 +30,7 @@ function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]): 
         assert.equal(edge.toSocket(), declaredSocket(construction, targetId, PortRole.PowerIn));
     }
 }
-function accounting(reads:Buffer[], stores:number) {
+function accounting(reads:Buffer[], stores:number): Accounting {
     const commits=new Map<string, WorkshopResponse>(), unique:Buffer[]=[];
     let debit=0, credit=0, previous: WorkshopResponse | undefined;
     for(const read of reads) {
@@ -61,9 +66,9 @@ function accounting(reads:Buffer[], stores:number) {
     }
     return {unique,debit,credit};
 }
-function assertTransfers(published:Buffer[], stores:number, depleted=false) {
+function assertTransfers(published:Buffer[], stores:number, depleted=false): Transfers {
     const transfer=accounting(published,stores),reads=transfer.unique;
-    const paid=Array.from({length:stores},()=>[] as {tick:bigint,debit:number}[]);
+    const paid=Array.from({length:stores},()=>[] as Payment[]);
     const credits=Array.from({length:stores},()=>0); let finalTick:bigint|undefined;
     for(const read of reads) {
         const res = decodeWorkshopResponse(read);
@@ -268,7 +273,7 @@ async function configure(driver:WorkshopDriver,capacity:number,power:number,frac
     await waitForPixel(driver,200,770,(r,g,b)=>!isDropdownPopup(r,g,b),'the closed Enabled dropdown');
     await driver.commitAt(130,746);await driver.page.keyboard.press('Escape');
 }
-async function indicatorPicture(driver:WorkshopDriver,name:string) {
+async function indicatorPicture(driver:WorkshopDriver,name:string): Promise<IndicatorPicture> {
     const image=await driver.page.screenshot({path:`.anvil/battery-${name}.png`});
     const png=PNG.sync.read(image);
     // Fixed actual-UI battery placement; counts are local rendered gold pixels, not animation telemetry.
@@ -310,7 +315,7 @@ test('Battery disconnected authored settings and rendered charge thresholds rest
             assert.equal(energyStore(read, read.contactWorks(0)!.store()).supplied(),0);assert.equal(read.electrical(0)!.enabled(),ElectricalEnable.Disabled);
             for(let mark=0;mark<5;mark++) {
                 assert.equal((await driver.readLastAnimationSample(String((4n<<32n)+BigInt(mark))))?.value,
-                    mark===0?0:(fraction>=mark*.25?1:0));
+                    mark>0&&fraction>=mark*.25?1:0);
             }
             const picture=await indicatorPicture(driver,`fraction-${fraction}`);assert.ok(picture.gold>previousGold,'Each charge threshold lights one more rendered mark');previousGold=picture.gold;
             assert.deepEqual(picture.marks,[.25,.5,.75,1].map(threshold=>fraction>=threshold));assert.equal(picture.terminal,false);

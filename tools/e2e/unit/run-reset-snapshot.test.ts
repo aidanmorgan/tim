@@ -8,11 +8,13 @@ import {
     CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, InventoryRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
     PhysicalStepProfile, PresentationCadence, PuzzleRecordT, Quat4fT, ResponseKind, RunControlRecordT, SavedConstruction, SavedConstructionT,
     SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
-    WorkshopResponseT, ConstructionRecordT,
+    ConstructionRecordT,
 } from '../.wire/curious-contraptions/wire.ts';
+import type { WorkshopResponseT } from '../.wire/curious-contraptions/wire.ts';
 import { authoredState, decodeSavedConstruction, decodeWorkshopResponse, encodeWorkshopResponse } from '../workshop-wire.ts';
 import type { MockResponseParams } from '../workshop-wire.ts';
 import { assertLoadRestores, assertRunAdvanced, assertSnapshotEqual, committedEnable, readSnapshot, snapshotFrom, snapshotValue } from '../run-reset-snapshot.ts';
+import type { RunResetSnapshot } from '../run-reset-snapshot.ts';
 import { pipeLength } from '../tube-mouths.ts';
 import { rootIdentifier } from '../../runtime/wire-frame.ts';
 
@@ -84,7 +86,7 @@ function saved(options: SaveOptions = {}): Uint8Array {
     return builder.asUint8Array();
 }
 
-function snapshot(read = response(), save = saved()) {
+function snapshot(read = response(), save = saved()): RunResetSnapshot {
     return snapshotFrom(read, save, BENCH);
 }
 
@@ -107,7 +109,7 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
 
     test('Pipe length selects its parameter key even when another parameter precedes it', () => {
         const pipeId = 1;
-        const pipeSnapshot = (length?: number | null) => snapshot(response(), saved({ pipeId: BigInt(pipeId), length }));
+        const pipeSnapshot = (length?: number | null): RunResetSnapshot => snapshot(response(), saved({ pipeId: BigInt(pipeId), length }));
         assert.equal(pipeLength(pipeSnapshot(), pipeId), Math.fround(3.6));
         assert.throws(() => pipeLength(pipeSnapshot(null), pipeId), /saved no length/u);
     });
@@ -118,7 +120,7 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
     });
 
     test('negative zero differs from positive zero and decoded NaNs compare equal', () => {
-        const atX = (x: number) => snapshot(response({ bodies: [{ ...bodies[0], velocity: { x } }, bodies[1]] }));
+        const atX = (x: number): RunResetSnapshot => snapshot(response({ bodies: [{ ...bodies[0], velocity: { x } }, bodies[1]] }));
         assert.throws(() => assertSnapshotEqual(atX(0), atX(-0)), /velocity\.x 0≠-0/u);
         assertSnapshotEqual(atX(Number.NaN), atX(Number.NaN));
     });
@@ -335,7 +337,7 @@ describe('Run/Reset admission checks and physical change', () => {
     });
 
     test('a nonfinite-only change in either direction does not witness Run', () => {
-        function withVelocity(x: number, tick: bigint) {
+        function withVelocity(x: number, tick: bigint): RunResetSnapshot {
             return readSnapshot(response({ tick, bodies: [{ ...bodies[0], velocity: { x } }, bodies[1]] }));
         }
         for (const value of [Number.NaN, Infinity, -Infinity]) {
@@ -345,7 +347,7 @@ describe('Run/Reset admission checks and physical change', () => {
     });
 
     test('different decoded memory diagnostics do not witness Run and still differ for Reset and Load', () => {
-        function diagnostic(usedAfter: bigint, tick = 0n, count = 0) {
+        function diagnostic(usedAfter: bigint, tick = 0n, count = 0): RunResetSnapshot {
             const decoded = decodeWorkshopResponse(response({
                 tick, activationMemory: [{ node: 3n, kind: 6, count }],
             })).unpack();

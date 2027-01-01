@@ -6,7 +6,7 @@ import test from 'node:test';
 
 // Blind hunter 13 (Story 9.4b): WorkshopDriver.close() threw from each suite's `finally`, replacing the test's own failure.
 // Its findings now go through workshop-close-findings.ts; these fixtures run under a real node:test runner.
-function run(scenario: CloseFindingScenario, reporter = 'spec') {
+function run(scenario: CloseFindingScenario, reporter = 'spec'): { status: number | null; output: string } {
     const { NODE_TEST_CONTEXT: _, ...parentEnvironment } = process.env;
     const env = { ...parentEnvironment, CLOSE_FINDING_SCENARIO: String(scenario) };
     const result = spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, new URL('./runtime/close-findings-fixture.js', import.meta.url).pathname], { encoding: 'utf8', env });

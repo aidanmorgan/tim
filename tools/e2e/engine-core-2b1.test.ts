@@ -91,7 +91,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         driver.page.on('console', failureHandler);
         const intact = (await driver.save()).slot;
         const bench = authoredState(intact);
-        const identifier = intact.slice(); identifier[8] ^= 0x20; // another root's identifier
+        const identifier = new Uint8Array(intact); identifier[8] ^= 0x20; // another root's identifier
         const damaged: [string, Uint8Array][] = [
             ['truncated', intact.slice(0, -1)],
             ['trailing byte', Uint8Array.from([...intact, 0])],
@@ -133,7 +133,7 @@ describe('ENGINE-CORE-2b1: Host Validation & Error Lane Removal (Direct SAB Pose
         const at = Array.from({ length: intact.length - needle.length + 1 }, (_, i) => i)
             .filter(i => needle.every((byte, j) => intact[i + j] === byte));
         assert.equal(at.length, 1, 'the save holds the element id exactly once');
-        const unknown = intact.slice();
+        const unknown = new Uint8Array(intact);
         unknown.set(new TextEncoder().encode('kite'), at[0]! + 4);
         await driver.writeSavedSlot(unknown);
         const refusal = await driver.loadRefused();

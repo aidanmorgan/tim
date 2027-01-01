@@ -148,7 +148,7 @@ export class TickRingReader {
 
     /** A copy of `record`'s bytes, or nothing when it is overwritten, being written or not yet there. */
     read(record: number): Uint8Array<ArrayBuffer> | undefined {
-        return this.#load(record, (words, slot) => {
+        return this.#load(record, (words, slot): Uint8Array<ArrayBuffer> | undefined => {
             const length = Atomics.load(words, slot + LENGTH);
             // A header read while it changes can state any length; the sequence refuses the copy afterwards.
             if (length > Atomics.load(words, PAYLOAD_WORDS_WORD) * 4) return undefined;

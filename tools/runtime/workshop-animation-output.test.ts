@@ -6,8 +6,10 @@ import { animationWorker } from './animation-worker-harness.js';
 // The managed worker writes each of its answers into the same memory. A batch that is dropped or replaced here is a moment the page cannot draw.
 test('every batch and every answer reaches the page once, in order and as it was when it was sent, and none after disposal', async () => {
     const worker = await animationWorker();
-    const posted = (): string[] => worker.messages.flatMap(message => message.animationBatch ? [`batch ${message.animationBatch[0]}`] :
-        message.animationOutput ? [`answer ${message.animationOutput[0]}`] : []);
+    const posted = (): string[] => worker.messages.flatMap(message => {
+        if (message.animationBatch) return [`batch ${message.animationBatch[0]}`];
+        return message.animationOutput ? [`answer ${message.animationOutput[0]}`] : [];
+    });
     const reused = new Uint8Array(1);
     const send = (kind: 'batch' | 'reply', value: number): void => { reused[0] = value; worker.imports[kind](reused); };
     send('batch', 1); send('batch', 2); send('reply', 3); send('batch', 4);

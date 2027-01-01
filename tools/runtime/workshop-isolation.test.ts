@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import type * as IsolationModule from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 import { realmExports } from './realm-exports.js';
 
@@ -10,7 +11,7 @@ const startSource = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/
 const source = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/workshop-isolation.js', import.meta.url), 'utf8');
 const isolationExports = ['FileError', 'prepareIsolation', 'requireIsolation', 'watchIsolation', 'isolationQualified', 'waitForQualification',
     'stopIsolation', 'startupMilliseconds'] as const;
-type IsolationApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js'), typeof isolationExports[number]>;
+type IsolationApi = Pick<typeof IsolationModule, typeof isolationExports[number]>;
 interface Port { close: () => void; onmessage?: ((event: { data: unknown }) => void) | null; }
 /** What a changed worker does when it is asked: it takes over and activates, takes over and is then replaced, takes over and is stopped before it
  * answers, must wait, is replaced before it answers, or answers as the worker of the previous version does. */
@@ -20,14 +21,34 @@ enum Leaves { Unanswered = 0, Answered = 1 }
 /** A silent worker does not answer the policy question before answerLate. */
 interface Options { leaves?: Leaves; silent?: boolean; isolated?: boolean; heldRegistration?: boolean; storage?: Map<string, string>; origin?: number; reply?: unknown; waiting?: Changed; installing?: Changed; published?: Changed; wrongController?: boolean; waitingOnReply?: boolean; initiallyControlled?: boolean; hardReload?: boolean; serviceWorkers?: boolean; site?: Site; refuseStorage?: boolean; }
 type Site = () => { ok: boolean; page: string };
+/** A service worker as the page sees it: its state, who listens for a change of it, and its end of the handshake. */
+interface StandInWorker {
+    scriptURL?: string; state: string;
+    addEventListener: (name: string, callback: () => void) => void;
+    removeEventListener: (name: string, callback: () => void) => void;
+    postMessage: (message: { policyRequest?: boolean }, ports: { peer: Port }[]) => void;
+}
+interface ScreenElement { style: object; textContent: string; hidden: boolean; }
+interface Harness {
+    /** The start fails; what the player then reads, and whether the page loads itself again. */
+    fail: (missingFile?: boolean) => Promise<{ reads: string; restarts: boolean }>;
+    /** An error as the browser itself makes it for the page. */
+    errorOfPage: (name: 'TypeError' | 'Error') => unknown;
+    api: IsolationApi; timers: Map<number, () => void>; failures: Error[]; stages: LoadingStage[]; storage: Map<string, string>;
+    admitRegistration: () => void; refuseRegistration: (error: unknown) => void;
+    readonly reloads: number;
+    prepare: () => Promise<boolean>; advance: (value: number) => void; expire: () => void;
+    closeOtherTab: () => void; answerLate: () => void; changeController: () => void;
+}
 const page = (build: string): string => `<head>\n    <meta name="build" content="${build}">\n</head>`;
-const changedWorker = (changed: Changed | undefined, alone = () => false) => {
+const changedWorker = (changed: Changed | undefined, alone = () => false): StandInWorker | null => {
     if (changed === undefined) return null;
     const listeners = new Set<() => void>();
-    const worker = { state: 'installed', addEventListener(_name: string, callback: () => void) { listeners.add(callback); },
+    const worker: StandInWorker = { state: 'installed', addEventListener(_name: string, callback: () => void) { listeners.add(callback); },
         removeEventListener(_name: string, callback: () => void) { listeners.delete(callback); },
         postMessage(_request: unknown, ports: { peer: Port }[]) {
-            const become = (state: string): NodeJS.Immediate => setImmediate(() => { worker.state = state; for (const callback of [...listeners]) callback(); });
+            // As in a browser, those who listen when an event comes hear it: a list of its own, because a callback may add or remove one.
+            const become = (state: string): NodeJS.Immediate => setImmediate(() => { worker.state = state; const now = [...listeners]; for (const callback of now) callback(); });
             if (changed === Changed.Replaced) { become('redundant'); return; }
             if (changed === Changed.StoppedAfterwards) { become('activated'); return; }
             if (changed === Changed.PreviousVersion) { queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true } })); return; }
@@ -40,10 +61,10 @@ const changedWorker = (changed: Changed | undefined, alone = () => false) => {
 
 async function harness({ isolated = true, heldRegistration = false, storage = new Map(), origin = 100000,
     reply = { policyReady: true }, waiting, installing, published, wrongController = false, waitingOnReply = false, initiallyControlled = true, hardReload = false, serviceWorkers = true,
-    site = () => ({ ok: true, page: page('A') }), refuseStorage = false, leaves, silent = false }: Options = {}) {
+    site = () => ({ ok: true, page: page('A') }), refuseStorage = false, leaves, silent = false }: Options = {}): Promise<Harness> {
     const refusal = (): never => { throw new Error('Access is denied for this document.'); };
-    const elements = new Map<string, { style: object; textContent: string; hidden: boolean }>();
-    const element = (id: string) => { const found = elements.get(id) ?? { style: {}, textContent: '', hidden: true }; elements.set(id, found); return found; };
+    const elements = new Map<string, ScreenElement>();
+    const element = (id: string): ScreenElement => { const found = elements.get(id) ?? { style: {}, textContent: '', hidden: true }; elements.set(id, found); return found; };
     let elapsed = 0, nextTimer = 0, reloads = 0, otherTabOpen = true, answerLate = (): void => {};
     const stages: LoadingStage[] = [];
     let admitRegistration = (): void => {}, refuseRegistration: (error: unknown) => void = () => {};
@@ -53,23 +74,23 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
         active: initiallyControlled ? { state: 'activated' } : undefined };
     const timers = new Map<number, () => void>(), listeners = new Map<string, Set<() => void>>(), failures: Error[] = [];
     /** The present worker, or the one that another tab has let take over from it. */
-    const servingWorker = (goes?: Leaves) => {
+    const servingWorker = (goes?: Leaves): StandInWorker => {
         const watching = new Set<() => void>();
-        const worker = { scriptURL: wrongController ? 'https://example.test/foreign.js' : 'https://example.test/tim/workshop-isolation-worker.js', state: 'activated',
+        const worker: StandInWorker = { scriptURL: wrongController ? 'https://example.test/foreign.js' : 'https://example.test/tim/workshop-isolation-worker.js', state: 'activated',
             addEventListener(_name: string, callback: () => void) { watching.add(callback); }, removeEventListener(_name: string, callback: () => void) { watching.delete(callback); },
-            postMessage(message: { policyRequest?: boolean }, ports: { peer: Port }[]) { if (message.policyRequest === true) {
+            postMessage(message, ports) { if (message.policyRequest === true) {
                 queueMicrotask(() => {
                     if (silent) { answerLate = () => ports[0].peer.onmessage?.({ data: reply }); return; }
                     if (waitingOnReply) registration.waiting = changedWorker(Changed.TakesOver);
                     if (goes !== undefined) { worker.state = 'redundant'; setImmediate(() => replaceController(servingWorker())); }
-                    if (goes === Leaves.Unanswered) for (const callback of [...watching]) callback();
+                    if (goes === Leaves.Unanswered) { const now = [...watching]; for (const callback of now) callback(); }
                     else ports[0].peer.onmessage?.({ data: reply });
                 });
             } } };
         return worker;
     };
     const controller = servingWorker(leaves);
-    const replaceController = (next: object): void => { serviceWorker.controller = next; for (const callback of [...listeners.get('controllerchange') ?? []]) callback(); };
+    const replaceController = (next: object): void => { serviceWorker.controller = next; const now = [...listeners.get('controllerchange') ?? []]; for (const callback of now) callback(); };
     const serviceWorker = {
         controller: (initiallyControlled && !hardReload ? controller : null) as object | null,
         addEventListener(name: string, callback: () => void) { const callbacks = listeners.get(name) ?? new Set<() => void>(); callbacks.add(callback); listeners.set(name, callbacks); },
@@ -109,18 +130,17 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     await module.evaluate();
     const api = realmExports<IsolationApi>(module.namespace, isolationExports);
     return {
-        /** The start fails; what the player then reads, and whether the page loads itself again. */
         fail: async (missingFile = true) => {
             const before = reloads;
             await realmExports<Pick<typeof workshopStart, 'recover'>>(vm.runInContext('workshopStart', context), ['recover']).recover('It failed.', missingFile);
             return { reads: element('status-notice').textContent, restarts: reloads > before };
         },
-        /** An error as the browser itself makes it for the page. */
         errorOfPage: (name: 'TypeError' | 'Error'): unknown => vm.runInContext(`new ${name}('The script did not come.')`, context),
         api, timers, failures, stages, storage, admitRegistration, refuseRegistration, get reloads() { return reloads; },
         prepare: () => api.prepareIsolation(error => { failures.push(error instanceof Error ? error : new Error(String(error))); }, stage => { stages.push(stage); }),
         advance: (value: number) => { elapsed = value; },
-        expire: () => { for (const [id, callback] of [...timers]) { timers.delete(id); callback(); } },
+        // Only the timers that are set now: a callback may set another one.
+        expire: () => { const due = [...timers]; for (const [id, callback] of due) { timers.delete(id); callback(); } },
         closeOtherTab: () => { otherTabOpen = false; }, answerLate: () => answerLate(),
         changeController: () => replaceController({})
     };
@@ -282,7 +302,7 @@ test('a changed worker that is stopped before it answers still loads the page ag
 });
 // Defect: without a service worker the page forgets that a new build has restarted it, and two builds by turns restart it without end.
 test('a browser without service workers starts again for a new build only once', async () => {
-    const storage = new Map(), site = () => ({ ok: true, page: page('B') });
+    const storage = new Map(), site: Site = () => ({ ok: true, page: page('B') });
     const first = await harness({ storage, site, serviceWorkers: false }); assert.equal(await first.prepare(), false);
     assert.equal((await first.fail()).restarts, true);
     const second = await harness({ storage, site, serviceWorkers: false, origin: 101000 }); await second.prepare();
@@ -298,7 +318,7 @@ for (const [name, options] of held) {
         assert.doesNotThrow(() => h.api.requireIsolation());
     });
 }
-const seconds = async (h: Awaited<ReturnType<typeof harness>>, count: number): Promise<void> => { for (let second = 0; second <= count; second++) { await new Promise(resolve => { setImmediate(resolve); }); h.expire(); } };
+const seconds = async (h: Harness, count: number): Promise<void> => { for (let second = 0; second <= count; second++) { await new Promise(resolve => { setImmediate(resolve); }); h.expire(); } };
 // Defect: a worker from before 21 October 2026 never answers. Beside another tab the page then waits for ever without a word.
 test('a page whose worker stays silent beside another tab asks the player to close that one, and goes on by itself when it is closed', async () => {
     const storage = new Map(), h = await harness({ silent: true, waiting: Changed.Waits, storage }), preparing = h.prepare();
@@ -353,7 +373,7 @@ test('a page that needs no reload starts without storage', async () => {
     const h = await harness({ refuseStorage: true }); assert.equal(await h.prepare(), true); assert.equal(h.failures.length, 0);
 });
 test('the isolation reload, the hard-reload repair and the new-build restart each have their own single use', async () => {
-    const storage = new Map(), site = () => ({ ok: true, page: page('B') });
+    const storage = new Map(), site: Site = () => ({ ok: true, page: page('B') });
     const hard = await harness({ storage, hardReload: true, isolated: false }); await hard.prepare(); assert.equal(hard.reloads, 1);
     const unisolated = await harness({ storage, isolated: false, origin: 101000 }); await unisolated.prepare(); assert.equal(unisolated.reloads, 1);
     const old = await harness({ storage, origin: 102000, site }); assert.equal(await old.prepare(), true);

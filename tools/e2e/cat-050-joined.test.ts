@@ -107,7 +107,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         await driver.selectPartAt(at.x, at.y);
         await driver.tiltSelectedByFineRotate(-9);
         // Grab the shell 0.6 m down its axis: in the front view the gizmo's Z handle projects onto the part's centre.
-        const grab = (x: number, y: number) => screen(x + 0.6 * Math.SQRT1_2, y - 0.6 * Math.SQRT1_2);
+        const grab = (x: number, y: number): { x: number; y: number } => screen(x + 0.6 * Math.SQRT1_2, y - 0.6 * Math.SQRT1_2);
         const from = grab(...PARK), target = grab(...to);
         await driver.dragPart(from.x, from.y, target.x, target.y);
         await driver.pressKey('Escape');
@@ -205,10 +205,14 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         const profiles = [parts.ball.difficulty, parts.receiver.difficulty, CONTENT.solution[0].difficulty];
         assert.deepEqual(parts.bend.difficulty, parts.ball.difficulty, 'the bend repeats the ball knots');
         assert.equal(CONTENT.solution[0].properties.length, 2);
-        profiles.forEach((profile, p) => profile.forEach((knot, k) => KNOT_FIELDS.forEach((field, f) => {
-            const value = knotLanes(puzzle.assistance(p * 3 + k)!)[f];
-            assert.equal(value, Math.fround(knot[field]), `profile ${p} knot ${k} ${field}: ${value} ≠ ${knot[field]}`);
-        })));
+        for (const [p, profile] of profiles.entries()) {
+            for (const [k, knot] of profile.entries()) {
+                const lanes = knotLanes(puzzle.assistance(p * 3 + k)!);
+                for (const [f, field] of KNOT_FIELDS.entries()) {
+                    assert.equal(lanes[f], Math.fround(knot[field]), `profile ${p} knot ${k} ${field}: ${lanes[f]} ≠ ${knot[field]}`);
+                }
+            }
+        }
 
         // The granted pipe is the only one: with it placed, the drawer row is spent and a canvas click issues nothing.
         await placePipe();

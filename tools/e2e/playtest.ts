@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CheckList } from '../runtime/playtest-judgement.ts';
@@ -30,7 +30,7 @@ const { values: options } = parseArgs({ options: {
 if (options.url !== undefined && options.bundle !== undefined) throw new Error('Give --url or --bundle, not both.');
 const parts = shippedParts(repository);
 for (const id of options.part) if (!parts.some(part => part.id === id)) throw new Error(`No shipped part is called ${id}.`);
-const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/gu, '-')));
+const output = path.resolve(options.out ?? path.join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/gu, '-')));
 mkdirSync(output, { recursive: true });
 
 function git(...args: readonly string[]): string {
@@ -41,7 +41,7 @@ function git(...args: readonly string[]): string {
 /** Where the expected parts and lessons come from. A served game can be of another commit, so an old tree must be seen here. */
 function sourceOfExpectations(): string {
     const changed = git('status', '--porcelain', '--', 'elements', 'content') === '' ? '' : ', with uncommitted changes in elements or content';
-    const built = statSync(new URL('elements/elements.bundle.json', repository)).mtime.toISOString();
+    const built = statSync(new URL('./elements/elements.bundle.json', repository)).mtime.toISOString();
     return `${parts.length} parts and ${lessonTitles.length} lessons expected from commit ${git('log', '-1', '--format=%H of %cI')}${changed}; the part list was built at ${built}`;
 }
 const expected = sourceOfExpectations();
@@ -52,7 +52,7 @@ function publish(): string {
     for (const args of [['restore', project, '--disable-parallel'], ['publish', project, '-c', 'Release', '--nologo', '-p:PlaytestDiagnostics=false'], ['build', 'tools/Preview']]) {
         if (spawnSync('dotnet', args, { cwd: root, stdio: 'inherit' }).status !== 0) throw new Error(`dotnet ${args.join(' ')} failed.`);
     }
-    return join(root, 'CuriousContraptions.web', 'AppBundle');
+    return path.join(root, 'CuriousContraptions.web', 'AppBundle');
 }
 async function freePort(): Promise<number> {
     const probe = createServer();
@@ -65,7 +65,7 @@ async function freePort(): Promise<number> {
 }
 async function serve(bundle: string): Promise<{ readonly url: string; readonly server: ChildProcess }> {
     const port = await freePort();
-    const server = spawn('dotnet', ['run', '--project', 'tools/Preview', '--no-build', '--', resolve(bundle), String(port)], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    const server = spawn('dotnet', ['run', '--project', 'tools/Preview', '--no-build', '--', path.resolve(bundle), String(port)], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
     const listening = Promise.withResolvers<string>();
     server.stdout.on('data', (chunk: Buffer) => { if (chunk.includes('Now listening on')) listening.resolve(`http://127.0.0.1:${port}/`); });
     server.once('exit', code => { listening.reject(new Error(`The preview server stopped with code ${code}. Build it first: dotnet build tools/Preview.`)); });
@@ -154,7 +154,7 @@ async function visit(address: string, profile: string, name: string): Promise<Pl
 }
 
 async function play(address: string): Promise<void> {
-    const profile = options.profile === undefined ? mkdtempSync(join(tmpdir(), 'playtest-profile-')) : resolve(options.profile);
+    const profile = options.profile === undefined ? mkdtempSync(path.join(tmpdir(), 'playtest-profile-')) : path.resolve(options.profile);
     const player = await visit(address, profile, options.profile === undefined ? 'first visit' : 'visit with the kept profile');
     if (player === null) return;
     let machine: Buffer = Buffer.alloc(0);
@@ -263,10 +263,10 @@ catch (error) {
 // What the pages wrote until their browser closed counts too.
 list.finish(opened);
 const { checks } = list, failed = checks.filter(entry => !entry.passed);
-writeFileSync(join(output, 'report.md'), [
+writeFileSync(path.join(output, 'report.md'), [
     `# Playtest: ${failed.length === 0 ? 'passed' : `${failed.length} of ${checks.length} checks failed`}`, '',
     `Address: ${address}`, '', `${expected}.`, '', '| Check | Result | What happened | Picture |', '| --- | --- | --- | --- |',
     ...checks.map(entry => `| ${entry.name} | ${entry.passed ? 'pass' : 'FAIL'} | ${entry.detail.replaceAll('|', '/').replaceAll('\n', ' ')} | ${entry.picture} |`), '',
 ].join('\n'));
-console.log(`${checks.length - failed.length} of ${checks.length} checks passed. Report: ${join(output, 'report.md')}`);
+console.log(`${checks.length - failed.length} of ${checks.length} checks passed. Report: ${path.join(output, 'report.md')}`);
 process.exitCode = failed.length === 0 ? 0 : 1;

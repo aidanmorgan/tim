@@ -345,6 +345,28 @@
     "unicorn/catch-error-name": "error",
     "unicorn/prefer-string-raw": "error",
     "unicorn/prefer-dom-node-append": "error",
+    "typescript/method-signature-style": "error",
+    "typescript/explicit-module-boundary-types": "error",
+    "unicorn/switch-case-braces": "error",
+    "import/first": "error",
+    "unicorn/no-useless-undefined": "error",
+    "unicorn/prefer-spread": "error",
+    "func-names": "error",
+    "unicorn/no-useless-spread": "error",
+    "arrow-body-style": "error",
+    "prefer-named-capture-group": "error",
+    "unicorn/no-negated-condition": "error",
+    "unicorn/prefer-ternary": "error",
+    "unicorn/no-lonely-if": "error",
+    "import/no-duplicates": "error",
+    "no-duplicate-imports": [
+      "error",
+      {
+        "allowSeparateTypeImports": true
+      }
+    ],
+    "unicorn/prefer-class-fields": "error",
+    "unicorn/prefer-global-this": "error",
     "typescript/explicit-member-accessibility": [
       "error",
       {

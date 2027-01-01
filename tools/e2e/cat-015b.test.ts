@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdirSync} from 'node:fs';
-import {resolve,sep,join} from 'node:path';
+import path from 'node:path';
 import {WorkshopDriver} from './workshop-driver.ts';
 import {decodeWorkshopResponse, energyStore, decodeSavedConstruction, authoredState, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
 import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
@@ -10,7 +10,9 @@ import type { BodyRead, WorkshopResponse, SavedConstruction } from './.wire/curi
 // Closed numeric sets; external level names are converted only at the driver boundary.
 enum Lesson { Depth=5, Wall=6 }
 enum Route { Paid = 0, Miss = 1 }
-function bodyState(b: BodyRead) {
+interface Vector { x: number; y: number; z: number }
+interface BodyState { id: bigint; cell: Vector; local: Vector; rotation: Vector & { w: number }; velocity: Vector; angularVelocity: Vector }
+function bodyState(b: BodyRead): BodyState {
     return {
         id: b.id(),
         cell: { x: b.cell()!.x(), y: b.cell()!.y(), z: b.cell()!.z() },
@@ -20,8 +22,8 @@ function bodyState(b: BodyRead) {
         angularVelocity: { x: b.angularVelocity()!.x(), y: b.angularVelocity()!.y(), z: b.angularVelocity()!.z() },
     };
 }
-const evidence=resolve(process.env.CAT015B_EVIDENCE_DIR??(`.anvil/cat015b-${Date.now()}-${process.pid}`));
-if(!evidence.startsWith(resolve('.anvil')+sep))throw new Error('Evidence must remain inside tim/.anvil');
+const evidence=path.resolve(process.env.CAT015B_EVIDENCE_DIR??(`.anvil/cat015b-${Date.now()}-${process.pid}`));
+if(!evidence.startsWith(path.resolve('.anvil')+path.sep))throw new Error('Evidence must remain inside tim/.anvil');
 mkdirSync(evidence); // Refuse an existing run directory: never overwrite earlier attempts.
 console.log('CAT015B_EVIDENCE',evidence);
 async function press(d:WorkshopDriver,x:number,y:number): Promise<void>{
@@ -109,7 +111,7 @@ for(const lesson of [Lesson.Depth,Lesson.Wall]) {
                         for(let a=0;a<3;a++)assert.ok(Math.abs(dims[a]-[.4,6,1.5][a])<.001);
                     }
                 }
-                await d.page.screenshot({path:join(evidence,`${lesson}-${route}-authored.png`)});
+                await d.page.screenshot({path:path.join(evidence,`${lesson}-${route}-authored.png`)});
                 await d.reload();await d.load();assert.deepEqual(authoredState((await d.save()).slot),authoredState(initialBytes));
                 const initialRead=reads.at(-1)!;
                 await d.run();const samples=[];const start=Date.now();
@@ -137,7 +139,7 @@ for(const lesson of [Lesson.Depth,Lesson.Wall]) {
                     assert.ok(returning&&returning.px>-1.8&&returning.px<-1.5,
                         'Direction reverses at the declared Wall face plus ball radius, then reaches Receiver');
                 }
-                await d.page.screenshot({path:join(evidence,`${lesson}-${route}-outcome.png`)});
+                await d.page.screenshot({path:path.join(evidence,`${lesson}-${route}-outcome.png`)});
                 await d.reset();const reset=reads.at(-1)!;
                 assert.equal(storedEnergy(energyStore(reset, reset.contactWorks(0)!.store())),32);assert.equal(reset.contactWorks(0)!.occurrenceCount(),0);
                 assert.equal(reset.bodiesLength(),initialRead.bodiesLength());
@@ -146,7 +148,7 @@ for(const lesson of [Lesson.Depth,Lesson.Wall]) {
                 assert.equal(reset.captures(0)!.eventOrdinal(),0,'Captured event cleared');
                 assert.equal((await d.readAnimationSamplesForTarget(String((2n<<32n)+owner))).at(-1)?.value??0,0,
                     'Bumper animation neutral after Reset');
-                await d.page.screenshot({path:join(evidence,`${lesson}-${route}-reset.png`)});
+                await d.page.screenshot({path:path.join(evidence,`${lesson}-${route}-reset.png`)});
                 assert.deepEqual(authoredState((await d.save()).slot),authoredState(initialBytes));assert.deepEqual(errors,[]);
                 const solvedBeforeReplay=await d.readCaptured();
                 await d.run();await d.page.waitForTimeout(5200);await d.pauseSimulation();
@@ -155,7 +157,7 @@ for(const lesson of [Lesson.Depth,Lesson.Wall]) {
                 console.log(JSON.stringify({lesson,route,solved,paid:paid.length,remaining:after.contactWorksLength()>0?storedEnergy(energyStore(after, after.contactWorks(0)!.store())):0,
                     bumper:[0,1,2].map(a=>position(initial,2,a)),samples}));
             }catch(error){console.error(JSON.stringify({lesson,route,errors}));
-                await d.page.screenshot({path:join(evidence,`${lesson}-${route}-failure.png`)});throw error;}
+                await d.page.screenshot({path:path.join(evidence,`${lesson}-${route}-failure.png`)});throw error;}
             finally{await d.close();}
         });
     }

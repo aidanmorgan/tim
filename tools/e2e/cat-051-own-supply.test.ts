@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import { lastOf } from './last-of.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
@@ -147,22 +148,22 @@ function assertClosed(samples: Sample[], id: string, label: string): void {
 }
 function assertOpensBy(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
-    assert.ok(ys.length > 0 && ys[ys.length - 1] > OPEN_MIN_PY, `${label}: blade ${id} ends open, final py ${ys[ys.length - 1]}`);
+    assert.ok(ys.length > 0 && lastOf(ys) > OPEN_MIN_PY, `${label}: blade ${id} ends open, final py ${ys.at(-1)}`);
 }
 function assertClosesBy(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
-    assert.ok(ys.length > 0 && ys[ys.length - 1] < CLOSED_MAX_PY, `${label}: blade ${id} ends closed, final py ${ys[ys.length - 1]}`);
+    assert.ok(ys.length > 0 && lastOf(ys) < CLOSED_MAX_PY, `${label}: blade ${id} ends closed, final py ${ys.at(-1)}`);
 }
 function assertStaysOpen(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
     assert.ok(ys.length > 0 && Math.min(...ys) > OPEN_MIN_PY, `${label}: blade ${id} stays open, min py ${Math.min(...ys)}`);
 }
 function assertBallBlocked(samples: Sample[], label: string): void {
-    const final = samples[samples.length - 1].ball;
+    const final = lastOf(samples).ball;
     assert.ok(final && final.px >= -0.5, `${label}: the ball is held upstream by the closed blade, px ${final?.px}`);
 }
 function assertBallReleased(held: Sample[], released: Sample[], label: string): void {
-    const rest = held[held.length - 1].ball, final = released[released.length - 1].ball;
+    const rest = lastOf(held).ball, final = lastOf(released).ball;
     assert.ok(rest && final, `${label}: ball poses observed`);
     const moved = Math.hypot(final.px - rest.px, final.py - rest.py);
     assert.ok(moved > 0.5, `${label}: the ball leaves its held rest (${rest.px}, ${rest.py}) once the blade opens, moved ${moved} m`);

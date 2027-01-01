@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
@@ -11,9 +11,11 @@ import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wi
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
 enum Route { Passive = 0, Charged = 1, Zero = 2, Away = 3, Ready = 4, MissingReceiver = 5 }
 const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? `.anvil/preload-ui-${Date.now()}`;
-assert.ok(resolve(evidence).startsWith(resolve('.anvil')+sep),'Evidence stays inside tim/.anvil');
+assert.ok(path.resolve(evidence).startsWith(path.resolve('.anvil')+path.sep),'Evidence stays inside tim/.anvil');
 const evidenceReady=mkdir(evidence); // Exclusive once: a prior attempt directory is never overwritten.
-function bodyState(b: BodyRead) {
+interface Vector { x: number; y: number; z: number }
+interface BodyState { id: bigint; cell: Vector; local: Vector; rotation: Vector & { w: number }; com: Vector; velocity: Vector; angularVelocity: Vector }
+function bodyState(b: BodyRead): BodyState {
     return {
         id: b.id(),
         cell: { x: b.cell()!.x(), y: b.cell()!.y(), z: b.cell()!.z() },
@@ -62,7 +64,7 @@ function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: num
     assert.equal(plate.angularVelocity()!.z(),0,'Initial plate velocity/spin is zero');
     return energy;
 }
-function clearances(save: Uint8Array, boardIndex: number) {
+function clearances(save: Uint8Array, boardIndex: number): { plate: number; base: number } {
     const savedFb=decodeSavedConstruction(save);
     const board=savedFb.construction()!.instances(boardIndex)!;
     const ball=savedFb.construction()!.instances(0)!;
@@ -81,11 +83,16 @@ function clearances(save: Uint8Array, boardIndex: number) {
     assert.ok(plate>0&&base>0,JSON.stringify({local,plate,base}));
     return {plate,base};
 }
+/** Where the board of this route is drawn. */
+function boardCentre(route: Route): [number, number] {
+    if(route===Route.Passive)return [524,633];
+    return route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
+}
 function renderedRestoration(before: Buffer, after: Buffer, route: Route): void {
     const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
     const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
     const a=PNG.sync.read(before),b=PNG.sync.read(after);
-    const [cx,cy]=route===Route.Passive?[524,633]:route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
+    const [cx,cy]=boardCentre(route);
     let changed=0;
     for(let y=cy-45;y<cy+45;y++) {
         for(let x=cx-55;x<cx+55;x++){
@@ -103,7 +110,13 @@ async function precision(d: WorkshopDriver, precise: boolean): Promise<void> {
     await d.clickAt(1394,46);await d.clickAt(precise?1396:1040,350);
     await d.page.keyboard.press('Escape');await d.page.waitForTimeout(200);
 }
-async function construct(d: WorkshopDriver, route: Route) {
+/** The authored orientation of a player-built board, including the matched zero and the control turned 180 degrees about the world's Y. */
+function expectedOrientation(route: Route): Q {
+    if(route===Route.Passive)return [0,0,-.17364820837974548,.9848077297210693];
+    return route===Route.Away?[-.11166255176067352,.9937461614608765,7.4505797087454084e-9,2.980232594040899e-8]
+        :[0,0,-.11166252195835114,.9937461614608765];
+}
+async function construct(d: WorkshopDriver, route: Route): Promise<{ bytes: Uint8Array; boardSlot: number; compression: number }> {
     const ready=route===Route.Ready||route===Route.MissingReceiver;
     await choose(d,ready?Lesson.ReadyToRebound:Lesson.SpringForward);
     if(!ready)await precision(d,true);
@@ -136,31 +149,7 @@ async function construct(d: WorkshopDriver, route: Route) {
     const expectedCompression=route===Route.Passive||route===Route.Zero?0:.2;
     assert.equal(parameter(board,'stiffness'),400);assert.equal(parameter(board,'damping'),f(.2));
     assert.equal(parameter(board,'initial_compression'),f(expectedCompression));
-    if(!ready){
-        assert.equal(savedFb.construction()!.puzzle()!.precision(),1,'Actual precision is Precise');
-        assert.equal(savedFb.construction()!.instances(0)!.locked(),true);
-        assert.equal(savedFb.construction()!.instances(1)!.locked(),true);
-        const rx=savedFb.construction()!.instances(1)!;
-        const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
-            const entry = rx.parameters(index)!;
-            return [entry.key()!, entry.value()] as const;
-        }));
-        const rxPos: V=[(rx.cell()!.x()+rx.local()!.x())/16,(rx.cell()!.y()+rx.local()!.y())/16,(rx.cell()!.z()+rx.local()!.z())/16];
-        assert.ok(rxPos.every((v,i)=>Math.abs(v-[-.7,.55,0][i])<1e-7));
-        // The current declared guide parameter is serialized at its exact generic parameter key.
-        assert.equal(parameters.get("force_maximum_acceleration")!,0,'Precise Receiver guide is zero');
-        const b0=savedFb.construction()!.instances(0)!;
-        const b0Pos: V=[(b0.cell()!.x()+b0.local()!.x())/16,(b0.cell()!.y()+b0.local()!.y())/16,(b0.cell()!.z()+b0.local()!.z())/16];
-        assert.ok(b0Pos.every((v,i)=>Math.abs(v-[-3,3.6,0][i])<1e-7));
-        const expectedQ: Q=route===Route.Passive?[0,0,-.17364820837974548,.9848077297210693]
-            :route===Route.Away?[-.11166255176067352,.9937461614608765,7.4505797087454084e-9,2.980232594040899e-8]
-            :[0,0,-.11166252195835114,.9937461614608765];
-        const bQ: Q=[board.rotation()!.x(),board.rotation()!.y(),board.rotation()!.z(),board.rotation()!.w()];
-        assert.deepEqual(bQ,expectedQ,'Actual authored orientation, including matched zero and world-Y180 control');
-        const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
-        assert.deepEqual(bPos,route===Route.Passive?[-3,f(.8),0]:[f(-3.315333366394043),f(3.1000001430511475),0]);
-        if(route!==Route.Passive)clearances(bytes,boardIndex);
-    }else{
+    if(ready){
         const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
         assert.deepEqual(bPos,[0,2.5,0]);
         assert.ok(Math.abs(savedFb.construction()!.puzzle()!.precision()-.45)<.01,'Actual Ready precision is source Balanced');
@@ -176,6 +165,27 @@ async function construct(d: WorkshopDriver, route: Route) {
             const b2Pos: V=[(b2.cell()!.x()+b2.local()!.x())/16,(b2.cell()!.y()+b2.local()!.y())/16,(b2.cell()!.z()+b2.local()!.z())/16];
             assert.deepEqual(b2Pos,[f(1.8000000715),f(1.3000000715),0]);
         }
+    }else{
+        assert.equal(savedFb.construction()!.puzzle()!.precision(),1,'Actual precision is Precise');
+        assert.equal(savedFb.construction()!.instances(0)!.locked(),true);
+        assert.equal(savedFb.construction()!.instances(1)!.locked(),true);
+        const rx=savedFb.construction()!.instances(1)!;
+        const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
+            const entry = rx.parameters(index)!;
+            return [entry.key()!, entry.value()] as const;
+        }));
+        const rxPos: V=[(rx.cell()!.x()+rx.local()!.x())/16,(rx.cell()!.y()+rx.local()!.y())/16,(rx.cell()!.z()+rx.local()!.z())/16];
+        assert.ok(rxPos.every((v,i)=>Math.abs(v-[-.7,.55,0][i])<1e-7));
+        // The current declared guide parameter is serialized at its exact generic parameter key.
+        assert.equal(parameters.get("force_maximum_acceleration")!,0,'Precise Receiver guide is zero');
+        const b0=savedFb.construction()!.instances(0)!;
+        const b0Pos: V=[(b0.cell()!.x()+b0.local()!.x())/16,(b0.cell()!.y()+b0.local()!.y())/16,(b0.cell()!.z()+b0.local()!.z())/16];
+        assert.ok(b0Pos.every((v,i)=>Math.abs(v-[-3,3.6,0][i])<1e-7));
+        const bQ: Q=[board.rotation()!.x(),board.rotation()!.y(),board.rotation()!.z(),board.rotation()!.w()];
+        assert.deepEqual(bQ,expectedOrientation(route),'Actual authored orientation, including matched zero and world-Y180 control');
+        const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
+        assert.deepEqual(bPos,route===Route.Passive?[-3,f(.8),0]:[f(-3.315333366394043),f(3.1000001430511475),0]);
+        if(route!==Route.Passive)clearances(bytes,boardIndex);
     }
     return {bytes,boardSlot:boardIndex,compression:expectedCompression};
 }

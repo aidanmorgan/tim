@@ -2,10 +2,10 @@ import { TickRingWriter } from '../tick-ring.js';
 import type { ManagedHost } from '../../tools/runtime/worker-contracts.js';
 // Schema const enums: their members are inlined, so this shipped module keeps no runtime import of the wire module.
 import { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
-
-declare const self: { postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
+
+declare const self: { postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
 function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {

@@ -96,8 +96,7 @@ describe('Story 9R.0c: every Free palette part places on the bench; undelivered 
     async function placesRow(row: typeof PALETTE[number]): Promise<void> {
         await driver.reload();
         const errorsBefore = errors.length;
-        if (row.tool === null) await driver.clickAt(ROW_X, unscrolledRowY(SPRINGBOARD_ROW));
-        else await driver.selectTool(row.tool);
+        await (row.tool === null ? driver.clickAt(ROW_X, unscrolledRowY(SPRINGBOARD_ROW)) : driver.selectTool(row.tool));
         const saved = await placeAndSave();
         assert.deepEqual(saved, [row.partId], `The bench must hold exactly the placed ${row.title}`);
         assert.deepEqual(errors.slice(errorsBefore), [], `Placing ${row.title} must log no console or worker error`);

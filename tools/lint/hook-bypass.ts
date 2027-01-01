@@ -67,7 +67,7 @@ class ShellReader {
 
     private readQuoted(): boolean {
         // In $'...' a backslash escapes the next sign; in '...' it is a sign like any other.
-        const plain = this.take(/\$'(?:[^'\\]|\\[^])*'?/yu)?.slice(1).replaceAll(/\\([^])|'/gu, '$1') ?? this.take(/'[^']*'?/yu)?.replaceAll("'", '');
+        const plain = this.take(/\$'(?:[^'\\]|\\[^])*'?/yu)?.slice(1).replaceAll(/\\(?<sign>[^])|'/gu, '$<sign>') ?? this.take(/'[^']*'?/yu)?.replaceAll("'", '');
         if (plain !== undefined) {
             this.append(plain, true);
             return true;

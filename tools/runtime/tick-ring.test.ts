@@ -6,7 +6,8 @@ import { Worker } from 'node:worker_threads';
 import { OrderedTickReader, TickRingReader, TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { payload, whole } from './tick-ring-fixture.js';
 
-function joined(depth: number) {
+interface Joined { writer: TickRingWriter; reader: TickRingReader; posted: SharedArrayBuffer[]; write: (record: number, length?: number, deep?: number) => void; }
+function joined(depth: number): Joined {
     const writer = new TickRingWriter(depth), reader = new TickRingReader(), posted: SharedArrayBuffer[] = [];
     writer.attach({ postMessage: message => { posted.push(message.tickRing); reader.attach(message.tickRing); } });
     const write = (record: number, length = 40, deep = depth): void => writer.write(payload(record, length), { world: 1, tick: record, message: 0, depth: deep });
@@ -114,7 +115,7 @@ test('the sign of work goes on when the ring is replaced', () => {
 });
 
 /** A page that reads the ring, and the writer beside it: `message` is the last message that the writer sent before the tick. */
-function page(depth: number) {
+function page(depth: number): { reader: OrderedTickReader; write: (tick: number, message: number, world?: number) => void } {
     const writer = new TickRingWriter(depth), reader = new OrderedTickReader();
     writer.attach({ postMessage: message => reader.ring.attach(message.tickRing) });
     return { reader, write: (tick: number, message: number, world = 1) => writer.write(Uint8Array.of(tick), { world, tick, message, depth }) };

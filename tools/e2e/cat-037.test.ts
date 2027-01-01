@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
+import { lastOf } from './last-of.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -405,9 +406,9 @@ describe('CAT-037: State Latch bistable memory E2E', () => {
             assert.ok(max(samples.filter(s => s.t < 2200)) > 3.8, `Replay energises the gate after the Set, max py=${max(samples)}`);
             assert.ok(max(after_(samples, 4000)) < CLOSED_MAX_PY, 'Replay closes the gate after the Reset');
             const blends = (await driver.readAnimationSamplesForTarget(LATCH_TARGET)).map(s => s.value);
-            assert.ok(blends.some(v => v > 0.99) && blends[blends.length - 1] < 0.01, 'Replay drives the latch On then Off');
+            assert.ok(blends.some(v => v > 0.99) && lastOf(blends) < 0.01, 'Replay drives the latch On then Off');
             const lamp = (await driver.readAnimationSamplesForTarget(signalLampTarget('delay'))).map(s => s.value);
-            assert.ok(lamp.some(v => v > 0.99) && lamp[lamp.length - 1] < 0.01, 'Replay lights the Signal lamp, then darkens it');
+            assert.ok(lamp.some(v => v > 0.99) && lastOf(lamp) < 0.01, 'Replay lights the Signal lamp, then darkens it');
         } finally {
             await driver.reset();
         }
