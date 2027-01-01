@@ -25,7 +25,7 @@ paths:
 - Presses and edits stand in one line and are done in order. If one is refused, what waited behind it is dropped. Use [WorkshopPresses.cs](../../ui/WorkshopPresses.cs); start no second path.
 - Commands to the machine go through `AskMachine` ([WorkshopRunCommands.cs](../../ui/WorkshopRunCommands.cs)).
 - Show the result of Run and "Back to building" at the press, not when the answer comes.
-- Write no `async void`: `void _Ready() => Startup = StartAsync();`. The task catches its own failure, passes it to `HandlerFailed` and stays where its owner can await it. Nor an async lambda given to an event or an `Action`: lint does not see one passed as an argument or assigned to an `Action` declared elsewhere.
+- Write no `async void`: `void _Ready() => Startup = StartAsync();`. The task catches its own failure, passes it to `HandlerFailed` and stays where its owner can await it. Nor an async lambda given to an event or an `Action`: lint or the build refuses it.
 - A method that catches everything has its name in the CA1031 list in `.editorconfig`.
 - Slowness ends nothing. Say what is happening and let the player decide.
 
