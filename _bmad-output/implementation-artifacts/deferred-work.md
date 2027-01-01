@@ -1463,6 +1463,30 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** none yet.
 - **status:** open, low.
 
+<a id="engine-solver-stall"></a>
+
+### ENGINE-SOLVER-STALL: solves of an almost straight bridge end early, and friction kept as a direction in space waits on it (random machines, 1 January 2027)
+
+- **what it delivers:** two changes together. The exact solver no longer stalls on a weak pivot, and friction is remembered as one direction in space (`45f80d48`, taken back on `random-machines`). Without the first, the second keeps a loaded bridge awake.
+- **source:** `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge`, seed 3, which fails with `45f80d48`; traced in [R10 and R11](run-logs/spec-engine-random-machines.md).
+- **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. The state handed back leaves contacts closing at up to 18 mm/s. A player would see the bridge stay awake and, close up, tremble.
+- **evidence:** 30 bridges, 8 s each: 26.2 stalls in 1,000 solves, and 1,497 of the 2,019 stopped solves leave a row missed by more than 1 mm/s. Seed 3 does not sleep in 8 s. In the other scenes stalls are rare: 0.1 in 1,000 in a heap of 40 balls, none in the pyramid or in the random machines.
+- **cause, traced:** in such a line one hinge row is almost dependent on the others. Eliminating by it makes the running magnitude of the contact rows behind it about 4,000 times larger than the rows. The rank decision measures by that magnitude, and a front looks only at the part of a row on its own body. It throws away parts of up to 4 % of a row that is independent as a whole. The face is then solved wrongly, the loads go downhill, and a face from before comes back. It is no tie, and the friction memory of `45f80d48` gives no inconsistent row; it only brings seed 3 into such poses.
+- **tried, all three dropped** (figures in R10 and R11):
+  - *Attempt 1:* never drop such a part. Bridges: 3.4 stalls in 1,000, and seed 3 sleeps at tick 188.
+  - *Attempt 2:* the same, and rank measured by the row's own norm. Bridges: none, and all 30 sleep.
+  - Both break `RedundantContactTests`. Of 1,000 leaning stacks only 3 end early, where the solver as it is ends 178. But in one of the 3 two boxes are left approaching at 0.15 m/s instead of 8.8 mm/s at most, and a stack gains 43 mJ in the next second instead of 0.1 mJ. Traced: the face is right there and its loads are inaccurate.
+  - *Attempt 3:* attempt 2, its loads refined up to six times against the rows as given, and the best state handed back on a stop. This cures the leaning stacks and the bridges. In 48 heaps of 40 balls it leaves 104 rows missed by more than 1 mm/s where the solver as it is leaves 93, and 8 of them by more than 30 mm/s where there is none today. Ordinary machines cost up to 13.6 % more.
+- **what it could need:** a way that the weak hinge row does not enlarge the rows behind it, for example by eliminating it on another body. Not tried. Judge heaps by 48 or more starts: on 12 starts attempt 3 looked nine times better than today, by chance.
+- **two tests to change with any cure that works:** in `StoppedSolveTests` nothing stops any more with attempt 3, so the precondition of the bridge test and the expected end of `AnExactSolveThatBreaksTheEnergyCertificateEndsByTheStopRuleAndLaunchesNoPart` no longer hold.
+- **patches** (not in git; in the worktree `lane-random-machines`, folder `.tools/random/`, and gone when that worktree is removed):
+  - `friction-direction-45f80d48.patch`; the commit is also on the branch `cylinder-extent`.
+  - `Solver.attempt1.clean`, `Solver.attempt2` with `FinalFace.attempt2`: whole files of attempts 1 and 2.
+  - `attempt3.patch`: attempt 3 without trace code, with its design text, but with an early finish of the refinement that does badly in the heaps (74 missed rows in 12).
+  - `Solver.trace4` with `Ascent.trace3`: all modes behind a switch. `LI_RANK=2 LI_REFINE=6 LI_STOP=1` is attempt 3 as measured.
+- **owner:** open, for the coordinator to assign.
+- **status:** open.
+
 <a id="rim-in-corner-awake"></a>
 
 ### Weights and cans set down on their rim in a corner often never sleep (random machines, 1 January 2027)

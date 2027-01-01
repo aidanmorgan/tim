@@ -64,6 +64,72 @@ Main `8159c01b` (element batch 4) was merged in `e76c8f88`. The random machines 
 - **Behaviour after it:** no gain in 400 and 1,320 scenes, no breach in 880 random machines, bounces the same. All loaded bridges sleep, one of ten later than before, at tick 356 for 223. Of 400 struck stacks 20 stay awake for 17, each with a ball that spins on its place.
 - **Weights in a corner.** The traces and the comparison of the engines are in [deferred work](../deferred-work.md#cylinder-deep-in-a-solid).
 
+## R9 The heap that stayed awake
+
+The affected round of commit `39686788` passed 8,284 of 8,287 tests, failed 3 and skipped none.
+
+- **`RestingIslandTests.AHeapOfBallsInATrayFallsAsleep`.** The repair of fault 2 caused it. It took a contact that carried nothing in Push for parted, without asking whether it was open. In a heap many pressed contacts carry nothing in Push, because Push only undoes overlap. They lost their kept friction and the heap went on creeping.
+- **Repair.** A contact has let go only when it carries nothing in Push and is also open when the substep ends. The heap of the test sleeps at tick 239.
+- **The warm second start is deleted.** With this criterion Push is solved again so rarely that starting from the first solve's contacts, the repair of R8, buys nothing. The pyramid's worst tick is 890 million instructions without it.
+- **`WorkshopPhysicsLawTests.TheShippedSolverNamesNoElement`.** It refused the method name `Brake`, which is also a part. It is renamed.
+- **`StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge`.** Traced in R10.
+
+## R10 The bridge whose solves end early: two attempts, both dropped
+
+`AStoppedSolveHoldsTheHingesOfALoadedBridge` (seed 3) stays awake because its exact solves end as stalls. The coordinator allowed two attempts in the exact solver. Both failed, and the solver is unchanged.
+
+Stalls in 1,000 solves, with the solves that leave a row missed by more than 1 mm/s in brackets:
+
+| Scene | Solver as it is | Attempt 1 | Attempt 2 |
+| --- | --- | --- | --- |
+| 30 bridges, 8 s | 26.2 (1,497) | 3.4 (169) | 0 (0) |
+| 12 heaps of 40 balls, 20 s | 0.105 (9) | 0.104 (41) | 0.104 (41) |
+| Pyramid, 7 starts | 0 | 0 | 0 |
+| Random machines | 0 | 0 | 0 |
+
+The leaning stacks of `RedundantContactTests`:
+
+| | Solver as it is | Attempts 1 and 2 |
+| --- | --- | --- |
+| Of 1,000 stacks, solves that end early | 178 | 3 |
+| Of 4,000 stacks, solves that converge | 3,346 | 3,979 and 3,981 |
+| Fastest approach left | 8.8 mm/s | 150 mm/s |
+| Most energy a stack gains in the next second | 0.1 mJ | 43 mJ |
+| Ends by the energy bound, whole class | 1,624 | 15 and 16 |
+
+- **Which rows swap.** In the traced stall three contact rows of the boxes join and leave in turn. It is no tie and no inconsistent row. The rows are judged by quantities of different size.
+- **Why.** The line of hinges is almost straight, so one hinge row is almost dependent. Eliminating by it raises the running magnitude of the contact rows behind it from 1.8 to about 7,000, and both the pivot choice and the rank decision measure by that. In the traced face a part of 4 % of a held row was thrown away. That face missed the row by 9 mm/s and its dual value was 0.00866 where the loads had already reached 0.01129, so the loads went downhill and an earlier face came back.
+- **What is handed back.** The last loads with two sweeps over them, not the best state met on the way. The worst miss was 17.7 mm/s.
+- **Attempt 1.** A front drops what a row has left on its body only when the whole row is dependent, or when that part is rounding or within 2⁻¹⁴ of the whole remainder. Seed 3 sleeps at tick 188.
+- **Attempt 2.** Rank is measured by the row's own norm as well, as the design's text says it. All 30 bridges sleep.
+- **Why both were dropped.** Solves end early far less often with either, but the few that still do end worse, and two tests of `RedundantContactTests` fail on them. Why those few end so badly was not traced. Both also change which solve the captured view of `AnExactSolveThatBreaksTheEnergyCertificate…` reaches. No bound was touched.
+
+## R11 The third attempt, dropped, and friction memory taken back
+
+**Trace first.** In the two leaning stacks that end badly under attempt 2, the face is right and its loads are inaccurate: bodies miss their momentum balance, and one load is off by 330. The same face solved in double precision is fine.
+
+**Attempt 3** is attempt 2 with the loads refined up to six times on the same factor against the rows as given, and with the best state met on the way handed back on a stop.
+
+Stalls in 1,000 solves, with the rows missed by more than 1 mm/s in brackets:
+
+| Scene | Solver as it is | Refined, last state | Refined, best state |
+| --- | --- | --- | --- |
+| 15 bridges, 4 s | 32.9 (1,013) | 0.09 (3) | 0.09 (1) |
+| `RedundantContactTests` | 7.4 (8), 4 of 4 pass | 1.6 (11), 4 of 4 pass | 1.6 (3), 4 of 4 pass |
+| 12 heaps of 40 balls | 0.105 (9) | 0.002 (1) | 0.002 (1) |
+| 48 heaps of 40 balls | 0.275 (93) | 0.233 (168) | 0.279 (104) |
+| of these missed by 30 to 100 mm/s | 0 | 3 | 8 |
+| heaps asleep, of 48 | 23 | 21 | 21 |
+| Pyramid, worst tick, million instructions | 890 | not run | 1,134 |
+
+Other rules for ending the refinement gave, in rows missed in the 48 heaps: up to 18 steps 204, and no step after a good first solve 262.
+
+Cost of the best variant in instructions, order A B B A: drives6 +13.6 %, wheel +5.7 %, fan9 +5.3 %, lever +4.0 %, ropes10 +2.9 %, balloon6 +2.8 %, few5 +2.4 %, row20 +1.8 %, lift1 +1.6 %, heavy3 +1.2 %, cannon 0, heavy6 -1.0 %, stacked7 -7.1 %; lift3 +3.8 %, balls40 +6.7 %.
+
+- **Why it was dropped.** On the 12 heaps of the bar it was better than today. Over 48 heaps that turned out to be chance: as many rows are missed as today, and 8 of them by more than today's worst. Ordinary machines would also get dearer, which the brief rules out.
+- **Two tests of `StoppedSolveTests` would have to change with it.** The loaded bridge (seed 3) and the captured view of the energy certificate have no stopped solve any more.
+- **Friction memory goes with it.** `45f80d48` is what brings seed 3 into the poses that stall, so it is reverted on this branch. Solver and friction memory become one later slice, [ENGINE-SOLVER-STALL](../deferred-work.md#engine-solver-stall), which also says where the patches are.
+
 ## Close note
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
