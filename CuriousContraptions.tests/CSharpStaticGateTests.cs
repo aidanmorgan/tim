@@ -1829,6 +1829,8 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false $GATE -bl:$GATE_LOGS/web.binlog")]
     [InlineData("dotnet build tools/anvil/CheckStagedTests.cs --nologo -bl:$GATE_LOGS/check-staged-tests.binlog")]
     [InlineData("dotnet build tools/anvil/VerifyPolicy.cs --nologo -bl:$GATE_LOGS/verify-policy.binlog")]
+    // Directory.Build.props gives a build a compiler server only when it names one. Without the name each of some 200 compiler calls starts anew.
+    [InlineData("    timeout-minutes: 50\n    env:\n      SharedCompilationId: github-build\n      UseSharedCompilation: 'true'\n    steps:\n")]
     // CI compiles on every branch push and every pull request, not only on main.
     [InlineData("on:\n  push:\n    branches: ['**']\n  pull_request:\n")]
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
