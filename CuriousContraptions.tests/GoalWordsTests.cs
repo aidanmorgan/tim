@@ -63,7 +63,7 @@ public sealed partial class FallenPartTests
 
     /// <summary>N1, two parts with one name: the row of dominoes has a gap before the last, which is the goal's. The ring of the chosen part
     /// marks it. failure: "Domino was never set off" while fallen Dominoes lie in view, or the ring stays when the words have gone. Control: the
-    /// part that the player chose has the ring before the reason and after it.</summary>
+    /// part that the player chose has the ring before the reason, and again while the line says that the machine is paused.</summary>
     [Fact]
     public Task TheDominoThatIsMeantIsMarked() => PlayLesson("domino_effect", static _ => { },
         static lesson => lesson.WithoutInstance(lesson.Instances.Where(part => !part.Locked).MaxBy(part => part.Cell.X)!.Id), async page =>
@@ -74,6 +74,12 @@ public sealed partial class FallenPartTests
         Assert.Equal([goal.Target], page.Ringed);
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         Assert.Equal(NotSolved + "the marked Domino was never set off" + ToBuilding, page.Status);
+        Assert.Equal([goal.Body], page.Ringed);
+        page.Press("Pause");
+        await page.Until(() => page.Status.StartsWith("Paused.", StringComparison.Ordinal));
+        Assert.Equal([goal.Target], page.Ringed);
+        page.Press("Resume");
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         Assert.Equal([goal.Body], page.Ringed);
         page.Press("↶ Reset");
         await page.Until(() => page.Phase == WorkshopSimulationPhase.Building);
@@ -122,6 +128,27 @@ public sealed partial class FallenPartTests
         await page.Until(() => page.Status == NotSolved + "Basketball fell off the bench" + ToBuilding);
     });
 
+    /// <summary>N1: the goal's ball falls off first and the other ball after it, and then nothing moves. failure: the reason takes the place of
+    /// the second fall at once, and the player never sees it. Control: after the reading time the reason comes.</summary>
+    [Fact]
+    public Task AFallAfterTheGoalsPartHasItsReadingTime() => PlayLesson("wind_then_release", static lesson =>
+    {
+        foreach (var (slot, y, z) in new[] { ("payload", 20, 0), ("striker", 112, -32) })
+            lesson["placements"]!.AsArray().Single(part => part!["slot"]!.GetValue<string>() == slot)!["instance"]!["cell"] = new JsonArray(152, y, z);
+    }, Unbuilt, async page =>
+    {
+        const string second = "Another Basketball fell off the bench, 2 so far.";
+        var clock = new StoppedClock();
+        page.Scene.KeepingClock = clock;
+        await page.Run();
+        await page.Until(() => page.Status == second);
+        var began = page.Scene.World.DisplaySimulationTime;
+        await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 5);
+        Assert.Equal(second, page.Status);
+        clock.Now += TimeSpan.FromMinutes(1);
+        await page.Until(() => page.Status == NotSolved + "the Basketball that the goal needs fell off the bench" + ToBuilding);
+    });
+
     /// <summary>Lets the player of a lesson place two of each of these parts too, and connect them.</summary>
     private static void Allow(JsonNode lesson, params string[] parts)
     {
@@ -152,7 +179,7 @@ public sealed partial class FallenPartTests
     [Theory]
     [InlineData(true, false, "Impact switch was set off, but Signal lamp never came on")]
     [InlineData(false, false, "Impact switch was never set off")]
-    [InlineData(true, true, "Signal lamp came on at the same moment as Impact switch, and has to follow at least 1 s later")]
+    [InlineData(true, true, "Signal lamp came on at the same moment as Impact switch, and has to come later")]
     public Task ALampThatMissesItsTurnSaysHow(bool struck, bool wired, string reason) => PlayLesson("delayed_signal", lesson =>
     {
         lesson["run_seconds"] = 6;
