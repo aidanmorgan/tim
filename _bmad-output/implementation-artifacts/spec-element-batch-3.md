@@ -2,7 +2,7 @@
 title: 'Element batch 3: Powered, fixed and alternating ball diverters, Spiral tube, Wheel, Pool cue and Screw slide'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-review'
+status: 'done'
 baseline_revision: '91c5f330'
 review_loop_iteration: 0
 followup_review_recommended: true
@@ -42,7 +42,7 @@ deferred: []
 
 ## State
 
-- All seven are built. Independent review, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
+- All seven are built and reviewed. None was dropped. Published on main at `021f595e`; the live playtest passed on 1 January 2027 ([receipt](#terminal-receipt--1-january-2027)). Browser qualification is pending post-catalogue.
 - The testing owed is the element-batch row of **Proportionate testing**. No shared engine code changed, so no full round is owed. Totals are in [run log E4](run-logs/spec-element-batch-3.md#e4-verification).
 
 | Element | Package id | Tests |
@@ -164,7 +164,7 @@ Every capability is present. None is missing or narrower, and no consumer outsid
 | Who owns changes? | The engine's committed state alone. Run, Reset and save/load use the generic paths. |
 | What proves generality? | No file of the engine, worker or wire changed. The isolation and solver-name guards pass. |
 | What is deleted? | No legacy exists for these parts. |
-| What remains uncertain? | Independent review and live play. |
+| What remains uncertain? | Browser qualification, post-catalogue. |
 
 ## Verification
 
@@ -175,3 +175,29 @@ The implementer runs every command below on the final commit; results and log pa
 - The page check in Chrome ([run log E5](run-logs/spec-element-batch-3.md#e5-page-check)).
 
 **Acceptance-to-test table.** Section 5 of each element's spec has one row for each acceptance case, with its control and the test that proves it: [EL-162](../../docs/planning/elements/EL-162-fixed-ball-diverter.md), [EL-163](../../docs/planning/elements/EL-163-powered-ball-diverter.md), [EL-164](../../docs/planning/elements/EL-164-alternating-ball-diverter.md), [EL-107](../../docs/planning/elements/EL-107-spiral-delay-tube.md), [EL-116](../../docs/planning/elements/EL-116-passive-wheel.md), [EL-097](../../docs/planning/elements/EL-097-pool-cue.md), [EL-053](../../docs/planning/elements/EL-053-rotary-to-linear-converter.md). The whole-project run executes them all.
+
+## Terminal receipt — 1 January 2027
+
+- **Published:** commit `021f595ed033aa0876cb5d8025cf85e28f61f32b`, Pages run 52971574000 success, build mark 639343212239943981 on the live page.
+- **Live playtest: PASS**, 31 December 2026 and 1 January 2027, in Chrome through Playwright with a player's controls only, in the angled view. No crash and no page or console error in the scenes below. Every whole Run ended by itself at about 30 s, and Back to building restored the bench.
+- **Pages played on:** this one and the five published after it, up to `ca531ecf`. The parts' packages are the same on all of them; the main scenes were played on `f60779cc`.
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Powered diverter | PASS | The ball takes the gold lane, and the blue one when that is powered |
+| Alternating diverter | PASS | Three balls well apart take gold, blue, gold; without power all take gold. Followers 0.7 m and 1.6 m behind were played with a ball and a Basketball |
+| Ball diverter | PASS, with a finding | Gold at one end of Wedge position, blue at the other. A new one stands at −0.5 m |
+| Spiral tube | PASS | The ball goes round and comes out below after about 6 s |
+| Wheel | PASS | Stands still on the bench, rolls down a Ramp, and rolls away when a ball hits it |
+| Pool cue | PASS | Strikes the ball away, and comes home when Draw back is powered (played once) |
+| Screw slide | PASS | Pushes a Basketball at 0.05 and at 0.1, stops against a Wall, lifts on end and sinks without power. The thread travels the way the block does |
+| Each part in the list | PASS | Placed, moved, turned, set, removed, and every step undone |
+| All seven in one machine | PASS | Three whole Runs, and again after Save and Load |
+| Older machine of 13 parts with every kind of connection | PASS | Runs, and again after Save, reload and Load, also from one published page to the next |
+| The committed playtest tool with `--part`, once for each part | 4 of 7 pass; 3 fail one check | Four runs pass all 29 checks. The two powered diverters and the Spiral tube pass 28 and fail the check of the part itself, by a fault of the tool; see below |
+
+**The tool's failed check.** "Cannot tell how high … stands; it is not where the player pointed." In the pictures each part stands on the bench where it was put, with its arrows drawn. The tool misreads the arrows of these three parts; the game is not at fault, and the same parts were placed, moved and run in the scenes above.
+
+**Finding, for batch 5.** With Wedge position 0, a Pool ball exactly on the centre line stops against the wedge and stays there, although step 3 above says that it goes by. One 8 cm to the side goes by, in both Runs. A player who places parts on the grid hits the exact middle easily, so either the ball should go by or the words should say that it can stop. It does not fail the batch: nothing breaks, and every other setting works (coordinator, 1 January 2027).
+
+**Not tested:** the listed size limits, two balls side by side, and the cue with its power cut in mid-stroke.
