@@ -75,7 +75,7 @@ public sealed class PlateGuardTests
 
     // The threshold matrix through the real path: the instance's minimum mass, compared inclusively in f32, decides the plate. A
     // Loaded plate is high on its first Loaded tick (no dwell), lights its lamp and opens its gate; an Underweight plate leaves both
-    // dark and shut. 4 x 4 kg = 16 kg is exactly the maximum; 3 x 4 kg + 1 kg = 13 kg is under it; a 0.4 kg Domino loads the 0.1 kg minimum.
+    // dark and shut. 4 x 4 kg = 16 kg is exactly the maximum; 3 x 4 kg + 1 kg = 13 kg is under it; a 0.3 kg Domino loads the 0.1 kg minimum.
     [Theory]
     [InlineData(.5f, Load.Basketball, true)]
     [InlineData(.5f, Load.StandingDomino, false)]

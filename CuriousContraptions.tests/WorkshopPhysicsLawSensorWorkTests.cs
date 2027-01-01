@@ -71,9 +71,9 @@ public sealed class WorkshopPhysicsLawSensorWorkTests
     }
 
     [Fact]
-    public void ATilePlacedTenDegreesOffUprightRocksBackAndNeverFires()
+    public void ATilePlacedFiveDegreesOffUprightRocksBackAndNeverFires()
     {
-        var (scene, tile) = TiltedTile(10);
+        var (scene, tile) = TiltedTile(5);
         var world = scene.Admit();
         var everFired = false;
         var final = world.Step(4 * world.TicksPerSecond, (_, state) => everFired |= Sensor(state).Phase == OrientationSensorPhase.Fired);

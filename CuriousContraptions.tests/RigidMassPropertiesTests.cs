@@ -181,7 +181,7 @@ public sealed class PhysicsBodyReadSetTests
         var collider = new ColliderDeclaration(new(2), new(1), new(3), ColliderShapeKind.Box, RigidLocalPose.Identity, new(0f),
             new(tile.X, tile.Y, tile.Z));
         var properties = MassFixtures.AdmitPrimitive(body, collider);
-        double mass = .4f, hx = .125f, hy = .55f, hz = .325f;
+        double mass = .3f, hx = .08f, hy = .55f, hz = .325f;
         Near(properties.X, mass * (hy * hy + hz * hz) / 3);
         Near(properties.Y, mass * (hx * hx + hz * hz) / 3);
         Near(properties.Z, mass * (hx * hx + hy * hy) / 3);

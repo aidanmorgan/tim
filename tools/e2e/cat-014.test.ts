@@ -1,7 +1,7 @@
 // Pure TypeScript Playwright-driven E2E acceptance test suite for slice CAT-014 (Story 6.1, rest restored by ENGINE-DRAG, Story 6.1b).
 // Verifies the Bowling ball as a second dynamic sphere by material declaration, through the real Workshop UI:
 // 1. Two lanes in one Run: identical stock Dominoes, a Basketball and a Bowling ball released identically (x = 0.3 m beside the tile,
-//    both lowered by the same move-gizmo drag): the Bowling lane topples past 60 deg, the Basketball lane stays below 20 deg, and the
+//    both lowered by the same move-gizmo drag): both lanes topple past 60 deg (owner decision 24bc), and the
 //    declared drag and rolling resistance bring both struck balls to rest (below 0.02 m/s from 6 s after Run, under 1 mm of movement
 //    over the following second)
 // 2. Rest/bounce: both balls dropped from the placement plane; the Bowling ball barely rebounds and rests at its 0.28 m radius;
@@ -9,11 +9,7 @@
 //    committed py and velocity exactly
 // 3. Receiver: a Bowling ball dropped into a placed Receiver is captured and the declared capture halo animates
 // 4. Self-contained Save / reload / Load: the two-lane construction is built and saved, the page reloads, Load restores both kinds
-//    (behaviour, rest heights and each kind's declared rolling resistance: both balls rest again); after Reset the second Run topples the Bowling lane again
-// The two-lane Chrome outcome uses the two declared materials as they ship, so mass and radius differ together (4 kg at the Basketball
-// radius only rocks the tile in this drop geometry). The mass-only proof is the native mass-isolation control
-// WorkshopPhysicsEngineTests.RollingStrikeTopplesTheDominoOnlyWithTheHeavierMass (rolling strike in the shipped C# engine:
-// 4 kg topples the tile at either radius, 1 kg only rocks it).
+//    (behaviour, rest heights and each kind's declared rolling resistance: both balls rest again); after Reset the second Run topples both lanes again
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
@@ -27,7 +23,7 @@ const BASKETBALL_R = 0.34, BOWLING_R = 0.28;   // the Bowling ball is smaller an
 // screen (720 + 53.8 x - 36.8 z, 485 + 17.0 x + 24.8 z); vertical motion projects at 57.9 px/m.
 const screen = (x: number, z: number) => ({ x: Math.round(720 + 53.8 * x - 36.8 * z), y: Math.round(485 + 17.0 * x + 24.8 * z) });
 const LANE_Z = { basketball: -1.5, bowling: 1.5 };
-const BALL_X = 0.3;                      // placement snaps to 0.1 m: the same UI offset for both balls (corner overlap 0.165 / 0.105 m)
+const BALL_X = 0.3;                      // placement snaps to 0.1 m: the same UI offset for both balls (corner overlap 0.12 / 0.06 m)
 const LOWER_TILE_PX = -162;              // 3 m plane -> tile just above the bench (as cat-023a)
 const LOWER_BALL_PX = -113;              // 3 m plane -> ball centre ≈ 1.05 m, inside the harness band 0.8–1.4 m (6.1b sweep)
 const BALL_CENTRE = { min: 0.98, max: 1.12 };  // release band; the Basketball's bottom then clears the tile top by ≈ 6 cm, the Bowling ball's by ≈ 12 cm
@@ -122,24 +118,23 @@ function assertReleasedBall(b: WorkshopBodyPose, z: number, struck: boolean, lab
     if (!struck) assert.ok(release > BALL_CENTRE.min, `${label}: release height ${release.toFixed(3)} m is above the band bottom`);
 }
 const unstruck = (tile: WorkshopBodyPose) => tiltDegrees(tile) < 0.01;
-// Watch both lanes for the strike window: the committed maximum tilt of each tile and the moment the Bowling lane passes 60 deg.
-async function watchLanes(driver: WorkshopDriver, windowMs: number): Promise<{ maxA: number; maxB: number; toppledB: boolean }> {
-    let maxA = 0, maxB = 0, toppledB = false;
+// Watch both lanes for the strike window: the committed maximum tilt of each tile.
+async function watchLanes(driver: WorkshopDriver, windowMs: number): Promise<{ maxA: number; maxB: number }> {
+    let maxA = 0, maxB = 0;
     const start = Date.now();
     while (Date.now() - start < windowMs) {
         const all = await bodies(driver);
         maxA = Math.max(maxA, tiltDegrees(all.get(TILE_A)!));
         maxB = Math.max(maxB, tiltDegrees(all.get(TILE_B)!));
-        if (maxB > 60) toppledB = true;
         await driver.page.waitForTimeout(40);
     }
-    return { maxA, maxB, toppledB };
+    return { maxA, maxB };
 }
-function assertLaneOutcome(result: { maxA: number; maxB: number; toppledB: boolean }, all: Map<string, WorkshopBodyPose>, label: string): void {
-    assert.ok(result.toppledB, `${label}: the Bowling lane tile passes 60 deg (max ${result.maxB.toFixed(1)} deg)`);
-    assert.ok(result.maxA < 20, `${label}: the Basketball lane tile stays below 20 deg (max ${result.maxA.toFixed(1)} deg)`);
+function assertLaneOutcome(result: { maxA: number; maxB: number }, all: Map<string, WorkshopBodyPose>, label: string): void {
+    assert.ok(result.maxB > 60, `${label}: the Bowling lane tile passes 60 deg (max ${result.maxB.toFixed(1)} deg)`);
+    assert.ok(result.maxA > 60, `${label}: the Basketball lane tile passes 60 deg (max ${result.maxA.toFixed(1)} deg)`);
     const tileA = all.get(TILE_A)!, tileB = all.get(TILE_B)!, basketball = all.get(BASKETBALL)!, bowling = all.get(BOWLING)!;
-    assert.ok(tiltDegrees(tileA) < 2, `${label}: the Basketball lane tile stands again (${tiltDegrees(tileA).toFixed(2)} deg)`);
+    assert.ok(Math.abs(tiltDegrees(tileA) - 90) < 5, `${label}: the Basketball lane tile lies flat (${tiltDegrees(tileA).toFixed(1)} deg)`);
     assert.ok(Math.abs(tiltDegrees(tileB) - 90) < 5, `${label}: the Bowling lane tile lies flat (${tiltDegrees(tileB).toFixed(1)} deg)`);
     assert.ok(Math.abs(tileA.pz - LANE_Z.basketball) < 0.05 && Math.abs(tileB.pz - LANE_Z.bowling) < 0.05, `${label}: tiles stay in their lanes`);
     // The kinds tell themselves apart by their declared radius: each ball is on the bench at its own height with no vertical motion left.
@@ -183,7 +178,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         if (driver) await driver.closeAfterSuite();
     });
 
-    test('1. Two lanes in one Run: the Bowling ball topples its Domino past 60 deg, the identically released Basketball leaves its Domino below 20 deg, and both balls come to rest', { timeout: 150000 }, async () => {
+    test('1. Two lanes in one Run: the Bowling ball and the identically released Basketball each topple their Domino past 60 deg, and both balls come to rest', { timeout: 150000 }, async () => {
         await buildTwoLanes(driver);
 
         await driver.run();
@@ -277,7 +272,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
-    test('4. Save / reload / Load restores both kinds; after Reset the second Run topples the Bowling lane again and leaves the Basketball lane standing', { timeout: 150000 }, async () => {
+    test('4. Save / reload / Load restores both kinds; after Reset the second Run topples both lanes again', { timeout: 150000 }, async () => {
         // Self-contained: build and save the two-lane construction, then reload the page and Load it.
         await driver.reload();
         await buildTwoLanes(driver);
@@ -298,7 +293,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         await driver.reset();                                                     // Reset
         await driver.run();                                                       // Run the restored construction
         const restored = await bodies(driver);
-        // The toppled tile stands again and both balls are back beside their tiles (the strike may already have begun by this read, as above).
+        // Both toppled tiles stand again and both balls are back beside their tiles (the strike may already have begun by this read, as above).
         assertTileInLane(restored.get(TILE_A)!, LANE_Z.basketball, 'reset Basketball lane tile');
         assertTileInLane(restored.get(TILE_B)!, LANE_Z.bowling, 'reset Bowling lane tile');
         assertReleasedBall(restored.get(BASKETBALL)!, LANE_Z.basketball, !unstruck(restored.get(TILE_A)!), 'reset Basketball');

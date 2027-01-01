@@ -10,7 +10,7 @@
 //    the same plate's supplied contact opens the gate and the upstream ball rolls through. Reset matches the snapshot (lamp Slate).
 // 2. Leave: a bowling ball lands on the plate tilted 30° and rolls off. Stepped tick by tick, the plate level and the lamp are one value
 //    on every tick: lit through n = 11 after the last qualifying tick, dark from n = 12. Reset matches.
-// 3. Underweight control: a 0.4 kg Domino leaves the plate Underweight and the lamp dark. Reset matches.
+// 3. Underweight control: a 0.3 kg Domino leaves the plate Underweight and the lamp dark. Reset matches.
 // 4. Bounce: a Basketball dropped about 2 m rebounds off the face (a non-qualifying tick after first contact) yet the lamp stays lit on
 //    every tick from first contact. Reset matches.
 // 5. Refusals: the plate's ActivationOut to a Counter, a Delay, and the latch's SetIn and ResetIn is refused with "A level output connects
@@ -276,7 +276,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
-    test('3. Underweight control: a 0.4 kg Domino leaves the plate Underweight and the lamp dark', { timeout: 150000 }, async () => {
+    test('3. Underweight control: a 0.3 kg Domino leaves the plate Underweight and the lamp dark', { timeout: 150000 }, async () => {
         const s0 = await buildLampBench('domino');
         await driver.run(1800);
         const read = tickRead(await driver.expectRunAdvanced(s0));

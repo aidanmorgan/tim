@@ -777,11 +777,11 @@ public sealed class WeightTests(ITestOutputHelper output)
         Assert.Contains(struck, read => Tilt(Find(read, domino.Id)) > 45);
         NoFixedCapacityTests.AssertSameState(built, reset, "rolling Weight Reset");
         // Change only the Weight's pose: the same ramp and tile remain, but no rolling impact reaches the tile.
-        var beside = Placed(1, tile - .125 - .1 - Radius(4), BenchY, 0, 4f);
+        var beside = Placed(1, tile - .08 - .1 - Radius(4), BenchY, 0, 4f);
         var control = positive.WithInstance(RuntimeTestServices.Bundle, beside);
         var (_, quiet, _, _) = await WorkshopIntegrationHarness.ObserveReset(control, 6 * rate, includeBuilt: true);
         // A tile remains recognisably upright; sub-degree resting variations are not toppling.
-        Assert.All(quiet, read => Assert.True(Tilt(Find(read, domino.Id)) < 15));
+        Assert.All(quiet, read => Assert.True(Tilt(Find(read, domino.Id)) < 5));
     }
 
     [Theory]

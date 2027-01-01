@@ -417,11 +417,9 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     // Former harness fact (bowling ball): the two-lane e2e setup, both balls dropped at x = 0.3 from a 1.05 m centre beside a stock
-    // Domino in lanes z = -1.5 / +1.5. Owner decision 24ai (11 December 2026): under the row kernel the Basketball also topples its
-    // Domino (the replaced solver only rocked it), so both lane tiles pass their topple angle and lie flat; the balls still separate by
-    // their declared bounce (the Basketball, e 0.55, rebounds faster off the struck tile than the Bowling ball, e 0.14, and the
-    // Bowling ball's greater mass only lowers its own rebound further), the lanes never interact and both struck balls come to rest
-    // without jitter.
+    // Domino in lanes z = -1.5 / +1.5. Each ball topples its own Domino (owner decision 24bc). The balls separate by their declared bounce
+    // (the Basketball rebounds faster off the struck tile than the Bowling ball, e 0.14, whose greater mass only lowers its own rebound
+    // further), the lanes never interact and both struck balls come to rest without jitter.
     [Fact]
     public async Task TheTwoLaneSetupSeparatesTheBallKindsAndBothStruckBallsComeToRest()
     {
@@ -431,16 +429,9 @@ public sealed class WorkshopPhysicsEngineTests
             PlacedParts.Domino(tileA, 0, (float)(tileY), -1.5f, 0, 0, 0, 1), PlacedParts.Domino(tileB, 0, (float)(tileY), 1.5f, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Basketball), ballA, .3f, 1.05f, -1.5f, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Bowling), ballB, .3f, 1.05f, 1.5f, 0, 0, 0, 1)), 7 * TicksPerSecond);
-        // The tile's topple angle about its base edge, from its declared box and its declared centre of mass at the box centre:
-        // atan(half thickness ÷ half height) = atan(0.125 ÷ 0.55) = 12.8°. Each lane's tile passes it and lies flat (90° ± 5°).
-        var topple = Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
         var final = reads[^1].Bodies;
-        foreach (var (tile, kind) in new[] { (tileA, LawBall.Basketball), (tileB, LawBall.Bowling) })
-        {
-            var peak = reads.Max(read => Tilt(Find(read.Bodies, tile)));
-            Assert.True(peak > topple, $"{kind} lane tilt {peak} deg passes the {topple} deg topple angle");
-            Assert.True(Math.Abs(Tilt(Find(final, tile)) - 90) < 5, $"{kind} lane tile ends flat");
-        }
+        Assert.True(Math.Abs(Tilt(Find(final, tileA)) - 90) < 5, "the Basketball's tile ends flat");
+        Assert.True(Math.Abs(Tilt(Find(final, tileB)) - 90) < 5, "the Bowling ball's tile ends flat");
         // Each ball's fastest rise after it first falls faster than 1 m/s (its strike): the declared bounces order them.
         float Rebound(GpuBodyId ball)
         {
@@ -706,41 +697,50 @@ public sealed class WorkshopPhysicsEngineTests
         Assert.InRange(MathF.Abs(Horizontal(end)), 0f, .002f);
     }
 
-    // Former harness fact (CAT-014 mass isolation, cited by cat-014.test.ts): in a 0.7 m/s rolling strike on a stock Domino the
-    // declared mass alone decides the outcome. 4 kg topples the tile at either radius; 1 kg only rocks it at either radius.
-    // The ball's admitted mass and principal inertia are scaled together in the shipped engine's own admission record.
+    // "A ball should knock a domino over when it hits it" (owner decision 24bc). A standing Domino ends below 2° and one that lies on the bench
+    // at 90°, so 45° tells them apart. Fault excluded: a Domino so thick or heavy that a ball only rocks it.
+    private static bool LiesOver(LawWorld world) => world.Step(8 * TicksPerSecond)[new(3)].Tilt > 45;
+
+    private static WorkshopGenericInstance StandingTile(float x) => PlayRun.Part("domino", 3, new(x, PlayRun.Bench + .552f, 0));
+
+    /// <summary>Every ball of the parts list, let go 1.5 m up a default Ramp, topples a Domino that stands 1 m past the Ramp's end. The
+    /// control is the same scene without the ball.</summary>
     [Theory]
-    [InlineData(LawBall.Basketball, 1f, false)]
-    [InlineData(LawBall.Basketball, 4f, true)]
-    [InlineData(LawBall.Bowling, 4f, true)]
-    [InlineData(LawBall.Bowling, 1f, false)]
-    public void RollingStrikeTopplesTheDominoOnlyWithTheHeavierMass(LawBall ballKind, float mass, bool topples)
+    [InlineData("tennis", .25f)]
+    [InlineData("pool_ball", .2f)]
+    [InlineData("baseball", .26f)]
+    [InlineData("ball", .34f)]
+    [InlineData("soccer", .32f)]
+    [InlineData("bowling", .28f)]
+    [InlineData("cannonball", .32f)]
+    public void ABallThatRollsOffARampTopplesAStandingDomino(string part, float radius)
     {
-        var kind = LawBalls.Part(ballKind);
-        var radius = LawBalls.Radius(ballKind);
-        var declaredMass = LawBalls.Mass(ballKind);
-        var construction = Free(
-            PlacedParts.Domino(new(1), 0, .09f, 0, 0, 0, 0, 1),
-            WorkshopInput.Generic(RuntimeTestServices.Bundle, kind, new(2), (float)(-(.125 + radius + .05)), (float)(-.46 + radius), 0, 0, 0, 0, 1));
-        var bytes = AdmitMoving(construction, 2, .7f);
-        var ball = BodyRecord(bytes, 2);
-        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(ball + PhysicsGpuAbi.BodyMassOffset), (float)mass);
-        // The mass ratio is a power of two, so scaling each f32 moment by it is exact.
-        var scale = (float)(mass / declaredMass);
-        for (var axis = 0; axis < 3; axis++)
-        {
-            var moment = bytes.AsSpan(ball + PhysicsGpuAbi.BodyPrincipalInertiaOffset + axis * PhysicsGpuAbi.PrincipalInertiaBytes, 4);
-            BinaryPrimitives.WriteSingleLittleEndian(moment, BinaryPrimitives.ReadSingleLittleEndian(moment) * scale);
-        }
-        var maximumTilt = 0.0;
-        Step(bytes, 4 * TicksPerSecond, (_, bodies) =>
-        {
-            var tile = bodies[0];
-            Assert.Equal(new GpuBodyId(1), tile.Body.Id);
-            maximumTilt = Math.Max(maximumTilt, Tilt(tile));
-        });
-        if (topples) Assert.True(maximumTilt > 60, $"{mass} kg {ballKind} topples the tile (max {maximumTilt:F1} deg)");
-        else Assert.True(maximumTilt is > 1 and < 20, $"{mass} kg {ballKind} strikes but only rocks the tile (max {maximumTilt:F1} deg)");
+        var (ramp, ball) = BallRuns.UpTheRamp(part, radius);
+        var tile = StandingTile(1f + LawTile.HalfExtents.X);
+        Assert.True(LiesOver(PlayRun.Thrown(PlayRun.Scene(ramp, ball, tile))), $"{part}: the Domino stands");
+        Assert.False(LiesOver(PlayRun.Thrown(PlayRun.Scene(ramp, tile))), "the Domino falls without a ball");
+    }
+
+    /// <summary>A ball topples a standing Domino when it rolls into it at 0.7 m/s, and when it is dropped on its top edge. The Baseball (0.15 kg)
+    /// cannot at that speed: 0.105 kg·m/s, doubled by a perfect bounce at its centre's height of 0.26 m, turns the Domino with at most
+    /// 0.055 kg·m²/s about its base edge, and the fall needs 0.065. A rolling start is a state no placed part has, so it is written into the
+    /// admitted world.</summary>
+    [Theory]
+    [InlineData("tennis", .25f)]
+    [InlineData("pool_ball", .2f)]
+    [InlineData("ball", .34f)]
+    [InlineData("soccer", .32f)]
+    [InlineData("bowling", .28f)]
+    [InlineData("cannonball", .32f)]
+    public void ABallThatRollsIntoADominoOrDropsOnItsEdgeTopplesIt(string part, float radius)
+    {
+        const float speed = .7f;
+        var face = LawTile.HalfExtents.X;
+        var rolling = PlayRun.Thrown(PlayRun.Scene(StandingTile(0), PlayRun.Part(part, 2, new(-(face + radius + .05f), PlayRun.Bench + radius, 0))));
+        rolling.SetVelocity(new(2), new(speed, 0, 0), new(0, 0, -speed / radius));
+        Assert.True(LiesOver(rolling), $"{part} at {speed} m/s: the Domino stands");
+        var dropped = PlayRun.Thrown(PlayRun.Scene(StandingTile(0), PlayRun.Part(part, 2, new(face + .175f, 1.05f, 0))));
+        Assert.True(LiesOver(dropped), $"{part} dropped on the edge: the Domino stands");
     }
 
     // Story 9R.3: each directly wired Powered Gate follows its own battery's committed player enable during a run. Every bench runs
