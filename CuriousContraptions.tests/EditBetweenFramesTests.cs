@@ -420,8 +420,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Remove: Action(scene, "Remove"); break;
             case PlayerEdit.SwitchLesson:
                 var picker = LevelPicker(scene);
-                var lesson = PuzzleCatalogue.Presentation(new("first_principles")).Title;
-                var index = Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == lesson);
+                var index = LevelList.Item(picker, new("first_principles"));
                 picker.Select(index);
                 picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
                 break;

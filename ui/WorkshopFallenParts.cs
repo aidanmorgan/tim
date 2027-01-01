@@ -10,6 +10,8 @@ public partial class Workshop
     /// <summary>The parts of the Run <see cref="_fallenEpoch"/> that the player has been told have fallen, each with its name.</summary>
     private readonly Dictionary<GpuBodyId, string> _toldFallen = [];
     private SimulationEpoch _fallenEpoch;
+    /// <summary>How much the line had said with the last fall.</summary>
+    private int _fallSaid = -1;
 
     /// <summary>Says once in a Run of each loose part that it fell off the bench. A machine that has reached its goal says no more.</summary>
     private void TellFallenParts()
@@ -28,6 +30,7 @@ public partial class Workshop
         }
         if (fallen.Count == 0) return;
         _status.Text = FallWords([.. fallen.Select(part => part.Title)], [.. _toldFallen.Values]);
+        _fallSaid = _status.Said;
         foreach (var (id, title) in fallen) _toldFallen.Add(id, title);
     }
 

@@ -7,7 +7,7 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="scope"></a>
 **For now the game is made for a desktop or laptop computer, with mouse and keyboard** (owner, 25 December 2026: "Actually let's ignore phone for now, let's focus on desktop or laptop play only"). The page sizes are 1280 × 720, 1366 × 768 (about 1366 × 650 inside the browser), 1440 × 900 and 1920 × 1080. The phone is deferred: what the rules below and the contracts ask for a phone or a finger is not required until the owner takes the phone up again, and nothing of it counts as proven. Finger controls that already work stay, with their native tests. When the phone is taken up again it is held horizontally only, and its controls are larger (owner, 25 December 2026: "By sideways screen I mean holding it horizontal, we do not support vertical, the part pickers etc. Will need to be larger").
 
-**Status:** rules 1 to 5 were designed again on 25 December 2026 around the tools at the top of the page (owner, that day: "For rope, chains, power etc, we should have separate buttons, at the top of the screen that enable creating or editing them, we need to be able to connect ropes across multiple elements for example, ropes, power cords etc should have configurable length sections as well"). The tools at the top (`PLAY-TOOLS`), `PLAY-WORDS`, `PLAY-KEEP` and `PLAY-PARTS` are built. The [delivery table](#delivery) names the slice that builds each part and the present behaviour that the slice deletes. Until a slice is published, the live game works as that last column says.
+**Status:** rules 1 to 5 were designed again on 25 December 2026 around the tools at the top of the page (owner, that day: "For rope, chains, power etc, we should have separate buttons, at the top of the screen that enable creating or editing them, we need to be able to connect ropes across multiple elements for example, ropes, power cords etc should have configurable length sections as well"). The tools at the top (`PLAY-TOOLS`), `PLAY-WORDS`, `PLAY-KEEP`, `PLAY-PARTS` and part A of `PLAY-NEXT` are built. The [delivery table](#delivery) names the slice that builds each part and the present behaviour that the slice deletes. Until a slice is published, the live game works as that last column says.
 
 ## Words
 
@@ -25,7 +25,7 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="points"></a>
 ### 1. The tools at the top
 
-1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds. On a page too narrow for the whole row, first the title gives way, then the key numbers on the buttons; no button overlaps another or leaves the page.
+1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds. On a page too narrow for the whole row, first the title gives way, then the key numbers on the buttons, then their words, and last the picker gets narrower; no button overlaps another or leaves the page. A button without its word still names itself on the status line under the pointer. This holds down to a page of 720 × 450, which is a laptop's page at 200 % zoom.
 2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind on two different parts, on the bench and in its list, can fit together. A socket that a setting can switch on counts for this. The Free workshop shows all.
 3. A press on the button takes the tool, and a second press puts it away. Taking a tool lets go of the selected part and its panel. `Escape` first gives up everything that still waits for its turn, and the status line says so; when nothing waits, it goes one step back each time: the strand in hand, the chosen strand, the tool. Choosing a part from the list, Run and another lesson put it away too. During Run the tools are not shown.
 4. While a tool is taken, every point of its kind on every part shows at once, no part has to be chosen first. The strands of the kind stand out, and all other parts and strands fade. Parts cannot be dragged then. In the front view the points and presses are those of the chosen layer, with a tool and without; the other parts are pale and take no press. A strand in hand stays when the layer is changed, so it can go from one layer to another.
@@ -154,6 +154,8 @@ A fault that no player can cause has its own defect value and no words. The valu
 7. A number that is set again while its change is on the way is sent next, whatever the answer was, and what was asked for after it hangs on the newer answer. Without a newer one next in the line a refused number goes back to the last accepted one. A locked part shows its numbers with − and + off.
 8. A finger that taps the number opens the game's own small number panel: digits, minus, point, delete and done. Minus and point are left out where the number cannot have them. It never covers the number that it sets; where it has to cover the number's name, it says the name and the unit itself. The number stands in dark ink on the light panel colour and has a strong dark outline and a caret while it is typed; the caret is at least one real pixel wide at every page size. The phone's keyboard is not used. A mouse and a real keyboard type into the field itself. A decimal comma and a point mean the same.
 9. −, + and every key of the panel are at least 44 × 44 units.
+10. **The line names the limits.** What cannot be read as a number, such as "abc" or an empty field, changes nothing: "Capacity must be between 60 and 14400 J." For a typed number beyond a limit, the setting's declaration decides. Some settings take the limit, and the line says so: "Capacity can be at most 14400 J, so it is set to that." The others keep their number, and the line names the limits as for "abc". The name of the working depth shows its range. A shortcut such as Ctrl+Z writes no letter into a number.
+11. **A part that stands on something stands on it after a change of size too:** it grows upwards, and it sinks with its foot when it gets smaller. A part that hangs in the air keeps its middle, unless it has grown down into what is below it. This counts for every setting and for the handles of Resize. What stands on top of the changed part is not moved with it.
 
 <a id="height-and-turn"></a>
 ### 11. Height and turn in a lesson
@@ -169,9 +171,10 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 ### 12. Run, Undo and the view
 
 1. **Run does what it says at the moment of the press.** As soon as Run is asked for, the button says "Back to building", also while a slow change is still being checked, and a press then leads back to building. The second half of a double-click belongs to the first press and does nothing, in both directions. Each press of `Space` counts; the repeats of a held key do not. There is no time limit for any of this.
-2. **Undo is on when it can take something back:** while building, when there is a change to take back or when one is being checked or waits. During a Run and on the way back it is switched off. During a Run its key says "Press Back to building first."; on the way back "Going back to building." stays on the status line.
+2. **Undo is on when it can take something back:** while building, when there is a change to take back or when one is being checked or waits. During a Run and on the way back it is switched off. During a Run its key says "Press Back to building first."; on the way back "Going back to building." stays on the status line. Undo goes back 40 changes, and when older ones are gone it says so: "Undo goes back no further: it keeps the last 40 changes." The keys that only build, which are those of the tools, `Delete`, `Backspace`, `Page Up` and `Page Down`, say the same as Undo does during a Run.
 3. **Pause and then Step,** pressed at once, are both done. However late the answer comes, the status line then says whether the machine stands or runs.
-4. **Every lesson, a loaded machine and the Free workshop open in the angled view.** The front view is only an option that the player picks. A Run and the way back keep the player's camera.
+4. **Every lesson, a loaded machine and the Free workshop open in the angled view.** The front view is only an option that the player picks. A Run and the way back keep the player's camera. The camera's keys move the view no further than to the edge of the bench, so the bench never leaves the page.
+5. **"Paused" stands beside the clock** as long as the machine is paused, whatever the line says and with the Menu closed.
 
 <a id="kept"></a>
 ### 13. The machine is kept
@@ -189,6 +192,25 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 1. Every part says what it does, in its own `Description`. While the mouse rests on its row in the parts list, or the keyboard has the row, the status line says it: "Battery: Gives power through a power wire. A machine that uses a lot can empty it." On a grey row the reason comes first: "Battery: press Back to building first." and then the description.
 2. The panel of a chosen part, placed or fixed, has the same words under the part's name, also in a Run. They stand there whole and take at most half of the panel, so that its first controls are in sight without scrolling.
 3. A description says what the part does when something happens to it, what it needs for that, and what surprises. It consists of whole plain sentences, follows the rules for the player's words, names sockets as they are named on the bench, and fits the status line of the smallest window.
+
+<a id="lessons"></a>
+### 15. Lessons
+
+1. **A Run that did not solve the lesson says why.** When everything on the bench has come to rest and no timer counts, or when the Run is over, the line says what is missing: "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." A part that has fallen off does not hold this up. While something still moves the line stays as it is, and words that the player asked for stay until he has had time to read them. If the machine starts to move again, the reason is worked out afresh at its next rest. The Free workshop has no goal and no such sentence.
+2. The reason comes from the kind of the declared goal (`WorkshopGoalKind`), from what the Run showed and from the titles of the parts, never from the lesson. Every kind has its row in one table.
+
+   | Goal | Reasons |
+   | :--- | :--- |
+   | `Captured` | The body lies on the target and not in it; it lies on another part or on the bench; it came to rest before it reached the target; it fell off the bench; it was still moving when the Run ended |
+   | `ActivatedAfter` | The first part was never set off; the second never came on; it came on too early, with both times, or at the same moment when both times would read the same |
+   | `IntegrityBroken` | The part is still whole |
+
+   When several parts on the bench have the title of the goal's part, the title does not say which one is meant. The line then says "the marked Domino", and that part, and no other, wears the ring of a chosen part until the line says something else or the player goes back to building. After that the chosen part has the ring again. A part that has fallen off cannot show a ring, so it is "the Domino that the goal needs".
+
+3. **A solved lesson leads on.** Beside "SOLVED!" stands the button "Next lesson", which opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says: "Solved. That was the last lesson. Press Back to building; your machine is still there."
+4. **The list shows the way.** Each lesson has its number, "1. First principles", also in the closed list. The Free workshop stands apart from them at the end. A lesson that the player has solved has a tick, which the browser keeps beside [the kept machines](#kept) and never drops by itself. If the browser does not give the ticks, the list stands without them.
+5. The list opens during a Run too. Choosing a level there ends the Run first, as "Back to building" does, and then opens the level. If the machine does not go back to building, the level on the bench stays, and the line says why.
+6. "Forgiving" and "Precise" stand at the two ends of the difficulty slider that they mean.
 
 <a id="generic"></a>
 ## Nothing names a part
@@ -244,7 +266,8 @@ Nine of them are small slices for what a new player stumbles over ([one contract
 | `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens; only points that can begin a strand look like it, and a rope stays in hand at a pulley (1.2, 2.3, 2.6, 3.1) | Two of a lesson's texts and the doubles of three; developers' sentences; a tool that only one part could use with itself |
 | `PLAY-KEEP` | [The machine is kept](#13-the-machine-is-kept) | A bench that is empty after a reload or another level; the one save that the next one replaced; the one kept place that tabs shared |
 | `PLAY-PARTS` | [What a part does](#what-a-part-does); a connection names its socket; names that can be read; a first pair that shows something (1.5, 1.7, 2.3, 2.7) | Descriptions that nobody could read; the pair that came first in the list |
-| `PLAY-NEXT` | A Run that did not solve the lesson says why, from the declared goal; a solved lesson leads to the next; the list shows what is solved | A Run that ends with the same sentence whether or not it solved the lesson |
+| `PLAY-NEXT` part A | [Lessons](#lessons): a Run that did not solve the lesson says why, a solved lesson leads to the next, the list shows what is solved; the row at the top on a narrow page; limits in words; a resized part stays standing (1.1, 10.10, 10.11, 12) | A Run that ends with the same sentence whether or not it solved the lesson; a level list that is dead during a Run; the general sentence about a range |
+| `PLAY-NEXT` part B | Dashed outlines, rings and arrows explained; refusals that name the tool; names and words that need no schooling | The settings button of a part of the puzzle that promises a change |
 | `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
 | `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
 | `PLAY-CUES` | Upright lines, metre marks, the distance to the nearest part | |

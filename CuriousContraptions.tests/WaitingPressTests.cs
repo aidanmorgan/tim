@@ -124,7 +124,7 @@ public sealed partial class PalettePlacementTests
                 Assert.False(Done(), "the press was done after a refusal");
                 Assert.Equal(commands + (awaited == Awaited.RefusedEdit ? 1 : 0), client.Commands.Count);
                 Assert.Equal((WorkshopSimulationPhase.Building, start), (scene.World.WorkshopPhase, Battery()));
-                Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
+                Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "Capacity must be between 60 and 14400 J.", Status(scene));
                 // The next press is a new one.
                 NextKey(scene);
                 Perform();
@@ -154,10 +154,9 @@ public sealed partial class PalettePlacementTests
                     case BenchPress.Disconnect: Of("Remove power to Toy cannon").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Configure: Of("Settings").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Lesson:
-                        var lesson = PuzzleCatalogue.Presentation(new("first_principles")).Title;
                         var picker = LevelPicker(scene);
                         Assert.False(picker.Disabled);
-                        Pick(picker, Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == lesson));
+                        Pick(picker, LevelList.Item(picker, new("first_principles")));
                         break;
                     case BenchPress.Atmosphere:
                         Assert.False(Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "Atmosphere").Disabled);
@@ -338,8 +337,7 @@ public sealed partial class PalettePlacementTests
         try
         {
             var picker = LevelPicker(scene);
-            Pick(picker, Enumerable.Range(0, picker.ItemCount)
-                .Single(i => picker.GetItemText(i) == PuzzleCatalogue.Presentation(new("first_principles")).Title));
+            Pick(picker, LevelList.Item(picker, new("first_principles")));
             var slider = Assert.Single(Descendants<HSlider>(scene));
             var edits = client.EditCount;
             client.HoldNextCompletion = true;

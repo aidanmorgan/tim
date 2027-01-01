@@ -129,7 +129,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
-    public void HideRestoresBaselineAndUnadmittedModeSelectionPreservesReveal()
+    public void HideRestoresBaselineAndARunPreservesReveal()
     {
         var scene = Scene();
         try
@@ -145,14 +145,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Publish((float).103515625f);
             scene._Process(QuarterDuration);
             Assert.Equal(.103515625f, hint.Modulate.A);
-            var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
-            var construction = scene.World.Construction;
-            var selected = picker.Selected;
-            // A running machine refuses mode selection before it can disturb the autonomous hint.
             PublishState(scene, WorkshopSimulationPhase.Running, 1);
-            picker.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
-            Assert.Equal(selected, picker.Selected);
-            Assert.Equal(construction, scene.World.Construction);
             Assert.True(hint.IsVisibleInTree());
             Assert.Equal(.103515625f, hint.Modulate.A);
             scene._Process(QuarterDuration);
@@ -358,9 +351,9 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         finally { Release(scene); }
     }
 
-    // failure: the shut picker is a dark grey block with pale words during a Run, and the lesson's name cannot be read.
+    // failure: during a Run the list of lessons is a dark grey block with pale words that takes no press.
     [Fact]
-    public void TheLessonNameCanBeReadWhileThePickerIsShut()
+    public void TheLessonNameCanBeReadDuringARun()
     {
         var scene = Scene();
         try
@@ -368,10 +361,10 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
             PublishState(scene, WorkshopSimulationPhase.Running, 1);
             scene._Process(0);
-            Assert.True(picker.Disabled);
-            var ground = Assert.IsType<StyleBoxFlat>(picker.GetThemeStylebox("disabled")).BgColor;
+            Assert.False(picker.Disabled);
+            var ground = Assert.IsType<StyleBoxFlat>(picker.GetThemeStylebox("normal")).BgColor;
             Assert.Equal(1, ground.A);
-            var (light, dark) = (ground.SrgbToLinear().Luminance, picker.GetThemeColor("font_disabled_color").SrgbToLinear().Luminance);
+            var (light, dark) = (ground.SrgbToLinear().Luminance, picker.GetThemeColor("font_color").SrgbToLinear().Luminance);
             Assert.True((light + .05f) / (dark + .05f) >= 4.5f, $"the name's contrast is {(light + .05f) / (dark + .05f):0.0} to 1");
         }
         finally { Release(scene); }

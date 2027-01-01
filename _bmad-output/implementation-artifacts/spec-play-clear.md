@@ -290,17 +290,41 @@ The live playtest of the second element batch, of 31 December 2026, met parts th
 
 ## PLAY-NEXT
 
+### Two parts
+
+The slice is delivered in two parts (1 January 2027). **Part A is what stops a player:** items 1, 2, 3, 7, 9 and 10 below and items 23 to 29, with rows N1, N2, N3, N7, N9, N10, N11 and N18 to N24. Its rules stand in [player experience](../../docs/design/player-experience.md#lessons), which counts where the words differ. **Part B is a slice of its own, not begun:** items 4, 5, 6, 8, 11 to 13 and 15 to 22, with rows N4, N5, N6, N8, N12 and N15 to N17, and the small points from the live playtests of element batches 2, 4 and 5, each of which gets its row when part B starts:
+
+- The cams speak of turns a second, the motor's panel of rad/s. One unit in both places.
+- With only a Rack drive on the bench a motor's belt is refused with "Nothing on the bench fits here yet." while the Rack drive stays lit. It needs the sentence about two that give.
+- A Docking lift with only Power in or only Up joined stands still in a Run, and nothing says why.
+- After Load a big machine is drawn about 13 pixels lower. Find out whether the camera or the page's layout moves.
+- Docking lift: "Give the lift its own Battery for heavy balls." Ball blaster: "By default it holds enough for several shots."
+- "Saved, without what you changed since." does not fit after Load or "Start again".
+- The Tennis ball's Radius reads 0.063 and its limit is 0.0625. A Pool cue at full stretch looks as if it touched a ball that it does not reach.
+
 ### What changes
 
 1. **A Run that did not solve the lesson says so and why.** When everything has come to rest and nothing is still timed, or when the Run is over, the line says what is missing, for example "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." The reason comes from the declared goal and from what the Run showed, with the titles of the parts. One function has a row for every value of `WorkshopGoalKind`:
 
    | Goal | Reasons |
    | :--- | :--- |
-   | `Captured` | The body lies on the target and not in it; it lies on another part, or on the bench; it fell off the bench; it was still moving when the Run ended |
-   | `ActivatedAfter` | The source never came on; the source came on and the target did not; the target came on too early, with both times |
+   | `Captured` | The body lies on the target and not in it; it lies on another part, or on the bench; it came to rest before it reached the target, for example a tied balloon; it fell off the bench; it was still moving when the Run ended |
+   | `ActivatedAfter` | The source never came on; the source came on and the target did not; the target came on too early, with both times, or at the same moment |
    | `IntegrityBroken` | The part is still whole |
 
    No lesson has a rule or a sentence of its own. While something still moves, the line stays as it is now. The Free workshop has no goal and gets no such sentence.
+
+   Where several parts share the title of the goal's part, the line says "the marked Domino", and that part wears the ring of a chosen part for as long as the line stands:
+
+   ```mermaid
+   stateDiagram-v2
+       [*] --> Chosen
+       Chosen: The ring is on the part that the player chose
+       Marked: The ring is on the parts that the line calls marked
+       Chosen --> Marked: the line gives a reason with a marked part
+       Marked --> Chosen: the line says something else
+       Marked --> Chosen: Back to building
+   ```
 2. **A solved lesson leads on.** With "SOLVED!" comes a button "Next lesson" beside it. It opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says that it was the last.
 3. **The list shows the way.** Lessons have their number, "1. First principles", also in the closed picker. The Free workshop stands apart from them at the end, not between the first two. A solved lesson has a tick, which the browser keeps beside the machines of `PLAY-KEEP`. The list opens during a Run too, and choosing a lesson there ends the Run first.
 4. **The dashed outlines are explained once,** when the first part is put down in this browser: "The dashed outlines show where the part stands: below, behind and beside it." The next sentence replaces it.
@@ -326,11 +350,21 @@ The live playtest of the second element batch, of 31 December 2026, met parts th
 21. **Everything on the page explains itself when the pointer rests on it:** also the lesson chooser, Atmosphere, Difficulty and the depth box. The rows of parts do since `PLAY-PARTS`.
 22. **Milder words:** Atmosphere "Standard" and "Vacuum", Hold timer, Linear pusher, Clutch, and the sign for "without end", each with a word or an explanation that needs no schooling.
 
+**From the attempt to break the live game (1 January 2027), worst first. All of it is in part A:**
+
+23. **Goal and Menu never lie over the tools,** also on a page of 853 or 720 units, which is a laptop's page at 150 and 200 % zoom. The words of the tools give way, then the width of the level list.
+24. **A number field names its limits.** "abc", an empty field and "-" get the limits in words; a number beyond a limit takes the limit and says so, or changes nothing and names the limits, as the setting declares; the depth shows its range.
+25. **"Fine rotate" opens in sight:** the Menu scrolls until its button stands at the top.
+26. **Undo says why it ends** after 40 changes.
+27. **The keys that only build say during a Run what to press first.** The level list works there (item 3).
+28. **The camera's keys cannot push the bench off the page.**
+29. **A shortcut writes no letter into a number,** and **a part that stands on something stays standing on it when its size changes.** It is a rule of the page: the engine is unchanged.
+
 **Draws again:** the line and the word beside the clock by their text, the button with "SOLVED!", the list when it opens. No row is added for the bench.
 
 ### Acceptance
 
-- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, and one that came on too early; a balloon still whole. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
+- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, one that came on too early and one at the same moment; a balloon still whole. Where parts share a title, the goal's part alone is marked, until the line changes or the player goes back to building. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
 - **N2** After "SOLVED!" one press opens the next lesson with its task; after the last lesson no button is offered; Back to building shows the machine that solved it.
 - **N3** The list has numbered lessons, a tick at each solved one, also after a reload, and none at the others. During a Run it opens, and the chosen lesson is ready to build.
 - **N4** The first part put down in a fresh browser brings the sentence about the outlines; the second part and a reload do not bring it again.
@@ -347,6 +381,13 @@ The live playtest of the second element batch, of 31 December 2026, met parts th
 - **N15** Near the left edge a refusal is wholly beside the parts list. Where two rings overlap, the lit one turns the part.
 - **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
 - **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
+- **N18** At 853 and 720 units every tool, Goal, Menu and the picker are clear of each other and on the page, and each click takes what it points at. Control: at 1440 the tools have their words and key numbers.
+- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits. The same for the depth.
+- **N20** At 1440 × 900 and on a smaller page the controls of Fine rotate are in sight after one press.
+- **N21** After more than 40 changes the last Undo and the switched-off button say that older ones are not kept. Control: with fewer, there is nothing to undo.
+- **N22** In a Run each key that only builds says "Press Back to building first."; while building it does its work.
+- **N23** With each pair of camera keys held, part of the bench stays on the page.
+- **N24** Ctrl or Command with a letter leaves the number as it is. Every part with a size setting, on the bench and made larger and smaller, still stands on it, neither in it nor above it; one in the air keeps its height; a Wall pulled higher by its handle stays on the bench.
 
 ## PLAY-FITS
 

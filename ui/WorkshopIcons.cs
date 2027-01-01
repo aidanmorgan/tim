@@ -61,6 +61,19 @@ public static class WorkshopIcons
         return texture;
     }
 
+    /// <summary>The mark beside a lesson that the player has solved.</summary>
+    public static Texture2D Tick
+    {
+        get
+        {
+            const string key = "tick";
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var texture = Rasterise("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 16 16'><path d='M2.5 8.5l4 4 7-9' fill='none' stroke='#293954' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg>", key);
+            Cache.Add(key, texture);
+            return texture;
+        }
+    }
+
     private static ImageTexture Rasterise(string svg, string name)
     {
         using var image = new Image();
@@ -100,6 +113,7 @@ public static class WorkshopIcons
             "Load" => ("Load", "folder-open", "show your saves"),
             "Close" => ("Close", "x", "put the list away"),
             "Start again" => ("Start again", "rotate-ccw", "put the level back as it was at first"),
+            "Next lesson" => ("Next lesson", "", "open the lesson after this one"),
             "Show hint" => ("Hint", "lightbulb", "show or hide help for this lesson"),
             "Cancel / deselect" => ("Put away", "x", "put the part in hand away"),
             "Menu" => ("Menu", "sliders-horizontal", "show or hide saving, playback, difficulty and the camera"),

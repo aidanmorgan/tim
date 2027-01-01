@@ -1592,7 +1592,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var commands = client.EditCount;
             var picker = Assert.Single(Descendants<OptionButton>(scene),
                 node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
-            var index = Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == PuzzleCatalogue.Presentation(id).Title);
+            var index = LevelList.Item(picker, id);
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
@@ -2893,15 +2893,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Refresh(scene);
             Assert.DoesNotContain(Descendants<Button>(choices), button => button.Text == "Settings");
             Assert.Equal(("Speed: 6 rad/s", "6"), (Value().Text, Field().Text));
-            foreach (var (text, status) in new[]
+            foreach (var text in new[]
             {
-                ("-1", "Speed must be between 0 and 20 rad/s."), ("20.001", "Speed must be between 0 and 20 rad/s."),
-                ("fast", "This number is outside the range shown."), ("NaN", "This number is outside the range shown."), ("Infinity", "This number is outside the range shown."),
+                "-1", "20.001", "fast", "", "-", "NaN", "Infinity"
             })
             {
                 Field().Text = text;
                 EndTyping(scene);
-                Assert.Equal(status, Status());
+                Assert.Equal("Speed must be between 0 and 20 rad/s.", Status());
                 Assert.Empty(client.Controls);
                 Assert.Equal(authored, scene.World.Construction);
             }
@@ -2971,11 +2970,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(edits, client.EditCount);
-                Assert.Equal("This number is outside the range shown.", Status(scene));
+                Assert.Equal("Force must be between 0 and 40 N.", Status(scene));
                 var refusal = Assert.IsType<WorkshopFaultDiagnostic>(scene.Diagnostics.Snapshot().Last());
                 Assert.Equal(WorkshopFaultKind.Rejection, refusal.Kind);
                 Assert.Equal(typeof(WorkshopEditRejectedException).ToString(), refusal.ExceptionType);
-                Assert.Contains("This number is outside the range shown.", refusal.Detail, StringComparison.Ordinal);
+                Assert.Contains("Force must be between 0 and 40 N.", refusal.Detail, StringComparison.Ordinal);
                 ShowsTheMachine(scene);
                 Assert.Empty(Undo(scene));
                 Assert.Equal(prior.Instances, scene.World.Construction.Instances);
@@ -3160,8 +3159,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var depth = Assert.Single(Descendants<LineEdit>(scene), node => node.Name == "LayerDepth");
             var run = Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run));
             var installed = picker.Selected;
-            var lesson = Enumerable.Range(0, picker.ItemCount).Single(i =>
-                picker.GetItemText(i) == PuzzleCatalogue.Presentation(new("first_principles")).Title);
+            var lesson = LevelList.Item(picker, new("first_principles"));
             var requests = client.EditCount;
             var stopped = reason != WorkshopRejection.InvalidConstruction;
             var resettable = reason != WorkshopRejection.IdentityExhausted;
@@ -3183,7 +3181,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Equal(requests + 1, client.EditCount);
             Assert.Equal(installed, picker.Selected);
-            Assert.Equal((stopped, stopped, !stopped, stopped, !resettable),
+            Assert.Equal((!resettable, stopped, !stopped, stopped, !resettable),
                 (picker.Disabled, layer.Disabled, depth.Editable, ActionButton(scene, "Move selected here").Disabled, run.Disabled));
             var palette = PaletteButton(scene, id);
             Assert.True(palette.IsVisibleInTree());
@@ -3193,7 +3191,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (stopped)
             {
                 Assert.Empty(Cancel(scene));
-                picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
+                if (!resettable) picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
                 Action(scene, "Move selected here");
                 scene._Process(0);
                 Assert.Equal(installed, picker.Selected);
@@ -4582,7 +4580,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(PendingEditorCommand.Run)]
     [InlineData(PendingEditorCommand.Reset)]
     [InlineData(PendingEditorCommand.Save)]
-    public void LevelAndLayerControlsAnswerDuringAWaitAndAreOffDuringARun(PendingEditorCommand command)
+    public void LevelsAnswerAtAnyTimeAndLayerControlsAreOffDuringARun(PendingEditorCommand command)
     {
         var store = new MemoryStore();
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
@@ -4602,7 +4600,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((false, false, true, false), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             var lesson = new PuzzleId("first_principles");
             var installed = picker.Selected;
-            var index = Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == PuzzleCatalogue.Presentation(lesson).Title);
+            var index = LevelList.Item(picker, lesson);
             // Only a machine that runs can be left.
             if (command == PendingEditorCommand.Reset) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             var requests = client.Commands.Count;
@@ -4621,13 +4619,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(requests + 1, client.Commands.Count);
             // A lesson and a save hold nothing back: what the player chooses next waits for the answer.
             var waits = command is not (PendingEditorCommand.Run or PendingEditorCommand.Reset);
-            Assert.Equal((!waits, !waits, waits, !waits), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            Assert.Equal((false, !waits, waits, !waits), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.Equal(previous, scene.World.Construction);
             client.Complete();
             if (command == PendingEditorCommand.Run)
             {
                 Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
-                Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+                Assert.Equal((false, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
                 RunButton(scene).EmitSignal(Button.SignalName.Pressed);
                 Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             }
@@ -5363,7 +5361,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(commands, client.EditCount);
             Assert.Equal(1.234567f, part.Dimensions.X);
             // A typed OutOfRange edit rejection at the editor boundary, not a logged unexpected fault.
-            Assert.Equal("This number is outside the range shown.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
+            Assert.Equal("Length must be between 0.125 and 4 m.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -6277,8 +6275,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.InRange(DepthRow(scene).Value, 1.95f, 2.05f);
             var picker = Assert.Single(Descendants<OptionButton>(scene),
                 node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
-            var title = PuzzleCatalogue.Presentation(new("first_principles")).Title;
-            picker.EmitSignal(OptionButton.SignalName.ItemSelected, Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == title));
+            picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, new("first_principles")));
             Assert.Equal(new PuzzleId("first_principles"), scene.World.Construction.Puzzle.Id);
             Assert.InRange(DepthRow(scene).Value, -.05f, .05f); // Within half a grid step: what a player reads as 0.
             Assert.Empty(godot.Errors.Drain());

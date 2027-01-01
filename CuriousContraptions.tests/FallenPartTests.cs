@@ -5,7 +5,7 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>What the status line says of a part that falls off the bench, on the real page over the shipped engine, and the drawn bench.</summary>
 [Collection<NativeSceneCollectionDefinition>]
-public sealed class FallenPartTests(NativeSceneFixture godot)
+public sealed partial class FallenPartTests(NativeSceneFixture godot)
 {
     private const string Fell = "The Basketball fell off the bench.";
 
@@ -163,10 +163,33 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         });
     }
 
-    private async Task Play(WorkshopConstruction machine, Func<Page, Task> play)
+    // Defect: a Tennis ball made larger grows into the bench, which pushes it up slowly in the Run; a ball of 1 m rises by up to 0.75 m. Limit:
+    // a tenth of that, which also holds its first small bounce. Control: it stands on the bench, so its middle is a radius above the top.
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(2f)]
+    public Task ABallMadeLargerRestsOnTheBenchInARun(float radius) => Play(PlayRun.Scene(PlayRun.Part("tennis", 101, new(0, Workbench.Corners[0].Y + .25f, 0))), async page =>
+    {
+        var ball = (WorkshopGenericInstance)page.Scene.World.Construction.Instances.Single();
+        var parameters = ball.Parameters.ToDictionary();
+        parameters[new("radius")] = radius;
+        var resized = page.Scene.Ask(_ => page.Scene.ApplyDeclaredParametersAsync(ball.Id, new(parameters)));
+        await page.Until(() => resized.IsCompleted);
+        await page.Run();
+        var (start, highest, began) = (page.Height(101), float.MinValue, page.Scene.World.DisplaySimulationTime);
+        await page.Until(() =>
+        {
+            highest = MathF.Max(highest, page.Height(101));
+            return page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 3;
+        });
+        Assert.Equal(Workbench.Corners[0].Y + radius, start, .05f);
+        Assert.True(highest < start + .075f, $"the ball rose from {start} to {highest}");
+    });
+
+    private async Task Play(WorkshopConstruction machine, Func<Page, Task> play, MemoryStore? store = null)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
+        var scene = new Workshop { Name = "Workshop", SaveStore = store ?? new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);
         godot.Tree.Root.AddChild(scene);
@@ -196,6 +219,18 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
         public string Seen => Assert.Single(Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").GetParent().GetChildren()
             .OfType<Label>(), label => label.IsVisibleInTree()).Text;
 
+        /// <summary>The parts that wear the ring of a chosen part.</summary>
+        public IEnumerable<GpuBodyId> Ringed => scene.World.Parts.Where(part =>
+            part.GetChildren().OfType<MeshInstance3D>().Any(mesh => mesh is { Mesh: TorusMesh, Visible: true })).Select(part => part.AuthoredId);
+
+        /// <summary>Presses a part where the camera shows it.</summary>
+        public void Choose(GpuBodyId id)
+        {
+            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
+                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition) };
+            scene._UnhandledInput(press);
+        }
+
         public void Press(string label) => Button(label).EmitSignal(BaseButton.SignalName.Pressed);
 
         /// <summary>Moves the mouse to the middle of a button, where it stays.</summary>
@@ -206,6 +241,39 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
             using var move = new InputEventMouseMotion { Position = at, GlobalPosition = at };
             Godot.Input.ParseInputEvent(move);
             Godot.Input.FlushBufferedEvents();
+        }
+
+        public bool Shows(string label) => Button(label).IsVisibleInTree();
+
+        /// <summary>Where a control stands on the page, by its name or by what its button says.</summary>
+        public Rect2 Place(string name)
+        {
+            var control = All<Control>().SingleOrDefault(control => control.Name == name) ?? Button(name);
+            return control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
+        }
+
+        /// <summary>Looks at the page in a window of this size.</summary>
+        public async Task OnWindow(Vector2I size, Action look)
+        {
+            var (root, frames) = (godot.Tree.Root, 0);
+            var before = root.Size;
+            try
+            {
+                root.Size = size;
+                await Until(() => ++frames == 3);
+                look();
+            }
+            finally { root.Size = before; }
+        }
+
+        /// <summary>The lessons that have a tick in the list.</summary>
+        public IEnumerable<PuzzleId> Ticked
+        {
+            get
+            {
+                var picker = Assert.Single(All<OptionButton>(), list => list.Name == "LevelPicker");
+                return PuzzleCatalogue.Playable.Append(default).Where(level => picker.GetItemIcon(LevelList.Item(picker, level)) is not null);
+            }
         }
 
         private Button Button(string label) => Assert.Single(All<Button>(), button => button.Text == label ||
@@ -223,7 +291,13 @@ public sealed class FallenPartTests(NativeSceneFixture godot)
             while (true)
             {
                 // One frame of a 60 Hz screen, while a machine that runs makes its two ticks.
-                if (transport.SimulationPhase == WorkshopSimulationPhase.Running) await transport.AdvanceWithoutDelivery(2);
+                if (transport.SimulationPhase == WorkshopSimulationPhase.Running)
+                {
+                    // The worker's own loop ends a Run that has had all its ticks.
+                    if (transport.Schedule.Settings.RunTickLimit - transport.Committed.Tick.Value is > 0 and var left)
+                        await transport.AdvanceWithoutDelivery((int)Math.Min(2, left));
+                    else await transport.CompleteRun();
+                }
                 transport.StallBrowser(1000 / 60d);
                 godot.Engine.Iteration();
                 scene.World._Process(0); scene._Process(0);

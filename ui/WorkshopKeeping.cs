@@ -234,16 +234,26 @@ public partial class Workshop
     /// <summary>Shows another machine whose exchange Undo takes back, so the older steps stay.</summary>
     private void PresentWithUndo()
     {
-        var steps = _undo.ToArray();
+        var (steps, olderGone) = (_undo.ToArray(), _olderStepsGone);
         PresentOtherMachine();
         _undo.AddRange(steps);
+        _olderStepsGone = olderGone;
     }
 
     /// <summary>What the page tells of its own accord, asked in every frame.</summary>
     private void TellNews()
     {
         if (!ShowsRefusal) TellFallenParts();
+        NoteWhatStands();
+        if (!ShowsRefusal) TellGoal();
+        if (_ringed != Marked) ShowRing();
+        NoteWhatStands();
         TellKeeping();
+    }
+
+    private void NoteWhatStands()
+    {
+        if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
     }
 
     /// <summary>How long words stand on the status line before news that the player did not ask for may take their place.</summary>
@@ -307,7 +317,6 @@ public partial class Workshop
     /// itself and gives way at once, as do the words that an answer was asked under; any others stay until he has had time to read them.</summary>
     private void TellKeeping()
     {
-        if (_stands.Said != _status.Said) _stands = (_status.Said, KeepingClock.GetTimestamp());
         var lost = _keeper.NotKept(World.Construction.Puzzle.Id, untold: true);
         if (!_line.IsEmpty || (lost is null && _lateAnswers.Count == 0)) return;
         var givesWay = (_status.Text == BuildStatus && _status.Text != _openingWords) || (_lateAnswers.Count > 0 && _status.Said == _askedBrowser);
