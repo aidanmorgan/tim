@@ -48,8 +48,8 @@ dotnet_diagnostic.VSTHRD117.severity = warning
 # VSTHRD002: a wait that blocks a thread. VSTHRD110: a Task that nobody keeps.
 dotnet_diagnostic.VSTHRD002.severity = none
 dotnet_diagnostic.VSTHRD110.severity = none
-# Off: it asks for ConfigureAwait, which chooses where the rest of a method runs. Here that is always Godot's main thread and the
-# browser's single thread.
+# Off: it asks for ConfigureAwait, which chooses where the rest of a method runs. The game's code must go on where it began: Godot's
+# main thread, or the browser's single thread. The console tools have no such context, so there it changes nothing.
 dotnet_diagnostic.VSTHRD111.severity = none
 # Off: it refuses to await a Task that was started elsewhere. Decision 24az asks for exactly that: MachineKeeper keeps its tasks
 # and awaits them (await _last.Level).

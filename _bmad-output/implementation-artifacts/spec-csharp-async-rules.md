@@ -46,7 +46,9 @@ Measured at `79bf418b`. Lines move; the files are the guide.
 | IDE1006, 1 | `ui/Workshop.cs` 56 |
 | CA1802, 2 | `CuriousContraptions.tests/TrampolineTests.cs` 2114; `CuriousContraptions.tests/WeightTests.cs` 304 |
 
-VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or `_ = ServeWishesAsync()` in `RunAsync` (`ui/WorkshopRunCommands.cs`). They are the same fault: the owner of the press keeps the task.
+VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or `_ = ServeWishesAsync()` in `RunAsync` (`ui/WorkshopRunCommands.cs`). They are the same fault: the owner of the press keeps the task. Look also at `ui/WorkshopRunCommands.cs` 48, 213, 215; `ui/WorkshopConfiguration.cs` 151; `ui/WorkshopSaves.cs` 133; `ui/Workshop.cs` 1004; `ui/WorkshopKeeping.cs` 45.
+
+`play-next` had uncommitted work when this was measured, so these are counted as free below but are held too: VSTHRD002 `PressOrderTests` 461, `WorkshopHintTests` 44; IDE0004 `WorkshopHintTests` 82, 116, 238, 249; IDE0010 `CSharpStaticGateTests` 1149, 1874, `WaitingPressTests` 71; IDE0072 `PressOrderTests` 112, `engine/Workbench.cs` 18; IDE0370 `EditBetweenFramesTests` 169; CA1802 `WorkshopHintTests` 35.
 
 **Free**, as findings / files: VSTHRD002 36/18, IDE0004 244/69, IDE0010 55/39, IDE0031 2/1, IDE0040 224/7, IDE0044 19/3, IDE0062 69/58, IDE0072 169/94, IDE0251 2/2, IDE0330 2/2, IDE0370 59/30, IDE1006 1/1, CA1802 4/2. IDE0251 and IDE0330 are in `engine/gpu/` only, and IDE0040 in `tools/` only.
 
