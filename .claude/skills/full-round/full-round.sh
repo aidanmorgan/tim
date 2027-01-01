@@ -71,6 +71,8 @@ echo "full-round: $commit in $PWD"
 echo "logs: $logs"
 start=$(date +%s)
 
+# The solution build also lets Godot import the game's files: every class of CuriousContraptions.tests first starts the Workshop, which loads
+# imported icons.
 build() {
     npm ci --ignore-scripts --no-audit --no-fund --loglevel=error &&
     npm run lint:check &&

@@ -75,7 +75,8 @@ last. `Directory.Build.props` builds every
 C# project and file-based app with the .NET analyzers and warnings as errors
 (Story 9R.0). Any C# warning, suppression, widened exemption or swallowed
 exception therefore refuses the commit. Unstaged edits and stale build outputs
-cannot change the result. CI runs the same builds.
+cannot change the result. CI makes the same compiler calls. Its web build
+also exports the pack with Godot; that of the commit check does not.
 
 ## Skip check
 

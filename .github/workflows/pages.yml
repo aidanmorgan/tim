@@ -38,8 +38,9 @@ jobs:
       - name: Install WebAssembly workload
         # Use the patched 10.0.14 runtime and pinned reference-pack analyzer provenance.
         run: dotnet workload install wasm-tools --version 10.0.403
-      # C# static gate (Story 9R.0): the same builds as tools/lint/check-tools.ts runs for a commit, so a commit that skipped the hook
-      # still cannot deploy with a C# warning. Directory.Build.props makes every warning an error.
+      # C# static gate (Story 9R.0): the same compiler calls as tools/lint/check-tools.ts makes for a commit, so a commit that skipped the
+      # hook still cannot deploy with a C# warning. Directory.Build.props makes every warning an error. Unlike there, the web build
+      # here also exports the pack.
       # A fresh tree restored in parallel races on shared obj/ files, so each entry point restores once, sequentially.
       # GATE: no auto-response files. Every build writes a runner-temporary binary log to GATE_LOGS; these logs are not uploaded.
       # The local hook runs CSharpStaticGateTests against its own matching build logs.

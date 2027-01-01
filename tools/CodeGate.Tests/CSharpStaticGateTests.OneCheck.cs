@@ -105,12 +105,16 @@ public sealed partial class CSharpStaticGateTests
     public void EveryCallerStillRunsTheOneCheck(string file, string line) =>
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
-    /// <summary>Defect: these builds want only the compiler, but without the last property they also run Godot's exporter, which can crash and
-    /// then fails a sound full round or maintainability gate. The commit check's own build is in <see cref="CSharpSteps"/>.</summary>
+    /// <summary>Defect: these builds want only the compiler, but without TwoDogAutoImport=false they also run Godot's importer, and without
+    /// TwoDogExportPack=false its exporter. Either can crash, and then fails a sound full round or maintainability gate. The commit check's own
+    /// builds are in <see cref="CSharpSteps"/>. The solution build of the round imports on purpose: the tests of CuriousContraptions.tests
+    /// start the Workshop, which loads imported icons.</summary>
     [Theory]
+    [InlineData("tools/anvil/VerifyPolicy.cs", "yield return new(\"playtest\", [\"build\", \"CuriousContraptions.slnx\", \"-noAutoResponse\", \"-p:TwoDogAutoImport=false\", \"-p:PlaytestDiagnostics=true\",")]
+    [InlineData("tools/anvil/VerifyPolicy.cs", "yield return new(\"solution\", [\"build\", \"CuriousContraptions.slnx\", \"-noAutoResponse\", \"-p:TwoDogAutoImport=false\", .. Isolated(work, \"solution\")], Coupling: true);")]
     [InlineData(".claude/skills/full-round/full-round.sh", "dotnet build CuriousContraptions.web/CuriousContraptions.web.csproj -c Debug --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false -p:TwoDogExportPack=false -noAutoResponse \"-bl:$logs/web.binlog\" &&")]
     [InlineData("tools/anvil/VerifyPolicy.cs", "\"-p:WasmBuildOnlyAfterPublish=true\", \"-p:TwoDogAutoImport=false\", \"-p:TwoDogExportPack=false\", .. Isolated(work, \"web\")], Coupling: true);")]
-    public void TheWebBuildsOfTheRoundAndTheGateRunNoExport(string file, string line) =>
+    public void TheBuildsThatWantOnlyTheCompilerRunNoGodot(string file, string line) =>
         Assert.Single(Read(file).Split('\n'), candidate => candidate.Trim() == line);
 
     /// <summary>GitHub checks the code before it spends a build on it, and before anything is published. The typed steps need the builds.</summary>
