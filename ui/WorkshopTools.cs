@@ -10,6 +10,8 @@ public partial class Workshop
 {
     private readonly ConnectionTools _tools = new();
     private ConnectionToolBar _toolBar = null!;
+    /// <summary>The taken tool while the player builds. During a Run none counts.</summary>
+    private WorkshopConnectionDomain? ToolInUse => Builds ? _tools.Taken : null;
 
     private void MakeTools()
     {
@@ -38,12 +40,36 @@ public partial class Workshop
         SayNotDone(WaitingDropped);
     }
 
-    /// <summary>Goes one step back: the strand in hand or the names, then the tool. False when there is neither.</summary>
+    /// <summary>Goes one step back: a press that is still open, or with a tool taken the chosen strand, the strand in hand or the names, then the
+    /// tool. False when there is none of them.</summary>
     private bool StepBack()
     {
+        if (_openPress is not null)
+        {
+            _openPress = null;
+            return true;
+        }
         if (_tools.Taken is not { } domain) return false;
-        if (!PutStrandAway(domain)) CancelTool();
+        if (_strand is not null)
+        {
+            Select(null);
+            SayWhatCanBeDone();
+        }
+        else if (!PutStrandAway(domain)) CancelTool();
         return true;
+    }
+
+    internal void CancelTool()
+    {
+        _tool = null;
+        _tools.PutAway();
+        _reason = null;
+        GiveUpPose();
+        _orbiting = false;
+        ClearPreview();
+        Select(null);
+        RefreshLayerAppearance();
+        if (_status != null && CanEdit) SayWhatCanBeDone();
     }
 
     /// <summary>The tools of the machine on the bench: those that its parts and the parts of its list can use.</summary>

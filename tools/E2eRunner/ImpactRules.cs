@@ -99,6 +99,8 @@ internal sealed class ImpactRules
         ["ui/SocketMarks.cs"] = WorkshopArea.Connections,
         ["ui/SocketWords.cs"] = WorkshopArea.Connections,
         ["ui/WorkshopPartWords.cs"] = WorkshopArea.Palette,
+        ["ui/StrandPicking.cs"] = WorkshopArea.Connections,
+        ["ui/WorkshopChosenStrand.cs"] = WorkshopArea.Connections,
         ["ui/StrandOffers.cs"] = WorkshopArea.Connections,
         ["ui/StrandStarts.cs"] = WorkshopArea.Connections,
         ["ui/WorkshopStrandWords.cs"] = WorkshopArea.Connections,

@@ -84,7 +84,7 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 | `tools/LifecycleContract` | 474 |
 | `tools/anvil/VerifyPolicy.cs` without arguments | 78 |
 
-The commit after it changes only this record.
+The commit after it, `534deb05`, changes only this record. On that commit 42 classes of five test projects passed, among them the registration and scan classes: 3081 passed, 0 failed, 0 skipped, run `20270101T231805.1634910Z-f54d8cd6`.
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
