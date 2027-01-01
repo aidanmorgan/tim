@@ -224,7 +224,9 @@ export class Player implements Watched {
             const found = seen.find(line => plain(line.text) === wanted) ?? seen.find(line => nearly(plain(line.text), wanted))
                 ?? seen.findLast(line => plain(line.text).startsWith(wanted))
                 // An icon beside a label can be read as a letter or two before it.
-                ?? seen.find(line => plain(line.text).endsWith(wanted) && plain(line.text).length <= wanted.length + 2);
+                ?? seen.find(line => plain(line.text).endsWith(wanted) && plain(line.text).length <= wanted.length + 2)
+                // The list of lessons shows "10. A gentle turn", with a mark before the number.
+                ?? seen.find(line => plain(line.text.replace(/^.{1,8}?\. /u, '')) === wanted);
             if (found !== undefined) return found;
             // A narrow panel wraps a long label: its second line stands centred just under the first.
             for (const first of seen) {
