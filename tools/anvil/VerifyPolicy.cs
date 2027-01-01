@@ -1524,11 +1524,12 @@ internal static partial class MaintainabilityGate
         // exception is the root game project: the Godot SDK fixes its output under .godot/mono/temp. The PLAYTEST build
         // therefore runs first here, so that this project is left in its usual variant. It compiles the whole solution a
         // second time on purpose: in a folder of its own it finds no output of another build to refer to.
-        yield return new("playtest", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:PlaytestDiagnostics=true",
+        // Godot runs in none of them: the gate reads compiled assemblies and compiler output, never an imported or exported file.
+        yield return new("playtest", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:TwoDogAutoImport=false", "-p:PlaytestDiagnostics=true",
             .. Isolated(work, "playtest")], Coupling: true);
-        yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", .. Isolated(work, "solution")], Coupling: true);
+        yield return new("solution", ["build", "CuriousContraptions.slnx", "-noAutoResponse", "-p:TwoDogAutoImport=false", .. Isolated(work, "solution")], Coupling: true);
         yield return new("web", ["build", "CuriousContraptions.web/CuriousContraptions.web.csproj", "-noAutoResponse",
-            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", .. Isolated(work, "web")], Coupling: true);
+            "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", "-p:TwoDogExportPack=false", .. Isolated(work, "web")], Coupling: true);
         // File-based apps reject MSBuild-only switches; a separate artifacts path never overwrites a running app.
         // They have no project references, so coupling reads only the three project builds above.
         foreach (var app in await FileBasedAppsAsync(root))
