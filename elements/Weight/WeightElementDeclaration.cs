@@ -37,12 +37,10 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 1, PrismaticConstraints: 0, RevoluteConstraints: 0);
 
-    private static PortPositionBinding TieBinding => new(new("mass"),
-        new(0f, .5771f * .136734f, 0f), new(0f, .5771f * .453070f, 0f));
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null,
-            TieBinding.Evaluate(4f), Vector3.UnitY, RopeAttachmentRole.Load, TieBinding)
+            new(0f, .5771f * .136734f * 4f + .5771f * .453070f, 0f), Vector3.UnitY, RopeAttachmentRole.Load)
     ];
 
     /// <summary>One material: bounce 0.08, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s.</summary>
@@ -52,26 +50,27 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
     ];
 
     /// <summary>The scene's cylinder (r, h, r) and its centre h above the base, linear in mass: identical X and Z radius lanes, and one
-    /// law for the half-height and the offset.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    /// law for the half-height and the offset. The rope's port follows the eye (collider 4).</summary>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(Collider: 0, Component: GeometryComponent.HalfExtentX, Parameter: "mass", Multiplier: .04808397f, Offset: .15932827f),
-        new(Collider: 0, Component: GeometryComponent.HalfExtentY, Parameter: "mass", Multiplier: .03818433f, Offset: .12652539f),
-        new(Collider: 0, Component: GeometryComponent.HalfExtentZ, Parameter: "mass", Multiplier: .04808397f, Offset: .15932827f),
-        new(Collider: 0, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: .03818433f, Offset: .12652539f),
-        new(Collider: 1, Component: GeometryComponent.HalfExtentX, Parameter: "mass", Multiplier: 0.36f * .136734f, Offset: 0.36f * .453070f),
-        new(Collider: 1, Component: GeometryComponent.HalfExtentY, Parameter: "mass", Multiplier: 0.025f * .136734f, Offset: 0.025f * .453070f),
-        new(Collider: 1, Component: GeometryComponent.HalfExtentZ, Parameter: "mass", Multiplier: 0.36f * .136734f, Offset: 0.36f * .453070f),
-        new(Collider: 1, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: 0.0517f * .136734f, Offset: 0.0517f * .453070f),
-        new(Collider: 2, Component: GeometryComponent.Radius, Parameter: "mass", Multiplier: 0.3558f * .136734f, Offset: 0.3558f * .453070f),
-        new(Collider: 2, Component: GeometryComponent.HalfExtentY, Parameter: "mass", Multiplier: 0.0075f * .136734f, Offset: 0.0075f * .453070f),
-        new(Collider: 2, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: 0.1862f * .136734f, Offset: 0.1862f * .453070f),
-        new(Collider: 3, Component: GeometryComponent.Radius, Parameter: "mass", Multiplier: 0.3558f * .136734f, Offset: 0.3558f * .453070f),
-        new(Collider: 3, Component: GeometryComponent.HalfExtentY, Parameter: "mass", Multiplier: 0.0075f * .136734f, Offset: 0.0075f * .453070f),
-        new(Collider: 3, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: 0.3724f * .136734f, Offset: 0.3724f * .453070f),
-        new(Collider: 4, Component: GeometryComponent.Radius, Parameter: "mass", Multiplier: 0.14f * .136734f, Offset: 0.14f * .453070f),
-        new(Collider: 4, Component: GeometryComponent.HalfExtentY, Parameter: "mass", Multiplier: 0.0175f * .136734f, Offset: 0.0175f * .453070f),
-        new(Collider: 4, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: 0.5771f * .136734f, Offset: 0.5771f * .453070f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, MassParameter, Multiplier: .04808397f, Offset: .15932827f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, MassParameter, Multiplier: .03818433f, Offset: .12652539f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, MassParameter, Multiplier: .04808397f, Offset: .15932827f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.OffsetY, MassParameter, Multiplier: .03818433f, Offset: .12652539f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.HalfExtentX, MassParameter, Multiplier: 0.36f * .136734f, Offset: 0.36f * .453070f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.HalfExtentY, MassParameter, Multiplier: 0.025f * .136734f, Offset: 0.025f * .453070f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.HalfExtentZ, MassParameter, Multiplier: 0.36f * .136734f, Offset: 0.36f * .453070f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetY, MassParameter, Multiplier: 0.0517f * .136734f, Offset: 0.0517f * .453070f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.Radius, MassParameter, Multiplier: 0.3558f * .136734f, Offset: 0.3558f * .453070f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.HalfExtentY, MassParameter, Multiplier: 0.0075f * .136734f, Offset: 0.0075f * .453070f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetY, MassParameter, Multiplier: 0.1862f * .136734f, Offset: 0.1862f * .453070f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.Radius, MassParameter, Multiplier: 0.3558f * .136734f, Offset: 0.3558f * .453070f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.HalfExtentY, MassParameter, Multiplier: 0.0075f * .136734f, Offset: 0.0075f * .453070f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.OffsetY, MassParameter, Multiplier: 0.3724f * .136734f, Offset: 0.3724f * .453070f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.Radius, MassParameter, Multiplier: 0.14f * .136734f, Offset: 0.14f * .453070f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.HalfExtentY, MassParameter, Multiplier: 0.0175f * .136734f, Offset: 0.0175f * .453070f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.OffsetY, MassParameter, Multiplier: 0.5771f * .136734f, Offset: 0.5771f * .453070f),
+        new(GeometryTarget.ForPort(Tie), GeometryComponent.OffsetY, MassParameter, Multiplier: 0.5771f * .136734f, Offset: 0.5771f * .453070f)
     ];
 
     /// <summary>A load owns no event row.</summary>

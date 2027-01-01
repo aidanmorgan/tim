@@ -69,11 +69,9 @@ public static class RunControlBindings
 
     private static bool IsBoundToDeclarations(BundleEntry entry, string key) =>
         entry.MaterialBindings.Any(b => b.Parameter.Value == key) ||
-        entry.ColliderBindings.Any(b => b.Parameter == key) ||
-        entry.SnapSockets?.Bindings.Any(b => b.Parameter == key) == true ||
+        entry.GeometryBindings.Any(b => b.Parameter.Value == key) ||
         entry.Presentation.Parameters.Any(p => p.Parameter == key) ||
-        entry.Presentation.Sizing?.Parameters.Any(p => p.Parameter == key) == true ||
-        entry.Ports.Any(p => p.PositionBinding?.Parameter.Value == key);
+        entry.Presentation.Sizing?.Parameters.Any(p => p.Parameter == key) == true;
 
     /// <summary>Whether <paramref name="key"/> is one of a source's payment parameters other than its enable: a store-paid source's
     /// capacity, power limit or initial charge, an unlimited source's power limit, or a shaft-paid source's power limit, torque,

@@ -64,7 +64,7 @@ Colours: shell pale grey `#ccd9df` ("metal details use pale grey", `DESIGN.md:24
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
 | Static Tube and Torus colliders extracted from a scene | *present* | `ColliderShapeKind` `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`; `elements/Pipe/pipe.tscn:53` | `CuriousContraptions.tests/StraightPipeTests.cs:57`, `:92` |
-| Length parameter bound to collider, mouths and art | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `SocketParameterBinding` `:69` | `CuriousContraptions.tests/HollowElementTests.cs:299` (minimum, default, maximum length), `:139` (invalid length refused) |
+| Length parameter bound to collider, mouths and art | *present* | `GeometryParameterBinding` `GeometryBindings.cs` | `CuriousContraptions.tests/HollowElementTests.cs:299` (minimum, default, maximum length), `:139` (invalid length refused) |
 | A fitting sphere passes the bore and an oversized one jams at the mouth, through real geometry | *present* | Hollow narrowphase, `CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:1996` | `WorkshopPhysicsLawHollowTests.cs:618` (delivered pipe walls, radius 0.34 passes, 0.75 stops), `:216`, `:822` (64 m/s axial launch) |
 | Tube mouths that snap only on equal bores | *present* | `SnapSocketDescriptor` `SceneGeometry.cs:65` | `TubeMouthSnapTests.cs:184`, `:270`, `:407` (a ball crosses each snapped joint) |
 | Per-package static contact material | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:725` (rebound at the product restitution, pipe shell row `:647`); `WorkshopPhysicsLawHollowTests.cs:687` |

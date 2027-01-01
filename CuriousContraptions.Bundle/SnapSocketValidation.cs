@@ -8,8 +8,7 @@ namespace CuriousContraptions.Bundle;
 /// the other: an entry without a capability is valid. Snap sockets are 1–8, outlets included, with distinct valid ids, a defined kind, a
 /// positive capture distance and a capture angle in (0, π/2]; immersed ports are one or more distinct valid ids. Every declared socket
 /// and port has exactly one baked locator and every locator names a declaration; a locator's pose is finite with a unit rotation and a
-/// socket's bore is positive; a binding names a declared socket, an <c>Offset*</c> component and a declared Real parameter, and is
-/// finite over that parameter's range.</summary>
+/// socket's bore is positive.</summary>
 internal static class SnapSocketValidation
 {
     public const int MaximumSockets = 8;
@@ -17,14 +16,14 @@ internal static class SnapSocketValidation
     public static IReadOnlyList<BundleError> Validate(BundleEntry entry)
     {
         var errors = new List<BundleError>();
-        if (entry.SnapSockets is { } sockets) Sockets(entry, sockets, entry.Metadata.Id + ".SnapSockets", errors);
+        if (entry.SnapSockets is { } sockets) Sockets(sockets, entry.Metadata.Id + ".SnapSockets", errors);
         if (entry.ImmersedPorts is { } ports) ImmersedPorts(ports, entry.Metadata.Id + ".ImmersedPorts", errors);
         return errors;
     }
 
-    private static void Sockets(BundleEntry entry, SnapSocketPayload payload, string path, List<BundleError> errors)
+    private static void Sockets(SnapSocketPayload payload, string path, List<BundleError> errors)
     {
-        if (payload.Sockets is null || payload.Bindings is null || payload.SocketLocators is null)
+        if (payload.Sockets is null || payload.SocketLocators is null)
         {
             errors.Add(new(BundleErrorCode.DeclarationCount, path));
             return;
@@ -35,7 +34,6 @@ internal static class SnapSocketValidation
         Locators(sockets, payload.SocketLocators.Select(row => (row.Id, row.Position, row.Rotation)), id => id.Value,
             path + ".SocketLocators.", errors);
         foreach (var locator in payload.SocketLocators) Positive(locator.BoreRadius, path + ".SocketLocators." + locator.Id.Value + ".BoreRadius", errors);
-        Bindings(entry, payload.Bindings, sockets, path + ".Bindings", errors);
     }
 
     private static void ImmersedPorts(ImmersedPortPayload payload, string path, List<BundleError> errors)
@@ -85,25 +83,6 @@ internal static class SnapSocketValidation
         }
         foreach (var id in declared)
             if (!located.Contains(id)) errors.Add(new(BundleErrorCode.MissingPortLocator, path + name(id)));
-    }
-
-    private static void Bindings(BundleEntry entry, IReadOnlyList<SocketParameterBinding> bindings, HashSet<LocalSnapSocketId> sockets,
-        string path, List<BundleError> errors)
-    {
-        var targets = new HashSet<(LocalSnapSocketId, GeometryComponent)>();
-        foreach (var binding in bindings)
-        {
-            if (!ClosedSet.IsDefined(binding.Component)) errors.Add(new(BundleErrorCode.UndefinedEnum, path + ".Component"));
-            else if (binding.Component is not (GeometryComponent.OffsetX or GeometryComponent.OffsetY or GeometryComponent.OffsetZ))
-                errors.Add(new(BundleErrorCode.SocketBindingComponentNotOffset, path + ".Component"));
-            if (!sockets.Contains(binding.Socket)) errors.Add(new(BundleErrorCode.UnresolvedReference, path + ".Socket"));
-            if (!targets.Add((binding.Socket, binding.Component))) errors.Add(new(BundleErrorCode.OutOfRange, path + ".DuplicateTarget"));
-            var parameter = entry.Metadata.Parameters.FirstOrDefault(p => p.Key == binding.Parameter && p.Kind == ParameterKind.Real);
-            if (parameter.Key is null) errors.Add(new(BundleErrorCode.UnresolvedReference, path + ".Parameter"));
-            else if (!float.IsFinite(parameter.Minimum * binding.Multiplier + binding.Offset) ||
-                !float.IsFinite(parameter.Maximum * binding.Multiplier + binding.Offset))
-                errors.Add(new(BundleErrorCode.NonFinite, path));
-        }
     }
 
     private static void Positive(float value, string path, List<BundleError> errors)

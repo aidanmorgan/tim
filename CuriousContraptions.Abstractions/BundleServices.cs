@@ -24,7 +24,7 @@ public sealed record BundleEntry(
     ElectricalPayload? Electrical,
     SignalPayload? Signal,
     FluidPayload? Fluid,
-    IReadOnlyList<ColliderParameterBinding> ColliderBindings,
+    IReadOnlyList<GeometryParameterBinding> GeometryBindings,
     SnapSocketPayload? SnapSockets, ImmersedPortPayload? ImmersedPorts,
     ElementPresentation Presentation)
 {
@@ -152,9 +152,9 @@ public enum BundleErrorCode
     /// (ENGINE-CAPABILITY-INSTANCES D4). A proxy is collision geometry only; visible art is never taken as a collider. A
     /// <c>CollisionShape3D</c> proxy is never drawn.</summary>
     VisibleColliderProxy = 21,
-    /// <summary>A <see cref="SocketParameterBinding"/> drives a component other than <c>OffsetX</c>, <c>OffsetY</c> or <c>OffsetZ</c>: a
-    /// socket's binding moves its locator and never resizes anything (D15).</summary>
-    SocketBindingComponentNotOffset = 22
+    /// <summary>A <see cref="GeometryParameterBinding"/> of a hinge, port, rim or socket drives a component other than <c>OffsetX</c>,
+    /// <c>OffsetY</c> or <c>OffsetZ</c>: only a collider has a size to bind.</summary>
+    GeometryBindingComponentNotOffset = 22
 }
 
 /// <summary>One validation failure, naming the entry's source (its package, or its element id in a loaded bundle) and the field.</summary>

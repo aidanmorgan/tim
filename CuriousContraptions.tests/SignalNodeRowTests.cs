@@ -43,7 +43,7 @@ public sealed class SignalNodeRowTests
         return clock with
         {
             Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 420, Parameters = parameters },
-            Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [],
+            Footprint = default, Mechanical = null, Colliders = [], GeometryBindings = [],
             Ports = [.. sockets.Select((_, i) => socket with { Id = Socket(i), Presentation = new($"Socket{i}"), LocalPosition = new(-.78f, .3f * i, 0f) })],
             Electrical = new(new SupplyGraphDescriptor(supply, feeds,
                 [.. sockets.Select((node, i) => new SupplyPortBinding(Socket(i), new(new(node), SupplyTerminal.PowerIn)))])),

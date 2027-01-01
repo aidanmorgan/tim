@@ -58,7 +58,7 @@ public sealed class IntegrityOutletWiringTests
     private static BundleEntry Plain(BundleEntry entry, string id, ColliderDescriptor shape) => entry with
     {
         Metadata = entry.Metadata with { Id = id, Parameters = [] },
-        Colliders = [shape with { Material = shape.Material with { Restitution = 0f } }], ColliderBindings = [], MaterialBindings = [],
+        Colliders = [shape with { Material = shape.Material with { Restitution = 0f } }], GeometryBindings = [], MaterialBindings = [],
         Presentation = new(1, PresentationAxes.None, [], entry.Presentation.Bodies, [], [])
     };
 

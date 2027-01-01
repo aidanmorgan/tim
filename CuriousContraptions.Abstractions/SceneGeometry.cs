@@ -21,16 +21,6 @@ public interface IClippedExtrusionElement : IPuzzleElementDeclaration
     IReadOnlyList<ClippedExtrusionDescriptor> Extrusions { get; }
 }
 
-public enum GeometryComponent : byte { HalfExtentX, HalfExtentY, HalfExtentZ, OffsetX, OffsetY, OffsetZ, Radius }
-
-/// <summary>A bounded declared real parameter drives one collider component: multiplier * value + offset.</summary>
-public readonly record struct ColliderParameterBinding(int Collider, GeometryComponent Component, string Parameter, float Multiplier, float Offset);
-
-public interface IParameterizedGeometryElement : IPuzzleElementDeclaration
-{
-    IReadOnlyList<ColliderParameterBinding> ColliderBindings { get; }
-}
-
 /// <summary>A snap socket's package-local id (ENGINE-CAPABILITY-INSTANCES D15), the <c>&lt;Id&gt;</c> of its <c>Loc_Socket_&lt;Id&gt;</c>
 /// locator.</summary>
 public readonly record struct LocalSnapSocketId(string Value)
@@ -64,16 +54,11 @@ public enum SnapSocketKind : byte { Joinable, Outlet }
 /// come from its scene locator.</summary>
 public readonly record struct SnapSocketDescriptor(LocalSnapSocketId Id, SnapSocketKind Kind, float CaptureDistance, float CaptureAngle);
 
-/// <summary>A bounded declared real parameter drives one offset component of a socket's locator position: multiplier * value + offset,
-/// the <see cref="ColliderParameterBinding"/> rule restricted to the <c>Offset*</c> components.</summary>
-public readonly record struct SocketParameterBinding(LocalSnapSocketId Socket, GeometryComponent Component, string Parameter, float Multiplier,
-    float Offset);
-
-/// <summary>A part with snap sockets declares 1–8 of them, outlets included, and the parameter bindings of its socket offsets.</summary>
+/// <summary>A part with snap sockets declares 1–8 of them, outlets included. A socket a parameter moves is a
+/// <see cref="GeometryTargetKind.Socket"/> target of the part's <see cref="IParameterizedGeometryElement.GeometryBindings"/>.</summary>
 public interface ISnapSocketElement : IPuzzleElementDeclaration
 {
     IReadOnlyList<SnapSocketDescriptor> SnapSockets { get; }
-    IReadOnlyList<SocketParameterBinding> SocketBindings { get; }
 }
 
 /// <summary>A part with immersed ports declares one or more of them, with or without snap sockets.</summary>
@@ -90,7 +75,7 @@ public readonly record struct ImmersedPortLocator(LocalImmersedPortId Id, Vector
 
 /// <summary>The snap-socket capability in the bundle: the declarations and the locators the bundle tool bakes from the scene. An
 /// entry without the capability carries none of it; an entry with it declares 1–8 sockets.</summary>
-public sealed record SnapSocketPayload(IReadOnlyList<SnapSocketDescriptor> Sockets, IReadOnlyList<SocketParameterBinding> Bindings)
+public sealed record SnapSocketPayload(IReadOnlyList<SnapSocketDescriptor> Sockets)
 {
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<SocketLocator> SocketLocators { get; init; } = [];

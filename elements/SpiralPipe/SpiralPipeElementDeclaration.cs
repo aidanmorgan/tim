@@ -27,5 +27,4 @@ public sealed class SpiralPipeElementDeclaration : IMechanicalElement, ISceneGeo
     /// <summary>Both mouths join a tube mouth within the reach and angle of the straight pipe's.</summary>
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
         [new(new("start"), SnapSocketKind.Joinable, JoinRange, JoinAngle), new(new("end"), SnapSocketKind.Joinable, JoinRange, JoinAngle)];
-    public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

@@ -34,12 +34,15 @@ public sealed class DockingLiftElementDeclaration : ISliderElement, ISupplyEleme
 
     /// <summary>The base (collider 0) ends with the tray on the open side, so that a second lift or a shelf can stand right against it. The plate (collider 1) ends 15 mm under the floor's edge when the tray is at the top. The two posts (2 and 3) and the crossbar (4) stand
     /// 0.83 m above it, room for the largest ball.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(1, GeometryComponent.HalfExtentY, "travel", .5f, .03625f), new(1, GeometryComponent.OffsetY, "travel", .5f, .13625f),
-        new(2, GeometryComponent.HalfExtentY, "travel", .5f, .45f), new(2, GeometryComponent.OffsetY, "travel", .5f, .55f),
-        new(3, GeometryComponent.HalfExtentY, "travel", .5f, .45f), new(3, GeometryComponent.OffsetY, "travel", .5f, .55f),
-        new(4, GeometryComponent.OffsetY, "travel", 1f, 1.05f)
+        new(GeometryTarget.ForCollider(1), GeometryComponent.HalfExtentY, new("travel"), .5f, .03625f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetY, new("travel"), .5f, .13625f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.HalfExtentY, new("travel"), .5f, .45f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetY, new("travel"), .5f, .55f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.HalfExtentY, new("travel"), .5f, .45f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.OffsetY, new("travel"), .5f, .55f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.OffsetY, new("travel"), 1f, 1.05f)
     ];
 
     /// <summary>The tray weighs 1 kg, spread evenly over its floor, its two sides and the two sleeves on the posts. The sleeves end level

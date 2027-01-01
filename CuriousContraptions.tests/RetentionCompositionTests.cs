@@ -35,7 +35,7 @@ public sealed class RetentionCompositionTests
         var binding = source.Presentation.Bindings[0];
         return source with {
             Metadata = source.Metadata with { Id = "unfamiliar_dual_store" },
-            Footprint = new(5, 4, 2, 2), Colliders = [new(CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, new(.1f), Vector3.Zero, Quaternion.Identity, new(0f, .3f, 0f, .1f), 0f)], ColliderBindings = [],
+            Footprint = new(5, 4, 2, 2), Colliders = [new(CuriousContraptions.Abstractions.ColliderShapeKind.Sphere, new(.1f), Vector3.Zero, Quaternion.Identity, new(0f, .3f, 0f, .1f), 0f)], GeometryBindings = [],
             Ports = [input with { Id = new PortId("FirstIn") }, input with { Id = new PortId("SecondIn") }],
             Mechanical = mechanical with { Sliders = sliders, Hinges = hinges,
                 MovingBodyColliders = [mechanical.MovingBodyColliders[0], mechanical.MovingBodyColliders[0],

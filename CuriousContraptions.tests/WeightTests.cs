@@ -191,7 +191,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         // The binding at the 4 kg default is the authored scene collider, bit for bit (one truth with the extracted geometry).
         var entry = TestBundle.Entry(Weight);
         var scene = entry.Colliders[0];
-        var bound = CuriousContraptions.Bundle.BundleGeometry.Colliders(entry, new Dictionary<string, float> { ["mass"] = 4f })[0];
+        var bound = RuntimeTestServices.Bundle.Colliders(entry,new Dictionary<string, float> { ["mass"] = 4f })[0];
         Assert.Equal(scene, bound);
         Assert.Equal(new Vector3(Radius(4), HalfHeight(4), Radius(4)), scene.HalfExtents);
         Assert.Equal(new Vector3(0, HalfHeight(4), 0), scene.Offset);

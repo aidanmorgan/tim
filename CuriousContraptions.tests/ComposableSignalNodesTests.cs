@@ -36,7 +36,7 @@ public sealed class ComposableSignalNodesTests
             Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 410, Parameters =
                 [Seconds("fast_seconds", .1f), Seconds("slow_seconds", .2f), Seconds("delay_seconds", .05f), Seconds("quiet_seconds", .15f),
                  new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, MathF.BitDecrement(4294967296f), 12, [])] },
-            Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [], Ports = ports,
+            Footprint = default, Mechanical = null, Colliders = [], GeometryBindings = [], Ports = ports,
             Signal = new(reverse ? nodes.Reverse().ToArray() : nodes, reverse ? edges.Reverse().ToArray() : edges, []),
             Events = [new(SimulationEventKind.TriggerActivated, new("fast")), new(SimulationEventKind.TriggerActivated, new("slow")),
                 new(SimulationEventKind.TriggerActivated, new("delay")), new(SimulationEventKind.TriggerActivated, new("quiet")),
