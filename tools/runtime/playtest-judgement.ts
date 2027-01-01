@@ -1,5 +1,5 @@
-// What the playing tool (tools/e2e/playtest.ts) concludes from the text that it reads on the screen. No browser is needed here, so
-// playtest-judgement.test.ts proves it on given text.
+// What the playing tool (tools/e2e/playtest.ts) concludes from the text and the pictures that it takes from the screen, and from the part
+// names it is given. No browser is needed here, so playtest-judgement.test.ts proves it on given text and pixels.
 
 /** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
 export const plain = (text: string): string => text.toLowerCase().replaceAll(/[^a-z0-9]/gu, '').replaceAll(/[i1]/gu, 'l').replaceAll('0', 'o');
@@ -27,6 +27,11 @@ export function runWords(line: string): RunWords {
 const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|must be between|must be a whole number between|no more of these|no memory|keep up|damaged|reload the page|exception|error/iu;
 export const saysFault = (line: string): boolean => faultWords.test(line);
 
+const preparing = plain('The machine is still being prepared');
+/** Whether the line, read after the press on Run, says that no Run will come. What ui/Workshop.cs says of a slow start names the reload
+ *  of the page too, and is no fault. */
+export const saysNoRun = (line: string): boolean => saysFault(line) && !plain(line).includes(preparing);
+
 /** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
 export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(line);
 
@@ -41,6 +46,68 @@ function nameOn(row: string, names: readonly string[]): string | undefined {
 export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
     const known = names.map(name => plain(name)), shown = new Set(rows.map(row => nameOn(plain(row), known)));
     return names.filter(name => !shown.has(plain(name)));
+}
+
+/** The parts that a list such as "Hook, Bellows" names, in its order. The names are those of the parts list; capitals do not matter. */
+export function partsNamed<T extends { readonly name: string }>(list: string, parts: readonly T[]): readonly T[] {
+    return list.split(',').map(entry => {
+        const wanted = entry.trim(), found = parts.find(part => part.name.toLowerCase() === wanted.toLowerCase());
+        if (found === undefined) throw new Error(`No part in the parts list is called "${wanted}"; the list has: ${parts.map(part => part.name).join(', ')}.`);
+        return found;
+    });
+}
+
+/** The fraction of pixels that visibly differ between two pictures of one size, each given as four numbers a pixel. */
+export function changedShare(before: Uint8Array, after: Uint8Array): number {
+    if (before.length !== after.length) throw new Error(`The pictures differ in size: ${before.length / 4} and ${after.length / 4} pixels.`);
+    let changed = 0;
+    for (let i = 0; i < before.length; i += 4) {
+        if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 45) changed++;
+    }
+    return changed / (before.length / 4);
+}
+
+/** The frames of a filmed Run, each part of a picture read only when it is needed: a clip is too large to hold as pixels. */
+export interface Filmed {
+    readonly count: number;
+    /** The place of the Run's clock, empty while the player builds, and the bench with all that stands on it, as four numbers a pixel. */
+    readonly clock: (index: number) => Promise<Uint8Array>; readonly bench: (index: number) => Promise<Uint8Array>;
+}
+/** The frame since the start of the Run whose bench differs most from that start, among some two dozen, and how much of it differs. The
+ *  Run begins when its clock appears: the page takes the guide lines of Build away in that same frame (RefreshToolVisibility in
+ *  ui/WorkshopGuidance.cs), and compared with a frame that has them every part would seem to move. The button's words change earlier. */
+export async function mostChanged(filmed: Filmed): Promise<{ readonly index: number; readonly changed: number }> {
+    const empty = await filmed.clock(0);
+    let start = 1;
+    // The clock covers its whole place.
+    while (start < filmed.count && changedShare(empty, await filmed.clock(start)) <= 0.5) start++;
+    if (start >= filmed.count) throw new Error('The clip does not show the Run begin.');
+    const step = Math.ceil((filmed.count - start) / 24), first = await filmed.bench(start);
+    let most = { index: start, changed: 0 };
+    for (let index = start + step; index < filmed.count; index += step) {
+        const changed = changedShare(first, await filmed.bench(index));
+        if (changed > most.changed) most = { index, changed };
+    }
+    return most;
+}
+
+/** What was built to film a part. */
+export interface Shown {
+    readonly words: string;
+    /** Whether the part, or what was put with it, must be seen to move. */
+    readonly mustMove: boolean;
+    /** What was put there to move the part. It is in the picture too, so its own movement is part of the measured change. */
+    readonly mover?: string;
+}
+/** Whether more of the bench's picture changed than a compressed clip changes by itself. Parts that stand still read under 0.005%, and the
+ *  least movement filmed, the dial of a Motor, 0.07%. */
+export const anythingMoved = (changed: number): boolean => changed > 0.0002;
+/** What the report says of a filmed part. It throws when something had to move and nothing did. */
+export function filmWords({ words, mustMove, mover }: Shown, changed: number): string {
+    const counted = mover === undefined ? '' : `, the ${mover} itself included`;
+    const said = `${words}; ${(changed * 100).toFixed(2)}% of the bench's picture changed${counted}`;
+    if (mustMove && !anythingMoved(changed)) throw new Error(`Nothing moved: ${said}`);
+    return said;
 }
 
 /** A fault the status line showed, and what the player had just done. */
