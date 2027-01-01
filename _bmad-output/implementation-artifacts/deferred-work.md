@@ -1452,7 +1452,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - Seed 2491, moving kickers: 1.59 J, alone 5.28 J, and 0.017 J, alone 1.32 J. Two light moving kickers push each other and the crowd.
 - **cause:** the limit of the design, not a slip in the code: a group with a kick is solved at most twice, and the better paid of the two results stands ([at most two solves](../../docs/design/physics-core-and-soa.md#kick-solves)). One trace each; no other cause was found.
 - **what it could need:** a better estimate of the push when more contacts close in the second solve. A third solve costs every kick in a crowd.
-- **owner:** ENGINE-LOADED-KICK, not scheduled.
+- **with it:** the choice of four contact points of a manifold starts from the deepest (`ReduceManifold`), so among points of nearly equal depth rounding decides which four are kept.
+- **owner:** ENGINE-LOADED-KICK, scheduled with the next solver slice, together with ENGINE-SOLVER-STALL and ENGINE-SPIN-REST.
 - **status:** open.
 
 <a id="wheel-depth-in-corner"></a>
@@ -1486,7 +1487,24 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what it delivers:** two changes together. The exact solver no longer stalls on a weak pivot, and friction is remembered as one direction in space (`45f80d48`, taken back on `random-machines`). Without the first, the second keeps a loaded bridge awake.
 - **source:** the bridge of `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge` from seed 3, which stays awake with `45f80d48`; traced in [R10 and R11](run-logs/spec-engine-random-machines.md).
 - **since the contacts of boxes keep their names** ([R14](run-logs/spec-engine-random-machines.md)): seed 3 has no stopped solve any more and sleeps, so the test takes other seeds. Solves still stop in 97 of 200 such bridges, and 34 are awake after 2 s (100 and 37 with the old names). None sags or falls. Everything below was measured with the old names.
-- **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. The state handed back leaves contacts closing at up to 18 mm/s. A player would see the bridge stay awake and, close up, tremble.
+- **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. At rest the state handed back leaves contacts closing at up to 18 mm/s, and while boxes land up to 0.54 m/s (below). A player would see the bridge stay awake and, close up, tremble.
+- **during a landing it is much worse, and a player sees nothing of it** ([R15](run-logs/spec-engine-random-machines.md)). The six starts of the test, every stopped solve read: 139 stops, all stalls, all finished from the loads reached. In 11 a contact or hinge is left moving more than 0.01 m/s past its target, all in the first 37 substeps. From 0.25 s on none is above 0.00004 m/s.
+
+  | Start | Most that a stopped solve leaves, m/s | Widest hinge, mm | Stops |
+  | --- | --- | --- | --- |
+  | 0 | 0.018 | 0.032 | 1 |
+  | 1 | 0.116 | 0.212 | 3 |
+  | 2 | 0.002 | 0.001 | 109 |
+  | 6 | 0.038 | 0.017 | 15 |
+  | 9 | 0.543 | 0.945 | 7 |
+  | 10 | 0.001 | 0.002 | 4 |
+
+  After 2 s every hinge is shut again (0.000 mm).
+- **start here: start 9, substep 23, Push.** The stalled solve hands back a state that is worse than the one it was given: 0.276 m/s missed on entry, 0.543 after it. Relax, which stalls too, brings that to 0.064.
+  - The bodies: four planks of 1.089, 0.354, 1.155 and 0.640 kg from left to right, and on each the box that lands on it, 15.954, 13.263, 0.224 and 3.059 kg, at 0.23 to 0.31 m/s.
+  - The row that misses by 0.543 is the upright row of the hinge between planks 3 and 4. The one between planks 2 and 3 misses by 0.230, the one at the right post by 0.131.
+  - The loads that the solve returns, in N·s for the substep: along the line every hinge pulls with 3,237 (6,018 in Relax). The upright hinge rows carry, from left to right, 2.95, 1.11, 0.49, 0.15 and 0.22; the corners of the four boxes together 2.69, 1.30, 0.11 and 0.57. So the pull along the line is a thousand times what the bridge carries, and the smallest error in it outweighs the upright loads. Start 1, substep 23, shows the same with a pull of 353.
+  - To read it again: replay the substep as that test does, and print the rows of the view.
 - **evidence:** 30 bridges, 8 s each: 26.2 stalls in 1,000 solves, and 1,497 of the 2,019 stopped solves leave a row missed by more than 1 mm/s. Seed 3 does not sleep in 8 s. In the other scenes stalls are rare: 0.1 in 1,000 in a heap of 40 balls, none in the pyramid or in the random machines.
 - **cause, traced:** in such a line one hinge row is almost dependent on the others. Eliminating by it makes the running magnitude of the contact rows behind it about 4,000 times larger than the rows. The rank decision measures by that magnitude, and a front looks only at the part of a row on its own body. It throws away parts of up to 4 % of a row that is independent as a whole. The face is then solved wrongly, the loads go downhill, and a face from before comes back. It is no tie, and the friction memory of `45f80d48` gives no inconsistent row; it only brings seed 3 into such poses.
 - **friction memory, open again:** the friction of a contact is kept from one substep to the next as two numbers along two directions. The directions are chosen anew from the normal in each substep, and a tilt of less than a degree makes them change places. What held a body along x then pushes it along z. Seen before `45f80d48`:

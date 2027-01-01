@@ -28,7 +28,10 @@ internal sealed record RandomPart(RandomPartKind Kind, Vector3 At, Quaternion Tu
     {
         RandomPartKind.Ball or RandomPartKind.FixedBall => SolidShape.Ball,
         RandomPartKind.Cylinder or RandomPartKind.FixedCylinder => SolidShape.Cylinder,
-        _ => SolidShape.Box,
+        RandomPartKind.Box or RandomPartKind.FixedBox or RandomPartKind.Belt => SolidShape.Box,
+        RandomPartKind.Hinge or RandomPartKind.Motor or RandomPartKind.Slider or RandomPartKind.Rope =>
+            throw new InvalidOperationException($"A {Kind} links parts and has no shape."),
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind), Kind, "Unknown kind of part"),
     };
 
     public override string ToString()

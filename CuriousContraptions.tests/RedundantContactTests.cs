@@ -17,12 +17,18 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
     // does not move (a kept contact that pulls, or one dropped with its load, lets it turn at about 0.06 N·s·m ÷ (1 kg × 0.04 m² ÷ 6) =
     // 9 rad/s; the bound is a hundredth of the at-rest spin 0.02 rad/s); no contact pulls; and the contacts carry the push and its
     // moment within 1 per cent (a load left on the wrong corner is off by at least the 0.1 a push at 0.06 m gives a corner).
-    [Fact]
-    public void TheFourCornersOfAFaceCarryAPushTowardsAnyOfThem()
+    // The corners share the push as evenly as that balance allows. Every valid share is one of them plus t, −t, −t, t along the four
+    // corners. At 0.06 m the evenest would pull at the far corner, so it carries nothing: 0.6, 0.2, 0.2, 0 N·s. At 0.02 m it is 0.35,
+    // 0.25, 0.25, 0.15. Failure excluded: a share at the end of that range, where the corners beside the pushed one carry nothing at
+    // 0.06 m, or at 0.02 m they or the far one do; some corner is then off by at least 0.15. The bound is 0.05.
+    [Theory]
+    [InlineData(.06f, .6f, .2f, 0f)]
+    [InlineData(.02f, .35f, .25f, .15f)]
+    public void TheFourCornersOfAFaceShareAPushTowardsAnyOfThem(float offset, float pushed, float beside, float far)
     {
         for (var corner = 0; corner < 4; corner++)
         {
-            float x = (corner & 1) == 0 ? -.06f : .06f, z = (corner & 2) == 0 ? -.06f : .06f;
+            float x = (corner & 1) == 0 ? -offset : offset, z = (corner & 2) == 0 ? -offset : offset;
             var solver = Box(x, z);
             var end = solver.Solve();
             float push = 0f, momentX = 0f, momentZ = 0f;
@@ -38,6 +44,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
             Assert.InRange(push, .99f, 1.01f);
             Assert.InRange(momentX / z, .99f, 1.01f);
             Assert.InRange(momentZ / x, .99f, 1.01f);
+            for (var r = 0; r < 4; r++)
+                Assert.Equal(r == corner ? pushed : r == 3 - corner ? far : beside, solver.Lambda[r], .05f);
         }
     }
 
@@ -204,6 +212,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
                 Contact(solver, b, at - HalfSide * Vector3.UnitY, normal);
                 if (b > 0) Contact(solver, b - 1, at + HalfSide * Vector3.UnitY, -normal);
                 solver.RowKind[r] = ExactRowKind.Unilateral; solver.RowActive[r] = random.Next(4) != 0; solver.RowTarget[r] = 0f;
+                // The normals differ, so each contact is a friction patch of its own.
+                solver.RowPatch[r] = r;
             }
         }
         solver.EndRows();
@@ -239,6 +249,8 @@ public sealed class RedundantContactTests(ITestOutputHelper output)
             solver.BeginRow(r);
             Contact(solver, 0, new(CornerX(r), 0f, CornerZ(r)), Vector3.UnitY);
             solver.RowKind[r] = ExactRowKind.Unilateral; solver.RowActive[r] = true; solver.RowTarget[r] = 0f;
+            // Each corner on a tile of its own, with friction of its own.
+            solver.RowPatch[r] = r;
         }
         solver.EndRows();
         return solver;

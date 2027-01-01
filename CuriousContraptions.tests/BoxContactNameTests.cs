@@ -5,7 +5,7 @@ using CuriousContraptions.Simulation;
 namespace CuriousContraptions.Tests;
 
 /// <summary>Which contact is which while two boxes touch (Physics Core §5.3, the names of box contacts). A contact that gets a new name
-/// loses the load it carried and starts cold. The names cannot be seen from outside a Run, so they are read through the solver kernel test
+/// loses the mark that it carried load, so the solver starts without it; its friction stays, for that goes by the pair. The names cannot be seen from outside a Run, so they are read through the solver kernel test
 /// interface (<see cref="WorkshopPhysicsEngine.RowAssembled"/>) in every substep of a Run.</summary>
 public sealed class BoxContactNameTests(ITestOutputHelper output)
 {
@@ -52,7 +52,8 @@ public sealed class BoxContactNameTests(ITestOutputHelper output)
 
     // A 1 kg cube of 0.2 m turns at 7 rad/s about its lower right edge on a floor: more than the 5.5 rad/s it takes to lift its middle over
     // that edge, so it tips onto its side. Expected: no contact of the side has a name that a contact of the bottom had. Failure excluded:
-    // a name that leaves the faces out, so that a corner of the new face starts with the load of one that has lifted.
+    // corners that are only numbered, first to fourth, so that a corner of the new face takes over the mark of one that has lifted. It does
+    // not show that the faces are in the name: the sides that cross differ here too.
     [Fact]
     public void ABoxThatTipsOverItsEdgeGetsNewContacts()
     {

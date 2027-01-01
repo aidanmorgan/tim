@@ -67,6 +67,8 @@ internal sealed partial class IslandKernel
     private float[] _firstLambda = [];
     /// <summary>Each block's first sweep row, by block number, and each sweep row's next one in its block (-1 for none).</summary>
     private int[] _blockHead = [], _nextInBlock = [];
+    /// <summary>Each row's friction patch, by the patch's first normal row; negative for a row without one of its own.</summary>
+    private int[] _patch = [];
 
     public KernelResult Solve(RowView view, SolverPass pass)
     {
@@ -130,7 +132,28 @@ internal sealed partial class IslandKernel
         }
         Grow(ref _exactRow, exactRows);
         for (var r = 0; r < rows; r++) if (_exactIndex[r] >= 0) _exactRow[_exactIndex[r]] = r;
+        FindPatches(view);
         return (exactRows, sweepRows);
+    }
+
+    /// <summary>Gives each exact row the friction patch that alone reads its load, named by the patch's first normal row: a patch's
+    /// friction and rolling blocks list the same rows. A row that no admitted block reads, or several patches do, gets none.</summary>
+    private void FindPatches(RowView view)
+    {
+        const int none = -1, several = -2;
+        Grow(ref _patch, view.RowCount);
+        Array.Fill(_patch, none, 0, view.RowCount);
+        for (var r = 0; r < view.RowCount; r++)
+        {
+            if (!_admitted[r] || !IsSweepRow(view, r) || view.NormalCount[r] == 0) continue;
+            var start = view.NormalStart[r];
+            var patch = view.NormalRows[start];
+            for (var i = start; i < start + view.NormalCount[r]; i++)
+            {
+                var normal = view.NormalRows[i];
+                _patch[normal] = _patch[normal] == none || _patch[normal] == patch ? patch : several;
+            }
+        }
     }
 
     private static bool IsSweepRow(RowView view, int r) => view.Bound[r] == RowBoundKind.Coulomb;
@@ -218,6 +241,7 @@ internal sealed partial class IslandKernel
             _exact.RowKind[i] = equality ? ExactRowKind.Equality : unilateral ? ExactRowKind.Unilateral : ExactRowKind.Box;
             _exact.RowLo[i] = lo; _exact.RowHi[i] = hi;
             _exact.RowCap[i] = pass == SolverPass.Push ? view.PushCap[r] : float.PositiveInfinity;
+            _exact.RowPatch[i] = _patch[r];
             if (warm)
             {
                 _exact.RowActive[i] = view.WarmActive[r];

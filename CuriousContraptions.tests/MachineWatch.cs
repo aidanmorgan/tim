@@ -125,7 +125,8 @@ internal sealed class MachineWatch
     {
         SolidShape.Ball => 0f,
         SolidShape.Cylinder => Vector3.Distance(Vector3.Transform(Vector3.UnitY, now), Vector3.Transform(Vector3.UnitY, then)),
-        _ => 2f * MathF.Sqrt(MathF.Max(0f, 1f - MathF.Pow(Quaternion.Dot(now, then), 2f))),
+        SolidShape.Box => 2f * MathF.Sqrt(MathF.Max(0f, 1f - MathF.Pow(Quaternion.Dot(now, then), 2f))),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown shape"),
     };
 
     private void Sunk(int tick, LawBody[] bodies)
@@ -151,7 +152,11 @@ internal sealed class MachineWatch
             {
                 RandomPartKind.Rope => Vector3.Distance(bodies[link.A].Position, body.Position) - link.Size.X,
                 RandomPartKind.Slider => OffRail(link, body.Position),
-                _ => Vector3.Distance(body.Position + Vector3.Transform(new(link.Size.Y, 0f, 0f), body.Rotation), link.At),
+                RandomPartKind.Hinge or RandomPartKind.Motor =>
+                    Vector3.Distance(body.Position + Vector3.Transform(new(link.Size.Y, 0f, 0f), body.Rotation), link.At),
+                RandomPartKind.FixedBall or RandomPartKind.FixedBox or RandomPartKind.FixedCylinder or RandomPartKind.Ball or RandomPartKind.Box or
+                    RandomPartKind.Cylinder or RandomPartKind.Belt => throw new InvalidOperationException($"A {link.Kind} links no parts."),
+                _ => throw new ArgumentOutOfRangeException(nameof(bodies), link.Kind, "Unknown kind of part"),
             };
             var size = _machine.Parts[link.B].Size;
             var open = atRest ? JointAtRest : _machine.Parts[link.B].IsBall ? size.X : MathF.Min(size.X, MathF.Min(size.Y, size.Z));
@@ -196,7 +201,8 @@ internal sealed class MachineWatch
             {
                 SolidShape.Ball => new Vector3(.4f * s.X),
                 SolidShape.Cylinder => new Vector3(s.X / 4f + s.Y / 3f, s.X / 2f, s.X / 4f + s.Y / 3f),
-                _ => new Vector3(s.Y + s.Z, s.X + s.Z, s.X + s.Y) / 3f,
+                SolidShape.Box => new Vector3(s.Y + s.Z, s.X + s.Z, s.X + s.Y) / 3f,
+                _ => throw new ArgumentOutOfRangeException(nameof(bodies), part.Shape, "Unknown shape"),
             };
             sum += part.Mass * (.5f * body.Velocity.LengthSquared() + .5f * Vector3.Dot(inertia, spin * spin) + 9.81f * body.Position.Y);
         }

@@ -26,7 +26,7 @@ public partial class StatusLine : Label
 /// <summary>Puts the controls where <see cref="PageLayout"/> says, and the bench in the part of the page that they leave free.</summary>
 public partial class Workshop
 {
-    private const float GoalWidth = 300, MenuWidth = 396, ListAtLeast = 136, StatusSides = 14;
+    private const float GoalWidth = 300, MenuWidth = 396, ListAtLeast = 136, DetailsRoom = 480, StatusSides = 14;
     private PanelContainer _partsPanel = null!, _statusBox = null!;
     private ScrollContainer _detailScroll = null!, _goalScroll = null!, _menuScroll = null!;
     private Label _heading = null!;
@@ -51,8 +51,6 @@ public partial class Workshop
         _toolBar.Position = layout.Tools;
         Stand(_goalButton, layout.Goal);
         Stand(_menuButton, layout.Menu);
-        // Its left end stays where it is, so that Run does not move under the pointer when the clock appears beside it.
-        _mainActions.Position = new(layout.Bench.GetCenter().X - 100, layout.RunTop);
         FitPanels();
         UpdateCamera();
     }
@@ -68,7 +66,7 @@ public partial class Workshop
         FitSide(_optionsPanel, _menuScroll, layout.SidePanel(MenuWidth));
         FitSide(_savesPanel, _savesScroll, layout.SidePanel(MenuWidth));
         FitStatus(layout);
-        Stand(_success, layout.Solved);
+        Stand(_solvedRow, layout.Solved);
     }
 
     /// <summary>The list and the settings of the part share the height. Each scrolls when it does not fit.</summary>
@@ -78,9 +76,9 @@ public partial class Workshop
         _detailScroll.Visible = details > 0;
         var gap = _detailScroll.Visible ? _detailScroll.GetParent<VBoxContainer>().GetThemeConstant("separation") : 0;
         var free = room.Size.Y - _partsPanel.GetThemeStylebox("panel").GetMinimumSize().Y - gap;
-        var list = _palette.GetCombinedMinimumSize().Y;
-        details = Mathf.Min(details, free - Mathf.Min(list, ListAtLeast));
-        list = Mathf.Min(list, free - details);
+        // While a part is chosen the list keeps one height, whatever its settings need, so that the buttons above them stay where they are.
+        var list = Mathf.Min(_palette.GetCombinedMinimumSize().Y, details > 0 ? Mathf.Max(ListAtLeast, free - DetailsRoom) : free);
+        details = Mathf.Min(details, free - list);
         (_paletteScroll.CustomMinimumSize, _detailScroll.CustomMinimumSize) = (new(0, list), new(0, details));
         Stand(_partsPanel, room with { Size = new(room.Size.X, room.Size.Y - free + list + details) });
     }
@@ -100,6 +98,17 @@ public partial class Workshop
         var ground = Style(new("#fff8e9eb"), new("#c5bca8"));
         (ground.ContentMarginLeft, ground.ContentMarginRight, ground.ContentMarginTop, ground.ContentMarginBottom) = (StatusSides, StatusSides, 5, 5);
         return ground;
+    }
+
+    /// <summary>A word in the row of Run.</summary>
+    private static Label BesideRun(string words)
+    {
+        var label = Text(words, 14, Navy);
+        var ground = HintGround();
+        ground.ContentMarginLeft = ground.ContentMarginRight = 8; // The whole row has room on a narrow page.
+        label.AddThemeStyleboxOverride("normal", ground);
+        label.SizeFlagsVertical =Control.SizeFlags.ShrinkCenter; // Its ground is no taller than its words.
+        return label;
     }
 
     /// <summary>A line of words in the box of the status line.</summary>
@@ -123,7 +132,7 @@ public partial class Workshop
         _slowRun.Size = new(width, 0);
         // The label breaks its text for a new width only when it is asked, so its own size still has the height for the width before.
         _slowRun.Size = new(width, _slowRun.GetMinimumSize().Y);
-        _slowRun.Position = new(layout.Bench.GetCenter().X - _slowRun.Size.X / 2, layout.RunTop - 8 - _slowRun.Size.Y);
+        _slowRun.Position = new(layout.Bench.GetCenter().X - _slowRun.Size.X / 2, _mainActions.Position.Y - 8 - _slowRun.Size.Y);
     }
 
     /// <summary>The width of the label's words in one line.</summary>
@@ -132,21 +141,24 @@ public partial class Workshop
 
     /// <summary>What the box of the status line was fitted to, and the place that it got. While both stay the same it is not fitted again:
     /// Godot takes that for a change of the picture.</summary>
-    private readonly record struct StatusFit(Label Line, string Words, Rect2 Bench, float Top, Rect2 Place);
+    private readonly record struct StatusFit(Label Line, string Words, PageLayout Layout, Rect2 Place);
     private StatusFit? _statusFit;
 
     private void FitStatus(PageLayout layout)
     {
         var line = _buttonWords.Visible ? _buttonWords : _status;
-        if (_statusFit == new StatusFit(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect())) return;
+        if (_statusFit == new StatusFit(line, line.Text, layout, _statusBox.GetRect())) return;
         line.CustomMinimumSize = new(Mathf.Min(OneLine(line), layout.Bench.Size.X - 2 * StatusSides), 0);
         // The words are broken anew for the width that the label has, only when it is asked for its height, and the box asks no more.
         line.Size = line.CustomMinimumSize;
         line.GetMinimumSize();
         line.UpdateMinimumSize();
         _statusBox.ResetSize();
-        _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop);
-        _statusFit = new(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect());
+        // Only a long sentence on a narrow page needs more room than stands under Run, and it pushes Run up for as long as it stands.
+        var push = Mathf.Max(0, layout.StatusTop + _statusBox.Size.Y + 4 - layout.Page.Y);
+        _mainActions.Position = layout.Run - new Vector2(0, push);
+        _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop - push);
+        _statusFit = new(line, line.Text, layout, _statusBox.GetRect());
     }
 
     /// <summary>A lesson can name the angle from which all that it needs is seen.</summary>

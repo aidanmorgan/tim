@@ -186,7 +186,7 @@ The full round is still to come, on the final reviewed commit.
 
 Both reviewers failed `8a43ad68` for the cost of the thin Domino wall. The trace of that cost led to the names of box contacts.
 
-**The fault.** The name of a contact point held which of the two boxes did the clipping. For two boxes that lie flat on each other that changes at the smallest rocking, so the point began as a new contact without its load. In the wall of thirty 188 points a tick were renamed on average, now 12. Two variants, a margin and a fixed direction, did not earn their place and were dropped.
+**The fault.** The name of a contact point held which of the two boxes did the clipping. For two boxes that lie flat on each other that changes at the smallest rocking, so the point lost the mark that it carried load and the solver started without it. In the wall of thirty 188 points a tick were renamed on average, now 12. Two variants, a margin and a fixed direction, did not earn their place and were dropped.
 
 **What it gives,** the wall of thirty thin Dominoes, three starts, Debug, million instructions a tick while awake:
 
@@ -236,6 +236,50 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 - The machines now have cylinders that stand and lean, and every kicker scene runs over 200 seeds.
 - The name test fails on the kernel with the old names, as it should.
 
+
+## R15 Shared loads, and what a stopped solve leaves
+
+**The fault.** With the lasting names one row of `DrivenSurfaceBindingTests` failed on the merged code: a box beside a running belt, its middle clearly over the still part, was dragged 0.28 to 0.92 m onto it. On main it stays. A box on two fixed parts can press on them in many ways that all carry it. Which one came out was chance, and friction reads how much presses on the belt.
+
+**First attempt, dropped: all redundant contacts share their load evenly.** It cured the belt, but moved load inside a single patch too, where friction reads only the sum:
+
+| Debug, million instructions a tick | Names alone | All shared |
+| --- | --- | --- |
+| Wall of 30, three starts, mean | 788, 709, 729 | 970, 834, 822 |
+| The same, ticks until it sleeps | 172, 173, 173 | 233, 293, 232 |
+| Pyramid of 30, three starts, mean | 316, 258, 267 | 431, 373, 346 |
+| The same, ticks until it sleeps | 135, 75, 75 | 122, 75, 182 |
+| 200 bridges, stopped solves | 1,513 | 2,023 |
+
+**What stands: sharing only between contacts that press different patches.** Order A B B A, same parts:
+
+| | Names alone | Shared between patches |
+| --- | --- | --- |
+| Wall of 30, mean | 787.1, 708.1, 725.4 | 788.6, 709.8, 727.4 |
+| The same, ticks until it sleeps | 172, 173, 173 | 172, 173, 173 |
+| Pyramid of 30, mean | 315.4, 257.8, 267.4 | 316.5, 258.3, 268.3 |
+| The same, ticks until it sleeps | 135, 75, 75 | 135, 75, 75 |
+| 200 bridges: with a stop, stops, awake | 97, 1,513, 34 | 97, 1,513, 34 |
+| 48 heaps of balls that sleep | 15 | 15 |
+
+- **Wall and pyramid hold no shared group at all.** The rest of the difference, 0.2 to 0.4 %, is the search for one.
+- **Ordinary machines** cost up to 2.1 % more (five loose parts), the lift over three pulleys 0.7 %, the lever 0.4 %, the heap of 40 balls 1.5 %. Eight walls behave the same tick for tick.
+- **Inside a group that presses several patches the split within a patch moves too,** because the moment has to balance.
+- **Limits:** with its middle on the edge, to about 1 cm, a box may go either way. A box across two loose parts keeps the old split.
+
+**What a stopped solve leaves, read directly.** The bridge test now solves each substep a second time and reads how far contacts and hinges are from their targets. Against the solver from before the repair of stopped solves (`470fb4bc`), in m/s:
+
+| Start | Stopped, any time: old, now | Stopped, from 0.25 s: old, now | Converged: old, now |
+| --- | --- | --- | --- |
+| 0 | 0.295, 0.018 | **0.021**, no stop | below 0.00001 |
+| 1 | 0.199, 0.116 | no stop | 0.0003, 0.00001 |
+| 2 | 0.025, 0.002 | no stop, 0.00004 | below 0.00001 |
+| 6 | 0.306, 0.038 | **0.047**, no stop | 0.0033, below 0.00001 |
+| 9 | 0.298, 0.543 | no stop | **0.059**, below 0.00001 |
+| 10 | 0.048, 0.001 | **0.039**, no stop | 0.0024, below 0.00001 |
+
+- **The bold ones are the two faults** that the test is there for, against the bounds 0.01 and 0.007. The bounds were set before and not changed.
+- **The first bound is read from 0.25 s on.** While the boxes land, today's solver breaks it in starts 0, 1, 6 and 9 as well. It keeps the loads it has reached, but stalls before they are right, and two sweeps do not finish them. That is [ENGINE-SOLVER-STALL](../deferred-work.md#engine-solver-stall), with the loads of the worst substep. No hinge opens by a millimetre, and after 2 s all are shut.
 
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
 - **Defects left unresolved:** ENGINE-LOADED-KICK, with its seeds, in [deferred work](../deferred-work.md#engine-loaded-kick).

@@ -395,7 +395,7 @@ public sealed partial class PalettePlacementTests
         Tap(scene, Middle(field));
         Type(scene, "−", "Done");
         Assert.Equal((-1.5f, "-1.5"), (depth.Value, depth.Typed));
-        Assert.Equal("This number is outside the range shown.", Status(scene));
+        Assert.Equal("Depth must be between -4 and 4 m.", Status(scene));
 
         Tap(scene, Middle(field));
         Type(scene, "2");
@@ -467,7 +467,7 @@ public sealed partial class PalettePlacementTests
         TypeByMouse(scene, field, typed);
         Click(scene, RunButton(scene));
         Assert.Equal(runs ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
-        Assert.Equal(!runs, Status(scene) == "This number is outside the range shown.");
+        Assert.Equal(!runs, Status(scene) == "Depth must be between -4 and 4 m.");
         Assert.False(field.HasFocus());
     });
 
@@ -488,14 +488,14 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var before = Capacity();
         TypeByMouse(scene, Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity"), typed);
-        var disconnect = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon"));
+        var disconnect = Reveal(scene, Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon"));
         var commands = client.Commands.Count;
         Mouse(disconnect, true);
         Assert.Equal(commands, client.Commands.Count);
         Mouse(disconnect, false);
         Frame(scene);
         Assert.Equal((counts ? 900f : before, counts ? 0 : 1), (Capacity(), scene.World.Construction.Connections.Count));
-        Assert.Equal(!counts, Status(scene) == "This number is outside the range shown.");
+        Assert.Equal(!counts, Status(scene) == "Capacity must be between 60 and 14400 J.");
 
         float Capacity() => Assert.IsType<WorkshopGenericInstance>(
             scene.World.Construction.Instances.Single(part => part.Id == battery.AuthoredId)).Parameters[new("capacity")];

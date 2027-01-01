@@ -91,9 +91,7 @@ public sealed partial class PalettePlacementTests
     private void Open(Workshop scene, PuzzleId lesson)
     {
         var picker = Assert.IsAssignableFrom<OptionButton>(Named(scene, "LevelPicker"));
-        var title = lesson.IsAuthored ? PuzzleCatalogue.Presentation(lesson).Title : Workshop.FreeWorkshopTitle;
-        var index = Enumerable.Range(0, picker.ItemCount).Single(item => picker.GetItemText(item) == title);
-        picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
+        picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, lesson));
         Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);
         Frame(scene);
     }
@@ -127,6 +125,11 @@ public sealed partial class PalettePlacementTests
     [InlineData(1440, 900)]
     [InlineData(1920, 1080)]
     [InlineData(1093, 520)]
+    [InlineData(930, 600)]
+    [InlineData(929, 600)]
+    [InlineData(853, 533)]
+    [InlineData(720, 450)]
+    [InlineData(640, 400)]
     public void ThePageFillsTheWindow(int width, int height)
     {
         Dictionary<string, Rect2>? first = null;
@@ -148,6 +151,50 @@ public sealed partial class PalettePlacementTests
             });
     }
 
+    /// <summary>In a narrow or zoomed window a press on a tool takes that tool, and the hint line has its name where the button shows its picture
+    /// alone. failure: a press on "Signal" opens Goal, and one on "Belt" opens Menu.</summary>
+    [Theory]
+    [InlineData(1093, 520, true)]
+    [InlineData(853, 533, false)]
+    [InlineData(720, 450, false)]
+    public void ANarrowPageKeepsEveryToolInReach(int width, int height, bool worded) => OnPage(width, height, 1, (scene, _) =>
+    {
+        foreach (var word in ToolsShown(scene))
+        {
+            var tool = Tool(scene, word);
+            Assert.Equal(worded, Descendants<Label>(tool).Any(label => label.Text == word && label.IsVisibleInTree()));
+            Press(scene, Middle(tool));
+            Assert.Equal(word, ToolTaken(scene));
+            Assert.False(Named(scene, "PuzzleInfo").IsVisibleInTree(), $"{word} opens Goal");
+            Assert.False(Named(scene, "WorkshopMenu").IsVisibleInTree(), $"{word} opens Menu");
+            Press(scene, Middle(tool));
+            Assert.Null(ToolTaken(scene));
+            Point(scene, BenchPlace(scene));
+            Point(scene, Middle(tool));
+            Assert.StartsWith(word + ":", Assert.IsType<Label>(Named(scene, "ButtonWords")).Text, StringComparison.Ordinal);
+        }
+    });
+
+    /// <summary>During a Run the row under the bench stays on a narrow page too. failure: the clock hangs out of the window.</summary>
+    [Theory]
+    [InlineData(1093, 520)]
+    [InlineData(853, 533)]
+    [InlineData(720, 450)]
+    public void TheRowOfTheRunStaysOnThePage(int width, int height) => OnPage(width, height, 1, (scene, _) =>
+    {
+        StatusLabel(scene).Text = "Part placed."; // Only a sentence of three lines pushes Run up.
+        Frame(scene);
+        var run = On(RunButton(scene)).Position;
+        foreach (var phase in new[] { WorkshopSimulationPhase.Running, WorkshopSimulationPhase.Paused })
+        {
+            Phase(scene, phase);
+            var clock = Assert.Single(Descendants<Label>(scene), label => label.Text.EndsWith(" s", StringComparison.Ordinal) && label.IsVisibleInTree());
+            var row = On(clock.GetParent<Control>());
+            Assert.True(scene.GetViewport().GetVisibleRect().Encloses(row), $"{phase}: the row at {row}");
+            Assert.True(run.DistanceTo(On(RunButton(scene)).Position) < 1, "Run does not move under the pointer");
+        }
+    });
+
     /// <summary>Every name in the list is whole. failure: "Reverse transm" leaves the player to guess the part.</summary>
     [Fact]
     public void NoNameInTheListIsCutOff() => OnPage(1366, 650, 1, (scene, _) =>
@@ -164,6 +211,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(1366, 650)]
     [InlineData(1440, 900)]
     [InlineData(1920, 1080)]
+    [InlineData(853, 533)]
     public void EveryLessonOpensWithAllItsPartsInSight(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
         foreach (var lesson in PuzzleCatalogue.Playable)
@@ -192,6 +240,8 @@ public sealed partial class PalettePlacementTests
     [InlineData(1440, 900)]
     [InlineData(1920, 1080)]
     [InlineData(1093, 520)]
+    [InlineData(853, 533)]
+    [InlineData(720, 450)]
     public void TheStatusLineShowsAllItsWords(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
         var status = Assert.IsType<StatusLine>(Named(scene, "WorkshopStatus"));
@@ -221,6 +271,8 @@ public sealed partial class PalettePlacementTests
     [InlineData(1440, 900)]
     [InlineData(1920, 1080)]
     [InlineData(1093, 520)]
+    [InlineData(853, 533)]
+    [InlineData(720, 450)]
     public void TheGoalAndTheMenuFitThePage(int width, int height) => OnPage(width, height, 1, (scene, _) =>
     {
         Open(scene, new("saved_for_later"));
