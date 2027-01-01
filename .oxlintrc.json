@@ -335,6 +335,37 @@
     "unicorn/prefer-structured-clone": "error",
     "unicorn/prefer-type-error": "error",
     "unicorn/throw-new-error": "error",
+    "no-loop-func": "error",
+    "no-promise-executor-return": "error",
+    "no-shadow": "error",
+    "promise/param-names": "error",
+    "unicorn/consistent-existence-index-check": "error",
+    "unicorn/no-array-callback-reference": "error",
+    "unicorn/no-array-reverse": "error",
+    "unicorn/no-array-sort": "error",
+    "typescript/explicit-function-return-type": [
+      "error",
+      {
+        "allowExpressions": true
+      }
+    ],
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/consistent-type-definitions": "error",
+    "import/consistent-type-specifier-style": "error",
+    "no-nested-ternary": "error",
+    "unicorn/no-array-for-each": "error",
+    "require-unicode-regexp": "error",
+    "curly": [
+      "error",
+      "multi-line"
+    ],
+    "unicorn/import-style": "error",
+    "unicorn/relative-url-style": [
+      "error",
+      "always"
+    ],
+    "unicorn/prefer-at": "error",
     "prefer-template": "error",
     "typescript/prefer-enum-initializers": "error",
     "typescript/no-inferrable-types": "error",

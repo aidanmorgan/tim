@@ -7,7 +7,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 const BENCH_Y = -0.46;
@@ -124,7 +126,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
             samples.push(await body(driver, DOMINO_ID));
             await driver.page.waitForTimeout(40);
         }
-        const final = samples[samples.length - 1];
+        const final = lastOf(samples);
         assert.ok(Math.abs(tiltDegrees(final) - 90) < 5, `Settled tilt ${tiltDegrees(final).toFixed(2)} deg must be near 90 deg`);
         assert.ok(Math.abs(final.py - (BENCH_Y + HALF_WIDTH)) < 0.005, `Lying py ${final.py.toFixed(4)} must sit at half-width above the bench`);
         assert.ok(speed(final) < 0.05, `Settled speed ${speed(final).toFixed(4)} m/s`);
@@ -163,7 +165,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
         const loaded = await sampleUntil(driver, DOMINO_ID, () => true, 5000);
         assert.ok(loaded, 'The loaded Domino publishes on Run');
         const pose = await driver.readLatestPose();
-        assert.deepEqual(pose!.bodies.map(b => b.id).sort(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
+        assert.deepEqual(pose!.bodies.map(b => b.id).toSorted(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
         assert.deepEqual([loaded.qx, loaded.qy, loaded.qz, loaded.qw], [0, 0, 0, 1], 'Loaded Domino keeps its upright orientation');
         assert.deepEqual([loaded.px, loaded.pz], [0, 0], 'Loaded Domino keeps its placed x/z');
         assert.ok(loaded.py > BENCH_Y + HALF_HEIGHT - 0.01 && loaded.py < 0.3, `Loaded Domino keeps its placed height (got py=${loaded.py.toFixed(3)})`);

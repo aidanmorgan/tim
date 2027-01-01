@@ -20,19 +20,22 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { lastOf } from './last-of.ts';
 
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
 
-function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plateSlot: number, gateSlot: number) {
+function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plateSlot: number, gateSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -72,7 +75,8 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     const errors: string[] = [];
     const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
     // The committed (dynamic) bodies: the basketball and the gate blade, plus the domino or bowling ball when one is placed.
-    const bench = (load: PlateLoad) => ({ bodies: load === 'none' ? 2 : load === 'dominoes' ? 4 : 3 });
+    const benchBodies: Readonly<Record<PlateLoad, number>> = { none: 2, domino: 3, dominoes: 4, bowling: 3, rolloff: 3 };
+    const bench = (load: PlateLoad): { bodies: number } => ({ bodies: benchBodies[load] });
 
     before(async () => {
         driver = await WorkshopDriver.launch();
@@ -185,10 +189,10 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
 
     function assertBlocked(samples: { ball: WorkshopBodyPose; blade?: WorkshopBodyPose }[], label: string): void {
         const initial = samples[0].ball;
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
         assert.ok(final.px < initial.px, `${label}: ball should move downhill from initial ${initial.px}, got ${final.px}`);
         assert.ok(final.px >= -0.5, `${label}: ball must be stopped by closed blade, got px=${final.px}`);
-        const blade = samples[samples.length - 1].blade;
+        const blade = lastOf(samples).blade;
         if (blade) assert.ok(blade.py < 3.2, `${label}: blade must remain closed at bottom position, got py=${blade.py}`);
     }
 
@@ -197,7 +201,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         assert.ok(bladeSamples.length > 0, `${label}: blade body poses should be observed`);
         const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
         assert.ok(maxBladeY > 4.2, `${label}: blade must retract open when pressure plate is loaded, max py=${maxBladeY}`);
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < -0.6, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx < -0.2, `${label}: ball should exit with negative velocity down slope, got vx=${finalBall.vx}`);
     }
@@ -221,9 +225,9 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     test('3. Underweight control: placing lightweight domino on pressure plate does not trigger contact (< 0.5 kg)', { timeout: 150000 }, async () => {
         const s0 = await buildPlateBench('domino');
         const samples = await runAndSample(s0, 1800);
-        const final = samples[samples.length - 1].ball;
+        const final = lastOf(samples).ball;
         assert.ok(final.px >= -0.5, `Ball must remain stopped upstream under light load, got px=${final.px}`);
-        const blade = samples[samples.length - 1].blade;
+        const blade = lastOf(samples).blade;
         if (blade) assert.ok(blade.py < 3.2, `Blade must remain closed under light load, got py=${blade.py}`);
         await assertDominoesStand(['5']);
         await resetMatches(s0);
@@ -256,7 +260,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
 
         // Run simulation: gate opens and ball rolls downstream
         const samples = await runAndSample(loaded, 3500);
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < -0.6, `Reloaded/loaded simulation must allow ball downstream, got px=${finalBall.px}`);
         await resetMatches(loaded);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
@@ -278,7 +282,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         const blades = samples.map(s => s.blade).filter((b): b is WorkshopBodyPose => b !== undefined);
         assert.ok(blades.length > 20, `blade poses observed, got ${blades.length}`);
         const highest = Math.max(...blades.map(b => b.py));
-        const last = blades[blades.length - 1].py;
+        const last = lastOf(blades).py;
         assert.ok(highest > 3.4, `the landed ball loads the plate and the blade rises, max py=${highest}`);
         assert.ok(last < 3.2, `the ball rolled off, the contact opened and the blade returned closed, final py=${last}`);
         await resetMatches(s0);

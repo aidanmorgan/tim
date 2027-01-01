@@ -23,9 +23,12 @@ import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, declaredPorts } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
+import { lastOf } from './last-of.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
@@ -33,7 +36,7 @@ const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
 const LEVEL_REFUSAL = 'This needs a short signal. That one stays on.';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 const screen = (x: number, z: number): Point => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
@@ -80,11 +83,11 @@ function savedLinks(bytes: Uint8Array): string[] {
         const toRole = declaredPorts(construction, edge.target())[edge.toSocket()];
         links.push(`${edge.domain()}:${edge.source()}.${fromRole}→${edge.target()}.${toRole}`);
     }
-    return links.sort();
+    return links.toSorted();
 }
 const ACTIVATION_OUT_WIRE = `${WorkshopConnectionDomain.Activation}:3.${PortRole.ActivationOut}→5.${PortRole.ActivationIn}`;
 const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${WorkshopConnectionDomain.Electrical}:3.${PortRole.Supply}→1.${PortRole.PowerIn}`,
-    `${WorkshopConnectionDomain.Electrical}:4.${PortRole.Supply}→3.${PortRole.PowerIn}`].sort();
+    `${WorkshopConnectionDomain.Electrical}:4.${PortRole.Supply}→3.${PortRole.PowerIn}`].toSorted();
 
 /** The committed activation phase of one node in a snapshot's read. */
 function phase(snapshot: RunResetSnapshot, node: bigint): number {
@@ -117,8 +120,13 @@ async function bulbColour(driver: WorkshopDriver, tag: string): Promise<Rgb> {
     console.log(`[CAT-052-LAMP bulb ${tag}] ${JSON.stringify(colour)}`);
     return colour;
 }
-const isBulbLit = (c: Rgb) => c.r > 230 && c.g > 210;   // #fff0a5 with #e9b24c emission
-const isBulbDark = (c: Rgb) => c.r < 200 && c.g < 200;  // slate #556573 bulb
+const isBulbLit = (c: Rgb): boolean => c.r > 230 && c.g > 210;   // #fff0a5 with #e9b24c emission
+const isBulbDark = (c: Rgb): boolean => c.r < 200 && c.g < 200;  // slate #556573 bulb
+/** One tick in the printed trace: qualifying, held, or dark. */
+function mark(read: TickRead): string {
+    if (read.qualifying) return 'Q';
+    return read.plate ? 'H' : '.';
+}
 
 describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1 s (Story 9R.5)', () => {
     let driver: WorkshopDriver;
@@ -141,7 +149,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         await driver?.closeAfterSuite();
     });
 
-    async function connect(source: Point, row: number, target: Point, choice: Point, beforeEscape?: () => Promise<void>) {
+    async function connect(source: Point, row: number, target: Point, choice: Point, beforeEscape?: () => Promise<void>): Promise<void> {
         await driver.selectPartAt(source.x, source.y);
         await driver.clickAt(133, row);
         await driver.clickAt(target.x, target.y);
@@ -152,7 +160,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     }
 
     /** Places a part from the drawer on the plate and, when `lift` is non-zero, lifts it with the move gizmo. */
-    async function placeNewPart(tool: 'basketball' | 'bowling' | 'domino', lift: number) {
+    async function placeNewPart(tool: 'basketball' | 'bowling' | 'domino', lift: number): Promise<void> {
         await driver.selectTool(tool);
         await driver.placeOnCanvas(PLATE.x, PLATE.y);
         if (lift !== 0) {
@@ -213,10 +221,10 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         while (!done(trace)) {
             assert.ok(trace.length <= maxSteps, `the trace ended within ${maxSteps} steps: ${JSON.stringify(trace.slice(-5), (_, v) => typeof v === 'bigint' ? Number(v) : v)}`);
             const next = tickRead(await driver.stepSimulation());
-            assert.equal(next.tick, trace[trace.length - 1].tick + 1n, 'each Step commits exactly the next tick');
+            assert.equal(next.tick, lastOf(trace).tick + 1n, 'each Step commits exactly the next tick');
             trace.push(next);
         }
-        console.log(`[CAT-052-LAMP trace] ${trace.map(t => `${t.tick}:${t.qualifying ? 'Q' : t.plate ? 'H' : '.'}${t.lamp ? '*' : ' '}`).join(' ')}`);
+        console.log(`[CAT-052-LAMP trace] ${trace.map(t => `${t.tick}:${mark(t)}${t.lamp ? '*' : ' '}`).join(' ')}`);
         return trace;
     }
 
@@ -245,7 +253,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         // Both domains: the same plate's supplied contact energised the gate and the upstream ball rolled through it.
         const blades = samples.map(s => s.blade).filter((b): b is WorkshopBodyPose => b !== undefined);
         assert.ok(blades.length > 20 && Math.max(...blades.map(b => b.py)) > 4.2, 'the gate blade retracts open');
-        assert.ok(samples[samples.length - 1].ball.px < -0.6, `the upstream ball passes the gate, px=${samples[samples.length - 1].ball.px}`);
+        assert.ok(lastOf(samples).ball.px < -0.6, `the upstream ball passes the gate, px=${lastOf(samples).ball.px}`);
         await resetMatches(s0);
         await driver.page.waitForTimeout(400); // the cosmetic eases back over 0.16 s
         assert.ok(isBulbDark(await bulbColour(driver, 'reset')), 'Reset: the bulb is Slate again');
@@ -254,22 +262,22 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
 
     test('2. Leave: a ball rolling off a 30° plate darkens the lamp on the 12th tick after its last qualifying tick', { timeout: 600000 }, async () => {
         const s0 = await buildLampBench('rolloff');
-        const lastQualifying = (trace: TickRead[]) => [...trace].reverse().find(t => t.qualifying)?.tick;
+        const lastQualifying = (reads: TickRead[]): bigint | undefined => reads.findLast(t => t.qualifying)?.tick;
         const trace = await stepTrace(s0, 1200, t => {
-            const last = lastQualifying(t);
-            return last !== undefined && t[t.length - 1].tick >= last + HOLD_TICKS + 2n;
+            const latest = lastQualifying(t);
+            return latest !== undefined && lastOf(t).tick >= latest + HOLD_TICKS + 2n;
         });
         const last = lastQualifying(trace)!;
         let held = 0;
         for (const t of trace) {
             assert.equal(t.lamp, t.plate, `tick ${t.tick}: the lamp follows the plate's one level`);
-            const before = [...trace].reverse().find(q => q.qualifying && q.tick <= t.tick)?.tick;
-            if (before === undefined) { assert.equal(t.plate, false, `tick ${t.tick}: dark before the first contact`); continue; }
-            const n = t.tick - before;
+            const qualified = trace.findLast(q => q.qualifying && q.tick <= t.tick)?.tick;
+            if (qualified === undefined) { assert.equal(t.plate, false, `tick ${t.tick}: dark before the first contact`); continue; }
+            const n = t.tick - qualified;
             assert.equal(t.plate, n <= 11n, `tick ${t.tick}: n = ${n} after the last qualifying tick`);
             if (n > 0n && n <= 11n) held++;
         }
-        const at = (n: bigint) => trace.find(t => t.tick === last + n)!;
+        const at = (n: bigint): TickRead => trace.find(t => t.tick === last + n)!;
         assert.deepEqual([at(11n).lamp, at(12n).lamp, at(13n).lamp], [true, false, false], 'boundary: lit at n = 11, dark at 12 and 13');
         assert.ok(held >= 11, `the level was held after the ball left (${held} ticks)`);
         await resetMatches(s0);
@@ -291,8 +299,8 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
 
     test('4. Bounce: a Basketball dropped about 2 m rebounds yet keeps the lamp steadily lit from first contact', { timeout: 600000 }, async () => {
         const s0 = await buildLampBench('bounce');
-        const first = (trace: TickRead[]) => trace.find(t => t.qualifying)?.tick;
-        const trace = await stepTrace(s0, 1200, t => { const f = first(t); return f !== undefined && t[t.length - 1].tick >= f + 60n; });
+        const first = (reads: TickRead[]): bigint | undefined => reads.find(t => t.qualifying)?.tick;
+        const trace = await stepTrace(s0, 1200, t => { const f = first(t); return f !== undefined && lastOf(t).tick >= f + 60n; });
         const landed = trace.filter(t => t.tick >= first(trace)!);
         assert.ok(landed.some(t => !t.qualifying), 'control: the ball leaves the face between contacts (it bounces)');
         for (const t of landed) assert.ok(t.lamp && t.plate, `tick ${t.tick}: lit through the bounce`);
@@ -315,15 +323,15 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
             // Regression: the latch's own level output gives the identical refusal.
             ['latch → Counter ActivationIn', LATCH, COUNTER, TEXT_CHOICE],
         ];
-        for (const [label, source, target, choice] of attempts) {
-            const before = rejections.length;
+        const keepPicture = async (number: number): Promise<void> => { await driver.page.screenshot({ path: `.anvil/cat-052-lamp-refusal-${number}.png` }); };
+        for (const [index, [label, source, target, choice]] of attempts.entries()) {
+            const earlier = rejections.length;
             // Plate and latch rows (no links yet): [Connect ActivationOut, Connect Supply].
             // The status line (canvas text) shows the refusal until Escape; keep it as a screenshot.
-            await connect(source, ROW_SECOND_LAST, target, choice,
-                async () => { await driver.page.screenshot({ path: `.anvil/cat-052-lamp-refusal-${attempts.findIndex(a => a[0] === label) + 1}.png` }); });
-            assert.equal(rejections.length, before + 1, `${label}: one refusal reaches the status line`);
-            assert.ok(rejections[rejections.length - 1].includes(`WorkshopEditRejectedException: ${LEVEL_REFUSAL}`),
-                `${label}: refused with the level message, got ${rejections[rejections.length - 1].slice(0, 200)}`);
+            await connect(source, ROW_SECOND_LAST, target, choice, () => keepPicture(index + 1));
+            assert.equal(rejections.length, earlier + 1, `${label}: one refusal reaches the status line`);
+            const refusal = rejections.at(-1) ?? '';
+            assert.ok(refusal.includes(`WorkshopEditRejectedException: ${LEVEL_REFUSAL}`), `${label}: refused with the level message, got ${refusal.slice(0, 200)}`);
         }
         assert.deepEqual(savedLinks((await driver.save()).slot), [], 'no refused link was stored');
         // Control: the plate's ActivationOut to the lamp is admitted and stored.
