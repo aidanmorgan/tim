@@ -61,8 +61,8 @@ function readProject(root: string, project: string) {
     };
 }
 
-function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: readonly string[]) {
-    const wrong = (names: readonly string[],isWrong: (value: unknown) => boolean, wanted: string) => names.filter(name => isWrong(options[name]))
+function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: readonly string[]): string[] {
+    const wrong = (names: readonly string[],isWrong: (value: unknown) => boolean, wanted: string): string[] => names.filter(name => isWrong(options[name]))
         .map(name => `${project}: '${name}' must be ${wanted}. Take the strict options from ${STRICT_OPTIONS} and override none.`);
     return [
         ...wrong(MUST_BE_ON, value => value !== true, 'true'),
@@ -73,20 +73,20 @@ function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: re
     ];
 }
 
-function signpostFindings(root: string) {
+function signpostFindings(root: string): string[] {
     const { files, references } = readProject(root, SIGNPOST);
     const right = files.length === 0 && LEADS_TO.every(project => references.includes(project));
     return right ? [] : [`${SIGNPOST}: it must hold no file and refer to ${LEADS_TO.join(' and ')}. The typed lint reads the projects through it.`];
 }
 
-function exceptionFindings(root: string, checked: ReadonlySet<string>) {
+function exceptionFindings(root: string, checked: ReadonlySet<string>): string[] {
     return [...WRONG_ON_PURPOSE.keys()].flatMap(file => {
         if (!existsSync(join(root, file))) return [`${file}: this file is gone. Remove it from the list of files that are wrong on purpose.`];
         return checked.has(file) ? [`${file}: a project checks this file. Remove it from the list of files that are wrong on purpose.`] : [];
     });
 }
 
-function findings(root: string, environment: NodeJS.ProcessEnv) {
+function findings(root: string, environment: NodeJS.ProcessEnv): string[] {
     const sources = sourceFiles(root, environment);
     const projects = [...PROJECTS].map(([path, { folder, alsoOn }]) => {
         const { options, files, problems } = readProject(root, path);
@@ -100,11 +100,11 @@ function findings(root: string, environment: NodeJS.ProcessEnv) {
         ...signpostFindings(root),
         ...[...checked].filter(file => sources.includes(file) && !file.startsWith('tools/') && !shipped.has(file))
             .map(file => `${file}: ${SHIPPED} does not hold this shipped file. Add it there.`),
-        ...sources.filter(file => /^[tj]sconfig.*\.json$/.test(basename(file)) && !PROJECTS.has(file) && file !== SIGNPOST)
+        ...sources.filter(file => /^[tj]sconfig.*\.json$/u.test(basename(file)) && !PROJECTS.has(file) && file !== SIGNPOST)
             .map(file => `${file}: nothing checks this project. Have it checked, then add it to the projects in tools/lint/strict-types.ts.`),
-        ...sources.filter(file => /\.[cm]?ts$/.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
+        ...sources.filter(file => /\.[cm]?ts$/u.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
             .map(file => `${file}: no project holds this file, so its types are not checked. Add it to a tsconfig.`),
-        ...sources.filter(file => /\.([cm]?jsx?|tsx)$/.test(file)).map(file => `${file}: write TypeScript in a .ts file. The other checks do not read this one.`),
+        ...sources.filter(file => /\.([cm]?jsx?|tsx)$/u.test(file)).map(file => `${file}: write TypeScript in a .ts file. The other checks do not read this one.`),
         ...exceptionFindings(root, checked),
     ];
 }
@@ -112,18 +112,18 @@ function findings(root: string, environment: NodeJS.ProcessEnv) {
 /** One planted fault: the change to a sound folder, and the start of each finding it must give. */
 interface Fault { readonly change: (write: (file: string, text: string) => void, remove: (file: string) => void) => void; readonly expected: readonly string[] }
 
-function plantedProject(project: string, options: object, include = ['*.ts']) {
+function plantedProject(project: string, options: object, include = ['*.ts']): string {
     const own = Object.fromEntries((PROJECTS.get(project)?.alsoOn ?? []).map(option => [option, true]));
-    return JSON.stringify({ extends: join(relative(dirname(project), dirname(STRICT_OPTIONS)) || '.', basename(STRICT_OPTIONS)).replace(/^(?!\.)/, './'),
+    return JSON.stringify({ extends: join(relative(dirname(project), dirname(STRICT_OPTIONS)) || '.', basename(STRICT_OPTIONS)).replace(/^(?!\.)/u, './'),
         compilerOptions: { noLib: true, types: [], ...own, ...options }, include });
 }
-const plantedSignpost = (projects: readonly string[], files: readonly string[] = []) =>
+const plantedSignpost = (projects: readonly string[], files: readonly string[] = []): string =>
     JSON.stringify({ files, references: projects.map(project => ({ path: `./${project}` })) });
 
 /** Plants a sound folder with the real strict options, makes the change and returns the findings. The folder is also the person's home. */
-function findingsAfter(change: Fault['change']) {
+function findingsAfter(change: Fault['change']): string[] {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'strict-types-')));
-    const write = (file: string, text: string) => {
+    const write = (file: string, text: string): void => {
         mkdirSync(dirname(join(folder, file)), { recursive: true });
         writeFileSync(join(folder, file), text);
     };
@@ -144,7 +144,7 @@ function findingsAfter(change: Fault['change']) {
 }
 
 /** The check must find nothing in a sound folder, which holds an ignored build output, and must name the file of each planted fault. */
-function checkItself() {
+function checkItself(): void {
     const e2e = 'tools/e2e/tsconfig.json';
     const lint = 'tools/lint/tsconfig.json';
     const [exception = ''] = WRONG_ON_PURPOSE.keys();
@@ -181,7 +181,7 @@ function checkItself() {
     if (wrong.length > 0) throw new Error(wrong.join('\n'));
 }
 
-function main() {
+function main(): void {
     checkItself();
     const reported = findings(process.cwd(), process.env);
     for (const finding of reported) console.error(finding);

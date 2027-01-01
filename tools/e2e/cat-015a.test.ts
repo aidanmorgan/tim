@@ -16,13 +16,13 @@ function bodyState(b: BodyRead) {
         angularVelocity: { x: b.angularVelocity()!.x(), y: b.angularVelocity()!.y(), z: b.angularVelocity()!.z() },
     };
 }
-async function scenario(kind: 'basketball' | 'bowling', duration: number) {
+async function scenario(kind: 'basketball' | 'bowling', duration: number): Promise<void> {
     const driver = await WorkshopDriver.launch();
     const errors: string[] = [];
     const observations: WorkshopResponse[] = [];
     driver.page.on('console', message => {
         const text = message.text();
-        if (/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception|Impulse occurrence dropped/.test(text)) errors.push(text);
+        if (/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception|Impulse occurrence dropped/u.test(text)) errors.push(text);
         if (text.startsWith('CCGPU ')) observations.push(decodeWorkshopResponse(Buffer.from(text.slice(6), 'base64')));
     });
     driver.page.on('pageerror', error => errors.push(error.message));

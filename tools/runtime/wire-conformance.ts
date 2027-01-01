@@ -5,11 +5,11 @@ import { openFrame, rootIdentifier } from './wire-frame.js';
 import { WireRootIdentifierNames, WireRootIdentifierValues } from '../e2e/.enums/schema-tables.js';
 
 interface PackableObject {
-    pack(builder: flatbuffers.Builder): flatbuffers.Offset;
+    pack: (builder: flatbuffers.Builder) => flatbuffers.Offset;
 }
 
 interface UnpackableRoot {
-    unpack(): PackableObject;
+    unpack: () => PackableObject;
 }
 
 const isRoot = (value: unknown): value is UnpackableRoot =>

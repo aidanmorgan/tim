@@ -121,13 +121,13 @@ export interface DiagnosticReceiptObservation { readonly ordinal: string; readon
 
 export interface WorkshopObservationPort {
     readonly session: string;
-    query(query?: WorkshopObservationQuery): ObservationResult<CommittedObservation>;
-    receipts(after?: string): NewestObservations<CommandReceiptObservation>;
-    diagnostics(after?: string): NewestObservations<DiagnosticReceiptObservation>;
-    openEvents(): ObservationResult<string>;
-    readEvents(cursor: string): ObservationResult<EventDeliveryObservation>;
-    closeEvents(cursor: string): ObservationResult<never>;
-    terminal(): ObservationResult<string>;
+    query: (query?: WorkshopObservationQuery) => ObservationResult<CommittedObservation>;
+    receipts: (after?: string) => NewestObservations<CommandReceiptObservation>;
+    diagnostics: (after?: string) => NewestObservations<DiagnosticReceiptObservation>;
+    openEvents: () => ObservationResult<string>;
+    readEvents: (cursor: string) => ObservationResult<EventDeliveryObservation>;
+    closeEvents: (cursor: string) => ObservationResult<never>;
+    terminal: () => ObservationResult<string>;
 }
 let current: WorkshopObservationPort | undefined;
 function freeze<T>(value: T): T {
@@ -142,7 +142,7 @@ export function registerObservation(session: string, query: (kind: number) => Ob
     receipts: (after: string) => NewestObservations<CommandReceiptObservation>,
     diagnostics: (after: string) => NewestObservations<DiagnosticReceiptObservation>, open: () => ObservationResult<string>,
     read: (cursor: string) => ObservationResult<EventDeliveryObservation>, close: (cursor: string) => ObservationResult<never>,
-    terminal: () => ObservationResult<string>) {
+    terminal: () => ObservationResult<string>): void {
     current = Object.freeze({
         session,
         query: (kind = WorkshopObservationQuery.Committed) => freeze(query(kind)),
@@ -157,4 +157,4 @@ export function registerObservation(session: string, query: (kind: number) => Ob
 // Genuine managed interop construction operations, used only to project detached domain DTOs.
 export function observationObject(): ObservationObject { return {}; }
 export function observationArray(): readonly ObservationValue[] { return []; }
-export function observationPush(array: ObservationValue[], value: ObservationValue) { array.push(value); }
+export function observationPush(array: ObservationValue[], value: ObservationValue): void { array.push(value); }

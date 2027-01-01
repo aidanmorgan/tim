@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, after, test } from 'node:test';
 import { recordCloseFinding, raiseCloseFindings } from '../workshop-close-findings.js';
 
-const close = (message: string) => recordCloseFinding(new Error(message));
-const closeAfterSuite = (message: string) => raiseCloseFindings([new Error(message)], 'after the suite');
+const close = (message: string): void => recordCloseFinding(new Error(message));
+const closeAfterSuite = (message: string): void => raiseCloseFindings([new Error(message)], 'after the suite');
 const scenario = Object.values(CloseFindingScenario).filter(value => typeof value === 'number')
     .find(value => String(value) === process.env.CLOSE_FINDING_SCENARIO);
 switch (scenario) {

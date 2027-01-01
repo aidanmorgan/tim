@@ -10,7 +10,7 @@ assert.ok(typeof given === 'object' && given !== null && 'records' in given && '
 const port = parentPort, { records, depth, length } = given;
 assert.ok(typeof records === 'number' && typeof depth === 'number' && typeof length === 'number');
 const writer = new TickRingWriter(depth);
-const write = (record: number) => writer.write(payload(record, length), { world: 1, tick: record, message: 0, depth });
+const write = (record: number): void => writer.write(payload(record, length), { world: 1, tick: record, message: 0, depth });
 write(1);
 port.once('message', () => { for (let record = 2; record <= records; record++) write(record); });
 writer.attach({ postMessage: message => port.postMessage(message) });

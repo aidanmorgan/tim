@@ -138,8 +138,9 @@ describe('ANIM-1b: Mechanical cosmetic bindings and procedural curves', () => {
         await driver.run();
 
         const struck = await waitFor(async () => {
-            for (const history of (await bumperSamples(driver)).values())
+            for (const history of (await bumperSamples(driver)).values()) {
                 if (history.some((s: AnimationSampleRecord) => s.value > 0.5) && history[history.length - 1].value === 0) return true;
+            }
             return false;
         }, 8000, 50);
         assert.ok(struck, 'Struck bumper must publish a pulse that rises above 0.5 and returns to 0');

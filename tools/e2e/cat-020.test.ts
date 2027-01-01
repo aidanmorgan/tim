@@ -36,7 +36,7 @@ const screen = (x: number, z: number) => ({
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -44,7 +44,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
     await driver.page.waitForTimeout(180);
 }
 
-function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, lampSlot: number, battSlot: number, detSlot: number, counterSlot: number) {
+function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, lampSlot: number, battSlot: number, detSlot: number, counterSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -56,7 +56,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
     const counterId = construction.instances(counterSlot)!.id();
 
     // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
         const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
@@ -108,7 +108,7 @@ describe('CAT-020: Pulse Counter Event Accumulator E2E', () => {
             if (isWorkshopConsoleFailure(msg.type(), msg.text())) errors.push(msg.text());
         });
         driver.page.on('pageerror', (err: Error) => errors.push(err.message));
-        const hookWorker = (w: Worker) => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
+        const hookWorker = (w: Worker): Worker => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
         driver.page.on('worker', hookWorker);
         for (const w of driver.page.workers()) {
             hookWorker(w);

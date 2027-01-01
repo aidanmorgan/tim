@@ -59,7 +59,7 @@ interface Rgb { r: number; g: number; b: number }
 interface Point { x: number; y: number }
 const TEXT_CHOICE: Point = { x: 133, y: CHOICE_LAST };
 
-async function connect(driver: WorkshopDriver, source: Point, row: number, target: Point, choice: Point, verify?: () => Promise<void>) {
+async function connect(driver: WorkshopDriver, source: Point, row: number, target: Point, choice: Point, verify?: () => Promise<void>): Promise<void> {
     await driver.selectPartAt(source.x, source.y);
     await driver.clickAt(133, row);
     await driver.clickAt(target.x, target.y);
@@ -73,21 +73,23 @@ async function pixel(driver: WorkshopDriver, at: Point): Promise<Rgb> {
     const png = PNG.sync.read(await driver.page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }));
     return { r: png.data[0], g: png.data[1], b: png.data[2] };
 }
-const isNavy = (c: Rgb) => c.r < 90 && c.g < 100 && c.b < 130;            // #293954 icon stroke/fill
-const isDrawer = (c: Rgb) => c.r > 220 && c.g > 220 && c.b > 200;         // cream drawer background
+const isNavy = (c: Rgb): boolean => c.r < 90 && c.g < 100 && c.b < 130;            // #293954 icon stroke/fill
+const isDrawer = (c: Rgb): boolean => c.r > 220 && c.g > 220 && c.b > 200;         // cream drawer background
 
 // F1: the ambiguous latch target offers icon-only choices — a filled navy bar (Set) and a hollow navy ring (Reset) — and no text.
-async function assertIconOnlyChoices(driver: WorkshopDriver) {
+async function assertIconOnlyChoices(driver: WorkshopDriver): Promise<void> {
     await driver.page.screenshot({ path: '.anvil/cat-037-socket-choice-drawer.png', clip: { x: 0, y: 560, width: 260, height: 340 } });
     assert.ok(isNavy(await pixel(driver, CHOICE_SET_BAR)), 'Set choice shows the filled raised-bar icon');
     assert.ok(isDrawer(await pixel(driver, CHOICE_RESET_RING)), 'Reset choice is a hollow ring (light centre)');
     assert.ok(isNavy(await pixel(driver, { x: CHOICE_RESET_RING.x, y: CHOICE_RESET_RING.y - 9 })), 'Reset choice shows the navy ring rim');
-    for (const y of [CHOICE_SET_BAR.y, CHOICE_RESET_RING.y])
-        for (const x of [50, 70, 90, 180, 200])
+    for (const y of [CHOICE_SET_BAR.y, CHOICE_RESET_RING.y]) {
+        for (const x of [50, 70, 90, 180, 200]) {
             assert.ok(isDrawer(await pixel(driver, { x, y })), `No text beside the icon at (${x}, ${y})`);
+        }
+    }
 }
 
-async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true) {
+async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true): Promise<void> {
     await driver.reload();
     await driver.selectTool('powered_gate'); await driver.placeOnCanvas(GATE.x, GATE.y);
     await driver.selectTool('latch'); await driver.placeOnCanvas(LATCH.x, LATCH.y);
@@ -118,7 +120,7 @@ async function build(driver: WorkshopDriver, reset: ResetWiring, setWired = true
     }
 }
 
-function assertWiring(bytes: Uint8Array, reset: ResetWiring) {
+function assertWiring(bytes: Uint8Array, reset: ResetWiring): void {
     const construction = decodeSavedConstruction(bytes).construction()!;
     const ids = new Map<string, bigint>();
     for (let i = 0; i < construction.instancesLength(); i++) {
@@ -134,8 +136,10 @@ function assertWiring(bytes: Uint8Array, reset: ResetWiring) {
         ['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.SetIn],
     ];
     assert.equal(ids.get('lamp'), reset === 'delay' ? 7n : 6n, 'Signal lamp is the last placed part');
-    if (reset === 'delay') expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
-        ['delay', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
+    if (reset === 'delay') {
+        expected.push(['switch', 'delay', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn],
+            ['delay', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
+    }
     if (reset === 'same-source') expected.push(['switch', 'latch', WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ResetIn]);
     assert.equal(construction.connectionsLength(), expected.length, 'Exactly the authored links are saved');
     for (const [from, to, domain, out, input] of expected) {
@@ -170,9 +174,9 @@ async function sampleBlade(driver: WorkshopDriver, ms: number, tag: string): Pro
     return samples;
 }
 
-const max = (samples: BladeSample[]) => Math.max(...samples.map(s => s.py));
-const min = (samples: BladeSample[]) => Math.min(...samples.map(s => s.py));
-const after_ = (samples: BladeSample[], t: number) => samples.filter(s => s.t >= t);
+const max = (samples: BladeSample[]): number => Math.max(...samples.map(s => s.py));
+const min = (samples: BladeSample[]): number => Math.min(...samples.map(s => s.py));
+const after_ = (samples: BladeSample[], t: number): BladeSample[] => samples.filter(s => s.t >= t);
 
 // The rendered lamp colour (5×5 average) and a retained crop of the latch for evidence.
 async function lampColour(driver: WorkshopDriver, tag: string): Promise<Rgb> {
@@ -185,20 +189,20 @@ async function lampColour(driver: WorkshopDriver, tag: string): Promise<Rgb> {
     console.log(`[CAT-037 lamp ${tag}] ${JSON.stringify(colour)}`);
     return colour;
 }
-const isGold = (c: Rgb) => c.r - c.b > 80 && c.g - c.b > 60;  // #f7cb52 lit: measured (255, 255, 116)
-const isSlate = (c: Rgb) => Math.abs(c.r - c.b) < 40 && c.b > 120; // #556573 lit: measured (144, 161, 163)
+const isGold = (c: Rgb): boolean => c.r - c.b > 80 && c.g - c.b > 60;  // #f7cb52 lit: measured (255, 255, 116)
+const isSlate = (c: Rgb): boolean => Math.abs(c.r - c.b) < 40 && c.b > 120; // #556573 lit: measured (144, 161, 163)
 
 async function latchBlend(driver: WorkshopDriver): Promise<number | null> {
     const sample = await driver.readLastAnimationSample(LATCH_TARGET);
     return sample ? sample.value : null;
 }
-const rockerAngle = (blend: number) => ROCKER_OFF + (ROCKER_ON - ROCKER_OFF) * blend;
+const rockerAngle = (blend: number): number => ROCKER_OFF + (ROCKER_ON - ROCKER_OFF) * blend;
 async function latchSampleCount(driver: WorkshopDriver): Promise<number> {
     return (await driver.readAnimationSamplesForTarget(LATCH_TARGET)).length;
 }
 
 // B: the latch ActivationOut is a level; the Signal lamp it drives (Memory cosmetic, target = lamp id + 2) lights and darkens with it.
-const signalLampTarget = (reset: ResetWiring) => reset === 'delay' ? '9' : '8';
+const signalLampTarget = (reset: ResetWiring): '9' | '8' => reset === 'delay' ? '9' : '8';
 async function signalLampBlend(driver: WorkshopDriver, reset: ResetWiring): Promise<number | null> {
     const sample = await driver.readLastAnimationSample(signalLampTarget(reset));
     return sample ? sample.value : null;
@@ -216,10 +220,10 @@ async function bulbColour(driver: WorkshopDriver, tag: string): Promise<Rgb> {
     console.log(`[CAT-037 bulb ${tag}] ${JSON.stringify(colour)}`);
     return colour;
 }
-const isBulbLit = (c: Rgb) => c.r > 230 && c.g > 210;   // #fff0a5 with #e9b24c emission
-const isBulbDark = (c: Rgb) => c.r < 200 && c.g < 200;  // slate #556573 bulb
+const isBulbLit = (c: Rgb): boolean => c.r > 230 && c.g > 210;   // #fff0a5 with #e9b24c emission
+const isBulbDark = (c: Rgb): boolean => c.r < 200 && c.g < 200;  // slate #556573 bulb
 
-async function toggleBattery(driver: WorkshopDriver, expectedLabel: 'Disable' | 'Enable') {
+async function toggleBattery(driver: WorkshopDriver, expectedLabel: 'Disable' | 'Enable'): Promise<void> {
     await driver.selectPartAt(BATTERY.x, BATTERY.y);
     await driver.page.screenshot({ path: `.anvil/cat-037-battery-${expectedLabel.toLowerCase()}.png` });
     await driver.clickAt(BATTERY_RUN_TOGGLE.x, BATTERY_RUN_TOGGLE.y);

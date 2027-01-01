@@ -117,8 +117,9 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
         const read = await driver.expectRunAdvanced(s0);
         const committed = phases(read);
         assert.equal(committed.get(LAST_SWITCH_NODE), ActivationPhase.Latched, `${label}: the last switch (41) fired`);
-        for (let node = 1; node < SWITCHES; node++)
+        for (let node = 1; node < SWITCHES; node++) {
             assert.notEqual(committed.get(BigInt(node)), ActivationPhase.Latched, `${label}: switch ${node} was never struck`);
+        }
         return committed;
     }
 

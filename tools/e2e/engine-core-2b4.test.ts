@@ -29,7 +29,7 @@ describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarat
 
         // Listen for any solver, guide predictor, or transport errors in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (
                 text.includes('CCGPU_TRANSPORT_FAILURE') ||

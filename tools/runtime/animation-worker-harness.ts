@@ -10,20 +10,20 @@ import type { AnimationImports } from './worker-contracts.js';
 
 interface Posted { failure?: boolean; animationOutput?: Uint8Array; animationBatch?: Uint8Array; }
 interface WorkerEvent { data: unknown; ports: readonly Pick<MessagePort, 'close'>[]; }
-interface WorkerSelf { postMessage(value: Posted, transfer?: ArrayBuffer[]): void; close(): void; onmessage(event: WorkerEvent): void; }
+interface WorkerSelf { postMessage: (value: Posted, transfer?: ArrayBuffer[]) => void; close: () => void; onmessage: (event: WorkerEvent) => void; }
 const source = await readFile('CuriousContraptions.Animation.Worker/wwwroot/worker.js', 'utf8');
 const NoTick = -1;
 class ControlledPort {
     onmessage: ((event: WorkerEvent) => void) | null = null;
     closed = 0;
-    start() {} close() { this.closed++; this.onmessage = null; }
+    start(): void {} close(): void { this.closed++; this.onmessage = null; }
 }
 
 export async function animationWorker() {
     let imports!: AnimationImports, service!: () => void;
     let attachments = 0, closed = 0, browserControls = 0;
     class ObservedCursor extends eventRingCursor.EventRingCursor {
-        override attach(buffer: SharedArrayBuffer) { super.attach(buffer); attachments++; }
+        override attach(buffer: SharedArrayBuffer): void { super.attach(buffer); attachments++; }
     }
     const controls: Uint8Array[] = [], reads: Uint8Array[] = [], messages: Posted[] = [], deliveries: Uint8Array[] = [], channel = { port1: new ControlledPort() };
     // Story 9A.23: the installed epoch the reader may consume. EventRecords refuses a delivery of another epoch exactly as
@@ -39,8 +39,9 @@ export async function animationWorker() {
         WantedTick: (newest: number) => wanted.tick !== NoTick && wanted.tick <= newest ? wanted.tick : NoTick,
         CommittedRead: (bytes: Uint8Array) => { reads.push(bytes); wanted.tick++; },
         EventEpoch: () => installed.epoch.toString(), EventRecords: (bytes: Uint8Array) => {
-            if (new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true) !== BigInt(installed.epoch))
+            if (new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true) !== BigInt(installed.epoch)) {
                 throw new Error('Foreign event ring epoch.');
+            }
             deliveries.push(bytes);
         }
     };
@@ -53,13 +54,13 @@ export async function animationWorker() {
     const context = vm.createContext({ self, Uint8Array, DataView, ArrayBuffer, MessagePort: ControlledPort, SharedArrayBuffer,
         Number, Error, Map, BigInt, console, setInterval: (callback: () => void) => { service = callback; return 1; }, clearInterval: () => {} });
     const module = new vm.SourceTextModule(source, { context });
-    const synthetic = (values: Record<string, unknown>) => new vm.SyntheticModule(Object.keys(values),
+    const synthetic = (values: Record<string, unknown>): vm.SyntheticModule => new vm.SyntheticModule(Object.keys(values),
         function () { for (const [name, value] of Object.entries(values)) this.setExport(name, value); }, { context });
     await module.link(name => {
         if (name === './_framework/dotnet.js') return synthetic({ dotnet: { withModuleConfig() { return this; }, create: () => Promise.resolve(runtime) } });
         if (name === '../event-ring-cursor.js') return synthetic({ ...eventRingCursor, EventRingCursor: ObservedCursor });
         if (name === '../tick-ring.js') return synthetic({ ...tickRing });
-        throw new Error('Unexpected import ' + name);
+        throw new Error(`Unexpected import ${name}`);
     });
     await module.evaluate();
     self.onmessage({ data: { bootstrap: new Uint8Array(16), masterPort: channel.port1 }, ports: [channel.port1] });
@@ -69,8 +70,8 @@ export async function animationWorker() {
         imports, controls, reads, messages, deliveries, installed, wanted, served, turn: () => service(),
         receive: (data: unknown, ports: readonly MessagePort[] = []) => self.onmessage({ data, ports }),
         failures: () => messages.filter(message => message.failure).length,
-        get attachments() { return attachments; }, get closed() { return closed; }, get ownedClosed() { return channel.port1.closed; },
-        get browserControls() { return browserControls; },
+        get attachments(): number { return attachments; }, get closed(): number { return closed; }, get ownedClosed(): number { return channel.port1.closed; },
+        get browserControls(): number { return browserControls; },
         send: (data: unknown, ports: readonly MessagePort[] = []) => masterMessage({ data, ports }),
         close: () => channel.port1.close()
     };

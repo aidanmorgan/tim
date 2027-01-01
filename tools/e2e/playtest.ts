@@ -30,7 +30,7 @@ const { values: options } = parseArgs({ options: {
 if (options.url !== undefined && options.bundle !== undefined) throw new Error('Give --url or --bundle, not both.');
 const parts = shippedParts(repository);
 for (const id of options.part) if (!parts.some(part => part.id === id)) throw new Error(`No shipped part is called ${id}.`);
-const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/g, '-')));
+const output = resolve(options.out ?? join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/gu, '-')));
 mkdirSync(output, { recursive: true });
 
 function git(...args: readonly string[]): string {
@@ -49,8 +49,9 @@ console.log(expected);
 
 function publish(): string {
     const project = 'CuriousContraptions.web/CuriousContraptions.web.csproj';
-    for (const args of [['restore', project, '--disable-parallel'], ['publish', project, '-c', 'Release', '--nologo', '-p:PlaytestDiagnostics=false'], ['build', 'tools/Preview']])
+    for (const args of [['restore', project, '--disable-parallel'], ['publish', project, '-c', 'Release', '--nologo', '-p:PlaytestDiagnostics=false'], ['build', 'tools/Preview']]) {
         if (spawnSync('dotnet', args, { cwd: root, stdio: 'inherit' }).status !== 0) throw new Error(`dotnet ${args.join(' ')} failed.`);
+    }
     return join(root, 'CuriousContraptions.web', 'AppBundle');
 }
 async function freePort(): Promise<number> {
@@ -129,7 +130,7 @@ async function solve(player: Player, title: string): Promise<string> {
     await solutions[title](player);
     await player.run();
     const solved = await player.watchForSolved(12);
-    await player.shot(`lesson-${title.replaceAll(/[^a-z]/gi, '')}`);
+    await player.shot(`lesson-${title.replaceAll(/[^a-z]/giu, '')}`);
     await player.checkRun(`running ${title}`);
     await player.reset();
     expect(solved, 'The machine ran but the game never said it was solved.');
@@ -157,14 +158,16 @@ async function play(address: string): Promise<void> {
     const player = await visit(address, profile, options.profile === undefined ? 'first visit' : 'visit with the kept profile');
     if (player === null) return;
     let machine: Buffer = Buffer.alloc(0);
-    if (options.profile !== undefined) await check(player, 'Shift+Reload', async () => {
-        try { await player.hardReload(); return 'ready again'; }
-        catch {
-            await player.shot('shift-reload-failed');
-            await player.reload();
-            throw new Error('The game did not start after Shift+Reload; an ordinary reload then started it.');
-        }
-    });
+    if (options.profile !== undefined) {
+        await check(player, 'Shift+Reload', async () => {
+            try { await player.hardReload(); return 'ready again'; }
+            catch {
+                await player.shot('shift-reload-failed');
+                await player.reload();
+                throw new Error('The game did not start after Shift+Reload; an ordinary reload then started it.');
+            }
+        });
+    }
     // The page opens in the first lesson, or for a returning player where he left it.
     await check(player, 'open the Free workshop', async () => {
         await player.chooseLevel('Free workshop');
@@ -172,11 +175,13 @@ async function play(address: string): Promise<void> {
         if (options.profile !== undefined) await player.menuTop(MenuButton.StartAgain);
         return 'opened';
     });
-    if (!options.smoke) await check(player, 'palette', async () => {
-        const missing = await player.missingFromPalette();
-        expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
-        return `all ${parts.length} shipped parts are offered`;
-    });
+    if (!options.smoke) {
+        await check(player, 'palette', async () => {
+            const missing = await player.missingFromPalette();
+            expect(missing.length === 0, `Not found in the palette: ${missing.join(', ')}`);
+            return `all ${parts.length} shipped parts are offered`;
+        });
+    }
     let lamp: Placed = player.existing('lamp', 0, 1);
     await check(player, 'build a machine', async () => { lamp = await buildSignalMachine(player); return 'placed and connected'; });
     await check(player, 'run and reset', () => runSignalMachine(player, lamp));
@@ -186,7 +191,7 @@ async function play(address: string): Promise<void> {
             const built = await player.look();
             machine = built;
             const saved = await player.menuTop(MenuButton.Save);
-            expect(/saved/i.test(saved), `Save said: ${saved}`);
+            expect(/saved/iu.test(saved), `Save said: ${saved}`);
             await player.reload();
             await loadSaved(player, built);
             return 'the saved machine came back';
@@ -210,23 +215,25 @@ async function play(address: string): Promise<void> {
             return 'placed, tilted, moved, removed and undone';
         });
     }
-    for (const id of options.part) await check(player, `part ${id}`, async () => {
-        const empty = await player.look();
-        // Clear of the machine at -3 to 0, from which the game would push it aside.
-        const placed = await player.place(id, -6, 3);
-        await player.key('Escape');
-        const built = await player.look();
-        expect(await player.difference(empty, built) > 0, 'Nothing appeared on the bench.');
-        await player.run();
-        for (const moment of [1, 2, 3]) { await player.wait(500); await player.shot(`part-${id}-${moment}`); }
-        await player.checkRun(`running ${id}`);
-        await player.reset();
-        await player.key('Escape');
-        const left = await player.difference(built, await player.look());
-        expect(left < 0.002, `Reset left ${(left * 100).toFixed(2)}% of the picture changed.`);
-        await player.remove(placed);
-        return 'placed, ran, reset and removed; judge its motion from the pictures';
-    });
+    for (const id of options.part) {
+        await check(player, `part ${id}`, async () => {
+            const empty = await player.look();
+            // Clear of the machine at -3 to 0, from which the game would push it aside.
+            const placed = await player.place(id, -6, 3);
+            await player.key('Escape');
+            const built = await player.look();
+            expect(await player.difference(empty, built) > 0, 'Nothing appeared on the bench.');
+            await player.run();
+            for (const moment of [1, 2, 3]) { await player.wait(500); await player.shot(`part-${id}-${moment}`); }
+            await player.checkRun(`running ${id}`);
+            await player.reset();
+            await player.key('Escape');
+            const left = await player.difference(built, await player.look());
+            expect(left < 0.002, `Reset left ${(left * 100).toFixed(2)}% of the picture changed.`);
+            await player.remove(placed);
+            return 'placed, ran, reset and removed; judge its motion from the pictures';
+        });
+    }
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
     else {
         for (const title of lessonTitles) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });

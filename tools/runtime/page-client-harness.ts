@@ -13,8 +13,8 @@ const clientExports = ['create', 'dispose', 'status', 'readEvents', 'openObserva
     'eventBytes', 'newestTick', 'readTick', 'send', 'acknowledgement', 'completeAcknowledgement'] as const;
 interface PlatformConnection {
     bootstrap: Uint8Array;
-    toWorker(data: object): void;
-    schedule(control: Uint8Array): void;
+    toWorker: (data: object) => void;
+    schedule: (control: Uint8Array) => void;
 }
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
 export async function pageClient(connection?: PlatformConnection) {
@@ -28,14 +28,14 @@ export async function pageClient(connection?: PlatformConnection) {
             workers.push(this);
             queueMicrotask(() => this.emit({ awaitingBootstrap: true }));
         }
-        emit(data: unknown) { this.onmessage?.({ data }); }
-        postMessage(data: unknown) {
+        emit(data: unknown): void { this.onmessage?.({ data }); }
+        postMessage(data: unknown): void {
             assert.ok(data !== null && typeof data === 'object');
-            if ('bootstrap' in data)
+            if ('bootstrap' in data) {
                 queueMicrotask(() => this.emit(this.animation ? { ready: true } : { ready: true, captureMode: WorkshopCaptureMode.Production }));
-            else if (!this.animation && !('animationPort' in data)) connection?.toWorker(data);
+            } else if (!this.animation && !('animationPort' in data)) connection?.toWorker(data);
         }
-        terminate() {}
+        terminate(): void {}
     }
     const context = vm.createContext({ console, Uint8Array, Float32Array, Float64Array, SharedArrayBuffer,
         BigInt64Array, DataView, Atomics, URL, MessageChannel: Channel, Worker: PlatformWorker,
@@ -57,7 +57,7 @@ export async function pageClient(connection?: PlatformConnection) {
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     const simulation = present(workers.find(worker => !worker.animation));
-    return { api, id, deliver(data: unknown) { simulation.emit(data); },
-        deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },
-        dispose() { api.dispose(id); } };
+    return { api, id, deliver(data: unknown): void { simulation.emit(data); },
+        deliverEvents(buffer: SharedArrayBuffer): void { simulation.emit({ eventRing: buffer }); },
+        dispose(): void { api.dispose(id); } };
 }

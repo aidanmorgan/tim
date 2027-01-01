@@ -87,13 +87,13 @@ const matches = (source: string, pattern: RegExp, rule: string, message = ''): F
 }));
 
 /** The lines of tsc, the C# compiler and MSBuild. The place and the rule can be missing. */
-const compilerErrors = (run: Run) =>
-    matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gm, 'build');
+const compilerErrors = (run: Run): Finding[] =>
+    matches(run.stdout, /^\s*(?:(?<place>\S.*?)(?:\((?<line>\d+)[\d,-]*\))?\s*: )?error(?: (?<rule>\w+))?\s*: (?<message>.*?)(?: \[[^\]]+\])?$/gmu, 'build');
 
 /** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
-function shippedTypeFindings(run: Run) {
+function shippedTypeFindings(run: Run): Finding[] {
     const found = compilerErrors(run);
-    if (found.some(({ rule, message }) => rule === 'TS2307' && /tools\/e2e\/\.(wire|enums)\//.test(message))) {
+    if (found.some(({ rule, message }) => rule === 'TS2307' && /tools\/e2e\/\.(wire|enums)\//u.test(message))) {
         throw new Error('Generated TypeScript is missing. Build CuriousContraptions.Abstractions first.');
     }
     return found;
@@ -101,7 +101,7 @@ function shippedTypeFindings(run: Run) {
 
 /** The search prints the place and the text it refuses: a tag that hides an export, or a comment that switches a rule off. */
 const suppressionFindings = (run: Run): Finding[] =>
-    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gm)].map(({ groups = {} }) => ({
+    [...run.stdout.matchAll(/^(?<place>[^:\n]+:\d+):(?:\W?(?<tag>@\w+))?/gmu)].map(({ groups = {} }) => ({
         rule: 'no-suppressions',
         at: groups['place'] ?? '',
         message: groups['tag'] ? `${groups['tag']} hides an unused export from the unused-code check. Remove the tag, and the export if nothing uses it.`
@@ -109,15 +109,15 @@ const suppressionFindings = (run: Run): Finding[] =>
     }));
 
 /** Our own scripts end with a line that counts the findings. Without it, or with another number, the script broke off. */
-function countedFindings(run: Run, rule: string) {
-    const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gm, rule);
-    const counted = /\b(?<number>\d+) (?:findings|under the limit)/.exec(run.stdout)?.groups?.['number'];
+function countedFindings(run: Run, rule: string): Finding[] {
+    const found = matches(run.stderr, /^(?<place>[^\n:]+)(?::(?<line>\d+))?: (?<message>.+)$/gmu, rule);
+    const counted = /\b(?<number>\d+) (?:findings|under the limit)/u.exec(run.stdout)?.groups?.['number'];
     if (counted !== String(found.length)) throw new Error(`It counted ${counted ?? 'no'} findings, and ${found.length} can be read.`);
     return found;
 }
 
 /** Every rule of oxlint has a code. A diagnostic without one says that the file is no valid TypeScript. */
-const oxlintRule = (found: unknown) => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
+const oxlintRule = (found: unknown): string => (typeof found === 'object' && found !== null && 'code' in found ? text(found.code) : 'parse-error');
 
 function oxlintFindings(run: Run) {
     const output: unknown = JSON.parse(run.stdout);
@@ -163,12 +163,12 @@ const knipFindings = (run: Run) => list(field(JSON.parse(run.stdout), 'issues'))
 });
 
 /** The files that are not staged, and the staged tests that are skipped. The tool scans copies: "Anvil snapshot 0.ts: Part.cs". */
-function stagedTestFindings(run: Run) {
-    const names = new Map([...run.stdout.matchAll(/^Anvil snapshot (\d+\.ts): (.+)$/gm)].map(([, copy, name]) => [copy, name]));
-    const [, unstaged = ''] = /^Not staged:\n([^]*?)^End of the list\.$/m.exec(run.stderr) ?? [];
+function stagedTestFindings(run: Run): Finding[] {
+    const names = new Map([...run.stdout.matchAll(/^Anvil snapshot (\d+\.ts): (.+)$/gmu)].map(([, copy, name]) => [copy, name]));
+    const [, unstaged = ''] = /^Not staged:\n([^]*?)^End of the list\.$/mu.exec(run.stderr) ?? [];
     return [
-        ...matches(unstaged, /^ {2}(?<place>.+)$/gm, 'staged-source', 'The commit would not hold this C# file. Stage it, or move it outside the repository.'),
-        ...[...run.stdout.matchAll(/"title": "([^"\n]+)",\n\s*"message": "[^\n]+",\n\s*"file": "([^"\n]+)",\n\s*"line": (\d+)/g)]
+        ...matches(unstaged, /^ {2}(?<place>.+)$/gmu, 'staged-source', 'The commit would not hold this C# file. Stage it, or move it outside the repository.'),
+        ...[...run.stdout.matchAll(/"title": "([^"\n]+)",\n\s*"message": "[^\n]+",\n\s*"file": "([^"\n]+)",\n\s*"line": (\d+)/gu)]
             .map(([, message = '', copy = '', line]) => ({ rule: 'TEST-001', at: `${names.get(copy) ?? copy}:${line}`, message })),
     ];
 }
@@ -177,10 +177,10 @@ function stagedTestFindings(run: Run) {
 const TOOLS: readonly Check[] = [
     { tool: Tool.Suppressions, command: ['tools/lint/no-suppressions.sh'], findings: suppressionFindings },
     { tool: Tool.RuleTests, command: ['ast-grep', 'test', '--skip-snapshot-tests'],
-        findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gm, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
+        findings: run => matches(run.stdout, /^FAIL (?<rule>\S+)/gmu, 'rule-tests', 'This lint rule fails its own cases in tools/lint/tests.') },
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },
     { tool: Tool.LintCanary, command: ['tools/lint/lint-canary.sh'],
-        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gm, 'lint-canary') },
+        findings: run => matches(run.stderr, /^error: (?<message>.+)$/gmu, 'lint-canary') },
     { tool: Tool.Oxlint, command: ['oxlint', '-c', '.oxlintrc.json', '-f', 'json'], json: true, findings: oxlintFindings },
     { tool: Tool.TypeScript, command: ['tsc', '-p', 'tools/lint', '--pretty', 'false'], findings: compilerErrors },
     { tool: Tool.StrictTypes, command: ['node', 'tools/lint/strict-types.ts'], findings: run => countedFindings(run, 'strict-types') },
@@ -232,7 +232,7 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
             command: ['dotnet', 'test', join(snapshot, 'CuriousContraptions.tests/CuriousContraptions.tests.csproj'), '-nologo', '--no-build', '--filter',
                 'FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests',
                 '-noAutoResponse', '--', 'RunConfiguration.TreatNoTestsAsError=true'],
-            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gm, 'gate-tests') },
+            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gmu, 'gate-tests') },
     ];
 }
 
@@ -247,7 +247,7 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
     const child = spawn(program, rest, { cwd: place.folder, env: { ...place.environment, ...environment }, stdio: ['ignore', stdout, stderr], detached: true });
     closeSync(stdout);
     closeSync(stderr);
-    const end = () => {
+    const end = (): void => {
         if (child.pid === undefined) return; // It never started.
         try { process.kill(-child.pid, 'SIGKILL'); } catch (error) {
             // It has just ended, and Node has not said so yet: macOS answers EPERM then, Linux ESRCH.
@@ -265,13 +265,13 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
     return promise;
 }
 
-function takeText(file: string) {
+function takeText(file: string): string {
     const content = readFileSync(file, 'utf8');
     rmSync(file);
     return content;
 }
 
-const shorten = (message: string) => message.replaceAll(/\s+/g, ' ').trim().slice(0, LONGEST_MESSAGE);
+const shorten = (message: string): string => message.replaceAll(/\s+/gu, ' ').trim().slice(0, LONGEST_MESSAGE);
 
 /** A build repeats its errors at the end, and names files by their full path. */
 function tidy(findings: readonly Finding[], root: string): Finding[] {
@@ -300,9 +300,9 @@ async function runCheck(step: Check, place: Place): Promise<Result> {
     }
 }
 
-const allClean = (results: readonly Result[]) => results.every(({ findings, fault }) => findings.length === 0 && fault === undefined);
+const allClean = (results: readonly Result[]): boolean => results.every(({ findings, fault }) => findings.length === 0 && fault === undefined);
 
-async function runInOrder(steps: readonly Check[], place: Place) {
+async function runInOrder(steps: readonly Check[], place: Place): Promise<Result[]> {
     const results: Result[] = [];
     for (const step of steps) {
         results.push(await runCheck(step, place));
@@ -313,7 +313,7 @@ async function runInOrder(steps: readonly Check[], place: Place) {
 
 interface Outcome { readonly results: readonly Result[]; readonly notRun?: string | undefined }
 
-function stepsLeft(steps: readonly Check[], results: readonly Result[]) {
+function stepsLeft(steps: readonly Check[], results: readonly Result[]): string | undefined {
     const left = steps.slice(results.length).map(({ tool }) => tool);
     return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
 }
@@ -333,7 +333,7 @@ async function runBuilds(repository: string, reports: string, interrupted: Abort
 const firstFindings = (findings: readonly Finding[]) =>
     ({ findings: findings.slice(0, MOST_FINDINGS), more: findings.length > MOST_FINDINGS ? findings.length - MOST_FINDINGS : undefined });
 
-function report(results: readonly Result[], notRun: string | undefined) {
+function report(results: readonly Result[], notRun: string | undefined): ExitCode {
     const faults = results.flatMap(({ tool, fault, raw }) => (fault === undefined ? [] : [{ tool, reason: fault, raw }]));
     const issues = results.filter(result => result.findings.length > 0).map(({ tool, raw, findings }) => {
         const { findings: first, more } = firstFindings(findings);
@@ -346,7 +346,7 @@ function report(results: readonly Result[], notRun: string | undefined) {
 }
 
 /** Gives a run the tools of node_modules, in the current folder. */
-async function withTools(reports: string, interrupted: AbortSignal, run: (place: Place) => Promise<Result[]>) {
+async function withTools(reports: string, interrupted: AbortSignal, run: (place: Place) => Promise<Result[]>): Promise<Result[]> {
     // A tool that is ended cannot remove its own temporary files, so they go here. The C# steps keep the computer's folder: the socket of a
     // compiler server has a short limit for its path.
     const temporary = mkdtempSync(join(reports, 'temporary-'));
@@ -356,18 +356,18 @@ async function withTools(reports: string, interrupted: AbortSignal, run: (place:
     return results;
 }
 
-const runTools = (checks: readonly Check[], reports: string, interrupted: AbortSignal) =>
+const runTools = (checks: readonly Check[], reports: string, interrupted: AbortSignal): Promise<Result[]> =>
     withTools(reports, interrupted, place => Promise.all(checks.map(tool => runCheck(tool, place))));
-const runTyped = (reports: string, interrupted: AbortSignal) => withTools(reports, interrupted, place => runInOrder(TYPED, place));
+const runTyped = (reports: string, interrupted: AbortSignal): Promise<Result[]> => withTools(reports, interrupted, place => runInOrder(TYPED, place));
 
 /** The lines that this worktree adds since it left origin/main, committed or not, as [first, last] for each file. */
-function addedLines() {
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: 'pipe' });
+function addedLines(): Map<string, [first: number, last: number][]> {
+    const git = (...args: string[]): string => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: 'pipe' });
     const base = git('merge-base', 'HEAD', 'origin/main').trim();
     const added = new Map<string, [first: number, last: number][]>();
     let lines: [number, number][] = [];
     // A line of a file starts with + or -, so only a heading matches.
-    const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gm;
+    const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gmu;
     const changed: Iterable<Match> = git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings);
     for (const { groups = {} } of changed) {
         if (groups['name'] !== undefined) added.set(groups['name'], lines = []);
@@ -390,7 +390,7 @@ function similarFindings(reportFile: string, added: ReturnType<typeof addedLines
 }
 
 /** Lists the similar code that the change adds. A match is a question for the review, so it never fails; only a fault does. */
-export async function similar(interrupted: AbortSignal) {
+export async function similar(interrupted: AbortSignal): Promise<void> {
     parseArgs({ options: {} });
     const added = addedLines();
     const reports = realpathSync(mkdtempSync(join(tmpdir(), 'similar-')));
@@ -426,7 +426,7 @@ async function runOnBuilt(reports: string, interrupted: AbortSignal): Promise<Ou
 }
 
 /** An interruption ends the running tools, starts no other one, leaves no file and is a fault of the whole check. */
-export async function check(interrupted: AbortSignal) {
+export async function check(interrupted: AbortSignal): Promise<void> {
     const { commit: repository, built } = parseArgs({ options: { commit: { type: 'string' }, built: { type: 'boolean' } } }).values;
     if (built && repository !== undefined) throw new Error('Give --commit or --built: a commit runs the typed steps itself.');
     // A folder for this run alone, outside the tree: several runs may check one worktree, and a hook deletes its copy of the tree.

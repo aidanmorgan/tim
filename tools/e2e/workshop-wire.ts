@@ -33,7 +33,7 @@ export function energyStore(response: WorkshopResponse, id: bigint | null): Ener
         const store = response.energyStores(i)!;
         if (store.id() === id) return store;
     }
-    throw new Error('Missing committed energy store ' + id);
+    throw new Error(`Missing committed energy store ${id}`);
 }
 
 /** Contact-only reservoir fixtures expose counted hit batches and cumulative released work.
@@ -155,7 +155,7 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
 }
 
 // A field that the test leaves out stays absent from the message.
-function addResponseFields(builder: flatbuffers.Builder, params: MockResponseParams) {
+function addResponseFields(builder: flatbuffers.Builder, params: MockResponseParams): void {
     if (params.sequence !== undefined) WorkshopResponse.addSequence(builder, params.sequence);
     if (params.kind !== undefined) WorkshopResponse.addKind(builder, params.kind);
     if (params.outcome !== undefined) WorkshopResponse.addOutcome(builder, params.outcome);
@@ -183,12 +183,13 @@ function declaredRoles(): ReadonlyMap<string, readonly PortRole[]> {
     if (declared) return declared;
     const bundle = JSON.parse(readFileSync(new URL('../../elements/elements.bundle.json', import.meta.url), 'utf8')) as { Elements: BundlePorts[] };
     const roles = new Map<string, readonly PortRole[]>();
-    for (const element of bundle.Elements)
+    for (const element of bundle.Elements) {
         roles.set(element.Metadata.Id, element.Ports.map(port => {
             const role = PortRoleValues.find(value => PortRoleNames[value] === port.Role);
             if (role === undefined) throw new Error(`The bundle's ${element.Metadata.Id} declares the unknown port role '${port.Role}'.`);
             return role;
         }));
+    }
     declared = roles;
     return roles;
 }
@@ -210,7 +211,8 @@ export function declaredPorts(construction: ConstructionRecord, instance: bigint
 export function declaredSocket(construction: ConstructionRecord, instance: bigint, role: PortRole): number {
     const roles = declaredPorts(construction, instance);
     const socket = roles.indexOf(role);
-    if (socket === -1 || roles.lastIndexOf(role) !== socket)
+    if (socket === -1 || roles.lastIndexOf(role) !== socket) {
         throw new Error(`Saved instance ${instance} does not declare exactly one ${PortRoleNames[role]} port.`);
+    }
     return socket;
 }

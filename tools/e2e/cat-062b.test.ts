@@ -9,8 +9,8 @@ import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
 import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
-enum Route { Passive, Charged, Zero, Away, Ready, MissingReceiver }
-const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? '.anvil/preload-ui-' + Date.now();
+enum Route { Passive = 0, Charged = 1, Zero = 2, Away = 3, Ready = 4, MissingReceiver = 5 }
+const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? `.anvil/preload-ui-${Date.now()}`;
 assert.ok(resolve(evidence).startsWith(resolve('.anvil')+sep),'Evidence stays inside tim/.anvil');
 const evidenceReady=mkdir(evidence); // Exclusive once: a prior attempt directory is never overwritten.
 function bodyState(b: BodyRead) {
@@ -37,9 +37,9 @@ function body(read: WorkshopResponse,id: bigint): BodyRead {
         const slot=read.bodies(i)!;
         if(slot.id()===id)return slot;
     }
-    throw new Error('Missing physical body '+id);
+    throw new Error(`Missing physical body ${id}`);
 }
-function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: number, compression: number) {
+function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: number, compression: number): number {
     assert.equal(read.tick(),0n);
     const savedFb=decodeSavedConstruction(save);
     const board=savedFb.construction()!.instances(boardIndex)!;
@@ -72,7 +72,7 @@ function clearances(save: Uint8Array, boardIndex: number) {
     const local=rotate(b.map((v,i)=>v-p[i]) as V,[-q[0],-q[1],-q[2],q[3]]);
     // The compiled f32 lanes (Story 9A.44): ball radius 0.34, plate half-extents 0.65/0.075/0.6, base centre -0.36 and half-height 0.06.
     const radius=f(.34);
-    const gap=(center: number, height: number)=>Math.hypot(
+    const gap=(center: number, height: number): number=>Math.hypot(
         Math.max(Math.abs(local[0])-f(.65),0),
         Math.max(Math.abs(local[1]-center)-height,0),
         Math.max(Math.abs(local[2])-f(.6),0))-radius;
@@ -81,23 +81,25 @@ function clearances(save: Uint8Array, boardIndex: number) {
     assert.ok(plate>0&&base>0,JSON.stringify({local,plate,base}));
     return {plate,base};
 }
-function renderedRestoration(before: Buffer, after: Buffer, route: Route) {
+function renderedRestoration(before: Buffer, after: Buffer, route: Route): void {
     const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
     const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
     const a=PNG.sync.read(before),b=PNG.sync.read(after);
     const [cx,cy]=route===Route.Passive?[524,633]:route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
     let changed=0;
-    for(let y=cy-45;y<cy+45;y++)for(let x=cx-55;x<cx+55;x++){
-        const at=(y*a.width+x)*4;
-        if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>2))changed++;
+    for(let y=cy-45;y<cy+45;y++) {
+        for(let x=cx-55;x<cx+55;x++){
+            const at=(y*a.width+x)*4;
+            if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>2))changed++;
+        }
     }
     assert.equal(changed,0,'Reset restores rendered compressed plate and coil');
 }
-async function choose(d: WorkshopDriver, lesson: Lesson) {
+async function choose(d: WorkshopDriver, lesson: Lesson): Promise<void> {
     await d.clickAt(600,47);await d.page.waitForTimeout(350);
     await d.clickAt(600,lesson===Lesson.SpringForward?277:304);await d.page.waitForTimeout(400);
 }
-async function precision(d: WorkshopDriver, precise: boolean) {
+async function precision(d: WorkshopDriver, precise: boolean): Promise<void> {
     await d.clickAt(1394,46);await d.clickAt(precise?1396:1040,350);
     await d.page.keyboard.press('Escape');await d.page.waitForTimeout(200);
 }
@@ -178,7 +180,7 @@ async function construct(d: WorkshopDriver, route: Route) {
     return {bytes,boardSlot:boardIndex,compression:expectedCompression};
 }
 for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Ready,Route.MissingReceiver]){
-    test('CAT062b route '+Route[route]+' preserves construction and repeats after Reset/Load',async()=>{
+    test(`CAT062b route ${Route[route]} preserves construction and repeats after Reset/Load`,async()=>{
         await evidenceReady;
         const d=await WorkshopDriver.launch(),reads:WorkshopResponse[]=[],errors:string[]=[];
         d.page.on('console',m=>{if(m.text().startsWith('CCGPU '))reads.push(decodeWorkshopResponse(Buffer.from(m.text().slice(6),'base64')));if(m.type()==='error')errors.push(m.text());});
@@ -186,7 +188,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
         try{
             const configuration=await construct(d,route),initial=reads.at(-1)!;
             const initialEnergy=assertInitial(initial,configuration.bytes,configuration.boardSlot,configuration.compression);
-            const buildImage=await d.page.screenshot({path:evidence+'/'+Route[route]+'-build.png'});
+            const buildImage=await d.page.screenshot({path:`${evidence}/${Route[route]}-build.png`});
             const expected=route===Route.Passive||route===Route.Charged||route===Route.Ready?1:0;
             const results=[];
             for(let replay=0;replay<2;replay++){
@@ -206,7 +208,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
                 await d.pauseSimulation();assert.ok(reads.at(-1)!.tick()>0n);
                 console.log(JSON.stringify({route:Route[route],replay,motion}));
                 const result=(await d.readCaptured())-before;results.push(result);assert.equal(result,expected);
-                await d.page.screenshot({path:evidence+'/'+Route[route]+'-run'+replay+'.png'});
+                await d.page.screenshot({path:`${evidence}/${Route[route]}-run${replay}.png`});
                 await d.reset();const reset=reads.at(-1)!;
                 assertInitial(reset,configuration.bytes,configuration.boardSlot,configuration.compression);
                 assert.equal(reset.bodiesLength(),initial.bodiesLength(),'Reset restores all physical poses and velocities exactly');
@@ -214,7 +216,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
                 assert.equal(reset.capturesLength(),initial.capturesLength(),'Reset retains the exact capture population');
                 if(reset.capturesLength()>0){assert.equal(reset.captures(0)!.phase(),CaptureLatchPhase.Clear);assert.equal(reset.captures(0)!.eventOrdinal(),0);}
                 assert.deepEqual(authoredState((await d.save()).slot),authoredState(configuration.bytes));
-                const resetImage=await d.page.screenshot({path:evidence+'/'+Route[route]+'-reset'+replay+'.png'});
+                const resetImage=await d.page.screenshot({path:`${evidence}/${Route[route]}-reset${replay}.png`});
                 renderedRestoration(buildImage,resetImage,route);
                 if(replay===0){await d.load();assert.deepEqual(authoredState((await d.save()).slot),authoredState(configuration.bytes));}
             }
@@ -253,7 +255,7 @@ test('CAT062b Ready Receiver deletion and replacement rebind the saved capture g
         assert.equal((await d.readCaptured())-before,1,'Replacement sensor completes the authored goal');
         await d.reset();assert.equal(reads.at(-1)!.captures(0)!.sensor(),expectedSensor);
         assertInitial(reads.at(-1)!,replacementBytes,1,.2);
-        await d.page.screenshot({path:evidence+'/ready-replaced-reset.png'});
+        await d.page.screenshot({path:`${evidence}/ready-replaced-reset.png`});
         assert.deepEqual(errors,[]);console.log(JSON.stringify({oldId:String(oldId),newId:String(newId),expectedSensor:String(expectedSensor),errors}));
     }finally{await d.close();}
 });

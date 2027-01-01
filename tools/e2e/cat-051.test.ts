@@ -24,7 +24,7 @@ const screen = (x: number, z: number) => ({
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -33,7 +33,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
 }
 
 
-function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot: number) {
+function assertElectricalLink(bytes: Uint8Array, sourceSlot: number, targetSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();

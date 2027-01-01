@@ -4,10 +4,10 @@ import './workshop-client.js';
 import './workshop-observation.js';
 
 interface EngineConfiguration { args: string[]; canvasResizePolicy: number; ensureCrossOriginIsolationHeaders: boolean; executable: string; experimentalVK: boolean; focusCanvas: boolean; gdextensionLibs: string[]; fileSizes?: Record<string, number>; onProgress?: (current: number, total: number) => void; }
-interface GameEngine { requestQuit(): void; init(executable: string): Promise<void>; preloadFile(source: string, destination: string): Promise<void>; start(options: { args: string[] }): Promise<void>; }
-declare const Engine: { new(config: EngineConfiguration): GameEngine; getMissingFeatures(options: { threads: boolean }): string[]; unload(): void; };
-enum StatusMode { Initial, Hidden, Progress, Notice }
-export enum BootstrapFailureReason { ManifestUnavailable = 1, ManifestInvalid }
+interface GameEngine { requestQuit: () => void; init: (executable: string) => Promise<void>; preloadFile: (source: string, destination: string) => Promise<void>; start: (options: { args: string[] }) => Promise<void>; }
+declare const Engine: { new(config: EngineConfiguration): GameEngine; getMissingFeatures: (options: { threads: boolean }) => string[]; unload: () => void; };
+enum StatusMode { Initial = 0, Hidden = 1, Progress = 2, Notice = 3 }
+export enum BootstrapFailureReason { ManifestUnavailable = 1, ManifestInvalid = 2 }
 export class BootstrapError extends FileError {
     readonly reason: BootstrapFailureReason;
     constructor(reason: BootstrapFailureReason, message: string, cause?: unknown) {
@@ -22,12 +22,14 @@ async function loadManifest(): Promise<Record<string, number>> {
     let value: unknown;
     try { value = await response.json(); }
     catch (error) { throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.', error); }
-    if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0)
+    if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0) {
         throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
+    }
     const sizes: Record<string, number> = {};
     for (const [name, size] of Object.entries(value)) {
-        if (name.length === 0 || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
+        if (name.length === 0 || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) {
             throw new BootstrapError(BootstrapFailureReason.ManifestInvalid, 'StartupFailed: download manifest is invalid.');
+        }
         sizes[name] = size;
     }
     return sizes;
@@ -70,14 +72,14 @@ const GODOT_CONFIG: EngineConfiguration = {
     'gdextensionLibs': []
 };
 const GODOT_THREADS_ENABLED = false;
-function amountWords(stage: LoadingStage, done: number, total: number) {
+function amountWords(stage: LoadingStage, done: number, total: number): string {
     if (done === 0) return '';
     if (stage === LoadingStage.LoadingSimulation) return ` (${done} ${done === 1 ? 'file' : 'files'} so far)`;
-    const megabytes = (bytes: number) => Math.round(bytes / 1000000);
+    const megabytes = (bytes: number): number => Math.round(bytes / 1000000);
     return total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
 }
 /** Without a known total the bar only shows that something goes on. */
-function showAmount(bar: HTMLProgressElement, done: number, total: number) {
+function showAmount(bar: HTMLProgressElement, done: number, total: number): void {
     if (done > 0 && total > 0) {
         bar.value = done;
         bar.max = total;
@@ -87,7 +89,7 @@ function showAmount(bar: HTMLProgressElement, done: number, total: number) {
     }
 }
 /** The engine counts the unpacked bytes of all files. The player reads the bytes that travel: the same share of the packed files. */
-function reportDownload(files: { file: string; size: number }[], arrivals: ReadonlyMap<string, Arrival>, current: number, total: number) {
+function reportDownload(files: { file: string; size: number }[], arrivals: ReadonlyMap<string, Arrival>, current: number, total: number): void {
     let packed: number | null = 0, held = 0, travelling = 0, unknown = total <= 0;
     for (const { file, size } of files) {
         const arrival = arrivals.get(file);
@@ -100,13 +102,13 @@ function reportDownload(files: { file: string; size: number }[], arrivals: Reado
     // What the browser holds arrives first, and is not counted.
     else reportStage(LoadingStage.DownloadingGame, packed * Math.max(0, current - held) / travelling, packed);
 }
-function reportTimings(downloadsDone: boolean) {
+function reportTimings(downloadsDone: boolean): void {
     performance.mark('2dog:first-frame');
     const total = performance.measure('2dog:total', '2dog:boot', '2dog:first-frame').duration;
-    let text = '2dog: first frame ' + Math.round(total) + ' ms after boot';
+    let text = `2dog: first frame ${Math.round(total)} ms after boot`;
     if (downloadsDone) {
         const tail = performance.measure('2dog:tail', '2dog:downloads-done', '2dog:first-frame').duration;
-        text += ' (' + Math.round(total - tail) + ' ms downloading, ' + Math.round(tail) + ' ms starting)';
+        text += ` (${Math.round(total - tail)} ms downloading, ${Math.round(tail)} ms starting)`;
     }
     console.log(text);
     // Detail table on demand (?2dog-timing). transferSize reads 0
@@ -119,13 +121,13 @@ function reportTimings(downloadsDone: boolean) {
         .filter((entry) => entry.transferSize > 100000);
     files.sort((a, b) => b.transferSize - a.transferSize);
     const rows = files.map((entry) => ({
-        file: entry.name.replace(/.*\//, ''),
+        file: entry.name.replace(/.*\//u, ''),
         'wire kB': Math.round(entry.transferSize / 1000),
         ms: Math.round(entry.duration),
     }));
     if (rows.length > 0) console.table(rows);
 }
-function reasonOf(err: unknown) {
+function reasonOf(err: unknown): string {
     const description = err instanceof Error ? err.message : String(err);
     return typeof description === 'string' && description.trim().length > 0
         ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
@@ -136,21 +138,22 @@ function reasonOf(err: unknown) {
 const site = new URL('./', location.href).href;
 function startFailure(value: unknown): Error | undefined {
     // The engine reports its own exit with an object that is not an Error.
-    if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus')
-        return new Error('The engine stopped: ' + ('message' in value ? String(value.message) : 'no reason given'), { cause: value });
+    if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus') {
+        return new Error(`The engine stopped: ${'message' in value ? String(value.message) : 'no reason given'}`, { cause: value });
+    }
     if (!(value instanceof Error)) return undefined;
     const stack = value.stack ?? '';
     return stack.includes('-extension://') && !stack.includes(site) ? undefined : value;
 }
 /** What failed while the engine's loader worked. It loads the files and reserves the memory of the program. So a file is the cause, unless the
  * browser refused the memory, which it says with a RangeError, or the program has itself stopped. */
-function loaderFailure(value: unknown) {
+function loaderFailure(value: unknown): Error | undefined {
     const failure = startFailure(value);
     if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
     return failure instanceof RangeError ? new MemoryError(failure) : new FileError(failure.message, failure);
 }
 /** The page has one progress bar, that of the loading screen. */
-function progressBar() {
+function progressBar(): HTMLProgressElement {
     const bar = document.querySelector('progress');
     if (!bar) throw new Error('The page has no progress bar.');
     return bar;
@@ -174,22 +177,22 @@ function progressBar() {
     let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false, waitsForPlayer = false;
     // The tab that downloads a build holds a lock of the browser with its name. It holds nobody up: the other tabs only learn of the download.
     let otherTabDownloads = true;
-    let endDownload = () => {};
+    let endDownload = (): void => {};
     const download = new Promise<void>(resolve => { endDownload = resolve; });
-    function noOtherTabDownloads() { otherTabDownloads = false; showExplanations(); }
-    function nameDownload() {
-        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return download; })
+    function noOtherTabDownloads(): void { otherTabDownloads = false; showExplanations(); }
+    function nameDownload(): void {
+        navigator.locks.request(`workshop-download:${document.baseURI}`, () => { noOtherTabDownloads(); return download; })
             .catch(noOtherTabDownloads); // The browser does not tell, so the page says nothing of other tabs.
     }
     /** The lines below the stage. They only explain; nothing stops. */
-    function showExplanations() {
+    function showExplanations(): void {
         const words = waitsForPlayer ? '' : [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS : '']
             .filter(line => line !== '').join(' ');
         if (statusSlow.textContent !== words) statusSlow.textContent = words;
     }
 
     // A new stage is announced politely. The amount beside it changes often and is not announced; the progress bar carries it.
-    function showStage(stage: LoadingStage, done = 0, total = 0) {
+    function showStage(stage: LoadingStage, done = 0, total = 0): void {
         if (!initializing) return;
         slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         waitsForPlayer = stage === LoadingStage.OtherTabs;
@@ -199,7 +202,7 @@ function progressBar() {
         showAmount(statusProgress, done, total);
     }
 
-    function setStatusMode(mode: StatusMode) {
+    function setStatusMode(mode: StatusMode): void {
         if (statusMode === mode || !initializing) {
             return;
         }
@@ -217,7 +220,7 @@ function progressBar() {
         statusMode = mode;
     }
 
-    function displayFailureNotice(err: unknown) {
+    function displayFailureNotice(err: unknown): void {
         console.error(err);
         // The loading screen leaves only when the game has started, so a failure under it is a failed start.
         const starting = statusOverlay.isConnected;
@@ -225,7 +228,7 @@ function progressBar() {
         initializing = true;
         statusMode = StatusMode.Initial;
         const reason = reasonOf(err);
-        statusNotice.textContent = starting ? 'The game could not start.\n' + reason : reason;
+        statusNotice.textContent = starting ? `The game could not start.\n${reason}` : reason;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }
@@ -233,7 +236,7 @@ function progressBar() {
     /** What has answered, by address. */
     const arrivals = new Map<string, Arrival>();
     const largeFiles = () => Object.entries(GODOT_CONFIG.fileSizes ?? {}).map(([name, size]) => ({ file: new URL(name, document.baseURI).href, size }));
-    function explainNoAnswer() {
+    function explainNoAnswer(): void {
         noAnswer = largeFiles().some(({ file }) => !arrivals.has(file));
         showExplanations();
     }
@@ -243,7 +246,7 @@ function progressBar() {
         if (noAnswer) explainNoAnswer();
     });
 
-    function reportProgress(current: number, total: number) {
+    function reportProgress(current: number, total: number): void {
         if (!downloadsDone && total > 0 && current >= total) {
             downloadsDone = true;
             performance.mark('2dog:downloads-done');
@@ -264,7 +267,7 @@ function progressBar() {
     }
 
     let activeEngine: GameEngine | undefined;
-    function failStartup(error: unknown) {
+    function failStartup(error: unknown): void {
         const retiring = activeEngine;
         activeEngine = undefined;
         endDownload();
@@ -275,7 +278,7 @@ function progressBar() {
         void nameNewBuild();
     }
     /** The loading screen ends, and the page's first script says why, unless it has named an earlier failure already. */
-    function failLoading(error: unknown) {
+    function failLoading(error: unknown): void {
         const fileFailure = error instanceof FileError;
         console.error(error);
         clearTimeout(slowStart);
@@ -283,11 +286,11 @@ function progressBar() {
         void workshopStart.recover(reasonOf(error), fileFailure, fileFailure ? workshopStart.notArrived : '');
     }
     // A game that has stopped needs the page loaded again. If that brings another build, the player hears of it first.
-    async function nameNewBuild() {
-        if (await workshopStart.newBuildPublished()) statusNotice.textContent += '\n' + workshopStart.reloadForNewBuild;
+    async function nameNewBuild(): Promise<void> {
+        if (await workshopStart.newBuildPublished()) statusNotice.textContent += `\n${workshopStart.reloadForNewBuild}`;
     }
-    const rejected = (event: PromiseRejectionEvent) => { const failure = loaderFailure(event.reason); if (failure) stopIsolation(failure); };
-    const thrown = (event: ErrorEvent) => { const failure = startFailure(event.error); if (failure) stopIsolation(failure); };
+    const rejected = (event: PromiseRejectionEvent): void => { const failure = loaderFailure(event.reason); if (failure) stopIsolation(failure); };
+    const thrown = (event: ErrorEvent): void => { const failure = startFailure(event.error); if (failure) stopIsolation(failure); };
     addEventListener('unhandledrejection', rejected);
     addEventListener('error', thrown);
     setStatusMode(StatusMode.Progress);

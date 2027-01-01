@@ -25,21 +25,24 @@ export async function eventWorker(dispatch = (identity: Uint8Array) =>
     let imports: ManagedImports | undefined;
     const scope: {
         onmessage: ((event: { data: unknown; ports: readonly HarnessPort[] }) => void) | null;
-        postMessage(message: unknown): void;
-        close(): void;
+        postMessage: (message: unknown) => void;
+        close: () => void;
     } = {
         onmessage: null,
         postMessage(message) {
             if (message === null || typeof message !== 'object') return;
             assert.ok(!('failure' in message), 'Emitted worker retired during physical egress.');
             if ('eventRing' in message && message.eventRing instanceof SharedArrayBuffer) posted.push(message.eventRing);
-            if ('scheduleControl' in message && message.scheduleControl instanceof Uint8Array)
+            if ('scheduleControl' in message && message.scheduleControl instanceof Uint8Array) {
                 egress.push({ scheduleControl: message.scheduleControl });
-            if ('failedAttempt' in message && message.failedAttempt instanceof Uint8Array)
+            }
+            if ('failedAttempt' in message && message.failedAttempt instanceof Uint8Array) {
                 egress.push({ failedAttempt: message.failedAttempt });
+            }
             if ('acknowledgement' in message && message.acknowledgement instanceof Uint8Array &&
-                'sequence' in message && message.sequence instanceof Uint8Array)
+                'sequence' in message && message.sequence instanceof Uint8Array) {
                 egress.push({ acknowledgement: message.acknowledgement, sequence: message.sequence });
+            }
         },
         close() {}
     };
@@ -54,21 +57,24 @@ export async function eventWorker(dispatch = (identity: Uint8Array) =>
         } } } }),
         getConfig: () => ({ mainAssemblyName: 'EventRingControl' })
     };
-    const builder: { withModuleConfig(): object; create(): Promise<object> } = { withModuleConfig: () => builder, create: () => Promise.resolve(runtime) };
+    const builder: { withModuleConfig: () => object; create: () => Promise<object> } = { withModuleConfig: () => builder, create: () => Promise.resolve(runtime) };
     const source = await fs.readFile(path.join(process.cwd(), 'CuriousContraptions.Simulation/wwwroot/worker.js'), 'utf8');
     const worker = new vm.SourceTextModule(source, { context });
     await worker.link(name => {
-        if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () {
-            for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
-        if (name === '../event-ring-cursor.js')
+        if (name === '../tick-ring.js') {
+            return new vm.SyntheticModule(Object.keys(tickRing), function () {
+                for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
+        }
+        if (name === '../event-ring-cursor.js') {
             return new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
-        assert.ok(name.includes('dotnet'), 'Unexpected worker import ' + name);
+        }
+        assert.ok(name.includes('dotnet'), `Unexpected worker import ${name}`);
         return new vm.SyntheticModule(['dotnet'], function () { this.setExport('dotnet', builder); }, { context });
     });
     await worker.evaluate();
     assert.ok(imports);
     /** The worker gets the message at once, and gives nothing back; the promise ends when it has done what it can. */
-    const deliver = async (data: unknown, ports: readonly HarnessPort[]) => {
+    const deliver = async (data: unknown, ports: readonly HarnessPort[]): Promise<void> => {
         assert.ok(scope.onmessage);
         scope.onmessage({ data, ports });
         await setImmediate();
@@ -85,8 +91,8 @@ async function presentTickRing(worker: Awaited<ReturnType<typeof eventWorker>>) 
         message.tickRing instanceof SharedArrayBuffer ? [message.tickRing] : []).at(-1));
 }
 
-const bytes = (hex: string) => new Uint8Array(Buffer.from(hex, 'hex'));
-const hex = (value: Uint8Array) => Buffer.from(value).toString('hex');
+const bytes = (hex: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(hex, 'hex'));
+const hex = (value: Uint8Array): string => Buffer.from(value).toString('hex');
 
 /** One thing that the managed Simulation hands to its worker script, or that the page hears of: a tick with its world and the depth its
  * rate needs, or one of the ordered messages. Bytes are in hexadecimal. */
@@ -97,7 +103,7 @@ export interface EgressItem {
 
 /** Sends what the managed Simulation produced through the emitted worker while the page does not run at all, and then says what the page
  * meets when it comes back: each message, and the newest tick that it may show whenever that is another one. */
-export async function replayManagedEgress(input: { world: number; rows: readonly EgressItem[] }) {
+export async function replayManagedEgress(input: { world: number; rows: readonly EgressItem[] }): Promise<void> {
     const worker = await eventWorker(), ring = await presentTickRing(worker);
     for (const row of input.rows) {
         if (row.tick !== undefined) worker.imports.publish(bytes(row.tick), present(row.world), present(row.number), present(row.depth));
@@ -113,7 +119,7 @@ export async function replayManagedEgress(input: { world: number; rows: readonly
     const page = new tickRing.OrderedTickReader();
     page.ring.attach(ring());
     let shown: number | undefined;
-    const look = () => {
+    const look = (): void => {
         const newest = page.newestTick(input.world);
         if (newest !== undefined && newest !== shown) heard.push({ tick: hex(present(page.ring.readTick(input.world, newest))) });
         shown = newest;
@@ -133,11 +139,11 @@ export async function replayManagedPauseEgress(input: {
     tick: string; world: number; number: number; depth: number;
     command: string; ready: string; controls: readonly string[];
     acknowledgement: string; sequence: string;
-}) {
+}): Promise<void> {
     const { pageClient } = await import('./page-client-harness.js');
-    const decodeCommand = (data: Uint8Array) => WorkshopCommand.getRootAsWorkshopCommand(openFrame(data, WireRootIdentifier.WorkshopCommand));
-    const decodeResponse = (data: Uint8Array) => WorkshopResponse.getRootAsWorkshopResponse(openFrame(data, WireRootIdentifier.WorkshopResponse));
-    const session = (data: Uint8Array | null) => {
+    const decodeCommand = (data: Uint8Array): WorkshopCommand => WorkshopCommand.getRootAsWorkshopCommand(openFrame(data, WireRootIdentifier.WorkshopCommand));
+    const decodeResponse = (data: Uint8Array): WorkshopResponse => WorkshopResponse.getRootAsWorkshopResponse(openFrame(data, WireRootIdentifier.WorkshopResponse));
+    const session = (data: Uint8Array | null): bigint[] => {
         assert.ok(data?.length === 16);
         const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
         return [view.getBigUint64(0, true), view.getBigUint64(8, true)];
@@ -161,7 +167,7 @@ export async function replayManagedPauseEgress(input: {
         return Promise.resolve(input.ready);
     });
     const ring = await presentTickRing(worker);
-    const assertPaused = (response: WorkshopResponse) => {
+    const assertPaused = (response: WorkshopResponse): void => {
         assert.equal(response.phase(), SimulationPhase.Paused);
         assert.equal(response.outcome(), CommandOutcome.Applied);
         assert.equal(response.reason(), WorkshopRejection.None);
@@ -192,7 +198,7 @@ export async function replayManagedPauseEgress(input: {
         await dispatch;
         assert.equal(worker.egress.length, 3, 'Nothing waits for the page.');
         assert.equal(arrivals.length, 0);
-        assert.throws(() => api.acknowledgement(id, sequence), /not available/);
+        assert.throws(() => api.acknowledgement(id, sequence), /not available/u);
         client.deliver({ tickRing: ring() });
         const last = api.readTick(id, input.world, api.newestTick(id, input.world));
         assert.ok(last, 'The last tick before the Pause needs no message.');
@@ -201,16 +207,16 @@ export async function replayManagedPauseEgress(input: {
         await settled;
         assert.equal(arrivals.length, 1);
         const [ordered] = arrivals;
-        assert.throws(() => api.completeAcknowledgement(id, sequence), /not leased/);
+        assert.throws(() => api.completeAcknowledgement(id, sequence), /not leased/u);
         const taken = api.acknowledgement(id, sequence);
         const takenResponse = decodeResponse(taken);
         assertPaused(takenResponse);
         assert.equal(takenResponse.sequence(), ordered.sequence());
         assert.equal(takenResponse.projection(), ordered.projection());
         assert.deepEqual(session(takenResponse.sessionArray()), session(bootstrap));
-        assert.throws(() => api.acknowledgement(id, sequence), /not available/);
+        assert.throws(() => api.acknowledgement(id, sequence), /not available/u);
         api.completeAcknowledgement(id, sequence);
-        assert.throws(() => api.completeAcknowledgement(id, sequence), /not leased/);
+        assert.throws(() => api.completeAcknowledgement(id, sequence), /not leased/u);
         delivered.push({ acknowledgement: hex(taken), sequence: hex(sequence) });
         process.stdout.write(JSON.stringify(delivered));
     } finally { client.dispose(); }

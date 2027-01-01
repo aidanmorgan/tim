@@ -8,8 +8,8 @@ import { decodeWorkshopResponse } from './workshop-wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
-const evidence = process.env.SPRING_EVIDENCE_DIR ?? '.anvil/springboard-ui-' + Date.now();
-async function construct(driver: WorkshopDriver, route: SpringRoute) {
+const evidence = process.env.SPRING_EVIDENCE_DIR ?? `.anvil/springboard-ui-${Date.now()}`;
+async function construct(driver: WorkshopDriver, route: SpringRoute): Promise<Uint8Array> {
     await driver.selectTool('basketball'); await driver.placeOnCanvas(720,485);
     await driver.clickAt(60,844); await driver.liftSelectedPart(90);
     await driver.clickAt(130,715); // actual Springboard palette row
@@ -41,7 +41,7 @@ async function observe(driver: WorkshopDriver, milliseconds: number, plateId = '
     }
     return samples;
 }
-function assertDrop(samples: Awaited<ReturnType<typeof observe>>, route: SpringRoute) {
+function assertDrop(samples: Awaited<ReturnType<typeof observe>>, route: SpringRoute): void {
     assert.ok(samples.length>60,'More than60 distinct physical publications');
     assert.ok(BigInt(samples.at(-1)!.timestamp)-BigInt(samples[0].timestamp)>2_000_000_000n,'Committed capture time progresses over two seconds');
     const compressed=Math.min(...samples.map(sample=>sample.plate.py));
@@ -57,25 +57,25 @@ function assertDrop(samples: Awaited<ReturnType<typeof observe>>, route: SpringR
     assert.ok(apexes[0]<4.56&&apexes[1]<apexes[0]-.05,JSON.stringify(apexes));
 }
 for(const route of [SpringRoute.Centred,SpringRoute.Miss]){
-    test('Springboard actual UI drop/lifecycle '+route,{timeout:120000},async()=>{
+    test(`Springboard actual UI drop/lifecycle ${route}`,{timeout:120000},async()=>{
         await mkdir(evidence,{recursive:true});
         const driver=await WorkshopDriver.launch(),errors:string[]=[];
         driver.page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
         driver.page.on('pageerror',error=>errors.push(error.message));
         try{
             const construction=await construct(driver,route);
-            await driver.page.screenshot({path:evidence+'/build-'+route+'.png'});
+            await driver.page.screenshot({path:`${evidence}/build-${route}.png`});
             await driver.reload();await driver.load();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(construction),'Load restores exact board configuration and poses');
             await driver.run();const samples=await observe(driver,3200);await driver.pauseSimulation();
             assertDrop(samples,route);
-            await driver.page.screenshot({path:evidence+'/paused-'+route+'.png'});
+            await driver.page.screenshot({path:`${evidence}/paused-${route}.png`});
             await driver.reset();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(construction),'Reset preserves exact construction');
-            await driver.page.screenshot({path:evidence+'/reset-'+route+'.png'});
+            await driver.page.screenshot({path:`${evidence}/reset-${route}.png`});
             await driver.run();const repeated=await observe(driver,3200);await driver.pauseSimulation();
             assertDrop(repeated,route);
             assert.deepEqual(errors,[]);
             console.log(JSON.stringify({route,samples,repeated}));
-        }catch(error){await driver.page.screenshot({path:evidence+'/failure-'+route+'.png'});console.error(JSON.stringify({route,errors}));throw error;}
+        }catch(error){await driver.page.screenshot({path:`${evidence}/failure-${route}.png`});console.error(JSON.stringify({route,errors}));throw error;}
         finally{await driver.close();}
     });
 }
@@ -89,37 +89,41 @@ test('Springboard actual Step shows compressed plate/coil and Reset restores ren
         // Ordinary camera gesture lowers the view so moving coil strands remain visible beneath the plate.
         await driver.page.mouse.move(1100,450);await driver.page.mouse.down({button:'right'});
         await driver.page.mouse.move(1100,380,{steps:12});await driver.page.mouse.up({button:'right'});await driver.page.waitForTimeout(100);
-        const before=await driver.page.screenshot({path:evidence+'/visual-rest.png'});
+        const before=await driver.page.screenshot({path:`${evidence}/visual-rest.png`});
         await driver.run();await driver.pauseSimulation();
-        const plateY=()=>{const read=reads.at(-1)!;const b=read.bodies(1)!;assert.equal(b.id(),4294968066n);return(b.cell()!.y()+b.local()!.y())/16;};
+        const plateY=(): number=>{const read=reads.at(-1)!;const b=read.bodies(1)!;assert.equal(b.id(),4294968066n);return(b.cell()!.y()+b.local()!.y())/16;};
         let steps=0;while(plateY()>3.02&&steps<90){await driver.stepSimulation();steps++;}
         assert.ok(plateY()<3.02,'actual UI stepping reaches compressed plate');
-        const compressed=await driver.page.screenshot({path:evidence+'/visual-compressed.png'});
+        const compressed=await driver.page.screenshot({path:`${evidence}/visual-compressed.png`});
         await driver.reset();await driver.save();
-        const reset=await driver.page.screenshot({path:evidence+'/visual-reset.png'});
+        const reset=await driver.page.screenshot({path:`${evidence}/visual-reset.png`});
         const {createRequire}=await import('node:module');
         const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
         const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
         const a=PNG.sync.read(before),b=PNG.sync.read(compressed),c=PNG.sync.read(reset);
         let changed=0,restored=0;
-        for(let y=440;y<540;y++)for(let x=660;x<780;x++){
-            const at=(y*a.width+x)*4;
-            if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>20))changed++;
-            if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-c.data[at+channel])>2))restored++;
+        for(let y=440;y<540;y++) {
+            for(let x=660;x<780;x++){
+                const at=(y*a.width+x)*4;
+                if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>20))changed++;
+                if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-c.data[at+channel])>2))restored++;
+            }
         }
         assert.ok(changed>150,'visible plate/coil region changes under compression');
         assert.equal(restored,0,'Reset restores exact rendered plate/coil region');
-        const silver=(png:typeof a,at:number)=>{const red=png.data[at],green=png.data[at+1],blue=png.data[at+2];return red>100&&Math.abs(red-green)<24&&Math.abs(green-blue)<24&&Math.abs(red-blue)<28;};
+        const silver=(png:typeof a,at:number): boolean=>{const red=png.data[at],green=png.data[at+1],blue=png.data[at+2];return red>100&&Math.abs(red-green)<24&&Math.abs(green-blue)<24&&Math.abs(red-blue)<28;};
         let restCoil=0,compressedCoil=0,newCoil=0;
         // This lower strand crop excludes the payload and both gold plate positions.
-        for(let y=495;y<515;y++)for(let x=700;x<740;x++){
-            const at=(y*a.width+x)*4,rest=silver(a,at),pressed=silver(b,at);
-            if(rest)restCoil++;if(pressed)compressedCoil++;if(pressed&&!rest)newCoil++;
+        for(let y=495;y<515;y++) {
+            for(let x=700;x<740;x++){
+                const at=(y*a.width+x)*4,rest=silver(a,at),pressed=silver(b,at);
+                if(rest)restCoil++;if(pressed)compressedCoil++;if(pressed&&!rest)newCoil++;
+            }
         }
         assert.ok(restCoil>12&&compressedCoil>3,'Silver coil strands are visibly present in both states');
         assert.ok(newCoil>3,'Compressed coil creates silver strand pixels at new positions; plate motion/occlusion alone cannot pass');
         console.log(JSON.stringify({steps,changed,restored,restCoil,compressedCoil,newCoil}));
-    }catch(error){await driver.page.screenshot({path:evidence+'/visual-failure.png'});throw error;}
+    }catch(error){await driver.page.screenshot({path:`${evidence}/visual-failure.png`});throw error;}
     finally{await driver.close();}
 });
 enum SpringConfiguration { SoftUndamped = 'SoftUndamped', StiffDamped = 'StiffDamped', Tilted = 'Tilted' }
@@ -129,7 +133,7 @@ const configurations:Record<SpringConfiguration,{stiffness:number;damping:number
     [SpringConfiguration.Tilted]:{stiffness:400,damping:.2,tilt:10}
 };
 for(const configuration of [SpringConfiguration.SoftUndamped,SpringConfiguration.StiffDamped,SpringConfiguration.Tilted]){
-    test('Springboard authored configuration '+configuration,{timeout:120000},async()=>{
+    test(`Springboard authored configuration ${configuration}`,{timeout:120000},async()=>{
         await mkdir(evidence,{recursive:true});
         const driver=await WorkshopDriver.launch(),errors:string[]=[];
         driver.page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
@@ -152,7 +156,7 @@ for(const configuration of [SpringConfiguration.SoftUndamped,SpringConfiguration
             const boardInst=constFb.construction()!.instances(1)!;
             assert.equal(parameter(boardInst,'stiffness'),Math.fround(settings.stiffness));
             assert.equal(parameter(boardInst,'damping'),Math.fround(settings.damping));
-            await driver.page.screenshot({path:evidence+'/configuration-'+configuration+'.png'});
+            await driver.page.screenshot({path:`${evidence}/configuration-${configuration}.png`});
             await driver.reload();await driver.load();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(construction));
             await driver.run();const samples=await observe(driver,2200);await driver.pauseSimulation();
             assert.ok(samples.length>60);
@@ -170,7 +174,7 @@ for(const configuration of [SpringConfiguration.SoftUndamped,SpringConfiguration
             await driver.reset();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(construction));
             assert.deepEqual(errors,[]);
             console.log(JSON.stringify({configuration,minTravel,samples}));
-        }catch(error){await driver.page.screenshot({path:evidence+'/configuration-failure-'+configuration+'.png'});console.error(JSON.stringify({configuration,errors}));throw error;}
+        }catch(error){await driver.page.screenshot({path:`${evidence}/configuration-failure-${configuration}.png`});console.error(JSON.stringify({configuration,errors}));throw error;}
         finally{await driver.close();}
     });
 }
@@ -180,14 +184,14 @@ test('Springboard text settings reject atomically and delete/recreate retires th
     driver.page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
     driver.page.on('pageerror',error=>errors.push(error.message));
     let editAttempt=0;
-    const edit=async(k:string,c:string,compression:string)=>{
+    const edit=async(k:string,c:string,compression:string): Promise<Uint8Array>=>{
         await driver.selectPartAt(720,485);await driver.clickAt(130,790);
         for(const [y,text] of [[622,k],[662,c],[702,compression]] as const){
             await driver.clickAt(100,y);await driver.page.keyboard.press('Meta+A');
             await driver.page.keyboard.type(text,{delay:30});
         }
         await driver.clickAt(130,744);await driver.page.waitForTimeout(250);
-        await driver.page.screenshot({path:evidence+'/settings-feedback-'+editAttempt++ +'.png'});
+        await driver.page.screenshot({path:`${evidence}/settings-feedback-${editAttempt++}.png`});
         return (await driver.save()).slot;
     };
     try{
@@ -220,8 +224,8 @@ test('Springboard text settings reject atomically and delete/recreate retires th
         const samples=await observe(driver,3200,'4294968322');
         await driver.pauseSimulation();assertDrop(samples,SpringRoute.Centred);
         await driver.reset();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(replacement));
-        assert.deepEqual(errors,[]);await driver.page.screenshot({path:evidence+'/replacement-reset.png'});
+        assert.deepEqual(errors,[]);await driver.page.screenshot({path:`${evidence}/replacement-reset.png`});
         console.log(JSON.stringify({replacementId:'3',samples}));
-    }catch(error){await driver.page.screenshot({path:evidence+'/replacement-failure.png'});console.error(JSON.stringify({errors}));throw error;}
+    }catch(error){await driver.page.screenshot({path:`${evidence}/replacement-failure.png`});console.error(JSON.stringify({errors}));throw error;}
     finally{await driver.close();}
 });

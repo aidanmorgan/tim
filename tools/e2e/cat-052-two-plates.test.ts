@@ -38,7 +38,7 @@ const CHOICE_POWER_IN: Point = { x: 133, y: 736 }; // the single text choice "Su
 const CLOSED_MAX_PY = 3.2; // blade rest height is 3.0 m
 const OPEN_MIN_PY = 4.2;   // fully open blade reaches 4.55 m
 // GpuBodyId of the gate blade for instance id n: (1 << 32) + 256 + n * 256 + 2. The gates are placed first (instances 1 and 2).
-const bladeId = (instance: number) => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
+const bladeId = (instance: number): string => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
 const BLADES = [bladeId(1), bladeId(2)];
 // The committed dynamic bodies: both blades and the bowling ball.
 const BENCH = { bodies: 3 };
@@ -79,7 +79,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         await driver?.closeAfterSuite();
     });
 
-    async function wire(source: Point, target: Point) {
+    async function wire(source: Point, target: Point): Promise<void> {
         await driver.selectPartAt(source.x, source.y);
         await driver.clickAt(130, ROW_CONNECT);
         await driver.clickAt(target.x, target.y);
@@ -131,7 +131,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
         return blades;
     }
 
-    function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string) {
+    function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string): void {
         for (const id of BLADES) {
             const highest = Math.max(...blades.get(id)!.map(b => b.py));
             if (id === open) {

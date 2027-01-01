@@ -12,7 +12,7 @@ type Command = (interrupted: AbortSignal) => Promise<void>;
 const isTools = (value: unknown): value is Tools => typeof value === 'object' && value !== null &&
     ['check', 'similar'].every(name => typeof Reflect.get(value, name) === 'function');
 
-async function compileAndRun(choose: (tools: Tools) => Command, interrupted: AbortSignal) {
+async function compileAndRun(choose: (tools: Tools) => Command, interrupted: AbortSignal): Promise<void> {
     const folder = mkdtempSync(join(tmpdir(), 'check-tools-'));
     try {
         const { default: ts } = await import('typescript');
@@ -26,9 +26,9 @@ async function compileAndRun(choose: (tools: Tools) => Command, interrupted: Abo
 }
 
 /** An interrupted command ends its tools and removes its files before it ends itself. */
-export async function start(name: string, choose: (tools: Tools) => Command) {
+export async function start(name: string, choose: (tools: Tools) => Command): Promise<void> {
     const interruption = new AbortController();
-    const interrupt = (signal: NodeJS.Signals) => { interruption.abort(new Error(`It was interrupted by ${signal}.`)); };
+    const interrupt = (signal: NodeJS.Signals): void => { interruption.abort(new Error(`It was interrupted by ${signal}.`)); };
     process.on('SIGINT', interrupt);
     process.on('SIGTERM', interrupt);
     process.on('SIGHUP', interrupt);

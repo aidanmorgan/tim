@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 
-enum LoadStep { Runtime, Exports }
+enum LoadStep { Runtime = 0, Exports = 1 }
 
 /** What a worker posts of its failure. */
 interface Posted { failure?: boolean; fileFailure?: boolean; memoryFailure?: boolean; detail?: string }
@@ -16,7 +16,7 @@ const lostFile = new Error('dotnet.native.wasm could not be downloaded');
 async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     const posted: Posted[] = [];
     let closed = 0;
-    const step = (current: LoadStep) => current === failing ? Promise.reject(cause) : Promise.resolve();
+    const step = (current: LoadStep): Promise<void> => current === failing ? Promise.reject(cause) : Promise.resolve();
     const runtime = {
         setModuleImports() {}, getConfig: () => ({ mainAssemblyName: 'WorkerLoad' }),
         getAssemblyExports: () => step(LoadStep.Exports)
@@ -32,7 +32,7 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     const worker = new vm.SourceTextModule(readFileSync(path, 'utf8'), { context });
     await worker.link(name => {
         const values = modules[name];
-        if (!values) throw new Error('Unexpected worker import ' + name);
+        if (!values) throw new Error(`Unexpected worker import ${name}`);
         return new vm.SyntheticModule(Object.keys(values), function () {
             for (const [key, value] of Object.entries(values)) this.setExport(key, value);
         }, { context });
@@ -41,8 +41,8 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     return { posted, closed, cause };
 }
 
-for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js'])
-    for (const failing of [LoadStep.Runtime, LoadStep.Exports])
+for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js']) {
+    for (const failing of [LoadStep.Runtime, LoadStep.Exports]) {
         test(`${path} tells the page when it cannot load (${LoadStep[failing]})`, async () => {
             const { posted, closed, cause } = await load(path, failing);
             assert.equal(posted.length, 1);
@@ -53,13 +53,17 @@ for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'Curious
             assert.equal(posted[0].fileFailure, true);
             assert.notEqual(posted[0].memoryFailure, true);
         });
+    }
+}
 
 // Defect: a device without enough memory, or a program that has itself stopped, is taken for a missing file.
-for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js'])
+for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js']) {
     for (const [name, cause, memory] of [['the memory that the browser refuses', new RangeError('Out of memory'), true],
-        ['its program that has stopped', new WebAssembly.RuntimeError('unreachable'), false]] as const)
+        ['its program that has stopped', new WebAssembly.RuntimeError('unreachable'), false]] as const) {
         test(`${path} does not call ${name} a missing file`, async () => {
             const { posted } = await load(path, LoadStep.Runtime, cause);
             assert.equal(posted[0].failure, true); assert.notEqual(posted[0].fileFailure, true);
             assert.equal(posted[0].memoryFailure === true, memory);
         });
+    }
+}

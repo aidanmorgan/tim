@@ -4,7 +4,7 @@
 
 export type Point = readonly [x: number, y: number, z: number];
 export type ScreenPoint = readonly [x: number, y: number];
-export enum Axis { X, Y, Z }
+export enum Axis { X = 0, Y = 1, Z = 2 }
 /** The edges of the bench top on the page, in pixels. */
 export interface Edges { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
 

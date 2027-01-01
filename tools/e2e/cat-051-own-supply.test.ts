@@ -45,9 +45,9 @@ const RUN_TOGGLE: Point = { x: 138, y: 822 };      // "Enable supply" / "Disable
 const CLOSED_MAX_PY = 3.2; // blade rest height is 3.0 m
 const OPEN_MIN_PY = 4.2;   // fully open blade reaches 4.55 m
 // GpuBodyId of the gate blade for instance id n: (1 << 32) + 256 + n * 256 + 2.
-const bladeId = (instance: number) => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
+const bladeId = (instance: number): string => String((1n << 32n) + 256n + BigInt(instance) * 256n + 2n);
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -55,7 +55,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
     await driver.page.waitForTimeout(180);
 }
 
-async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: (r: number, g: number, b: number) => boolean, what: string) {
+async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: (r: number, g: number, b: number) => boolean, what: string): Promise<void> {
     for (const deadline = Date.now() + 10000; Date.now() < deadline; await driver.page.waitForTimeout(50)) {
         const png = PNG.sync.read(await driver.page.screenshot({ clip: { x, y, width: 1, height: 1 } }));
         if (want(png.data[0], png.data[1], png.data[2])) return;
@@ -63,11 +63,11 @@ async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: 
     const shot = '.anvil/cat-051-own-supply-wait-failure.png'; await driver.page.screenshot({ path: shot });
     throw new Error(`The UI never showed ${what} at (${x}, ${y}); page captured in ${shot}`);
 }
-const isSettingsField = (r: number, g: number, b: number) => Math.abs(r - 114) < 16 && Math.abs(g - 113) < 16 && Math.abs(b - 109) < 16;
-const isDropdownPopup = (r: number, g: number, b: number) => r < 90 && g < 90 && b < 90;
+const isSettingsField = (r: number, g: number, b: number): boolean => Math.abs(r - 114) < 16 && Math.abs(g - 113) < 16 && Math.abs(b - 109) < 16;
+const isDropdownPopup = (r: number, g: number, b: number): boolean => r < 90 && g < 90 && b < 90;
 
 // The Battery settings drawer's Enabled dropdown (the cat-005 recipe: every step waits for its rendered state, Apply is acknowledged).
-async function authorDisabled(driver: WorkshopDriver, battery: Point) {
+async function authorDisabled(driver: WorkshopDriver, battery: Point): Promise<void> {
     await driver.selectPartAt(battery.x, battery.y); await click(driver, 130, ROW_SETTINGS);
     await waitForPixel(driver, 190, 586, isSettingsField, 'the open Battery settings panel');
     await click(driver, 100, 709); await waitForPixel(driver, 200, 770, isDropdownPopup, 'the open Enabled dropdown');
@@ -76,7 +76,7 @@ async function authorDisabled(driver: WorkshopDriver, battery: Point) {
     await driver.commitAt(130, 746); await driver.page.keyboard.press('Escape');
 }
 
-async function wire(driver: WorkshopDriver, battery: Point, gate: Point) {
+async function wire(driver: WorkshopDriver, battery: Point, gate: Point): Promise<void> {
     await driver.selectPartAt(battery.x, battery.y);
     await click(driver, 130, ROW_CONNECT);
     await click(driver, gate.x, gate.y);
@@ -86,7 +86,7 @@ async function wire(driver: WorkshopDriver, battery: Point, gate: Point) {
 }
 
 // The in-run battery drawer's own toggle (Running or Paused).
-async function toggleSupply(driver: WorkshopDriver, battery: Point, tag: string) {
+async function toggleSupply(driver: WorkshopDriver, battery: Point, tag: string): Promise<void> {
     await driver.selectPartAt(battery.x, battery.y);
     await driver.page.screenshot({ path: `.anvil/cat-051-own-supply-${tag}.png` });
     await driver.clickAt(RUN_TOGGLE.x, RUN_TOGGLE.y);
@@ -139,29 +139,29 @@ async function sample(driver: WorkshopDriver, ms: number, blades: string[], tag:
     assert.ok(samples.length > 10, `${tag}: expected > 10 distinct pose publications, got ${samples.length}`);
     return samples;
 }
-const bladePy = (samples: Sample[], id: string) => samples.map(s => s.blades.get(id)?.py).filter((y): y is number => y !== undefined);
-function assertClosed(samples: Sample[], id: string, label: string) {
+const bladePy = (samples: Sample[], id: string): number[] => samples.map(s => s.blades.get(id)?.py).filter((y): y is number => y !== undefined);
+function assertClosed(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
     assert.ok(ys.length > 0, `${label}: blade ${id} poses observed`);
     assert.ok(Math.max(...ys) < CLOSED_MAX_PY, `${label}: blade ${id} stays closed, max py ${Math.max(...ys)}`);
 }
-function assertOpensBy(samples: Sample[], id: string, label: string) {
+function assertOpensBy(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
     assert.ok(ys.length > 0 && ys[ys.length - 1] > OPEN_MIN_PY, `${label}: blade ${id} ends open, final py ${ys[ys.length - 1]}`);
 }
-function assertClosesBy(samples: Sample[], id: string, label: string) {
+function assertClosesBy(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
     assert.ok(ys.length > 0 && ys[ys.length - 1] < CLOSED_MAX_PY, `${label}: blade ${id} ends closed, final py ${ys[ys.length - 1]}`);
 }
-function assertStaysOpen(samples: Sample[], id: string, label: string) {
+function assertStaysOpen(samples: Sample[], id: string, label: string): void {
     const ys = bladePy(samples, id);
     assert.ok(ys.length > 0 && Math.min(...ys) > OPEN_MIN_PY, `${label}: blade ${id} stays open, min py ${Math.min(...ys)}`);
 }
-function assertBallBlocked(samples: Sample[], label: string) {
+function assertBallBlocked(samples: Sample[], label: string): void {
     const final = samples[samples.length - 1].ball;
     assert.ok(final && final.px >= -0.5, `${label}: the ball is held upstream by the closed blade, px ${final?.px}`);
 }
-function assertBallReleased(held: Sample[], released: Sample[], label: string) {
+function assertBallReleased(held: Sample[], released: Sample[], label: string): void {
     const rest = held[held.length - 1].ball, final = released[released.length - 1].ball;
     assert.ok(rest && final, `${label}: ball poses observed`);
     const moved = Math.hypot(final.px - rest.px, final.py - rest.py);

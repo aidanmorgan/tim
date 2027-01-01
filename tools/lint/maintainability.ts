@@ -8,7 +8,7 @@ import { analyseFile, DEFAULT_THRESHOLDS } from 'code-multivitals';
 const LOWEST_INDEX = 25;
 
 /** Every function of a file under the limit. A file that cannot be read or parsed is a failure too: the package reports it as a file without functions. */
-function findings(file: string) {
+function findings(file: string): string[] {
     const { functions, parseError } = analyseFile(file, DEFAULT_THRESHOLDS);
     if (parseError) return [`${file}: not measured: ${parseError}`];
     return functions.filter(measured => !(measured.maintainabilityIndex >= LOWEST_INDEX))
@@ -16,13 +16,13 @@ function findings(file: string) {
 }
 
 /** A function that adds up the given number of terms, one on each line. */
-function sumOf(name: string, terms: number) {
+function sumOf(name: string, terms: number): string {
     const lines = Array.from({ length: terms }, (_, term) => `    total += values[${term}] * ${term};`).join('\n');
     return `function ${name}(values: number[]) {\n    let total = 0;\n${lines}\n    return total;\n}\n`;
 }
 
 /** The check must report a function just under the limit (24.9) and a file that does not parse, and must leave a function at the limit alone. */
-function checkItself() {
+function checkItself(): void {
     const folder = mkdtempSync(join(tmpdir(), 'maintainability-'));
     try {
         const planted = join(folder, 'planted.ts'), broken = join(folder, 'broken.ts');

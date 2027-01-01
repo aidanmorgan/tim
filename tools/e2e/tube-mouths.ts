@@ -46,8 +46,8 @@ export function hasInstance(snapshot: RunResetSnapshot, id: number): boolean {
 /** The committed pose of instance `id`. */
 export function pose(snapshot: RunResetSnapshot, id: number): { position: Vec3; rotation: Quat; part: string } {
     const prefix = `saved.construction.instances[id=${id}]`;
-    const axis = (a: 'x' | 'y' | 'z') => (numberAt(snapshot, `${prefix}.cell.${a}`) + numberAt(snapshot, `${prefix}.local.${a}`)) / 16;
-    const q = (c: 'x' | 'y' | 'z' | 'w') => numberAt(snapshot, `${prefix}.rotation.${c}`);
+    const axis = (a: 'x' | 'y' | 'z'): number => (numberAt(snapshot, `${prefix}.cell.${a}`) + numberAt(snapshot, `${prefix}.local.${a}`)) / 16;
+    const q = (c: 'x' | 'y' | 'z' | 'w'): number => numberAt(snapshot, `${prefix}.rotation.${c}`);
     const part = snapshotValue(snapshot, `${prefix}.partId`);
     if (typeof part !== 'string') throw new TypeError(`instance ${id} has no part ID`);
     return { position: [axis('x'), axis('y'), axis('z')], rotation: [q('x'), q('y'), q('z'), q('w')], part };
