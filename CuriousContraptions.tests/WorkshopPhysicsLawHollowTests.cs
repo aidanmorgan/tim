@@ -1196,8 +1196,8 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
         // A quarter-turn combination taking the thinnest local axis to world ±Y and the longest to world ±Z.
         Vector3 Unit(int i) => i == 0 ? Vector3.UnitX : i == 1 ? Vector3.UnitY : Vector3.UnitZ;
         var (u, w) = (Unit(thin), Unit(longest));
-        var turns = from a in Enumerable.Range(0, 4) from b in Enumerable.Range(0, 4)
-            select About(Vector3.UnitY, 90 * a) * About(Vector3.UnitX, 90 * b);
+        var turns = (from a in Enumerable.Range(0, 4) from b in Enumerable.Range(0, 4)
+            select About(Vector3.UnitY, 90 * a) * About(Vector3.UnitX, 90 * b)).ToArray();
         var lay = turns.Concat(turns.Select(q => About(Vector3.UnitZ, 90) * q)).First(q =>
             MathF.Abs(Vector3.Transform(u, q).Y) > .99999f && MathF.Abs(Vector3.Transform(w, q).Z) > .99999f);
 

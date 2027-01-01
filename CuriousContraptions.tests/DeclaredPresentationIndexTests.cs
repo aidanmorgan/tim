@@ -25,7 +25,7 @@ public sealed class DeclaredPresentationIndexTests
 
     /// <summary>One display frame at a moment of the machine, and what it draws of each part's first animated value.</summary>
     private static Dictionary<GpuBodyId, float> Draw(WorkshopActivationAnimationTests.NativeClient session, PhysicalTime moment,
-        IEnumerable<GpuBodyId> parts, params GpuBodyId[] hidden)
+        IReadOnlyCollection<GpuBodyId> parts, params GpuBodyId[] hidden)
     {
         foreach (var part in parts) session.Client.SetDeclaredVisible(part, !hidden.Contains(part));
         session.Frame();
