@@ -10,7 +10,8 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
-    public static readonly string[] Parts = ["boxing_glove", "flipper", "mouse_motor", "pool_cue"];
+    public static readonly string[] Parts =
+        ["boxing_glove", "flipper", "mouse_motor", "pool_cue", "eccentric_cam", "twin_cam", "pausing_cam", "docking_lift", "rack_pinion"];
     public static TheoryData<string> Names => [.. Parts];
 
     // The tolerances are 2 mm on the centre and 3% of the largest moment. The defect they exclude is a mass frame left behind when a shape
@@ -22,7 +23,13 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
         _ = godot;
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1),
             WorkshopCadenceSettings.Default(), new WorkshopInstances(Machine.Part(part, 1, Vector3.Zero))), new(1, 2));
-        var body = Assert.Single(scene.Bodies.ToArray(), row => row.Motion == RigidMotionKind.Dynamic);
+        var moving = scene.Bodies.ToArray().Where(row => row.Motion == RigidMotionKind.Dynamic).ToArray();
+        Assert.NotEmpty(moving);
+        foreach (var body in moving) TurnsAsDrawn(part, scene, body);
+    }
+
+    private void TurnsAsDrawn(string part, IPhysicsSceneDeclaration scene, RigidBodyDeclaration body)
+    {
         var solids = scene.Colliders.ToArray().Where(row => row.Body == body.Id && row.Extrusion is null).ToArray();
         // At 5 mm there are twelve steps to a cue's radius, which count its round section 1.4% short and move the middle of the 1.6 m stick 4 mm.
         var (centre, tensor) = Sampled(solids, body.Mass.Value, part == "pool_cue" ? .0025f : .005f);

@@ -1,0 +1,322 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slate"]
+albedo_color = Color(0.333, 0.396, 0.451, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ochre"]
+albedo_color = Color(0.839, 0.612, 0.278, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Green"]
+albedo_color = Color(0.29, 0.671, 0.58, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.969, 0.796, 0.322, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Base"]
+material = SubResource("Mat_Navy")
+size = Vector3(1.1, 0.16, 0.8)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.08, 1, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Crossbar"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.84, 0.1, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Cheek"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.06, 0.1, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_Bearing"]
+material = SubResource("Mat_Slate")
+size = Vector3(0.16, 0.5, 0.08)
+
+[sub_resource type="SphereMesh" id="Mesh_Knob"]
+material = SubResource("Mat_Gold")
+radius = 0.07
+height = 0.14
+radial_segments = 32
+rings = 16
+
+[sub_resource type="BoxMesh" id="Mesh_Foot"]
+material = SubResource("Mat_Green")
+size = Vector3(0.5, 0.06, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_Stem"]
+material = SubResource("Mat_Green")
+size = Vector3(0.12, 0.42, 0.12)
+
+[sub_resource type="BoxMesh" id="Mesh_Table"]
+material = SubResource("Mat_Green")
+size = Vector3(0.6, 0.04, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_RimLong"]
+material = SubResource("Mat_Green")
+size = Vector3(0.6, 0.06, 0.04)
+
+[sub_resource type="BoxMesh" id="Mesh_RimShort"]
+material = SubResource("Mat_Green")
+size = Vector3(0.04, 0.06, 0.42)
+
+[sub_resource type="CylinderMesh" id="Mesh_Disc"]
+material = SubResource("Mat_Ochre")
+top_radius = 0.3
+bottom_radius = 0.3
+height = 0.12
+radial_segments = 64
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_BeltWheel"]
+material = SubResource("Mat_Navy")
+top_radius = 0.13
+bottom_radius = 0.13
+height = 0.1
+radial_segments = 48
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_Axle"]
+material = SubResource("Mat_Navy")
+top_radius = 0.0625
+bottom_radius = 0.0625
+height = 0.1
+radial_segments = 32
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Mesh_LobeMark"]
+material = SubResource("Mat_Gold")
+top_radius = 0.045
+bottom_radius = 0.045
+height = 0.1206
+radial_segments = 32
+rings = 1
+
+[sub_resource type="QuadMesh" id="Mesh_Spoke"]
+material = SubResource("Mat_Gold")
+size = Vector2(0.03, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Base"]
+size = Vector3(1.1, 0.16, 0.8)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.08, 1, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Crossbar"]
+size = Vector3(0.84, 0.1, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Cheek"]
+size = Vector3(0.06, 0.1, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_Bearing"]
+size = Vector3(0.16, 0.5, 0.08)
+
+[sub_resource type="SphereShape3D" id="Shape_Knob"]
+radius = 0.07
+
+[sub_resource type="BoxShape3D" id="Shape_Foot"]
+size = Vector3(0.5, 0.06, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Stem"]
+size = Vector3(0.12, 0.42, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Table"]
+size = Vector3(0.6, 0.04, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_RimLong"]
+size = Vector3(0.6, 0.06, 0.04)
+
+[sub_resource type="BoxShape3D" id="Shape_RimShort"]
+size = Vector3(0.04, 0.06, 0.42)
+
+[sub_resource type="CylinderShape3D" id="Shape_Disc"]
+radius = 0.3
+height = 0.12
+
+[sub_resource type="CylinderShape3D" id="Shape_BeltWheel"]
+radius = 0.13
+height = 0.1
+
+[sub_resource type="CylinderShape3D" id="Shape_Axle"]
+radius = 0.0625
+height = 0.1
+
+[node name="eccentric_cam"type="Node3D"]
+
+[node name="Loc_Port_DriveIn" type="Node3D" parent="."]
+position = Vector3(0, 0.5, 0.175)
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Base" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("Mesh_Base")
+
+[node name="PostLeft" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.46, 0.58, -0.2)
+mesh = SubResource("Mesh_Post")
+
+[node name="PostRight" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.46, 0.58, -0.2)
+mesh = SubResource("Mesh_Post")
+
+[node name="Crossbar" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 1.03, -0.2)
+mesh = SubResource("Mesh_Crossbar")
+
+[node name="CheekLeft" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.1, 1.03, -0.05)
+mesh = SubResource("Mesh_Cheek")
+
+[node name="CheekRight" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.1, 1.03, -0.05)
+mesh = SubResource("Mesh_Cheek")
+
+[node name="Bearing" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.33, -0.2)
+mesh = SubResource("Mesh_Bearing")
+
+[node name="KnobLeft" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.45, 0.1, 0.2)
+mesh = SubResource("Mesh_Knob")
+
+[node name="KnobRight" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.45, 0.1, 0.2)
+mesh = SubResource("Mesh_Knob")
+
+[node name="col_base" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Base")
+
+[node name="col_post_left" type="CollisionShape3D" parent="."]
+position = Vector3(-0.46, 0.58, -0.2)
+shape = SubResource("Shape_Post")
+
+[node name="col_post_right" type="CollisionShape3D" parent="."]
+position = Vector3(0.46, 0.58, -0.2)
+shape = SubResource("Shape_Post")
+
+[node name="col_crossbar" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.03, -0.2)
+shape = SubResource("Shape_Crossbar")
+
+[node name="col_cheek_left" type="CollisionShape3D" parent="."]
+position = Vector3(-0.1, 1.03, -0.05)
+shape = SubResource("Shape_Cheek")
+
+[node name="col_cheek_right" type="CollisionShape3D" parent="."]
+position = Vector3(0.1, 1.03, -0.05)
+shape = SubResource("Shape_Cheek")
+
+[node name="col_bearing" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.33, -0.2)
+shape = SubResource("Shape_Bearing")
+
+[node name="col_knob_left" type="CollisionShape3D" parent="."]
+position = Vector3(-0.45, 0.1, 0.2)
+shape = SubResource("Shape_Knob")
+
+[node name="col_knob_right" type="CollisionShape3D" parent="."]
+position = Vector3(0.45, 0.1, 0.2)
+shape = SubResource("Shape_Knob")
+
+[node name="Follower" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.725, 0)
+
+[node name="Foot" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0, 0.03, 0)
+mesh = SubResource("Mesh_Foot")
+
+[node name="Stem" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0, 0.27, 0)
+mesh = SubResource("Mesh_Stem")
+
+[node name="Table" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0, 0.5, 0)
+mesh = SubResource("Mesh_Table")
+
+[node name="RimFront" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0, 0.55, 0.23)
+mesh = SubResource("Mesh_RimLong")
+
+[node name="RimBack" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0, 0.55, -0.23)
+mesh = SubResource("Mesh_RimLong")
+
+[node name="RimLeft" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(-0.28, 0.55, 0)
+mesh = SubResource("Mesh_RimShort")
+
+[node name="RimRight" type="MeshInstance3D" parent="Visual/Follower"]
+position = Vector3(0.28, 0.55, 0)
+mesh = SubResource("Mesh_RimShort")
+
+[node name="col_foot" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0, 0.03, 0)
+shape = SubResource("Shape_Foot")
+
+[node name="col_stem" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0, 0.27, 0)
+shape = SubResource("Shape_Stem")
+
+[node name="col_table" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0, 0.5, 0)
+shape = SubResource("Shape_Table")
+
+[node name="col_rim_front" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0, 0.55, 0.23)
+shape = SubResource("Shape_RimLong")
+
+[node name="col_rim_back" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0, 0.55, -0.23)
+shape = SubResource("Shape_RimLong")
+
+[node name="col_rim_left" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(-0.28, 0.55, 0)
+shape = SubResource("Shape_RimShort")
+
+[node name="col_rim_right" type="CollisionShape3D" parent="Visual/Follower"]
+position = Vector3(0.28, 0.55, 0)
+shape = SubResource("Shape_RimShort")
+
+[node name="Cam" type="Node3D" parent="Visual"]
+position = Vector3(0, 0.5, 0)
+
+[node name="Disc" type="MeshInstance3D" parent="Visual/Cam"]
+position = Vector3(0, -0.075, 0)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Disc")
+
+[node name="BeltWheel" type="MeshInstance3D" parent="Visual/Cam"]
+position = Vector3(0, 0, 0.11)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_BeltWheel")
+
+[node name="Axle" type="MeshInstance3D" parent="Visual/Cam"]
+position = Vector3(0, 0, -0.11)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Axle")
+
+[node name="LobeMark" type="MeshInstance3D" parent="Visual/Cam"]
+position = Vector3(0, -0.29, 0)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_LobeMark")
+
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Cam"]
+position = Vector3(0, -0.06, 0.1602)
+mesh = SubResource("Mesh_Spoke")
+
+[node name="col_disc" type="CollisionShape3D" parent="Visual/Cam"]
+position = Vector3(0, -0.075, 0)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Disc")
+
+[node name="col_belt_wheel" type="CollisionShape3D" parent="Visual/Cam"]
+position = Vector3(0, 0, 0.11)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_BeltWheel")
+
+[node name="col_axle" type="CollisionShape3D" parent="Visual/Cam"]
+position = Vector3(0, 0, -0.11)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Axle")
