@@ -1,5 +1,19 @@
 # Deferred work
 
+<a id="conveyor-treads-and-arrow"></a>
+### The Conveyor's moving treads and direction arrow
+
+- **source:** the capability probe of [conveyor-dimensions](spec-conveyor-dimensions.md), 1 January 2027; residual R3 of [CAT-019](../../docs/planning/elements/CAT-019-conveyor.md#8-delivery-and-residuals).
+- **summary:** the belt's face is plain, so a player sees that it runs only from its wheels and rollers, and not which way it carries. Treads that stand still would say the wrong thing about a running belt, so none are drawn until they can move (coordinator, 1 January 2027).
+- **what the mapping must do:** take the committed travel of a named coordinate times a scale that may be a setting (`surface_per_radian`), and wrap it into one tread pitch, so that a tread that leaves one end comes back at the other. The value shown between two committed ticks must not run backwards across the wrap. A second output is the sign of the speed, for the arrow. How many treads are drawn follows `length`; their size and spacing do not.
+- **evidence:** the mappings are `Identity`, `SineCyclesToUnit`, `StateValues` and `ClampToEndpoints`; none wraps.
+- **files:** `schemas/workshop_wire.fbs` (`PresentationValueMapping`), `CuriousContraptions.Abstractions/ElementPresentation.cs`, the bundle's validation, the animation evaluator and its worker, the wire codec; then `conveyor.tscn` and the Conveyor's declaration.
+- **other users:** every drawn drive belt and chain, whose links move the same way along their route.
+- **also in this slice, the look of a drive belt between wheels that stand far apart sideways:** in the angled view the belt from a Motor to a 10 by 4 m Conveyor looks crossed, like a figure eight. Its way does not cross and the Conveyor turns the right way (review of conveyor-dimensions, 1 January 2027): `Connector` in `engine/gpu/MechanicalLinkPresentation.cs` (called by `Route`) bends each strand, and the bends overlap when they are seen at an angle. Straight strands between the same points did not cross at any size or angle the reviewer tried.
+- **likely home:** `ENGINE-CAPABILITY-INSTANCES` (wrap mapping), then a small data slice for the Conveyor.
+- **owner:** the coordinator.
+- **status:** open.
+
 <a id="rope-wheel-side"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-rope-creep.md`
   summary: **Next in line, directly after ENGINE-ROPE-CREEP, design first.** The way of a rope jumps when an eye lies in front of a wheel near its axis, because `RopeGeometry.ChooseWinding` takes the side of the wheel anew from the eye's place in the wheel's plane. A rope there can pull or fall slack by that jump.

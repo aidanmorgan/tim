@@ -31,13 +31,16 @@ public sealed class PipeLargeElementDeclaration : IMechanicalElement, ISceneGeom
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.15f, .3f, 0f, .1f))];
 
     /// <summary>The shell's half-length reaches both mouths; the collars follow the length's ends.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
-        [new(0, GeometryComponent.HalfExtentY, Length, .5f, MouthReach), new(1, GeometryComponent.OffsetX, Length, -.5f, 0f),
-         new(2, GeometryComponent.OffsetX, Length, .5f, 0f)];
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
+    [
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new(Length), .5f, MouthReach),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetX, new(Length), -.5f, 0f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetX, new(Length), .5f, 0f),
+        new(GeometryTarget.ForSocket(new("start")), GeometryComponent.OffsetX, new(Length), -.5f, -MouthReach),
+        new(GeometryTarget.ForSocket(new("end")), GeometryComponent.OffsetX, new(Length), .5f, MouthReach)
+    ];
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
         [new(new("start"), SnapSocketKind.Joinable, JoinRange, JoinAngle), new(new("end"), SnapSocketKind.Joinable, JoinRange, JoinAngle)];
-    public IReadOnlyList<SocketParameterBinding> SocketBindings =>
-        [new(new("start"), GeometryComponent.OffsetX, Length, -.5f, -MouthReach), new(new("end"), GeometryComponent.OffsetX, Length, .5f, MouthReach)];
 
     public ElementPresentation Presentation => new(2.4f, PresentationAxes.X, [], [], [],
         [new("Visual/Shell", PresentationProperty.ScaleY, Length, 1f / ShellLength, 2 * MouthReach / ShellLength),

@@ -335,7 +335,7 @@ describe('Run/Reset admission checks and physical change', () => {
         function withVelocity(x: number, tick: bigint) {
             return readSnapshot(response({ tick, bodies: [{ ...bodies[0], velocity: { x } }, bodies[1]] }));
         }
-        for (const value of [NaN, Infinity, -Infinity]) {
+        for (const value of [Number.NaN, Infinity, -Infinity]) {
             assert.throws(() => assertRunAdvanced(withVelocity(1, 0n), withVelocity(value, 1n)), /no compared path differs/);
             assert.throws(() => assertRunAdvanced(withVelocity(value, 0n), withVelocity(1, 1n)), /no compared path differs/);
         }

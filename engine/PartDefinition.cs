@@ -28,9 +28,6 @@ public sealed class PartDefinition
         Color = color;
         IconPath = iconPath;
         Scene = scene;
-        var defaults = Parameters.ToDictionary(parameter => parameter.Key, parameter => parameter.Default, StringComparer.Ordinal);
-        DefaultBodyPoses = WorkshopPhysicsCompiler.AssembleInitialBodies(new(default, default, CanonicalRotation.Identity),
-            defaults, _physics.Mechanical?.Sliders ?? [], _physics.Mechanical?.Hinges ?? []).Slots;
     }
 
     private readonly BundleEntry _physics;
@@ -52,7 +49,10 @@ public sealed class PartDefinition
 
     public ElementPresentation Presentation => _physics.Presentation;
     internal bool HasPhysicalRoot => _physics.Footprint.Bodies != 0;
-    internal IReadOnlyList<WorkshopPhysicsCompiler.InitialPose> DefaultBodyPoses { get; }
+    /// <summary>Every body of the part in its own frame as a Run with these settings would start it.</summary>
+    internal IReadOnlyList<WorkshopPhysicsCompiler.InitialPose> BodyPoses(IReadOnlyDictionary<string, float> parameters) =>
+        WorkshopPhysicsCompiler.AssembleInitialBodies(new(default, default, CanonicalRotation.Identity), parameters,
+            _physics.Mechanical?.Sliders ?? [], GeometryPositions.Hinges(_physics, parameters)).Slots;
     public IReadOnlyList<ParameterDescriptor> Parameters => _physics.Metadata.Parameters;
 
     public IReadOnlyList<ExtractedCollider> Colliders => _bundle.Colliders(_physics).Select(ExtractedCollider.Admit).ToArray();

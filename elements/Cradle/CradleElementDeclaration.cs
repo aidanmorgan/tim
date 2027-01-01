@@ -41,10 +41,10 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
 
     /// <summary>The outlet panel (collider 4) keeps its −Z end inside that corner's post and draws back from the +Z one as the doorway opens.
     /// Fully open, what is left of it lies inside the post.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(4, GeometryComponent.HalfExtentZ, "outlet_width", -.5f, Panel / 2f),
-        new(4, GeometryComponent.OffsetZ, "outlet_width", -.5f, -.02f)
+        new(GeometryTarget.ForCollider(4), GeometryComponent.HalfExtentZ, new("outlet_width"), -.5f, Panel / 2f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.OffsetZ, new("outlet_width"), -.5f, -.02f)
     ];
 
     public IReadOnlyList<EventDescriptor> Events => [];

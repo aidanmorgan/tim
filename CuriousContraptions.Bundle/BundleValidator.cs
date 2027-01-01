@@ -44,7 +44,7 @@ public static class BundleValidator
             var portsSeen = new HashSet<PortId>(4);
             for (var i = 0; i < entry.Ports.Count; i++)
             {
-                Port($"Ports[{i}]", entry.Ports[i], entry.Metadata.Parameters, childBodies, entry.Mechanical);
+                Port($"Ports[{i}]", entry.Ports[i], childBodies, entry.Mechanical);
                 if (entry.Ports[i].Availability is { } selection)
                 {
                     try { _ = ChoiceDomain.Parameter(entry, selection); }
@@ -54,7 +54,8 @@ public static class BundleValidator
                     errors.Add(new(BundleErrorCode.DuplicatePort, $"{source}.Ports[{i}].Id: {entry.Ports[i].Id} is declared more than once"));
             }
             for (var i = 0; i < entry.Colliders.Count; i++) Collider($"Colliders[{i}]", entry.Colliders[i]);
-            Geometry(entry);
+            errors.AddRange(GeometryBindingValidation.Validate(entry));
+            errors.AddRange(SnapSocketValidation.Validate(entry));
             try { BundleMaterial.Validate(entry); }
             catch (ArgumentException) { OutOfRange("MaterialBindings"); }
             if (entry.Mechanical?.IntegrityObservers is { } observers)
@@ -146,7 +147,7 @@ public static class BundleValidator
             if ((footprint.Bodies > 0 || entry.Mechanical is not null) && entry.Colliders.Count == 0)
                 errors.Add(new(BundleErrorCode.BodyWithoutCollider, $"{source}.Colliders: a body declares no collider"));
             if (footprint.Bodies == 0 && (entry.Mechanical is not null || entry.Colliders.Count != 0 ||
-                entry.ColliderBindings.Count != 0 || entry.Presentation.Bodies.Count != 0 ||
+                entry.Presentation.Bodies.Count != 0 ||
                 footprint.MovingBodies != 0 || footprint.PrismaticConstraints != 0 || footprint.RevoluteConstraints != 0))
                 OutOfRange("Footprint.PhysicalOwnership");
         }
@@ -465,92 +466,6 @@ public static class BundleValidator
             }
         }
 
-        private void Geometry(BundleEntry entry)
-        {
-            var before = errors.Count;
-            var targets = new HashSet<(int, GeometryComponent)>(4);
-            foreach (var binding in entry.ColliderBindings)
-            {
-                const string path = "ColliderBindings";
-                Defined(path + ".Component", binding.Component);
-                if (binding.Collider < 0 || binding.Collider >= entry.Colliders.Count) OutOfRange(path + ".Collider");
-                if (!targets.Add((binding.Collider, binding.Component))) OutOfRange(path + ".DuplicateTarget");
-                Finite(path + ".Multiplier", binding.Multiplier);
-                Finite(path + ".Offset", binding.Offset);
-                Real(path + ".Parameter", binding.Parameter, entry.Metadata.Parameters);
-                var parameter = entry.Metadata.Parameters.FirstOrDefault(p => p.Key == binding.Parameter);
-                foreach (var value in new[] { parameter.Minimum, parameter.Maximum })
-                    if (!float.IsFinite(value * binding.Multiplier + binding.Offset)) OutOfRange(path + ".EvaluatedBoundary");
-            }
-            // A cylinder is (r, h, r): its radial lanes are bound together or not at all, so every evaluation keeps X = Z.
-            for (var i = 0; i < entry.Colliders.Count; i++)
-            {
-                if (entry.Colliders[i].ShapeKind != ColliderShapeKind.Cylinder) continue;
-                var x = entry.ColliderBindings.Where(binding => binding.Collider == i && binding.Component == GeometryComponent.HalfExtentX)
-                    .Select(binding => (binding.Parameter, binding.Multiplier, binding.Offset)).ToArray();
-                var z = entry.ColliderBindings.Where(binding => binding.Collider == i && binding.Component == GeometryComponent.HalfExtentZ)
-                    .Select(binding => (binding.Parameter, binding.Multiplier, binding.Offset)).ToArray();
-                if (!x.SequenceEqual(z)) OutOfRange($"ColliderBindings[{i}].CylinderRadius");
-            }
-            if (errors.Count == before) ParameterDrivenFloors(entry);
-            errors.AddRange(SnapSocketValidation.Validate(entry));
-        }
-
-        /// <summary>Every parameter-driven collider dimension against its floor at its parameters' extremes: the base colliders are
-        /// evaluated (<see cref="BundleGeometry.Shapes"/>, the runtime's one evaluator and the declaration's one dimension rule) at every
-        /// corner of the bound parameters' declared ranges, all of them together, since one dimension can couple two lanes bound to
-        /// different parameters (a tube's wall is its outer radius less its bore). Corners suffice: each bound lane is affine in its
-        /// parameter, every floor is a linear inequality in the lanes (a frustum's bore against its narrower end takes the larger of two),
-        /// and the partial torus's inner arc is a product of two positive affine factors, monotone or concave along each parameter, so a
-        /// breach anywhere in the ranges is a breach at a corner. A dimension below its floor at any corner is refused with admission's
-        /// typed reason (Physics Core §3.1, Thinnest Admitted Solid), so a part is never admitted with a setting Run would refuse. A
-        /// frustum's taper r_0 − r_1 is refused where it is zero, an equality a corner check alone can miss: the taper is affine over
-        /// the ranges (a difference of two affine lanes), so its values over them span exactly the interval between its smallest and
-        /// largest corner values, and it reaches zero inside the ranges exactly when its corner values do not all share one strict
-        /// sign; such a frustum is refused with <see cref="AdmissionRefusal.FrustumWithoutTaper"/>.</summary>
-        private void ParameterDrivenFloors(BundleEntry entry)
-        {
-            var bound = entry.ColliderBindings.Select(binding => binding.Parameter).Distinct(StringComparer.Ordinal).ToArray();
-            if (bound.Length == 0) return;
-            var ranges = bound.Select(key => entry.Metadata.Parameters.First(p => p.Key == key)).ToArray();
-            var defaults = BundleGeometry.Parameters(entry);
-            var driven = entry.ColliderBindings.Select(binding => binding.Collider).ToHashSet();
-            var tapers = new Dictionary<int, (bool Rising, bool Falling)>();
-            for (var corner = 0; corner < 1 << bound.Length; corner++)
-            {
-                var values = new Dictionary<string, float>(defaults, StringComparer.Ordinal);
-                for (var p = 0; p < bound.Length; p++) values[bound[p]] = (corner >> p & 1) == 0 ? ranges[p].Minimum : ranges[p].Maximum;
-                var at = string.Join(", ", bound.Select(key => $"{key} = {values[key]}"));
-                ColliderDescriptor[] shapes;
-                try { shapes = BundleGeometry.Shapes(entry, values); }
-                catch (AdmissionRefusedException refused)
-                {
-                    errors.Add(new(BundleErrorCode.AdmissionRefused, $"{source}.ColliderBindings: {refused.Reason} at {at}") { Refusal = refused.Reason });
-                    return;
-                }
-                catch (ArgumentException)
-                {
-                    OutOfRange($"ColliderBindings.EvaluatedGeometry at {at}");
-                    return;
-                }
-                foreach (var c in driven)
-                {
-                    if (shapes[c].ShapeKind != ColliderShapeKind.Frustum) continue;
-                    var taper = shapes[c].Radius - shapes[c].HalfExtents.Z;
-                    tapers.TryGetValue(c, out var seen);
-                    tapers[c] = (seen.Rising || taper > 0f, seen.Falling || taper < 0f);
-                }
-            }
-            foreach (var (c, seen) in tapers)
-                if (seen.Rising && seen.Falling)
-                {
-                    errors.Add(new(BundleErrorCode.AdmissionRefused,
-                        $"{source}.ColliderBindings: {AdmissionRefusal.FrustumWithoutTaper} for collider {c}, whose taper changes sign across its parameters' ranges")
-                        { Refusal = AdmissionRefusal.FrustumWithoutTaper });
-                    return;
-                }
-        }
-
         private void Metadata(ElementMetadata metadata)
         {
             Text("Metadata.Id", metadata.Id);
@@ -624,7 +539,7 @@ public static class BundleValidator
                 OutOfRange(path + ".Options");
         }
 
-        private void Port(string path, PortDescriptor port, IReadOnlyList<ParameterDescriptor> parameters, int childBodies, MechanicalPayload? mechanical)
+        private void Port(string path, PortDescriptor port, int childBodies, MechanicalPayload? mechanical)
         {
             Text(path + ".Id", port.Id.Value);
             if (port.MechanicalRim is { } rim)
@@ -659,22 +574,6 @@ public static class BundleValidator
             }
             if (port.Body.Value < 0 || port.Body.Value > childBodies)
                 OutOfRange(path + ".Body");
-            if (port.PositionBinding is { } binding)
-            {
-                Finite(path + ".PositionBinding.Multiplier", binding.Multiplier);
-                Finite(path + ".PositionBinding.Offset", binding.Offset);
-                var matches = parameters.Where(p => new ParameterId(p.Key) == binding.Parameter).ToArray();
-                if (matches.Length != 1 || matches[0].Kind != ParameterKind.Real)
-                    OutOfRange(path + ".PositionBinding.Parameter");
-                else
-                {
-                    var parameter = matches[0];
-                    Finite(path + ".PositionBinding.Minimum", binding.Evaluate(parameter.Minimum));
-                    Finite(path + ".PositionBinding.Maximum", binding.Evaluate(parameter.Maximum));
-                    if (binding.Evaluate(parameter.Default) != port.LocalPosition)
-                        OutOfRange(path + ".PositionBinding.Default");
-                }
-            }
             // A port normal is a direction: unit length within f32 rounding.
             var length = port.Normal.LengthSquared();
             if (float.IsFinite(length) && MathF.Abs(length - 1f) > 1e-5f) OutOfRange(path + ".Normal");

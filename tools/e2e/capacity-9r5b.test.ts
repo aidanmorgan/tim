@@ -155,7 +155,7 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
             await driver.run(1500);
             const pose = await driver.readLatestPose();
             assert.equal(pose?.bodies.length, MOVING, `${cycle} run: the pose ring publishes every moving body (${pose?.bodies.length})`);
-            assert.deepEqual(pose!.bodies.map(body => body.id).sort((a, b) => Number(a) - Number(b)),
+            assert.deepEqual(pose!.bodies.map(body => body.id).toSorted((a, b) => Number(a) - Number(b)),
                 Array.from({ length: MOVING }, (_, i) => String(i + 1)), `${cycle} run: each ball keeps its identity`);
             await driver.expectRunAdvanced(s0);
             await driver.reset();

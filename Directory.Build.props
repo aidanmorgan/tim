@@ -40,6 +40,11 @@
         <Nullable>enable</Nullable>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     </PropertyGroup>
+    <!-- Rules for asynchronous code, such as an async lambda given to an Action (owner, 31 December 2026). Only the analyzer
+         assemblies are taken: nothing of this package is referenced, copied or published. -->
+    <ItemGroup Label="CSharpStaticGateAsyncRules" Condition="'$(CSharpStaticGate)' != 'false'">
+        <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" Version="[18.13.4]" PrivateAssets="all" IncludeAssets="analyzers" />
+    </ItemGroup>
     <PropertyGroup Label="CSharpStaticGateVendoredOptOut" Condition="'$(CSharpStaticGate)' == 'false'">
         <RunAnalyzers>false</RunAnalyzers>
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>

@@ -30,13 +30,13 @@ test('a reader finds every record that the ring still holds, and none that it ha
 // A tick is as long as its own motion. Defect excluded: a short record in the slot of a longer one keeps that one's length or its end.
 test('records of different lengths follow each other in a slot, each with its own length and bytes', () => {
     const { reader, write } = joined(4), lengths = [40, 9, 400, 16, 123];
-    const lengthOf = (record: number) => lengths[record % lengths.length]!;
+    const lengthOf = (record: number) => lengths[record % lengths.length];
     for (let record = 1; record <= 40; record++) {
         write(record, lengthOf(record));
         for (let held = Math.max(1, record - 3); held <= record; held++) {
             const found = reader.read(held);
             assert.equal(found?.length, lengthOf(held));
-            assert.ok(whole(found!, held), `record ${held} is whole`);
+            assert.ok(whole(found, held), `record ${held} is whole`);
         }
         assert.equal(reader.read(record - 4), undefined, 'the one before them is overwritten');
     }
@@ -48,12 +48,12 @@ test('a tick is found by its number in its own world', () => {
     const write = (record: number, world: number, tick: number) => writer.write(payload(record, 40), { world, tick, message: 0, depth: 5 });
     write(1, 1, 1); write(2, 1, 2); write(3, 1, 3); write(4, 2, 1); write(5, 2, 2);
     assert.deepEqual([1, 2, 3].map(world => reader.newestTick(world)), [3, 2, undefined]);
-    assert.ok(whole(reader.readTick(1, 2)!, 2));
-    assert.ok(whole(reader.readTick(2, 2)!, 5));
+    assert.ok(whole(reader.readTick(1, 2), 2));
+    assert.ok(whole(reader.readTick(2, 2), 5));
     assert.equal(reader.readTick(2, 3), undefined, 'not written yet');
     for (let record = 6; record <= 9; record++) write(record, 2, record - 3);
     assert.equal(reader.readTick(2, 1), undefined, 'overwritten');
-    assert.ok(whole(reader.readTick(2, 2)!, 5));
+    assert.ok(whole(reader.readTick(2, 2), 5));
     assert.equal(reader.newestTick(1), undefined);
 });
 
@@ -66,7 +66,7 @@ test('a machine that grows during a run keeps the records being drawn', () => {
         const found = reader.read(record);
         assert.ok(found && whole(found, record), `record ${record} survives`);
     }
-    assert.equal(reader.read(7)!.length, 9000);
+    assert.equal(reader.read(7)?.length, 9000);
 });
 
 test('room reserved for a machine is there before its first tick', () => {
@@ -82,14 +82,14 @@ test('a machine too large for the memory is refused, and the ring goes on', () =
     write(1);
     assert.equal(writer.reserve(Number.MAX_SAFE_INTEGER, 4), false);
     write(2);
-    assert.ok(whole(reader.read(1)!, 1) && whole(reader.read(2)!, 2));
+    assert.ok(whole(reader.read(1), 1) && whole(reader.read(2), 2));
 });
 
 test('a faster tick rate deepens the ring and keeps its records', () => {
     const { reader, write } = joined(3);
     for (let record = 1; record <= 3; record++) write(record);
     for (let record = 4; record <= 8; record++) write(record, 40, 8);
-    for (let record = 1; record <= 8; record++) assert.ok(whole(reader.read(record)!, record));
+    for (let record = 1; record <= 8; record++) assert.ok(whole(reader.read(record), record));
 });
 
 test('a reader that holds the replaced ring still reads it whole', () => {
@@ -100,7 +100,7 @@ test('a reader that holds the replaced ring still reads it whole', () => {
     write(2, 9000);
     assert.equal(reader.newest, 2);
     assert.equal(late.newest, 1, 'precondition: the new ring has not reached it');
-    assert.ok(whole(late.read(1)!, 1));
+    assert.ok(whole(late.read(1), 1));
 });
 
 test('the sign of work goes on when the ring is replaced', () => {

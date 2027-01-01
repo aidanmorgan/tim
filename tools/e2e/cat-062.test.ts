@@ -6,8 +6,7 @@ import { decodeSavedConstruction, authoredState, parameter } from './workshop-wi
 import { decodeWorkshopResponse } from './workshop-wire.ts';
 import { type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
-const SpringRoute = { Centred: 'Centred', Miss: 'Miss' } as const;
-type SpringRoute = typeof SpringRoute[keyof typeof SpringRoute];
+enum SpringRoute { Centred = 'Centred', Miss = 'Miss' }
 const evidence = process.env.SPRING_EVIDENCE_DIR ?? '.anvil/springboard-ui-' + Date.now();
 async function construct(driver: WorkshopDriver, route: SpringRoute) {
     await driver.selectTool('basketball'); await driver.placeOnCanvas(720,485);
@@ -109,12 +108,12 @@ test('Springboard actual Step shows compressed plate/coil and Reset restores ren
         }
         assert.ok(changed>150,'visible plate/coil region changes under compression');
         assert.equal(restored,0,'Reset restores exact rendered plate/coil region');
-        const silver=(png:typeof a,at:number)=>{const r=png.data[at],g=png.data[at+1],b=png.data[at+2];return r>100&&Math.abs(r-g)<24&&Math.abs(g-b)<24&&Math.abs(r-b)<28;};
+        const silver=(png:typeof a,at:number)=>{const red=png.data[at],green=png.data[at+1],blue=png.data[at+2];return red>100&&Math.abs(red-green)<24&&Math.abs(green-blue)<24&&Math.abs(red-blue)<28;};
         let restCoil=0,compressedCoil=0,newCoil=0;
         // This lower strand crop excludes the payload and both gold plate positions.
         for(let y=495;y<515;y++)for(let x=700;x<740;x++){
-            const at=(y*a.width+x)*4,rest=silver(a,at),compressed=silver(b,at);
-            if(rest)restCoil++;if(compressed)compressedCoil++;if(compressed&&!rest)newCoil++;
+            const at=(y*a.width+x)*4,rest=silver(a,at),pressed=silver(b,at);
+            if(rest)restCoil++;if(pressed)compressedCoil++;if(pressed&&!rest)newCoil++;
         }
         assert.ok(restCoil>12&&compressedCoil>3,'Silver coil strands are visibly present in both states');
         assert.ok(newCoil>3,'Compressed coil creates silver strand pixels at new positions; plate motion/occlusion alone cannot pass');
@@ -122,8 +121,7 @@ test('Springboard actual Step shows compressed plate/coil and Reset restores ren
     }catch(error){await driver.page.screenshot({path:evidence+'/visual-failure.png'});throw error;}
     finally{await driver.close();}
 });
-const SpringConfiguration = { SoftUndamped: 'SoftUndamped', StiffDamped: 'StiffDamped', Tilted: 'Tilted' } as const;
-type SpringConfiguration = typeof SpringConfiguration[keyof typeof SpringConfiguration];
+enum SpringConfiguration { SoftUndamped = 'SoftUndamped', StiffDamped = 'StiffDamped', Tilted = 'Tilted' }
 const configurations:Record<SpringConfiguration,{stiffness:number;damping:number;tilt:number}>={
     [SpringConfiguration.SoftUndamped]:{stiffness:120,damping:0,tilt:0},
     [SpringConfiguration.StiffDamped]:{stiffness:1200,damping:8,tilt:0},

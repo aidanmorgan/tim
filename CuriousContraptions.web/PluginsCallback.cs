@@ -23,7 +23,8 @@ internal static unsafe class PluginsCallback
         set_load_from_executable_fn((nint)(delegate* unmanaged<nint>)&Initializer);
     }
 
-    [DllImport("libgodot")]
+    // The page has libgodot linked in and searches no folder for it. The attribute says so to the build, which refuses an open search.
+    [DllImport("libgodot"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern void set_load_from_executable_fn(nint callback);
 
     [UnmanagedCallersOnly]

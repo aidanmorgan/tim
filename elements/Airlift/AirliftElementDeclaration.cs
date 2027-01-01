@@ -39,12 +39,15 @@ public sealed class AirliftElementDeclaration : IAirflowSourceElement, ISupplyEl
     public IReadOnlyList<EventDescriptor> Events => [];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.1f, .3f, 0f, .1f))];
 
-    /// <summary>Collider 8 is the tube, 9 the bend, 10 and 11 the upper mouth: they follow the height.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    /// <summary>Collider 8 is the tube, 9 the bend, 10 and 11 the upper mouth: they follow the height, and so does the socket in that mouth.</summary>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(8, GeometryComponent.HalfExtentY, Height, .5f, -EndsHeight / 2), new(8, GeometryComponent.OffsetY, Height, .5f, TubeRise),
-        new(9, GeometryComponent.OffsetY, Height, 1f, BendDrop), new(10, GeometryComponent.OffsetY, Height, 1f, -.014429f),
-        new(11, GeometryComponent.OffsetY, Height, 1f, -.008555f)
+        new(GeometryTarget.ForCollider(8), GeometryComponent.HalfExtentY, new(Height), .5f, -EndsHeight / 2),
+        new(GeometryTarget.ForCollider(8), GeometryComponent.OffsetY, new(Height), .5f, TubeRise),
+        new(GeometryTarget.ForCollider(9), GeometryComponent.OffsetY, new(Height), 1f, BendDrop),
+        new(GeometryTarget.ForCollider(10), GeometryComponent.OffsetY, new(Height), 1f, -.014429f),
+        new(GeometryTarget.ForCollider(11), GeometryComponent.OffsetY, new(Height), 1f, -.008555f),
+        new(GeometryTarget.ForSocket(new("end")), GeometryComponent.OffsetY, new(Height), 1f, -.020302f)
     ];
 
     /// <summary>The air fills the tube from wall to wall and reaches the top of the bend, so a ball is still pushed while the bend turns it
@@ -63,7 +66,6 @@ public sealed class AirliftElementDeclaration : IAirflowSourceElement, ISupplyEl
     /// <summary>Both mouths join a tube mouth within the reach and angle of the straight pipe's.</summary>
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
         [new(new("start"), SnapSocketKind.Joinable, JoinRange, JoinAngle), new(new("end"), SnapSocketKind.Joinable, JoinRange, JoinAngle)];
-    public IReadOnlyList<SocketParameterBinding> SocketBindings => [new(new("end"), GeometryComponent.OffsetY, Height, 1f, -.020302f)];
 
     public ElementPresentation Presentation => new(1.6f, PresentationAxes.None,
         [new("Visual/Blades", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedFlowSpeed, PresentationValueMapping.Identity, 0, 1.5f,

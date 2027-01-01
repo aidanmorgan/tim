@@ -439,18 +439,18 @@ public sealed class BundleValidatorTests
         Assert.Contains(Check(entry with { Metadata = entry.Metadata with { Parameters = [first, second] },
             Mechanical = entry.Mechanical with { MassFrame = independent } }), e => e.Detail.Contains(".MassFrame", StringComparison.Ordinal));
 
-        var radial = new ColliderParameterBinding(0, GeometryComponent.HalfExtentX, "mass", .05f, .15f);
+        var radial = new GeometryParameterBinding(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("mass"), .05f, .15f);
         var paired = radial with { Component = GeometryComponent.HalfExtentZ };
-        Bundle.BundleEntry Bound(params ColliderParameterBinding[] bindings) => With(bound, mass) with { ColliderBindings = bindings };
+        Bundle.BundleEntry Bound(params GeometryParameterBinding[] bindings) => With(bound, mass) with { GeometryBindings = bindings };
         Assert.Empty(Check(Bound()));
-        Assert.Empty(Check(Bound(radial, paired, new(0, GeometryComponent.HalfExtentY, "mass", .04f, .12f))));
-        foreach (var unequal in new ColliderParameterBinding[][]
+        Assert.Empty(Check(Bound(radial, paired, new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("mass"), .04f, .12f))));
+        foreach (var unequal in new GeometryParameterBinding[][]
         {
             [radial], [paired], [radial, paired with { Multiplier = .06f }], [radial, paired with { Offset = .16f }],
-            [radial, paired with { Parameter = "size" }]
+            [radial, paired with { Parameter = new("size") }]
         }) Assert.Contains(Check(Bound(unequal) with { Metadata = entry.Metadata with { Parameters =
             [mass, new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, .25f, 8f, 4f, [])] } }),
-            error => error.Detail.Contains("ColliderBindings[0].CylinderRadius", StringComparison.Ordinal));
+            error => error.Detail.Contains("GeometryBindings.Body[0].Collider[0].CylinderRadius", StringComparison.Ordinal));
         // Control: a box's radial lanes are independent.
         var box = Bound(radial) with { Colliders = [Fixture.Box(new(.35f, .28f, .35f))] };
         Assert.DoesNotContain(Check(box), error => error.Detail.Contains("CylinderRadius", StringComparison.Ordinal));
@@ -484,7 +484,8 @@ public sealed class BundleValidatorTests
         {
             var depth = new ParameterDescriptor("depth", "Depth", ParameterUnit.Metre, ParameterKind.Real, minimum, .5f, .25f, []);
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [depth] },
-                [Fixture.Box(new(.35f, .28f, .25f))], []) with { ColliderBindings = [new(0, GeometryComponent.HalfExtentZ, "depth", .5f, 0f)] })]);
+                [Fixture.Box(new(.35f, .28f, .25f))], []) with
+                { GeometryBindings = [new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, new("depth"), .5f, 0f)] })]);
         }
         var refused = Assert.Single(Check(1f / 512));
         Assert.Equal(Bundle.BundleErrorCode.AdmissionRefused, refused.Code);
@@ -507,7 +508,8 @@ public sealed class BundleValidatorTests
             var tube = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Tube, Radius = .7f, HalfExtents = new(.4f, 1.8f, 0f) };
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [outer, bore] }, [tube], []) with
             {
-                ColliderBindings = [new(0, GeometryComponent.Radius, "outer", 1f, 0f), new(0, GeometryComponent.HalfExtentX, "bore", 1f, 0f)]
+                GeometryBindings = [new(GeometryTarget.ForCollider(0), GeometryComponent.Radius, new("outer"), 1f, 0f),
+                    new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("bore"), 1f, 0f)]
             })]);
         }
         var refused = Assert.Single(Check(.6f));
@@ -532,7 +534,7 @@ public sealed class BundleValidatorTests
             var frustum = Fixture.Box(default) with { ShapeKind = ColliderShapeKind.Frustum, Radius = .7f, HalfExtents = new(.05f, .9f, .5f) };
             return Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { Parameters = [bottom] }, [frustum], []) with
             {
-                ColliderBindings = [new(0, GeometryComponent.Radius, "bottom", 1f, 0f)]
+                GeometryBindings = [new(GeometryTarget.ForCollider(0), GeometryComponent.Radius, new("bottom"), 1f, 0f)]
             })]);
         }
         foreach (var minimum in new[] { .4f, .5f })
@@ -542,6 +544,57 @@ public sealed class BundleValidatorTests
             Assert.Equal(AdmissionRefusal.FrustumWithoutTaper, refused.Refusal);
         }
         Assert.Empty(Check(.55f));
+    }
+
+    /// <summary>A setting may move or resize any declared geometry of its part: here "reach" (0.1–1 m, default 0.5 m) sizes the plate on
+    /// the hinge's body (half width 1.3 · 0.5 = 0.65 m) and raises the hinge, its turning port and that port's link rim, all declared at
+    /// y = 0.6 · 0.5 = 0.3 m (admitted, the control). Each misdeclaration is refused with one error that names its field (failure: a
+    /// setting that moves nothing, two writers of one place, or a default part that differs from its scene).</summary>
+    [Fact]
+    public void AMisdeclaredGeometryBindingIsRefusedNamingItsField()
+    {
+        var turning = new PortId("Turning");
+        var reach = new ParameterDescriptor("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .1f, 1f, .5f, []);
+        var fixture = SliderAndHinge();
+        fixture = fixture with
+        {
+            Metadata = fixture.Metadata with { Parameters = [.. fixture.Metadata.Parameters, reach] },
+            Ports = [new(turning, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("Turning"), null, new(0f, .3f, .4f),
+                Vector3.UnitZ, Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
+                MechanicalRim: new(new(0), new(0f, .3f, .4f), Quaternion.Identity, .2f, 1f))]
+        };
+        static GeometryParameterBinding Raises(GeometryTarget target) => new(target, GeometryComponent.OffsetY, new("reach"), .6f, 0f);
+        var hinge = Raises(GeometryTarget.ForHinge(0));
+        var plate = new GeometryParameterBinding(GeometryTarget.ForCollider(0, body: 2), GeometryComponent.HalfExtentX, new("reach"), 1.3f, 0f);
+        IReadOnlyList<Bundle.BundleError> Check(params GeometryParameterBinding[] bindings) =>
+            Bundle.BundleValidator.Validate([new("Fixture", fixture with { GeometryBindings = bindings })]);
+
+        Assert.Empty(Check(plate, hinge, Raises(GeometryTarget.ForPort(turning)), Raises(GeometryTarget.ForRim(turning))));
+
+        foreach (var (bindings, code, field) in new (GeometryParameterBinding[], Bundle.BundleErrorCode, string)[]
+        {
+            ([Raises(GeometryTarget.ForHinge(1))], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([Raises(GeometryTarget.ForPort(new("Other")))], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([Raises(GeometryTarget.ForRim(new("Other")))], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([plate with { Target = GeometryTarget.ForCollider(1, body: 2) }], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([plate with { Target = GeometryTarget.ForCollider(0, body: 3) }], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([hinge with { Target = hinge.Target with { Port = turning } }], Bundle.BundleErrorCode.UnresolvedReference, ".Target"),
+            ([hinge with { Target = default }], Bundle.BundleErrorCode.UndefinedEnum, ".Target.Kind"),
+            ([plate with { Component = (GeometryComponent)255 }], Bundle.BundleErrorCode.UndefinedEnum, ".Component"),
+            ([hinge with { Component = GeometryComponent.HalfExtentY }], Bundle.BundleErrorCode.GeometryBindingComponentNotOffset, ".Component"),
+            ([hinge with { Parameter = new("missing") }], Bundle.BundleErrorCode.UnresolvedReference, ".Parameter"),
+            ([hinge with { Multiplier = float.NaN }], Bundle.BundleErrorCode.NonFinite, ""),
+            ([hinge, hinge], Bundle.BundleErrorCode.OutOfRange, ".DuplicateTarget"),
+            // Declared at 0.3 m, and 0.6 · 0.5 + 0.1 = 0.4 m by its binding.
+            ([hinge with { Offset = .1f }], Bundle.BundleErrorCode.OutOfRange, ".Default"),
+        })
+            Assert.Equal(new Bundle.BundleError(code, "fixture.GeometryBindings" + field), Assert.Single(Check(bindings)));
+
+        // A literal null in place of the list is refused when the bundle is read; an empty list is read (the control).
+        var json = System.Text.Json.Nodes.JsonNode.Parse(Bundle.BundleSchema.WriteEntries([fixture with { GeometryBindings = [] }]))!;
+        Assert.Empty(Assert.Single(Bundle.BundleSchema.Read(json.ToJsonString()).Elements).GeometryBindings);
+        json["Elements"]![0]!["GeometryBindings"] = null;
+        Assert.Throws<System.Text.Json.JsonException>(() => Bundle.BundleSchema.Read(json.ToJsonString()));
     }
 
     [Fact]

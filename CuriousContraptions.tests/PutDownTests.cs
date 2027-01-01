@@ -249,7 +249,10 @@ public sealed class PutDownTests
     }
 
     /// <summary>With the pointer on the bare bench a part stays on the bench: beside a Bumper, beside a Pipe that lies there, and in a
-    /// 0.5 m slot between two walls 4 m high, too narrow for a ball of 0.68 m. failure: it stands on the Bumper, the Pipe or a wall.</summary>
+    /// 0.5 m slot between two walls 4 m high, too narrow for a ball of 0.68 m. failure: it stands on the Bumper, the Pipe or a wall.
+    /// The input wheel of a 6 by 2 m Conveyor stands 2.85 m along and 1.18 m aside, in the way of a ball pointed there; beside one of the
+    /// default 3 by 1.2 m that place is free (the control). failure: the put-down reads the roller's hinge or its wheel at the default
+    /// size, leaves the ball in the wheel, and the game refuses it.</summary>
     [Fact]
     public void APartPointedAtTheBareBenchNeverClimbs()
     {
@@ -261,11 +264,21 @@ public sealed class PutDownTests
             Block(2, new(.75f, Bench + 2f, 0f), new(.8f, 4f, 1f))   // and this one's at x 0.35.
         };
         var conveyor = new PartId("conveyor");
-        foreach (var (part, target, placed) in new[]
+        WorkshopGenericInstance Belt(float length, float width)
         {
-            (Ball, new Vector3(0f, Bench, .33f), new IWorkshopInstance[] { Other("bumper") }),
-            (conveyor, new Vector3(0f, Bench, .8f), [Other("pipe")]),
-            (Ball, new Vector3(.1f, Bench, .3f), walls)
+            var size = new InstanceParameterCollection([new(new ParameterId("length"), length), new(new ParameterId("width"), width),
+                new(new ParameterId("surface_per_radian"), .6666667f)]);
+            var at = PutDown(conveyor, new(0f, Bench, 0f), [], parameters: size, registry: registry).Position;
+            return WorkshopInput.Generic(RuntimeTestServices.Bundle, conveyor, new(1), at.X, at.Y, at.Z, 0, 0, 0, 1, size);
+        }
+        var byTheWheel = new Vector3(-2.8f, Bench, 1.5f);
+        foreach (var (part, target, placed, inTheWay) in new[]
+        {
+            (Ball, new Vector3(0f, Bench, .33f), new IWorkshopInstance[] { Other("bumper") }, true),
+            (conveyor, new Vector3(0f, Bench, .8f), [Other("pipe")], true),
+            (Ball, new Vector3(.1f, Bench, .3f), walls, true),
+            (Ball, byTheWheel, [Belt(6f, 2f)], true),
+            (Ball, byTheWheel, [Belt(3f, 1.2f)], false)
         })
         {
             // The place is asked for at the bench itself, as if the player saw it past what stands there.
@@ -277,6 +290,8 @@ public sealed class PutDownTests
             Assert.InRange(made.Position.Y, alone.Position.Y - Touching, alone.Position.Y + Touching);
             // The way out is at most half the part and half the thing in its way.
             Assert.InRange(made.Position.DistanceTo(alone.Position), 0f, 1.5f);
+            Assert.Equal(inTheWay, made.Position.DistanceTo(alone.Position) > Touching);
+            Assert.Null(Refusal([.. placed, Placed(part, 99, made)]));
         }
     }
 

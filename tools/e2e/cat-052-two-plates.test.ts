@@ -57,7 +57,7 @@ function savedCircuits(bytes: Uint8Array): { links: string[]; minimums: number[]
         const instance = construction.instances(i)!;
         if (instance.partId() === 'pressure_plate') minimums.push(parameter(instance, 'minimum_mass'));
     }
-    return { links: links.sort(), minimums };
+    return { links: links.toSorted(), minimums };
 }
 
 describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)', () => {
@@ -131,12 +131,10 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
 
     function assertOnlyOpens(blades: Map<string, WorkshopBodyPose[]>, open: string, label: string) {
         for (const id of BLADES) {
-            const heights = blades.get(id)!.map(b => b.py);
+            const highest = Math.max(...blades.get(id)!.map(b => b.py));
             if (id === open) {
-                const highest = Math.max(...heights);
                 assert.ok(highest > OPEN_MIN_PY, `${label}: the loaded plate's gate (blade ${id}) opens, max py=${highest}`);
             } else {
-                const highest = Math.max(...heights);
                 assert.ok(highest < CLOSED_MAX_PY, `${label}: the other gate (blade ${id}) stays closed throughout, max py=${highest}`);
             }
         }
@@ -150,7 +148,7 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     test('1. A ball on P1 opens only G1; Reset matches the snapshot (both plates Empty, both gates closed)', { timeout: 240000 }, async () => {
         const s0 = await buildTwoPlates(PLATE_1);
         const circuits = savedCircuits(await driver.readNewestSave());
-        assert.deepEqual(circuits.links, ['3→1', '4→2', '5→3', '6→4'].sort(), 'B1 → P1 → G1 and B2 → P2 → G2');
+        assert.deepEqual(circuits.links, ['3→1', '4→2', '5→3', '6→4'].toSorted(), 'B1 → P1 → G1 and B2 → P2 → G2');
         assert.deepEqual(circuits.minimums, [0.5, 0.5]);
         for (const cycle of ['first run', 'second run']) {
             assertOnlyOpens(await runAndSample(s0, 3500), BLADES[0], `P1 loaded, ${cycle}`);
@@ -170,8 +168,9 @@ describe('CAT-052: two Pressure Plates switch only their own gates (Story 9R.4)'
     // activation parts in all; Build used to refuse the ninth) are placed through the palette on the left of the bench.
     test('4. Twenty-four activation parts: Build admits them, only G1 opens, Reset and Save/Load are exact', { timeout: 600000 }, async () => {
         await buildTwoPlates(PLATE_1);
-        const extras = [...Array(7).fill('pressure_plate'), ...Array(5).fill('counter'), ...Array(5).fill('clock'), ...Array(5).fill('latch')] as
-            ('pressure_plate' | 'counter' | 'clock' | 'latch')[];
+        const fives = Array.from({ length: 5 });
+        const extras = [...Array.from({ length: 7 }, () => 'pressure_plate' as const), ...fives.map(() => 'counter' as const),
+            ...fives.map(() => 'clock' as const), ...fives.map(() => 'latch' as const)];
         for (const [i, tool] of extras.entries()) {
             const at = screen(-6 + (i % 6), -3 + Math.floor(i / 6) * 1.5);
             await driver.selectTool(tool);

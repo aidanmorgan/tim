@@ -30,7 +30,7 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 5
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
         if (await fn()) return true;
-        await new Promise(resolve => setTimeout(resolve, stepMs));
+        await new Promise(resolve => { setTimeout(resolve, stepMs); });
     }
     return fn();
 }
@@ -84,14 +84,14 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         return Math.max(0, ...[...edges.values()].map(state => state.count));
     }
 
-    // Exactly one more lamp activation than `before`: the lamp target's sample history survives Reset (anim-1b, cat-023b).
-    // C-Lamp review F5 (Story 9A.22): reaching before + 1 is not "exactly once". After it, hold for the lamp glow (SmoothStep 0.16 s)
+    // Exactly one more lamp activation than `earlier`: the lamp target's sample history survives Reset (anim-1b, cat-023b).
+    // C-Lamp review F5 (Story 9A.22): reaching earlier + 1 is not "exactly once". After it, hold for the lamp glow (SmoothStep 0.16 s)
     // plus 500 ms and re-read, so a later second flash fails.
     const glowMs = 160, settleMs = 500;
-    async function lightsOnceMore(before: number): Promise<boolean> {
-        if (!(await waitFor(async () => (await lampActivations()) === before + 1, 5000))) return false;
+    async function lightsOnceMore(earlier: number): Promise<boolean> {
+        if (!(await waitFor(async () => (await lampActivations()) === earlier + 1, 5000))) return false;
         await driver.page.waitForTimeout(glowMs + settleMs);
-        return (await lampActivations()) === before + 1;
+        return (await lampActivations()) === earlier + 1;
     }
 
     async function resetMatches(s0: RunResetSnapshot, holdMs = 0): Promise<void> {
@@ -158,9 +158,9 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         await resetMatches(s0, 500);
 
         // Second run: ball clears upstream by definition and triggers sensor again
-        const before = await lampActivations();
+        const earlier = await lampActivations();
         await driver.run();
-        assert.ok(await lightsOnceMore(before), 'Second run after Reset must illuminate lamp again');
+        assert.ok(await lightsOnceMore(earlier), 'Second run after Reset must illuminate lamp again');
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -176,9 +176,9 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
         assertLoadRestores(s0, loaded);
 
         // Run the restored construction
-        const before = await lampActivations();
+        const earlier = await lampActivations();
         await driver.run();
-        assert.ok(await lightsOnceMore(before), 'Loaded construction must detect passage and illuminate connected lamp');
+        assert.ok(await lightsOnceMore(earlier), 'Loaded construction must detect passage and illuminate connected lamp');
         await resetMatches(loaded);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });

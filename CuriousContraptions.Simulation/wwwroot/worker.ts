@@ -18,7 +18,6 @@ const runtimeFailed = (error: unknown) => loadFailed(error, error instanceof Ran
     : { fileFailure: !(error instanceof WebAssembly.RuntimeError) });
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
 const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(runtimeFailed);
-let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, idleBeat:ReturnType<typeof setInterval> | undefined;
 let disposed = false;
@@ -117,7 +116,7 @@ function commitEvents() {
     committedEvents = candidateEvents; candidateEvents = undefined;
 }
 function discardEvents() { candidateEvents = undefined; }
-function disposeEvents() { candidateEvents = committedEvents = undefined; eventRing = undefined; }
+function disposeEvents() { candidateEvents = undefined; committedEvents = undefined; eventRing = undefined; }
 function publishEvents() {
     const ready = committedEvents;
     if (!ready || disposed) return;
@@ -358,7 +357,7 @@ async function receive(event: MessageEvent<unknown>) {
 }
 
 const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
-host = exports.CuriousContraptions.Simulation.Program;
+const host: ManagedHost = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();
 

@@ -93,17 +93,16 @@ describe('Story 9R.0c: every Free palette part places on the bench; undelivered 
         return savedPartIds(slot);
     }
 
-    for (const row of PALETTE) {
-        test(`${row.title} places on the bench with no console or worker error`, { timeout: 120000 }, async () => {
-            await driver.reload();
-            const errorsBefore = errors.length;
-            if (row.tool === null) await driver.clickAt(ROW_X, unscrolledRowY(SPRINGBOARD_ROW));
-            else await driver.selectTool(row.tool);
-            const saved = await placeAndSave();
-            assert.deepEqual(saved, [row.partId], `The bench must hold exactly the placed ${row.title}`);
-            assert.deepEqual(errors.slice(errorsBefore), [], `Placing ${row.title} must log no console or worker error`);
-        });
+    async function placesRow(row: typeof PALETTE[number]): Promise<void> {
+        await driver.reload();
+        const errorsBefore = errors.length;
+        if (row.tool === null) await driver.clickAt(ROW_X, unscrolledRowY(SPRINGBOARD_ROW));
+        else await driver.selectTool(row.tool);
+        const saved = await placeAndSave();
+        assert.deepEqual(saved, [row.partId], `The bench must hold exactly the placed ${row.title}`);
+        assert.deepEqual(errors.slice(errorsBefore), [], `Placing ${row.title} must log no console or worker error`);
     }
+    for (const row of PALETTE) test(`${row.title} places on the bench with no console or worker error`, { timeout: 120000 }, () => placesRow(row));
 
     test('Tennis ball and Balloon are absent: the row after Springboard is Pipe', { timeout: 120000 }, async () => {
         await driver.reload();

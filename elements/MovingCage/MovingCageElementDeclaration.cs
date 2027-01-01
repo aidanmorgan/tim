@@ -29,10 +29,13 @@ public sealed class MovingCageElementDeclaration : IMechanicalElement, ISceneGeo
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.2f, .4f, 0f, .1f))];
 
     /// <summary>The gate's two rails and three bars come first in the scene; they rise together.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(0, GeometryComponent.OffsetY, Gate, 1f, .085f), new(1, GeometryComponent.OffsetY, Gate, 1f, .915f),
-        new(2, GeometryComponent.OffsetY, Gate, 1f, .5f), new(3, GeometryComponent.OffsetY, Gate, 1f, .5f), new(4, GeometryComponent.OffsetY, Gate, 1f, .5f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.OffsetY, new(Gate), 1f, .085f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetY, new(Gate), 1f, .915f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetY, new(Gate), 1f, .5f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.OffsetY, new(Gate), 1f, .5f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.OffsetY, new(Gate), 1f, .5f)
     ];
 
     public IReadOnlyList<PortDescriptor> Ports =>

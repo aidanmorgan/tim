@@ -114,7 +114,7 @@ public sealed class ColliderAdmissionMinimaTests
         var ramp = DeclaredPhysics.Of(part);
         using var scope = DeclaredPhysics.Scoped([ramp with
         {
-            Colliders = [Package(kind, radius, lanes, ramp.Colliders[0].Material)], ColliderBindings = [], MaterialBindings = []
+            Colliders = [Package(kind, radius, lanes, ramp.Colliders[0].Material)], GeometryBindings = [], MaterialBindings = []
         }]);
         var placed = WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new GpuBodyId(10), 0, 3, 0, 0, 0, 0, 1);
         WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,

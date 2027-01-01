@@ -1,8 +1,29 @@
 id: no-async-void
 language: csharp
 severity: error
-message: 'No async void, not even in an override, a signal handler or a local function. Start a Task that catches its own failure, and keep it where its owner can await it.'
-note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(). An async lambda or anonymous method given to an Action is async void too; that needs types and is not read here.'
+message: 'No async void, not even in an override, a signal handler, a local function or a lambda for an event or an Action. Start a Task that catches its own failure, and keep it where its owner can await it.'
+note: 'Nobody can await async void, so what follows it races with it, and its failure ends the process. Write void _Ready() => Startup = StartAsync(), and button.Pressed += () => Opening = OpenAsync(). An async lambda is read where the syntax shows that nobody gets its Task: behind +=, and where void, Action or EventHandler is written. An async lambda passed as an argument, or assigned to an Action that is declared elsewhere, is the same fault; that needs types, and the build refuses it (VSTHRD101). Every += counts, so a lambda for an event of Func<Task> is refused too, although that one gives its Task back: make a method of it, and add the method.'
+utils:
+  hands-no-task-back:
+    any: [{ kind: identifier }, { kind: qualified_name }, { kind: generic_name }, { kind: nullable_type }]
+    regex: '^(global::)?(System\.)?(Action|EventHandler)\s*(<[^>].*>)?\s*\??$'
+  # Action[], List<Action> or Dictionary<string, Action>.
+  holds-what-hands-no-task-back:
+    any:
+      - { kind: array_type, regex: '^(global::)?(System\.)?(Action|EventHandler)\s*(<[^>].*>)?\s*\??\s*\[' }
+      - { kind: generic_name, regex: '<(.*,\s*)?(global::)?(System\.)?(Action|EventHandler)\s*(<[^>].*>)?\s*\??\s*>$' }
+  # What hands the lambda on unchanged.
+  hands-on:
+    any:
+      - any: [{ kind: parenthesized_expression }, { kind: conditional_expression }, { kind: switch_expression }, { kind: switch_expression_arm }, { kind: variable_declarator }, { kind: arrow_expression_clause }, { kind: accessor_declaration }, { kind: accessor_list }]
+      - kind: binary_expression
+        has: { regex: '^\?\?$' }
+      - kind: postfix_unary_expression
+        has: { regex: '^!$' }
+  written-type:
+    any: [{ kind: variable_declaration }, { kind: property_declaration }, { kind: object_creation_expression }, { kind: array_creation_expression }, { kind: cast_expression }, { kind: local_function_statement }]
+  function:
+    any: [{ kind: lambda_expression }, { kind: anonymous_method_expression }, { kind: local_function_statement }, { kind: method_declaration }, { kind: property_declaration }]
 rule:
   any:
     - kind: method_declaration
@@ -13,3 +34,44 @@ rule:
       all:
         - has: { kind: modifier, regex: ^async$ }
         - has: { field: type, regex: ^void$ }
+    - all:
+        - any: [{ kind: lambda_expression }, { kind: anonymous_method_expression }]
+        - has: { kind: modifier, regex: ^async$ }
+        - any:
+            - has: { field: type, regex: ^void$ }
+            - inside:
+                any:
+                  - kind: assignment_expression
+                    has: { regex: '^\+=$' }
+                  - matches: written-type
+                    has: { field: type, matches: hands-no-task-back }
+                  - kind: as_expression
+                    has: { field: right, matches: hands-no-task-back }
+                  - kind: method_declaration
+                    has: { field: returns, matches: hands-no-task-back }
+                  - kind: return_statement
+                    inside:
+                      any:
+                        - any: [{ kind: local_function_statement }, { kind: property_declaration }]
+                          has: { field: type, matches: hands-no-task-back }
+                        - kind: method_declaration
+                          has: { field: returns, matches: hands-no-task-back }
+                      stopBy: { matches: function }
+                stopBy:
+                  not:
+                    any: [{ matches: hands-on }, { kind: argument }, { kind: argument_list }, { kind: implicit_object_creation_expression }]
+            # An element of a list. Not through an argument: that goes to the constructor, which may want its Task.
+            - inside:
+                any: [{ kind: initializer_expression }, { kind: collection_element }]
+                inside:
+                  any:
+                    - matches: written-type
+                      has: { field: type, matches: holds-what-hands-no-task-back }
+                    - kind: method_declaration
+                      has: { field: returns, matches: holds-what-hands-no-task-back }
+                  stopBy:
+                    not:
+                      any: [{ matches: hands-on }, { kind: initializer_expression }, { kind: collection_expression }, { kind: implicit_object_creation_expression }, { kind: implicit_array_creation_expression }]
+                stopBy:
+                  not:
+                    any: [{ matches: hands-on }, { kind: expression_element }]

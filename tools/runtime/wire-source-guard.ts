@@ -11,12 +11,13 @@ assert.equal(realpathSync(compiler), compiler);
 const { default: ts } = await import('typescript');
 
 function unwrap(expression: Expression): Expression {
-    while (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) ||
-        ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression) ||
-        ts.isSatisfiesExpression(expression) || ts.isExpressionWithTypeArguments(expression)) {
-        expression = expression.expression;
+    let inner = expression;
+    while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) ||
+        ts.isTypeAssertionExpression(inner) || ts.isNonNullExpression(inner) ||
+        ts.isSatisfiesExpression(inner) || ts.isExpressionWithTypeArguments(inner)) {
+        inner = inner.expression;
     }
-    return expression;
+    return inner;
 }
 
 function isIntegerLiteral(expression: Expression): boolean {
@@ -34,9 +35,9 @@ function literalName(expression: Expression) {
 }
 
 function staticName(expression: Expression) {
-    expression = unwrap(expression);
-    if (ts.isElementAccessExpression(expression)) return literalName(expression.argumentExpression);
-    const name = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+    const target = unwrap(expression);
+    if (ts.isElementAccessExpression(target)) return literalName(target.argumentExpression);
+    const name = ts.isPropertyAccessExpression(target) ? target.name : target;
     return ts.isIdentifier(name) ? name : undefined;
 }
 

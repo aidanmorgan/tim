@@ -181,6 +181,11 @@ public sealed class PlacementPoseTests
         var radius = (.3558f + .0075f) * scale;
         var (lying, _) = Composed(definitions, placed, weight, new(-3.3f, 1f, .2f), side);
         Assert.True(MathF.Abs(lying.Y - (face + radius)) < 1e-5f, $"lying Weight rests at {lying.Y}, face top + r {face + radius}");
+        // A Weight set to 0.25 kg is smaller and lies lower, on its own side. Failure: it is put down as the 4 kg one, 0.19 m in the air.
+        var light = weight with { Parameters = new([new(new("mass"), .25f)]) };
+        var lightRadius = (.3558f + .0075f) * (.136734f * .25f + .453070f);
+        var (small, _) = Composed(definitions, placed, light, new(-3.3f, 1f, .2f), side);
+        Assert.True(MathF.Abs(small.Y - (face + lightRadius)) < 1e-4f, $"lying 0.25 kg Weight rests at {small.Y}, face top + r {face + lightRadius}");
         // Control: held clear above the face it is not moved.
         var above = new Vector3(-3.6f, face + .5f, .2f);
         Assert.Equal(above.Snapped(Vector3.One * .1f), Composed(definitions, placed, weight, above, Quaternion.Identity).Position);
@@ -593,7 +598,7 @@ public sealed class PlacementPoseTests
     public void ABoxDiagonallyBesideAnUprightCylinderOverlapsOnlyItsTrueShape(float fraction, PlacementRefusal refusal)
     {
         var definitions = Definitions();
-        var weight = CuriousContraptions.Bundle.BundleGeometry.Colliders(TestBundle.Entry(WeightTests.Weight))[0];
+        var weight = RuntimeTestServices.Bundle.Colliders(TestBundle.Entry(WeightTests.Weight))[0];
         var (r, h) = (weight.HalfExtents.X, weight.HalfExtents.Y);
         var face = PlateY + .08f;
         var edge = fraction * r;

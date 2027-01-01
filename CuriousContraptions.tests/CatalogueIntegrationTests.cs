@@ -356,8 +356,8 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
         var weight = entries.Single(entry => entry.Metadata.Id == "weight");
         var raised = weight with
         {
-            ColliderBindings = [.. weight.ColliderBindings.Select(binding => binding is { Collider: 2, Component: GeometryComponent.OffsetY }
-                ? binding with { Multiplier = .12f, Offset = .06f } : binding)]
+            GeometryBindings = [.. weight.GeometryBindings.Select(binding =>
+                binding.Target == GeometryTarget.ForCollider(2) && binding.Component == GeometryComponent.OffsetY ? binding with { Multiplier = .12f, Offset = .06f } : binding)]
         };
         Assert.Equal("weight body 0, collider 2 (Torus) at mass = 8", Assert.Single(Unenclosed([raised], false).Failures));
 
@@ -373,7 +373,7 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
                 var moving = mechanical.Sliders.Count + mechanical.Hinges.Count;
                 var bodies = Enumerable.Range(1, moving).Prepend(0)
                     .Where(body => body != 0 || mechanical.KinematicMode == CuriousContraptions.Abstractions.Mechanical.KinematicMode.Dynamic);
-                var bound = entry.ColliderBindings.Select(binding => binding.Parameter).Distinct(StringComparer.Ordinal).ToArray();
+                var bound = entry.GeometryBindings.Select(binding => binding.Parameter.Value).Distinct(StringComparer.Ordinal).ToArray();
                 var ranges = bound.Select(key => entry.Metadata.Parameters.First(parameter => parameter.Key == key)).ToArray();
                 for (var corner = 0; corner < 1 << bound.Length; corner++)
                 {

@@ -49,7 +49,6 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
             new(-1.8f, 0f, 0f),
             -Vector3.UnitX,
             RopeAttachmentRole.Load,
-            null,
             new PackageBodyIndex(1)),
         new(
             TieB,
@@ -60,7 +59,6 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
             new(1.8f, 0f, 0f),
             Vector3.UnitX,
             RopeAttachmentRole.Load,
-            null,
             new PackageBodyIndex(1))
     ];
 

@@ -16,7 +16,7 @@ const lostFile = new Error('dotnet.native.wasm could not be downloaded');
 async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     const posted: Posted[] = [];
     let closed = 0;
-    const step = async (current: LoadStep) => { if (current === failing) throw cause; };
+    const step = (current: LoadStep) => current === failing ? Promise.reject(cause) : Promise.resolve();
     const runtime = {
         setModuleImports() {}, getConfig: () => ({ mainAssemblyName: 'WorkerLoad' }),
         getAssemblyExports: () => step(LoadStep.Exports)
@@ -25,7 +25,7 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
         self: { onmessage: null, postMessage(message: Posted) { posted.push(message); }, close() { closed++; } },
         MessageChannel: class { port1 = {}; port2 = {}; }, SharedArrayBuffer, Atomics, RangeError, WebAssembly, performance, clearInterval, clearTimeout
     });
-    const modules: Record<string, Record<string, unknown>> = {
+    const modules: Partial<Record<string, Record<string, unknown>>> = {
         './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
         '../tick-ring.js': tickRing, '../event-ring-cursor.js': eventRingCursor
     };

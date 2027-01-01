@@ -94,6 +94,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.FiniteWorkObservationState",
         "CuriousContraptions.Abstractions.Fluid.FluidPortRole",
         "CuriousContraptions.Abstractions.GeometryComponent",
+        "CuriousContraptions.Abstractions.GeometryTargetKind",
         "CuriousContraptions.Abstractions.MaterialComponent",
         "CuriousContraptions.Abstractions.Mechanical.BodyMassSourceKind",
         "CuriousContraptions.Abstractions.Mechanical.HingeSupportOrder.VisitState",

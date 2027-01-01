@@ -22,10 +22,10 @@ public sealed class ParameterizedBodyIntegrationTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = "oblique_payload", Parameters = reverse ? parameters.Reverse().ToArray() : parameters },
-            ColliderBindings = [
-                new(0, GeometryComponent.HalfExtentX, "size_input", 1, 0),
-                new(0, GeometryComponent.HalfExtentY, "size_input", 1, 0),
-                new(0, GeometryComponent.HalfExtentZ, "size_input", 1, 0)],
+            GeometryBindings = [
+                new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("size_input"), 1, 0),
+                new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("size_input"), 1, 0),
+                new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, new("size_input"), 1, 0)],
             MaterialBindings = [],
             Presentation = original.Presentation with { Parameters = [] },
             Mechanical = original.Mechanical! with { AmbientLoads = [], MassFrame = new(
