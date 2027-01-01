@@ -310,7 +310,7 @@ public sealed class WorkerHostStartupTests
         }
         finally { driver.RetireTransport("Staged authority proof retired its independently driven reservations."); }
 
-        void CheckNonFaultTerminal(WorkshopSimulationPhase predecessor, AuthorityRevision revision, bool operationAvailable, WorkshopRejection reason)
+        static void CheckNonFaultTerminal(WorkshopSimulationPhase predecessor, AuthorityRevision revision, bool operationAvailable, WorkshopRejection reason)
         {
             var refused = WorkshopSimulation.StageRevisionCommand(kind, predecessor, revision,
                 busy: false, operationAvailable, out var projectedFault, out _);

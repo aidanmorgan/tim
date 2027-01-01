@@ -74,8 +74,8 @@ public sealed class PresentationBindingGoldenTests(NativeSceneFixture godot)
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, read, new(101, 206), new(1),
                 new(1), new(1), new(read.Tick.Value)));
             var world = new WorkshopWorldProjection(read.Epoch, new(1), read.Tick, WorldPlayback.Running);
-            var substeps = (uint)(WorkshopCadenceSettings.PhysicalFrequency * WorkshopCadenceSettings.Default().SimulationRate.Denominator /
-                WorkshopCadenceSettings.Default().SimulationRate.Numerator);
+            var substeps = WorkshopCadenceSettings.PhysicalFrequency * WorkshopCadenceSettings.Default().SimulationRate.Denominator /
+                WorkshopCadenceSettings.Default().SimulationRate.Numerator;
             var source = SimulationEvents.SignalSource(kind) ? bench.Instances.Identities[owner].Signals[new("signal")].Node.Value : owner.Value;
             presentation.AcceptEvents(new(read.Epoch.Value, 0, [new(1, read.Tick.Value, kind, new(source), 9,
                 checked((uint)(read.Tick.Value * substeps)), 0f, 1f, 1, 0)]), world);

@@ -518,7 +518,7 @@ public sealed class SpatialQueryTests
     [Fact]
     public void ASmallerWorldLeavesNoGhosts()
     {
-        Scene Row(int count)
+        static Scene Row(int count)
         {
             var row = new Scene();
             for (var k = 0; k < count; k++)
@@ -1346,7 +1346,7 @@ public sealed class SpatialQueryTests
         GasStoreDeclaration[] stores = sealedStore ? [venting, other] : [venting];
         var dry = 2 - ventingCharge.Mass - (sealedStore ? sealedCharge.Mass : 0f);
         var colliders = source.Colliders.ToArray();
-        var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
+        var collider = Array.Find(colliders, row => row.Body == owner).Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
             integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], 3, .1f, IntegrityRepeat.Once)]);

@@ -41,7 +41,7 @@ public sealed partial class BrowserWorkshopClient
             _uiQueue.RemoveAt(0);
             if (generation == 0) continue; // Visibility before the first Reveal has no registered target.
             var control = new WorkshopAnimationControl(declaration.AnimationTarget, default, checked(_animationSequence + 1), generation,
-                request.Kind, request.Visible, request.Kind == AnimationControlKind.Hide ? (float)1 : (float)0, (float)1, declaration.Duration, declaration.Curve);
+                request.Kind, request.Visible, request.Kind == AnimationControlKind.Hide ? 1 : 0, 1, declaration.Duration, declaration.Curve);
             // The generation is owned with the lease; a faulted send faults the transport rather than reviving an older clip.
             _hintGeneration = generation;
             _uiControlHidden = request.Kind == AnimationControlKind.Hide || !request.Visible;
@@ -74,7 +74,7 @@ public sealed partial class BrowserWorkshopClient
         var declaration = _core.UiCurves.Goal;
         // The world's epoch is the goal's generation: a channel that a finished world left behind is never taken for this one's.
         SendAnimation(new(declaration.AnimationTarget, Epoch, checked(_animationSequence + 1), Epoch.Value,
-            AnimationControlKind.Endpoint, true, (float)1, (float)1, declaration.Duration,
+            AnimationControlKind.Endpoint, true, 1, 1, declaration.Duration,
             declaration.Curve, occurrence.Ordinal, (float)occurrence.Phase), schedule);
         _goalRequested = occurrence; _goalRetry = false;
     }

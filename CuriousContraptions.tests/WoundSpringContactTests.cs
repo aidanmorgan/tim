@@ -33,7 +33,7 @@ public sealed class WoundSpringContactTests(ITestOutputHelper output)
         var spring = lesson.Instances.Single(instance => instance.PartId == new PartId("wound_spring")).Id;
         var payload = lesson.Puzzle.Goal.Body;
         var parts = rotated ? lesson.Instances.ToList() : lesson.Instances.Select(instance => instance.Id == spring
-            ? (IWorkshopInstance)((WorkshopGenericInstance)instance with { Rotation = CanonicalRotation.Identity })
+            ? ((WorkshopGenericInstance)instance with { Rotation = CanonicalRotation.Identity })
             : instance.Id == payload
                 ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new(probe.Metadata.Id), payload,
                     offset, radius > .41f ? 4.9f : 4.562f, 0, 0, 0, 0, 1)

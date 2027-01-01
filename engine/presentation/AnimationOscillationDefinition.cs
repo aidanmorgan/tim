@@ -52,7 +52,7 @@ internal sealed class AnimationOscillationState
             throw new ArgumentException("Oscillation occurrences must increase within their binding.");
         if(_accepted==ulong.MaxValue)throw new InvalidOperationException("Oscillation occurrence counter exhausted.");
         AnimationNumbers.SignedUnit(strength.Value);
-        if(strength.Value==(float)0)throw new ArgumentOutOfRangeException(nameof(strength));
+        if(strength.Value== 0) throw new ArgumentOutOfRangeException(nameof(strength));
         var state=Read(time);
         // Round BOTH new anchors first. The future envelope belongs to these exact stored bits.
         var position=state.Position;

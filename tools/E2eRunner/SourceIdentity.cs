@@ -10,16 +10,19 @@ internal sealed record SourceIdentity(string Head, string StatusDigest, string S
     private const string SuiteDirectoryPrefix = "tools/e2e/";
     private static readonly string[] RetiredNpmInputs = ["tools/e2e/package.json", "tools/e2e/package-lock.json"];
 
-    public static SourceIdentity Capture(string root, IReadOnlyList<string> admittedWireSources) => new(
-        Processes.Git(root, "rev-parse", "HEAD").Trim(),
-        BundleManifest.Hash(Encoding.UTF8.GetBytes(Processes.Git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all"))),
-        SuiteSources(root, admittedWireSources),
-        Digest(root, Files(root).Where(path => path.StartsWith("tools/E2eRunner/", StringComparison.Ordinal))));
+    public static async Task<SourceIdentity> CaptureAsync(string root, IReadOnlyList<string> admittedWireSources)
+    {
+        var head = await Processes.GitAsync(root, "rev-parse", "HEAD").ConfigureAwait(false);
+        var status = await Processes.GitAsync(root, "status", "--porcelain=v1", "-z", "--untracked-files=all").ConfigureAwait(false);
+        return new(head.Trim(), BundleManifest.Hash(Encoding.UTF8.GetBytes(status)),
+            await SuiteSourcesAsync(root, admittedWireSources).ConfigureAwait(false),
+            Digest(root, (await FilesAsync(root).ConfigureAwait(false)).Where(path => path.StartsWith("tools/E2eRunner/", StringComparison.Ordinal))));
+    }
 
     /// <summary>Recompute the suite digest using the admitted paths and presence of retired npm inputs.</summary>
-    public static string SuiteSources(string root, IReadOnlyList<string> admittedWireSources)
+    public static async Task<string> SuiteSourcesAsync(string root, IReadOnlyList<string> admittedWireSources)
     {
-        var sources = Files(root).Where(IsSuiteSource).Concat(admittedWireSources)
+        var sources = (await FilesAsync(root).ConfigureAwait(false)).Where(IsSuiteSource).Concat(admittedWireSources)
             .Where(path => !RetiredNpmInputs.Any(retired => IsRetiredNpmInput(root, path, retired)))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         var retired = RetiredNpmInputs.Where(path => Path.Exists(Path.Combine(root, path)));
@@ -62,9 +65,9 @@ internal sealed record SourceIdentity(string Head, string StatusDigest, string S
         path is "tools/runtime/wire-frame.ts" or "package.json" or "package-lock.json" ||
         (path.StartsWith("tools/", StringComparison.Ordinal) && path.IndexOf('/', "tools/".Length) < 0 && path.EndsWith(".ts", StringComparison.Ordinal));
 
-    private static IEnumerable<string> Files(string root) =>
-        Processes.Git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "tools", "package.json", "package-lock.json")
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+    private static async Task<IEnumerable<string>> FilesAsync(string root) =>
+        (await Processes.GitAsync(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "tools", "package.json", "package-lock.json")
+            .ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
 
     /// <summary>The SHA-256 of the sorted `path\tsha256` manifest of the given files (a missing file, or a path that is not a file,
     /// hashes as "missing").</summary>

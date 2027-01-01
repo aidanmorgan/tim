@@ -192,7 +192,7 @@ public sealed class DockingLiftTests(ITestOutputHelper output)
     [Fact]
     public async Task ItLiftsOnlyWhatItsForceCanCarry()
     {
-        async Task<float> Raised(float force, bool loaded)
+        static async Task<float> Raised(float force, bool loaded)
         {
             await using var machine = await Started(loaded ? [.. Placed(("force", force)), Aboard("bowling")] : Placed(("force", force)), up: true);
             await machine.Advance(6 * Hz);

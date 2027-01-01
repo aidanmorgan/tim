@@ -281,7 +281,7 @@ public sealed class CheckCommandTests : IDisposable
     /// <summary>The raw file has an absolute path and holds JSON.</summary>
     private static string AssertRawOutput(JsonElement issue)
     {
-        var path = issue.GetProperty("raw").GetString()!;
+        var path = issue.GetProperty("raw").GetString();
         Assert.True(Path.IsPathRooted(path), path);
         var raw = File.ReadAllText(path);
         using var content = JsonDocument.Parse(raw);

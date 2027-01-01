@@ -47,8 +47,8 @@ public readonly record struct CanonicalBody(
         if (!float.IsFinite(local) ||
             local < -.5f || local >= .5f ||
             cell < -MaximumCell || cell > MaximumCell ||
-            (cell == MaximumCell && local > (float)0) ||
-            (cell == -MaximumCell && local < (float)0))
+            (cell == MaximumCell && local > 0) ||
+            (cell == -MaximumCell && local < 0))
             throw new ArgumentOutOfRangeException(nameof(local), "Canonical body axis exceeds admitted profile.");
     }
 

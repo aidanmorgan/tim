@@ -150,7 +150,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         Assert.Throws<ArgumentException>(() => WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("clock"), new(1), 0, 0, 0, 0, 0, 0, 1, new([])));
 
         // The compiled interval: ceil(seconds × rate) whole ticks of the construction's cadence.
-        uint Ticks(float seconds, SimulationCadence cadence) => WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1),
+        static uint Ticks(float seconds, SimulationCadence cadence) => WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1),
             WorkshopCadenceSettings.Default() with { Simulation = cadence }, new([PlacedParts.Clock(new(1), 0, 0, 0, 0, 0, 0, 1, seconds)])))
             .Nodes.ToArray().Single().IntervalTicks;
         Assert.Equal(60u, Ticks(1f, SimulationCadence.Hz60));

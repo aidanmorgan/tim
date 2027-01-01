@@ -246,7 +246,7 @@ public sealed partial class MotorTests
                 var start = WeightState(harness.Committed, weight.Id).Position.Y;
                 Assert.True(MathF.Abs(probe.ChannelOf(new(2), MarkRed) - Gold.X) <= ColourStep, "precondition: the lowest gauge mark is not lit at Run start");
                 var highest = float.NegativeInfinity;
-                (int? lost, var atLoss) = ((int?)null, 0f);
+                (int? lost, var atLoss) = (null, 0f);
                 for (var i = 0; i < 10 * TicksPerSecond && lost is null; i++)
                 {
                     var tick = (await probe.Advance(1))[0];

@@ -144,7 +144,7 @@ public sealed class PortLocatorTests
     [Fact]
     public void ASignalKindIsDeclaredExactlyOnSignalPorts()
     {
-        PortDescriptor Port(SimulationDomain domain, PortSignalKind? signal) =>
+        static PortDescriptor Port(SimulationDomain domain, PortSignalKind? signal) =>
             new(new PortId("ActivationOut"), domain, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), signal, Vector3.Zero, Vector3.UnitY);
         Assert.Empty(EntryErrors("Fixture", FixtureBake.Entry(new SignalFixture
         {

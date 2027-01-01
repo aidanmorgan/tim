@@ -226,7 +226,7 @@ public sealed class HoldTimerTests
     {
         var construction=Construction(.1f);
         var parts=construction.Instances.Select(instance=>instance.Id.Value==6
-            ? (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"),new(6),-3,2,0,0,0,0,1,new([new(new ParameterId("delay_seconds"),.2f)]))
+            ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"), new(6), -3, 2, 0, 0, 0, 0, 1, new([new(new ParameterId("delay_seconds"), .2f)]))
             : instance).ToArray();
         construction=construction with {Instances=new(parts),Connections=construction.Connections.With(Signal(2,6)).With(Signal(6,3))};
         var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
@@ -309,8 +309,8 @@ public sealed class HoldTimerTests
         Assert.True(Node(second,8).EventOrdinal<second.Tick.Value*4, "fixture contact must precede the publication boundary");
         var ticks=second.Tick.Value-first.Tick.Value;
         Assert.InRange(ticks,12UL,1440UL);
-        var seconds=(float)ticks/120f;
-        Assert.Equal((float)ticks,MathF.Ceiling(seconds*120f));
+        var seconds= ticks / 120f;
+        Assert.Equal(ticks, MathF.Ceiling(seconds*120f));
         parts=parts.Select(part=>part.Id.Value==6
             ? WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"),new(6),-3,2,0,0,0,0,1,
                 new([new(new ParameterId("delay_seconds"),seconds)])) : part).ToArray();

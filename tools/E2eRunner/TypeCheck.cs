@@ -30,11 +30,11 @@ internal static class TypeCheck
 {
     public const string Project = "tools/e2e/tsconfig.json";
 
-    public static ProcessResult Run(string compiler, string root, string project)
+    public static Task<ProcessResult> RunAsync(string compiler, string root, string project)
     {
         if (!File.Exists(compiler))
             throw new RunnerException(RunnerError.ToolchainMissing, $"TypeScript compiler is missing: {compiler}.");
         var home = Environment.GetEnvironmentVariable("HOME") ?? throw new InvalidOperationException("HOME is not set.");
-        return Processes.Run("node", [compiler, "--noEmit", "--project", project, "--typeRoots", Toolchain.ResolveNodeTypes(home)], root);
+        return Processes.RunAsync("node", [compiler, "--noEmit", "--project", project, "--typeRoots", Toolchain.ResolveNodeTypes(home)], root);
     }
 }

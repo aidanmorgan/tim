@@ -19,8 +19,11 @@ internal sealed class RunnerLock : IDisposable
     public string Path { get; }
 
     /// <summary>The lock file of a repository.</summary>
-    public static string For(string root) =>
-        System.IO.Path.Combine(Processes.Git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").Trim(), "e2e-runner.lock");
+    public static async Task<string> ForAsync(string root)
+    {
+        var common = await Processes.GitAsync(root, "rev-parse", "--path-format=absolute", "--git-common-dir").ConfigureAwait(false);
+        return System.IO.Path.Combine(common.Trim(), "e2e-runner.lock");
+    }
 
     /// <summary>Takes the lock, or refuses (RunnerBusy) while another runner holds it.</summary>
     public static RunnerLock Acquire(string path)

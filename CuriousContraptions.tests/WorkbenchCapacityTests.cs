@@ -37,7 +37,7 @@ public sealed class WorkbenchCapacityTests
         var owners = Population((new PartId("basket"), 3));
         // Unit-spaced centres clear each ball's .34 m sphere.
         var instances = new WorkshopInstances([.. owners, .. Enumerable.Range(0, 17).Select(i =>
-            (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Id(), (float)(i - 8), 5, 0, 0, 0, 0, 1))]);
+            (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), Id(), i - 8, 5, 0, 0, 0, 0, 1))]);
         Free(instances).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(instances), new(1, 2));
         Assert.Equal(3, scene.Sensors.Length);

@@ -146,7 +146,7 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
     public void CompiledPreloadUsesActualF32PoseAndEightJoules(float height, float angle)
     {
         var q = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, angle * MathF.PI / 180);
-        var board = PlacedParts.Springboard(new(2), 0, (float)(height), 0, (float)(q.X), (float)(q.Y), (float)(q.Z), (float)(q.W), .2f);
+        var board = PlacedParts.Springboard(new(2), 0, (float)(height), 0, q.X, q.Y, q.Z, q.W, .2f);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(board));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1,2));
         var joint = Assert.Single(scene.Prismatics.ToArray());

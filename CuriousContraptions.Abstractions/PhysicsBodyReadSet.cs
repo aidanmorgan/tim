@@ -51,7 +51,7 @@ public readonly struct PhysicsBodyReadSet
         _values = values;
     }
 
-    public PhysicsBodyRead this[int index] => index >= 0 && index < Count ? _values![index] :
+    public PhysicsBodyRead this[int index] => index >= 0 && index < Count ? _values[index] :
         throw new ArgumentOutOfRangeException(nameof(index));
 
     public bool TryGet(GpuBodyId id, out PhysicsBodyRead value)
@@ -60,8 +60,8 @@ public readonly struct PhysicsBodyReadSet
         int low = 0, high = Count - 1;
         while (low <= high)
         {
-            var middle = low + (high - low) / 2; var key = _values![middle].Body.Id.Value;
-            if (key == id.Value) { value = _values![middle]; return true; }
+            var middle = low + (high - low) / 2; var key = _values[middle].Body.Id.Value;
+            if (key == id.Value) { value = _values[middle]; return true; }
             if (key < id.Value) low = middle + 1; else high = middle - 1;
         }
         value = default; return false;
@@ -71,7 +71,7 @@ public readonly struct PhysicsBodyReadSet
     public void ValidateTime(SimulationEpoch epoch, SimulationTick tick)
     {
         for (var i = 0; i < Count; i++)
-            if (epoch.Value == 0 || _values![i].Body.Epoch != epoch.Value || _values![i].Body.Tick != tick.Value)
+            if (epoch.Value == 0 || _values[i].Body.Epoch != epoch.Value || _values[i].Body.Tick != tick.Value)
                 throw new ArgumentException("Body set does not belong to its committed envelope.");
     }
 
@@ -79,7 +79,7 @@ public readonly struct PhysicsBodyReadSet
     {
         if (Count != other.Count) return false;
         for (var i = 0; i < Count; i++)
-            if (!_values![i].HasSameBits(other._values![i])) return false;
+            if (!_values[i].HasSameBits(other._values[i])) return false;
         return true;
     }
 }

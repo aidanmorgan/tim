@@ -183,7 +183,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
         }
         finally
         {
-            gate.Release.TrySetResult();
+            gate.Release.Set();
             await CompleteResourceFinalizers();
             Assert.False(gate.TimedOut, "The diagnostic finalizer blocker exceeded its finite deadline.");
         }
@@ -288,7 +288,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
             Assert.Equal(secondColor, secondMaterial.AlbedoColor);
             Assert.Equal(id, second.PartId);
             AssertNoNativeErrors("live reload and refused reload");
-            return [new(originalDefinition.Scene!), new(replacementDefinition.Scene!), new(firstMesh),
+            return [new(originalDefinition.Scene), new(replacementDefinition.Scene), new(firstMesh),
                 new(secondMesh), new(firstMaterial), new(secondMaterial)];
         }
         finally
@@ -408,7 +408,8 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
     private sealed class ResourceFinalizerGate
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>An event and no Task: the finalizer thread has to stand still on it, which is what the test is about.</summary>
+        internal ManualResetEventSlim Release { get; } = new();
         internal volatile bool TimedOut;
     }
 
@@ -417,7 +418,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
         ~ResourceFinalizerBlocker()
         {
             gate.Started.TrySetResult();
-            if (!gate.Release.Task.Wait(ResourceFinalizerDeadline)) gate.TimedOut = true;
+            if (!gate.Release.Wait(ResourceFinalizerDeadline)) gate.TimedOut = true;
         }
     }
 

@@ -52,7 +52,7 @@ public sealed class DeclaredContactLoadTests
     [Fact]
     public void EachPlateCompilesItsOwnMinimumMassInInstanceOrder()
     {
-        var plates = Masses.Select((mass, i) => PlacedParts.Plate(new((ulong)i + 1), (float)(3 * i), (float)(PlateY), 0, (float)(mass))).ToArray();
+        var plates = Masses.Select((mass, i) => PlacedParts.Plate(new((ulong)i + 1), 3 * i, (float)(PlateY), 0, (float)(mass))).ToArray();
         var rows = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench(plates), new(1, 2)).ContactLoadSensors.ToArray();
         Assert.Equal(plates.Select(plate => plate.Id), rows.Select(row => row.Frame));
         Assert.Equal(Masses, rows.Select(row => row.MinimumMass));
