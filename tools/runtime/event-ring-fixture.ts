@@ -1,7 +1,8 @@
 import type { EventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import type { ManagedImports } from './worker-contracts.js';
 import { EventPublicationPreparation, SimulationDomain, SimulationEventKind } from '../e2e/.wire/curious-contraptions/wire.js';
-export function publication(epoch: bigint, capacity: number, from: bigint, to: bigint) {
+
+export function publication(epoch: bigint, capacity: number, from: bigint, to: bigint): Uint8Array<ArrayBuffer> {
     const count = Number(to - from), bytes = new Uint8Array(64 + count * 64), view = new DataView(bytes.buffer);
     view.setUint32(0, capacity, true); view.setUint32(4, 64, true);
     view.setBigUint64(8, epoch, true); view.setBigUint64(16, to, true);
@@ -22,17 +23,17 @@ export function publication(epoch: bigint, capacity: number, from: bigint, to: b
     }
     return bytes;
 }
-export function publish(host: ManagedImports, batch: Uint8Array) {
+export function publish(host: ManagedImports, batch: Uint8Array): void {
     if (host.prepareEvents(batch) !== EventPublicationPreparation.Ready) throw new Error('Ordinary fixture storage must prepare.');
     host.commitEvents(); host.publishEvents();
 }
-export function sequences(read: EventDelivery) {
+export function sequences(read: EventDelivery): bigint[] {
     return Array.from({ length: read.records.length / 64 }, (_, i) =>
         new DataView(read.records.buffer, read.records.byteOffset + i * 64, 64).getBigUint64(0, true));
 }
 // Every delivered field must belong to this occurrence, including across a concurrent overwrite.
 // Compare decoded event semantics, never an encoded output byte pattern.
-export function hasExpectedFields(read: EventDelivery) {
+export function hasExpectedFields(read: EventDelivery): boolean {
     return sequences(read).every((sequence, i) => {
         const record = new DataView(read.records.buffer, read.records.byteOffset + i * 64, 64);
         const loaded = sequence % 2n === 0n;
@@ -50,8 +51,8 @@ export function hasExpectedFields(read: EventDelivery) {
             record.getUint32(56, true) === (loaded ? 1 : 0);
     });
 }
-export enum StressRole { Writer, Reader }
-export enum StressMessage { Ring, Done, Result, Error }
+export enum StressRole { Writer = 0, Reader = 1 }
+export enum StressMessage { Ring = 0, Done = 1, Result = 2, Error = 3 }
 export interface StressData {
     role: StressRole; capacity: number; total: number; epoch: number; seed: number;
     control: SharedArrayBuffer; readers: number; ring?: SharedArrayBuffer;

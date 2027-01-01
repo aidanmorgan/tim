@@ -2,8 +2,9 @@ import { CloseFindingScenario } from './close-finding-scenario.js';
 import assert from 'node:assert/strict';
 import { describe, after, test } from 'node:test';
 import { recordCloseFinding, raiseCloseFindings } from '../workshop-close-findings.js';
-const close = (message: string) => recordCloseFinding(new Error(message));
-const closeAfterSuite = (message: string) => raiseCloseFindings([new Error(message)], 'after the suite');
+
+const close = (message: string): void => recordCloseFinding(new Error(message));
+const closeAfterSuite = (message: string): void => raiseCloseFindings([new Error(message)], 'after the suite');
 const scenario = Object.values(CloseFindingScenario).filter(value => typeof value === 'number')
     .find(value => String(value) === process.env.CLOSE_FINDING_SCENARIO);
 switch (scenario) {
@@ -15,5 +16,5 @@ case CloseFindingScenario.SuiteFinding: { describe('the suite', () => { test('pa
 case CloseFindingScenario.CleanSuite: { describe('the suite', () => { test('passes', () => {}); after(() => raiseCloseFindings([], 'after the suite')); }); break; }
 case CloseFindingScenario.CleanTest: { test('clean', () => { try { /* the test itself passes */ } finally { /* nothing to close */ } }); break; }
 case CloseFindingScenario.FindingOnce: { test('first', () => close('only once')); test('second', () => {}); break; }
-case undefined: throw new Error('Unknown close-findings fixture scenario');
+case undefined: { throw new Error('Unknown close-findings fixture scenario'); }
 }
