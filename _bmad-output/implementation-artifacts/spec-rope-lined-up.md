@@ -25,13 +25,13 @@ A rope over a Pulley slips off sideways in the machines that a player builds fir
 ## What changes
 
 1. **The parts' data.** The Pulley's tie, groove and rim are in its middle plane. Mount and post stay: the mount reaches over the groove and stops a light Weight that is drawn up; moved behind the rope it threw that Weight and the rope off. The spoke and the gold mark, which floated in front of the wheel, lie in its face. The whole Rope anchor moves back 0.18 m, so that its ring is at its origin. The planned levels `counterweight` and `pulley_depth` lose the 0.12 m with which they made up for it.
-2. **The start rule**, in how a rope is first laid, never during a Run. Where both ends are loads that fall, the side of each wheel is judged as if the loads hung already, and the rope is laid on that side between the real places. With any other end the law is the one of before. "Falls" is a general fact of a body: it is dynamic and its gravity is greater than the lift of the air. The bench and the Run ask one function (`RopeLoad.Falls`), so the drawn side and the shown length are those of the Run.
+2. **The start rule**, in how a rope is first laid, never during a Run. Where both ends are loads that fall, the side of each wheel is judged as if the loads hung already, and the rope is laid on that side between the real places. Where only one end falls, the rope on the wheel next to it is laid straight when the line to its neighbours passes the wheel on the socket's side without touching it; before, it was laid round the other side and fell off. On every other wheel the law is the one of before. "Falls" is a general fact of a body: it is dynamic and its gravity is greater than the lift of the air. The bench and the Run ask one function (`RopeLoad.Falls`), so the drawn side and the shown length are those of the Run.
 
 ## Out of scope
 
 - A rope against a wheel that it is not laid over at that point ([deferred](deferred-work.md#rope-through-a-wheel-passed)).
 - A heavy load that draws a light one into the wheel: nothing stops a load at a Pulley.
-- Sideways loads at the height of the wheel opposite a fixed end, as before.
+- Loads that stand beside the groove opposite a fixed end ([deferred](deferred-work.md#rope-off-the-side-from-beside-the-groove)). The coordinator lifted this limit and the one of the ramp on 1 January 2027: what held there held by accident.
 
 ## Engine design answers
 
@@ -48,8 +48,9 @@ All in `RopeLinedUpTests` unless named.
 | A1 Every part with a rope tie ropes in one plane at one depth | `PartsPutDownAtOneDepthAreRopedInOnePlane` | the Hanging bucket's tipping tie is off on purpose |
 | A2 2 and 2 kg end over the wheel, .6 m under to .6 m over | `TwoEqualWeightsHangOverThePulley` | rope clear of the wheel, no energy gained |
 | A3 1 and 3 kg: over until the light Weight is at the wheel | `AHeavyWeightDrawsALightOneUpToThePulley` | the heavy one is down |
-| A4 Hook, Pulley, Weight by eye | `AWeightHangsFromAHookOverThePulley` | level to 1 m lower |
-| A5 Machines out of line keep their rope | `AMachineOutOfLineKeepsItsRopeOverTheWheels` | six scenes |
-| A6 Bench side and length are those of the Run; Reset; second Run | `TheBenchShowsTheSideAndTheLengthThatTheRunBeginsWith` | a Hook and a lifting Balloon keep the old side |
-| A7 No jump while dragging past the wheel's height | `TheRopeDoesNotJumpWhileAWeightIsDraggedPastTheHeightOfTheWheel` | |
+| A4 Hook, Pulley, Weight by eye | `AWeightHangsFromAHookOverThePulley` | the Hook from 1 m lower to 1 m higher |
+| A5 Machines out of line, and a Weight on a ramp in line, keep their rope | `AMachineOutOfLineKeepsItsRopeOverTheWheels` | six scenes |
+| A6 Bench side and length are those of the Run; Reset; second Run | `TheBenchShowsTheSideAndTheLengthThatTheRunBeginsWith` | against a Weight, a Hook and a lifting Balloon |
+| A7 No jump while dragging past the wheel's height | `TheRopeDoesNotJumpWhileAnEndIsDraggedPastTheHeightOfTheWheel` | a Weight against a Weight and a Hook, a Hook against a Weight |
+| A9 A lower wheel between higher ones has the rope under it | `ARopeGoesUnderAWheelThatHangsBetweenHigherOnes` | over the higher wheel; green before too, it guards the limit of the rule |
 | A8 What is seen is solid | `VisibleSolidColliderTests` | post, rim, eye |

@@ -25,7 +25,7 @@ public static class RopeSections
         }).ToArray();
         var (from, to) = (Point(instances, route.Attachments[0]), Point(instances, route.Attachments[^1]));
         var laid = geometry.EvaluateRopeRoute(from, to, [.. guides.Select(guide => guide.Guide)], [.. guides.Select(guide => guide.Mark)],
-            route.Complete && Falls(construction, route.Attachments[0]) && Falls(construction, route.Attachments[^1]) ? RopeLoads.Hang : RopeLoads.Held);
+            route.Complete ? RopeLoad.Of(Falls(construction, route.Attachments[0]), Falls(construction, route.Attachments[^1])) : RopeLoads.Held);
         var legs = laid.Legs.Span;
         var arcs = laid.Arcs.Span;
         var ways = new float[route.Spans.Length];

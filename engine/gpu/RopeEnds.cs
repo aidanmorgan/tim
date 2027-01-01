@@ -7,7 +7,7 @@ namespace CuriousContraptions.Gpu;
 internal static class RopeEnds
 {
     public static RopeLoads Of(IPhysicsSceneDeclaration scene, TensileSpanDeclaration first, TensileSpanDeclaration last) =>
-        first.Complete && Falls(scene, first.BodyA) && Falls(scene, last.BodyB) ? RopeLoads.Hang : RopeLoads.Held;
+        first.Complete ? RopeLoad.Of(Falls(scene, first.BodyA), Falls(scene, last.BodyB)) : RopeLoads.Held;
 
     private static bool Falls(IPhysicsSceneDeclaration scene, GpuBodyId tied)
     {

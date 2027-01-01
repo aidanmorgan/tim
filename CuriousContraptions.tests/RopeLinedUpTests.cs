@@ -101,9 +101,12 @@ public sealed class RopeLinedUpTests
         AssertClearOfTheWheel(world, reads);
     }
 
-    /// <summary>A Hook, a Pulley and a Weight that a player puts down by eye, the Hook and the Weight up to half a metre lower than the
-    /// wheel: the Weight hangs over the wheel. It slid off within seconds.</summary>
+    /// <summary>A Hook, a Pulley and a Weight that a player puts down by eye, the Hook from a metre lower than the wheel to a metre higher:
+    /// the Weight hangs over the wheel. It slid off within seconds. In the first two the straight line between the ends passes over the
+    /// wheel without touching it; the rope was laid under the wheel and fell off it with the Weight.</summary>
     [Theory]
+    [InlineData(-.3f, 0f)]
+    [InlineData(-1f, .5f)]
     [InlineData(0f, 0f)]
     [InlineData(0f, .1f)]
     [InlineData(0f, .5f)]
@@ -129,14 +132,15 @@ public sealed class RopeLinedUpTests
         Crooked.BalloonInTheWind => ([Part("rope_anchor", 1, 3.4f, 3.4f), Pulley(2, 6.4f, 2),
             Part("balloon", 3, 3.4f, Bench + .37f, 0, null, ("mass", .5f), ("radius", .36f), ("bounce", .2f), ("buoyancy", 0), ("drag", .4f))],
             [Part("fan", 90, 1.6f, Bench + .5f, 0, null, ("supply", 0), ("powered", 1), ("force", 20), ("reach", 12), ("width", .85f))]),
-        Crooked.WeightOnARamp => ([Part("rope_anchor", 1, 4.2f, 2.6f, -1.4f), Pulley(2, 7, 1.4f, -1.4f), Weight(3, 4, 5.2f, 3, 1.2f)],
+        // In line with the wheel, which stands over the upper end of the slope.
+        Crooked.WeightOnARamp => ([Part("rope_anchor", 1, 2, 3.2f, 1.2f), Pulley(2, 4, WheelHeight, 1.2f), Weight(3, 4, 5.9f, 2.1f, 1.2f)],
             [Part("ramp", 90, 5.8f, 1.7f, 1.2f, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -35 * MathF.PI / 180))]),
         Crooked.TwoWheelsLevel => ([Weight(1, 1, -3.2f, WheelHeight), Pulley(2, -2, WheelHeight), Pulley(3, 2, WheelHeight), Weight(4, 2, 3.2f, WheelHeight)], []),
         _ => throw new ArgumentOutOfRangeException(nameof(machine), machine, "Unknown machine.")
     };
 
-    /// <summary>Machines that are out of line in one way each keep their rope on every wheel, as they did before the parts were lined up;
-    /// two level wheels lost it then.</summary>
+    /// <summary>Machines that differ from a Weight hanging straight down in one way each keep their rope on every wheel, as they did before
+    /// the parts were lined up; two level wheels lost it then.</summary>
     [Theory]
     [InlineData(Crooked.PulleyTurned)]
     [InlineData(Crooked.DrawnUpFromTheSide)]
@@ -157,15 +161,14 @@ public sealed class RopeLinedUpTests
     /// <summary>What is tied to the other end of the rope.</summary>
     public enum Partner { Weight, Hook, LiftingBalloon }
 
-    /// <summary>Both ends stand .6 m over the wheel. The bench shows the side on which the Run begins, and the shown length is the length
-    /// of that way. Two Weights will hang, so their rope runs over the wheel, straight from one to the other; a Hook holds and a balloon
-    /// pulls up, so theirs goes round under it, which is more than .3 m longer. Reset shows it again, and a second Run ends like the
-    /// first.</summary>
+    /// <summary>A Weight and its partner stand .6 m over the wheel. The bench shows the way on which the Run begins, and the shown length is
+    /// its length: over the wheel, straight from one to the other, whatever the partner is. Round under the wheel it would be more than
+    /// .3 m longer. Reset shows it again, and a second Run ends like the first.</summary>
     [Theory]
-    [InlineData(Partner.Weight, false)]
-    [InlineData(Partner.Hook, true)]
-    [InlineData(Partner.LiftingBalloon, true)]
-    public async Task TheBenchShowsTheSideAndTheLengthThatTheRunBeginsWith(Partner partner, bool under)
+    [InlineData(Partner.Weight)]
+    [InlineData(Partner.Hook)]
+    [InlineData(Partner.LiftingBalloon)]
+    public async Task TheBenchShowsTheSideAndTheLengthThatTheRunBeginsWith(Partner partner)
     {
         const float high = WheelHeight + .6f;
         var left = partner switch
@@ -178,7 +181,7 @@ public sealed class RopeLinedUpTests
         var machine = WheelRopes.Roped(left, Pulley(2, 0, WheelHeight), Weight(3, 2, 1.2f, high));
         await using var world = await WorkshopIntegrationHarness.Building(machine);
         var bench = world.Committed.Presentation.Ropes.ToArray();
-        Assert.Equal(under, bench[0].Lay.Sweep > 0f && WheelRopes.Side(bench[0].Lay).Y < 0f);
+        Assert.False(bench[0].Lay.Sweep > 0f, "The rope is drawn round the wheel, which stands clear below it.");
         var way = bench.Sum(rope => rope.Lay.Length + .4f * rope.Lay.Sweep);
         Assert.InRange(machine.Connections.Sum(leg => leg.RopeLength!.Value), way - .01f, way + .01f);
         await world.Run();
@@ -190,30 +193,53 @@ public sealed class RopeLinedUpTests
         Assert.Equal(ended, LiesOver((await world.Advance(240))[^1]));
     }
 
-    /// <summary>A Weight is dragged up past the height of the wheel, the other one hanging below. The rope that the bench draws follows
-    /// it: no step of a centimetre changes its length at once by more than the step, and it stays over the wheel. With the grooves out of
-    /// line its length jumped by .16 m. By the old rule it went from over the wheel to under it, .47 m longer at once, when the Weight was
-    /// about .67 m over the wheel.</summary>
+    /// <summary>A lower wheel hangs between a Hook and a higher wheel. The straight line between those two passes over it, yet the rope goes
+    /// round under it, for it carries the wheel's load; over the higher wheel it goes down to the Weight.</summary>
     [Fact]
-    public async Task TheRopeDoesNotJumpWhileAWeightIsDraggedPastTheHeightOfTheWheel()
+    public async Task ARopeGoesUnderAWheelThatHangsBetweenHigherOnes()
     {
-        static WorkshopConstruction Dragged(float above) => WheelRopes.Roped(
-            Weight(1, 2, -1.2f, WheelHeight - .6f), Pulley(2, 0, WheelHeight), Weight(3, 2, 1.2f, WheelHeight + above));
+        await using var world = await WorkshopIntegrationHarness.Building(WheelRopes.Roped(
+            Part("rope_anchor", 1, 0, 4.2f), Pulley(2, .8f, 1.4f), Pulley(3, 2, 4.2f), Weight(4, 4, 3.4f, 2.6f)));
+        var lower = world.Committed.Presentation.Ropes[0].Lay;
+        Assert.True(lower.Sweep > 0f && WheelRopes.Side(lower).Y < 0f, "The rope does not go under the lower wheel.");
+        Assert.True(LiesOver(world.Committed, 1), "The rope does not go over the higher wheel.");
+    }
+
+    /// <summary>What the player drags, and what the other end of the rope is tied to.</summary>
+    public enum Drag { WeightAgainstAWeight, WeightAgainstAHook, HookAgainstAWeight }
+
+    private static WorkshopConstruction Dragged(Drag drag, float above)
+    {
+        var (other, dragged) = drag switch
+        {
+            Drag.WeightAgainstAWeight => (Weight(1, 2, -1.2f, WheelHeight - .6f), Weight(3, 2, 1.2f, WheelHeight + above)),
+            Drag.WeightAgainstAHook => (Part("rope_anchor", 1, -1.2f, WheelHeight), Weight(3, 2, 1.2f, WheelHeight + above)),
+            Drag.HookAgainstAWeight => (Weight(1, 2, -1.2f, WheelHeight), Part("rope_anchor", 3, 1.2f, WheelHeight + above)),
+            _ => throw new ArgumentOutOfRangeException(nameof(drag), drag, "Unknown drag.")
+        };
+        return WheelRopes.Roped(other, Pulley(2, 0, WheelHeight), dragged);
+    }
+
+    /// <summary>A Weight or a Hook is dragged up past the height of the wheel. No step of a centimetre changes the length of the rope that
+    /// the bench draws by more than the step. With the grooves out of line it jumped by .16 m. By the old rule the rope went from over the
+    /// wheel to under it, more than .3 m longer at once, as soon as the straight line between its ends was clear of the wheel.</summary>
+    [Theory]
+    [InlineData(Drag.WeightAgainstAWeight)]
+    [InlineData(Drag.WeightAgainstAHook)]
+    [InlineData(Drag.HookAgainstAWeight)]
+    public async Task TheRopeDoesNotJumpWhileAnEndIsDraggedPastTheHeightOfTheWheel(Drag drag)
+    {
         float? before = null;
         for (var above = -.6f; above <= 1f; above += .01f)
         {
-            var length = Dragged(above).Connections.Sum(leg => leg.RopeLength!.Value);
+            var length = Dragged(drag, above).Connections.Sum(leg => leg.RopeLength!.Value);
             // The end moves .01 m, so the rope can be no more than that longer or shorter.
             if (before is { } last) Assert.True(MathF.Abs(length - last) < .02f, $"{above} m over the wheel the rope went from {last} to {length} m.");
             before = length;
         }
-        // The ties stand .42 m over the middles of the Weights and the wheel's radius is .4 m: from .67 m up the straight line between the
-        // ties passes over the wheel without touching it.
-        foreach (var above in (float[])[0f, .55f, .65f])
-        {
-            await using var world = await WorkshopIntegrationHarness.Building(Dragged(above));
-            Assert.True(LiesOver(world.Committed), $"With the Weight {above} m over the wheel the rope is not drawn over it.");
-        }
+        // Without a jump it stays on the side where it is when the end is level with the wheel.
+        await using var world = await WorkshopIntegrationHarness.Building(Dragged(drag, 0f));
+        Assert.True(LiesOver(world.Committed), "The rope is not drawn over the wheel.");
     }
 
     /// <summary>The line of the rope stays out of every wheel: nowhere is it nearer to the axis than the wheel's own radius while it is

@@ -1667,16 +1667,16 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** the rope lane.
 - **status:** open.
 
-<a id="rope-under-from-a-higher-hook"></a>
+<a id="rope-off-the-side-from-beside-the-groove"></a>
 
-### A rope from a Hook above the wheel is laid under it (ROPE-LINED-UP, 1 January 2027)
+### A Weight beside the groove takes the rope off the side (ROPE-LINED-UP, 1 January 2027)
 
-- **source:** the Chrome check of [the slice](run-logs/spec-rope-lined-up.md), E6.
-- **summary:** a Hook .2 m or more over the wheel's axis and a Weight level with it: the bench draws the rope under the wheel, and it comes off as the Weight falls. Main draws it the same, but there the parts stood out of line and the rope came round to the top. Five of 18 measured machines held on main and are lost; eight others are won.
-- **cause:** `RopeGeometry.Laid` takes the far way when the straight line between the two neighbours clears the wheel on the side of its mark.
-- **tried:** laying the rope on the side where that line passes, in two variants ([E7](run-logs/spec-rope-lined-up.md)). On the mark's side only, all 18 hold and a drag no longer jumps, but the Weight on the ramp, the five Weights beside the groove that hold now, and the lower wheels of a tackle are lost. Neither was kept.
-- **owner:** the coordinator decides which machines count for more.
-- **status:** open.
+- **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
+- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
+- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
+- **also:** a wheel that is not between the two ends, as in the old ramp scene, where the Hook and the Weight stood more than 2.5 m to one side of it: the rope is laid straight from one to the other and never meets the wheel. In line with the wheel it is the same.
+- **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
+- **status:** open, no cure planned.
 
 <a id="rope-sag-sideways"></a>
 

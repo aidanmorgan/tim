@@ -108,7 +108,8 @@ public static partial class RopeGeometry
     /// <summary>How the rope is laid when the machine starts. It takes the near way round a wheel if it touches the wheel there and its middle
     /// is on the mark's side; otherwise the far way. Two wheels turn the same way if their axes of turning agree. Every wheel is taken to be
     /// touched: <see cref="EvaluateRoute"/> finds those that are not. Where both ends will hang from the rope, the side is chosen as if they
-    /// hung already, so that loads that start beside or above a wheel end over it.</summary>
+    /// hung already, so that loads that start beside or above a wheel end over it. Where one end will, the rope on the wheel next to it may
+    /// pass the mark's side without touching.</summary>
     public static void Start(Vector3 terminalA, Vector3 terminalB, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks,
         RopeLoads loads, Span<RouteGuideState> states)
     {
@@ -121,9 +122,11 @@ public static partial class RopeGeometry
             var toNext = (i == guides.Length - 1 ? terminalB : guides[i + 1].Centre) - guides[i].Centre;
             states[i] = loads switch
             {
-                RopeLoads.Held => Laid(guides[i], toPrevious, toNext, marks[i]),
+                RopeLoads.Held => Laid(guides[i], toPrevious, toNext, marks[i], besideALoad: false),
+                RopeLoads.FirstHangs => Laid(guides[i], toPrevious, toNext, marks[i], besideALoad: i == 0),
+                RopeLoads.LastHangs => Laid(guides[i], toPrevious, toNext, marks[i], besideALoad: i == guides.Length - 1),
                 RopeLoads.Hang => OnTheSideOf(Laid(guides[i], i == 0 ? Hanging(toPrevious) : toPrevious,
-                    i == guides.Length - 1 ? Hanging(toNext) : toNext, marks[i]).Normal, toPrevious, toNext),
+                    i == guides.Length - 1 ? Hanging(toNext) : toNext, marks[i], besideALoad: false).Normal, toPrevious, toNext),
                 _ => throw new ArgumentOutOfRangeException(nameof(loads), loads, "Undefined rope loads.")
             };
         }
@@ -145,7 +148,10 @@ public static partial class RopeGeometry
         return new(axis, oneDirection ? RopeWay.Far : RopeWay.Near, RopeTurn.Same, RopeTouch.On);
     }
 
-    private static RouteGuideState Laid(RouteGuide guide, Vector3 toPrevious, Vector3 toNext, Vector3 mark)
+    /// <summary>The rope between two neighbours, on the mark's side if their places allow it. A rope that passes the wheel there without
+    /// touching it is straight beside a load, which brings it down on the wheel as it falls; between two wheels or fixed ends it goes round
+    /// the other side, as on the lower wheel of a tackle.</summary>
+    private static RouteGuideState Laid(RouteGuide guide, Vector3 toPrevious, Vector3 toNext, Vector3 mark, bool besideALoad)
     {
         var (u, v) = (Unit(toPrevious), Unit(toNext));
         var axis = Axis(u, v, mark);
@@ -153,7 +159,7 @@ public static partial class RopeGeometry
         if (sine < OneLine) return new(axis, Vector3.Dot(u, v) < 0f ? RopeWay.Near : RopeWay.Far, RopeTurn.Same, RopeTouch.On);
         var taken = MathF.Acos(MathF.Min(1f, guide.Radius / toPrevious.Length())) + MathF.Acos(MathF.Min(1f, guide.Radius / toNext.Length()));
         var touches = MathF.Atan2(sine, Vector3.Dot(u, v)) > taken;
-        return touches && Vector3.Dot(u + v, mark) > 0f
+        return (touches || besideALoad) && Vector3.Dot(u + v, mark) > 0f
             ? new(axis, RopeWay.Near, RopeTurn.Same, RopeTouch.On)
             : new(-axis, RopeWay.Far, RopeTurn.Same, RopeTouch.On);
     }

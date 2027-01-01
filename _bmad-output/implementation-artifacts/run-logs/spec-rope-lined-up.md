@@ -67,7 +67,7 @@ Chrome first played a Hook that stood .2 m too high, and the rope came off. None
 
 Eight are won and five are lost. Both builds draw the rope under the wheel in the five. On main the parts stood out of line, and the falling Weight carried the rope round the front of the wheel to its top within .5 s. In one plane it stays under and comes off within .7 s. So main held them by the same crookedness that lost the others.
 
-Cause: where the straight line between Hook and Weight clears the top of the wheel, `RopeGeometry.Laid` lays the rope the far way, under it. E7 tried two cures. [Recorded](../deferred-work.md#rope-under-from-a-higher-hook).
+Cause: where the straight line between Hook and Weight clears the top of the wheel, `RopeGeometry.Laid` lays the rope the far way, under it. E7 tried two cures, E8 cures it.
 
 ## E7. Two cures of the higher Hook, tried and not kept
 
@@ -86,4 +86,23 @@ Cause: where the straight line between Hook and Weight clears the top of the whe
 | `flatThree`, `tackle`, `large-tackle` | under their lower wheels | not measured | laid past the lower wheels |
 | Drag of a Weight or Hook, steps of 1 cm, largest step of the length | .28 to .34 m in 11 of 12 | .30 to .34 m in 7 of 12 | .008 m, none |
 
-With A the bench refused `flatTwo`, a Weight over two level wheels ("These are too close for a rope."), which ended the run, so that machine and the 28 after it were not measured. It loses the ordinary machine: with both loads below the wheel the line always passes under it. B cures the Hook and the drag. But with a Weight beside the groove the rope, laid past the top, comes off as the falling Weight pulls it taut; laid under, the same crookedness carried it round to the top. And it takes ropes off the lower wheels of a tackle, which hang between two higher wheels. The order was to stop if the ramp or the groove was lost, so the rule stays as it was.
+With A the bench refused `flatTwo`, a Weight over two level wheels ("These are too close for a rope."), which ended the run, so that machine and the 28 after it were not measured. It loses the ordinary machine: with both loads below the wheel the line always passes under it. B cures the Hook and the drag. But with a Weight beside the groove the rope, laid past the top, comes off as the falling Weight pulls it taut; laid under, the same crookedness carried it round to the top. And it takes ropes off the lower wheels of a tackle, which hang between two higher wheels. The order was to stop if the ramp or the groove was lost, so neither was kept.
+
+## E8. The higher Hook cured next to a falling load (1 January 2027)
+
+The coordinator lifted the limits of the ramp and the groove, and took B for the wheels next to a load that falls.
+
+| Machines, 15 s | Before E8 | Now |
+| :--- | :--- | :--- |
+| 18 higher Hooks, over | 13 | 18 |
+| Hook below and the line under the wheel, 5 machines, over | 5 | 5 |
+| 18 lifts, over | 12 | 12, the same ones |
+| Loose over the wheel | off | over |
+| Weight beside the groove, over | 5 of 9 | 0 of 9, [recorded](../deferred-work.md#rope-off-the-side-from-beside-the-groove) |
+| Weight on the ramp, as the scene stood | over | off |
+| the other machines of the 68, tackles with them | | the same, line for line |
+| Drag of a Weight or Hook against the other, 12 drags in steps of 1 cm, largest step of the length | .28 to .34 m in 11 | .008 m |
+
+**Why the ramp loses it.** In that scene Hook and Weight stand both on one side of the wheel, more than 2.5 m away from it. The rope is now laid straight from one to the other, 1.4 m long, and never meets the wheel. Before, it was laid round the wheel's far side and so had the length to reach it. Being out of the plane is not the cause: with the Hook and the wheel moved into the Weight's plane it is the same, and the Weight comes to rest on the slope on its short rope. With the wheel over the upper end of the slope, between Hook and Weight, the rope stays over it. The test has that ramp now.
+
+`RopeLinedUpTests`, 30 cases: with the old rule 6 red (the two higher Hooks, the two drags against a fixed end, the bench against a Hook and a Balloon), with the new one all green.

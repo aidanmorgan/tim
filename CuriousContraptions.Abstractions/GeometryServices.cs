@@ -23,14 +23,22 @@ public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float
 /// <summary>A wheel that a rope runs over: its centre in the world and the radius at which the rope lies.</summary>
 public readonly record struct RouteGuide(Vector3 Centre, float Radius);
 
-/// <summary>What a rope's two ends do as the machine starts: both are loads that will hang from it, or at least one is held.</summary>
-public enum RopeLoads : uint { Held = 1, Hang = 2 }
+/// <summary>Which ends of a rope are loads that will hang from it as the machine starts: none, both, only the first or only the last.</summary>
+public enum RopeLoads : uint { Held = 1, Hang = 2, FirstHangs = 3, LastHangs = 4 }
 
 /// <summary>What makes an end of a rope a load. The start of a Run and the length of a rope on the bench share it.</summary>
 public static class RopeLoad
 {
     /// <summary>Whether a free body falls, from its upward accelerations by gravity and by the air.</summary>
     public static bool Falls(float gravity, float lift) => gravity + lift < 0f;
+
+    public static RopeLoads Of(bool firstFalls, bool lastFalls) => (firstFalls, lastFalls) switch
+    {
+        (true, true) => RopeLoads.Hang,
+        (true, false) => RopeLoads.FirstHangs,
+        (false, true) => RopeLoads.LastHangs,
+        (false, false) => RopeLoads.Held
+    };
 }
 
 /// <summary>The rope on one wheel: it turns by <see cref="Sweep"/> about <see cref="Normal"/> from the entry to the exit. A wheel that the
@@ -66,8 +74,8 @@ public interface ICoreGeometry
     /// <summary>The points through which a span is drawn: its piece, straight or hanging, and the arc on the wheel after it.</summary>
     Vector3[] DrawRope(RopeSpanRead span);
     /// <summary>The path of a tight rope over its guides, in their order, as it is laid when the machine starts: on the side of each guide
-    /// where its mark lies, or, where both ends are loads, on the side from which they will hang. A mark is a direction from the guide's
-    /// centre.</summary>
+    /// where its mark lies, or, where both ends are loads, on the side from which they will hang. Beside a single load it is straight where
+    /// it passes the guide on the side of the mark without touching it. A mark is a direction from the guide's centre.</summary>
     EvaluatedRopeRoute EvaluateRopeRoute(Vector3 from, Vector3 destination, ReadOnlySpan<RouteGuide> guides, ReadOnlySpan<Vector3> marks,
         RopeLoads loads);
 }
