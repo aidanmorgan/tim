@@ -402,8 +402,11 @@ export function dispose(id: number) {
 // The player's saves and what the page keeps by itself. An entry is never changed, and a higher number is newer.
 // Completion is the transaction boundary, not request success.
 interface StoredConstruction { place: string; time: number; bytes: Uint8Array; }
+// The game reads a time as whole milliseconds, and as a date from the year 1 on. This is as far back, and no clock is as far ahead.
+const LongestTime = 62135596800000;
 const isStoredConstruction = (value: unknown): value is StoredConstruction => value !== null && typeof value === 'object' && 'place' in value
-    && typeof value.place === 'string' && 'time' in value && typeof value.time === 'number' && 'bytes' in value && value.bytes instanceof Uint8Array;
+    && typeof value.place === 'string' && 'time' in value && typeof value.time === 'number' && Number.isInteger(value.time) && Math.abs(value.time) <= LongestTime
+    && 'bytes' in value && value.bytes instanceof Uint8Array;
 const constructionDatabase = 'curious-contraptions-machines';
 const constructionStore = 'machines';
 const constructionPlace = 'place';
@@ -443,7 +446,8 @@ export function saveConstruction(place: string, bytes: Uint8Array, replaces: num
         return () => Number(added.result);
     });
 }
-/** The newest entries of the place as JSON, the newest one first. */
+/** The newest entries of the place as JSON, the newest one first. A damaged entry has no bytes: the game counts it as a save that cannot be opened,
+ * and the player can delete it. */
 export async function loadConstructions(place: string, most: number) {
     const entries = await withConstructions('readonly', machines => {
         const found: { id: number; value: unknown }[] = [];
@@ -457,7 +461,7 @@ export async function loadConstructions(place: string, most: number) {
         return () => found;
     });
     return JSON.stringify(entries.map(({ id, value }) => {
-        if (!isStoredConstruction(value)) throw new Error(`The browser's storage holds something else than a machine as entry ${id}.`);
+        if (!isStoredConstruction(value)) return { id, time: 0, bytes: '' };
         return { id, time: value.time, bytes: btoa(Array.from(value.bytes, byte => String.fromCodePoint(byte)).join('')) };
     }));
 }

@@ -66,13 +66,17 @@ const workshopStart = (() => {
         notice.style.display = 'block';
         element('status-reload').hidden = !offerReload;
     }
+    let failed = false;
     /** What follows a start that failed. A deployment may be the cause, so the site is asked for its build, for as long as it takes to answer. If
      * it has another one, the game starts again with that, once. A file that is missing or does not fit soon after a deployment asks for patience.
-     * Any other reason stays, with the advice that goes with it. */
+     * Any other reason stays, with the advice that goes with it. A start fails once: what else breaks after the first failure follows from it, and
+     * would take the place of the right reason. */
     async function recover(reason: string, missingFile: boolean, advice = '') {
-        const failed = 'The game could not start.' + newLine + reason;
+        if (failed) return;
+        failed = true;
+        const words = 'The game could not start.' + newLine + reason;
         forget();
-        show(failed + newLine + 'Asking the site whether a new version of the game has been published.');
+        show(words + newLine + 'Asking the site whether a new version of the game has been published.');
         const changed = await newBuildPublished();
         if (changed && !attempt.newBuildRestart) {
             if (remember({ ...attempt, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true })) {
@@ -81,14 +85,11 @@ const workshopStart = (() => {
             } else show(reloadForNewBuild);
         } else if (missingFile && (changed || attempt.newBuildRestart || publishedRecently()))
             show('The game has just been updated, and some of its new files may not have arrived yet. ' + waitThenCheck + newLine + '(' + reason + ')');
-        else show(failed + advice);
+        else show(words + advice);
     }
 
     // The start scripts lie in the same folder, so after a deployment they are missing together: the first one tells.
-    let failed = false;
     function fail(reason: string, advice: string) {
-        if (failed) return;
-        failed = true;
         console.error(reason);
         void recover(reason, true, advice);
     }

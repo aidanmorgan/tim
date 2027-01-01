@@ -39,8 +39,10 @@
     /** Tells a page the packed size of a file that it asked for, if the site names it, and whether the browser's store has it, for its loading
      * screen. A file that a worker asked for is told to nobody: which page the worker belongs to is not known here. */
     async function announce(clientId: string, file: string, response: Response, fromStore: boolean) {
-        const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
-        if (client?.type === 'window') client.postMessage({file, bytes: length === null ? null : Number(length), fromStore });
+        try {
+            const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
+            if (client?.type === 'window') client.postMessage({ file, bytes: length === null ? null : Number(length), fromStore });
+        } catch { /* The file arrives all the same; only the loading screen says less. */ }
     }
     // A changed worker waits until a starting page asks for it; that page then loads itself again. Taking over ends the machine that
     // runs in another window, so the worker goes on waiting while there are two, and both use the present one. A page that opens during the

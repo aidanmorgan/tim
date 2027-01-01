@@ -12,12 +12,12 @@ public sealed partial class CSharpStaticGateTests
     [
         "ast-grep scan --json=compact --globs !**/node_modules/**",
         "ast-grep test --skip-snapshot-tests",
-        "complexity-canary.sh ",
         "depcruise --config tools/lint/dependency-cruiser.json -T json .",
+        "lint-canary.sh ",
         "no-suppressions.sh ",
         "node tools/lint/maintainability.ts",
         "node tools/lint/strict-types.ts",
-        "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/complexity-canary.sh oxlint tsc node depcruise jscpd tsgolint",
+        "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/lint-canary.sh oxlint tsc node depcruise jscpd tsgolint",
         "oxlint -f json",
         "tsc -p tools/lint --pretty false",
     ];
@@ -60,7 +60,7 @@ public sealed partial class CSharpStaticGateTests
             var scripts = Directory.CreateDirectory(Path.Combine(snapshot, "tools", "lint")).FullName;
             foreach (var link in new[]
             {
-                Path.Combine(commands, "dotnet"), Path.Combine(scripts, "no-suppressions.sh"), Path.Combine(scripts, "complexity-canary.sh"), Path.Combine(programs, "node"),
+                Path.Combine(commands, "dotnet"), Path.Combine(scripts, "no-suppressions.sh"), Path.Combine(scripts, "lint-canary.sh"), Path.Combine(programs, "node"),
                 Path.Combine(programs, "ast-grep"), Path.Combine(programs, "oxlint"), Path.Combine(programs, "tsc"), Path.Combine(programs, "depcruise"),
             }) File.CreateSymbolicLink(link, Path.Combine(Root, "tools/E2eRunner.Tests/Fixtures/check-tool.sh"));
 

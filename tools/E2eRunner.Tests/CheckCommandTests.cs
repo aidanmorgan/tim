@@ -24,7 +24,7 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("no-suppressions.sh", "echo 'ui/Part.cs:12:// off'; exit 1", "suppressions", "no-suppressions", "ui/Part.cs:12")]
     [InlineData("ast-grep-tests", "echo 'FAIL no-goto  NM'; echo 'Error: test failed.' >&2; exit 4", "ast-grep-tests", "no-goto", "")]
     [InlineData("ast-grep", """echo '[{"ruleId":"no-goto","message":"No goto.","file":"ui/Part.cs","range":{"start":{"line":4,"column":1}}}]'; exit 1""", "ast-grep", "no-goto", "ui/Part.cs:5")]
-    [InlineData("complexity-canary.sh", "echo 'error: the canary passed' >&2; exit 1", "complexity-canary", "complexity-canary", "")]
+    [InlineData("lint-canary.sh", "echo 'error: the canary passed' >&2; exit 1", "lint-canary", "lint-canary", "")]
     [InlineData("oxlint", CheckScene.OxlintFinding, "oxlint", "typescript(no-explicit-any)", "bad.ts:7")]
     [InlineData("oxlint", """echo '{"diagnostics":[{"message":"Unexpected token","severity":"error","filename":"ui/two words.ts","labels":[{"span":{"offset":6,"length":1,"line":1,"column":7}}]}],"number_of_files":1}'; exit 1""", "oxlint", "parse-error", "ui/two words.ts:1")]
     [InlineData("strict-types", "echo 'ui/two words.ts: no project holds this file.' >&2; echo 'Strict types: 3 projects, 1 findings.'; exit 1", "strict-types", "strict-types", "ui/two words.ts")]

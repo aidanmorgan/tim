@@ -12,7 +12,6 @@
       "ES2022",
       "DOM",
       "ES2023.Array",
-      "ES2024.Promise",
       "ES2024.SharedMemory"
     ],
     "types": [

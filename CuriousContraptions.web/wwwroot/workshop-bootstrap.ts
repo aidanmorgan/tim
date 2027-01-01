@@ -113,15 +113,15 @@ function reportTimings(downloadsDone: boolean) {
     if (!new URLSearchParams(location.search).has('2dog-timing')) {
         return;
     }
-    const rows = performance.getEntriesByType('resource')
+    const files = performance.getEntriesByType('resource')
         .filter((entry) => entry instanceof PerformanceResourceTiming)
-        .filter((entry) => entry.transferSize > 100000)
-        .toSorted((a, b) => b.transferSize - a.transferSize)
-        .map((entry) => ({
-            file: entry.name.replace(/.*\//, ''),
-            'wire kB': Math.round(entry.transferSize / 1000),
-            ms: Math.round(entry.duration),
-        }));
+        .filter((entry) => entry.transferSize > 100000);
+    files.sort((a, b) => b.transferSize - a.transferSize);
+    const rows = files.map((entry) => ({
+        file: entry.name.replace(/.*\//, ''),
+        'wire kB': Math.round(entry.transferSize / 1000),
+        ms: Math.round(entry.duration),
+    }));
     if (rows.length) console.table(rows);
 }
 function reasonOf(err: unknown) {
@@ -173,11 +173,11 @@ function progressBar() {
     let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false, waitsForPlayer = false;
     // The tab that downloads a build holds a lock of the browser with its name. It holds nobody up: the other tabs only learn of the download.
     let otherTabDownloads = true;
-    const download = Promise.withResolvers<undefined>();
-    function endDownload() { download.resolve(undefined); }
+    let endDownload = () => {};
+    const download = new Promise<void>(resolve => { endDownload = resolve; });
     function noOtherTabDownloads() { otherTabDownloads = false; showExplanations(); }
     function nameDownload() {
-        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return download.promise; })
+        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return download; })
             .catch(noOtherTabDownloads); // The browser does not tell, so the page says nothing of other tabs.
     }
     /** The lines below the stage. They only explain; nothing stops. */
@@ -269,10 +269,17 @@ function progressBar() {
         endDownload();
         try { retiring?.requestQuit(); } catch (cleanupError) { console.error(cleanupError); }
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
-        const starting = statusOverlay.isConnected, fileFailure = error instanceof FileError;
+        if (statusOverlay.isConnected) { failLoading(error); return; }
         displayFailureNotice(error);
-        if (starting) void workshopStart.recover(reasonOf(error), fileFailure, fileFailure ? workshopStart.notArrived : '');
-        else void nameNewBuild();
+        void nameNewBuild();
+    }
+    /** The loading screen ends, and the page's first script says why, unless it has named an earlier failure already. */
+    function failLoading(error: unknown) {
+        const fileFailure = error instanceof FileError;
+        console.error(error);
+        clearTimeout(slowStart);
+        initializing = false;
+        void workshopStart.recover(reasonOf(error), fileFailure, fileFailure ? workshopStart.notArrived : '');
     }
     // A game that has stopped needs the page loaded again. If that brings another build, the player hears of it first.
     async function nameNewBuild() {
