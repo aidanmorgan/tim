@@ -414,23 +414,30 @@ public sealed partial class CSharpStaticGateTests
 
     private const string WebProject = "CuriousContraptions.web/CuriousContraptions.web.csproj";
 
+    /// <summary>The projects that the PlaytestDiagnostics property changes in a Debug build. The PLAYTEST build compiles only these: for every
+    /// other project it would repeat the compiler run of the solution build.</summary>
+    private static readonly string[] PlaytestBuild =
+        ["CuriousContraptions.csproj", "CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj"];
+
     /// <summary>Each gate build's binary log, by the name the hook and CI give it, and the compiles it must contain.</summary>
     private static readonly Dictionary<string, string[]> ExpectedLogCompiles = new(StringComparer.Ordinal)
     {
         ["solution.binlog"] = Projects.Where(project => project != WebProject).ToArray(),
-        ["playtest.binlog"] = Projects.Where(project => project != WebProject).ToArray(),
+        ["playtest.binlog"] = PlaytestBuild,
         ["web.binlog"] = [WebProject],
         ["check-staged-tests.binlog"] = ["tools/anvil/CheckStagedTests.cs.csproj"],
         ["verify-policy.binlog"] = ["tools/anvil/VerifyPolicy.cs.csproj"],
     };
 
-    /// <summary>The projects whose PLAYTEST-only code the PLAYTEST build compiles (they define PLAYTEST there).</summary>
-    private static readonly string[] PlaytestProjects =
+    /// <summary>The projects whose PLAYTEST-only code the gate must compile, with the log that holds that compile. Those of the solution build
+    /// define PLAYTEST in every Debug build.</summary>
+    private static readonly (string Log, string Project)[] PlaytestCompiles =
     [
-        "CuriousContraptions.csproj", "CuriousContraptions.tests/CuriousContraptions.tests.csproj",
-        "CuriousContraptions.Core/CuriousContraptions.Core.csproj",
-        "CuriousContraptions.Simulation/CuriousContraptions.Simulation.csproj",
-        "CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj",
+        .. PlaytestBuild.Select(project => ("playtest.binlog", project)),
+        ("solution.binlog", "CuriousContraptions.tests/CuriousContraptions.tests.csproj"),
+        ("solution.binlog", "CuriousContraptions.Core/CuriousContraptions.Core.csproj"),
+        ("solution.binlog", "CuriousContraptions.Simulation/CuriousContraptions.Simulation.csproj"),
+        ("solution.binlog", "CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj"),
     ];
 
     /// <summary>Matching local compiler-proof logs are required; missing evidence must fail visibly.</summary>
@@ -451,6 +458,25 @@ public sealed partial class CSharpStaticGateTests
         Assert.Contains("CSHARP_STATIC_GATE_BINLOGS is required", error.Message, StringComparison.Ordinal);
     }
 
+
+    /// <summary>The PLAYTEST build may leave a project out only while the property changes nothing in it. This form changes nothing in Debug,
+    /// the configuration of every gate build; any other use of the property puts the project into the PLAYTEST build.</summary>
+    [Fact]
+    public void ThePlaytestBuildHoldsEveryProjectThatItsPropertyChanges()
+    {
+        const string alwaysInDebug = "Condition=\"'$(Configuration)' == 'Debug' Or '$(PlaytestDiagnostics)' == 'true'\"";
+        var changed = Files.Where(path => Path.GetExtension(path) is ".csproj" or ".props" or ".targets")
+            .Where(path => Regex.IsMatch(Read(path).Replace(alwaysInDebug, "", StringComparison.Ordinal), @"\$\(\s*PlaytestDiagnostics\b", RegexOptions.IgnoreCase));
+        Assert.Equal(PlaytestBuild.Order(StringComparer.Ordinal), changed.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The PLAYTEST build leaves out the projects that refer to the two it compiles. Nothing would compile them against a member that
+    /// only PLAYTEST has, so these two projects have no such code. The projects of the solution build define PLAYTEST in Debug and may.</summary>
+    [Fact]
+    public void AProjectOfThePlaytestBuildGivesTheProjectsThatReferToItOneFormOnly() =>
+        Assert.DoesNotContain(CscRuns.Value.Where(run => Path.GetFileName(run.Binlog) == "playtest.binlog")
+            .SelectMany(run => run.Sources.Select(run.Resolve)).Distinct(StringComparer.Ordinal),
+            path => Regex.IsMatch(File.ReadAllText(path), @"^\s*#\s*(el)?if\b.*\bPLAYTEST\b", RegexOptions.Multiline));
 
     [Fact]
     public void LoggedCompilersGiveCoreExclusiveRuntimeSourcesAndKeepWorkersAuthoringFree()
@@ -627,10 +653,9 @@ public sealed partial class CSharpStaticGateTests
             foreach (var expected in compiles.Where(expected => !runs.Any(run => Relative(run.Project) == expected)))
                 problems.Add($"{log}: no Csc run of {expected}");
         }
-        foreach (var run in CscRuns.Value.Where(run => Path.GetFileName(run.Binlog) == "playtest.binlog" &&
-                     PlaytestProjects.Contains(Relative(run.Project), StringComparer.Ordinal) &&
+        foreach (var run in CscRuns.Value.Where(run => PlaytestCompiles.Contains((Path.GetFileName(run.Binlog), Relative(run.Project))) &&
                      !run.Values("define").Any(value => value.Split(';').Contains("PLAYTEST", StringComparer.Ordinal))))
-            problems.Add($"playtest.binlog: {Relative(run.Project)} compiled without the PLAYTEST define");
+            problems.Add($"{Path.GetFileName(run.Binlog)}: {Relative(run.Project)} compiled without the PLAYTEST define");
         return new(byProject, problems);
     }
 
@@ -1674,7 +1699,8 @@ public sealed partial class CSharpStaticGateTests
     [Theory]
     [InlineData("git checkout-index --all --prefix=\"$snapshot/\"")]
     [InlineData("git show :.githooks/pre-commit > \"$staged_hook\"")]
-    [InlineData("if CSHARP_GATE_STAGED_HOOK=1 sh \"$staged_hook\" \"$@\"; then status=0; else status=$?; fi")]
+    [InlineData("export CSHARP_GATE_STAGED_HOOK=1")]
+    [InlineData("if sh \"$staged_hook\" \"$PPID\"; then status=0; else status=$?; fi\n    rm -f \"$staged_hook\"\n    exit $status")]
     [InlineData("pwd -P")]
     [InlineData("(cd \"$snapshot\" && npm ci --ignore-scripts")]
     [InlineData("if git ls-files --cached | grep -E '(^|/)(bin|obj|\\.godot)/'; then")]
@@ -1798,7 +1824,7 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("GATE_LOGS: ${{ runner.temp }}/csharp-gate-binlogs")]
     [InlineData("dotnet restore CuriousContraptions.slnx --nologo --disable-parallel $GATE")]
     [InlineData("dotnet build CuriousContraptions.slnx --nologo --no-restore --no-incremental $GATE -bl:$GATE_LOGS/solution.binlog")]
-    [InlineData("dotnet build CuriousContraptions.slnx --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true $GATE -bl:$GATE_LOGS/playtest.binlog")]
+    [InlineData("dotnet build CuriousContraptions.Playtest.slnf --no-dependencies --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true $GATE -bl:$GATE_LOGS/playtest.binlog")]
     [InlineData("dotnet restore CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --disable-parallel $GATE")]
     [InlineData("CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false $GATE -bl:$GATE_LOGS/web.binlog")]
     [InlineData("dotnet build tools/anvil/CheckStagedTests.cs --nologo -bl:$GATE_LOGS/check-staged-tests.binlog")]

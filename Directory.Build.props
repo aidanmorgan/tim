@@ -7,6 +7,13 @@
          (for example the enclosing checkout of a nested git worktree) could otherwise change or disable the C#
          static gate below. Nested props inside the repository still import this file. -->
 
+    <!-- No build uses the compiler server that all builds of a computer share by default: on 1 January 2027 a broken one wrote programs
+         for five worktrees that could not start. A build may have a server when it names one of its own and ends it, as
+         tools/lint/check-tools.ts does. -->
+    <PropertyGroup Label="No shared compiler" Condition="'$(SharedCompilationId)' == ''">
+        <UseSharedCompilation>false</UseSharedCompilation>
+    </PropertyGroup>
+
     <!-- The package versions every host references. `2dog update` rewrites this block, `2dog doctor` checks it;
          the game project's Godot.NET.Sdk version stays in its csproj (SDK resolution runs before this file). -->
     <PropertyGroup Label="2dog">

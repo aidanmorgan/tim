@@ -61,7 +61,10 @@ starts the [one code check](../../_bmad/custom/bmad-loop-protocol.md#one-code-ch
 there with `--commit`. When its quick tools find nothing, it builds that tree
 from scratch:
 
-- `CuriousContraptions.slnx`, both default and `-p:PlaytestDiagnostics=true`;
+- `CuriousContraptions.slnx`;
+- `CuriousContraptions.Playtest.slnf` with `-p:PlaytestDiagnostics=true`: the
+  projects that this property changes, without their references. A gate test
+  refuses a project that the property changes and the file does not name;
 - the web host's own sources, compile only;
 - both `tools/anvil` apps.
 

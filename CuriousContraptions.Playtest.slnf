@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "CuriousContraptions.slnx",
+    "projects": [
+      "CuriousContraptions.csproj",
+      "CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj"
+    ]
+  }
+}

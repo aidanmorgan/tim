@@ -10,6 +10,7 @@
   <!-- The test framework packages pinned to exactly the versions CuriousContraptions.tests pins, so one
        test round (tools/TestRound) reads the same listing and report from every test program (Story 9R.0a). -->
   <ItemGroup>
+    <Compile Include="../../CuriousContraptions.tests/OutsideGitHooks.cs" Link="OutsideGitHooks.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
