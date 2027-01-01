@@ -7,20 +7,16 @@ namespace CuriousContraptions.Tests;
 /// <summary>Which socket a strand takes or has taken (player-experience.md, rules 1.5, 1.6 and 2.7; PLAY-PARTS: P4 to P6).</summary>
 public sealed partial class PalettePlacementTests
 {
-    /// <summary>P4. The page names the socket at each end whose part has others like it, and only there: when it is connected, in the rows of both
-    /// panels, when it is taken off and when that is undone. failure: a wire at Strike reads like one at Power in, and the player takes the
+    /// <summary>P4. The page names the socket at each end whose part has others like it, and only there: when it is connected, when the wire is
+    /// chosen, when it is taken off and when that is undone. failure: a wire at Strike reads like one at Power in, and the player takes the
     /// wrong one off.</summary>
     [Theory]
-    [InlineData("battery", "Supply", "flipper", "StrikeIn", "Battery to Flipper, Strike", "Battery from Flipper, Strike",
-        "Remove power to Flipper, Strike", "Remove power from Battery (Strike)")]
-    [InlineData("battery", "Supply", "flipper", "PowerIn", "Battery to Flipper, Power in", "Battery from Flipper, Power in",
-        "Remove power to Flipper, Power in", "Remove power from Battery (Power in)")]
+    [InlineData("battery", "Supply", "flipper", "StrikeIn", "Battery to Flipper, Strike", "Battery from Flipper, Strike")]
+    [InlineData("battery", "Supply", "flipper", "PowerIn", "Battery to Flipper, Power in", "Battery from Flipper, Power in")]
     [InlineData("linear_pusher", "ExtendedOut", "flipper", "StrikeIn", "Linear pusher, Power when out, to Flipper, Strike",
-        "Linear pusher, Power when out, from Flipper, Strike", "Remove power to Flipper, Strike (Power when out)",
-        "Remove power from Linear pusher, Power when out (Strike)")]
-    [InlineData("battery", "Supply", "motor", "PowerIn", "Battery to Electric motor", "Battery from Electric motor",
-        "Remove power to Electric motor", "Remove power from Battery")] // Control: one socket of the kind on each side.
-    public async Task TheWordsNameTheSocket(string giver, string output, string taker, string input, string joined, string parted, string giverRow, string takerRow)
+        "Linear pusher, Power when out, from Flipper, Strike")]
+    [InlineData("battery", "Supply", "motor", "PowerIn", "Battery to Electric motor", "Battery from Electric motor")] // Control: one socket of the kind on each side.
+    public async Task TheWordsNameTheSocket(string giver, string output, string taker, string input, string joined, string parted)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
@@ -32,11 +28,12 @@ public sealed partial class PalettePlacementTests
             Assert.Equal($"Connected: {joined}.", Status(scene));
             for (var step = 0; step < 2; step++) Strike(scene, Key.Escape, Key.Escape);
 
-            Assert.Equal(giverRow, RemoveRow(scene, 1).Text);
-            var row = RemoveRow(scene, 2);
-            Assert.Equal(takerRow, row.Text);
-            Assert.True(On(Named(scene, "PartSettings")).Grow(1).Encloses(On(row) with { Size = new(On(row).Size.X, 1) }), $"the row is wider than its panel: {On(row)}");
-            row.EmitSignal(Button.SignalName.Pressed);
+            Assert.True(ChooseWire(scene));
+            for (var frame = 0; frame < 2; frame++) Frame(scene);
+            Assert.Equal(joined, PanelWords(scene));
+            var (panel, words) = (On(Named(scene, "PartSettings")), On((Control)Named(scene, "PartWords")));
+            Assert.True(panel.Grow(1).Encloses(words with { Size = new(words.Size.X, 1) }), $"the words are wider than their panel: {words}");
+            Action(scene, "Remove");
             Frame(scene);
             Assert.Equal($"Disconnected: {parted}.", Status(scene));
             Assert.Empty(Undo(scene));
@@ -251,11 +248,4 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>The places of the marks whose ring is wider than that of a mark which only fits.</summary>
     private static Vector2[] AimedMarks(Workshop scene) => [.. Marks(scene, "Power").Select(mark => mark.At).Where(mark => RingAt(scene, mark) > BenchPoints.MarkReach)];
-
-    private Button RemoveRow(Workshop scene, ulong part)
-    {
-        Assert.Empty(Select(scene, PartOf(scene, part)));
-        for (var frame = 0; frame < 2; frame++) Frame(scene);
-        return Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text.StartsWith("Remove ", StringComparison.Ordinal));
-    }
 }

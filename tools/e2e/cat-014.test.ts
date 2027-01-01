@@ -91,7 +91,7 @@ async function placeTileOnBench(driver: WorkshopDriver, z: number): Promise<void
     await driver.selectTool(ToolKind.Domino);
     await driver.placeOnCanvas(at.x, at.y);
     await driver.selectPartAt(at.x, at.y);
-    await driver.setPartMode(PartMode.Move, 1);          // the Domino's "Connect ActivationOut" row sits above the dock
+    await driver.setPartMode(PartMode.Move);
     await driver.liftSelectedPart(LOWER_TILE_PX, at.x, at.y);
 }
 // Place a ball beside the tile and lower it by the same drag as the other lane, so both balls are released identically.

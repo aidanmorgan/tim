@@ -238,7 +238,7 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
         await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(FREE_LAMP_SCREEN.x, FREE_LAMP_SCREEN.y);
         await driver.selectPartAt(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.setPartMode(PartMode.Move, 1);
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(LOWER_TILTED_TO_BENCH_PX, FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
         await driver.tiltSelectedByFineRotate(2);                        // 2 × 5° about Z
         await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: ConnectPanel.Domino }, FREE_LAMP_SCREEN);

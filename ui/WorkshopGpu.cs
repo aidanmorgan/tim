@@ -148,6 +148,7 @@ public partial class Workshop
             }
             KeepMachine(request);
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
+            LetLostStrandGo(); // Before anything is said of it.
             _state.Text = "BUILD MODE";
             return new(true);
         }
@@ -167,7 +168,7 @@ public partial class Workshop
             }
             return new(false, error is WorkshopTransportException ? null : failure);
         }
-        finally { if (!_workshopUiRemoved) { GpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshSettingsList(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the

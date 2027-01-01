@@ -51,7 +51,7 @@ public sealed partial class PalettePlacementTests
     public void ARestingPageIsNotDrawnAgain(RestingMoment moment) => OnPage(1366, 650, 1, (scene, _) =>
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("weight", 4, 3), ("rope_anchor", 4, 6));
-        Ended(scene.ChangeConnectionAsync(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+        Ended(scene.LayStrand(new(new(1), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical)));
         MoveTo(scene, EmptyBench(scene));
         Settle(scene);
         if (moment is RestingMoment.ToolTaken or RestingMoment.PointerOnAPoint or RestingMoment.StrandInHand or RestingMoment.StrandAtAPoint
@@ -107,8 +107,8 @@ public sealed partial class PalettePlacementTests
         OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene =>
         {
             Lay(scene, ("rope_anchor", 4, 6), ("weight", 4, 3), ("motor", -4, 3), ("conveyor", 0, 3));
-            Ended(scene.ChangeConnectionAsync(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope), true));
-            Ended(scene.ChangeConnectionAsync(new(new(3), new("Drive"), new(4), new("DriveIn"), WorkshopConnectionDomain.Mechanical), true));
+            Ended(scene.LayStrand(new(new(1), new("Tie"), new(2), new("Tie"), WorkshopConnectionDomain.Rope)));
+            Ended(scene.LayStrand(new(new(3), new("Drive"), new(4), new("DriveIn"), WorkshopConnectionDomain.Mechanical)));
             Assert.Equal(2, scene.World.Construction.Connections.Count);
             Rests(solid: true);
             TakeTool(scene, "Power");
@@ -151,25 +151,29 @@ public sealed partial class PalettePlacementTests
         int Faint() => Marks(scene, "Power").Count(mark => mark.Faint);
     });
 
-    /// <summary>failure: the player points at a row of the panel and no rope stands out, or the bench is drawn for as long as he points.</summary>
+    /// <summary>failure: the player points at a rope or chooses it and sees no mark, or the bench is drawn for as long as the mark is there.</summary>
     [Fact]
-    public Task AStrandIsDrawnWhenItsRowIsPointedAt() => OnTheRealMachine(scene =>
+    public Task APointedAndAChosenStrandAreDrawnOnce() => OnTheRealMachine(scene =>
     {
-        LayRope(scene, RopeBench.OverAPulley);
-        Assert.Empty(Select(scene, PartOf(scene, 2)));
-        Frame(scene);
-        var row = Reveal(scene, Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith("Remove rope", StringComparison.Ordinal)));
-        Assert.Equal([1f], Strengths());
+        LayRope(scene, RopeBench.AnchorToWeight);
+        Hover(EmptyBench(scene)); // Where the rope was laid the pointer is still on it.
         Settle(scene);
+        Assert.Empty(Bands(scene));
+        var places = StrandPlaces(scene, above: 0);
+        var middle = OnPage(scene, places[places.Length / 2]);
 
-        Hover(row);
-        Assert.True(Draws(scene), "the strand was not drawn");
-        Assert.Contains(Strengths(), alpha => alpha < 1f);
-        Settle(scene);
-        for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+        Hover(middle);
+        Assert.True(Draws(scene), "the strand under the pointer was not marked");
+        Rests();
+        Assert.Empty(Click(scene, middle));
+        Assert.True(Draws(scene), "the chosen strand was not marked");
+        Rests();
 
-        float[] Strengths() => [.. Descendants<Node3D>(scene).Single(node => node.Name == "WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
-            .Where(piece => piece.Visible).Select(piece => Assert.IsType<StandardMaterial3D>(piece.MaterialOverride).AlbedoColor.A).Distinct()];
+        void Rests()
+        {
+            Settle(scene);
+            for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+        }
     });
 
     /// <summary>failure: the player does something and goes on looking at the old picture.</summary>

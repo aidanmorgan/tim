@@ -263,10 +263,13 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         }
 
         /// <summary>Presses a part where the camera shows it.</summary>
-        public void Choose(GpuBodyId id)
+        public void Choose(GpuBodyId id) => PressAt(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition);
+
+        /// <summary>Presses the picture where the camera shows this place of the bench.</summary>
+        public void PressAt(Vector3 place)
         {
             using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition) };
+                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(place) };
             scene._UnhandledInput(press);
         }
 
