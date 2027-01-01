@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using Godot;
 
@@ -37,12 +40,119 @@ public sealed partial class FallenPartTests
         }
     });
 
+    /// <summary>N1, a goal part that something holds up: a ball on a level Ramp, or a Balloon that hangs in the air by its rope and touches nothing.
+    /// failure: the line names the bench, which the part never reached, or nothing at all.</summary>
+    [Theory]
+    [InlineData(false, "Basketball lies on Ramp, not in Basket")]
+    [InlineData(true, "Balloon came to rest before it reached Basket")]
+    public Task APartThatIsHeldUpSaysSo(bool tied, string reason) => PlayLesson("first_principles", lesson =>
+    {
+        Allow(lesson, "rope_anchor");
+        if (!tied) return;
+        var payload = lesson["placements"]![0]!["instance"]!;
+        payload["part"] = "balloon";
+        payload["parameters"] = new JsonObject { ["mass"] = .5f, ["radius"] = .36f, ["bounce"] = .2f, ["buoyancy"] = 11.5f, ["drag"] = .4f };
+    }, lesson => tied
+        ? With(Unbuilt(lesson), [PlayRun.Part("rope_anchor", 201, new(-4, 4, 0))], Rope(201, lesson.Puzzle.Goal.Body.Value, 3))
+        : With(Unbuilt(lesson), [PlayRun.Part("ramp", 201, new(-4, 3, 0))]), async page =>
+    {
+        await page.Run();
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        Assert.Equal(NotSolved + reason + ToBuilding, page.Status);
+    });
+
+    /// <summary>N1, two parts with one name: the row of dominoes has a gap before the last, which is the goal's. The ring of the chosen part
+    /// marks it. failure: "Domino was never set off" while fallen Dominoes lie in view, or the ring stays when the words have gone. Control: the
+    /// part that the player chose has the ring before the reason and after it.</summary>
+    [Fact]
+    public Task TheDominoThatIsMeantIsMarked() => PlayLesson("domino_effect", static _ => { },
+        static lesson => lesson.WithoutInstance(lesson.Instances.Where(part => !part.Locked).MaxBy(part => part.Cell.X)!.Id), async page =>
+    {
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        await page.Run();
+        page.Choose(goal.Target);
+        Assert.Equal([goal.Target], page.Ringed);
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        Assert.Equal(NotSolved + "the marked Domino was never set off" + ToBuilding, page.Status);
+        Assert.Equal([goal.Body], page.Ringed);
+        page.Press("↶ Reset");
+        await page.Until(() => page.Phase == WorkshopSimulationPhase.Building);
+        Assert.DoesNotContain(goal.Body, page.Ringed);
+    });
+
+    /// <summary>N1, two Basketballs: the one that the goal wants lies on the bench, or has fallen off it, where no mark can be seen. failure: the
+    /// other ball is taken for it, or the line speaks of a mark that is nowhere.</summary>
+    [Theory]
+    [InlineData(-64, "the marked Basketball lies on the bench, not in Basket", true)]
+    [InlineData(152, "the Basketball that the goal needs fell off the bench", false)]
+    public Task OfTwoBasketballsTheGoalsIsMeant(int x, string reason, bool marked) => PlayLesson("wind_then_release", lesson =>
+        lesson["placements"]!.AsArray().Single(part => part!["slot"]!.GetValue<string>() == "payload")!["instance"]!["cell"] = new JsonArray(x, 20, 0),
+    Unbuilt, async page =>
+    {
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        await page.Run();
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        Assert.Equal(NotSolved + reason + ToBuilding, page.Status);
+        Assert.Equal(marked ? [goal.Body] : [], page.Ringed);
+    });
+
+    /// <summary>N1: the ball has fallen off, and then the player cuts a rope. failure: the reason takes the place of "Rope cut." at once, because
+    /// the ball is gone. Control: after the reading time it comes.</summary>
+    [Fact]
+    public Task AfterAFallWordsStillHaveTheirReadingTime() => PlayLesson("first_principles",
+        static lesson =>
+        {
+            Allow(lesson, "rope_anchor", "weight");
+            lesson["placements"]![0]!["instance"]!["cell"] = new JsonArray(152, 40, 0);
+        },
+        static lesson => With(Unbuilt(lesson), [PlayRun.Part("rope_anchor", 201, new(-4, 4, 0)), PlayRun.Part("weight", 202, new(-4, 2, 0))], Rope(201, 202, 2)),
+        async page =>
+    {
+        const string cut = "Rope cut.";
+        await page.Run();
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        var clock = new StoppedClock();
+        page.Scene.KeepingClock = clock;
+        var asked = page.Scene.ChangeConnectionAsync(Rope(201, 202, 2), false);
+        await page.Until(() => asked.IsCompleted && page.Status == cut);
+        var began = page.Scene.World.DisplaySimulationTime;
+        await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 5);
+        Assert.Equal(cut, page.Status);
+        clock.Now += TimeSpan.FromMinutes(1);
+        await page.Until(() => page.Status == NotSolved + "Basketball fell off the bench" + ToBuilding);
+    });
+
+    /// <summary>Lets the player of a lesson place two of each of these parts too, and connect them.</summary>
+    private static void Allow(JsonNode lesson, params string[] parts)
+    {
+        lesson["connections_allowed"] = true;
+        foreach (var part in parts)
+        {
+            var row = lesson["inventory"]![0]!.DeepClone();
+            (row["part"], row["count"]) = (part, 2);
+            lesson["inventory"]!.AsArray().Add(row);
+        }
+    }
+
+    private static WorkshopConstruction With(WorkshopConstruction lesson, IWorkshopInstance[] parts, params WorkshopConnection[] connections) =>
+        parts.Aggregate(lesson, static (built, part) => built.WithInstance(RuntimeTestServices.Bundle, part)) with { Connections = new(connections) };
+
+    private static WorkshopConnection Rope(ulong from, ulong to, float length) =>
+        new(new(from), new PortId("Tie"), new(to), new PortId("Tie"), WorkshopConnectionDomain.Rope, length);
+
+    private sealed class StoppedClock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Now.Ticks;
+    }
+
     /// <summary>N1, a goal that wants one signal after another. failure: the lamp lights and nothing says that it was too early, or why it stays
     /// dark.</summary>
     [Theory]
     [InlineData(true, false, "Impact switch was set off, but Signal lamp never came on")]
     [InlineData(false, false, "Impact switch was never set off")]
-    [InlineData(true, true, "Signal lamp came on too early, at ")]
+    [InlineData(true, true, "Signal lamp came on at the same moment as Impact switch, and has to follow at least 1 s later")]
     public Task ALampThatMissesItsTurnSaysHow(bool struck, bool wired, string reason) => PlayLesson("delayed_signal", lesson =>
     {
         lesson["run_seconds"] = 6;
@@ -55,26 +165,46 @@ public sealed partial class FallenPartTests
     {
         await page.Run();
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
-        Assert.StartsWith(NotSolved + reason, page.Status, StringComparison.Ordinal);
-        Assert.EndsWith(wired ? "s, and Signal lamp has to follow at least 1 s later" + ToBuilding : ToBuilding, page.Status, StringComparison.Ordinal);
+        Assert.Equal(NotSolved + reason + ToBuilding, page.Status);
     });
 
-    /// <summary>N1, the same goal the other way round, with no time between the two. failure: the order is the wrong way round and the line
-    /// names the wrong part.</summary>
-    [Theory]
-    [InlineData(false, "Impact switch came on, but Signal lamp was never set off")]
-    [InlineData(true, "Impact switch came on too early, at ")]
-    public Task TwoSignalsInTheWrongOrderAreNamed(bool wired, string reason) => PlayLesson("delayed_signal", static lesson =>
-    {
-        var goal = lesson["goal"]!;
-        (goal["source"], goal["target"], goal["minimum_seconds"]) = ("fixture_3", "fixture_2", 0);
-    }, lesson => wired ? lesson : Unbuilt(lesson), async page =>
+    /// <summary>N1, the same goal the other way round: the switch is struck and nothing reaches the lamp, which has to be first. failure: the
+    /// line names the wrong part.</summary>
+    [Fact]
+    public Task ASignalThatCameWithoutTheFirstIsNamed() => PlayLesson("delayed_signal", LampFirst, Unbuilt, async page =>
     {
         await page.Run();
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
-        Assert.StartsWith(NotSolved + reason, page.Status, StringComparison.Ordinal);
-        Assert.Equal(wired, page.Status.EndsWith(" s and has to be first" + ToBuilding, StringComparison.Ordinal));
+        Assert.Equal(NotSolved + "Impact switch came on, but Signal lamp was never set off" + ToBuilding, page.Status);
     });
+
+    /// <summary>N1, both signals come and the second too early: after half of the second that the goal asks for, or in the wrong order. The
+    /// ball falls about 2.5 m onto the switch, which takes 0.71 s, and the Delay adds its own time. failure: the two times are exchanged or in
+    /// ticks, at least 0.5 s beside the right ones.</summary>
+    [Theory]
+    [InlineData(false, .5f, 1.21f, .71f, "Signal lamp", "Impact switch", ", and Signal lamp has to follow at least 1 s later")]
+    [InlineData(true, 1f, .71f, 1.71f, "Impact switch", "Signal lamp", " and has to be first")]
+    public Task ASignalThatCameTooEarlySaysBothTimes(bool lampFirst, float delay, float came, float began, string second, string first, string rule) =>
+        PlayLesson("delayed_signal", lesson =>
+        {
+            lesson["solution"]![0]!["instance"]!["parameters"]!["delay_seconds"] = delay;
+            if (lampFirst) LampFirst(lesson);
+        }, static lesson => lesson, async page =>
+        {
+            await page.Run();
+            await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+            var said = Regex.Match(page.Status, $@"^{NotSolved}{second} came on too early, at (?<came>\d+\.\d\d) s\. {first} was set off at (?<began>\d+\.\d\d) s{Regex.Escape(rule + ToBuilding)}$",
+                RegexOptions.ExplicitCapture);
+            Assert.True(said.Success, page.Status);
+            Assert.Equal(came, float.Parse(said.Groups["came"].Value, CultureInfo.InvariantCulture), .1f);
+            Assert.Equal(began, float.Parse(said.Groups["began"].Value, CultureInfo.InvariantCulture), .1f);
+        });
+
+    private static void LampFirst(JsonNode lesson)
+    {
+        var goal = lesson["goal"]!;
+        (goal["source"], goal["target"], goal["minimum_seconds"]) = ("fixture_3", "fixture_2", 0);
+    }
 
     /// <summary>N1, a goal that wants a part broken: nothing strikes the Balloon, which rises until the Run is over. failure: the clock stops and
     /// the line does not say what was missing.</summary>

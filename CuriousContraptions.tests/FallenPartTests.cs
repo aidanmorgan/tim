@@ -219,6 +219,18 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         public string Seen => Assert.Single(Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").GetParent().GetChildren()
             .OfType<Label>(), label => label.IsVisibleInTree()).Text;
 
+        /// <summary>The parts that wear the ring of a chosen part.</summary>
+        public IEnumerable<GpuBodyId> Ringed => scene.World.Parts.Where(part =>
+            part.GetChildren().OfType<MeshInstance3D>().Any(mesh => mesh is { Mesh: TorusMesh, Visible: true })).Select(part => part.AuthoredId);
+
+        /// <summary>Presses a part where the camera shows it.</summary>
+        public void Choose(GpuBodyId id)
+        {
+            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
+                Position = Assert.Single(All<Camera3D>()).UnprojectPosition(scene.World.Parts.Single(part => part.AuthoredId == id).GlobalPosition) };
+            scene._UnhandledInput(press);
+        }
+
         public void Press(string label) => Button(label).EmitSignal(BaseButton.SignalName.Pressed);
 
         /// <summary>Moves the mouse to the middle of a button, where it stays.</summary>

@@ -196,8 +196,10 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
    | Goal | Reasons |
    | :--- | :--- |
    | `Captured` | The body lies on the target and not in it; it lies on another part or on the bench; it came to rest before it reached the target; it fell off the bench; it was still moving when the Run ended |
-   | `ActivatedAfter` | The first part was never set off; the second never came on; it came on too early, with both times |
+   | `ActivatedAfter` | The first part was never set off; the second never came on; it came on too early, with both times, or at the same moment when both times would read the same |
    | `IntegrityBroken` | The part is still whole |
+
+   When several parts on the bench have the title of the goal's part, the title does not say which one is meant. The line then says "the marked Domino", and that part, and no other, wears the ring of a chosen part until the line says something else or the player goes back to building. After that the chosen part has the ring again. A part that has fallen off cannot show a ring, so it is "the Domino that the goal needs".
 
 3. **A solved lesson leads on.** Beside "SOLVED!" stands the button "Next lesson", which opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says: "Solved. That was the last lesson. Press Back to building; your machine is still there."
 4. **The list shows the way.** Each lesson has its number, "1. First principles", also in the closed list. The Free workshop stands apart from them at the end. A lesson that the player has solved has a tick, which the browser keeps beside [the kept machines](#kept) and never drops by itself. If the browser does not give the ticks, the list stands without them.

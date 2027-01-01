@@ -209,11 +209,8 @@ public partial class Workshop
         _workGrid.Visible = false;
         _buildHelp.Text = _inRun ? "Watch your machine work" :
             _buildView ? "Front view · drag up/down or sideways" : "Drag to slide a part · WASD and Q/E move the view";
-        foreach (var part in World.Parts)
-        {
-            part.SetOpacity(OpacityOf(part));
-            part.SetSelected(part == _selected);
-        }
+        foreach (var part in World.Parts) part.SetOpacity(OpacityOf(part));
+        ShowRing();
     }
 
     /// <summary>A new part in hand is seen through; one that goes with the pointer before its place is judged is much paler. In the front

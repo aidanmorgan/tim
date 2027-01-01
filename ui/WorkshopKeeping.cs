@@ -246,6 +246,7 @@ public partial class Workshop
         if (!ShowsRefusal) TellFallenParts();
         NoteWhatStands();
         if (!ShowsRefusal) TellGoal();
+        if (_ringed != Marked) ShowRing();
         NoteWhatStands();
         TellKeeping();
     }

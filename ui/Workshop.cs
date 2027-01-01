@@ -467,13 +467,12 @@ public partial class Workshop : Node3D
     {
         EndGizmo(false);
         if (part?.AuthoredId != _selected?.AuthoredId) _rotationGizmo.Show(PartHandles.None); // The handles belong to the part they were chosen for.
-        if (GodotObject.IsInstanceValid(_selected)) _selected!.SetSelected(false);
         _selected = part;
+        ShowRing();
         RefreshConnectionChoices();
         SayPart(part);
         if (part == null) return;
         _openingWords = null;
-        part.SetSelected(true);
         if (!_inRun) SetLayer(part.Position.Z);
     }
     public override void _UnhandledInput(InputEvent @event)

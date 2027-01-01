@@ -308,11 +308,23 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
    | Goal | Reasons |
    | :--- | :--- |
-   | `Captured` | The body lies on the target and not in it; it lies on another part, or on the bench; it fell off the bench; it was still moving when the Run ended |
-   | `ActivatedAfter` | The source never came on; the source came on and the target did not; the target came on too early, with both times |
+   | `Captured` | The body lies on the target and not in it; it lies on another part, or on the bench; it came to rest before it reached the target, for example a tied balloon; it fell off the bench; it was still moving when the Run ended |
+   | `ActivatedAfter` | The source never came on; the source came on and the target did not; the target came on too early, with both times, or at the same moment |
    | `IntegrityBroken` | The part is still whole |
 
    No lesson has a rule or a sentence of its own. While something still moves, the line stays as it is now. The Free workshop has no goal and gets no such sentence.
+
+   Where several parts share the title of the goal's part, the line says "the marked Domino", and that part wears the ring of a chosen part for as long as the line stands:
+
+   ```mermaid
+   stateDiagram-v2
+       [*] --> Chosen
+       Chosen: The ring is on the part that the player chose
+       Marked: The ring is on the parts that the line calls marked
+       Chosen --> Marked: the line gives a reason with a marked part
+       Marked --> Chosen: the line says something else
+       Marked --> Chosen: Back to building
+   ```
 2. **A solved lesson leads on.** With "SOLVED!" comes a button "Next lesson" beside it. It opens the next lesson of the list in one press, also out of the Run. The line says: "Solved. Go on to the next lesson, or press Back to building; your machine is still there." After the last lesson there is no button, and the line says that it was the last.
 3. **The list shows the way.** Lessons have their number, "1. First principles", also in the closed picker. The Free workshop stands apart from them at the end, not between the first two. A solved lesson has a tick, which the browser keeps beside the machines of `PLAY-KEEP`. The list opens during a Run too, and choosing a lesson there ends the Run first.
 4. **The dashed outlines are explained once,** when the first part is put down in this browser: "The dashed outlines show where the part stands: below, behind and beside it." The next sentence replaces it.
@@ -352,7 +364,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
 ### Acceptance
 
-- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, and one that came on too early; a balloon still whole. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
+- **N1** A Run that comes to rest unsolved names the reason: the ball on the rim, on the bench and off it; a lamp that never came on, one that came on too early and one at the same moment; a balloon still whole. Where parts share a title, the goal's part alone is marked, until the line changes or the player goes back to building. Controls: a solved Run, one in which something still moves, and the Free workshop have no such sentence. A new kind of goal without its row fails a test.
 - **N2** After "SOLVED!" one press opens the next lesson with its task; after the last lesson no button is offered; Back to building shows the machine that solved it.
 - **N3** The list has numbered lessons, a tick at each solved one, also after a reload, and none at the others. During a Run it opens, and the chosen lesson is ready to build.
 - **N4** The first part put down in a fresh browser brings the sentence about the outlines; the second part and a reload do not bring it again.

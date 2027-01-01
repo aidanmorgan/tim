@@ -11,7 +11,7 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     /// <summary>Why a goal of each kind is not reached. None asks for nothing, so it has no reason.</summary>
-    private static readonly (WorkshopGoalKind Kind, Func<Workshop, WorkshopGoal, string?> Why)[] Reasons =
+    private static readonly (WorkshopGoalKind Kind, Func<Workshop, WorkshopGoal, GoalReason?> Why)[] Reasons =
     [
         (WorkshopGoalKind.None, static (_, _) => null),
         (WorkshopGoalKind.Captured, static (page, goal) => page.WhyNotCaptured(goal)),
@@ -19,15 +19,20 @@ public partial class Workshop
         (WorkshopGoalKind.IntegrityBroken, static (page, goal) => page.WhyNotBroken(goal))
     ];
 
-    private const string PartMissing = "a part that the goal needs is not on the bench";
+    private static readonly GoalReason PartMissing = new("a part that the goal needs is not on the bench");
 
     /// <summary>The Run whose solved goal the line has told.</summary>
     private SimulationEpoch? _solvedTold;
     /// <summary>How much the line had said with the last reason. The reason is worked out again only after something has moved.</summary>
     private int _reasonSaid = -1;
     private bool _reasonStands;
+    /// <summary>The parts that the last reason calls marked, and those that the ring was last shown for.</summary>
+    private GpuBodyId[] _marked = [], _ringed = [];
 
-    internal static Func<Workshop, WorkshopGoal, string?> ReasonOf(WorkshopGoalKind kind) =>
+    /// <summary>Why a goal is not reached, with the parts of the goal that the words name by <see cref="NameOf"/>.</summary>
+    internal sealed record GoalReason(string Words, params GpuBodyId[] Named);
+
+    internal static Func<Workshop, WorkshopGoal, GoalReason?> ReasonOf(WorkshopGoalKind kind) =>
         Array.Find(Reasons, row => row.Kind == kind).Why ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind of goal has no reason.");
 
     /// <summary>Asked in every frame. Nothing is said while the machine is paused or still moves.</summary>
@@ -46,12 +51,23 @@ public partial class Workshop
         if (phase == WorkshopSimulationPhase.Running && !IsAtRest()) { _reasonStands = false; return; }
         if (_reasonStands && _reasonSaid == _status.Said) return;
         var goal = World.Construction.Puzzle.Goal;
-        // Words that the player asked for stay until he has read them. A fall that the line names is part of the reason, so that gives way.
-        if (!waitsForWords && _reasonSaid != _status.Said && !HasFallenOff(goal.Body) && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
+        // Words that the player asked for stay until he has read them. The fall of the goal's part is the reason itself, so that gives way.
+        var givesWay = waitsForWords || _reasonSaid == _status.Said || (_fallSaid == _status.Said && HasFallenOff(goal.Body));
+        if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (ReasonOf(goal.Kind)(this, goal) is not { } reason) return;
-        var words = $"Not solved yet: {reason}. Press Back to building to change the machine.";
+        var words = $"Not solved yet: {reason.Words}. Press Back to building to change the machine.";
         if (_status.Text != words) _status.Text = words;
-        (_reasonSaid, _reasonStands) = (_status.Said, true);
+        (_reasonSaid, _reasonStands, _marked) = (_status.Said, true, Array.FindAll(reason.Named, IsMarked));
+    }
+
+    /// <summary>The parts that the line calls marked now.</summary>
+    private GpuBodyId[] Marked => _inRun && _reasonSaid == _status.Said ? _marked : [];
+
+    /// <summary>Puts the ring on the marked parts, and while there are none on the chosen part.</summary>
+    private void ShowRing()
+    {
+        _ringed = Marked;
+        foreach (var part in World.Parts) part.SetSelected(_ringed.Length == 0 ? part == _selected : _ringed.Contains(part.AuthoredId));
     }
 
     /// <summary>Whether nothing moves on the bench and no timer counts. What has fallen off falls on and can change nothing.</summary>
@@ -74,17 +90,29 @@ public partial class Workshop
     private string? TitleOfPart(GpuBodyId id) => World.Construction.Instances.FirstOrDefault(part => part.Id == id) is { } placed
         ? World.Registry.Definitions[placed.PartId].Title : null;
 
-    private string WhyNotCaptured(WorkshopGoal goal)
+    /// <summary>What a reason calls a part of the goal: its title, or more where another part on the bench has the same title. A part that has
+    /// fallen off cannot show its mark.</summary>
+    private string? NameOf(GpuBodyId id) => TitleOfPart(id) is not { } title ? null
+        : !SharesItsTitle(id) ? title
+        : HasFallenOff(id) ? $"the {title} that the goal needs" : $"the marked {title}";
+
+    private bool IsMarked(GpuBodyId id) => SharesItsTitle(id) && !HasFallenOff(id);
+
+    private bool SharesItsTitle(GpuBodyId id) =>
+        TitleOfPart(id) is { } title && World.Construction.Instances.Any(part => part.Id != id && TitleOfPart(part.Id) == title);
+
+    private GoalReason WhyNotCaptured(WorkshopGoal goal)
     {
-        if ((TitleOfPart(goal.Body), TitleOfPart(goal.Target)) is not ({ } body, { } target) || !World.WorkshopRead.Bodies.TryGet(goal.Body, out var read)) return PartMissing;
-        if (HasFallenOff(goal.Body)) return $"{body} fell off the bench";
-        if (IsMoving(read)) return $"{body} was still moving when the Run ended";
+        if ((NameOf(goal.Body), NameOf(goal.Target)) is not ({ } body, { } target) || !World.WorkshopRead.Bodies.TryGet(goal.Body, out var read)) return PartMissing;
+        if (HasFallenOff(goal.Body)) return new($"{body} fell off the bench");
+        if (IsMoving(read)) return new($"{body} was still moving when the Run ended", goal.Body);
         var lying = Lying(goal.Body);
         var (position, turn) = SnapSockets.Pose(lying);
         var (below, raised) = World.Placement.Held(AsTheyLie(), MoverOf(lying), position, turn);
-        if (raised > 0f) return $"{body} came to rest before it reached {target}";
-        return below.Owner == goal.Target ? $"{body} lies on {target}, not in it"
-            : $"{body} lies on {TitleOfPart(below.Owner) ?? "the bench"}, not in {target}";
+        var how = raised > 0f ? $"came to rest before it reached {target}"
+            : below.Owner == goal.Target ? $"lies on {target}, not in it"
+            : $"lies on {TitleOfPart(below.Owner) ?? "the bench"}, not in {target}";
+        return new($"{body} {how}", goal.Body, goal.Target);
     }
 
     /// <summary>The parts of the machine where the Run has brought them.</summary>
@@ -96,18 +124,30 @@ public partial class Workshop
         return World.WorkshopRead.Bodies.TryGet(id, out var now) ? placed with { Cell = now.Body.Cell, Local = now.Body.Local, Rotation = now.Rotation } : placed;
     }
 
-    private string WhyNotActivated(WorkshopGoal goal)
+    private GoalReason WhyNotActivated(WorkshopGoal goal)
     {
-        if ((TitleOfPart(goal.Body), TitleOfPart(goal.Target)) is not ({ } first, { } second)) return PartMissing;
+        if ((NameOf(goal.Body), NameOf(goal.Target)) is not ({ } first, { } second)) return PartMissing;
         var (source, target) = WorkshopGoalEvaluator.SignalsOf(goal, World.WorkshopRead.Activations, World.Construction.Instances.Identities);
-        if (target is not { } came) return source is null ? $"{first} was never set off" : $"{first} was set off, but {second} never came on";
-        if (source is not { } began) return $"{second} came on, but {first} was never set off";
-        var early = $"{second} came on too early, at {SecondsOf(came.Occurrence.Time)} s. {first} was set off at {SecondsOf(began.Occurrence.Time)} s";
-        return goal.MinimumDuration.Value > 0f ? $"{early}, and {second} has to follow at least {goal.MinimumDuration.Value:0.##} s later" : $"{early} and has to be first";
+        if (source is null && target is null) return new($"{first} was never set off", goal.Body);
+        var how = (source, target) switch
+        {
+            (_, null) => $"{first} was set off, but {second} never came on",
+            (null, _) => $"{second} came on, but {first} was never set off",
+            ({ } began, { } came) => TooEarly(first, second, SecondsOf(began.Occurrence.Time), SecondsOf(came.Occurrence.Time), goal.MinimumDuration.Value)
+        };
+        return new(how, goal.Body, goal.Target);
+    }
+
+    /// <summary>Two times that read the same would tell the player nothing, so then the words say it.</summary>
+    private static string TooEarly(string first, string second, string began, string came, float later)
+    {
+        if (began == came) return $"{second} came on at the same moment as {first}, and has to follow {(later > 0f ? $"at least {later:0.##} s later" : "it")}";
+        var early = $"{second} came on too early, at {came} s. {char.ToUpperInvariant(first[0])}{first[1..]} was set off at {began} s";
+        return later > 0f ? $"{early}, and {second} has to follow at least {later:0.##} s later" : $"{early} and has to be first";
     }
 
     private static string SecondsOf(ActivationTime time) => $"{(time.Ordinal + time.Phase / 4096f) / WorkshopCadenceSettings.PhysicalFrequency:0.00}";
 
-    private string WhyNotBroken(WorkshopGoal goal) =>
-        goal.Integrity is { } whole && TitleOfPart(whole.Owner) is { } title ? $"{title} is still whole" : PartMissing;
+    private GoalReason WhyNotBroken(WorkshopGoal goal) =>
+        goal.Integrity is { } whole && NameOf(whole.Owner) is { } name ? new($"{name} is still whole", whole.Owner) : PartMissing;
 }

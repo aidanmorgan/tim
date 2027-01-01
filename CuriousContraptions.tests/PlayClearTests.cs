@@ -217,6 +217,7 @@ public sealed partial class PalettePlacementTests
         picker.EmitSignal(OptionButton.SignalName.ItemSelected, LevelList.Item(picker, lesson));
         Frame(scene);
         Assert.Equal((default(PuzzleId), LevelList.Item(picker, default)), (scene.World.Construction.Puzzle.Id, picker.Selected));
+        Assert.Equal("That did not get through, so nothing changed. Try again.", Status(scene));
 
         // A machine that a fault has stopped is left in the same way.
         Phase(scene, WorkshopSimulationPhase.Building);
