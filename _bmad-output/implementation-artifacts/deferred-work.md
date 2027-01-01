@@ -1884,6 +1884,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="run-number-takes-limit-silently"></a>
+
+### A number that takes its limit in a Run would not say so (the words about a number, 2 January 2027)
+
+- **source:** the playtest of `e0e4c549`, from reading.
+- **summary:** `AskScalar` in `ui/WorkshopConfiguration.cs` takes the limit for a setting that is declared so, and the line then says only that it changed. [Player experience](../../docs/design/player-experience.md), section 10, item 10 wants the limit named.
+- **evidence:** no player can meet it. The two numbers that a Run offers, the speed of the Electric motor and of the Mixer, are refused beyond their limits.
+- **destination:** the slice that first declares a number for a Run that takes its limit.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet
