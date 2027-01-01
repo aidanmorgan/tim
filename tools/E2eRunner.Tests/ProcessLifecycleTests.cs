@@ -98,13 +98,13 @@ public sealed class ProcessLifecycleTests
     // L9 (fake): a preview root the kill does not end is ProcessNotStopped after one kill and one grace wait, with no drain; its
     // log is closed with the stop line and the still-running line last, and a later line is dropped. A second Stop does nothing.
     [Fact]
-    public void APreviewWhoseRootSurvivesTheKillIsNotStopped()
+    public async Task APreviewWhoseRootSurvivesTheKillIsNotStopped()
     {
         using var child = new FakeChild([RootAnswer.AtLimit]);
         using var writer = new StringWriter();
         var sink = new OutputSink(writer, "preview[1] ");
         var preview = new PreviewHost(child, sink, new Uri("http://127.0.0.1:1/"), Grace);
-        var refusal = Assert.Throws<RunnerException>(preview.Stop);
+        var refusal = await Assert.ThrowsAsync<RunnerException>(preview.StopAsync);
         Assert.Equal(RunnerError.ProcessNotStopped, refusal.Error);
         Assert.Equal(["kill tree", "root wait"], child.Events);
         Assert.Equal([Grace], child.RootWaits);
@@ -112,19 +112,19 @@ public sealed class ProcessLifecycleTests
         Assert.Equal(1, sink.Dropped);
         Assert.Equal(["preview[1] E2E_RUNNER stop (stop requested): its process tree was killed", "preview[1] " + ProcessLifecycle.RootStillRunningLine],
             Lines(writer));
-        preview.Stop();
+        await preview.StopAsync();
         Assert.Equal(1, child.Kills);
     }
 
     // L9 control: a preview root that ends is drained for exactly the grace (the preview has no limit), and its log ends with the
     // stop line.
     [Fact]
-    public void APreviewStopDrainsForTheGraceAndClosesItsLog()
+    public async Task APreviewStopDrainsForTheGraceAndClosesItsLog()
     {
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.Ended]);
         using var writer = new StringWriter();
         var preview = new PreviewHost(child, new OutputSink(writer, "preview[1] "), new Uri("http://127.0.0.1:1/"), Grace);
-        preview.Stop();
+        await preview.StopAsync();
         Assert.Equal([Grace], child.OutputWaits);
         Assert.Equal(["preview[1] E2E_RUNNER stop (stop requested): its process tree was killed"], Lines(writer));
     }
@@ -136,7 +136,7 @@ public sealed class ProcessLifecycleTests
     [Theory]
     [InlineData(InFlight.SuiteNotStopped)]
     [InlineData(InFlight.OtherFailure)]
-    public void APreviewLeftRunningOutranksTheFailureInFlight(InFlight kind)
+    public async Task APreviewLeftRunningOutranksTheFailureInFlight(InFlight kind)
     {
         using var child = new FakeChild([RootAnswer.AtLimit]);
         using var writer = new StringWriter();
@@ -144,7 +144,7 @@ public sealed class ProcessLifecycleTests
         Exception inFlight = kind == InFlight.SuiteNotStopped
             ? new RunnerException(RunnerError.ProcessNotStopped, "Suite s could not be stopped")
             : new InvalidOperationException("the summary could not be written");
-        var refusal = Assert.Throws<RunnerException>(() => preview.StopAfterFailure(inFlight));
+        var refusal = await Assert.ThrowsAsync<RunnerException>(() => preview.StopAfterFailureAsync(inFlight));
         Assert.Equal(RunnerError.ProcessNotStopped, refusal.Error);
         Assert.Contains("The preview on port 1 was still running", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(kind == InFlight.SuiteNotStopped, refusal.Message.Contains("Suite s could not be stopped", StringComparison.Ordinal));
@@ -153,29 +153,29 @@ public sealed class ProcessLifecycleTests
     // L9 precedence control: any other outcome of the stop (its output could not be read) gives way to the failure in flight, while
     // the same stop on its own is a ProcessOutputFailed refusal.
     [Fact]
-    public void APreviewOutputFailureGivesWayToTheFailureInFlight()
+    public async Task APreviewOutputFailureGivesWayToTheFailureInFlight()
     {
         using var alone = new FakeChild([RootAnswer.Exited], [OutputAnswer.Faults]);
         using var aloneLog = new StringWriter();
         var stopped = new PreviewHost(alone, new OutputSink(aloneLog, ""), new Uri("http://127.0.0.1:1/"), Grace);
-        Assert.Equal(RunnerError.ProcessOutputFailed, Assert.Throws<RunnerException>(stopped.Stop).Error);
+        Assert.Equal(RunnerError.ProcessOutputFailed, (await Assert.ThrowsAsync<RunnerException>(stopped.StopAsync)).Error);
 
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.Faults]);
         using var writer = new StringWriter();
         var preview = new PreviewHost(child, new OutputSink(writer, ""), new Uri("http://127.0.0.1:1/"), Grace);
-        preview.StopAfterFailure(new InvalidOperationException("the summary could not be written"));
+        await preview.StopAfterFailureAsync(new InvalidOperationException("the summary could not be written"));
         Assert.Equal(1, child.Kills);
     }
 
     // A writer fault (the log's disk full at the first line, the runner's stop line) reaches the caller after the stop as a typed
     // ProcessOutputFailed naming the cause; the log is still closed. Control: APreviewStopDrainsForTheGraceAndClosesItsLog.
     [Fact]
-    public void ALogThatCannotBeRecordedIsAnOutputFailureAfterTheStop()
+    public async Task ALogThatCannotBeRecordedIsAnOutputFailureAfterTheStop()
     {
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.Ended]);
         using var writer = new FaultingWriter(faultingLine: 1);
         var preview = new PreviewHost(child, new OutputSink(writer, ""), new Uri("http://127.0.0.1:1/"), Grace);
-        var refusal = Assert.Throws<RunnerException>(preview.Stop);
+        var refusal = await Assert.ThrowsAsync<RunnerException>(preview.StopAsync);
         Assert.Equal(RunnerError.ProcessOutputFailed, refusal.Error);
         Assert.Contains(FaultingWriter.Cause, refusal.Message, StringComparison.Ordinal);
         Assert.Equal(1, child.Kills);

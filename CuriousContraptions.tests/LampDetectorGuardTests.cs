@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 public sealed class LampDetectorGuardTests
 {
     private const int Ticks = 4 * 120;
-    private static readonly double Floor = (double)WorkshopConstruction.WorkbenchSurface.Value;
+    private static readonly double Floor = WorkshopConstruction.WorkbenchSurface.Value;
     private const double BallRadius = .34, Clearance = .02;
     // The detector's crossing plane sits 0.62 m above the bench: a ball resting on the bench (centre 0.34 m up) is downstream of it
     // and never rearms, and one dropped from 3 m above its resting height rebounds (restitution 0.55 × 1) past the rearm line.
@@ -249,7 +249,7 @@ public sealed class LampDetectorGuardTests
         // tube .018 and the ball's .34 m sphere give the contact
         // height .084+sqrt((.34+.018)^2-.1^2)=.4278 m; .448 m clears it.
         var drop = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(-.2f, .08f + .368f, 0), rotation);
-        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(4), (float)(-4 + drop.X), (float)(plateHeight + drop.Y), (float)(drop.Z), 0, 0, 0, 1);
+        var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(4), (float)(-4 + drop.X), (float)(plateHeight + drop.Y), drop.Z, 0, 0, 0, 1);
         var lamp = PlacedParts.Lamp(new(5), 6, 3, 0, 0, 0, 0, 1);
         var reads = await WorkshopIntegrationHarness.Observe(Bench([plate, ball, lamp], Signal(plate.Id, lamp.Id)), Ticks);
         Assert.All(reads, read => Assert.Equal(Lit(read, plate.Id), Lit(read, lamp.Id)));

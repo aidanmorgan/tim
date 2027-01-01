@@ -272,7 +272,7 @@ public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
     [Fact]
     public void ADiscardedTickIsPaidOnce()
     {
-        double Lost(Func<int, bool>? discard)
+        static double Lost(Func<int, bool>? discard)
         {
             var rig = new Rig(1f, 20f).Charging(100f);
             return rig.Loss(rig.Scene.Admit().Step(120, supplied: true, discard: discard));
@@ -408,7 +408,7 @@ public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
     /// <summary>A Battery drives a Motor whose shaft turns the generator, and the generator alone supplies a second Motor.</summary>
     private static WorkshopConstruction Machine()
     {
-        WorkshopGenericInstance Motor(GpuBodyId id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), id, x, 5, 0, 0, 0, 0, 1,
+        static WorkshopGenericInstance Motor(GpuBodyId id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), id, x, 5, 0, 0, 0, 0, 1,
             new([new(new("speed"), 6f), new(new("torque"), 20f)]));
         return new(new(2), WorkshopCadenceSettings.Default(), new([PlacedParts.Battery(Battery, -6, 5, 0), Motor(Turning, -3),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("unfamiliar_shaft_source"), Generator, 0, 5, 0, 0, 0, 0, 1,

@@ -106,7 +106,7 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
         // A tick beyond the u32 ordinal range cannot be covered: an input rejection, never an arithmetic fault (decoded wire input).
         if (steps is not (2 or 4 or 8) || tick.Value > uint.MaxValue || U32(bytes, LastOrdinalOffset) != tick.Value * steps ||
             (ulong)U32(bytes, FirstOrdinalOffset) + steps != U32(bytes, LastOrdinalOffset) ||
-            U32(bytes, CountOffset) != (ulong)steps * (ulong)bodies.Count)
+            U32(bytes, CountOffset) != steps * (ulong)bodies.Count)
             throw new ArgumentException("Motion does not cover its owning commit.");
     }
 
@@ -121,7 +121,7 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
         {
             var owner = bodies[checked((int)(i / steps))].Body;
             if (i % steps == 0) previous = new(first);
-            var piece = bytes.Slice(HeaderBytes + checked((int)i) * PieceBytes, PieceBytes);
+            var piece = bytes.Slice(HeaderBytes + checked(i) * PieceBytes, PieceBytes);
             var end = ValidatePiece(piece, owner.Id, previous, last);
             previous = end;
             if (i % steps == steps - 1 && previous != new PhysicalTime(last))

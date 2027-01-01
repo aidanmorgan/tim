@@ -100,16 +100,16 @@ internal sealed class FakeTable(List<string> events, IReadOnlyList<ProcessRow> r
     public int LaterFromRead { get; init; } = int.MaxValue;
 
     /// <summary>Runs inside each read, with its 1-based number, before the read answers.</summary>
-    public Action<int>? DuringRead { get; init; }
+    public Func<int, Task>? DuringRead { get; init; }
     public Dictionary<int, SurvivorKill> KillAnswers { get; } = [];
     public List<int> Killed { get; } = [];
     public int Reads => Volatile.Read(ref _reads);
 
-    public IReadOnlyList<ProcessRow> Snapshot()
+    public async Task<IReadOnlyList<ProcessRow>> SnapshotAsync()
     {
         var read = Interlocked.Increment(ref _reads);
         lock (events) events.Add("snapshot");
-        DuringRead?.Invoke(read);
+        if (DuringRead is not null) await DuringRead(read);
         if (read >= RefuseFromRead) throw new RunnerException(RunnerError.ProcessTableUnreadable, $"ps refused read {read}");
         return read >= LaterFromRead ? LaterRows : rows;
     }

@@ -14,7 +14,7 @@ public sealed class DominoEffectTests
     private static WorkshopConstruction Solved(WorkshopConstruction lesson)
     {
         var result = lesson;
-        for (var i = 0; i < 4; i++) result = result.WithInstance(RuntimeTestServices.Bundle, PlacedParts.Domino(new((ulong)(4 + i)), (float)(-4 + i), (float)(Upright + .01), 0, 0, 0, 0, 1));
+        for (var i = 0; i < 4; i++) result = result.WithInstance(RuntimeTestServices.Bundle, PlacedParts.Domino(new((ulong)(4 + i)), -4 + i, (float)(Upright + .01), 0, 0, 0, 0, 1));
         return result with { Connections = new(EndToLamp) };
     }
 
@@ -39,7 +39,7 @@ public sealed class DominoEffectTests
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, lesson, new(1, 2));
         Assert.Single(scene.OrientationSensors.ToArray()); Assert.Empty(scene.Triggers.ToArray());
         Assert.Equal(2, scene.Bodies.ToArray().Count(b => b.Motion == RigidMotionKind.Dynamic));
-        Assert.Equal(2, (int)WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, lesson).Clear().Count);
+        Assert.Equal(2, WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, lesson).Clear().Count);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class DominoEffectTests
         var sensor = Assert.Single(scene.OrientationSensors.ToArray(), row => row.Body == new GpuBodyId(2));
         Assert.Equal(new GpuBodyId(2), sensor.Body);
         Assert.Equal(6, scene.Bodies.ToArray().Count(b => b.Motion == RigidMotionKind.Dynamic));
-        Assert.Equal(6, (int)WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, decoded.Construction).Clear().Count);
+        Assert.Equal(6, WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, decoded.Construction).Clear().Count);
     }
 
     [Fact]

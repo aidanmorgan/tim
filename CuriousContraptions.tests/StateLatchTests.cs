@@ -63,13 +63,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(part);
             Assert.Equal(new PartId("latch"), part.PartId);
             Assert.Equal(1.2f, part.PickRadius);
-            var visual = (Node3D)part.FindChild("Visual", recursive: false)!;
+            var visual = (Node3D)part.FindChild("Visual", recursive: false);
             foreach (var name in new[] { "Housing", "Foot", "Face", "Rocker", "IndicatorLamp", "SetMarker", "ResetMarker",
                          "Visual_Socket_SetIn", "Visual_Socket_ResetIn", "Visual_Socket_PowerIn", "Visual_Socket_Supply", "Visual_Socket_ActivationOut", "OutMarker" })
                 Assert.NotNull(visual.FindChild(name, recursive: false));
-            Assert.Equal(12, ((Node3D)visual.FindChild("ResetMarker", recursive: false)!).GetChildCount());
-            var rocker = (Node3D)visual.FindChild("Rocker", recursive: false)!;
-            var lamp = (MeshInstance3D)visual.FindChild("IndicatorLamp", recursive: false)!;
+            Assert.Equal(12, ((Node3D)visual.FindChild("ResetMarker", recursive: false)).GetChildCount());
+            var rocker = (Node3D)visual.FindChild("Rocker", recursive: false);
+            var lamp = (MeshInstance3D)visual.FindChild("IndicatorLamp", recursive: false);
 
             // Latch memory is a level (Story 9A.25b): no binding of the latch is cued by a ring record.
             Assert.DoesNotContain(part.Definition.Presentation.Bindings, binding => binding.Driver == CuriousContraptions.Abstractions.PresentationDriver.Event);

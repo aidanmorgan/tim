@@ -28,9 +28,9 @@ public sealed partial class PublishedSiteTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     /// <summary>Publishes and returns the site's files, with the build's own folder named "build".</summary>
-    private string[] Publish()
+    private async Task<string[]> PublishAsync()
     {
-        var run = Processes.Run("dotnet", ["msbuild", Path.Combine(_directory, "site.proj"), "-t:AssemblePublishedSite", "-nologo", "-nodeReuse:false"]);
+        var run = await Processes.RunAsync("dotnet", ["msbuild", Path.Combine(_directory, "site.proj"), "-t:AssemblePublishedSite", "-nologo", "-nodeReuse:false"]);
         Assert.True(run.ExitCode == 0, run.Output + run.Error);
         return [.. Directory.EnumerateFiles(Site, "*", SearchOption.AllDirectories)
             .Select(file => BuildFolder().Replace(Path.GetRelativePath(Site, file).Replace('\\', '/'), "build/")).Order(StringComparer.Ordinal)];
@@ -40,37 +40,37 @@ public sealed partial class PublishedSiteTests : IDisposable
     private static partial Regex BuildFolder();
 
     [Fact]
-    public void ThePageLiesBesideTheOneFolderThatItNames()
+    public async Task ThePageLiesBesideTheOneFolderThatItNames()
     {
-        Assert.Equal(["404.html", "build/_framework/dotnet.js", "build/godot.wasm", "build/simulation/worker.js", "index.html", "workshop-isolation-worker.js"], Publish());
+        Assert.Equal(["404.html", "build/_framework/dotnet.js", "build/godot.wasm", "build/simulation/worker.js", "index.html", "workshop-isolation-worker.js"], await PublishAsync());
 
         var build = Path.GetFileName(Assert.Single(Directory.GetDirectories(Site)));
-        var page = File.ReadAllText(Path.Combine(Site, "index.html"));
+        var page = await File.ReadAllTextAsync(Path.Combine(Site, "index.html"), TestContext.Current.CancellationToken);
         Assert.Contains($"<base href=\"{build}/\">", page, StringComparison.Ordinal);
         Assert.Contains($"<meta name=\"build\" content=\"{build["build-".Length..]}\">", page, StringComparison.Ordinal);
-        Assert.Equal("the bundle's godot.wasm", File.ReadAllText(Path.Combine(Site, build, "godot.wasm")));
+        Assert.Equal("the bundle's godot.wasm", await File.ReadAllTextAsync(Path.Combine(Site, build, "godot.wasm"), TestContext.Current.CancellationToken));
     }
 
     // Defect: the page asks for its start script in a folder that a deployment has removed, so nothing starts it again.
     [Fact]
-    public void ThePageCarriesItsStartScriptUnchanged()
+    public async Task ThePageCarriesItsStartScriptUnchanged()
     {
-        Publish();
+        await PublishAsync();
 
-        var page = File.ReadAllText(Path.Combine(Site, "index.html"));
+        var page = await File.ReadAllTextAsync(Path.Combine(Site, "index.html"), TestContext.Current.CancellationToken);
         Assert.Contains($"<script>{TestRepository.Read("CuriousContraptions.web/wwwroot/workshop-start.js")}</script>", page, StringComparison.Ordinal);
         Assert.DoesNotContain("workshop-start.js\"", page, StringComparison.Ordinal);
     }
 
     // Defect: a second publish on the same machine leaves the first build's folder in the site, or a file that is gone from the bundle.
     [Fact]
-    public void ARepeatedPublishLeavesOnlyTheNewBuild()
+    public async Task ARepeatedPublishLeavesOnlyTheNewBuild()
     {
-        Publish();
+        await PublishAsync();
         var first = Assert.Single(Directory.GetDirectories(Site));
         File.Delete(Path.Combine(_directory, "bundle", "simulation", "worker.js"));
 
-        Assert.Equal(["404.html", "build/_framework/dotnet.js", "build/godot.wasm", "index.html", "workshop-isolation-worker.js"], Publish());
+        Assert.Equal(["404.html", "build/_framework/dotnet.js", "build/godot.wasm", "index.html", "workshop-isolation-worker.js"], await PublishAsync());
         Assert.NotEqual(first, Assert.Single(Directory.GetDirectories(Site)));
     }
 }

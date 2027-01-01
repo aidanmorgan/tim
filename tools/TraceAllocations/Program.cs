@@ -14,11 +14,11 @@ foreach(var entry in log.Events)
         stack.Add(frame.CodeAddress.FullMethodName);
     var site=new AllocationSite(new(allocation.TypeName),new(string.Join(Environment.NewLine,stack)));
     totals.TryGetValue(site,out var prior);
-    totals[site]=(checked(prior.Bytes+(long)allocation.AllocationAmount64),checked(prior.Samples+1));
+    totals[site]=(checked(prior.Bytes+ allocation.AllocationAmount64),checked(prior.Samples+1));
 }
 Console.WriteLine(JsonSerializer.Serialize(totals.OrderByDescending(p=>p.Value.Bytes).Take(30)
     .Select(p=>new {Type=p.Key.Type.Value,Stack=p.Key.Stack.Value,p.Value.Bytes,p.Value.Samples}),
     new JsonSerializerOptions {WriteIndented=true}));
-readonly record struct TypeIdentity(string Value);
-readonly record struct StackIdentity(string Value);
-readonly record struct AllocationSite(TypeIdentity Type,StackIdentity Stack);
+internal readonly record struct TypeIdentity(string Value);
+internal readonly record struct StackIdentity(string Value);
+internal readonly record struct AllocationSite(TypeIdentity Type,StackIdentity Stack);

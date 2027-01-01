@@ -2,7 +2,7 @@ using System.Text.Json;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.LifecycleDesign;
 
-enum Oracle
+internal enum Oracle
 {
     ModeMatrix=1, IntegrityLost=2, SchemaPositive=3, MissingField=4, UnknownField=5,
     DuplicateField=6, NullSchema=7, UnknownMode=8, UnknownCommand=9, UnknownIntegrity=10,
@@ -15,26 +15,26 @@ enum Oracle
     RetirementAcknowledged=49, UiDuringRetirement=50, InvalidResultWindow=51,
     HistoryReplacementPeak=52, MutationBoundary=53
 }
-sealed record Result(Oracle Oracle,HostMode? Mode,CommandKind? Command,FailurePoint? Point,
+internal sealed record Result(Oracle Oracle,HostMode? Mode,CommandKind? Command,FailurePoint? Point,
     MutationFamily? Mutation,bool Passed,string Detail);
-static class Program
+internal static class Program
 {
-    static readonly List<Result> Results=[];
-    static void Check(Oracle oracle,Action action,HostMode? mode=null,CommandKind? command=null,
+    private static readonly List<Result> Results=[];
+    private static void Check(Oracle oracle,Action action,HostMode? mode=null,CommandKind? command=null,
         FailurePoint? point=null,MutationFamily? mutation=null)
     {
         try {action();Results.Add(new(oracle,mode,command,point,mutation,true,"Passed"));}
         catch(Exception error)when(error is InvalidOperationException or ArgumentException){Results.Add(new(oracle,mode,command,point,mutation,false,error.Message));}
     }
-    static void Require(bool condition)
+    private static void Require(bool condition)
     {if(!condition)throw new InvalidOperationException("Oracle mismatch.");}
-    static void Reject(Action action)
+    private static void Reject(Action action)
     {
         try{action();}
         catch(Exception error)when(error is ArgumentException or JsonException or OverflowException){return;}
         throw new InvalidOperationException("Invalid fixture accepted.");
     }
-    static int Main()
+    private static int Main()
     {
         try { RuntimeProviders.Core(); }
         catch (EngineProviderException exception)
@@ -86,7 +86,7 @@ static class Program
         Check(Oracle.DuplicateField,()=>Reject(()=>ContractFixture.Read(json[..^1]+",\"Mode\":3}")));
         Check(Oracle.NullSchema,()=>Reject(()=>ContractFixture.Read("null")));
         void Invalid(Oracle oracle,Schema value)=>Check(oracle,()=>Reject(()=>ContractFixture.Read(JsonSerializer.Serialize(value))));
-        Invalid(Oracle.UnknownMode,schema with{Mode=(HostMode)0});
+        Invalid(Oracle.UnknownMode,schema with{Mode= 0 });
         Invalid(Oracle.UnknownCommand,schema with{Command=(CommandKind)17});
         Invalid(Oracle.UnknownIntegrity,schema with{Integrity=(Integrity)4});
         Invalid(Oracle.FaultIntegrityMismatch,schema with{Integrity=Integrity.ReversibleFailure});
@@ -119,7 +119,7 @@ static class Program
         }
         Check(Oracle.UnknownFailure,()=>Reject(()=>ContractFixture.Expected((FailurePoint)13,MutationFamily.Construction)));
         Check(Oracle.UnknownMutation,()=>Reject(()=>ContractFixture.Expected(FailurePoint.Mutation,(MutationFamily)29)));
-        Check(Oracle.MutationBoundary,()=>Reject(()=>ContractFixture.Expected(FailurePoint.Mutation,(MutationFamily)0)));
+        Check(Oracle.MutationBoundary,()=>Reject(()=>ContractFixture.Expected(FailurePoint.Mutation, 0)));
         Check(Oracle.HistoryThreeStreams,()=>Require(ContractFixture.HistoryBytes(44057,6773,6773)==173833));
         Check(Oracle.HistoryThreeStreams,()=>Require(ContractFixture.HistoryBytes(23497,6773,6773)==112153));
         Check(Oracle.HistoryCounterexample,()=>Reject(()=>ContractFixture.HistoryBytes(44057,6773,22009)));

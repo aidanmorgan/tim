@@ -498,7 +498,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         // .125 m for k = 160 N/m. At stall the moving parts can carry at most their winding kinetic energy,
         // ½·.5·(lead·ω)² + ½·(.25·.08/12)·ω² = .0133 J at ω = 2 rad/s, into overshoot √(2E/k) = .0129 m; .14 m bounds both.
         // The unloaded control (k = 4 N/m stalls only at 5 m) keeps winding near .2 m/s along its .8 m stroke.
-        (float Compression, float Shaft) Wind(float stiffness)
+        static (float Compression, float Shaft) Wind(float stiffness)
         {
             var scene = new LawScene(false);
             var frame = scene.StaticBox(new(0, 5, 0), new(.1f));

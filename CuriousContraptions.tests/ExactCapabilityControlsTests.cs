@@ -64,7 +64,7 @@ public sealed class ExactCapabilityControlsTests
             MovingBody: new(MassFrameDeclaration.Constant(0.5f, Vector3.Zero, new(0.01f), Quaternion.Identity, 0f, Vector3.Zero)),
             Drive: new(MechanicalValue.Fixed(0.5f), MechanicalValue.Fixed(2f), MechanicalValue.Fixed(10f), MechanicalValue.Fixed(50f), MechanicalValue.Fixed(50f)));
 
-        PresentationBinding StateBinding(string node, CoordinateReference actuator, PresentationStateValues values) =>
+        static PresentationBinding StateBinding(string node, CoordinateReference actuator, PresentationStateValues values) =>
             new(node, PresentationProperty.LocalX, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues,
                 0, 1, PresentationCurve.Linear, 0, PresentationOverlap.Replace, 0,
                 Actuator: actuator, StateValues: values);

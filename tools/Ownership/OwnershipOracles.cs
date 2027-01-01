@@ -19,7 +19,7 @@ public static class OwnershipOracles
         StaleWriterFingerprint, StaleContentsFingerprint, UnauthorizedWriter, ReferenceContentsOmitted, ValidButWrongOwner, SceneReferenceCrossing, MissingOwnerField, UnknownField, DuplicateJsonField, NullAssignment, BindingErrors, UnauthorizedReader
     }
 
-    public static object Run(string? root = null)
+    public static async Task<object> RunAsync(string? root = null)
     {
         var member = new StateMember(Member, Source, 4, new("System.Double[]"), StorageForm.Field,
             StorageMutability.ReferencedStorage, false, [new(Source, 8, Caller, StateAccess.Call)]);
@@ -44,7 +44,7 @@ public static class OwnershipOracles
             if (!rejected) throw new InvalidOperationException($"Ownership oracle accepted attack {attack}.");
             results.Add(new { Attack = attack, Rejected = rejected });
         }
-        return new { Positive = true, NegativeCount = results.Count, Results = results, SemanticFlows = CheckReferenceFlows(), PolicyPlacements = CheckPolicyPlacements(), PortableAssembly = CheckPortableAssembly(), CurrentOwners = CurrentOwnerMembershipOracles.Run(root), ActualCurrentPolicy = CheckCurrentPolicy(root) };
+        return new { Positive = true, NegativeCount = results.Count, Results = results, SemanticFlows = CheckReferenceFlows(), PolicyPlacements = CheckPolicyPlacements(), PortableAssembly = CheckPortableAssembly(), CurrentOwners = CurrentOwnerMembershipOracles.Run(root), ActualCurrentPolicy = await CheckCurrentPolicyAsync(root) };
     }
 
 
@@ -130,10 +130,10 @@ public static class OwnershipOracles
         OwnershipAudit.Validate(observed, candidate, tasks);
     }
 
-    private static object? CheckCurrentPolicy(string? root)
+    private static async Task<object?> CheckCurrentPolicyAsync(string? root)
     {
         if (root is null) return null;
-        var snapshot = SourceInventory.Capture(root);
+        var snapshot = await SourceInventory.CaptureAsync(root);
         if (snapshot.Diagnostics.Length != 0) throw new InvalidOperationException("Actual policy capture has binding errors.");
         var checkedMembers = new List<object>();
         foreach (var (identity, owner) in OwnershipPolicy.Expected)

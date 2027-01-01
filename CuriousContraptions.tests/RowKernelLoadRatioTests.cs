@@ -177,7 +177,7 @@ public sealed class RowKernelLoadRatioTests
                 $"light cube {l.Speed} m/s, {l.Spin} rad/s; heavy cube {h.Speed} m/s, {h.Spin} rad/s, beyond the {LaunchSpeed:F2} m/s launch bound");
             var floor = MathF.Max(0f, BenchY - Lowest(l, .1f));
             var between = MathF.Max(0f, Highest(l, .1f) - Lowest(h, .1f));
-            double Energy(LawBody b, float mass) => .5 * mass * b.Speed * b.Speed + .5 * mass * (.2 * .2 / 6) * b.Spin * b.Spin +
+            static double Energy(LawBody b, float mass) => .5 * mass * b.Speed * b.Speed + .5 * mass * (.2 * .2 / 6) * b.Spin * b.Spin +
                 mass * 9.81 * b.Position.Y;
             var sink = 9.81 * (.5 * (floor < TemporaryPenetration ? floor : 0f) + 1024 * (between < TemporaryPenetration ? between : 0f));
             return (Energy(l, .5f) + Energy(h, 1024f), sink, IslandEnergyEnvelope.Still(l, h));

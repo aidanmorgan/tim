@@ -163,7 +163,7 @@ public sealed class FunnelTests(NativeSceneFixture godot)
         new WorkshopInstances([.. twoFunnels]).Validate(RuntimeTestServices.Bundle);
 
         var twentyFunnels = new WorkshopInstances(
-            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), new GpuBodyId((ulong)i), (float)(i * 2), 3, 0, 0, 0, 0, 1)).ToArray());
+            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), new GpuBodyId((ulong)i), i * 2, 3, 0, 0, 0, 0, 1)).ToArray());
         new WorkshopInstances([.. twentyFunnels]).Validate(RuntimeTestServices.Bundle);
     }
 

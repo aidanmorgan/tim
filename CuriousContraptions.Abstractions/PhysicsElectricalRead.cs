@@ -44,7 +44,7 @@ public readonly struct PhysicsElectricalRead
     // Story 9R.5b: exactly the compiled source population; no fixed source capacity.
     private readonly ImmutableArray<ElectricalSourceRead> _values;
     public int Count => _values.IsDefault ? 0 : _values.Length;
-    public ElectricalSourceRead this[int index] => index >= 0 && index < Count ? _values![index] :
+    public ElectricalSourceRead this[int index] => index >= 0 && index < Count ? _values[index] :
         throw new ArgumentOutOfRangeException(nameof(index));
     public PhysicsElectricalRead(ReadOnlySpan<ElectricalSourceRead> values) : this(ImmutableArray.Create(values)) { }
 

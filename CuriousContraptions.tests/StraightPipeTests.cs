@@ -154,7 +154,7 @@ public sealed class StraightPipeTests(NativeSceneFixture godot)
         new WorkshopInstances([.. threePipes]).Validate(RuntimeTestServices.Bundle);
 
         var twentyPipes = new WorkshopInstances(
-            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new GpuBodyId((ulong)i), (float)(i * 2), 3, 0, 0, 0, 0, 1)).ToArray());
+            Enumerable.Range(1, 20).Select(i => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new GpuBodyId((ulong)i), i * 2, 3, 0, 0, 0, 0, 1)).ToArray());
         new WorkshopInstances([.. twentyPipes]).Validate(RuntimeTestServices.Bundle);
     }
 

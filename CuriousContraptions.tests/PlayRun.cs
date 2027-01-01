@@ -272,7 +272,7 @@ internal static class BallRuns
                 var mark = node.GetNode<MeshInstance3D>(path);
                 // The mesh's own vertices: GetFaces rounds to 0.1 mm, a fifth of the print bound. The print is a child of the ball's own origin.
                 Assert.Equal(Godot.Transform3D.Identity, node.GetNode<Node3D>("Visual").Transform);
-                var radii = Enumerable.Range(0, mark.Mesh!.GetSurfaceCount())
+                var radii = Enumerable.Range(0, mark.Mesh.GetSurfaceCount())
                     .SelectMany(s => mark.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
                     .Select(v => (mark.Transform * v).Length()).ToArray();
                 Assert.InRange(radii.Min(), r, r + print);
@@ -304,7 +304,7 @@ internal static class BallRuns
             {
                 var mark = node.GetNode<MeshInstance3D>(path);
                 var toPart = node.GlobalTransform.AffineInverse() * mark.GlobalTransform;
-                var corners = mark.Mesh!.GetFaces().Select(v => toPart * v).ToArray();
+                var corners = mark.Mesh.GetFaces().Select(v => toPart * v).ToArray();
                 // Ten micrometres covers transform rounding at metre scale.
                 Assert.All(corners, v => Assert.InRange((v - face).Dot(normal), -.00001f, .0005f + .00001f));
                 var seen = 0f;
