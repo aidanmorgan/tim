@@ -2,7 +2,7 @@
 import type { Shown } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
 import { ConnectionTool, MenuButton } from './playtest-player.ts';
-import type { Clip, Player, ShippedPart } from './playtest-player.ts';
+import type { Clip, Placed, Player, ShippedPart } from './playtest-player.ts';
 
 /** How a part is shown: what was built, said for the report, and how a player builds it on the empty bench. */
 interface SetUp extends Shown { readonly build: (player: Player, id: string) => Promise<void> }
@@ -62,6 +62,89 @@ const runUp: SetUp = {
     },
 };
 
+/** Stands a Battery and an Electric motor wired to it, which turns whatever a belt joins to it. */
+const drive = async (player: Player, x: number): Promise<{ readonly battery: Placed; readonly motor: Placed }> => {
+    const battery = await player.stand('battery', x), motor = await player.stand('motor', x + 1.9);
+    await player.connect(ConnectionTool.Power, battery, motor);
+    return { battery, motor };
+};
+/** The place of a part's own point, so many metres from its middle. A press on the part takes its point only where one alone fits. */
+const point = (placed: Placed, right: number, up: number, front: number): Placed =>
+    ({ ...placed, at: [placed.at[0] + right, placed.at[1] + up, placed.at[2] + front] });
+
+const driven: SetUp = {
+    words: 'on a belt from an Electric motor', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => { const { motor } = await drive(player, -3); await player.connect(ConnectionTool.Belt, motor, await player.stand(id, 1)); },
+};
+const carrying: SetUp = {
+    words: 'on a belt from an Electric motor, under a Basketball', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        await player.place('ball', -0.2, 1.3);
+        const { motor } = await drive(player, -4);
+        await player.connect(ConnectionTool.Belt, motor, await player.stand(id, 0.6));
+    },
+};
+const clutched: SetUp = {
+    words: 'with power, between an Electric motor and a Conveyor belt with a Basketball', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        await player.place('ball', 1.4, 1.3);
+        const { battery, motor } = await drive(player, -4.5), part = await player.stand(id, -0.7), belt = await player.stand('conveyor', 2.2);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Belt, motor, part);
+        await player.connect(ConnectionTool.Belt, point(part, 0.65, 0, 0.55), belt);
+    },
+};
+/** The same motor without the part carries a ball to the right. */
+const reversing: SetUp = {
+    words: 'between an Electric motor and a Conveyor belt that carries its Basketball to the left', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        await player.place('ball', 2.6, 1.3);
+        const { motor } = await drive(player, -4.8), part = await player.stand(id, -1.2), belt = await player.stand('conveyor', 1.8);
+        await player.connect(ConnectionTool.Belt, motor, part);
+        await player.connect(ConnectionTool.Belt, point(part, 0.36, 0, 0.4), belt);
+    },
+};
+/** The slide shows when the shaft turns. The ball on the switch makes the timer give the part power for two seconds, and the slide waits. */
+const stopping: SetUp = {
+    words: 'between an Electric motor and a Screw slide, with power for two seconds from a Hold timer that a Basketball on an Impact switch starts',
+    mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        await player.place('ball', 4.6, 4.5);
+        const { battery, motor } = await drive(player, -5), part = await player.stand(id, -1.6), slide = await player.stand('screw_slide', 0.4);
+        const timer = await player.stand('hold_timer', 2.7), trigger = await player.stand('switch', 4.6);
+        await player.connect(ConnectionTool.Power, battery, timer);
+        await player.connect(ConnectionTool.Power, part, timer);
+        await player.connect(ConnectionTool.Signal, trigger, timer);
+        await player.connect(ConnectionTool.Belt, motor, part);
+        // The marks of the part's two belt points stand close together. A press on its housing, clear of them, takes the one that fits.
+        await player.connect(ConnectionTool.Belt, slide, point(part, 0.2, 0.35, -0.1));
+    },
+};
+const generating: SetUp = {
+    words: 'turned by an Electric motor and wired to a Powered gate', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        const { motor } = await drive(player, -3.5), part = await player.stand(id, 0.4), gate = await player.stand('powered_gate', 2.6);
+        await player.connect(ConnectionTool.Belt, motor, part);
+        await player.connect(ConnectionTool.Power, part, gate);
+    },
+};
+/** The Fan blows at the middle of the wheel, which stands higher than its own. */
+const inWind: SetUp = {
+    words: 'in the wind of a Fan', mustMove: true, mover: 'Fan',
+    build: async (player, id) => { const part = await player.stand(id, 1); await player.place('fan', -1.5, part.at[1]); },
+};
+/** The motor winds it until the clock's signal, one second later, lets it go. */
+const winding: SetUp = {
+    words: 'wound by an Electric motor and let go by a Repeating clock, under a Basketball', mustMove: true, mover: 'Electric motor',
+    build: async (player, id) => {
+        await player.place('ball', 0.8, 2.6);
+        const { battery, motor } = await drive(player, -3.2), part = await player.stand(id, 0.8), clock = await player.stand('clock', 3);
+        await player.connect(ConnectionTool.Power, battery, clock);
+        await player.connect(ConnectionTool.Signal, clock, part);
+        await player.connect(ConnectionTool.Belt, motor, part);
+    },
+};
+
 /** What is built to show each part, by part id. A part that is not here is shown alone, and the report says so. */
 const setUps: ReadonlyMap<string, SetUp> = new Map([
     ...['ball', 'baseball', 'bowling', 'cannonball', 'pool_ball', 'soccer', 'tennis', 'weight'].map(id => [id, hungUp] as const),
@@ -80,6 +163,14 @@ const setUps: ReadonlyMap<string, SetUp> = new Map([
     ['ramp', tilted],
     ['passive_wheel', onSlope],
     ['passive_impact_scoop', runUp],
+    ...['screw_slide', 'eccentric_cam', 'twin_cam', 'pausing_cam'].map(id => [id, driven] as const),
+    ['conveyor', carrying],
+    ['clutch', clutched],
+    ['reverse_transmission', reversing],
+    ['brake', stopping],
+    ['dynamo', generating],
+    ['windmill', inWind],
+    ['wound_spring', winding],
 ]);
 
 export interface Film extends Clip { readonly part: ShippedPart; readonly setUp: Shown }

@@ -37,7 +37,7 @@ for (const line of ['This machine is too large for this device. Take some parts 
     test(`no Run will come: ${line}`, () => { assert.equal(saysNoRun(line), true); });
 }
 
-test('the game made the connection',() => { assert.equal(saysConnected('Connected: Battery to Flipper, Strike.'), true); });
+test('the game made the connection', () => { assert.equal(saysConnected('Connected: Battery to Flipper, Strike.'), true); });
 for (const line of ['These are already connected.', 'This part is no longer there, so nothing was connected.', 'Disconnected: Battery from Flipper, Strike.', '']) {
     test(`the game did not make the connection: "${line}"`, () => { assert.equal(saysConnected(line), false); });
 }
