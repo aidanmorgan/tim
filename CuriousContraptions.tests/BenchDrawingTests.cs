@@ -176,8 +176,8 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         Assert.True(words.Place.GetCenter().DistanceTo(Here) < 1);
     }
 
-    /// <summary>A finger that moves with a strand draws the strand and the words again, and not the marks. failure: every movement draws
-    /// every mark and name of the machine, and the strand lags behind the finger on a phone.</summary>
+    /// <summary>A finger that moves with a strand draws the strand and the words again, and neither the marks nor the bands of a chosen strand.
+    /// failure: every movement draws every mark and name of the machine, and the strand lags behind the finger on a phone.</summary>
     [Fact]
     public void AMovingFingerDrawsOnlyTheStrandAndTheWordsAgain()
     {
@@ -195,17 +195,24 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
             Point(picture, kind, There, "Hook");
             drawing.Paint(picture);
             drawing.Hold(Hand(There));
+            var bands = new StrandPicture();
+            bands.Band([new(0, Here, There)], kind.Colour, 6, chosen: true);
+            drawing.Band(bands);
             godot.Engine.Iteration();
-            // From the bottom: 0 the strand, 1 the marks, 2 the words at the finger.
-            var drawn = new List<int>();
-            foreach (var sheet in drawing.GetChildren().Cast<Control>()) sheet.Draw += () => drawn.Add(sheet.GetIndex());
-            drawing.Hold(Hand(There + new Vector2(5, 5)));
-            godot.Engine.Iteration();
-            Assert.Equal([0, 2], drawn.Order());
-            drawn.Clear();
-            drawing.Paint(picture);
-            godot.Engine.Iteration();
-            Assert.Equal([1], drawn);
+            var drawn = new List<Control>();
+            foreach (var sheet in drawing.GetChildren().Cast<Control>()) sheet.Draw += () => drawn.Add(sheet);
+            Control[] DrawnBy(Action show)
+            {
+                drawn.Clear();
+                show();
+                godot.Engine.Iteration();
+                return [.. drawn];
+            }
+            var (finger, marks, chosen) = (DrawnBy(() => drawing.Hold(Hand(There + new Vector2(5, 5)))), DrawnBy(() => drawing.Paint(picture)),
+                DrawnBy(() => drawing.Band(bands)));
+            Assert.All([finger, marks, chosen], Assert.NotEmpty);
+            Assert.Distinct([.. finger, .. marks, .. chosen]);
+            Assert.True(finger.Length > 1, "The strand lies under the marks and the words lie over them, so both have to be drawn again.");
         }
         finally { drawing.Free(); }
     }
@@ -309,18 +316,21 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
             var sheets = drawing.GetChildren().Cast<Control>().ToArray();
             var drawn = new HashSet<Control>();
             foreach (var sheet in sheets) sheet.Draw += () => drawn.Add(sheet);
-            var (picture, hand) = (new BenchPicture(), new HandPicture());
+            var (bands, picture, hand) = (new StrandPicture(), new BenchPicture(), new HandPicture());
             foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
             {
+                bands.Band([new(0, Here, There)], ConnectionKinds.Of(domain).Colour, 6, chosen: true);
                 hand.Strand(ConnectionKinds.Of(domain), Here, There);
                 Point(picture, ConnectionKinds.Of(domain), There, "Power in");
                 picture.Group(ConnectionKinds.Of(domain), There, 3, MarkLook.Faint);
             }
             hand.AtFinger(new(new(10, 10), BenchDrawing.NameBox(Said[^1], 400)), Said[^1], true);
+            bands.Ring(There);
+            drawing.Band(bands);
             drawing.Paint(picture);
             drawing.Hold(hand);
             godot.Engine.Iteration();
-            Assert.Equal(3, drawn.Count);
+            Assert.All(sheets, sheet => Assert.Contains(sheet, drawn));
             Assert.All([drawing, .. sheets], sheet => Assert.Equal(Control.MouseFilterEnum.Ignore, sheet.MouseFilter));
             Assert.Empty(godot.Errors.Drain());
         }

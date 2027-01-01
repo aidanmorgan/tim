@@ -128,7 +128,8 @@ public sealed class PlayerWordsTests
         }), "a refusal of the machine");
         PlainWords.AssertPlain(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage), "a refused place");
         PlainWords.AssertPlain(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)), "a refused connection");
-        PlainWords.AssertPlain(Enum.GetValues<WorkshopConnectionDomain>().Select(domain => ConnectionKinds.RemoveLabel(domain, true, "Weight")), "a row of the panel");
+        PlainWords.AssertPlain(from there in ConnectionKinds.InToolOrder from tool in ConnectionKinds.InToolOrder where there != tool
+            select ConnectionKinds.OtherKind(there, tool), "a connection of another kind");
     }
 
     /// <summary>P3. A name inside a sentence about a part is one that the player can find: a socket of this part, a part of the game, or Run.

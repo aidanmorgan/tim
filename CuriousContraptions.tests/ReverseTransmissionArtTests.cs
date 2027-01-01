@@ -113,9 +113,12 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
             Assert.Equal(authored[0], input.Transform);
             Assert.Equal(authored[1], output.Transform);
             Assert.Equal(authored[2], pulley.Transform);
-            await scene.ChangeConnectionAsync(ReverseTransmissionTests.Drive(3, 4), false);
+            Frame();
+            var built = scene.World.Construction.Connections.ToArray();
+            await scene.TakeStrandAway();
+            var taken = Assert.Single(built.Except(scene.World.Construction.Connections));
             Assert.StartsWith("Disconnected: ", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString(), StringComparison.Ordinal);
-            await scene.ChangeConnectionAsync(ReverseTransmissionTests.Drive(3, 4), true);
+            await scene.LayStrand(taken);
             Assert.StartsWith("Connected: ", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString(), StringComparison.Ordinal);
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
