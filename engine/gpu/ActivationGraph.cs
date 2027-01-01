@@ -96,7 +96,8 @@ internal sealed class ActivationGraph
         ActivationSensor.Orientation => node.Sensor.Value,
         ActivationSensor.Passage => node.Passage.Value,
         ActivationSensor.Integrity => node.Integrity.Value,
-        _ => 0
+        ActivationSensor.None => 0,
+        _ => throw new ArgumentOutOfRangeException(nameof(sensor), sensor, null)
     };
 
     private int[] Rows(Func<ActivationNodeRoute, bool> selects, out ActivationNodeDeclaration[] owners)
@@ -194,7 +195,8 @@ internal sealed class ActivationGraph
         SignalTerminal.Input => route.Input is not (ActivationInput.None or ActivationInput.Memory),
         SignalTerminal.Set => route.Signal.Sets,
         SignalTerminal.Reset => route.Signal.Resets,
-        _ => false
+        SignalTerminal.Output or SignalTerminal.Crossing => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(terminal), terminal, null)
     };
 
     private static SignalTerminal Terminal(in ActivationEdge edge) =>

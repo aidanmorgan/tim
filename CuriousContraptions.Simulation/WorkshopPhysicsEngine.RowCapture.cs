@@ -160,6 +160,13 @@ internal sealed partial class WorkshopPhysicsEngine
                     transmission.Impulse = transmission.ConstraintKind == TransmissionConstraintKind.NonPositiveVelocity
                         ? -impulses[r] : impulses[r];
                     break;
+                // No owner reads the impulse of these rows.
+                case RowSourceTable.Couplings or RowSourceTable.Actuators or RowSourceTable.ContactWorks or RowSourceTable.AirflowSources or
+                    RowSourceTable.ElectricalSources or RowSourceTable.Blades or RowSourceTable.Surfaces or RowSourceTable.ContactPairs or
+                    RowSourceTable.RowSources:
+                    break;
+                default:
+                    throw new InvalidOperationException($"Undefined row source table {key.Table}.");
             }
         }
     }

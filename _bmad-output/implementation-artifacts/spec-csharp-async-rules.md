@@ -17,21 +17,34 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 |---|---|
 | First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
 | Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
-| Third, the next C# slice | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails; the free switches over enums (IDE0010, IDE0072); the free findings of IDE1006 and CA1802 |
-| After `play-next` is merged | `NativeClient` |
-| When the held files are free, with one full round | the held findings; VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on |
+| Third, this slice (`csharp-rules-2`) | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); IDE0031 and IDE1006 on; the free switches over enums (IDE0010, IDE0072); the free findings of CA1802, IDE0004 and IDE0062; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
+| When the held files are free, with one full round | the findings under "What still holds a rule off"; IDE0004, IDE0010, IDE0044, IDE0062, IDE0072 and CA1802 go on, each in the commit that brings it to zero |
+
+These parts are slices of their own. None of them has started:
+
+| Later slice | What it holds | Waits for |
+|---|---|---|
+| Blocking waits and unkept tasks, whole (owner: the implementer of this record) | VSTHRD002 and VSTHRD110 go on. VSTHRD110: 30 findings, 28 in `ui/` and 2 in `PalettePlacementTests`; the owner of a press keeps its task. VSTHRD002, held: `PalettePlacementTests` 840, 899, 912; `PressOrderTests` 461; `WorkshopHintTests` 44; `EventRingProducerTests` 751, 752. Free, but done together with them because they share their callers: `KeepingTests.Ended` 1269 and `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126, which becomes `CreateAsync` and `await using` | `play-next` for the first three files, `random-machines` for `EventRingProducerTests` |
+| Static state | `DeclaredPhysics` (`engine/gpu/DeclaredPhysics.cs` 19, 20) keeps the catalogue's physics in two writable statics: 78 uses in 26 files of the game, 410 in 111 test files. With it a guard test: a writable static stands only in the type that holds the program's entry point. That test also meets `PluginsCallback._initializer` (read by a callback from unmanaged code, so it needs a check in Chrome), `HollowContactQuery.searchDistances`, `ElementPortCatalogue` 301, `PuzzleCatalogue` 13 and `Harness.Passed` in `VerifyPolicy` | a time when few lanes are open, because it changes 137 files; `unused-csharp` for the two catalogues |
+| Typed identities in the memory layout | about 50 lines that hand a raw `ulong` to `CompiledMemoryLayout` 114 to 121 and `CompiledRuntimeContracts` 174 to 181. The types exist already: `PrismaticConstraintId`, `RevoluteConstraintId`, `CompliantSurfaceId`, `MechanicalTransmissionId`. The other raw identities follow: `ActivationGraph` 20 and 71, `ScalarObservations`, `WorkshopSavePrevalidation`, `AirflowSceneValidation` 103, `PhysicsDeclarations` 671, `FluidContractValues` 13, `ElementMetadata` 11, `PartDefinition` 38 | `random-machines`, which changes the solver files that call the layout |
 
 The rules that stay off have their reasons beside them in `.editorconfig`. IDE0370 stays off for good: it calls the `!` in `private PhysicsTickInputs _rowInputs = null!;` (`WorkshopPhysicsEngine.RowCapture.cs` 27) needless, and without it the compiler refuses the line (CS8625).
 
-# IDE0004 is NOT enforced
+# What still holds a rule off
 
-The second part repairs needless casts in the free files, but the rule stays off: a new needless cast passes the build. Measured on the merge with main `a733a16c`, 100 findings wait in 14 files:
+Until a rule is on, a new finding of it passes the build. Measured on the merge of `efb064f8` (unused-csharp) into `csharp-rules-2`. These are all findings that are left, except those of the later slices above:
 
-| Waits for | Findings, by file |
-|---|---|
-| `random-machines` and `cylinder-extent`, which both change these files: 76 | `PlacementPoseTests` 23, `CompoundMassAndRollingTests` 12, `VisibleSolidColliderTests` 11, `WeightTests` 8, `EventRingProducerTests` 6, `OrientationSensorTests` 5, `PressurePlateTests` 4, `WorkshopPhysicsEngineTests` 3, `DominoGuardTests` 2, `TrampolineTests` 2 |
-| `play-next`: 6 | `WorkshopHintTests` 4, `WorkshopIntegrationHarnessTests` 1, `ui/WorkshopGuidance.cs` 1 |
-| Left at main's text, because it belonged to another lane: 18 | `WorkshopPhysicsLawTests` 18. No open lane changes it now, so the next C# slice can take it |
+| Rule | Places | Waits for |
+|---|---|---|
+| IDE0010, 2 | `Simulation/Rows/`: `BudgetResolver` 257, `FiniteWorkAdmission` 42 | the lanes that work in `Simulation/Rows/` |
+| IDE0072, 9 | `Simulation/Rows/`: `DriveLedger` 52, `ExactRowSolver.Ascent` 122, `ExactRowSolver` 706, 850, 988, `IslandKernel` 385, `RowTable` 188, 200; `ui/WorkshopStrands.cs` 358 | the same, and the strand lanes |
+| IDE0004, 76 | `PlacementPoseTests` 23, `CompoundMassAndRollingTests` 12, `VisibleSolidColliderTests` 11, `WeightTests` 8, `EventRingProducerTests` 6, `OrientationSensorTests` 5, `PressurePlateTests` 4, `WorkshopPhysicsEngineTests` 3, `DominoGuardTests` 2, `TrampolineTests` 2 | `random-machines` |
+| IDE0044, 1 | `WorkshopPhysicsEngine.Airflow.cs` 54 | `random-machines` |
+| IDE0062, 4 | `OrientationSensorTests` 321, `TrampolineTests` 865, `WeightTests` 170, `WorkshopPhysicsEngineTests` 19 | `random-machines` |
+| CA1802, 2 | `TrampolineTests` 2114, `WeightTests` 304 | `random-machines` |
+| VSTHRD110, 30 | 28 in `ui/`, 2 in `PalettePlacementTests` | the later slice "Blocking waits and unkept tasks, whole" |
+
+IDE0010 and IDE0072 go on for the game and the tools only (owner): the test projects get `none` in their own sections.
 
 # Blocking waits, second part
 
@@ -54,7 +67,7 @@ rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\
 |---|---|
 | `EventRingProducerTests` 750 to 752, 849, 850; `PressOrderTests` 461; `WorkshopHintTests` 44; `PalettePlacementTests` 840, 899, 912, 1499 | held files |
 | `KeepingTests` `Ended`, 1269 | part of the held `PalettePlacementTests` class, whose `InTurn` is synchronous |
-| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: after `play-next` is merged, which changes some of those files.** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
+| `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. **Scheduled: the later slice "Blocking waits and unkept tasks, whole".** The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
 | `CSharpStaticGateTests.Run` 387 to 389 | lists the repository's files for `Files`, a static field from which other static fields are computed. A static initializer cannot await |
 | `PartRegistryTests` 421 | deliberate, on an event and not on a Task: the test is about a finalizer that stands still |
 | `PortableAnimationTests` 648, `worker.Join()` | deliberate: the test measures time and allocations on a thread of its own, which ends before the results are read. The Task that the thread runs is awaited, so its failure is seen |
@@ -67,9 +80,79 @@ rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\
 - `CSharpStaticGateTests` requires the two analyzer assemblies in every compile, so the package cannot fall out unseen.
 - `PluginsCallback.cs` names a search path because CA5392 asks for one. libgodot is linked into the page, and nothing is searched for.
 
+# What the tests prove
+
+| Test | Proves |
+|---|---|
+| `IdentityTests.AFinishedRunNamesTheFailureOfItsLastSampleInItsHeader` | a finished run disposes its sampler before it writes the header, which names the failure of the last sample |
+| `IdentityTests.AFailedRunNamesTheFailureOfItsLastSampleInTheErrorOutput` | a failed run names that failure in the error output and throws its own error |
+| `ClosedSetTests` | an enum value is read from its exact name only: no number, no list |
+| `CSharpStaticGateTests` | the rules in `.editorconfig` are the pinned ones, and every compile receives them |
+| `EnumMirrorTests`, `WireEnumMirrorTests` | the enums of the schema, of TypeScript and of C# have the same names and values |
+| `PlayerWordsTests` | every refusal has a sentence for the player that shows no name from the code |
+| `WorkshopUiFailureTests` | every reason of a refused edit has words, and a defect is logged whole |
+| `PalettePlacementTests.ASwitchedOffButtonSaysWhy` | a button that is off says why |
+| `PresentationRouteTests.NoHandleOfThePartChosenBeforeIsTaken` | a press before the next frame takes no handle of the part chosen before, whether the handles were hidden or chosen for another part |
+| `PalettePlacementTests.ASecondPressInTheSameFrameTakesNoHandleThatIsGone` | two presses within one frame take no handle and report no failure |
+| `BundleValidatorTests.AMisdeclaredGeometryBindingIsRefusedNamingItsField` | a target kind that is none of ours is refused with its field, and the other rules still run |
+| `PalettePlacementTests.TheWordsAboutANumberGoWhileTheMachineStarts` | a click beside a part while the machine starts takes the words about its number away |
+
+The last four failed before their repairs. In the two about handles a hidden handle was taken, and the page reported "Handles of the kind None cannot be dragged". `RotationGizmo.Show` now hides the handles until `Follow` has put them around the part chosen now. The two others are below.
+
+# Switches that throw where they had answered
+
+Three times a default that had answered became a throw that a caller can reach: `PartHandles.None`, `GeometryBindingValidation.Declared` and `Workshop.RunWords`. So every such place in `git diff cd1e31d8 b0c89806 -- '*.cs'` was looked at again, each with the question who can bring the value there. "Before" is what the code at `cd1e31d8` gave, read from it, and at `8eb0eeaa` for its files.
+
+**Repaired**
+
+| Place | Before | Who brings the value | Now |
+|---|---|---|---|
+| `RotationGizmo` handles, `PartHandles.None` | the handles chosen before were taken, with the words "Drag to turn. Shift snaps; Escape cancels." | two presses within one frame | hidden handles cannot be taken |
+| `GeometryBindingValidation.Declared` | null, as its summary says | a package with a target kind that is none of ours; `Target` reports it, and the other rules then run on the same binding | null again, as `Collider or _`. This `_` is meant: the value is refused already, by `Target` |
+| `Workshop.RunWords` | the words of a running machine, for every other phase | `SayWhereThingsStand`, new in `8eb0eeaa`: Run is pressed, a Motor is chosen before the machine answers (phase Starting), its speed cannot be read, and the player clicks beside it | the old words for every phase that we have; only a value that is none throws |
+
+**Cannot be reached**
+
+| Place | Before | Why not |
+|---|---|---|
+| `SignalTopology.Add` | "A level input takes exactly one source." | asked with the four values of its own `Refusal()` |
+| `ClassifyPhysicalPublication` | false | `ValidateResponseHeader` refuses an undefined kind, phase, outcome or reason with a typed fault, when reading and when writing |
+| `CanFaultCommand` | false | own command kind; the reason has passed `ValidateResult` |
+| `AuthorityCommandPhase` | null | own commands only |
+| `WorkshopSchedule.TransitionFor` | null | `DecodeCommand` refuses an unknown command first (`AnUnknownCommandKindIsATypedWireFault`) |
+| `ScheduleControlHeader.ValidatePreparedEndpoint`, `ValidatePlaybackEndpoint` of the animation worker | Building; null | the callers ask `ClosedSet.IsDefined` first |
+| `RowCapture.WriteRowImpulses` | nothing was written | keys of our own rows |
+| `ActivationGraph.SensorId`, `AdmitsTerminal` | 0; false | own table of routes; `PortRoles.TryGetInput` |
+| `ActivationNetwork.ContactClosed`, `Evaluate` | whether the node is latched; nothing happened, as there was no default | `Latched` and `Asserted` are named and still ask that, and `None` still does nothing; the constructor and `SignalBundleValidation` refuse an undefined state; fixed table of routes |
+| `BrowserWorkshopClient`: `PrepareCommand`, `CanProduceCancelResult`, `IsTransientRefusal` | null; null, no phase; false | own commands, and no target to cancel still gives null; a phase that decoding has checked |
+| `PuzzleDefinition.AdmitsSolutionSlot` | false | `Use()` gives three values, all named |
+| `CurrentCatalogue.ParseMode` | false, and then the refusal "Planned mode value belongs to another dimension." | the value comes from a list of exact names; `Lifecycle` is one of them and is refused with the same words |
+| `LifecycleContract`: `Decide`, `Expected`, `ExpectedFailure` | `InvalidMode` with the mode; unchanged, for the other two | checked at the start, or taken from the list of all values |
+| `TestRound.StandIn`, the first switch | `Interrupt`, which threw for a class that it does not know | the caller keeps `First` and `Second` out, and the nine classes that interrupt are named and still go there |
+| `VerifyPolicy`, the layers that a `Route` requires | `CommonLayers` | the two routes that had them are named; the argument is refused before, when it names no route |
+| `RecordedRuns.Voids` | false | the reader takes names only; a damaged record is reported and not used |
+| `RunWishes.PhaseOf`, `WishWords` | null, so an earlier wish or the drawn phase counts; null, so the line says nothing | both still null for a run control; a wish is Run, Reset, Pause, Resume, Step, a cut or a run control |
+| `Workshop`, the words of a held handle | "Drag to turn. Shift snaps; Escape cancels." | since the first repair above a handle is taken only when it shows, and then it is one of the three |
+| `Workshop.ReconcileCommittedUi`, the state | "MACHINE RUNNING" | `IsRuntimePhase` is asked before |
+| `WorkshopKeeping`: `KeptState`, `SaveAnswer` | null; "did not save" | results of `MachineKeeper`, all named |
+| `WorkshopRejectionWords.Stopped` | "Something went wrong" | the reason comes from a checked answer, and every reason is named |
+| `BenchDrawing` | nothing was drawn | there are three kinds of `BenchPaint`, all named |
+
+**Same result as before, written otherwise**: `BundleGeometry.With` (the validator catches the exception as it did), `OfReason` (the 23 named causes are the 23 rows of `ConnectionCauses.Ordered`), `WorkshopKeys.EditOf` and the two lookups in `VerifyPolicy`. `CommandServices.IsCanonical` still answers false. `OwnershipPolicy.RequireDeclared` is a new refusal and no default. `--route` of `VerifyPolicy` takes the exact name only; it took a number too.
+
+**Only the message is new**, they threw before: `GeometryBindings.WithOffset`, `UiCurveValues`, `WorkshopScheduleInstallation`, `WorkshopPhysicsEngine.Chambers`, `MachinePart`, `MachineWorld.Gpu`, `Workbench`, `AuthoredInstanceTemplate.Boolean`, `BrowserWorkshopClient.Schedule` and `.Ui`, `MaterialQueryWorkspace`, `PhysicsDeclarations`, `SupplyAdmission`, `WorkshopSaveCodec`, `WorkshopSimulation`, `WorkshopUi`, `WorkshopWireFlatBuffers.Observation`, `CapabilityInputs`, `LessonFixtures`, `OwnershipOracles`, `Ownership/Program`, `WorkshopBenchPlacement`, `WorkshopRejectionWords` (`Of`, `OfMachine`, `NotBuilt`), `StandIn.Interrupt`, `GasCouplingDomain`.
+
+**Why the classes missed it.** The round on `b0c89806` found `Declared`. `CuriousContraptions.Bundle` had changed, but the 34 classes before it were chosen by hand, and its test project, `tools/BundleElements.Tests`, was not among them. In a slice without a full round the classes now come from the changed projects: every class of the test projects `BundleElements.Tests`, `E2eRunner.Tests` and `Coverage.Tests`, and in `CuriousContraptions.tests` every class in a file that changed or that names a type declared in a changed file.
+
+# The maintainability gate
+
+The longer switches of the third part took five members past the gate's limits. The repairs change no behaviour: `RunFaulty` and `Interrupt` in `TestRound.StandIn` and `WriteRowImpulses` in `WorkshopPhysicsEngine.RowCapture.cs` name the values that share an arm in one `or` pattern, and `SourceInventory.CollectDeclarations` and `Main` of `tools/LifecycleContract` each gave a part to a method of its own.
+
 # Open fault: a test process crashed on the finalizer thread
 
 It happened once, on 1 January 2027. What is and is not shown stands in `deferred-work.md`, "A bench test fails now and then on two errors of Godot's test renderer". No line of the second part changes who makes, holds or frees a Godot object, or when. If the crash comes again, run that process's tests in turns on this branch and on `166a20c4`.
+
+Another crash refused the first attempt to commit `573d5184`. It is not this one, and has its own entry there: "A commit check failed once because a `dotnet` process crashed after the last gate test".
 
 # Findings that the second part starts from
 
@@ -103,4 +186,7 @@ VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or
 # Checks
 
 - Planted in a scratch copy, in the test project, which also compiles the package's file: an async lambda passed as an argument for an `Action`, and one assigned to an `Action` of another class. The build refused both with VSTHRD101 and reported nothing else. The control, the same lambda for a `Func<Task>`, passed.
-- The builds, tests, publish and Chrome start on the commit stand in the hand-back.
+- On the merge of 49272c4d into `csharp-rules-2`, before its commit: the five strict builds without a warning; the maintainability gate with 0 violations; `tools/LifecycleContract` with 474 checks and 0 failures; 34 affected test classes with 2,872 passed, 0 failed, 0 skipped (2,362 in 16 classes of `CuriousContraptions.tests`, 416 in 14 of `tools/E2eRunner.Tests`, 94 in 4 of `tools/Coverage.Tests`); the policy harness with 78 passed. The rules found one line in main's new code, `ui/WorkshopNumbers.cs` 331 (IDE0031), and it is repaired.
+- On the merge of e86f6088, before its commit: the strict builds without a warning; the maintainability gate with 0 violations; `tools/LifecycleContract` with 474 checks and 0 failures; the policy harness with 78 passed. The rules found nothing in the code of 8eb0eeaa and e86f6088; the one place that needed work was the merge conflict in `ui/WorkshopNumbers.cs`, which took main's text.
+- Five classes ran on that merge, with 1,678 passed, 0 failed, 0 skipped: `BundleValidatorTests` (86), and `PalettePlacementTests`, `PresentationRouteTests`, `CSharpStaticGateTests` and `WireSchemaGuards` (1,592 together). They hold the new and repaired cases and the gates that read the compiler logs. No other class ran before the commit. The full round on the commit covers the rest, and the slice is not ready to push without it.
+- The round and the Chrome checks stand in the hand-back.

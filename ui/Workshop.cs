@@ -53,7 +53,7 @@ public partial class Workshop : Node3D
     private readonly List<WorkshopConstruction> _undo = new(16);
     /// <summary>The number of the last request, so that a late answer to a Cancel knows whether its request still waits.</summary>
     private int _request;
-    private bool _gpuPending
+    private bool GpuPending
     {
         get;
         set
@@ -67,7 +67,7 @@ public partial class Workshop : Node3D
     /// <see cref="CanEdit"/>: what is asked for in the meantime waits its turn (<see cref="Ask"/>).</summary>
     private bool Builds => !_inRun &&
         World.WorkshopPhase is WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Resetting;
-    private bool CanEdit => Builds && World.WorkshopPhase == WorkshopSimulationPhase.Building && !_gpuPending && _finishing is null;
+    private bool CanEdit => Builds && World.WorkshopPhase == WorkshopSimulationPhase.Building && !GpuPending && _finishing is null;
     /// <summary>Whether the last change is on its way: from the search for the place of a click or a release until the machine's answer.</summary>
     private bool Checks => Builds && !CanEdit;
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
@@ -185,7 +185,7 @@ public partial class Workshop : Node3D
             unavailable = "GPU UNAVAILABLE";
             await World.InitializeWorkshop(ClientFactory);
             if (_workshopUiRemoved) return;
-            _gpuPending = false;
+            GpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
             await AskToBuild(OpenLastAsync);
@@ -201,8 +201,8 @@ public partial class Workshop : Node3D
             _observation?.Retire(error.ToString());
             if (_workshopUiRemoved) return;
             // The labels do not exist yet when making the interface is what failed.
-            if (_status is not null) _status.Text = error.Message;
-            if (_state is not null) _state.Text = unavailable;
+            _status?.Text = error.Message;
+            _state?.Text = unavailable;
             throw;
         }
     }
@@ -577,7 +577,8 @@ public partial class Workshop : Node3D
             {
                 PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
                 PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
-                _ => "Drag to turn. Shift snaps; Escape cancels."
+                PartHandles.Turn => "Drag to turn. Shift snaps; Escape cancels.",
+                PartHandles.None or _ => throw new System.Diagnostics.UnreachableException($"Handles of the kind {_rotationGizmo.Shown} cannot be dragged.")
             };
             return true;
         }
@@ -741,7 +742,7 @@ public partial class Workshop : Node3D
     }
     private async Task<bool> SendRunAsync()
     {
-        _gpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        GpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         string? refusal = null;
         try
         {
@@ -760,7 +761,7 @@ public partial class Workshop : Node3D
             if (World.WorkshopPhase == WorkshopSimulationPhase.Building) _runWishes.Close();
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; ShowCommittedUi(refusal); } }
     }
 
     /// <summary>The page after an answered Run or Reset. The words of a refusal come last, so that the committed state does not
@@ -781,7 +782,7 @@ public partial class Workshop : Node3D
         if (_cancelPending) return;
         _cancelPending = true;
         var overdue = _request;
-        bool StillWaits() => !_workshopUiRemoved && _gpuPending && _request == overdue && !_runWishes.Has(WorkshopCommandKind.Reset);
+        bool StillWaits() => !_workshopUiRemoved && GpuPending && _request == overdue && !_runWishes.Has(WorkshopCommandKind.Reset);
         try
         {
             var cancelled = await World.CancelPendingWorkshop();
@@ -792,7 +793,7 @@ public partial class Workshop : Node3D
     }
     private async Task<bool> SendResetAsync(string? afterwards)
     {
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        GpuPending = true; RefreshPalette(); RefreshLayers();
         var words = afterwards;
         try
         {
@@ -805,7 +806,7 @@ public partial class Workshop : Node3D
             return true;
         }
         catch (Exception error) { words = WorkshopUiFailure.Report(error, Diagnostics); return false; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(words); } }
+        finally { if (!_workshopUiRemoved) { GpuPending = false; ShowCommittedUi(words); } }
     }
 
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>
@@ -835,24 +836,34 @@ public partial class Workshop : Node3D
             WorkshopSimulationPhase.Paused => "MACHINE PAUSED",
             WorkshopSimulationPhase.Completed => "TIME TO TINKER",
             WorkshopSimulationPhase.Faulted => "THE MACHINE STOPPED",
-            _ => "MACHINE RUNNING"
+            WorkshopSimulationPhase.Running => "MACHINE RUNNING",
+            WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or WorkshopSimulationPhase.Building or
+                WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or
+                WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
         };
         _status.Text = RunWords(phase);
     }
 
+    private const string NoMachineRuns = "No machine runs in this phase.";
+
+    /// <summary>What the line says of a Run in this phase. The player uses a Run from the press on, so a machine that is still on its way into
+    /// or out of it has the words of one that runs.</summary>
     private string RunWords(WorkshopSimulationPhase phase) => phase switch
     {
         WorkshopSimulationPhase.Paused => "Paused. Resume goes on. Step goes on by a moment.",
         WorkshopSimulationPhase.Completed => $"The Run is over after {World.Construction.Settings.RunLength.Seconds:0.##} s. Press Back to building to change the machine.",
         WorkshopSimulationPhase.Faulted => WorkshopRejectionWords.Stopped(World.AuthorityFault),
-        _ => RunningWords
+        WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Uninitialized or WorkshopSimulationPhase.Initializing or
+            WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or
+            WorkshopSimulationPhase.Resetting or WorkshopSimulationPhase.Disposed => RunningWords,
+        _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, null)
     };
 
     private void SetBuildUi()
     {
         ShowRunButton();
         RefreshRecoveryControls();
-        _state.Text = _gpuPending ? OneMoment : "BUILD MODE";
+        _state.Text = GpuPending ? OneMoment : "BUILD MODE";
         _precision.Editable = true;
         SayWhatCanBeDone();
     }
@@ -889,14 +900,14 @@ public partial class Workshop : Node3D
         // Reconcile on the committed transition. Words written since the page began to wait are an answer, and stay.
         var phase = World.WorkshopPhase;
         var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
-        if (!_gpuPending && (settled || _waiting is not null))
+        if (!GpuPending && (settled || _waiting is not null))
         {
             var answer = settled || _status.Said == _waiting?.Said ? null : _status.Text;
             _waiting = null;
             ShowCommittedUi(answer);
         }
         // A phase on the way, such as Starting, is shown once and not in every frame until it ends.
-        else if (!_gpuPending && phase != _listedPhase) { RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); }
+        else if (!GpuPending && phase != _listedPhase) { RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); }
         KeepRefusalReadable();
         if (!_runWishes.IsEmpty) return;
         _refusal = null;
@@ -939,7 +950,7 @@ public partial class Workshop : Node3D
     /// <summary>The machine takes note that it is put away. Whatever it answers, the browser has been given the save.</summary>
     private async Task<bool> NoteSaveAsync()
     {
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        GpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.AcknowledgeConstructionSave();
@@ -954,7 +965,7 @@ public partial class Workshop : Node3D
     private void FinishFileEdit()
     {
         if (_workshopUiRemoved) return;
-        _gpuPending = false;
+        GpuPending = false;
         if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
         RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }

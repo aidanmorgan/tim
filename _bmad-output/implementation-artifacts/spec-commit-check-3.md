@@ -75,6 +75,8 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 | 10 classes of `tools/E2eRunner.Tests`, with the test round and the impact selection | 331 |
 | `tools/anvil/VerifyPolicy.cs` without arguments | 78 |
 
+**The merge of main `2390e466`** had no conflict. It was made with `git merge --no-commit` and ended with `git commit`, so the commit check scored it like any other commit.
+
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
 **GitHub's build job.** Since `49272c4d` no build uses a shared compiler server, so each compile there starts the compiler anew.

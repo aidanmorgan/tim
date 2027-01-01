@@ -51,7 +51,7 @@ public readonly record struct SupplyNodeDeclaration(SupplyNodeId Id, GpuBodyId O
 /// <summary>One compiled supply edge into its target's <see cref="Input"/> terminal. <see cref="InputOrdinal"/> is the declared input's
 /// position in the target logic node's inputs when that terminal is <see cref="SupplyTerminal.Input"/>, and 0 on every other terminal.</summary>
 public readonly record struct SupplyEdge(SupplyNodeId Source, SupplyNodeId Target, SupplyTerminal Input, int InputOrdinal = 0);
-public readonly record struct SupplyOutput(SupplyNodeId Provider, bool Powered, bool Supplied);
+public readonly record struct SupplyOutput(SupplyNodeId Provider, bool Powered);
 
 /// <summary>Effective outputs of the admitted supply graph at one phase boundary.</summary>
 public readonly struct SupplyOutputRead
@@ -66,7 +66,6 @@ public readonly struct SupplyOutputRead
         _rows = rows.ToArray();
     }
     public bool IsPowered(SupplyNodeId provider) => Selected(provider).Powered;
-    public bool IsSupplied(SupplyNodeId provider) => Selected(provider).Supplied;
     private SupplyOutput Selected(SupplyNodeId provider)
     {
         if (provider.Value == 0) return default;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
@@ -102,7 +103,7 @@ internal static class RowViewFixtureFile
     private static T Enum<T>(Queue<string> tokens) where T : struct, System.Enum
     {
         var token = tokens.Dequeue();
-        return System.Enum.TryParse<T>(token, ignoreCase: false, out var value) && System.Enum.IsDefined(value) && !int.TryParse(token, out _)
+        return ClosedSet.TryParseName<T>(token, out var value)
             ? value
             : throw new InvalidDataException($"'{token}' is not a {typeof(T).Name}.");
     }

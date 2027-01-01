@@ -49,11 +49,6 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
     public WorkshopConnections With(WorkshopConnection connection) => new([.. _items, connection]);
     public WorkshopConnections Without(GpuBodyId id) => new(_items.Where(link => link.Source != id && link.Target != id).ToArray());
     public WorkshopConnections Without(WorkshopConnection connection) => new(_items.Where(link => link != connection).ToArray());
-    public bool HasSource(GpuBodyId id)
-    {
-        foreach (var link in _items) if (link.Source == id) return true;
-        return false;
-    }
 
     /// <summary>Admits these connections between these parts, outside any puzzle, or refuses the first that does not fit.</summary>
     public void Validate(ISupplyQueries supply, WorkshopInstances instances) => ConnectionAdmission.Require(supply, instances, this, allowed: true);

@@ -16,16 +16,13 @@ public partial class MachineWorld : Node3D
     public PlacementPose Placement { get; init; } = null!;
     public PartRegistry Registry { get; init; } = null!;
     private readonly List<MachinePart> _parts = new(16);
-    private readonly List<MachinePart> _bodies = new(16);
     public IReadOnlyList<MachinePart> Parts { get; }
-    public IReadOnlyList<MachinePart> Bodies { get; }
     public bool Running { get; private set; }
     public int Ticks { get; private set; }
     public PhysicalTime DisplaySimulationTime { get; private set; }
     public MachineWorld()
     {
         Parts = _parts.AsReadOnly();
-        Bodies = _bodies.AsReadOnly();
         // The world begins each display frame, ahead of its parent: every other node draws from the frame presented here.
         ProcessPriority = -1;
     }

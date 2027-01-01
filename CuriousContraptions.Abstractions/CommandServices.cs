@@ -57,7 +57,8 @@ public static class WorkshopCommandResultRules
             WorkshopCommandOutcome.Faulted => phase == WorkshopSimulationPhase.Faulted &&
                 result.Reason is WorkshopRejection.InvalidRead or WorkshopRejection.IdentityExhausted or
                     WorkshopRejection.Capacity,
-            _ => false
+            WorkshopCommandOutcome.Superseded or WorkshopCommandOutcome.Cancelled => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(result), result.Outcome, null)
         };
         if (!reachable) throw new ArgumentException("Unreachable physical publication result or phase.");
         return result.Outcome == WorkshopCommandOutcome.Applied;
@@ -72,15 +73,26 @@ public static class WorkshopCommandResultRules
             WorkshopCommandKind.Construct => predecessor == WorkshopSimulationPhase.Building,
             WorkshopCommandKind.Step => predecessor == WorkshopSimulationPhase.Paused,
             WorkshopCommandKind.Reset => true,
-            _ => false
+            WorkshopCommandKind.Run or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or WorkshopCommandKind.ConfigureCadence or
+                WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or WorkshopCommandKind.Save or WorkshopCommandKind.ObserveMemory or
+                WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         },
         WorkshopRejection.IdentityExhausted => revision.Value == ulong.MaxValue && kind switch
         {
             WorkshopCommandKind.Construct or WorkshopCommandKind.Reset or WorkshopCommandKind.Step => true,
             WorkshopCommandKind.ConfigureCadence => predecessor == WorkshopSimulationPhase.Building,
-            _ => false
+            WorkshopCommandKind.Initialize or WorkshopCommandKind.Run or WorkshopCommandKind.Dispose or WorkshopCommandKind.Cancel or
+                WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or WorkshopCommandKind.Save or WorkshopCommandKind.ObserveMemory or
+                WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         },
-        _ => false
+        WorkshopRejection.None or WorkshopRejection.Busy or WorkshopRejection.InvalidConstruction or WorkshopRejection.WrongRevision or
+            WorkshopRejection.WrongPhase or WorkshopRejection.GpuAdmission or WorkshopRejection.StaleGeneration or WorkshopRejection.Cancelled or
+            WorkshopRejection.AlreadyCommitted or WorkshopRejection.Capacity or WorkshopRejection.Transport or WorkshopRejection.UnknownRopeSpan or
+            WorkshopRejection.RopeAlreadyCut or WorkshopRejection.UnknownRunControl or WorkshopRejection.ForeignRunControl or
+            WorkshopRejection.RunControlKindMismatch or WorkshopRejection.RunControlOutOfRange => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null)
     };
 
     internal static bool IsRejectedAuthorityExhaustion(WorkshopCommandKind kind, WorkshopCommandResult result, AuthorityRevision revision,
@@ -93,7 +105,10 @@ public static class WorkshopCommandResultRules
         WorkshopCommandKind.Save or WorkshopCommandKind.Run => WorkshopSimulationPhase.Building,
         WorkshopCommandKind.Pause => WorkshopSimulationPhase.Running,
         WorkshopCommandKind.Resume => WorkshopSimulationPhase.Paused,
-        _ => null
+        WorkshopCommandKind.Initialize or WorkshopCommandKind.Construct or WorkshopCommandKind.Reset or WorkshopCommandKind.Dispose or
+            WorkshopCommandKind.Cancel or WorkshopCommandKind.ConfigureCadence or WorkshopCommandKind.Step or WorkshopCommandKind.ObserveMemory or
+            WorkshopCommandKind.CutRope or WorkshopCommandKind.ConfigureRunControl => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 
     public static bool MatchesFaultedRead(WorkshopCommand command, WorkshopResponse response, RuntimeSessionId session,

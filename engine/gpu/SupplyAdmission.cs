@@ -166,6 +166,7 @@ public sealed class SupplyAdmission : ISupplyAdmission
         SupplyTopologyRefusal.ConsumerSources => "A storage, standing draw or continuous work requires at most one potential power source.",
         SupplyTopologyRefusal.StoreRouteTarget =>
             "An energy store on a route feeds drives and reading consumers only, not storage, standing draws or continuous work.",
-        _ => throw new InvalidOperationException("Undefined supply edge refusal."),
+        SupplyTopologyRefusal.StandingDrawSource or SupplyTopologyRefusal.LogicInputsExceeded or _ =>
+            throw new InvalidOperationException($"{refusal.Reason} does not refuse a supply edge."),
     });
 }

@@ -199,7 +199,7 @@ public static class EventRingBuffer
         var replacement = !sameEpoch || ring!.Capacity != header.Capacity;
         var target = replacement ? new EventRingMemory(header.Capacity, header.Epoch) : ring!;
         if (sameEpoch && replacement) CopyRetainedHistory(ring!, target, priorSequence);
-        return new(target, header, copy, replacement);
+        return new(target, header, copy);
     }
 
     private static void CopyRetainedHistory(EventRingMemory source, EventRingMemory target, ulong priorSequence)
@@ -227,9 +227,8 @@ public sealed class PreparedEventRing
     private readonly EventRingMemory _ring;
     private readonly EventRingHeader _header;
     private readonly byte[] _batch;
-    public bool ReplacesRing { get; }
-    internal PreparedEventRing(EventRingMemory ring, EventRingHeader header, byte[] batch, bool replacement)
-    { _ring = ring; _header = header; _batch = batch; ReplacesRing = replacement; }
+    internal PreparedEventRing(EventRingMemory ring, EventRingHeader header, byte[] batch)
+    { _ring = ring; _header = header; _batch = batch; }
     public EventRingMemory Publish()
     {
         for (var offset = EventRingBuffer.HeaderBytes; offset < _batch.Length; offset += EventRingBuffer.SlotBytes)

@@ -94,7 +94,9 @@ public sealed class ActivationNetwork : IActivationProgram
             SignalContactState.Open => false,
             SignalContactState.Closed => true,
             SignalContactState.TimerCounting => timers[_graph.TimerSlot(_graph.Slot(contact.Node))].Phase == ActivationTimerPhase.Counting,
-            _ => values[_graph.Slot(contact.Node)].Phase == ActivationPhase.Latched
+            SignalContactState.Latched or SignalContactState.Asserted =>
+                values[_graph.Slot(contact.Node)].Phase == ActivationPhase.Latched,
+            _ => throw new InvalidOperationException($"Undefined supplied contact state {contact.State}.")
         };
     }
 
@@ -295,6 +297,8 @@ public sealed class ActivationNetwork : IActivationProgram
             case ActivationInput.Memory: Remember(slot); break;
             case ActivationInput.FollowLevel: Follow(slot); break;
             case ActivationInput.CombineLevels: Combine(slot, boundary); break;
+            case ActivationInput.None: break; // A source, a clock or a threshold takes no input.
+            default: throw new InvalidOperationException($"Undefined activation input {_graph.Routes[slot].Input}.");
         }
     }
 

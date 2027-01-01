@@ -11,7 +11,7 @@ public sealed class WorkshopIntegrationHarnessTests
     public async Task FailedFactoryAcquisitionReleasesItsWorkerAndPreservesTheRefusal()
     {
         WorkshopIntegrationHarness? acquired = null;
-        var invalid = WorkshopCadenceSettings.Default() with { Simulation = (SimulationCadence)0 };
+        var invalid = WorkshopCadenceSettings.Default() with { Simulation = 0 };
         await Assert.ThrowsAnyAsync<ArgumentException>(() => WorkshopIntegrationHarness.Initialized(invalid, value => acquired = value));
         var partial = Assert.IsType<WorkshopIntegrationHarness>(acquired);
         Assert.Throws<InvalidOperationException>(() => partial.Simulation);

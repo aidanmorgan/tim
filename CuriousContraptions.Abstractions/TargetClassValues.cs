@@ -63,8 +63,6 @@ public readonly struct TargetMask : IEquatable<TargetMask>
         return false;
     }
 
-    public bool Intersects(TargetMask other) => Intersects(Words, other.Words);
-
     /// <summary>Refuses a mask that does not fit a scene of <paramref name="classes"/> classes: a word count other than the scene's, or
     /// a bit at or past the class count.</summary>
     public void Validate(int classes)

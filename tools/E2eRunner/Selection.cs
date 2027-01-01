@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.E2eRunner;
 
@@ -79,7 +80,7 @@ internal sealed partial class ImpactContext
     public static IReadOnlyList<BundleElement>? BundleElements(string json)
     {
         static TEnum Named<TEnum>(JsonElement value) where TEnum : struct, Enum =>
-            value.GetString() is { } name && Enum.GetNames<TEnum>().Contains(name) ? Enum.Parse<TEnum>(name)
+            ClosedSet.TryParseName<TEnum>(value.GetString(), out var named) ? named
                 : throw new FormatException($"Undefined {typeof(TEnum).Name} '{value}'.");
         try
         {

@@ -2959,6 +2959,50 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         finally { viewport.Free(); }
     }
 
+    /// <summary>A press before the next frame takes no handle of the part chosen before, whether the player hid the handles or chose them for
+    /// another part. failure: within one slow frame, a press turns a part that is no longer chosen. Control: once the handles stand around the
+    /// new part, a press on them turns that part.</summary>
+    [Theory]
+    [InlineData(PartHandles.None)]
+    [InlineData(PartHandles.Turn)]
+    public void NoHandleOfThePartChosenBeforeIsTaken(PartHandles next)
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var (before, now) = (registry.Create(new("rope_anchor")), registry.Create(new("rope_anchor")));
+        (before.Position, now.Position) = (Vector3.Left * 1.2f, Vector3.Right * 1.2f);
+        var viewport = new SubViewport { Size = new(640, 480) };
+        var gizmo = new RotationGizmo();
+        var camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 4f, Position = new(0, 0, 8) };
+        godot.Tree.Root.AddChild(viewport);
+        try
+        {
+            viewport.AddChild(before);
+            viewport.AddChild(now);
+            viewport.AddChild(gizmo);
+            viewport.AddChild(camera);
+            camera.MakeCurrent();
+            var (beforeStood, nowStood) = (before.Basis, now.Basis);
+            gizmo.Show(PartHandles.Turn);
+            gizmo.Follow(before, true, camera);
+            var press = camera.UnprojectPosition(gizmo.HandlePosition(2));
+
+            gizmo.Show(next); // No frame follows.
+            Assert.False(gizmo.Begin(camera, press, 0f));
+            Assert.False(gizmo.Dragging);
+
+            gizmo.Show(PartHandles.Turn);
+            gizmo.Follow(now, true, camera);
+            var handle = gizmo.HandlePosition(2);
+            Assert.True(gizmo.Begin(camera, camera.UnprojectPosition(handle), 0f));
+            var turned = now.GlobalPosition + new Quaternion(Vector3.Back, .5f) * (handle - now.GlobalPosition);
+            Assert.True(gizmo.Drag(camera, camera.UnprojectPosition(turned), false));
+            Assert.True(now.Basis.X.DistanceTo(nowStood.X) > .2f); // A turn of .5 moves the end of the axis by about .5.
+            Assert.Equal(beforeStood, before.Basis);
+        }
+        finally { viewport.Free(); }
+    }
+
     [Fact]
     public void VisibleAuthoredArtworkSetsGizmoRadiusWithoutCollisionPolygonMeshes()
     {

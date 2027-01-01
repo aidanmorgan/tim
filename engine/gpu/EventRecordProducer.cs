@@ -28,9 +28,6 @@ public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, Conta
 /// writes nothing; sequences are assigned only when the device commits (<see cref="EventRingOutbox"/>). It holds no element branch.</summary>
 public sealed class EventRecordProducer
 {
-    /// <summary>The physical-time retention horizon, independent of commit cadence.</summary>
-    public const float HorizonSeconds = .5f;
-
     private readonly Dictionary<ActivationNodeId, ActivationNodeDeclaration> _nodes = new(4);
     private readonly Dictionary<GpuSensorId, ResidenceSensorDeclaration> _captures = new(4);
     private readonly Dictionary<GpuPassageSensorId, GpuEventSourceId> _apertures = new(4);
