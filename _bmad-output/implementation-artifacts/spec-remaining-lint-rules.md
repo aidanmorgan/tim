@@ -48,3 +48,9 @@ The repaired behaviour stands in each function that both sides had changed: the 
   - `prepareIsolation`, with what its own code or the browser threw: an `Error` or a `DOMException`;
   - the end of the page's start, and `create`, `fail` and `activate` in `workshop-client.ts`: these run only after the preparation has ended, when no wait is open, or stop at `requireIsolation`, which throws an `Error`.
 - In the playtest tool, a port that cannot be opened ends the start with its reason. Before, it waited for ever.
+
+# Checks
+
+- On the clean commit `68710fdd`, which holds main at `b1b121d7`: five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 224 passed, 0 failed, 0 skipped (140 in `CuriousContraptions.tests`, 84 in `E2eRunner.Tests`). Recorded as run `20270101T051117.9293740Z-0ea84222`. Logs: `/private/tmp/claude-501/s/627390078414/scratchpad/lint/logs-merge`, the tests' in its folder `tests`.
+- The Node harnesses by themselves, on the merged tree before the commit: 338 passed, 0 failed, 0 skipped.
+- Chrome, on a local publish of `da503e55`, before the merge: 5 of 5 checks passed. It was not repeated on the merged code.
