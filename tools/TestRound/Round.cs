@@ -34,16 +34,17 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
         if (selection.Asked.Count == 0)
             return await FinishAsync([new(FaultKind.NothingToRun, string.Join(", ", options.Classes), "every test asked for is deferred")], clock).ConfigureAwait(false);
 
-        var reuse = passes?.Plan(selection.Asked) ?? Reuse.None(selection.Asked);
+        var reuse = passes is null ? Reuse.None(selection.Asked) : await passes.PlanAsync(selection.Asked).ConfigureAwait(false);
         var slots = Spread.Over(options.Processes, selection with { Asked = reuse.ToRun }, times);
         var runs = (await Task.WhenAll(slots.Select(RunSlotAsync)).ConfigureAwait(false)).SelectMany(slot => slot).ToArray();
         ProcessReport[] reports = [.. runs.Select(run => run.Report)];
         await PrintTotalsAsync(selection.Asked, reuse, reports).ConfigureAwait(false);
         faults = [.. runs.SelectMany(run => run.Faults), .. Completeness.Check(reuse.ToRun, reports)];
         if (faults.Count == 0 && options.Times is not null) RecordedTimes.Save(options.Times, NewTimes(reuse.ToRun, reports));
-        var voided = passes?.VoidedSince(reuse) ?? [];
-        if (faults.Count > 0) passes?.SaveFailures(reuse, FailedClasses.Of(reuse.ToRun, runs));
-        else if (voided.Count == 0) passes?.SavePasses(reuse);
+        if (passes is null) return await FinishAsync(faults, clock).ConfigureAwait(false);
+        var voided = await passes.VoidedSinceAsync(reuse).ConfigureAwait(false);
+        if (faults.Count > 0) await passes.SaveFailuresAsync(reuse, FailedClasses.Of(reuse.ToRun, runs)).ConfigureAwait(false);
+        else if (voided.Count == 0) await passes.SavePassesAsync(reuse).ConfigureAwait(false);
         return await FinishAsync([.. faults, .. voided], clock).ConfigureAwait(false);
     }
 
@@ -105,7 +106,7 @@ internal sealed class Round(RoundOptions options, IReadOnlyList<string> programs
             var rows = reports.Where(report => report.Program == program.Key).SelectMany(report => report.Results).CountBy(row => row.Outcome).ToDictionary();
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{program.Key}: Failed: {rows.GetValueOrDefault(RowOutcome.Failed)}, Passed: {rows.GetValueOrDefault(RowOutcome.Passed)}, Skipped: {rows.GetValueOrDefault(RowOutcome.Skipped)}, Not run: {rows.GetValueOrDefault(RowOutcome.NotRun)}, Total: {rows.Values.Sum()} ({Count(reuse.ToRun, program.Key)}){(reuse.Reused.Count == 0 ? "" : $"; reused: {Count(reuse.Reused, program.Key)}")}")).ConfigureAwait(false);
         }
-        passes?.Print(reuse);
+        if (passes is not null) await passes.PrintAsync(reuse).ConfigureAwait(false);
     }
 
     private static string Count(IReadOnlyList<TestCase> cases, string program)

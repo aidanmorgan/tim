@@ -49,20 +49,20 @@ internal static class SuiteProcess
         var started = DateTimeOffset.UtcNow;
         var clock = Stopwatch.StartNew();
         using var child = ProcessLifecycle.Start(launcher, StartInfo(launch), sink);
-        sampler.Register(child.Id);
+        await sampler.RegisterAsync(child.Id).ConfigureAwait(false);
         var (ended, aborted) = await WaitForRootAsync(child, launch.WallLimit, abort).ConfigureAwait(false);
         StopOutcome? stop = null;
         var lines = new List<string>();
         if (!ended)
         {
-            sampler.Sample();
+            await sampler.SampleAsync().ConfigureAwait(false);
             stop = await ProcessLifecycle.StopAsync(child, grace).ConfigureAwait(false);
             // A root the kill did not end still owns its pid: one more sample finds the children it spawned during the grace.
-            if (stop.Root == RootState.StillRunning) sampler.Sample();
+            if (stop.Root == RootState.StillRunning) await sampler.SampleAsync().ConfigureAwait(false);
             lines.Add($"E2E_RUNNER stop ({(aborted ? "stop requested" : $"wall limit {launch.WallLimit} reached")}): {stop.Detail}");
         }
         var finished = DateTimeOffset.UtcNow;
-        var sweep = sampler.Sweep(child.Id);
+        var sweep = await sampler.SweepAsync(child.Id).ConfigureAwait(false);
         lines.AddRange(sweep.Killed.Select(survivor => $"E2E_RUNNER survivor {survivor.Pid} killed: {survivor.Command}"));
         lines.AddRange(sweep.Failures.Select(failure => "E2E_RUNNER " + Describe(failure)));
         var root = stop?.Root ?? RootState.Ended;

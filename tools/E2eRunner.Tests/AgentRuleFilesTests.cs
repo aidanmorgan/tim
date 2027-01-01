@@ -10,9 +10,9 @@ public sealed partial class AgentRuleFilesTests
     private const string Folder = ".claude/rules";
 
     [Fact]
-    public void EveryRuleFileLoadsForAFileOfTheRepositoryAndItsLinksLeadSomewhere()
+    public async Task EveryRuleFileLoadsForAFileOfTheRepositoryAndItsLinksLeadSomewhere()
     {
-        var files = TestRepository.ListFiles();
+        var files = await TestRepository.ListFilesAsync();
         var rules = files.Where(file => file.StartsWith($"{Folder}/", StringComparison.Ordinal) && file.EndsWith(".md", StringComparison.Ordinal)).ToList();
 
         Assert.NotEmpty(rules);
@@ -33,8 +33,8 @@ public sealed partial class AgentRuleFilesTests
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[gone](../../docs/no-such-file.md)", RuleFault.LinkLeadsNowhere)]
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[from the root](docs/testing-guidance.md)", RuleFault.LinkLeadsNowhere)]
     [InlineData("---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[gone](../../docs/testing-guidance.md#no-such-heading)", RuleFault.AnchorIsMissing)]
-    public void AFaultyRuleFileIsNamedByItsOneFault(string text, RuleFault expected) =>
-        Assert.Equal(expected, Assert.Single(FaultsOf(text, TestRepository.ListFiles())).Kind);
+    public async Task AFaultyRuleFileIsNamedByItsOneFault(string text, RuleFault expected) =>
+        Assert.Equal(expected, Assert.Single(FaultsOf(text, await TestRepository.ListFilesAsync())).Kind);
 
     [Theory]
     [InlineData("../../ui")]
@@ -42,8 +42,8 @@ public sealed partial class AgentRuleFilesTests
     [InlineData("../../docs/testing-guidance.md#failure-notes")]
     [InlineData("../../docs/testing-guidance.md#float-comparison-and-effort-rules")]
     [InlineData("https://example.org/page#part")]
-    public void ALinkToAFileAFolderAnAnchorOrAHeadingIsNoFault(string link) =>
-        Assert.Empty(FaultsOf($"---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[there]({link})", TestRepository.ListFiles()));
+    public async Task ALinkToAFileAFolderAnAnchorOrAHeadingIsNoFault(string link) =>
+        Assert.Empty(FaultsOf($"---\npaths:\n  - \"**/ui/**/*.cs\"\n---\n[there]({link})", await TestRepository.ListFilesAsync()));
 
     [Theory]
     [InlineData("**/ui/**/*.cs", "ui/Workshop.cs", true)]

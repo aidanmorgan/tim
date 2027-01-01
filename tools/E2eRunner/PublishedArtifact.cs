@@ -20,17 +20,17 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
     private static readonly string[] SiteFiles = ["index.html", "404.html", "workshop-isolation-worker.js", ".nojekyll"];
     private static readonly string[] BuildFiles = ["godot.wasm", "godot.pck", "_framework/dotnet.js"];
 
-    public static PublishedArtifact Admit(string root, string directory)
+    public static async Task<PublishedArtifact> AdmitAsync(string root, string directory)
     {
         try
         {
             var full = Path.GetFullPath(directory);
             ArtifactPaths.RequireTree(full);
-            var receipt = JsonSerializer.Deserialize<ArtifactReceipt>(File.ReadAllText(Path.Combine(full, ReceiptName)), JsonOptions)
+            var receipt = JsonSerializer.Deserialize<ArtifactReceipt>(await File.ReadAllTextAsync(Path.Combine(full, ReceiptName)).ConfigureAwait(false), JsonOptions)
                 ?? throw Invalid("The artifact receipt is null.");
             RequireReceipt(receipt);
             var artifact = new PublishedArtifact(full, receipt);
-            artifact.Verify(root);
+            await artifact.VerifyAsync(root).ConfigureAwait(false);
             return artifact;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
@@ -39,32 +39,32 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
         }
     }
 
-    public static PublishedArtifact Record(string root, string directory, string revision, string run, string attempt)
+    public static async Task<PublishedArtifact> RecordAsync(string root, string directory, string revision, string run, string attempt)
     {
         var artifact = new PublishedArtifact(Path.GetFullPath(directory), new ArtifactReceipt(revision, run, attempt, ""));
         RequireProvenance(artifact.Receipt);
-        ArtifactSource.RequireApplicable(root, revision);
+        await ArtifactSource.RequireApplicableAsync(root, revision).ConfigureAwait(false);
         ArtifactPaths.RequireTree(artifact.Directory);
         artifact.RequireFiles();
         artifact = artifact with { Receipt = artifact.Receipt with { BundleIdentity = BundleManifest.Compute(artifact.BundleDirectory).Identity } };
-        File.WriteAllText(Path.Combine(artifact.Directory, ReceiptName), JsonSerializer.Serialize(artifact.Receipt, JsonOptions));
+        await File.WriteAllTextAsync(Path.Combine(artifact.Directory, ReceiptName), JsonSerializer.Serialize(artifact.Receipt, JsonOptions)).ConfigureAwait(false);
         return artifact;
     }
 
-    public void Verify(string root)
+    public async Task VerifyAsync(string root)
     {
-        try { VerifyCore(root); }
+        try { await VerifyCoreAsync(root).ConfigureAwait(false); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
             throw Invalid($"Cannot verify artifact: {error.Message}");
         }
     }
 
-    private void VerifyCore(string root)
+    private async Task VerifyCoreAsync(string root)
     {
         ArtifactPaths.RequireTree(Directory);
         RequireFiles();
-        ArtifactSource.RequireApplicable(root, Receipt.SourceRevision);
+        await ArtifactSource.RequireApplicableAsync(root, Receipt.SourceRevision).ConfigureAwait(false);
         if (BundleManifest.Compute(BundleDirectory).Identity != Receipt.BundleIdentity)
             throw Invalid("The published bundle differs from its CI receipt.");
     }

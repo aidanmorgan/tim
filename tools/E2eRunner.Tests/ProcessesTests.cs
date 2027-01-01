@@ -17,21 +17,21 @@ public sealed class ProcessesTests
     public enum ReceiverKind { Captured, Sink }
 
     [Fact]
-    public void FinishedCommandReturnsItsExitCodeAndOutputs()
+    public async Task FinishedCommandReturnsItsExitCodeAndOutputs()
     {
-        var result = Processes.Run("sh", ["-c", "echo out; echo err >&2; exit 3"]);
+        var result = await Processes.RunAsync("sh", ["-c", "echo out; echo err >&2; exit 3"]);
         Assert.Equal((3, "out\n", "err\n"), (result.ExitCode, result.Output, result.Error));
     }
 
     // L1: a program absent from PATH, and a program whose working directory is missing, are ProcessNotStarted naming the program,
     // the cause and the remedy. Control: the same program in an existing directory starts.
     [Fact]
-    public void AProgramThatCannotStartIsAProcessNotStartedRefusal()
+    public async Task AProgramThatCannotStartIsAProcessNotStartedRefusal()
     {
-        Assert.Equal(0, Processes.Run("sh", ["-c", "exit 0"]).ExitCode);
-        var absent = Assert.Throws<RunnerException>(() => Processes.Run("e2e-runner-absent-program", []));
+        Assert.Equal(0, (await Processes.RunAsync("sh", ["-c", "exit 0"])).ExitCode);
+        var absent = await Assert.ThrowsAsync<RunnerException>(() => Processes.RunAsync("e2e-runner-absent-program", []));
         var missing = Path.Combine(Path.GetTempPath(), "e2e-missing-" + Guid.NewGuid().ToString("N"));
-        var noDirectory = Assert.Throws<RunnerException>(() => Processes.Run("sh", ["-c", "exit 0"], missing));
+        var noDirectory = await Assert.ThrowsAsync<RunnerException>(() => Processes.RunAsync("sh", ["-c", "exit 0"], missing));
         Assert.Equal(RunnerError.ProcessNotStarted, absent.Error);
         Assert.Equal(RunnerError.ProcessNotStarted, noDirectory.Error);
         Assert.StartsWith("ProcessNotStarted: e2e-runner-absent-program could not start (", absent.Message, StringComparison.Ordinal);
@@ -42,19 +42,19 @@ public sealed class ProcessesTests
     // L4 (real): a tree past its limit is killed once; the refusal says so and the grandchild is gone. Elapsed < 30 s and the 5 s
     // reap poll are generous stall guards (1 s limit plus 5 s grace), not timing assertions.
     [Fact]
-    public void CommandPastItsLimitIsRefusedAndItsWholeTreeKilled()
+    public async Task CommandPastItsLimitIsRefusedAndItsWholeTreeKilled()
     {
         var scratch = Directory.CreateTempSubdirectory("e2e-processes-");
         try
         {
             var pidFile = Path.Combine(scratch.FullName, "child.pid");
             var clock = Stopwatch.StartNew();
-            var refusal = Assert.Throws<RunnerException>(() =>
-                Processes.Run("sh", ["-c", $"sleep 60 & echo $! > '{pidFile}'; wait"], scratch.FullName, TimeSpan.FromSeconds(1)));
+            var refusal = await Assert.ThrowsAsync<RunnerException>(() =>
+                Processes.RunAsync("sh", ["-c", $"sleep 60 & echo $! > '{pidFile}'; wait"], scratch.FullName, TimeSpan.FromSeconds(1)));
             Assert.Equal(RunnerError.ProcessTimedOut, refusal.Error);
             Assert.EndsWith("its process tree was killed.", refusal.Message, StringComparison.Ordinal);
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"refused after {clock.Elapsed}");
-            var child = int.Parse(File.ReadAllText(pidFile).Trim(), CultureInfo.InvariantCulture);
+            var child = int.Parse((await File.ReadAllTextAsync(pidFile, TestContext.Current.CancellationToken)).Trim(), CultureInfo.InvariantCulture);
             Assert.True(Gone(child), $"the grandchild sleep {child} survived the kill");
         }
         finally { scratch.Delete(true); }
@@ -63,11 +63,11 @@ public sealed class ProcessesTests
     // L4 (fake): a root the kill does not end is ProcessNotStopped after one limit wait, one kill and one grace wait, with no output
     // wait (its captured text is discarded).
     [Fact]
-    public void ACommandWhoseRootSurvivesTheKillIsNotStopped()
+    public async Task ACommandWhoseRootSurvivesTheKillIsNotStopped()
     {
         using var child = new FakeChild([RootAnswer.AtLimit, RootAnswer.AtLimit]);
         var limit = TimeSpan.FromSeconds(1);
-        var refusal = Assert.Throws<RunnerException>(() => Processes.Run(new FakeLauncher(child).Launch, Grace, "stuck", ["--forever"], null, limit));
+        var refusal = await Assert.ThrowsAsync<RunnerException>(() => Processes.RunAsync(new FakeLauncher(child).Launch, Grace, "stuck", ["--forever"], null, limit));
         Assert.Equal(RunnerError.ProcessNotStopped, refusal.Error);
         Assert.Equal(["root wait", "kill tree", "root wait"], child.Events);
         Assert.Equal([limit, Grace], child.RootWaits);
@@ -76,7 +76,7 @@ public sealed class ProcessesTests
 
     // L5 control: a root that exited with its output complete returns its exit code and the exact text of each stream.
     [Fact]
-    public void ACommandWhoseOutputEndsReturnsItsResult()
+    public async Task ACommandWhoseOutputEndsReturnsItsResult()
     {
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.Ended]) { ExitCode = 7 };
         var launcher = new FakeLauncher(child, receiver =>
@@ -84,18 +84,18 @@ public sealed class ProcessesTests
             receiver.Write(OutputStream.Standard, "out\0");
             receiver.Write(OutputStream.Error, "err");
         });
-        var result = Processes.Run(launcher.Launch, Grace, "fake", [], null, Processes.DefaultLimit);
+        var result = await Processes.RunAsync(launcher.Launch, Grace, "fake", [], null, Processes.DefaultLimit);
         Assert.Equal(new ProcessResult(7, "out\0", "err"), result);
     }
 
     // L5: a root that exited while its output stays open is ProcessTimedOut, after one output wait bounded by the time left (at least
     // the grace, at most the limit; here almost the whole limit, as the fake run takes milliseconds), and nothing is killed.
     [Fact]
-    public void ACommandWhoseOutputOutlivesItIsRefused()
+    public async Task ACommandWhoseOutputOutlivesItIsRefused()
     {
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.StillOpen]);
         var limit = TimeSpan.FromMinutes(10);
-        var refusal = Assert.Throws<RunnerException>(() => Processes.Run(new FakeLauncher(child).Launch, Grace, "fake", [], null, limit));
+        var refusal = await Assert.ThrowsAsync<RunnerException>(() => Processes.RunAsync(new FakeLauncher(child).Launch, Grace, "fake", [], null, limit));
         Assert.Equal(RunnerError.ProcessTimedOut, refusal.Error);
         Assert.EndsWith("it exited but its output stayed open.", refusal.Message, StringComparison.Ordinal);
         Assert.InRange(Assert.Single(child.OutputWaits), limit - StallGuard, limit);
@@ -104,10 +104,10 @@ public sealed class ProcessesTests
 
     // L5 boundary: at a zero limit an exited root's complete output is still drained, for exactly the grace.
     [Fact]
-    public void AZeroLimitStillDrainsForTheGrace()
+    public async Task AZeroLimitStillDrainsForTheGrace()
     {
         using var child = new FakeChild([RootAnswer.Exited], [OutputAnswer.Ended]);
-        var result = Processes.Run(new FakeLauncher(child).Launch, Grace, "fake", [], null, TimeSpan.Zero);
+        var result = await Processes.RunAsync(new FakeLauncher(child).Launch, Grace, "fake", [], null, TimeSpan.Zero);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal([Grace], child.OutputWaits);
     }
@@ -244,11 +244,25 @@ public sealed class ProcessesTests
     {
         if (!File.Exists(pidFile)) return;
         var pid = File.ReadAllText(pidFile).Trim();
-        if (pid.Length > 0) Processes.Run("sh", ["-c", $"kill -9 {pid} 2>/dev/null; true"]);
+        if (pid.Length > 0) Kill(int.Parse(pid, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Sends SIGKILL to one process; one that is already gone is ignored.</summary>
+    internal static void Kill(int pid)
+    {
+        using var process = Find(pid);
+        process?.Kill();
+    }
+
+    /// <summary>The process with this pid, or null when no process has it.</summary>
+    private static Process? Find(int pid)
+    {
+        try { return Process.GetProcessById(pid); }
+        catch (ArgumentException) { return null; }
     }
 
     /// <summary>The process no longer runs. On Linux a killed orphan can stay a zombie until an init without reaping (a container's)
-    /// collects it, so /proc's state Z counts as gone; elsewhere `kill -0` must fail. A killed process gets 5 seconds to go.</summary>
+    /// collects it, so /proc's state Z counts as gone; elsewhere no process may have the pid. A killed process gets 5 seconds to go.</summary>
     internal static bool Gone(int pid) => SpinWait.SpinUntil(() => !Running(pid), TimeSpan.FromSeconds(5));
 
     private static bool Running(int pid)
@@ -261,6 +275,7 @@ public sealed class ProcessesTests
             catch (IOException) { return false; } // the process (and its /proc entry) is gone
             return fields[(fields.LastIndexOf(')') + 2)..][0] != 'Z';
         }
-        return Processes.Run("sh", ["-c", $"kill -0 {pid.ToString(CultureInfo.InvariantCulture)}"]).ExitCode == 0;
+        using var process = Find(pid);
+        return process is not null;
     }
 }

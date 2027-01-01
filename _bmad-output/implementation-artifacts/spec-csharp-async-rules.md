@@ -15,16 +15,38 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 
 | Part | Rules |
 |---|---|
-| This one | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
-| The second, with one full round | VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0040, IDE0044, IDE0062, IDE0072, IDE0251, IDE0330, IDE0370, IDE1006, CA1802 |
+| First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
+| Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
+| Third | the free switches over enums (IDE0010, IDE0072), and the free findings of IDE1006 and CA1802 |
+| When the held files are free, with one full round | the held findings; VSTHRD002, VSTHRD110, IDE0004, IDE0010, IDE0031, IDE0044, IDE0062, IDE0072, IDE1006 and CA1802 go on |
 
-The rules that stay off have their reasons beside them in `.editorconfig`.
+The rules that stay off have their reasons beside them in `.editorconfig`. IDE0370 stays off for good: it calls the `!` in `private PhysicsTickInputs _rowInputs = null!;` (`WorkshopPhysicsEngine.RowCapture.cs` 27) needless, and without it the compiler refuses the line (CS8625).
+
+# Blocking waits, second part
+
+The tools await up to their entry points. Exit codes, output and the order of writes are as they were.
+
+One change of behaviour, in `ProcessSampler` of the E2eRunner. Disposal now waits for a sample that is still being read; the table read's own limit bounds that wait. A failure of a tick's sample other than a refused table read used to end the process. It now ends the sampling and is thrown at disposal.
+
+These waits remain, so VSTHRD002 stays off:
+
+| Place | Why it waits |
+|---|---|
+| `EventRingProducerTests`, `EventRingConsumerTests`, `PressOrderTests`, `WorkshopHintTests`, `PalettePlacementTests` | held files |
+| `KeepingTests` `Ended` | part of the held `PalettePlacementTests` class, whose `InTurn` is synchronous |
+| `WorkshopActivationAnimationTests.NativeClient`: constructor, `Dispose`, `DisposeClient` | about 185 uses in 28 files, some of them held. The repair is `CreateAsync` and `IAsyncDisposable`, with the retirement's Task kept and awaited there |
+
+`PartRegistryTests` keeps one deliberate wait, on an event and not on a Task: the test is about a finalizer that stands still.
 
 # For the reviewer
 
 - One file of our packages breaks VSTHRD101: `GodotTestFramework.cs` of 2dog.xunit, line 95. It is compiled from the package folder and cannot be changed here. Its lambda catches every failure itself. The rule is off for the files in the package folder only, through the list in `Directory.Build.targets` that CA1711 and CA1001 already used. VSTHRD200 stands in that list as well: it is off for this repository, but `.editorconfig` does not reach files outside it, and the package's own default is a warning.
 - `CSharpStaticGateTests` requires the two analyzer assemblies in every compile, so the package cannot fall out unseen.
 - `PluginsCallback.cs` names a search path because CA5392 asks for one. libgodot is linked into the page, and nothing is searched for.
+
+# Open fault: a test process crashed on the finalizer thread
+
+It happened once, on 1 January 2027. What is and is not shown stands in `deferred-work.md`, "A bench test fails now and then on two errors of Godot's test renderer". No line of the second part changes who makes, holds or frees a Godot object, or when. If the crash comes again, run that process's tests in turns on this branch and on `166a20c4`.
 
 # Findings that the second part starts from
 

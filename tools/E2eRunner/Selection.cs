@@ -36,10 +36,10 @@ internal sealed record Selection(SelectionMode Mode, IReadOnlyList<SelectedSuite
 internal sealed partial class ImpactContext
 {
     private readonly string _root;
-    private readonly Func<string, string?> _readBase;
+    private readonly Func<string, Task<string?>> _readBase;
     private readonly Func<string, string?>? _headOverride;
 
-    public ImpactContext(string root, Func<string, string?> readBase, Func<string, string?>? headOverride = null)
+    public ImpactContext(string root, Func<string, Task<string?>> readBase, Func<string, string?>? headOverride = null)
     {
         _root = root;
         _readBase = readBase;
@@ -57,7 +57,7 @@ internal sealed partial class ImpactContext
 
     public IReadOnlyDictionary<SuiteId, IReadOnlySet<string>> SuiteClosures { get; }
 
-    public string? ReadBase(string path) => _readBase(path);
+    public Task<string?> ReadBaseAsync(string path) => _readBase(path);
 
     public string? ReadHead(string path)
     {
@@ -136,7 +136,7 @@ internal sealed partial class ImpactContext
 internal static class Selector
 {
     /// <summary>The Tier 2 selection for a changed-path set (spec ImpactRules and Selection tasks).</summary>
-    public static Selection Select(IReadOnlyList<string> changedPaths, ImpactContext context)
+    public static async Task<Selection> SelectAsync(IReadOnlyList<string> changedPaths, ImpactContext context)
     {
         ArgumentNullException.ThrowIfNull(changedPaths);
         ArgumentNullException.ThrowIfNull(context);
@@ -150,7 +150,7 @@ internal static class Selector
 
         var headBundle = context.Bundle;
         foreach (var path in changedPaths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-            impacts.Add(Classify(path, context, headBundle, Add));
+            impacts.Add(await Classify(path, context, headBundle, Add).ConfigureAwait(false));
 
         if (impacts.FirstOrDefault(impact => impact.Kind == ImpactKind.Full) is { } trigger)
         {
@@ -164,7 +164,7 @@ internal static class Selector
         return new Selection(SelectionMode.Selected, selected, impacts);
     }
 
-    private static PathImpact Classify(string path, ImpactContext context, IReadOnlyList<ImpactContext.BundleElement>? headBundle,
+    private static async Task<PathImpact> Classify(string path, ImpactContext context, IReadOnlyList<ImpactContext.BundleElement>? headBundle,
         Action<SuiteId, string> add)
     {
         var rule = context.Rules.Resolve(path);
@@ -174,12 +174,12 @@ internal static class Selector
         switch (rule.Kind)
         {
             case ImpactKind.Catalogue:
-                var changedSuites = CatalogueImpact.Changed(context.ReadBase(path), context.ReadHead(path));
+                var changedSuites = CatalogueImpact.Changed(await context.ReadBaseAsync(path).ConfigureAwait(false), context.ReadHead(path));
                 if (changedSuites is null) return Full(FullReason.RunnerItself, "catalogue change is not confined to understood declaration rows");
                 foreach (var changedSuite in changedSuites) add(changedSuite, $"catalogue declaration: {path}");
                 return new(path, ImpactKind.Suite, rule.Name, null, $"{changedSuites.Count} changed declarations");
             case ImpactKind.PackageBuild:
-                return ClassifyBuild(path, context, rule, headBundle, add);
+                return await ClassifyBuildAsync(path, context, rule, headBundle, add).ConfigureAwait(false);
             case ImpactKind.NoBrowserImpact:
                 return new(path, rule.Kind, rule.Name, null, "");
             case ImpactKind.Full:
@@ -203,7 +203,7 @@ internal static class Selector
                 foreach (var part in parts) SelectElement(part, path, headBundle, context.LevelParts, add);
                 return new(path, rule.Kind, rule.Name, null, string.Join(",", parts));
             case ImpactKind.Level:
-                return ClassifyLevels(path, context, rule, add);
+                return await ClassifyLevelsAsync(path, context, rule, add).ConfigureAwait(false);
             case ImpactKind.WorkshopArea:
                 if (ImpactRules.AreaOf(path) is not { } area) return Full(FullReason.Unknown, "not in the area table");
                 if (area == WorkshopArea.AllInteraction) return Full(FullReason.AllInteraction, "every interaction passes through it");
@@ -215,10 +215,10 @@ internal static class Selector
         }
     }
 
-    private static PathImpact ClassifyLevels(string path, ImpactContext context, PathRule rule, Action<SuiteId, string> add)
+    private static async Task<PathImpact> ClassifyLevelsAsync(string path, ImpactContext context, PathRule rule, Action<SuiteId, string> add)
     {
         PathImpact Full(FullReason reason, string detail) => new(path, ImpactKind.Full, rule.Name, reason, detail);
-        var baseLevels = context.ReadBase(path) is { } baseLevelText ? ImpactContext.Levels(baseLevelText) : new Dictionary<LevelId, string>();
+        var baseLevels = await context.ReadBaseAsync(path).ConfigureAwait(false) is { } baseLevelText ? ImpactContext.Levels(baseLevelText) : new Dictionary<LevelId, string>();
         var headLevels = context.ReadHead(path) is { } headLevelText ? ImpactContext.Levels(headLevelText) : new Dictionary<LevelId, string>();
         if (baseLevels is null || headLevels is null) return Full(FullReason.Unknown, "content/puzzles.json does not parse");
         var levels = baseLevels.Keys.Union(headLevels.Keys).Where(level =>
@@ -230,10 +230,10 @@ internal static class Selector
         return new(path, rule.Kind, rule.Name, null, levels.Length == 0 ? "no level changed" : string.Join(",", levels));
     }
 
-    private static PathImpact ClassifyBuild(string path, ImpactContext context, PathRule rule, IReadOnlyList<ImpactContext.BundleElement>? headBundle, Action<SuiteId, string> add)
+    private static async Task<PathImpact> ClassifyBuildAsync(string path, ImpactContext context, PathRule rule, IReadOnlyList<ImpactContext.BundleElement>? headBundle, Action<SuiteId, string> add)
     {
         PathImpact Full(FullReason reason, string detail) => new(path, ImpactKind.Full, rule.Name, reason, detail);
-        var buildParts = BuildImpact.Parts(path, context);
+        var buildParts = await BuildImpact.Parts(path, context).ConfigureAwait(false);
         if (buildParts is null) return Full(FullReason.Build, "unknown/shared build change");
         if (headBundle is null) return Full(FullReason.Unknown, "generated bundle missing");
         foreach (var part in buildParts) SelectElement(part, path, headBundle, context.LevelParts, add);

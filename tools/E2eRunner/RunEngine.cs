@@ -11,8 +11,8 @@ internal sealed record RunOptions(string Root, string OutputDirectory, string Bu
 /// <summary>The run's collaborators, injected so the identity, process and slot behaviour can be tested without Chrome.</summary>
 internal sealed class RunDependencies
 {
-    public required Func<string> SuiteSources { get; init; }
-    public required Action VerifyArtifact { get; init; }
+    public required Func<Task<string>> SuiteSources { get; init; }
+    public required Func<Task> VerifyArtifact { get; init; }
     public required Func<string, IBundleWatcher> Watch { get; init; }
     public required IPortSource Ports { get; init; }
     public required string TsxLoader { get; init; }
@@ -45,7 +45,7 @@ internal static class RunEngine
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(dependencies);
-        dependencies.VerifyArtifact();
+        await dependencies.VerifyArtifact().ConfigureAwait(false);
         var started = DateTimeOffset.UtcNow;
         var runId = FormattableString.Invariant($"{started:yyyyMMddTHHmmssZ}-{Environment.ProcessId}");
         var evidenceRoot = Path.Combine(options.Root, ".anvil", "e2e-runs", runId);
@@ -65,7 +65,7 @@ internal static class RunEngine
             Interlocked.CompareExchange(ref identityChange, $"bundle watcher: {change}", null);
             abort.Cancel();
         };
-        var startSources = dependencies.SuiteSources();
+        var startSources = await dependencies.SuiteSources().ConfigureAwait(false);
         var manifest = BundleManifest.Compute(options.BundleDirectory);
         header["suiteSourceDigest.start"] = startSources;
         header["bundleIdentity.start"] = manifest.Identity;
@@ -95,7 +95,8 @@ internal static class RunEngine
             header["servedCheck.start"] = FormattableString.Invariant($"pass ({manifest.Entries.Count(entry => entry.Serve == ServeStatus.Served)} files)");
 
             var table = new ProcessTable(launcher, ProcessTable.SnapshotLimit);
-            using var sampler = new ProcessSampler(table, TimeSpan.FromSeconds(2));
+            var sampler = new ProcessSampler(table, TimeSpan.FromSeconds(2));
+            await using var sampling = sampler.ConfigureAwait(false);
             IncompleteReason? incomplete = null;
             string? incompleteDetail = null;
 
@@ -105,7 +106,8 @@ internal static class RunEngine
                 var launch = new SuiteLaunch(file.Label, dependencies.SuitePath(file.Label), options.Root, options.OutputDirectory, environment,
                     dependencies.WallLimit, dependencies.TsxLoader);
                 var run = await SuiteProcess.RunAsync(launch, sampler, launcher, ProcessLifecycle.Grace, token).ConfigureAwait(false);
-                double? loadAfter = dependencies.SampleLoad && phase == RunPhase.SerialAlone ? ProcessTable.LoadAverage() : null;
+                double? loadAfter = dependencies.SampleLoad && phase == RunPhase.SerialAlone
+                    ? await ProcessTable.LoadAverageAsync().ConfigureAwait(false) : null;
                 var contended = dependencies.ContentionThreshold is { } threshold && (loadBefore > threshold || loadAfter > threshold);
                 return FileResult.Evaluate(run, options.OutputDirectory, Path.GetFileName(launch.SuitePath), phase, slot,
                     contended ? Observation.Contended : Observation.Clean, loadBefore, loadAfter);
@@ -139,7 +141,7 @@ internal static class RunEngine
             var servedEnd = end.Manifest is { } endManifest
                 ? await endManifest.CheckServedAsync(http, preview.BaseUri, CancellationToken.None).ConfigureAwait(false)
                 : null;
-            preview.Stop();
+            await preview.StopAsync().ConfigureAwait(false);
             header["servedCheck.end"] = servedEnd switch
             {
                 null => "not run: the bundle could not be re-hashed",
@@ -149,12 +151,13 @@ internal static class RunEngine
             };
             header["peakRssBytes"] = sampler.PeakRssBytes.ToString(CultureInfo.InvariantCulture);
             header["sampler"] = SamplerHeader(sampler);
-            return Summarize(options, dependencies, start, end, servedEnd, results, identityChange, incomplete, incompleteDetail, external);
+            return await SummarizeAsync(options, dependencies, start, end, servedEnd, results, identityChange, incomplete, incompleteDetail, external)
+                .ConfigureAwait(false);
         }
         catch (Exception failure)
         {
-            // The paths that leave early stop the preview too (nothing once it is stopped); see PreviewHost.StopAfterFailure.
-            preview.StopAfterFailure(failure);
+            // The paths that leave early stop the preview too (nothing once it is stopped); see PreviewHost.StopAfterFailureAsync.
+            await preview.StopAfterFailureAsync(failure).ConfigureAwait(false);
             throw;
         }
     }
@@ -171,16 +174,16 @@ internal static class RunEngine
 
     /// <summary>Judges and writes the run's summary from its end identity checks and its file results. An end served check that ran
     /// out of time is Incomplete (PreviewNotResponding), not a bundle change.</summary>
-    private static RunSummary Summarize(RunOptions options, RunDependencies dependencies, RunStart start, EndHash end,
+    private static async Task<RunSummary> SummarizeAsync(RunOptions options, RunDependencies dependencies, RunStart start, EndHash end,
         ServedCheck? servedEnd, IReadOnlyList<FileResult> results, string? identityChange, IncompleteReason? incomplete,
         string? incompleteDetail, CancellationToken external)
     {
-        var endSources = dependencies.SuiteSources();
+        var endSources = await dependencies.SuiteSources().ConfigureAwait(false);
         start.Header["bundleIdentity.end"] = end.Manifest?.Identity ?? "not computed";
         start.Header["suiteSourceDigest.end"] = endSources;
 
         var identityDetails = new List<string>();
-        try { dependencies.VerifyArtifact(); }
+        try { await dependencies.VerifyArtifact().ConfigureAwait(false); }
         catch (RunnerException error) { identityDetails.Add(error.Message); }
         if (identityChange is not null) identityDetails.Add(identityChange);
         if (end.Failure is not null) identityDetails.Add(end.Failure);
@@ -218,13 +221,13 @@ internal static class RunEngine
     private static async Task<double?> QuietLoadAsync(RunDependencies dependencies, CancellationToken token)
     {
         if (!dependencies.SampleLoad) return null;
-        var load = ProcessTable.LoadAverage();
+        var load = await ProcessTable.LoadAverageAsync().ConfigureAwait(false);
         if (dependencies.ContentionThreshold is not { } threshold) return load;
         var deadline = DateTimeOffset.UtcNow + dependencies.QuietWait;
         while (load > threshold && DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
-            load = ProcessTable.LoadAverage();
+            load = await ProcessTable.LoadAverageAsync().ConfigureAwait(false);
         }
         return load;
     }
@@ -235,7 +238,7 @@ internal static class RunEngine
         var deadline = DateTimeOffset.UtcNow + limit;
         while (true)
         {
-            var foreign = table.Snapshot().Where(row => row.Command.StartsWith(Toolchain.ChromeBinary, StringComparison.Ordinal) &&
+            var foreign = (await table.SnapshotAsync().ConfigureAwait(false)).Where(row => row.Command.StartsWith(Toolchain.ChromeBinary, StringComparison.Ordinal) &&
                 row.Command.Contains(" --headless", StringComparison.Ordinal)).Select(row => row.Pid).ToArray();
             if (foreign.Length == 0 || DateTimeOffset.UtcNow >= deadline) return foreign;
             await Task.Delay(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);

@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Text.Json;
 
-return StagedTestPolicy.Run();
+return await StagedTestPolicy.RunAsync();
 
 /// <summary>The questions the staged-source rule asks git.</summary>
 internal enum GitQuery { IntentToAdd, StagedForScan, StagedInAnyStatus, Untracked, Ignored }
@@ -42,20 +42,20 @@ internal static class StagedSourceRule
     }.ToFrozenDictionary();
 
     /// <summary>Asks git and decides. A failed query refuses, naming the query and git's error.</summary>
-    public static StagedDecision Decide(Func<string[], GitAnswer> git)
+    public static async Task<StagedDecision> DecideAsync(Func<string[], Task<GitAnswer>> git)
     {
         var failures = new List<string>();
-        string[] Ask(GitQuery query)
+        async Task<string[]> AskAsync(GitQuery query)
         {
-            var answer = git(Queries[query]);
+            var answer = await git(Queries[query]);
             if (answer.Output is not null) return answer.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
             failures.Add(Failure(Queries[query], answer.Error));
             return [];
         }
-        var intentToAdd = Ask(GitQuery.IntentToAdd);
-        var scan = Ask(GitQuery.StagedForScan).Where(SourcePaths.IsScanned).ToArray();
-        string[] unowned = Ask(GitQuery.StagedInAnyStatus).Any(SourcePaths.StagesSource)
-            ? [.. Ask(GitQuery.Untracked), .. Ask(GitQuery.Ignored).Where(path => !path.EndsWith('/'))]
+        var intentToAdd = await AskAsync(GitQuery.IntentToAdd);
+        var scan = (await AskAsync(GitQuery.StagedForScan)).Where(SourcePaths.IsScanned).ToArray();
+        string[] unowned = (await AskAsync(GitQuery.StagedInAnyStatus)).Any(SourcePaths.StagesSource)
+            ? [.. await AskAsync(GitQuery.Untracked), .. (await AskAsync(GitQuery.Ignored)).Where(path => !path.EndsWith('/'))]
             : [];
         if (failures.Count > 0) return new(string.Join('\n', failures), [], []);
         var unstaged = intentToAdd.Concat(unowned).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
@@ -132,11 +132,17 @@ internal static class StagedSourceSelfCheck
     public static int Count => Cases.Length;
 
     /// <summary>The names of the cases that do not hold; none when the rule is sound.</summary>
-    public static string[] Failures() => Cases.Where(test => !Holds(test)).Select(test => test.Name).ToArray();
-
-    private static bool Holds(Case test)
+    public static async Task<string[]> FailuresAsync()
     {
-        var decision = StagedSourceRule.Decide(arguments => Answer(test, arguments));
+        var failed = new List<string>();
+        foreach (var test in Cases)
+            if (!await HoldsAsync(test)) failed.Add(test.Name);
+        return [.. failed];
+    }
+
+    private static async Task<bool> HoldsAsync(Case test)
+    {
+        var decision = await StagedSourceRule.DecideAsync(arguments => Task.FromResult(Answer(test, arguments)));
         // A failure names the query that failed and carries git's error text.
         if (test.Fails is { } failed)
             return decision.Refuses && decision.GitFailure is { } failure &&
@@ -194,31 +200,31 @@ internal static class StagedTestPolicy
     private const string RegistryPath = "tools/anvil/no-skipped-tests.json";
     private const string ScannerSuffix = ".ts";
 
-    public static int Run()
+    public static async Task<int> RunAsync()
     {
-        var failed = StagedSourceSelfCheck.Failures();
-        foreach (var name in failed) Console.Error.WriteLine($"CheckStagedTests: staged-source self-check failed: {name}");
+        var failed = await StagedSourceSelfCheck.FailuresAsync();
+        foreach (var name in failed) await Console.Error.WriteLineAsync($"CheckStagedTests: staged-source self-check failed: {name}");
         if (failed.Length > 0) return 1;
         Console.WriteLine($"CheckStagedTests: the staged-source rule held its {StagedSourceSelfCheck.Count} self-check cases. " +
             $"A commit stages source when it stages a path ending in one of: {string.Join(' ', SourcePaths.SourceCommitExtensions)}");
         string[] topLevel = ["rev-parse", "--show-toplevel"];
-        var located = Git(null, topLevel);
+        var located = await GitAsync(null, topLevel);
         if (located.Output is null)
         {
-            Console.Error.WriteLine(StagedSourceRule.Message(new(StagedSourceRule.Failure(topLevel, located.Error), [], [])));
+            await Console.Error.WriteLineAsync(StagedSourceRule.Message(new(StagedSourceRule.Failure(topLevel, located.Error), [], [])));
             return 1;
         }
         var root = located.Output.Trim();
-        var decision = StagedSourceRule.Decide(arguments => Git(root, arguments));
+        var decision = await StagedSourceRule.DecideAsync(arguments => GitAsync(root, arguments));
         if (decision.Refuses)
         {
-            Console.Error.WriteLine(StagedSourceRule.Message(decision));
+            await Console.Error.WriteLineAsync(StagedSourceRule.Message(decision));
             return 1;
         }
-        return decision.Scan.Length == 0 ? 0 : SkipScan(root, decision.Scan);
+        return decision.Scan.Length == 0 ? 0 : await SkipScanAsync(root, decision.Scan);
     }
 
-    private static int SkipScan(string root, string[] paths)
+    private static async Task<int> SkipScanAsync(string root, string[] paths)
     {
         var directory = Directory.CreateTempSubdirectory("anvil-no-skipped-tests-");
         try
@@ -233,29 +239,29 @@ internal static class StagedTestPolicy
                 // "--" keeps it a revision when a work-tree file has that literal name (:0:Foo.cs).
                 using var source = Start("git", ["show", ":0:" + paths[index], "--"], captureError: true);
                 var reading = source.StandardError.ReadToEndAsync();
-                using (var output = File.Create(snapshot))
-                    source.StandardOutput.BaseStream.CopyTo(output);
-                source.WaitForExit();
-                var error = reading.Result;
+                await using (var output = File.Create(snapshot))
+                    await source.StandardOutput.BaseStream.CopyToAsync(output);
+                await source.WaitForExitAsync();
+                var error = await reading;
                 // A staged path whose content git cannot show (a gitlink, for one) is a refusal: one line that names
                 // the path and carries git's own error.
                 if (source.ExitCode != 0)
                 {
                     var gitError = string.Join("; ", error.Split('\n',
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-                    Console.Error.WriteLine($"CheckStagedTests: the staged content of {paths[index]} could not be read " +
+                    await Console.Error.WriteLineAsync($"CheckStagedTests: the staged content of {paths[index]} could not be read " +
                         $"(git show :0:{paths[index]} -- failed), so the commit is refused: {gitError}");
                     return 1;
                 }
                 // Git's warnings on a successful read still reach the committer.
-                Console.Error.Write(error);
+                await Console.Error.WriteAsync(error);
                 arguments.Add(snapshot);
                 Console.WriteLine($"Anvil snapshot {Path.GetFileName(snapshot)}: {paths[index]}");
             }
             arguments.AddRange(["--severity", "error", "--json"]);
             using var scanner = Start("anvil", arguments, directory.FullName, Path.Combine(root, RegistryPath));
-            var report = scanner.StandardOutput.ReadToEnd();
-            scanner.WaitForExit();
+            var report = await scanner.StandardOutput.ReadToEndAsync();
+            await scanner.WaitForExitAsync();
             Console.WriteLine(report);
             if (scanner.ExitCode != 0) return scanner.ExitCode;
             using var document = JsonDocument.Parse(report);
@@ -269,15 +275,15 @@ internal static class StagedTestPolicy
 
     /// <summary>Git's output, or its error text when it exits with an error or cannot be started. A directory makes
     /// paths relative to it.</summary>
-    private static GitAnswer Git(string? directory, string[] arguments)
+    private static async Task<GitAnswer> GitAsync(string? directory, string[] arguments)
     {
         try
         {
             using var process = Start("git", arguments, directory, captureError: true);
             var error = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return process.ExitCode == 0 ? new(output, "") : new(null, error.Result);
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0 ? new(output, "") : new(null, await error);
         }
         catch (System.ComponentModel.Win32Exception error)
         {

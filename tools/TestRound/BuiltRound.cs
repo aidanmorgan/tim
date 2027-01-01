@@ -7,11 +7,11 @@ namespace CuriousContraptions.TestRound;
 internal static class BuiltRound
 {
     /// <param name="readSetup">Gives the setup for a project folder.</param>
-    public static async Task<RoundResult> RunAsync(RoundOptions options, Func<string, RunSetup> readSetup, Deferral deferral, Limits limits, TextWriter output)
+    public static async Task<RoundResult> RunAsync(RoundOptions options, Func<string, Task<RunSetup>> readSetup, Deferral deferral, Limits limits, TextWriter output)
     {
         var clock = Stopwatch.StartNew();
         Directory.CreateDirectory(options.Logs);
-        var passes = PassRecord.Open(options, readSetup, output);
+        var passes = await PassRecord.OpenAsync(options, readSetup, output).ConfigureAwait(false);
         var programs = new List<string>();
         foreach (var project in options.Projects)
         {

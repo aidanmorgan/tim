@@ -208,11 +208,11 @@ public sealed class ChecksTests : IDisposable
     }
 
     [Fact]
-    public void AMissingObjdumpIsACheckDFinding()
+    public async Task AMissingObjdumpIsACheckDFinding()
     {
         var objectFile = Write("engine.dll.o", [0]);
 
-        var result = Checks.Simd(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["IslandKernel"]);
+        var result = await Checks.SimdAsync(Path.Combine(_directory, "llvm-objdump"), objectFile, "Asm_", Path.Combine(_directory, "report.txt"), ["IslandKernel"]);
 
         Assert.StartsWith("WorkerAot (d): llvm-objdump is missing", Assert.Single(result.Findings), StringComparison.Ordinal);
     }

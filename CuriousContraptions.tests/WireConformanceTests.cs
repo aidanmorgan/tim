@@ -38,13 +38,13 @@ public sealed class WireConformanceTests
     // ----- S3: root identifiers are generated schema data both sides agree on --------------------------------------------
 
     [Fact]
-    public void EveryRootIdentifierIsGeneratedSchemaDataBothSidesAgreeOn()
+    public async Task EveryRootIdentifierIsGeneratedSchemaDataBothSidesAgreeOn()
     {
         var members = Enum.GetValues<W.WireRootIdentifier>();
         Assert.Equal(5, members.Length);
 
         const uint probe = 0xfe018000;
-        var response = RunConformance([new { op = "identifiers", probe }])[0];
+        var response = (await RunConformanceAsync([new { op = "identifiers", probe }]))[0];
         Assert.True(response.GetProperty("ok").GetBoolean());
         var tsIdentifiers = response.GetProperty("identifiers");
 
@@ -68,18 +68,18 @@ public sealed class WireConformanceTests
         var saveBytes = EncodeSave(save);
         RuntimeTestServices.Core.Codecs.Commands.ValidateSaveFrame(saveBytes);
 
-        var refinished = RunConformance([new
+        var refinished = (await RunConformanceAsync([new
         {
             op = "roundtrip",
             root = nameof(W.WireRootIdentifier.SavedConstruction),
             asRoot = nameof(W.WireRootIdentifier.WorkshopCommand),
             hex = Convert.ToHexString(saveBytes)
-        }])[0];
+        }]))[0];
         Assert.True(refinished.GetProperty("ok").GetBoolean());
         var wrongBytes = Convert.FromHexString(refinished.GetProperty("hex").GetString()!);
         var fault = Assert.Throws<WireFaultException>(() => RuntimeTestServices.Core.Codecs.Commands.ValidateSaveFrame(wrongBytes));
         Assert.Equal(WireFaultReason.UnknownIdentifier, fault.Reason);
-        var rejected = RunConformance([DecodeRequest(W.WireRootIdentifier.SavedConstruction, wrongBytes)])[0];
+        var rejected = (await RunConformanceAsync([DecodeRequest(W.WireRootIdentifier.SavedConstruction, wrongBytes)]))[0];
         Assert.False(rejected.GetProperty("ok").GetBoolean());
         Assert.Equal(fault.Reason, MapTypeScriptErrorToReason(rejected.GetProperty("error").GetString()!));
     }
@@ -99,10 +99,10 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(CommandKinds))]
-    public void TypeScriptDecodesEveryCommandCSharpEncoded(WorkshopCommandKind kind, ExpectedRevisionKind revisionKind)
+    public async Task TypeScriptDecodesEveryCommandCSharpEncoded(WorkshopCommandKind kind, ExpectedRevisionKind revisionKind)
     {
         var command = MakeCommand(kind, revisionKind);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command));
+        var value = await DecodeInTypeScriptAsync(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command));
         var errors = new List<string>();
         ExpectUInt(errors, "kind", (uint)kind, value);
         ExpectUInt64(errors, "sequence", command.Sequence.Value, value);
@@ -126,7 +126,7 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(ResponseCases))]
-    public void TypeScriptDecodesEveryResponseCSharpEncoded(ResponseCase sample)
+    public async Task TypeScriptDecodesEveryResponseCSharpEncoded(ResponseCase sample)
     {
         var response = ResponseSample(sample);
         if (sample == ResponseCase.CommittedRead)
@@ -134,7 +134,7 @@ public sealed class WireConformanceTests
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
         if (sample == ResponseCase.Acknowledgement)
             AssertCompactVectorPresence(bytes);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopResponse, bytes);
+        var value = await DecodeInTypeScriptAsync(W.WireRootIdentifier.WorkshopResponse, bytes);
         var errors = new List<string>();
         CheckResponseFields(errors, response, value);
         Assert.Empty(errors);
@@ -296,10 +296,10 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(ObservationArms))]
-    public void TypeScriptDecodesEveryObservationArmCSharpEncoded(W.ObservationPayload arm)
+    public async Task TypeScriptDecodesEveryObservationArmCSharpEncoded(W.ObservationPayload arm)
     {
         var batch = MakeObservationBatch(arm);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopObservationBatch, WorkshopWireFlatBuffers.EncodeObservations(batch));
+        var value = await DecodeInTypeScriptAsync(W.WireRootIdentifier.WorkshopObservationBatch, WorkshopWireFlatBuffers.EncodeObservations(batch));
         var errors = new List<string>();
         ExpectBytes(errors, "session", SessionBytes, value);
         ExpectUInt(errors, "role", (uint)batch.Role, value);
@@ -333,10 +333,10 @@ public sealed class WireConformanceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TypeScriptDecodesTheSaveCSharpEncoded(bool authored)
+    public async Task TypeScriptDecodesTheSaveCSharpEncoded(bool authored)
     {
         var save = SampleSave(authored);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.SavedConstruction, EncodeSave(save));
+        var value = await DecodeInTypeScriptAsync(W.WireRootIdentifier.SavedConstruction, EncodeSave(save));
         var errors = new List<string>();
         ExpectUInt64(errors, "nextBodyId", save.NextBodyId.Value, value);
         var construction = value.GetProperty("construction");
@@ -383,10 +383,10 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(CommandKinds))]
-    public void CSharpDecodesEveryCommandTypeScriptEncoded(WorkshopCommandKind kind, ExpectedRevisionKind revisionKind)
+    public async Task CSharpDecodesEveryCommandTypeScriptEncoded(WorkshopCommandKind kind, ExpectedRevisionKind revisionKind)
     {
         var command = MakeCommand(kind, revisionKind);
-        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command),
+        var (unchanged, changed) = await RoundTripAsync(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command),
             "sequence", new { i64 = "999" });
         var original = WorkshopWireFlatBuffers.DecodeCommand(unchanged);
         var edited = WorkshopWireFlatBuffers.DecodeCommand(changed);
@@ -401,13 +401,13 @@ public sealed class WireConformanceTests
     }
 
     [Fact]
-    public void CSharpRefusesANonzeroAnyRevisionEncodedByTypeScript()
+    public async Task CSharpRefusesANonzeroAnyRevisionEncodedByTypeScript()
     {
         var command = MakeCommand(WorkshopCommandKind.Run, ExpectedRevisionKind.Any);
-        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command),
+        var (unchanged, changed) = await RoundTripAsync(W.WireRootIdentifier.WorkshopCommand, WorkshopWireFlatBuffers.EncodeCommand(command),
             "revision", new { i64 = WideExpectedRevision.ToString(CultureInfo.InvariantCulture) });
         Assert.Equivalent(command, WorkshopWireFlatBuffers.DecodeCommand(unchanged), strict: true);
-        var value = DecodeInTypeScript(W.WireRootIdentifier.WorkshopCommand, changed);
+        var value = await DecodeInTypeScriptAsync(W.WireRootIdentifier.WorkshopCommand, changed);
         var errors = new List<string>();
         ExpectUInt64(errors, "revision", WideExpectedRevision, value);
         ExpectUInt(errors, "revisionKind", (uint)ExpectedRevisionKind.Any, value);
@@ -418,14 +418,14 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(ResponseCases))]
-    public void CSharpDecodesEveryResponseTypeScriptEncoded(ResponseCase sample)
+    public async Task CSharpDecodesEveryResponseTypeScriptEncoded(ResponseCase sample)
     {
         var response = ResponseSample(sample);
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
         var acknowledgement = response.Kind == WorkshopResponseKind.Acknowledgement;
         var (unchanged, changed) = acknowledgement
-            ? RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "phase", (uint)WorkshopSimulationPhase.Paused)
-            : RoundTrip(W.WireRootIdentifier.WorkshopResponse, bytes, "cadence", new { i64 = "19" });
+            ? await RoundTripAsync(W.WireRootIdentifier.WorkshopResponse, bytes, "phase", (uint)WorkshopSimulationPhase.Paused)
+            : await RoundTripAsync(W.WireRootIdentifier.WorkshopResponse, bytes, "cadence", new { i64 = "19" });
         var expected = acknowledgement
             ? response with { Phase = WorkshopSimulationPhase.Paused }
             : response with { Cadence = new(19) };
@@ -438,10 +438,10 @@ public sealed class WireConformanceTests
     /// row whose powered words are a vector inside its table, decodes after TypeScript re-encodes it (failure excluded: a table family
     /// packed as inline structs, which corrupts the buffer or the rows). Control: the cadence mutation is the only change.</summary>
     [Fact]
-    public void CSharpDecodesEveryPresentationFamilyTypeScriptReencoded()
+    public async Task CSharpDecodesEveryPresentationFamilyTypeScriptReencoded()
     {
         var response = FullFamilyRead();
-        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.WorkshopResponse, WorkshopWireFlatBuffers.EncodeResponse(response),
+        var (unchanged, changed) = await RoundTripAsync(W.WireRootIdentifier.WorkshopResponse, WorkshopWireFlatBuffers.EncodeResponse(response),
             "cadence", new { i64 = "19" });
         AssertPresentationFamilies(response.Read.Presentation, WorkshopWireFlatBuffers.DecodeResponse(unchanged).Read.Presentation);
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(changed);
@@ -450,10 +450,10 @@ public sealed class WireConformanceTests
     }
 
     [Fact]
-    public void CSharpRefusesCommandOwnershipOnAnAutonomousEndpointEncodedByTypeScript()
+    public async Task CSharpRefusesCommandOwnershipOnAnAutonomousEndpointEncodedByTypeScript()
     {
         var endpoint = ResponseSample(ResponseCase.AutonomousEndpoint);
-        var (_, changed) = RoundTrip(W.WireRootIdentifier.WorkshopResponse,
+        var (_, changed) = await RoundTripAsync(W.WireRootIdentifier.WorkshopResponse,
             WorkshopWireFlatBuffers.EncodeResponse(endpoint), "sequence", new { i64 = "1" });
         var fault = Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(changed));
         Assert.Equal(WireFaultReason.OutOfRange, fault.Reason);
@@ -495,10 +495,10 @@ public sealed class WireConformanceTests
     public enum MotorLane { None, Phase, Arrival }
 
     [Fact]
-    public void TheTypeScriptHarnessExplicitlyRefusesAMotionEdit()
+    public async Task TheTypeScriptHarnessExplicitlyRefusesAMotionEdit()
     {
         var frame = WorkshopWireFlatBuffers.EncodeResponse(WireFaultTests.PhysicalRead());
-        var result = Assert.Single(RunConformance([new
+        var result = Assert.Single(await RunConformanceAsync([new
         {
             op = "roundtrip",
             root = nameof(W.WireRootIdentifier.WorkshopResponse),
@@ -542,11 +542,11 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(ObservationArms))]
-    public void CSharpDecodesEveryObservationArmTypeScriptEncoded(W.ObservationPayload arm)
+    public async Task CSharpDecodesEveryObservationArmTypeScriptEncoded(W.ObservationPayload arm)
     {
         var batch = MakeObservationBatch(arm);
         const string incomplete = "one observation was unavailable";
-        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.WorkshopObservationBatch, WorkshopWireFlatBuffers.EncodeObservations(batch),
+        var (unchanged, changed) = await RoundTripAsync(W.WireRootIdentifier.WorkshopObservationBatch, WorkshopWireFlatBuffers.EncodeObservations(batch),
             "incomplete", incomplete);
         AssertBatch(batch, WorkshopWireFlatBuffers.DecodeObservations(unchanged));
         AssertBatch(batch with { Incomplete = incomplete }, WorkshopWireFlatBuffers.DecodeObservations(changed));
@@ -563,10 +563,10 @@ public sealed class WireConformanceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CSharpDecodesTheSaveTypeScriptEncoded(bool authored)
+    public async Task CSharpDecodesTheSaveTypeScriptEncoded(bool authored)
     {
         var save = SampleSave(authored);
-        var (unchanged, changed) = RoundTrip(W.WireRootIdentifier.SavedConstruction, EncodeSave(save), "nextBodyId", new { i64 = "5000" });
+        var (unchanged, changed) = await RoundTripAsync(W.WireRootIdentifier.SavedConstruction, EncodeSave(save), "nextBodyId", new { i64 = "5000" });
         var original = DecodeSave(unchanged);
         var edited = DecodeSave(changed);
         Assert.Equal(save, original);
@@ -594,7 +594,7 @@ public sealed class WireConformanceTests
 
     [Theory]
     [MemberData(nameof(S6Cases))]
-    public void MalformedFramesAreRefusedOnBothSidesForTheSameCheck(W.WireRootIdentifier root, FrameFault fault)
+    public async Task MalformedFramesAreRefusedOnBothSidesForTheSameCheck(W.WireRootIdentifier root, FrameFault fault)
     {
         var valid = ValidBuffer(root);
         var malformed = ApplyFault(valid, fault, root);
@@ -611,7 +611,7 @@ public sealed class WireConformanceTests
         DecodeInCSharp(root, valid);
         Assert.Equal(expectedReason, AssertCSharpRefusal(root, malformed));
 
-        var results = RunConformance([DecodeRequest(root, valid), DecodeRequest(root, malformed)]);
+        var results = await RunConformanceAsync([DecodeRequest(root, valid), DecodeRequest(root, malformed)]);
         Assert.True(results[0].GetProperty("ok").GetBoolean(), $"{root}: {results[0]}");
         var rejected = results[1];
         Assert.False(rejected.GetProperty("ok").GetBoolean(), $"TypeScript admitted malformed {root} ({fault})");
@@ -691,59 +691,42 @@ public sealed class WireConformanceTests
 
     // ----- Helpers & Fixtures ---------------------------------------------------------------------------------------------
 
-    private static JsonElement[] RunConformance(object[] ops) => RunWireTool("wire-conformance.js", ops);
+    private static Task<JsonElement[]> RunConformanceAsync(object[] ops) => RunWireToolAsync("wire-conformance.js", ops);
 
-    internal static IEnumerable<string> RunWireSourceGuard(IEnumerable<(string Path, string Text)> sources, string frameAdapter) =>
-        RunWireTool("wire-source-guard.js", sources.Select(source => new
+    internal static async Task<IEnumerable<string>> RunWireSourceGuardAsync(IEnumerable<(string Path, string Text)> sources, string frameAdapter) =>
+        (await RunWireToolAsync("wire-source-guard.js", sources.Select(source => new
         {
             path = source.Path,
             text = source.Text,
             frameAdapter = source.Path == frameAdapter
-        }).ToArray()).Select(result =>
+        }).ToArray())).Select(result =>
             $"{result.GetProperty("path").GetString()}:{result.GetProperty("line").GetInt32()}: {result.GetProperty("reason").GetString()}");
 
-    private static JsonElement[] RunWireTool(string script, object[] request)
+    private static async Task<JsonElement[]> RunWireToolAsync(string script, object[] request)
     {
         var path = Path.Combine(Root, ".runtime-build/tools/runtime", script);
-        var start = new ProcessStartInfo("node")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            WorkingDirectory = Root
-        };
-        start.ArgumentList.Add(path);
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node could not be started.");
-        node.StandardInput.Write(JsonSerializer.Serialize(request));
-        node.StandardInput.Close();
-        var stdout = node.StandardOutput.ReadToEndAsync();
-        var stderr = node.StandardError.ReadToEndAsync();
-        if (!node.WaitForExit(30_000))
-        {
-            node.Kill();
-            Assert.Fail($"{script} did not finish within 30 s.");
-        }
-        Assert.True(node.ExitCode == 0, $"{script} failed ({node.ExitCode}): {stderr.Result}");
-        using var response = JsonDocument.Parse(stdout.Result);
+        var node = await FinishedProcess.RunAsync(new ProcessStartInfo("node", [path]) { WorkingDirectory = Root }, JsonSerializer.Serialize(request),
+            TimeSpan.FromSeconds(30));
+        Assert.True(node.ExitCode == 0, $"{script} failed ({node.ExitCode}): {node.Errors}");
+        using var response = JsonDocument.Parse(node.Output);
         return response.RootElement.EnumerateArray().Select(value => value.Clone()).ToArray();
     }
 
     private static object DecodeRequest(W.WireRootIdentifier root, byte[] bytes) =>
         new { op = "decode", root = root.ToString(), hex = Convert.ToHexString(bytes) };
 
-    private static JsonElement DecodeInTypeScript(W.WireRootIdentifier root, byte[] bytes)
+    private static async Task<JsonElement> DecodeInTypeScriptAsync(W.WireRootIdentifier root, byte[] bytes)
     {
-        var result = RunConformance([DecodeRequest(root, bytes)])[0];
+        var result = (await RunConformanceAsync([DecodeRequest(root, bytes)]))[0];
         Assert.True(result.GetProperty("ok").GetBoolean(), $"{root}: {result}");
         return result.GetProperty("value");
     }
 
-    private static (byte[] Unchanged, byte[] Changed) RoundTrip(W.WireRootIdentifier root, byte[] bytes, string field, object value)
+    private static async Task<(byte[] Unchanged, byte[] Changed)> RoundTripAsync(W.WireRootIdentifier root, byte[] bytes, string field, object value)
     {
         var rootName = root.ToString();
         var hex = Convert.ToHexString(bytes);
-        var results = RunConformance([
+        var results = await RunConformanceAsync([
             new { op = "roundtrip", root = rootName, hex },
             new { op = "roundtrip", root = rootName, hex, mutate = new { field, value } }
         ]);
