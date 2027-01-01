@@ -8,5 +8,7 @@ rule:
   any:
     - any: [{ kind: string }, { kind: template_string }]
       regex: '(?i)^.(/|~|file:|\$\{).*playwright'
-    - kind: string
-      regex: '(?i)^./(opt|usr|Users|home)/.*node_modules'
+    - any: [{ kind: string }, { kind: template_string }]
+      regex: '(?i)^.(\.\.?/|/(opt|usr|Users|home)/).*node_modules'
+    - kind: binary_expression
+      regex: '(?is)^.\.\.?/.*node_modules'
