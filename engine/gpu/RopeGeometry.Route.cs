@@ -102,7 +102,9 @@ public sealed class RopeRouteWorkspace
 
 /// <summary>The law of a tight rope over wheels (docs/design/constraints-drives-and-transmissions.md, rope over guides). On each wheel the rope lies in a
 /// plane through the wheel's centre: in a groove the one in which its way is shortest, and without a groove or beside it the one that holds its
-/// two neighbours. A neighbour is an end or the centre of the next wheel that the rope lies on. The pulls are the exact derivative of the length, so the rope adds neither energy nor momentum.</summary>
+/// two neighbours. A neighbour is an end or the centre of the next wheel that the rope lies on. While both ends lie outside the rope's circle
+/// on the wheel, the pulls are the derivative of the length, so the rope adds no energy as long as the length does not jump. For an end inside
+/// the circle that does not hold everywhere; the same section gives the limit (rope-end-before-the-hub).</summary>
 public static partial class RopeGeometry
 {
     /// <summary>The cosine of the angle between two legs, 120 degrees, up to which the way round is kept; beyond it the axis of turning is.</summary>
