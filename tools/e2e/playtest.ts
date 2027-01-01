@@ -4,6 +4,7 @@
 //   <tsx> tools/e2e/playtest.ts --bundle <AppBundle>     serve a published bundle and play it
 //   <tsx> tools/e2e/playtest.ts --url <address>          play a served game, such as the live site; its parts are still expected from this tree
 // Add --smoke for the short check before a push, --part <id> (repeatable) to look closely at a part, --out <directory> for the report.
+// --film "<name>,<name>" films a Run of each part named as in the parts list; the clips and a still of each go beside the report.
 // --profile <directory> keeps the browser profile between runs: play before a deployment and again after it to be a returning player.
 // It exits 1 when any check fails: a wrong result, any fault text on the status line, a Run that is not known to go on, or any console,
 // page or network problem.
@@ -17,19 +18,22 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CheckList } from '../runtime/playtest-judgement.ts';
+import { CheckList, partsNamed } from '../runtime/playtest-judgement.ts';
 import { Axis } from './playtest-camera.ts';
+import { filmPart } from './playtest-films.ts';
+import type { Film } from './playtest-films.ts';
 import { ConnectionTool, MenuButton, Player, lessonTitles, shippedParts } from './playtest-player.ts';
 import type { Placed } from './playtest-player.ts';
 
 const repository = new URL('../../', import.meta.url), root = fileURLToPath(repository);
 const { values: options } = parseArgs({ options: {
     url: { type: 'string' }, bundle: { type: 'string' }, out: { type: 'string' }, profile: { type: 'string' },
-    part: { type: 'string', multiple: true, default: [] }, smoke: { type: 'boolean', default: false },
+    part: { type: 'string', multiple: true, default: [] }, film: { type: 'string' }, smoke: { type: 'boolean', default: false },
 } });
 if (options.url !== undefined && options.bundle !== undefined) throw new Error('Give --url or --bundle, not both.');
 const parts = shippedParts(repository);
 for (const id of options.part) if (!parts.some(part => part.id === id)) throw new Error(`No shipped part is called ${id}.`);
+const toFilm = options.film === undefined ? [] : partsNamed(options.film, parts), films: Film[] = [];
 const output = path.resolve(options.out ?? path.join(root, '.tools', 'playtest', new Date().toISOString().replaceAll(/[:.]/gu, '-')));
 mkdirSync(output, { recursive: true });
 
@@ -234,6 +238,13 @@ async function play(address: string): Promise<void> {
             return 'placed, ran, reset and removed; judge its motion from the pictures';
         });
     }
+    for (const part of toFilm) {
+        await check(player, `film ${part.name}`, async () => {
+            const film = await filmPart(player, part);
+            films.push(film);
+            return `${film.setUp}; ${film.clip}, ${film.seconds.toFixed(1)} s`;
+        });
+    }
     if (options.smoke) await check(player, 'open a lesson', async () => { await player.chooseLevel('First principles'); return 'opened'; });
     else {
         for (const title of lessonTitles) await check(player, `open ${title}`, async () => { await player.chooseLevel(title); return 'opened'; });
@@ -251,6 +262,16 @@ async function play(address: string): Promise<void> {
     }
 }
 
+/** The clips as a table of the report; nothing when none was asked for. */
+function filmTable(): readonly string[] {
+    if (toFilm.length === 0) return [];
+    return [
+        '## Clips', '', 'The last column is a measurement, not a verdict: how much of the picture of the bench, everything on it included, differed at most from the start of the Run.', '',
+        '| Part | Set-up | Clip | Length | Still | Bench picture changed |', '| --- | --- | --- | --- | --- | --- |',
+        ...films.map(film => `| ${film.part.name} | ${film.setUp} | [${film.clip}](${film.clip}) | ${film.seconds.toFixed(1)} s | [${film.still}](${film.still}) | ${(film.changed * 100).toFixed(2)}% |`), '',
+    ];
+}
+
 const served = options.url === undefined ? await serve(options.bundle ?? publish()) : null;
 const address = options.url ?? served?.url ?? '';
 try { await play(address); }
@@ -266,7 +287,7 @@ const { checks } = list, failed = checks.filter(entry => !entry.passed);
 writeFileSync(path.join(output, 'report.md'), [
     `# Playtest: ${failed.length === 0 ? 'passed' : `${failed.length} of ${checks.length} checks failed`}`, '',
     `Address: ${address}`, '', `${expected}.`, '', '| Check | Result | What happened | Picture |', '| --- | --- | --- | --- |',
-    ...checks.map(entry => `| ${entry.name} | ${entry.passed ? 'pass' : 'FAIL'} | ${entry.detail.replaceAll('|', '/').replaceAll('\n', ' ')} | ${entry.picture} |`), '',
+    ...checks.map(entry => `| ${entry.name} | ${entry.passed ? 'pass' : 'FAIL'} | ${entry.detail.replaceAll('|', '/').replaceAll('\n', ' ')} | ${entry.picture} |`), '', ...filmTable(),
 ].join('\n'));
 console.log(`${checks.length - failed.length} of ${checks.length} checks passed. Report: ${path.join(output, 'report.md')}`);
 process.exitCode = failed.length === 0 ? 0 : 1;

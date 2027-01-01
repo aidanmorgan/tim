@@ -14,7 +14,9 @@ npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --url https://aidanmor
 npx --yes --package=tsx@4.23.15 tsx tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>  # the short check before a push, with a closer look at named parts
 ```
 
-What it concludes from the text on the screen is in `tools/runtime/playtest-judgement.ts`, which `playtest-judgement.test.ts` beside it proves without a browser.
+`--film "Hook,Bellows"` films a Run of each part named as in the parts list; a name that is not there is refused before the game opens. Each part is built on an empty Free workshop with what makes it move, seen from nearer in the angled view, and filmed by Chrome itself. `film-<id>.mp4` and the still `film-<id>.jpg`, the frame that differs most from the start of the Run, go beside the report, which lists part, set-up, clip, length and how much of the picture changed. The set-ups are in `playtest-films.ts`; a part without one is filmed standing on the bench, and the report says "no set-up: shown alone". Give a new part that needs something to move it a set-up there. Nothing is recorded without the option. Clips are never committed.
+
+What it concludes from the text and the pictures is in `tools/runtime/playtest-judgement.ts`, which `playtest-judgement.test.ts` beside it proves without a browser.
 
 To check a returning player, run it with `--smoke --profile <directory>` just before a deployment and again, with the same directory, just after it. That also does one Shift+Reload.
 

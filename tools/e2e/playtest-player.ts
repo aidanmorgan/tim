@@ -1,6 +1,7 @@
 // A person playing Curious Contraptions in Chrome: pointer, wheel and keyboard on the visible controls only, judged from what the
-// screen shows. No storage edit or test-only address. Two things are no player's: framesPerSecond runs a small script in the page that
-// counts its animation frames, and hardReload asks Chrome's debug port for Shift+Reload, whose shortcut cannot be typed here.
+// screen shows. No storage edit or test-only address. Three things are no player's: framesPerSecond runs a small script in the page that
+// counts its animation frames, hardReload asks Chrome's debug port for Shift+Reload, whose shortcut cannot be typed here, and filmRun
+// has Chrome hand over the pictures that it draws.
 // macOS text recognition reads the canvas text, so the player finds buttons by their label and reads the status line after every
 // action. The game logs a stopped tick to the console too, but only the status line says that a Run goes on.
 import { execFile } from 'node:child_process';
@@ -10,11 +11,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { BrowserContext, BrowserType, Page } from 'playwright';
-import { RunWords, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
+import { RunWords, changedShare, missingNames, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
+import { clipOf, wholeFrames } from './playtest-clip.ts';
+import type { Frame } from './playtest-clip.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { chromium } = requireMcp('playwright') as { readonly chromium: BrowserType };
@@ -65,6 +68,8 @@ export interface Region { readonly x: number; readonly y: number; readonly width
 /** Text on the screen: its left edge, centre and right edge in page pixels. */
 export interface Seen { readonly text: string; readonly left: number; readonly x: number; readonly y: number; readonly right: number }
 export interface Placed { readonly part: ShippedPart; readonly at: Point }
+/** A clip and its still picture, by their names in the report's folder, and the largest fraction of the bench's picture that changed. */
+export interface Clip { readonly clip: string; readonly still: string; readonly seconds: number; readonly changed: number }
 
 /** The tools at the top of the page, by the key that takes each. */
 export enum ConnectionTool { Rope = '1', Power = '2', Signal = '3', Belt = '4' }
@@ -75,6 +80,8 @@ enum Handles { Arrows = 'Move', Rings = 'Turn' }
 /** What the button that starts a Run says; it is Cancel while a Run is being prepared. */
 enum RunButton { Run = 'run', BackToBuilding = 'backtobuilding', Cancel = 'cancel' }
 
+/** The size of the page in pixels. */
+const viewport = { width: 1440, height: 900 };
 /** The height of the bench top (m). */
 const benchTop = -0.46;
 /** The parts list, or the panel of the chosen part in its place. */
@@ -150,7 +157,7 @@ export class Player implements Watched {
     /** Opens the game in the given profile folder: an empty folder is a first visit, the same folder again a return visit. */
     static async open(address: string, profile: string, parts: readonly ShippedPart[], output: string): Promise<Player> {
         const context = await chromium.launchPersistentContext(profile, {
-            channel: 'chrome', headless: true, viewport: { width: 1440, height: 900 },
+            channel: 'chrome', headless: true, viewport,
             args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
         });
         const eye = await context.newPage();
@@ -260,20 +267,22 @@ export class Player implements Watched {
         return line;
     }
 
-    /** The colours of a picture's pixels, four numbers each, by rows. */
-    private async pixels(picture: Buffer): Promise<{ readonly width: number; readonly data: Buffer }> {
-        const { width, data } = await this.eye.evaluate(async source => {
-            const image = new Image(); image.src = `data:image/png;base64,${source}`; await image.decode();
-            const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    /** The colours of a picture's pixels, four numbers each, by rows; of a picture of the whole page, a region can be taken. */
+    private async pixels(picture: Buffer, region?: Region): Promise<{ readonly width: number; readonly data: Buffer }> {
+        const { width, data } = await this.eye.evaluate(async ({ source, part }) => {
+            // The browser tells a PNG picture from the JPEG frame of a clip by itself.
+            const image = new Image(); image.src = `data:image/*;base64,${source}`; await image.decode();
+            const { x, y, width: across, height: down } = part ?? { x: 0, y: 0, width: image.width, height: image.height };
+            const context = new OffscreenCanvas(across, down).getContext('2d');
             if (context === null) throw new Error('No 2D canvas to read a picture.');
-            context.drawImage(image, 0, 0);
-            const bytes = new Blob([context.getImageData(0, 0, image.width, image.height).data]);
+            context.drawImage(image, -x, -y);
+            const bytes = new Blob([context.getImageData(0, 0, across, down).data]);
             const read = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader(); reader.onerror = () => { reject(new Error('The picture could not be read.')); };
                 reader.onload = () => { resolve(String(reader.result)); }; reader.readAsDataURL(bytes);
             });
-            return { width: image.width, data: read.slice(read.indexOf(',') + 1) };
-        }, picture.toString('base64'));
+            return { width: across, data: read.slice(read.indexOf(',') + 1) };
+        }, { source: picture.toString('base64'), part: region });
         return { width, data: Buffer.from(data, 'base64') };
     }
     /** The colours the player sees at points of the page. */
@@ -306,11 +315,40 @@ export class Player implements Watched {
     /** The fraction of pixels that visibly differ between two pictures of one region. */
     async difference(before: Buffer, after: Buffer): Promise<number> {
         const { data: first } = await this.pixels(before), { data: second } = await this.pixels(after);
-        let changed = 0;
-        for (let i = 0; i < first.length; i += 4) {
-            if (Math.abs(first[i] - second[i]) + Math.abs(first[i + 1] - second[i + 1]) + Math.abs(first[i + 2] - second[i + 2]) > 45) changed++;
+        return changedShare(first, second);
+    }
+
+    /** Starts a Run and films it from just before its start, and keeps the clip and a still of it beside the other pictures. It only
+     *  observes the page. */
+    async filmRun(name: string): Promise<Clip> {
+        const clip = `${name}.mp4`, still = `${name}.jpg`, taken: Frame[] = [];
+        await this.page.screencast.start({ size: viewport, onFrame: ({ data, timestamp }) => { taken.push({ data, timestamp }); } });
+        try { await this.run(); await this.wait(5000); } finally { await this.page.screencast.stop(); }
+        const frames = await wholeFrames(this.eye, taken, viewport);
+        const { frame, changed } = await this.mostChanged(await this.sinceTheStart(frames));
+        writeFileSync(path.join(this.output, still), frame.data);
+        writeFileSync(path.join(this.output, clip), await clipOf(this.eye, frames, viewport));
+        return { clip, still, seconds: (lastOf(frames).timestamp -frames[0].timestamp) / 1000, changed };
+    }
+    /** The frames since the Run began, which is when the buttons under the bench change. The guide lines of Build go at that moment, and
+     *  compared with a frame that has them every part would seem to move. */
+    private async sinceTheStart(frames: readonly Frame[]): Promise<readonly Frame[]> {
+        const { data: building } = await this.pixels(frames[0].data, buttonRow);
+        for (const [index, frame] of frames.entries()) {
+            // The pointer on Run alone recolours 6% of the strip; the Run's own buttons and clock change 24%.
+            if (changedShare(building, (await this.pixels(frame.data, buttonRow)).data) > 0.12) return frames.slice(index);
         }
-        return changed / (first.length / 4);
+        throw new Error('The clip does not show the Run begin.');
+    }
+    /** The frame whose bench differs most from the first one, among some two dozen spread over the clip. */
+    private async mostChanged(frames: readonly Frame[]): Promise<{ readonly frame: Frame; readonly changed: number }> {
+        const step = Math.ceil(frames.length / 24), { data: first } = await this.pixels(frames[0].data, aroundBench);
+        let most = { frame: frames[0], changed: 0 };
+        for (let index = step; index < frames.length; index += step) {
+            const changed = changedShare(first, (await this.pixels(frames[index].data, aroundBench)).data);
+            if (changed > most.changed) most = { frame: frames[index], changed };
+        }
+        return most;
     }
     /** The button that starts a Run or ends it, found by its word. */
     private async runButton(): Promise<{ readonly says: RunButton; readonly at: ScreenPoint }> {
@@ -347,6 +385,16 @@ export class Player implements Watched {
     /** Where the player sees a part's centre. */
     spot(placed: Placed): ScreenPoint { return this.onScreen(placed.at); }
     private async clickPart(placed: Placed): Promise<void> { await this.click(...this.spot(placed)); }
+
+    /** Turns the wheel over the bench to see its middle from nearer, and takes the pointer off the bench. Until Reset camera the player
+     *  then knows no place on the bench, so build first. */
+    async lookCloser(notches: number): Promise<void> {
+        const { x, y, width, height } = bench;
+        await this.key('Escape');
+        await this.wheel(x + width / 2, y + height / 2, -notches);
+        this.view = null;
+        await this.page.mouse.move(x + width / 2, 34); await this.wait(300);
+    }
 
     /** Opens the menu, or shuts it when it is open. */
     private async openMenu(): Promise<void> { await this.clickText('Menu', { x: 1328, y: 8, width: 104, height: 54 }); }
@@ -425,15 +473,20 @@ export class Player implements Watched {
         await this.settleEdit(`removing ${placed.part.name}`);
     }
 
-    /** Places a part on the bench's middle line: clicks where it first stands and then moves it up or down with the green arrow. */
-    async place(id: string, x: number, y: number): Promise<Placed> {
-        const part = this.partNamed(id), wanted: Point = [x, y, 0];
+    /** Places a part on the bench's middle line, where a click puts it. */
+    async stand(id: string, x: number): Promise<Placed> {
+        const part = this.partNamed(id);
         await this.pickFromPalette(part);
         const [right, down] = this.onScreen([x, benchTop, 0]);
         await this.page.mouse.move(right, down, { steps: 3 }); await this.wait(120);
         await this.click(right, down);
         await this.settleEdit(`placing ${part.name}`);
-        let placed: Placed = { part, at: await this.standing(part.name, x) };
+        return { part, at: await this.standing(part.name, x) };
+    }
+    /** Places a part on the bench's middle line at a height: where a click puts it, and then up or down with the green arrow. */
+    async place(id: string, x: number, y: number): Promise<Placed> {
+        const wanted: Point = [x, y, 0];
+        let placed = await this.stand(id, x);
         for (const axis of [Axis.Y, Axis.X, Axis.Z]) {
             if (Math.abs(wanted[axis] - placed.at[axis]) > 0.05) placed = await this.pull(placed, axis, wanted[axis]);
         }

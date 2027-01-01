@@ -1,5 +1,5 @@
-// What the playing tool (tools/e2e/playtest.ts) concludes from the text that it reads on the screen. No browser is needed here, so
-// playtest-judgement.test.ts proves it on given text.
+// What the playing tool (tools/e2e/playtest.ts) concludes from the text and the pictures that it takes from the screen, and from the part
+// names it is given. No browser is needed here, so playtest-judgement.test.ts proves it on given text and pixels.
 
 /** Letters and digits only, with the shapes text recognition confuses (I, l, 1 and O, 0) made equal. */
 export const plain = (text: string): string => text.toLowerCase().replaceAll(/[^a-z0-9]/gu, '').replaceAll(/[i1]/gu, 'l').replaceAll('0', 'o');
@@ -40,6 +40,25 @@ function nameOn(row: string, names: readonly string[]): string | undefined {
 export function missingNames(rows: readonly string[], names: readonly string[]): readonly string[] {
     const known = names.map(name => plain(name)), shown = new Set(rows.map(row => nameOn(plain(row), known)));
     return names.filter(name => !shown.has(plain(name)));
+}
+
+/** The parts that a list such as "Hook, Bellows" names, in its order. The names are those of the parts list; capitals do not matter. */
+export function partsNamed<T extends { readonly name: string }>(list: string, parts: readonly T[]): readonly T[] {
+    return list.split(',').map(entry => {
+        const wanted = entry.trim(), found = parts.find(part => part.name.toLowerCase() === wanted.toLowerCase());
+        if (found === undefined) throw new Error(`No part in the parts list is called "${wanted}"; the list has: ${parts.map(part => part.name).join(', ')}.`);
+        return found;
+    });
+}
+
+/** The fraction of pixels that visibly differ between two pictures of one size, each given as four numbers a pixel. */
+export function changedShare(before: Uint8Array, after: Uint8Array): number {
+    if (before.length !== after.length) throw new Error(`The pictures differ in size: ${before.length / 4} and ${after.length / 4} pixels.`);
+    let changed = 0;
+    for (let i = 0; i < before.length; i += 4) {
+        if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 45) changed++;
+    }
+    return changed / (before.length / 4);
 }
 
 /** A fault the status line showed, and what the player had just done. */

@@ -2,7 +2,7 @@
 // ui/WorkshopRejectionWords.cs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckList, RunWords, missingNames, runWords, saysConnected, saysFault } from './playtest-judgement.js';
+import { CheckList, RunWords, changedShare, missingNames, partsNamed, runWords, saysConnected, saysFault } from './playtest-judgement.js';
 import type { Fault, Watched } from './playtest-judgement.js';
 
 for (const line of ['Back to building restores the starting arrangement.', 'Back to buiIding restores the starting arrangement', 'The Tennis ball fell off the bench.', '3 parts fell off the bench, 5 so far.']) {
@@ -48,6 +48,24 @@ for (const row of ['O Either gate', 'Heither gate']) {
 test('a row is known with its icon read as letters and with one wrong letter', () => {
     assert.deepEqual(missingNames(['OI Fan', 'Tennis bail'], ['Fan', 'Tennis ball', 'Wall']), ['Wall']);
 });
+
+const shelf = ['Fan', 'Hook', 'Clear pipe', 'Large clear pipe'].map(name => ({ name }));
+test('the parts to film are found by their names, in the order asked for', () => {
+    assert.deepEqual(partsNamed('Hook, clear pipe', shelf).map(part => part.name), ['Hook', 'Clear pipe']);
+});
+// Defect: a wrong name films nothing, or another part, and the playtest says nothing of it.
+for (const [list, wrong] of [['Fan,Hok', 'Hok'], ['pipe', 'pipe'], ['Fan,', ''], ['', '']]) {
+    test(`"${list}" names a part that the list does not have`, () => {
+        assert.throws(() => partsNamed(list, shelf), (error: Error) => error.message.includes(`"${wrong}"`) && error.message.includes('Large clear pipe'));
+    });
+}
+
+const picture = (...greys: readonly number[]): Uint8Array => Uint8Array.from(greys.flatMap(grey => [grey, grey, grey, 255]));
+test('the changed share counts the pixels that visibly differ, and not the faint noise of a compressed frame', () => {
+    assert.equal(changedShare(picture(10, 10, 10, 10), picture(10, 14, 10, 200)), 0.25);
+    assert.equal(changedShare(picture(10, 200), picture(10, 200)), 0);
+});
+test('pictures of different sizes are not compared', () => { assert.throws(() => changedShare(picture(10), picture(10, 10)), /differ in size/u); });
 
 /** A player whose faults and console problems the test feeds in, some of them only while the bench is put back. */
 class FedPlayer implements Watched {
