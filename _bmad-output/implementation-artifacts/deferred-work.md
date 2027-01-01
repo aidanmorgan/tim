@@ -1168,12 +1168,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** before the post-catalogue browser phase, whose suites read the port.
 - **status:** open.
 
+<a id="belt-follows-the-preview"></a>
 ### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits; run log E6).
 - **summary:** a wish for play. While a player drags a Motor or a Conveyor, the part follows the pointer and its belt stays at the installed place until the drop is committed.
 - **evidence:** the preview is the installed part's own node, moved by the pointer in `Workshop` (`ui/Workshop.cs`, `_selected.Position = ClampPlacement(...)`). The belt is drawn from `MachineWorld.MechanicalFrames`, whose geometry is computed from the committed physics state, so no preview position reaches it. Supply cables do follow, because they are drawn between the parts' nodes.
-- **destination:** a later slice for editing comfort; the coordinator chooses it.
+- **seen live, 1 January 2027:** the same with the Move arrow, for the Conveyor and for the Motor (mark 639343864352353873), and with the Resize squares of the Conveyor (mark 639343819778489958). The belt is right again on release or Escape. So it is older than [conveyor-dimensions](run-logs/conveyor-dimensions.md) and did not block it. Pictures, git-ignored in the playtest lane's worktree: `.tools/play/out/belt-9.png` (Move) and `.tools/play/out/belt-4.png` (Resize).
+- **destination:** the belt-drawing slice, with [the treads, the arrow and the crossed look](#conveyor-treads-and-arrow) (coordinator, 1 January 2027).
 - **status:** open.
 
 ### ENGINE-ONE-TICK: one master tick, one snapshot per tick, and a page that paces itself (play faults, 24 December 2026)
