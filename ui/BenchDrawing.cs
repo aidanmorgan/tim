@@ -17,8 +17,8 @@ internal sealed record BenchWords(Rect2 Place, string Words) : BenchPaint;
 /// the strand in hand does not fit.</summary>
 internal enum MarkLook { Plain, Lit, Aimed, Faint }
 
-/// <summary>Collects what stands over the bench while the player connects parts: points, marks and names (visual-and-ux-design.md,
-/// "Connection Kinds"). Whatever the order it is told, marks lie over the thin lines, and names over marks.</summary>
+/// <summary>Collects what stands over the bench: points, marks and names while the player connects parts (visual-and-ux-design.md,
+/// "Connection Kinds"), and the name of a part that the line calls marked (player-experience.md, "Lessons"). Whatever the order it is told, marks lie over the thin lines, and names over marks.</summary>
 internal sealed class BenchPicture
 {
     public static readonly Color Edge = new("#293954"), Open = new("#fff8e9"), Lit = new("#efffbd");
@@ -50,7 +50,8 @@ internal sealed class BenchPicture
     /// <summary>The thin line to a mark, from its socket when it has moved aside or from its name when that stands off.</summary>
     public void Lead(Vector2 from, Vector2 mark) => _lines.Add(new BenchLine([from, mark], Edge, LineWidth));
 
-    /// <summary>The name of a point that stands on the page. That of the mark that a click takes is lit like the mark.</summary>
+    /// <summary>The name of a point or of a marked part. That of the mark that a click takes is lit like the mark, and so is that of a marked
+    /// part.</summary>
     public void Label(Rect2 place, string words, bool aimed) =>
         _names.AddRange(aimed ? Name(place, words, Lit, Edge, 2) : Name(place, words, Open, Edge, 1));
 

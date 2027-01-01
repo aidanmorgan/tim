@@ -1813,6 +1813,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
+<a id="ownership-oracles-do-not-run"></a>
+
+### `Ownership --oracles .` does not get as far as its policy check (unused C#, 1 January 2027)
+
+- **source:** the implementer's three runs of the tool on the slice's tree.
+- **summary:** the run ends with "Actual policy capture has binding errors" in `OwnershipOracles.CheckCurrentPolicyAsync`: the compilations that the tool puts together itself have compile errors, although the real builds have none. It stops before it reads one policy entry, so the entry this slice removed is not the cause. The exception is unhandled, and it does not list the errors; `--members .` does.
+- **what it needs first, and its README does not say:** a Release build of `CuriousContraptions.tests` with `PlaytestDiagnostics=true`. Without a Release build its first compilation lacks a reference; a Release build without that property does not compile the tests.
+- **not known yet:** which errors they are, and whether a tree without this slice ends the same way.
+- **who uses it:** no hook, workflow or script runs the program. `tools/Coverage` uses its library for the declared owners (`CurrentOwnerMembership`), and that part works and is tested.
+- **cure:** a slice of its own that repairs the source capture, or deletes it with its oracles and policy and keeps the owner reading.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet

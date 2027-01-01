@@ -8,10 +8,10 @@ using System.Threading.Tasks;
 
 namespace CuriousContraptions.Gpu;
 
-internal enum StoredKind { OwnSave, KeptMachine, OpenLevel }
+internal enum StoredKind { OwnSave, KeptMachine, OpenLevel, SolvedLesson }
 
 /// <summary>A place in the browser's storage: the saves that the player makes himself, the machines that the page keeps of one level or of the
-/// free workshop, or the name of the level that was open last.</summary>
+/// free workshop, the name of the level that was open last, or the names of the lessons that the player has solved.</summary>
 internal readonly record struct StoredPlace
 {
     public StoredKind Kind { get; private init; }
@@ -19,12 +19,13 @@ internal readonly record struct StoredPlace
 
     public static StoredPlace OwnSave { get; } = new() { Kind = StoredKind.OwnSave };
     public static StoredPlace OpenLevel { get; } = new() { Kind = StoredKind.OpenLevel };
+    public static StoredPlace SolvedLesson { get; } = new() { Kind = StoredKind.SolvedLesson };
     public static StoredPlace MachineOf(PuzzleId level) => new() { Kind = StoredKind.KeptMachine, Level = level };
 
-    /// <summary>How many entries stay here. The store drops older ones by itself, but never a save of the player.</summary>
+    /// <summary>How many entries stay here. The store drops older ones by itself, but never a save of the player or a solved lesson.</summary>
     public int Room => Kind switch
     {
-        StoredKind.OwnSave => int.MaxValue,
+        StoredKind.OwnSave or StoredKind.SolvedLesson => int.MaxValue,
         StoredKind.KeptMachine => 20,
         StoredKind.OpenLevel => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(Kind), Kind, "Not a place in the storage.")
@@ -90,6 +91,7 @@ internal sealed partial class BrowserWorkshopSaveStore : IWorkshopSaveStore
         StoredKind.OwnSave => "saved",
         StoredKind.KeptMachine => "kept/" + place.Level.Value,
         StoredKind.OpenLevel => "open",
+        StoredKind.SolvedLesson => "solved",
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "Not a place in the storage.")
     };
 

@@ -55,9 +55,9 @@ internal sealed record SavedRow(MachinePlace Place, int Entry, WorkshopSavedCons
 /// is not a machine to load, so where it is kept is left out.</summary>
 internal sealed record SavedMachines(ImmutableArray<SavedRow> Rows, ImmutableArray<int> Unreadable);
 
-/// <summary>Keeps in the browser the machines of each level, and which level was open last. The page never waits for a write: one is under way
-/// at a time, and the machine of a level that changed last is written last. A write that fails holds up no other and is tried again at the
-/// next change.</summary>
+/// <summary>Keeps in the browser the machines of each level, which level was open last and which lessons are solved. The page never waits for
+/// a write: one is under way at a time, and the machine of a level that changed last is written last. A write that fails holds up no other
+/// and is tried again at the next change.</summary>
 /// <param name="read">Reads a stored machine; null when this game cannot open it.</param>
 internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSavedConstruction, byte[]> encode,
     Func<string, WorkshopSavedConstruction?> read, TimeProvider clock, IWorkshopDiagnostics diagnostics)
@@ -102,7 +102,18 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
     {
         if (_open == level) return;
         _open = level;
-        Change(_openLevel, () => Encoding.UTF8.GetBytes(LevelMark + level.Value));
+        Change(_openLevel, () => BytesOf(level));
+    }
+
+    /// <summary>Remembers that the player has solved this lesson. Each lesson has an entry of its own, so that no tab takes a tick from
+    /// another.</summary>
+    public void Solved(PuzzleId level) => Change(new(StoredPlace.SolvedLesson), () => BytesOf(level));
+
+    /// <summary>The lessons that the player has solved; none when the browser does not give them.</summary>
+    public async Task<ImmutableArray<PuzzleId>> SolvedAsync()
+    {
+        var stored = store.Load(StoredPlace.SolvedLesson);
+        return await FailureOf(stored) is null ? [.. (await stored).Select(entry => LevelOf(entry.Bytes)).OfType<PuzzleId>()] : [];
     }
 
     private void Change(MachinePlace place, Func<byte[]> bytes)
@@ -301,6 +312,8 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
 
     /// <summary>Stands before the level's name, so that the free workshop, which has none, is told from nothing.</summary>
     private const string LevelMark = "/";
+
+    private static byte[] BytesOf(PuzzleId level) => Encoding.UTF8.GetBytes(LevelMark + level.Value);
 
     private static PuzzleId? LevelOf(string stored)
     {

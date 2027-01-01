@@ -12,8 +12,7 @@ public static class OwnershipPolicy
             [new("F:CuriousContraptions.Presentation.AnimationBatch._slots")] = AssemblyOwner.AnimationKernel,
             [new("F:CuriousContraptions.Presentation.AnimationBatch._free")] = AssemblyOwner.AnimationKernel,
             [new("F:CuriousContraptions.Gpu.WorkshopSimulation._operation")] = AssemblyOwner.SimulationHost,
-            [new("F:CuriousContraptions.MachineWorld._parts")] = AssemblyOwner.GodotPresenter,
-            [new("F:CuriousContraptions.MachineWorld._bodies")] = AssemblyOwner.GodotPresenter
+            [new("F:CuriousContraptions.MachineWorld._parts")] = AssemblyOwner.GodotPresenter
         };
 
     private static readonly MemberId AnimationFree = new("F:CuriousContraptions.Presentation.AnimationBatch._free");
@@ -27,6 +26,14 @@ public static class OwnershipPolicy
         // still owns the storage and no reference leaves AnimationBatch.
         new("M:CuriousContraptions.Presentation.AnimationBatch.EnsureCapacity(System.Int32)")
     }.ToFrozenSet();
+
+    /// <summary>Refuses a policy that names a member the source no longer declares, and says which.</summary>
+    public static void RequireDeclared(IEnumerable<MemberId> declared)
+    {
+        var missing = Expected.Keys.Except(declared).Select(member => member.Value).ToArray();
+        if (missing.Length != 0)
+            throw new InvalidDataException($"The ownership policy names members that the source does not declare: {string.Join(", ", missing)}.");
+    }
 
     public static void Validate(StateMember member, OwnershipAssignment assignment)
     {

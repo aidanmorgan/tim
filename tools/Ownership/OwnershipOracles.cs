@@ -135,6 +135,7 @@ public static class OwnershipOracles
         if (root is null) return null;
         var snapshot = await SourceInventory.CaptureAsync(root);
         if (snapshot.Diagnostics.Length != 0) throw new InvalidOperationException("Actual policy capture has binding errors.");
+        OwnershipPolicy.RequireDeclared(snapshot.Members.Select(member => member.Id));
         var checkedMembers = new List<object>();
         foreach (var (identity, owner) in OwnershipPolicy.Expected)
         {

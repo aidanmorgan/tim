@@ -88,7 +88,12 @@ public static class WorkshopGoalEvaluator
         integrity.TryGet(selected, out var broken) && broken.Phase == IntegrityPhase.Broken
             ? new(broken.Ordinal, broken.EventPhase) : null;
 
-    internal static ActivationTime? ActivatedAfter(WorkshopGoal goal, PhysicsActivationRead activations, CompiledIdentityMap identities)
+    internal static ActivationTime? ActivatedAfter(WorkshopGoal goal, PhysicsActivationRead activations, CompiledIdentityMap identities) =>
+        SignalsOf(goal, activations, identities) is ({ } start, { } finish) &&
+            ElapsedAtLeast(start.Occurrence.Time, finish.Occurrence.Time, goal.MinimumDuration) ? finish.Occurrence.Time : null;
+
+    /// <summary>The two signals that an ActivatedAfter goal compares, as far as each has come.</summary>
+    internal static (ActivationLatch? Source, ActivationLatch? Target) SignalsOf(WorkshopGoal goal, PhysicsActivationRead activations, CompiledIdentityMap identities)
     {
         ActivationLatch? source = null, target = null;
         for (var i = 0; i < activations.Count; i++)
@@ -99,8 +104,7 @@ public static class WorkshopGoalEvaluator
             if (Matches(value, goal.Target, goal.TargetNode, identities)) target = value;
             if (source.HasValue && target.HasValue) break;
         }
-        return source is { } start && target is { } finish &&
-            ElapsedAtLeast(start.Occurrence.Time, finish.Occurrence.Time, goal.MinimumDuration) ? finish.Occurrence.Time : null;
+        return (source, target);
     }
 
     private static bool Matches(in ActivationLatch value, GpuBodyId owner, SignalNodeId local, CompiledIdentityMap identities) =>
