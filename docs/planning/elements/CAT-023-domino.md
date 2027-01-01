@@ -1,6 +1,6 @@
 # CAT-023 · domino — declaration readiness spec
 
-**Status (22 November 2026).** Delivered except the offset centre of mass: package `elements/Domino`, id `domino` (Stories 5.1 and 5.2; generic declared instance by Story 9A.32; pip colliders by `engine-multi-collider-dynamic`, published `28a2d302`). The offset is owned by the existing story CAT-023c; its value (0, −0.05, 0) m is approved (owner decision 8, 22 November 2026). Every residual slice, CAT-023c included, is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gap was `ENGINE-ISLANDS-SLEEP` (resting tiles were still stepped) (revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`, so resting tiles now sleep). Sections 2 and 3 are read from the package and its tests in this checkout (`path:line`; tests are in `CuriousContraptions.tests/`). Browser qualification is pending until the post-catalogue E2E phase. Citations of the form `path@a6c914e` in section 4 are the legacy harvest, not current instructions.
+**Status (22 November 2026).** Delivered except the offset centre of mass: package `elements/Domino`, id `domino` (Stories 5.1 and 5.2; generic declared instance by Story 9A.32; pips printed flat, without colliders, since 1 January 2027). The offset is owned by the existing story CAT-023c; its value (0, −0.05, 0) m is approved (owner decision 8, 22 November 2026). Every residual slice, CAT-023c included, is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gap was `ENGINE-ISLANDS-SLEEP` (resting tiles were still stepped) (revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`, so resting tiles now sleep). Sections 2 and 3 are read from the package and its tests in this checkout (`path:line`; tests are in `CuriousContraptions.tests/`). Browser qualification is pending until the post-catalogue E2E phase. Citations of the form `path@a6c914e` in section 4 are the legacy harvest, not current instructions.
 
 ## 1. Identity
 
@@ -24,9 +24,7 @@ Read from `elements/Domino/DominoElementDeclaration.cs` (cited as `:line`) and `
 
 | Collider | Shape | Dimensions (m) | Centre (m) | Source |
 | --- | --- | --- | --- | --- |
-| `col_0_0` | Box | 0.25 × 1.1 × 0.65 | (0, 0, 0) | `tscn:19-20`, `:40-44` |
-| `col_visual_pip1` | Sphere | radius 0.045 | (0.14, −0.25, 0) | `tscn:14-17`, `:46-49` |
-| `col_visual_pip2` | Sphere | radius 0.045 | (0.14, 0.25, 0) | `tscn:14-17`, `:51-54` |
+| `col_0_0` | Box | 0.25 × 1.1 × 0.65 | (0, 0, 0) | `tscn:22-23`, `:43-47` |
 
 Mass frame (`:47-53`): 0.4 kg; centre of mass (0, 0, 0); principal moments of the homogeneous box, (0.0544, 0.0162, 0.0424) kg·m² about x, y, z; identity principal frame; no linear drag; gravity (0, −9.81, 0) m/s². Colliders are shape only; they add no mass. Material (`:36`): restitution 0.05, friction 0.6, rolling resistance 0, bounce threshold 0.1 m/s.
 
@@ -56,7 +54,7 @@ Capability probe, 22 November 2026. Counts: 7 present, 1 present but untested, 2
 | Declared orientation threshold on a dynamic body, firing a pulse output once | present | `SignalOrientationDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:56`), `OrientationThreshold` (4° to 179°, `CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs:9-21`), compiled at `engine/gpu/WorkshopPhysicsCompiler.cs:369-378`, evaluated at `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1345-1362` | `DominoGuardTests.ATileTenDegreesOffUprightRocksBackSilentlyAndThirtyDegreesTopplesAndFires`, `.AnUprightWiredTileStandsAndNeverFires`, `.AnUnwiredEndObservesItsFallButTheLampStaysDark`; `DeclaredOrientationTests.TheCompilerUsesEachDeclaredOrientationThreshold`, `.EveryDeclaredTileCompilesItsOwnSensorIncludingAnUnwiredTile` |
 | A connection into a part with no input port is refused; placement bounds | present | port typing in `engine/gpu/WorkshopConnections.cs` | `DominoGuardTests.AnActivationInputIntoADominoIsRefusedAtTheEditAndSaveBoundaries`, `.TheHighestAndLowestPlacementsAreAdmittedAndOneBeyondIsRefused` |
 | Reset, save and load | present | generic instance and sensor rearm on admission | `DominoGuardTests.ResetRestoresUprightTilesAndRearmsTheSensorSoTheSecondRunReplaysTheFirst`, `.SaveAndLoadPreserveTheWiredCascade` |
-| Several colliders on one dynamic body (the pips) | present | scene colliders `col_visual_pip1`, `col_visual_pip2` | `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` (row `domino`, `VisibleSolidColliderTests.cs:133`) |
+| Tiles lie flat on each other and a wall of them stands | present | the box collider; stacked contacts in one island | `StandingWallTests.AWallOfDominoesStandsInItsPlaneAndFallsAsleep` |
 | `domino_effect` solved, unsolved without its cause | present | lesson content in `content/puzzles.json` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` (the authored precision, at 60, 120 and 240 Hz); the cascade test above runs precision 0, 0.45 and 1 |
 | A centre of mass off the body origin, in free flight | present | `MassFrameDeclaration.CentreOfMass`, read by the solver at `WorkshopPhysicsEngine.cs:346` | `WorkshopPhysicsLawTests.ABodyWhoseCentreOfMassSitsOffItsOriginSpinsAboutThatCentreInFreeFlight` |
 | A centre of mass off the body origin, in resting and tipping contact | present, untested | the same symbols; no delivered package declares a non-zero centre | CAT-023c |
@@ -65,17 +63,17 @@ Capability probe, 22 November 2026. Counts: 7 present, 1 present but untested, 2
 
 ### Engine conformance
 
-**Compiled counts.** Bodies 1 (dynamic). Colliders 3: 1 box, 2 spheres. Joints 0. Drives 0. Sensors 1 (orientation). Domain nodes 1 (signal node `signal`). Stores 0. Presentation bindings 0. Events 1 kind. Every tile compiles its own sensor row, wired or not. All counts are fixed at compile time.
+**Compiled counts.** Bodies 1 (dynamic). Colliders 1, the box. Joints 0. Drives 0. Sensors 1 (orientation). Domain nodes 1 (signal node `signal`). Stores 0. Presentation bindings 0. Events 1 kind. Every tile compiles its own sensor row, wired or not. All counts are fixed at compile time.
 
 **Art and layers.**
 
 | Art node | Mesh (m) | Classification | Moved by |
 | --- | --- | --- | --- |
-| `Visual/Visual_Body` | box 0.25 × 1.1 × 0.65, cream (`tscn:10-12`, `:26-27`) | solid, collider `col_0_0` | body pose |
-| `Visual/Visual_Pip1` | sphere r 0.045 at (0.14, −0.25, 0), navy (`tscn:14-17`, `:29-31`) | solid, collider `col_visual_pip1` | body pose |
-| `Visual/Visual_Pip2` | sphere r 0.045 at (0.14, 0.25, 0), navy (`tscn:33-35`) | solid, collider `col_visual_pip2` | body pose |
+| `Visual/Visual_Body` | box 0.25 × 1.1 × 0.65, cream (`tscn:10-12`, `:29-30`) | solid, collider `col_0_0` | body pose |
+| `Visual/Visual_Pip1` | disc r 0.045 on the +X face at (0.125, −0.25, 0), 0.3 mm in front of it, navy (`tscn:14-20`, `:32-34`) | decorative: printed flat | body pose |
+| `Visual/Visual_Pip2` | the same disc at (0.125, 0.25, 0) (`tscn:36-38`) | decorative: printed flat | body pose |
 
-The table agrees with `VisibleSolidColliderTests.cs:133`. No open visible-solid finding.
+The table agrees with the row `domino` of `VisibleSolidColliderTests`; `DominoArtTests` holds the print to 0.5 mm. No open visible-solid finding.
 
 **Generic laws.**
 
@@ -86,9 +84,9 @@ The table agrees with `VisibleSolidColliderTests.cs:133`. No open visible-solid 
 | The output fires once when the tile has turned 45° from its placed pose | Orientation sensor law: \|⟨q, q₀⟩\| ≤ cos(θ/2), sampled at substep endpoints, sticky, rearmed only by admission; the node emits one pulse | threshold 45°; pulse `ActivationOut` |
 | A wire into the tile is refused | Port typing: the part declares no input port | the port list |
 
-**Why three colliders.** Visible = solid: each pip stands 6 cm proud of the +X face, so each has a sphere collider (owner's collider-fidelity decision, 25 October 2026). That is two more colliders than the Basketball, whose seam is printed (owner ruling, 16 December 2026), and a twelve-tile lane carries 36 colliders. The alternative, pips printed flush, would save two per tile; it is not proposed, because the delivered pips are tested and no workload measurement asks for it.
+**Why one collider.** Visible = solid: the pips are painted marks, flush with the face like a ball's seam (owner ruling, 16 December 2026), so they have no collider. A tile laid on its broad face, or on another tile, then lies on the whole face. Raised pips made it lie on two points in one line, and a wall of lying tiles fell within 5 s.
 
-**Performance fitness.** One dynamic body per tile. A resting tile sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. A moving body striking a sleeping tile wakes it through the contact. The orientation sensor is one row per tile and costs one quaternion dot product per substep while armed, nothing after it fires; it is not a volume and scans nothing. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); the tile is 25 cm thick and the pips are 9 cm across. Nothing here is proportional to the whole scene.
+**Performance fitness.** One dynamic body per tile. A resting tile sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. A moving body striking a sleeping tile wakes it through the contact. The orientation sensor is one row per tile and costs one quaternion dot product per substep while armed, nothing after it fires; it is not a volume and scans nothing. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); the tile is 25 cm thick. Nothing here is proportional to the whole scene.
 
 **No engine code names the package.** The audit's engine search found no id literal, file or branch for `domino`. Residue: one comment gives the Domino's 45° as an example (`CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs:11`); no finding.
 
@@ -143,6 +141,6 @@ Needs the owner: nothing.
 
 ## 8. Delivery
 
-- **Disposition.** Delivered: package `domino`. Records under `_bmad-output/implementation-artifacts/`: `spec-5-1-dynamic-box-rigid-body-upright-stability.md`, `spec-5-2-domino-cascade-orientation-threshold-sensor.md`, `review-9a-32-domino.md`; pip colliders published at `28a2d302`.
+- **Disposition.** Delivered: package `domino`. Records under `_bmad-output/implementation-artifacts/`: `spec-5-1-dynamic-box-rigid-body-upright-stability.md`, `spec-5-2-domino-cascade-orientation-threshold-sensor.md`, `review-9a-32-domino.md`.
 - **Residual.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: CAT-023c (engine tier, six review layers), with the value approved by owner decision 8. It re-authors `WorkshopDominoTests.cs:46` (`Assert.Equal(default, properties.LocalCentreOfMass)`) and re-runs `DominoGuardTests`; it edits `elements/Domino/DominoElementDeclaration.cs:46` and the generic motion-read callers, with no Domino branch in the solver. EL-193 is closed by rows inside that slice. Chrome proof is queued for the post-catalogue phase.
 - **Disqualifiers.** A neighbour scan or prescribed flip; a change of the 45° threshold without re-running `domino_effect` at every precision; `domino_effect` no longer solving with the offset (then the offset is reduced, never the stall guard stretched).

@@ -81,22 +81,31 @@ public sealed class StandingWallTests(ITestOutputHelper output)
     }
 
     // Thirty Dominoes lying in four courses of 8, 7, 8 and 7, as a playtest built them, dropped a few centimetres onto each other. All
-    // stand in one plane, and nothing pushes them out of it. Outcome: a second later none is 2 mm out of it. Failure excluded: the bricks
-    // at the ends tip along the wall, which chooses another pair of friction directions, and the friction remembered along the wall comes
-    // back across it. The walls of the trace then stood 5 to 36 mm out of their plane after the second, against 0. The test ends there,
-    // because the Dominoes stand on their middle pips, each on two points in the plane: no wall of these stays up for long.
+    // stand in one plane, and nothing pushes them out of it. Outcomes: in a Run of 30 s none is ever 2 mm out of it, and at the end each
+    // lies at the height of its course, 0.25 m a course, and sleeps. Failures excluded: a Domino that lies on two raised dots, so that it
+    // balances on a line; the wall is then 5 to 86 mm out of its plane after 2 s and down after 5 s. And friction remembered along the
+    // wall that comes back across it, when a Domino at an end tips along the wall: 5 to 36 mm after the first second.
     [Fact]
-    public void AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands()
+    public void AWallOfDominoesStandsInItsPlaneAndFallsAsleep()
     {
         var dominoes = new List<WorkshopGenericInstance>();
+        var courses = new List<int>();
         for (var course = 0; course < 4; course++)
             for (var (place, count) = (0, 8 - course % 2); place < count; place++)
+            {
                 dominoes.Add(PlayRun.Part("domino", (ulong)dominoes.Count + 1, new((place - (count - 1) / 2f) * 1.2f, -.3f + .4f * course, 0f),
                     PlayRun.Turn(Vector3.UnitZ, 90f)));
-        var end = PlayRun.Thrown(PlayRun.Scene([.. dominoes])).Step(PlayRun.Hz);
-        var beside = dominoes.Max(domino => MathF.Abs(end[domino.Id].Position.Z));
-        output.WriteLine($"{beside * 1000f:F2} mm out of the plane");
-        Assert.True(beside < .002f, $"a Domino stands {beside * 1000f:F2} mm out of the wall's plane");
+                courses.Add(course);
+            }
+        var beside = 0f;
+        var end = PlayRun.Thrown(PlayRun.Scene([.. dominoes])).Step(30 * PlayRun.Hz,
+            (_, state) => beside = MathF.Max(beside, dominoes.Max(domino => MathF.Abs(state[domino.Id].Position.Z))));
+        var off = dominoes.Zip(courses, (domino, course) => MathF.Abs(end[domino.Id].Position.Y - (PlayRun.Bench + .125f + .25f * course))).Max();
+        var asleep = dominoes.Count(domino => end.Asleep(domino.Id));
+        output.WriteLine($"{beside * 1000f:F2} mm out of the plane, {off * 1000f:F2} mm off its course, asleep {asleep}");
+        Assert.True(beside < .002f, $"a Domino stood {beside * 1000f:F2} mm out of the wall's plane");
+        Assert.True(off < Shift, $"a Domino lies {off * 1000f:F2} mm off the height of its course");
+        Assert.Equal(dominoes.Count, asleep);
     }
 
     // Every second course is shifted by half a pitch, 0.2005 m, so the middle of its last brick lies 0.5 mm past the end of the brick

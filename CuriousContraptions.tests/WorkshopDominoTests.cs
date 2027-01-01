@@ -106,7 +106,7 @@ public sealed class WorkshopDominoTests
         // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
         var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(PlacedParts.Domino(new(1), 0, (float)(Upright), 0, 0, 0, 0, 1)));
         var world = scene.World;
-        Assert.Equal((1 + 1, 1, 3, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
+        Assert.Equal((1 + 1, 1, 1, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
         Assert.Equal(PartAllowance.Unlimited, WorkbenchCapacityTests.FreePalette[new PartId("domino")]);
     }
 

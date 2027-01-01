@@ -469,7 +469,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     public async Task OnlyDirectContactCountsForAStack()
     {
         var gate = Gate(1, 0); var battery = Battery(2, 0); var plate = Plate(3, -4, 0, .5f);
-        var reads = await RunBench(Bench([gate, battery, plate, FlatOn(4, -4, Face, 0), FlatOn(5, -4, Face + .312, 0)],
+        var reads = await RunBench(Bench([gate, battery, plate, FlatOn(4, -4, Face, 0), FlatOn(5, -4, Face + .25, 0)],
             Circuit(battery, plate, gate)));
         AssertGateClosedThroughout(reads, plate, gate, "two stacked dominoes");
     }

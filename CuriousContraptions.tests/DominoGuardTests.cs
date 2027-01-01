@@ -107,6 +107,24 @@ public sealed class DominoGuardTests
         Assert.False(LaunchLessonSolveTests.Solved(gap, run, scene));
     }
 
+    // Five Dominoes a metre apart, as in domino_effect, all with their pips ahead or all with them behind; the first starts 20° over. Outcome:
+    // every one falls past 60° within 10 s, either way round. Failure excluded: pips that stand 6 cm proud and catch on the next tile. With them
+    // behind, the first tile hung at 40° against the second, and the rest stood.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(180f)]
+    public void ARowFallsWhicheverWayItsPipsFace(float facing)
+    {
+        const float lean = 20f * MathF.PI / 180f;
+        var turn = PlayRun.Turn(System.Numerics.Vector3.UnitY, facing);
+        var row = Enumerable.Range(0, 5).Select(i => i == 0
+            ? PlayRun.Part("domino", 1, new(.55f * MathF.Sin(lean), PlayRun.Bench + .55f * MathF.Cos(lean) + .125f * MathF.Sin(lean) + .002f, 0),
+                PlayRun.Turn(System.Numerics.Vector3.UnitZ, -20f) * turn)
+            : PlayRun.Part("domino", (ulong)i + 1, new(i, PlayRun.Bench + .552f, 0), turn)).ToArray();
+        var end = PlayRun.Thrown(PlayRun.Scene([.. row])).Step(10 * PlayRun.Hz);
+        Assert.All(row, tile => Assert.True(end[tile.Id].Tilt > 60f, $"tile {tile.Id.Value} stands or hangs at {end[tile.Id].Tilt:F0}°"));
+    }
+
     [Fact]
     public async Task AnUnwiredEndObservesItsFallButTheLampStaysDark()
     {

@@ -71,7 +71,7 @@ public sealed class WeightTrayTests(NativeSceneFixture godot)
         var flat = PlayRun.Turn(Vector3.UnitZ, 90);
         IWorkshopInstance Tile(ulong id, float height, float z) => PlayRun.Part("domino", id, Tray + new Vector3(0, Face + height, z), flat);
         Assert.Equal(ContactLoadPhase.Loaded, await Settled(.5f, Tile(5, .125f, -.34f), Tile(6, .125f, .34f)));
-        Assert.Equal(ContactLoadPhase.Underweight, await Settled(.5f, Tile(5, .125f, 0), Tile(6, .437f, 0))); // on its raised pips
+        Assert.Equal(ContactLoadPhase.Underweight, await Settled(.5f, Tile(5, .125f, 0), Tile(6, .375f, 0)));
         Assert.Equal(ContactLoadPhase.Loaded, await Settled(4f, InPan("bowling", 5, .42f, Bowling, .42f)));
         Assert.Equal(ContactLoadPhase.Underweight, await Settled(4.5f, InPan("bowling", 5, .42f, Bowling, .42f)));
     }

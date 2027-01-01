@@ -417,10 +417,12 @@ public sealed class WorkshopPhysicsEngineTests
     }
 
     // Former harness fact (bowling ball): the two-lane e2e setup, both balls dropped at x = 0.3 from a 1.05 m centre beside a stock
-    // Domino in lanes z = -1.5 / +1.5. Owner decision 24ai (11 December 2026): under the row kernel the Basketball also topples its
-    // Domino (the replaced solver only rocked it), so both lane tiles pass their topple angle and lie flat; the balls still separate by
-    // their declared bounce (the Basketball, e 0.55, rebounds faster off the struck tile than the Bowling ball, e 0.14, and the
-    // Bowling ball's greater mass only lowers its own rebound further), the lanes never interact and both struck balls come to rest
+    // Domino in lanes z = -1.5 / +1.5. The Bowling ball topples its Domino; the Basketball only rocks its own, which stands again. By hand:
+    // the Basketball (1 kg, 0.34 m, e 0.55) meets the tile's top edge at 1.5 m/s, 31° from the vertical. Its push turns the tile over, the
+    // friction of the edge that it drags down turns it back, and 0.73 rad/s about the base edge is left; the 0.055 J to the topple angle
+    // need 0.81 rad/s. Failure excluded: something solid on the tile's face below that edge, which the ball strikes again and pushes the tile
+    // over with. The balls also separate by their declared bounce (the Basketball rebounds faster off the struck tile than the Bowling
+    // ball, e 0.14, whose greater mass only lowers its own rebound further), the lanes never interact and both struck balls come to rest
     // without jitter.
     [Fact]
     public async Task TheTwoLaneSetupSeparatesTheBallKindsAndBothStruckBallsComeToRest()
@@ -432,15 +434,15 @@ public sealed class WorkshopPhysicsEngineTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Basketball), ballA, .3f, 1.05f, -1.5f, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, LawBalls.Part(LawBall.Bowling), ballB, .3f, 1.05f, 1.5f, 0, 0, 0, 1)), 7 * TicksPerSecond);
         // The tile's topple angle about its base edge, from its declared box and its declared centre of mass at the box centre:
-        // atan(half thickness ÷ half height) = atan(0.125 ÷ 0.55) = 12.8°. Each lane's tile passes it and lies flat (90° ± 5°).
-        var topple = Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
+        // atan(half thickness ÷ half height) = atan(0.125 ÷ 0.55) = 12.8°.
+        const double topple = 12.8;
         var final = reads[^1].Bodies;
-        foreach (var (tile, kind) in new[] { (tileA, LawBall.Basketball), (tileB, LawBall.Bowling) })
-        {
-            var peak = reads.Max(read => Tilt(Find(read.Bodies, tile)));
-            Assert.True(peak > topple, $"{kind} lane tilt {peak} deg passes the {topple} deg topple angle");
-            Assert.True(Math.Abs(Tilt(Find(final, tile)) - 90) < 5, $"{kind} lane tile ends flat");
-        }
+        var rocked = reads.Max(read => Tilt(Find(read.Bodies, tileA)));
+        Assert.True(rocked is > 1 and < topple, $"the Basketball tilts its tile {rocked:F1}°, short of {topple}°");
+        Assert.True(Tilt(Find(final, tileA)) < 1, "the Basketball's tile stands again");
+        var toppled = reads.Max(read => Tilt(Find(read.Bodies, tileB)));
+        Assert.True(toppled > topple, $"the Bowling ball tilts its tile {toppled:F1}°, past {topple}°");
+        Assert.True(Math.Abs(Tilt(Find(final, tileB)) - 90) < 5, "the Bowling ball's tile ends flat");
         // Each ball's fastest rise after it first falls faster than 1 m/s (its strike): the declared bounces order them.
         float Rebound(GpuBodyId ball)
         {
