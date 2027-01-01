@@ -26,9 +26,10 @@ import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
+import { hasConnection, instanceAt, member, parametersOf, savedConstruction } from './workshop-wire.ts';
 import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { ActivationNodeKindNames } from './.enums/schema-tables.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -50,47 +51,33 @@ async function click(driver: WorkshopDriver, x: number, y: number): Promise<void
 }
 
 function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, counterSlot: number, battSlot: number, clockSlot: number): void {
-    const saved = decodeSavedConstruction(bytes);
-    const construction = saved.construction()!;
+    const construction = savedConstruction(bytes);
     const count = construction.connectionsLength();
     assert.equal(count, 4, `Expected 4 connections in save, got ${count}`);
-    const gateId = construction.instances(gateSlot)!.id();
-    const counterId = construction.instances(counterSlot)!.id();
-    const battId = construction.instances(battSlot)!.id();
-    const clockId = construction.instances(clockSlot)!.id();
+    const gateId = instanceAt(construction, gateSlot).id();
+    const counterId = instanceAt(construction, counterSlot).id();
+    const battId = instanceAt(construction, battSlot).id();
+    const clockId = instanceAt(construction, clockSlot).id();
 
-    // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
-        const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
-        for (let i = 0; i < count; i++) {
-            const edge = construction.connections(i)!;
-            if (edge.source() === src && edge.target() === tgt && edge.domain() === dom && edge.fromSocket() === fromSocket && edge.toSocket() === toSocket) return true;
-        }
-        return false;
-    };
-    assert.ok(hasEdge(clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
-    assert.ok(hasEdge(counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
-    assert.ok(hasEdge(battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
-    assert.ok(hasEdge(battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
-    const clockInst = construction.instances(clockSlot)!;
+    assert.ok(hasConnection(construction, clockId, counterId, WorkshopConnectionDomain.Activation, PortRole.ActivationOut, PortRole.ActivationIn), 'Missing Clock -> Counter activation link');
+    assert.ok(hasConnection(construction, counterId, gateId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Counter -> Gate electrical link');
+    assert.ok(hasConnection(construction, battId, counterId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Counter electrical link');
+    assert.ok(hasConnection(construction, battId, clockId, WorkshopConnectionDomain.Electrical, PortRole.Supply, PortRole.PowerIn), 'Missing Battery -> Clock electrical link');
+    const clockInst = instanceAt(construction, clockSlot);
     assert.equal(clockInst.partId(), 'clock');
     assert.equal(declaredParameter(clockInst, 'interval_seconds'), 1.0);
 }
 
 // The value of one declared parameter of a saved generic instance (exactly one record of that key).
 function declaredParameter(instance: InstanceRecord, key: string): number {
-    const values: number[] = [];
-    for (let i = 0; i < instance.parametersLength(); i++) {
-        const parameter = instance.parameters(i)!;
-        if (parameter.key() === key) values.push(parameter.value());
-    }
+    const values = parametersOf(instance).filter(parameter => parameter.key === key).map(parameter => parameter.value);
     assert.equal(values.length, 1, `Expected one declared ${key} parameter, got ${values.length}`);
     return values[0];
 }
 
 // The single committed row of one memory kind (the bench has one clock and one counter).
 function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind): Readonly<ActivationMemoryRecordT> {
-    const rows = snapshot.activationMemory.filter(candidate => candidate.kind === kind);
+    const rows = snapshot.activationMemory.filter(candidate => member(ActivationNodeKindNames, candidate.kind, 'node kind') === kind);
     assert.equal(rows.length, 1, `Expected one committed memory row of kind ${kind}, got ${rows.length}`);
     return rows[0];
 }
@@ -125,7 +112,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Gate (tilt -15 deg), upstream ball, counter, battery and clock, wired through the actual connection buttons;
@@ -188,7 +175,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         let previousSeq = -1n;
         while (Date.now() - started < 4200) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 const blade = slot.bodies.find(b => b.id === BLADE_BODY_ID);
@@ -231,7 +218,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         let previousSeq = -1n;
         while (Date.now() - started < 2200) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 const blade = slot.bodies.find(b => b.id === BLADE_BODY_ID);
@@ -336,7 +323,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);
         const s0 = await driver.captureSnapshot({ bodies: 1 });
-        assert.equal(declaredParameter(decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(0)!, 'interval_seconds'), 1.0);
+        assert.equal(declaredParameter(instanceAt(savedConstruction(await driver.readNewestSave()), 0), 'interval_seconds'), 1.0);
         await driver.run(1500);
         await driver.pauseSimulation();
         const stepped = await driver.stepSimulation();

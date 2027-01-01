@@ -17,7 +17,7 @@ import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
 import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
+import { authoredState, connectionAt, declaredSocket, instanceAt, parameter, savedConstruction } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, committedEnable, snapshotEntries } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -53,9 +53,11 @@ async function click(driver: WorkshopDriver, x: number, y: number): Promise<void
 }
 
 async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: (r: number, g: number, b: number) => boolean, what: string): Promise<void> {
-    for (const deadline = Date.now() + 10000; Date.now() < deadline; await driver.page.waitForTimeout(50)) {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
         const png = PNG.sync.read(await driver.page.screenshot({ clip: { x, y, width: 1, height: 1 } }));
         if (want(png.data[0], png.data[1], png.data[2])) return;
+        await driver.page.waitForTimeout(50);
     }
     const shot = '.anvil/cat-051-own-supply-wait-failure.png'; await driver.page.screenshot({ path: shot });
     throw new Error(`The UI never showed ${what} at (${x}, ${y}); page captured in ${shot}`);
@@ -92,10 +94,10 @@ async function toggleSupply(driver: WorkshopDriver, battery: Point, tag: string)
 
 /** The saved electrical links as `source→target` instance ids, every one Supply → PowerIn. */
 function savedSupplies(bytes: Uint8Array): string[] {
-    const construction = decodeSavedConstruction(bytes).construction()!;
+    const construction = savedConstruction(bytes);
     const links: string[] = [];
     for (let i = 0; i < construction.connectionsLength(); i++) {
-        const edge = construction.connections(i)!;
+        const edge = connectionAt(construction, i);
         assert.equal(edge.domain(), WorkshopConnectionDomain.Electrical, 'every saved link is electrical');
         assert.equal(edge.fromSocket(), declaredSocket(construction, edge.source(), PortRole.Supply), 'every saved link leaves Supply');
         assert.equal(edge.toSocket(), declaredSocket(construction, edge.target(), PortRole.PowerIn), 'every saved link enters PowerIn');
@@ -105,10 +107,10 @@ function savedSupplies(bytes: Uint8Array): string[] {
 }
 
 function savedBatteryEnables(bytes: Uint8Array): number[] {
-    const construction = decodeSavedConstruction(bytes).construction()!;
+    const construction = savedConstruction(bytes);
     const enables: number[] = [];
     for (let i = 0; i < construction.instancesLength(); i++) {
-        const instance = construction.instances(i)!;
+        const instance = instanceAt(construction, i);
         if (instance.partId() === 'battery') enables.push(parameter(instance, 'enabled'));
     }
     return enables;
@@ -179,7 +181,7 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Gate 1 at the canvas centre tilted -15 deg with a basketball (id 2) upstream in its mouth, and battery 3 at BATTERY_1:
