@@ -207,8 +207,8 @@
 
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
-  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, planes 2 cm apart). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centre (0, 0, 0.1) in the Pulley's frame).
+  summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, in one plane since 1 January 2027). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027).
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1662,6 +1662,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. Where both ends fall, the side is judged as if they hung. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
 - **status:** open.
@@ -1711,6 +1712,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **status:** open.
 
 <a id="break-it-not-tried"></a>
+
+<a id="rope-through-a-wheel-passed"></a>
+
+### A tight rope runs through a wheel that it passes between two others (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, scenes orderThree and orderFour.
+- **summary:** a player who lays a rope over three wheels in another order than they stand (first the left, then the right, then the middle one) sees its straight piece from left to right go through the middle wheel, by up to .09 m, the half of its thickness.
+- **older than the slice:** yes. A straight piece meets only the two wheels at its ends. Before, groove and rope stood .12 m in front, so the piece passed before the wheel's face and cut the rim alone (.02 to .03 m). Now it lies in the wheel's middle plane.
+- **effect on the machine:** none measured; the loads end at the same places on the same sides.
+- **cure:** a rope that rests on a wheel it was not laid over, which is a new general capability.
+- **owner:** unassigned.
+- **status:** open.
 
 ### Break-it agents: not tried yet
 
