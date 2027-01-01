@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -57,17 +57,17 @@ describe('CAT-002: Ball Detector Aperture Passage Sensor', () => {
     async function buildDetectorBench(steps: number, ballAt: { x: number; y: number }): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('ball_detector');
+        await driver.selectTool(ToolKind.BallDetector);
         await driver.placeOnCanvas(detPos.x, detPos.y);
         await driver.page.keyboard.press('Escape');
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(lampPos.x, lampPos.y);
-        await driver.connectActivation({ ...detPos, panel: 'detector' }, lampPos);
+        await driver.connectActivation({ ...detPos, panel: ConnectPanel.Detector }, lampPos);
         await driver.selectPartAt(detPos.x, detPos.y);
         await driver.tiltSelectedByFineRotate(steps);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballAt.x, ballAt.y);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(120, ballAt.x, ballAt.y);
         return driver.captureSnapshot(BENCH);
     }

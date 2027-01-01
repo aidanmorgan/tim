@@ -15,7 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -191,14 +191,14 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     async function buildGateBench(enabled: boolean, wired = true): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(GATE_1.x, GATE_1.y);
         await driver.selectPartAt(GATE_1.x, GATE_1.y);
         await driver.tiltSelectedByFineRotate(-3);
         const ball = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ball.x, ball.y);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(BATTERY_1.x, BATTERY_1.y);
         if (!enabled) await authorDisabled(driver, BATTERY_1);
         if (wired) await wire(driver, BATTERY_1, GATE_1);
@@ -208,10 +208,10 @@ describe('Story 9R.3: each directly wired Powered Gate follows its own battery (
     async function buildTwoCircuits(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate'); await driver.placeOnCanvas(GATE_1.x, GATE_1.y);
-        await driver.selectTool('powered_gate'); await driver.placeOnCanvas(GATE_2.x, GATE_2.y);
-        await driver.selectTool('battery'); await driver.placeOnCanvas(BATTERY_1.x, BATTERY_1.y);
-        await driver.selectTool('battery'); await driver.placeOnCanvas(BATTERY_2.x, BATTERY_2.y);
+        await driver.selectTool(ToolKind.PoweredGate); await driver.placeOnCanvas(GATE_1.x, GATE_1.y);
+        await driver.selectTool(ToolKind.PoweredGate); await driver.placeOnCanvas(GATE_2.x, GATE_2.y);
+        await driver.selectTool(ToolKind.Battery); await driver.placeOnCanvas(BATTERY_1.x, BATTERY_1.y);
+        await driver.selectTool(ToolKind.Battery); await driver.placeOnCanvas(BATTERY_2.x, BATTERY_2.y);
         await wire(driver, BATTERY_1, GATE_1);
         await wire(driver, BATTERY_2, GATE_2);
     }

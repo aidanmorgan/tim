@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -44,12 +44,12 @@ describe('CAT-048a: Straight Pipe Compound Cylindrical Collider', () => {
     async function buildBench(ballX: number): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const at = screen(ballX, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(at.x, at.y);
     }
 

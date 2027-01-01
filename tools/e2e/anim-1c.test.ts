@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ConnectPanel, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import type { AnimationSampleRecord } from './workshop-driver.ts';
 
 const HINT_TARGET = '1';                        // fixed UI target (UiCurves.Hint)
@@ -37,10 +37,10 @@ function monotonic(values: number[]): boolean {
 }
 
 async function placeFirstPrinciplesRamps(driver: WorkshopDriver): Promise<void> {
-    await driver.selectTool('ramp');
+    await driver.selectTool(ToolKind.Ramp);
     await driver.placeOnCanvas(498, 404);
     await driver.tiltSelectedRamp(498, 404, -20);
-    await driver.selectTool('ramp');
+    await driver.selectTool(ToolKind.Ramp);
     await driver.placeOnCanvas(674, 509);
     await driver.tiltSelectedRamp(674, 509, -20);
 }
@@ -65,7 +65,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
     });
 
     test('1. Capture halo and goal label animate through declared bindings; Reset retires them and Save/Load re-animates', { timeout: 150000 }, async () => {
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
         assert.equal(await driver.isAnimationQualified(), true, 'Animation worker must be qualified');
         await placeFirstPrinciplesRamps(driver);
         await driver.save();
@@ -104,7 +104,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
 
         // Save/Load: a fresh page loads the construction and the halo re-animates on re-solve.
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
         await driver.load();
         await driver.run();
         const recaptured = await waitFor(async () => (await driver.readLastAnimationSample(RECEIVER_HALO_TARGET))?.value === 1, 12000);
@@ -116,11 +116,11 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
 
     test('2. Show hint while a wired Delay counts reveals on the shared lease without exception, the fill continues, and the next press hides', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('delayed_signal');
-        await driver.selectTool('delay');
+        await driver.selectLevel(WorkshopLevel.DelayedSignal);
+        await driver.selectTool(ToolKind.Delay);
         await driver.placeOnCanvas(DELAY_SCREEN.x, DELAY_SCREEN.y);
-        await driver.connectActivation({ ...SWITCH_SCREEN, panel: 'locked' }, DELAY_SCREEN);
-        await driver.connectActivation({ ...DELAY_SCREEN, panel: 'delay' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...SWITCH_SCREEN, panel: ConnectPanel.Locked }, DELAY_SCREEN);
+        await driver.connectActivation({ ...DELAY_SCREEN, panel: ConnectPanel.Delay }, LAMP_SCREEN);
         // Negative control: before the button is pressed the hint only holds its declared neutral (no reveal ramp).
         assert.ok((await driver.readAnimationSamplesForTarget(HINT_TARGET)).every((s: AnimationSampleRecord) => s.value === 1),
             'No hint reveal before the button is pressed');
@@ -165,7 +165,7 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
 
     test('3. Hint reveal and hide in Build mode leave every world-bound target silent', { timeout: 120000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
         const hintBefore = (await driver.readAnimationSamplesForTarget(HINT_TARGET)).length;
         await driver.showHint();
         const revealed = await waitFor(async () => {
@@ -188,9 +188,9 @@ describe('ANIM-1c: Legacy presentation code retirement', () => {
     test('4. Free workshop: a dropped ball captured by a placed Receiver animates the same declared capture target with no goal', { timeout: 120000 }, async () => {
         await driver.reload();
         // Free play authors the Basketball as body 1 and the Receiver as body 2; its compiled capture sensor is first+16, not the authored id.
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
-        await driver.stackUnderLiftedBall('receiver', 150);
+        await driver.stackUnderLiftedBall(ToolKind.Receiver, 150);
         assert.equal(await driver.readLastAnimationSample(RECEIVER_HALO_TARGET), null, 'No capture sample before Run');
 
         await driver.run();

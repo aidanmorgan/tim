@@ -65,3 +65,27 @@ Append-only. Contract: [spec-conveyor-dimensions](../spec-conveyor-dimensions.md
 | WireEnumMirrorTests, CSharpStaticGateTests with new compiler logs, and the 12 other classes that walk enums, types or production sources | worktree on ad7f46ea, as committed with this entry | Failed 0, Passed 1748, Skipped 0, Total 1748 (game 1637, bundle 111) |
 | ExportedCatalogueFileTests, which reads `export_presets.cfg` | the same | Failed 0, Passed 20, Skipped 0, Total 20 |
 | `npm run lint:check` | the same | ok |
+
+## Terminal receipt — 1 January 2027 (playtest lane)
+
+- **Published:** commit `e83b7724`, Pages run 53097103741, build mark 639343806215375073.
+- **Live playtest: PASS**, accepted by the coordinator. Chrome through Playwright with a player's controls only, in the angled view. No page or console error.
+- **Played on two later builds**, which both contain this work: `79bf418b` (Pages run 53099161731, mark 639343819778489958) and `6342a2bb` (Pages run 53106311789, mark 639343864352353873). The verdict covers these two as well.
+- "Same" means that the picture of the bench differs by 0.00 %. A whole Run ended by itself after 30.0 to 30.3 s.
+
+| Played | Mark ends in | Result |
+|---|---|---|
+| Length and Width typed: 10 x 4, 10 x 1.2, 1 x 4, 1 x 0.6 m and back to the default; the Resize squares to 5 m and 2.2 m | 9958 | PASS |
+| A ball carried the whole belt and off its end at 10 x 4, 3 x 1.2, 1 x 0.6 and 10 x 0.6 m, a whole Run each | 9958 | PASS |
+| Resized with the Motor's belt, a rope, a Weight, a Basket and a Wall on it; whole Runs; four Undos | 9958 | PASS, same |
+| Numbers out of range refused with a message; squares stop at the ends of the range; Escape while dragging | 9958 | PASS |
+| 6.644 x 2.551 m: Save, Load, Undo of the Load, two reloads, whole Runs | 9958 | PASS, same |
+| − and + of Length; a loose ball, Domino and roped Weight on the belt while it is made longer, wider, narrower, and shorter from under them; three whole Runs; four Undos | 3873 | PASS, same |
+| First load, Save, reload, leave and return, Load, a second tab; two Runs of 15 s | 3873 | PASS, same |
+| A machine of 16 parts with two larger Conveyors joined by a belt; three whole Runs, one of them at 3 x 3.2 m; Save, Load, reload | 3873 | PASS, same |
+
+**Older fault, not of this slice:** the Motor's belt stays behind while a part is dragged, with the Move arrow as with the Resize squares: [deferred work](../deferred-work.md#belt-follows-the-preview).
+
+**Small things:** the selection ring does not grow with the Conveyor and lies across it as an arc; "Belt per turn" starts at 0.6666667, and − and + do not lead back to it; a size set without Shift shows seven decimals; parts hang in the air on the bench when the belt is shortened from under them, and fall at Run.
+
+**Not tested live:** a part carried from one Conveyor onto the next, so the larger machine does not show the second Conveyor at work; the front view; frame rate.

@@ -24,7 +24,7 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
 import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -133,18 +133,18 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
     async function buildClockBench(): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
-        await driver.selectTool('counter');
+        await driver.selectTool(ToolKind.Counter);
         await driver.placeOnCanvas(920, 510);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(1080, 510);
-        await driver.selectTool('clock');
+        await driver.selectTool(ToolKind.Clock);
         await driver.placeOnCanvas(450, 485);
 
         // Wire Link 1: Clock ActivationOut -> Counter ActivationIn (Clock row 1 is at 789)
@@ -328,10 +328,10 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
     test('7. Unsupplied control: a clock with no supply stays stopped and commits no pulse', { timeout: 150000 }, async () => {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('clock');
+        await driver.selectTool(ToolKind.Clock);
         await driver.placeOnCanvas(450, 485);
         // A basketball keeps one dynamic body in the committed reads and the pose ring, as in every other bench.
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(920, 510);
         await driver.page.keyboard.press('Escape');
         await driver.page.waitForTimeout(200);

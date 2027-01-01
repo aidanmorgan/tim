@@ -1,6 +1,6 @@
 # ENGINE-ROPE-SAG: a loose rope hangs as a real rope does
 
-Status: repaired after two reviews failed `823a6e86`, awaiting re-review. Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
+Status: done. Published as `a8a4a01a`, live playtest PASS on 1 January 2027 ([receipt](#terminal-receipt--1-january-2027)). Base: main `021f595e`. Branch: `rope-sag-sideways` (local). Closes `rope-sag-sideways` in [deferred work](deferred-work.md).
 
 ## The defect
 
@@ -111,3 +111,26 @@ After the repair (page built from the repaired code, 1 January 2027), from prepa
 
 - The world's up is `+Y`, as in all presentation code.
 - A wheel holds a loose rope up from below; a rope that hangs beside a wheel that it does not run past is drawn without regard to it, as before.
+
+## Terminal receipt — 1 January 2027
+
+- **Published:** commit `a8a4a01a3a356185821718e62ce290a329d240dd`, Pages run 53000218075 success, build mark 639343330084011654 on the live page.
+- **Live playtest: PASS**, 1 January 2027, in Chrome through Playwright with a player's controls only, in the angled view. No rope flipped, wound itself round a wheel or stopped a Run. No page or console error.
+- **Pages played on:** later builds that contain this commit: `ca531ecf` (639343363915617444), `ba91b74b` (639343377227693321) and `40dc36df` (639343404283419979).
+
+| Played | Result | Seen on the live page |
+| --- | --- | --- |
+| Weight led by its arrow 1 m across below its Pulley, then swinging | PASS | The rope lies round the wheel and changes sides with the swing, as before |
+| Loose rope over two and over three Pulleys | PASS | Hangs in smooth loops and lies still |
+| Two touching Pulleys, and one above the other, loose | PASS | No winding. One above the other: the rope changes sides as the caught Weight swings below |
+| Loose rope under a Pulley, both ends above | PASS | Clings to the underside of the wheel, as this record says |
+| Pulley upside down | PASS | A loop hangs beside the wheel and crosses its lower edge from about .06 to .5 s, then lies still; known and accepted |
+| Tight ropes: two and three Pulleys, a rope at an angle still and swinging, a light Weight drawn up to the wheel, six Pulleys as a tackle | PASS | As before; the drawn-up Weight's rope now lies on the wheel's rim |
+| Belts and power cables in a large machine with ropes | PASS | Two whole Runs, as before |
+| Save, page left and opened again, Load | PASS | The machine returns, and its ropes run as before |
+
+Every scene in the table ran its whole 30 s and ended by itself; Back to building restored the bench.
+
+**Finding, not of this slice:** a rope tied level across its Pulley goes through the wheel at the start of a Run. This slice draws the rope and does not lay it. The scenes are in [deferred work](deferred-work.md#rope-side-beside-opposite).
+
+**Not tested:** a chain (the parts list has none), and a rope lengthened by a control (the page has none; the ropes in the loose scenes go loose because a Weight tied high beside its wheel falls).

@@ -9,7 +9,7 @@
 // its copies' checks.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 
 describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics Core', () => {
     let driver: WorkshopDriver;
@@ -23,10 +23,10 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
     });
 
     test('1. Ramp contact & rolling: Ball contacts inclined ramp and rolls along surface', { timeout: 120000 }, async () => {
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Ramp 1 target: [-3.4, 4.3, 0] -> screen canvas: (498, 404)
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
@@ -66,16 +66,16 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
         await driver.reload();
 
         // Place a Basketball at screen (720, 485) -> (0, 3, 0)
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(720, 485);
 
         // Select the Basketball and lift it up to elevation py ~ 4.7 m
         await driver.selectPartAt(720, 485);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(100);
 
         // Place a Wall beneath the ball at screen (720, 485) -> centered at (0, 3, 0), top face at py = 4.0 m
-        await driver.selectTool('wall');
+        await driver.selectTool(ToolKind.Wall);
         await driver.placeOnCanvas(720, 485);
 
         // Start simulation: ball drops from py ~ 4.7 m, strikes top face of wall (y ~ 4.0 m) and rebounds via TGS Soft
@@ -119,16 +119,16 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
         await driver.reload();
 
         // Place Wall at (720, 485) (unresized width 3.0 m, spans x in [-1.5, 1.5])
-        await driver.selectTool('wall');
+        await driver.selectTool(ToolKind.Wall);
         await driver.placeOnCanvas(720, 485);
 
         // Place Basketball at (840, 521) -> (px = 2.2, pz = 0), outside unresized wall bounds [x <= 1.5]
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(840, 521);
 
         // Select and lift the ball up
         await driver.selectPartAt(840, 521);
-        await driver.setPartMode('move');
+        await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(100, 840, 521);
 
         // Run control for 2000 ms: ball falls past unresized wall down to the floor
@@ -147,7 +147,7 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
         await driver.selectPartAt(720, 485);
 
         // Switch to Resize mode via driver
-        await driver.setPartMode('resize');
+        await driver.setPartMode(PartMode.Resize);
 
         // Drag right resize handle (+X) by 70px to expand wall width to span outside bounds (hx expands from 1.5 to 2.57)
         await driver.resizeSelectedWall(70, 720, 485);
@@ -185,15 +185,15 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
 
     test('4. [ENGINE-CORE-2a3, ENGINE-CORE-2b1, ENGINE-CORE-2b2, ENGINE-CORE-2b3] First principles 2-ramp solve: Ball rolls down both ramps into Receiver and achieves captured (direct pose ring publishing, pure TGS Soft compliance, speculative contacts without analytic interval sweeps)', { timeout: 120000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -223,15 +223,15 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
 
     test('5. [ENGINE-CORE-2a3, ENGINE-CORE-2b1, ENGINE-CORE-2b2, ENGINE-CORE-2b3, ENGINE-CORE-2b4, ENGINE-CORE-2c] Exact Reset and Save/Load persistence roundtrip in Chrome', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Place Ramp 1
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -257,7 +257,7 @@ describe('ENGINE-CORE-2a3: Multi-body Ramp and Wall Contact on Generic Physics C
 
         // Reload page to start with blank First Principles state
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Verify captured count is reset cleanly to 0 (ENGINE-CORE-2c #3)
         assert.equal(await driver.readCaptured(), 0, 'Captured count must be 0 after page reload');

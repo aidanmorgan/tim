@@ -317,45 +317,88 @@ const UI_ANCHORS = {
     undo: { x: 744, y: 836 },
 } as const;
 
-export type WorkshopLevel = 'free_workshop' | 'first_principles' | 'delayed_signal' | 'domino_effect' | 'bumper_sidekick' | 'bumper_depth' | 'wall_and_bumper' | 'clear_pipe' | 'gentle_bend' | 'quarter_bend' | 'joined_pipe';
+// The values of these enums are the keys of UI_ANCHORS. The two below are also the names that the suite catalogue declares
+// (tools/E2eRunner/DriverVocabulary.cs); TimingDeclarationTests reads them here.
+export enum WorkshopLevel {
+    FreeWorkshop = 'free_workshop',
+    FirstPrinciples = 'first_principles',
+    DelayedSignal = 'delayed_signal',
+    DominoEffect = 'domino_effect',
+    BumperSidekick = 'bumper_sidekick',
+    BumperDepth = 'bumper_depth',
+    WallAndBumper = 'wall_and_bumper',
+    ClearPipe = 'clear_pipe',
+    GentleBend = 'gentle_bend',
+    QuarterBend = 'quarter_bend',
+    JoinedPipe = 'joined_pipe',
+}
 
-type ToolKind = 'basketball' | 'bowling' | 'wall' | 'ramp' | 'bumper' | 'switch' | 'delay' | 'lamp' | 'receiver' | 'domino' | 'battery' | 'pipe' | 'ball_detector' | 'pipe_bend_45' | 'pipe_bend_90' | 'funnel' | 'powered_gate' | 'pressure_plate' | 'counter' | 'clock' | 'latch';
+export enum ToolKind {
+    Basketball = 'basketball',
+    Bowling = 'bowling',
+    Wall = 'wall',
+    Ramp = 'ramp',
+    Bumper = 'bumper',
+    Switch = 'switch',
+    Delay = 'delay',
+    Lamp = 'lamp',
+    Receiver = 'receiver',
+    Domino = 'domino',
+    Battery = 'battery',
+    Pipe = 'pipe',
+    BallDetector = 'ball_detector',
+    PipeBend45 = 'pipe_bend_45',
+    PipeBend90 = 'pipe_bend_90',
+    Funnel = 'funnel',
+    PoweredGate = 'powered_gate',
+    PressurePlate = 'pressure_plate',
+    Counter = 'counter',
+    Clock = 'clock',
+    Latch = 'latch',
+}
+
+/** The keys that the Workshop itself answers, by the name that Playwright gives them. */
+export enum HeldKey { Escape = 'Escape', Space = 'Space' }
+export enum PartMode { Move = 'move', Rotate = 'rotate', Resize = 'resize', Delete = 'delete' }
+export enum Precision { Forgiving = 'forgiving', Balanced = 'balanced', Precise = 'precise' }
+/** The selected part's panel, which decides where its Connect button is. */
+export enum ConnectPanel { Locked = 'locked', Delay = 'delay', Domino = 'domino', Detector = 'detector' }
 
 // The levels, beside the free workshop, whose palette offers a part. A part without an entry is not restricted.
 const LESSONS_OFFERING: Partial<Record<ToolKind, readonly WorkshopLevel[]>> = {
-    bowling: [], battery: [], ball_detector: [], funnel: [], powered_gate: [], pressure_plate: [], counter: [], clock: [], latch: [],
-    pipe: ['clear_pipe', 'joined_pipe'],
-    pipe_bend_45: ['gentle_bend'],
-    pipe_bend_90: ['quarter_bend'],
+    [ToolKind.Bowling]: [], [ToolKind.Battery]: [], [ToolKind.BallDetector]: [], [ToolKind.Funnel]: [], [ToolKind.PoweredGate]: [], [ToolKind.PressurePlate]: [], [ToolKind.Counter]: [], [ToolKind.Clock]: [], [ToolKind.Latch]: [],
+    [ToolKind.Pipe]: [WorkshopLevel.ClearPipe, WorkshopLevel.JoinedPipe],
+    [ToolKind.PipeBend45]: [WorkshopLevel.GentleBend],
+    [ToolKind.PipeBend90]: [WorkshopLevel.QuarterBend],
 };
 
 // Row centres with the free-workshop palette scrolled to its end (51 px rows; the Set/Reset latch is the last row).
 const BOTTOM_ROW: Partial<Record<ToolKind, number>> = {
-    pipe: 382,
-    ball_detector: 433,
-    pipe_bend_45: 484,
-    pipe_bend_90: 535,
-    funnel: 586,
-    powered_gate: 637,
-    pressure_plate: 688,
-    counter: 739,
-    clock: 790,
-    latch: 841,
+    [ToolKind.Pipe]: 382,
+    [ToolKind.BallDetector]: 433,
+    [ToolKind.PipeBend45]: 484,
+    [ToolKind.PipeBend90]: 535,
+    [ToolKind.Funnel]: 586,
+    [ToolKind.PoweredGate]: 637,
+    [ToolKind.PressurePlate]: 688,
+    [ToolKind.Counter]: 739,
+    [ToolKind.Clock]: 790,
+    [ToolKind.Latch]: 841,
 };
 
 // Rows that differ from UI_ANCHORS.palette: an authored inventory has its own first rows.
 const FIRST_ROW = { x: 130, y: 155 };
 const LEVEL_ROWS: Partial<Record<WorkshopLevel, Partial<Record<ToolKind, { x: number; y: number }>>>> = {
-    free_workshop: { ramp: { x: 130, y: 511 } }, // Ramp is the appended eighth free-workshop palette row.
-    delayed_signal: { delay: FIRST_ROW },
-    domino_effect: { domino: FIRST_ROW },
-    bumper_sidekick: { bumper: FIRST_ROW },
-    bumper_depth: { bumper: FIRST_ROW },
-    wall_and_bumper: { wall: FIRST_ROW, bumper: { x: 130, y: 202 } },
-    clear_pipe: { pipe: FIRST_ROW },
-    joined_pipe: { pipe: FIRST_ROW },
-    gentle_bend: { pipe_bend_45: FIRST_ROW },
-    quarter_bend: { pipe_bend_90: FIRST_ROW },
+    [WorkshopLevel.FreeWorkshop]: { [ToolKind.Ramp]: { x: 130, y: 511 } }, // Ramp is the appended eighth free-workshop palette row.
+    [WorkshopLevel.DelayedSignal]: { [ToolKind.Delay]: FIRST_ROW },
+    [WorkshopLevel.DominoEffect]: { [ToolKind.Domino]: FIRST_ROW },
+    [WorkshopLevel.BumperSidekick]: { [ToolKind.Bumper]: FIRST_ROW },
+    [WorkshopLevel.BumperDepth]: { [ToolKind.Bumper]: FIRST_ROW },
+    [WorkshopLevel.WallAndBumper]: { [ToolKind.Wall]: FIRST_ROW, [ToolKind.Bumper]: { x: 130, y: 202 } },
+    [WorkshopLevel.ClearPipe]: { [ToolKind.Pipe]: FIRST_ROW },
+    [WorkshopLevel.JoinedPipe]: { [ToolKind.Pipe]: FIRST_ROW },
+    [WorkshopLevel.GentleBend]: { [ToolKind.PipeBend45]: FIRST_ROW },
+    [WorkshopLevel.QuarterBend]: { [ToolKind.PipeBend90]: FIRST_ROW },
 };
 
 export class WorkshopDriver {
@@ -364,7 +407,7 @@ export class WorkshopDriver {
     readonly page: Page;
     /** The runner's own preview (E2E_PREVIEW_URL, required: there is no default port). */
     readonly previewUrl: string;
-    currentLevel: WorkshopLevel = 'free_workshop';
+    currentLevel: WorkshopLevel = WorkshopLevel.FreeWorkshop;
     capturedCount = 0;
     private solvedAtReset: number | undefined; // capturedCount when the last Reset was acknowledged on this page
     private fineRotateOpen = false; // the Fine rotate toggle flips; a page reload or level change rebuilds the menu closed
@@ -473,7 +516,7 @@ export class WorkshopDriver {
     async reload(): Promise<void> {
         this.capturedCount = 0;
         this.solvedAtReset = undefined;
-        this.currentLevel = 'free_workshop';
+        this.currentLevel = WorkshopLevel.FreeWorkshop;
         this.fineRotateOpen = false;
         this.paletteScrolled = false;
         this.zRingHandleAngle = GIZMO_Z_HANDLE_START_RAD;
@@ -537,7 +580,7 @@ export class WorkshopDriver {
         await this.frames(UI_SETTLE_FRAMES);
     }
 
-    async pressKey(key: 'Escape' | 'Space'): Promise<void> {
+    async pressKey(key: HeldKey): Promise<void> {
         await this.page.keyboard.press(key, { delay: KEY_HOLD_MS });
     }
 
@@ -593,9 +636,9 @@ export class WorkshopDriver {
 
     // High-level UI operations (encapsulating all UI button locations)
     async selectTool(kind: ToolKind): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
-        const level = this.currentLevel, free = level === 'free_workshop';
+        const level = this.currentLevel, free = level === WorkshopLevel.FreeWorkshop;
         const lessons = LESSONS_OFFERING[kind];
         if (!free && lessons?.includes(level) === false) throw new Error(`Level ${level} does not offer this ${lessons.length === 0 ? 'free-workshop part' : 'part'}`);
         const bottomRow = BOTTOM_ROW[kind];
@@ -648,7 +691,7 @@ export class WorkshopDriver {
     }
 
     async selectPartAt(x: number, y: number): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
         await this.clickAt(x, y);
     }
@@ -666,11 +709,11 @@ export class WorkshopDriver {
     }
 
     // signalRows: connection rows the selected part shows above its dock (a Domino shows "Connect ActivationOut"; a wired part adds "Disconnect signal").
-    async setPartMode(mode: 'move' | 'rotate' | 'resize' | 'delete', signalRows = 0): Promise<void> {
+    async setPartMode(mode: PartMode,signalRows = 0): Promise<void> {
         const anchor = UI_ANCHORS.dock[this.currentLevel][mode];
         if (!anchor) throw new Error(`Unknown part mode ${mode} for level ${this.currentLevel}`);
-        const y = this.currentLevel === 'free_workshop' ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
-        await (mode === 'delete' ? this.construct('setPartMode(delete)', () => this.press(anchor.x, y)) : this.clickAt(anchor.x, y));
+        const y = this.currentLevel === WorkshopLevel.FreeWorkshop ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
+        await (mode === PartMode.Delete ? this.construct('setPartMode(delete)', () => this.press(anchor.x, y)) : this.clickAt(anchor.x, y));
     }
 
     // Rotate the selected part about Z in 5° steps through the Workshop menu's Fine rotate row (positive steps press "Tilt +").
@@ -713,8 +756,8 @@ export class WorkshopDriver {
     // the ring projects to an ellipse). A placed part inherits the gizmo mode of the previous selection (Move after a lift), so the
     // dock's Rotate mode is chosen first.
     async tiltSelectedWall(degrees: number): Promise<void> {
-        if (this.currentLevel !== 'free_workshop') throw new Error(`tiltSelectedWall projects through the free-workshop camera, not ${this.currentLevel}`);
-        await this.setPartMode('rotate');
+        if (this.currentLevel !== WorkshopLevel.FreeWorkshop) throw new Error(`tiltSelectedWall projects through the free-workshop camera, not ${this.currentLevel}`);
+        await this.setPartMode(PartMode.Rotate);
         const ringPoint = (angle: number): { x: number; y: number } => {
             const x = WALL_GIZMO_RADIUS_M * Math.cos(angle), y = WALL_GIZMO_RADIUS_M * Math.sin(angle);
             return {
@@ -749,7 +792,7 @@ export class WorkshopDriver {
      *  the axis. Both faces move about the fixed centre, so the pointer travels half the change. Shift is held, so the committed size
      *  snaps to 0.1 m. The release is one acknowledged edit. */
     async resizeSelectedPart(handle: { x: number; y: number }, metre: { x: number; y: number }, deltaMetres: number): Promise<void> {
-        await this.setPartMode('resize');
+        await this.setPartMode(PartMode.Resize);
         const to = { x: Math.round(handle.x + metre.x * deltaMetres / 2), y: Math.round(handle.y + metre.y * deltaMetres / 2) };
         await this.page.keyboard.down('Shift');
         try { await this.construct('resizeSelectedPart', () => this.drag(handle.x, handle.y, to.x, to.y)); }
@@ -758,7 +801,7 @@ export class WorkshopDriver {
 
     /** Story 9R.7: the same resize drag, cancelled with Escape before the release: no command is issued. */
     async resizeSelectedPartCancelled(handle: { x: number; y: number }, metre: { x: number; y: number }, deltaMetres: number): Promise<void> {
-        await this.setPartMode('resize');
+        await this.setPartMode(PartMode.Resize);
         const to = { x: Math.round(handle.x + metre.x * deltaMetres / 2), y: Math.round(handle.y + metre.y * deltaMetres / 2) };
         await this.expectNoCommand('resizeSelectedPartCancelled', async () => {
             await this.page.mouse.move(handle.x, handle.y);
@@ -766,7 +809,7 @@ export class WorkshopDriver {
             await this.frames(2);
             await this.page.mouse.move(to.x, to.y, { steps: 10 });
             await this.frames(2);
-            await this.pressKey('Escape');
+            await this.pressKey(HeldKey.Escape);
             await this.frames(2);
             await this.page.mouse.up();
         });
@@ -774,9 +817,9 @@ export class WorkshopDriver {
 
     /** Story 9R.7: choose an authored lesson's precision with the Workshop menu's slider (Forgiving 0, Balanced 0.45, Precise 1); the
      *  new receiver assistance is one acknowledged edit. */
-    async setPrecision(level: 'forgiving' | 'balanced' | 'precise'): Promise<void> {
-        if (this.currentLevel === 'free_workshop') throw new Error('setPrecision: the free workshop has no authored precision');
-        const x = { forgiving: 1040, balanced: 1200, precise: 1396 }[level];
+    async setPrecision(level: Precision): Promise<void> {
+        if (this.currentLevel === WorkshopLevel.FreeWorkshop) throw new Error('setPrecision: the free workshop has no authored precision');
+        const x = { [Precision.Forgiving]: 1040, [Precision.Balanced]: 1200, [Precision.Precise]: 1396 }[level];
         await this.openMenu();
         await this.construct(`setPrecision(${level})`, () => this.press(x, 350));
         await this.closeMenu();
@@ -800,7 +843,7 @@ export class WorkshopDriver {
     }
 
     async closeMenu(): Promise<void> {
-        await this.pressKey('Escape');
+        await this.pressKey(HeldKey.Escape);
         await this.frames(UI_SETTLE_FRAMES);
     }
 
@@ -965,7 +1008,7 @@ export class WorkshopDriver {
         const before = await this.readLatestPose();
         if (!before) throw new Error('run: the pose ring is unreadable in Build mode');
         const pressed = Date.now();
-        await this.command('run (Space)', CommandKind.Run, () => this.pressKey('Space'), false);
+        await this.command('run (Space)', CommandKind.Run, () => this.pressKey(HeldKey.Space), false);
         await this.waitForPublicationAfter(before);
         await this.holdUntil(pressed + windowMs);
     }
@@ -975,7 +1018,7 @@ export class WorkshopDriver {
     async reset(holdMs = 0): Promise<void> {
         await this.frames(UI_SETTLE_FRAMES); // the preceding Run's UI continuation has released the command gate
         const pressed = Date.now();
-        await this.command('reset (Space)', CommandKind.Reset, () => this.pressKey('Space'));
+        await this.command('reset (Space)', CommandKind.Reset, () => this.pressKey(HeldKey.Space));
         this.solvedAtReset = this.capturedCount;
         await this.holdUntil(pressed + holdMs);
     }
@@ -1000,19 +1043,19 @@ export class WorkshopDriver {
     }
 
     // Wire an activation signal source → target purely through the Godot connection buttons.
-    async connectActivation(source: { x: number; y: number; panel: 'locked' | 'delay' | 'domino' | 'detector' }, target: { x: number; y: number }): Promise<void> {
+    async connectActivation(source: { x: number; y: number; panel: ConnectPanel }, target: { x: number; y: number }): Promise<void> {
         await this.selectPartAt(source.x, source.y);
         const connect = UI_ANCHORS.connections.connect[source.panel];
         await this.clickAt(connect.x, connect.y);
         await this.clickAt(target.x, target.y);
-        const choice = this.currentLevel === 'free_workshop' ? UI_ANCHORS.connections.choice.free_workshop : UI_ANCHORS.connections.choice.authored;
+        const choice = this.currentLevel === WorkshopLevel.FreeWorkshop ? UI_ANCHORS.connections.choice.free_workshop : UI_ANCHORS.connections.choice.authored;
         await this.construct('connectActivation', () => this.press(choice.x, choice.y));
     }
 
     // Lift a freshly placed part and drop a different part kind directly beneath it (free workshop placement plane is y = 3 m).
-    async stackUnderLiftedBall(kind: 'wall' | 'bumper' | 'receiver', liftPixels = 150, x = 720, y = 485): Promise<void> {
+    async stackUnderLiftedBall(kind: ToolKind.Wall | ToolKind.Bumper | ToolKind.Receiver,liftPixels = 150, x = 720, y = 485): Promise<void> {
         await this.selectPartAt(x, y);
-        await this.setPartMode('move');
+        await this.setPartMode(PartMode.Move);
         await this.liftSelectedPart(liftPixels, x, y);
         await this.selectTool(kind);
         await this.placeOnCanvas(x, y);

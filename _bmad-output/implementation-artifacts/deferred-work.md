@@ -1168,12 +1168,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** before the post-catalogue browser phase, whose suites read the port.
 - **status:** open.
 
+<a id="belt-follows-the-preview"></a>
 ### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits; run log E6).
 - **summary:** a wish for play. While a player drags a Motor or a Conveyor, the part follows the pointer and its belt stays at the installed place until the drop is committed.
 - **evidence:** the preview is the installed part's own node, moved by the pointer in `Workshop` (`ui/Workshop.cs`, `_selected.Position = ClampPlacement(...)`). The belt is drawn from `MachineWorld.MechanicalFrames`, whose geometry is computed from the committed physics state, so no preview position reaches it. Supply cables do follow, because they are drawn between the parts' nodes.
-- **destination:** a later slice for editing comfort; the coordinator chooses it.
+- **seen live, 1 January 2027:** the same with the Move arrow, for the Conveyor and for the Motor (mark 639343864352353873), and with the Resize squares of the Conveyor (mark 639343819778489958). The belt is right again on release or Escape. So it is older than [conveyor-dimensions](run-logs/conveyor-dimensions.md) and did not block it. Pictures, git-ignored in the playtest lane's worktree: `.tools/play/out/belt-9.png` (Move) and `.tools/play/out/belt-4.png` (Resize).
+- **destination:** the belt-drawing slice, with [the treads, the arrow and the crossed look](#conveyor-treads-and-arrow) (coordinator, 1 January 2027).
 - **status:** open.
 
 ### ENGINE-ONE-TICK: one master tick, one snapshot per tick, and a page that paces itself (play faults, 24 December 2026)
@@ -1652,6 +1654,23 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - It needs a new declared field that joins a rope's port to its wheel's colliders, and a change of the wire format.
 - **a later attempt must:** give the same side for every step size without a new place where millimetres decide; keep W2 and the live scenes, drawnUp and steep among them; pull no harder than the contract's section 3 allows; and not make the side depend on a wheel that the rope has left.
 - **scratch files** (not in git, in the worktree `lane-rope-creep`, folder `.tools/rope/`): `side-tree/engine/gpu/RopeGeometry.Route.cs` (the trial; `ROPE_SIDE=0` gives main's rule), `side-tree/.tools/rope/side/Scenes.cs` with `side-run.sh` (scenes and test classes), `side-out/` (`scenes-faces.txt`, `scenes-faces-2.txt`, `little-faces.txt`, `tight.txt`, `steep.txt`), `blind-step/` with `out-faces.txt` (step size and tug), `side-tests-faces-only.log`.
+- **live scenes, a rope tied level across its Pulley (1 January 2027, build marks 639343377227693321 and 639343404283419979):** the rope goes through the wheel in the first quarter second of the Run and the Weight drops to the bench. A player who ties a Hook, a Pulley and a Weight at one height meets it at once. In every scene the Hook is 2.4 m to one side of the Pulley, the Pulley at 3.4 m, a 4 kg Weight 1.5 m to the other side, the rope tight and its mark over the wheel. Heights are those of the parts' middles, below the Pulley's.
+
+  | Hook lower by | Weight lower by | Does the rope hold? |
+  |---|---|---|
+  | 0 | 0 | no: over the wheel at .055 s, across its face at about .09 s, under it at .13 to .2 s, off it from about .24 s |
+  | 0 | .25 m | no: under the wheel at .016 s, off it at about .16 s |
+  | 0 | .5 m | no: under the wheel at .016 s, off it at about .12 s |
+  | 0 | .6, .7, .8, .9 and 1 m | yes |
+  | .25 m | .25 m | no |
+  | .5 m | .5 m | yes |
+  | 1 m | 1 m | yes |
+  | 0, on the other side of the Pulley | 0 | no |
+  | 0, tied from the Weight to the Hook | 0 | no |
+  | 0, Pulley turned a quarter, all along the depth | 0 | no |
+  | the same | 1 m | yes |
+
+  Each scene was played once, for 5 to 6 s. The outcome does not follow from whether the straight line between the ends runs through the wheel: calculated with the Weight's eye .35 m above its middle and the Hook's eye at its middle (assumed, not measured), the rope still fails when that line passes .09 m below the wheel's centre and holds at .15 m.
 - **likely home:** none yet; the rule that was tried is not adopted. The part of the fault that shows at the start of a Run goes to [the first lay](#rope-first-lay).
 - **owner:** the rope lane.
 - **status:** open, deferred.
