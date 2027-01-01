@@ -190,7 +190,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 <a id="lessons"></a>
 ### 15. Lessons
 
-1. **A Run that did not solve the lesson says why.** When everything on the bench has come to rest and no timer counts, or when the Run is over, the line says what is missing: "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." A part that has fallen off does not hold this up. While something still moves the line stays as it is, and words that the player asked for stay until he has had time to read them. If the machine starts to move again, the reason is worked out afresh at its next rest. The Free workshop has no goal and no such sentence.
+1. **A Run that did not solve the lesson says why.** When everything on the bench has come to rest and no timer counts, or when the Run is over, the line says what is missing: "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." A part that has fallen off does not hold this up. While something still moves the line stays as it is, and words that the player asked for stay until he has had time to read them, and so does the news that another part has fallen off. Only the fall of the goal's own part gives way at once, because the reason says the same. If the machine starts to move again, the reason is worked out afresh at its next rest. The Free workshop has no goal and no such sentence.
 2. The reason comes from the kind of the declared goal (`WorkshopGoalKind`), from what the Run showed and from the titles of the parts, never from the lesson. Every kind has its row in one table.
 
    | Goal | Reasons |

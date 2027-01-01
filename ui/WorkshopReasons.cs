@@ -51,8 +51,8 @@ public partial class Workshop
         if (phase == WorkshopSimulationPhase.Running && !IsAtRest()) { _reasonStands = false; return; }
         if (_reasonStands && _reasonSaid == _status.Said) return;
         var goal = World.Construction.Puzzle.Goal;
-        // Words that the player asked for stay until he has read them. The fall of the goal's part is the reason itself, so that gives way.
-        var givesWay = waitsForWords || _reasonSaid == _status.Said || (_fallSaid == _status.Said && HasFallenOff(goal.Body));
+        // Other words stay until the player has read them. The fall of the goal's part is the reason itself, so that gives way.
+        var givesWay = waitsForWords || _reasonSaid == _status.Said || _goalFallSaid == _status.Said;
         if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (ReasonOf(goal.Kind)(this, goal) is not { } reason) return;
         var words = $"Not solved yet: {reason.Words}. Press Back to building to change the machine.";
@@ -141,7 +141,7 @@ public partial class Workshop
     /// <summary>Two times that read the same would tell the player nothing, so then the words say it.</summary>
     private static string TooEarly(string first, string second, string began, string came, float later)
     {
-        if (began == came) return $"{second} came on at the same moment as {first}, and has to follow {(later > 0f ? $"at least {later:0.##} s later" : "it")}";
+        if (began == came) return $"{second} came on at the same moment as {first}, and has to come later";
         var early = $"{second} came on too early, at {came} s. {char.ToUpperInvariant(first[0])}{first[1..]} was set off at {began} s";
         return later > 0f ? $"{early}, and {second} has to follow at least {later:0.##} s later" : $"{early} and has to be first";
     }

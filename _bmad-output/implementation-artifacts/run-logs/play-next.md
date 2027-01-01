@@ -56,3 +56,9 @@ Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belo
 - While a part is marked, the part that the player chose has no ring. It has it again afterwards.
 - **Checks on `ae1c227f`:** the 50 classes of Entry 1, 3,268 passed; `WorkshopWallTests`, 10 passed; `E2eRunner.Tests`, 714 passed; the harness, 38 passed. 0 failed and 0 skipped. `tsc -p tools/e2e` and the lint check are clean.
 - **Open:** the look in Chrome. The Release build was stopped for the full round of another lane. To see: whether the ring on the Domino is plain enough in a Run, and that it goes with Back to building.
+
+## Entry 3: three small repairs after the re-review of `51a62cbf` (1 January 2027, implementation owner)
+
+- Only the fall of the goal's own part gives way to the reason at once. `AFallAfterTheGoalsPartHasItsReadingTime`.
+- `TheDominoThatIsMeantIsMarked` also pauses and resumes: the chosen part has the ring while the line says "Paused", and the goal's Domino has it again after Resume.
+- Signals at the same moment have one wording, with or without a minimum time: "and has to come later".
