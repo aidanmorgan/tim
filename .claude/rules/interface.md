@@ -8,6 +8,8 @@ paths:
 
 # Page and player controls
 
+Before you code new or changed behaviour, [draw its states](../../_bmad/custom/bmad-loop-protocol.md#draw-the-states).
+
 **Who it is for**
 - A player at a desktop or laptop with mouse and keyboard, at page sizes from 1280 × 720 to 1920 × 1080. Add nothing for phones; leave the existing touch code and its tests in place.
 - Everything opens in the angled 3D view. The front view is only an option.

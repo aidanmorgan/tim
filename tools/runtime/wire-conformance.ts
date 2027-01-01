@@ -5,11 +5,11 @@ import { openFrame, rootIdentifier } from './wire-frame.js';
 import { WireRootIdentifierNames, WireRootIdentifierValues } from '../e2e/.enums/schema-tables.js';
 
 interface PackableObject {
-    pack(builder: flatbuffers.Builder): flatbuffers.Offset;
+    pack: (builder: flatbuffers.Builder) => flatbuffers.Offset;
 }
 
 interface UnpackableRoot {
-    unpack(): PackableObject;
+    unpack: () => PackableObject;
 }
 
 const isRoot = (value: unknown): value is UnpackableRoot =>
@@ -86,7 +86,7 @@ function serializeValue(_key: string, value: unknown): unknown {
     if (typeof value === 'bigint') {
         return { i64: value.toString() };
     }
-    return value instanceof Uint8Array ? Array.from(value) : value;
+    return value instanceof Uint8Array ? [...value] : value;
 }
 
 function decodeMutationValue(value: unknown): unknown {
@@ -219,8 +219,8 @@ function runOp(req: ConformanceOp): unknown {
     let bb: flatbuffers.ByteBuffer;
     try {
         bb = openFrame(bytes, rootId);
-    } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
 
     const decoded = decode(bb);

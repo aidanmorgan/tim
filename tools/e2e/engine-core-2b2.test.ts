@@ -26,7 +26,7 @@ describe('ENGINE-CORE-2b2: Certificate & Directed Rounding Removal (Pure TGS Sof
     test('1. Real-time ball drop and Workbench resting contact without certificate/directed rounding overhead', { timeout: 120000 }, async () => {
         // Listen for any solver, certificate, or transport errors in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (
                 text.includes('CCGPU_TRANSPORT_FAILURE') ||

@@ -10,19 +10,19 @@ import { after, afterEach } from 'node:test';
 
 const pending: Error[] = [];
 
-export function recordCloseFinding(error: Error) {
+export function recordCloseFinding(error: Error): void {
     if (!(error instanceof Error)) throw new TypeError('A session close finding must be an Error.');
     pending.push(error);
 }
 
 /** Prints every finding and throws them as one error (or an AggregateError); returns quietly when there are none. */
-export function raiseCloseFindings(findings: Error[], scope: string) {
-    if (!Array.isArray(findings) || !findings.every(finding => finding instanceof Error))
+export function raiseCloseFindings(findings: Error[], scope: string): void {
+    if (!Array.isArray(findings) || !findings.every(finding => finding instanceof Error)) {
         throw new TypeError('Session close findings must be Errors.');
+    }
     if (findings.length === 0) return;
     for (const finding of findings) console.error(`Session close finding (${scope}): ${finding.message}`);
-    throw findings.length === 1 ? findings[0] : new AggregateError(findings, `${findings.length} session close findings (${scope}): ` +
-        findings.map(finding => finding.message).join(' | '));
+    throw findings.length === 1 ? findings[0] : new AggregateError(findings, `${findings.length} session close findings (${scope}): ${findings.map(finding => finding.message).join(' | ')}`);
 }
 
 afterEach(() => raiseCloseFindings(pending.splice(0), 'after the test'));

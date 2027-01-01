@@ -17,8 +17,12 @@ One lane publishes at a time. Work in the slice's own worktree.
 8. **Return the token.** The coordinator then has every other open lane merge the new main ([Lanes stay current](../../../_bmad/custom/bmad-loop-protocol.md#lanes-stay-current)).
 9. **Deployment.** For a change to the game, wait with Monitor for the Pages run of this commit, or of the newer commit that overtook it. Repair or rerun a failed one.
 10. **Load the live page.** Open the deployed game in Chrome with Playwright. Using only a player's controls, check that it starts, place parts, run one machine that uses the change, and reset it. Then hand the commit to the reserved playtest lane for the full play. Once that has passed, and if the change touched engine or interface behaviour or added parts, the coordinator launches [new agents that try to break the live game](../../../docs/delivery-workflow.md#break-it).
+11. **Clean up (owner decision 24be).** Once the slice's commit is on main and its playtest has passed, whoever published removes the slice's worktree, its review and measuring copies, its merged branch, and its scratch builds, logs and published bundles.
+    - **Look first.** `git worktree remove` deletes git-ignored files, `.tools/` included, without asking. Look in `.tools/` and the other ignored folders (`git status --ignored`). Copy small text evidence, and everything that a record or another lane points to, to `~/.claude/plans/tim-evidence`. Only then remove.
+    - **Never force.** Use `git worktree remove <path>` without `--force`, then `git branch -d`, never `-D`. Git then refuses a worktree with uncommitted files and a branch that is not merged. Look at what it refuses; do not force it.
+    - A lane that starts its next slice at once keeps its worktree.
 
-Steps 9 and 10 do not apply to a change that touches only documents or agent configuration.
+Steps 9 and 10 do not apply to a change that touches only documents or agent configuration; its clean-up follows step 8.
 
 Report exactly one status, with the commit:
 

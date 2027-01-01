@@ -14,9 +14,10 @@ import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 
 // The generated bundle (tools/BundleElements writes it on every build; the runner publishes from the same tree).
 interface BundleEntry { Metadata: { Id: string; PaletteOrder: number }; Footprint: { MovingBodies: number } }

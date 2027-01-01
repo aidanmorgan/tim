@@ -17,10 +17,11 @@ import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { WorkshopDriver } from './workshop-driver.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
 
-type Point = { x: number; y: number };
+interface Point { x: number; y: number }
 // Free-workshop camera (workshop-driver.ts FREE_VIEW_PX_PER_M): a point (x, 3, z) on the placement plane projects to the screen
 // offset (53.8 x - 36.8 z, 17.0 x + 24.8 z) from (720, 485).
 const screenOf = (x: number, z: number): Point =>
@@ -116,8 +117,9 @@ describe('Story 9R.5b: a forty-switch bench past every retired table runs, reset
         const read = await driver.expectRunAdvanced(s0);
         const committed = phases(read);
         assert.equal(committed.get(LAST_SWITCH_NODE), ActivationPhase.Latched, `${label}: the last switch (41) fired`);
-        for (let node = 1; node < SWITCHES; node++)
+        for (let node = 1; node < SWITCHES; node++) {
             assert.notEqual(committed.get(BigInt(node)), ActivationPhase.Latched, `${label}: switch ${node} was never struck`);
+        }
         return committed;
     }
 

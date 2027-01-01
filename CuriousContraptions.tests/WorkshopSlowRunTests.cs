@@ -18,7 +18,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     private static WorkshopConstruction Bench()
     {
         var belt = MechanicalLinkPresentationTests.Construction(Quaternion.Identity, new(0f, 4f, 0f));
-        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(4), 4f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(4), 4f, 6f, 0f, 0f, 0f, 0f, 1f);
         var rope = new WorkshopConnection(new(4), new PortId("Tie"), Load, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         var fan = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), Fan, -4f, 7f, 0f, 0f, 0f, 0f, 1f);
         return belt with
