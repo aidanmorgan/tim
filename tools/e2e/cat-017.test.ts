@@ -23,21 +23,25 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { lastOf } from './last-of.ts';
+import { WorkshopDriver } from './workshop-driver.ts';
+import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, declaredSocket } from './workshop-wire.ts';
-import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain, type InstanceRecord } from './.wire/curious-contraptions/wire.ts';
-import { assertLoadRestores, type RunResetSnapshot } from './run-reset-snapshot.ts';
+import { ActivationNodeKind, OscillatorPhase, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import type { ActivationMemoryRecordT, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
+import { assertLoadRestores } from './run-reset-snapshot.ts';
+import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
 const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
 // The committed (dynamic) bodies of the bench: the basketball and the gate blade.
 const BENCH = { bodies: 2 } as const;
 
-const screen = (x: number, z: number) => ({
+const screen = (x: number, z: number): { x: number; y: number } => ({
     x: Math.round(720 + 53.8 * x - 36.8 * z),
     y: Math.round(485 + 17.0 * x + 24.8 * z)
 });
 
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.page.mouse.move(x, y);
     await driver.page.mouse.down();
     await driver.page.waitForTimeout(70);
@@ -45,7 +49,7 @@ async function click(driver: WorkshopDriver, x: number, y: number) {
     await driver.page.waitForTimeout(180);
 }
 
-function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, counterSlot: number, battSlot: number, clockSlot: number) {
+function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number, counterSlot: number, battSlot: number, clockSlot: number): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     const count = construction.connectionsLength();
@@ -56,7 +60,7 @@ function assertClockWiring(bytes: Uint8Array, gateSlot: number, ballSlot: number
     const clockId = construction.instances(clockSlot)!.id();
 
     // A saved link carries each endpoint's declared-port index for the role it joins.
-    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole) => {
+    const hasEdge = (src: bigint, tgt: bigint, dom: WorkshopConnectionDomain, from: PortRole, to: PortRole): boolean => {
         const fromSocket = declaredSocket(construction, src, from), toSocket = declaredSocket(construction, tgt, to);
         for (let i = 0; i < count; i++) {
             const edge = construction.connections(i)!;
@@ -85,7 +89,7 @@ function declaredParameter(instance: InstanceRecord, key: string): number {
 }
 
 // The single committed row of one memory kind (the bench has one clock and one counter).
-function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind) {
+function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind): Readonly<ActivationMemoryRecordT> {
     const rows = snapshot.activationMemory.filter(candidate => candidate.kind === kind);
     assert.equal(rows.length, 1, `Expected one committed memory row of kind ${kind}, got ${rows.length}`);
     return rows[0];
@@ -98,7 +102,7 @@ function assertClockStopped(snapshot: RunResetSnapshot): void {
     assert.equal(row(snapshot, ActivationNodeKind.PulseCount).count, 0, 'Reset: counter count 0');
 }
 
-function pulseState(memory: ReturnType<typeof row>) {
+function pulseState(memory: ReturnType<typeof row>): readonly [bigint, number, number, number, number, number, bigint] {
     return [memory.node, memory.kind, memory.count, memory.lastOrdinal, memory.lastPhase, memory.phase, memory.dueTick] as const;
 }
 
@@ -113,7 +117,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
             if (isWorkshopConsoleFailure(msg.type(), msg.text())) errors.push(msg.text());
         });
         driver.page.on('pageerror', (err: Error) => errors.push(err.message));
-        const hookWorker = (w: Worker) => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
+        const hookWorker = (w: Worker): Worker => w.on('console', (msg: ConsoleMessage) => console.log('WORKER:', msg.text()));
         driver.page.on('worker', hookWorker);
         for (const w of driver.page.workers()) {
             hookWorker(w);
@@ -203,7 +207,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const maxBladeY = Math.max(...bladeSamples.map(b => b.py));
         assert.ok(maxBladeY > 4.2, `${label}: blade must retract open when counter reaches 3, max py=${maxBladeY}`);
         // Upstream ball must pass through open gate downstream (px > 0.15, vx > 0.2)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px > 0.15, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         // The committed counter reached its target from committed clock pulses.
@@ -247,7 +251,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
             assert.ok(maxBladeY < 3.2, `Gate blade must remain closed before 3rd pulse, got max py=${maxBladeY}`);
         }
         // Upstream ball remains stopped by gate (px < 0.2, py > 2.8)
-        const finalBall = samples[samples.length - 1].ball;
+        const finalBall = lastOf(samples).ball;
         assert.ok(finalBall.px < 0.2, `Upstream ball must remain stopped upstream, got px=${finalBall.px}`);
         assert.ok(finalBall.py > 2.8, `Upstream ball must remain stopped upstream at height, got py=${finalBall.py}`);
         // Boundary: the committed counter is at target - 1 before the Reset.

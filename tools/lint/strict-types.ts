@@ -2,7 +2,7 @@
 // strict option, a project that nothing checks, or a JavaScript file. TypeScript itself says which options and files a project has.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import path from 'node:path';
 import ts from 'typescript';
 import { sourceFiles } from './source-files.ts';
 
@@ -46,23 +46,25 @@ const PARTS_OF_STRICT = ['alwaysStrict', 'noImplicitAny', 'noImplicitThis', 'str
 /** Each of these leaves code unchecked. */
 const MUST_NOT_BE_ON = ['allowJs', 'noCheck', 'skipLibCheck'];
 
-/** The options and files of one project, as TypeScript resolves them through 'extends', 'include' and imports. */
-function readProject(root: string, project: string) {
+/** What TypeScript makes of one project through 'extends', 'include' and imports. */
+interface ResolvedProject { readonly options: ts.CompilerOptions; readonly references: string[]; readonly files: string[]; readonly problems: string[] }
+
+function readProject(root: string, project: string): ResolvedProject {
     const problems: ts.Diagnostic[] = [];
     const host = { ...ts.sys, getCurrentDirectory: () => root, onUnRecoverableConfigFileDiagnostic: (problem: ts.Diagnostic) => { problems.push(problem); } };
-    const parsed = ts.getParsedCommandLineOfConfigFile(join(root, project), undefined, host);
+    const parsed = ts.getParsedCommandLineOfConfigFile(path.join(root, project), undefined, host);
     problems.push(...parsed?.errors ?? []);
     const program = ts.createProgram(parsed?.fileNames ?? [], parsed?.options ?? {});
     return {
         options: parsed?.options ?? {},
-        references: (parsed?.projectReferences ?? []).map(reference => relative(root, reference.path)),
-        files: program.getSourceFiles().map(file => relative(root, file.fileName)),
+        references: (parsed?.projectReferences ?? []).map(reference => path.relative(root, reference.path)),
+        files: program.getSourceFiles().map(file => path.relative(root, file.fileName)),
         problems: problems.map(problem => ts.flattenDiagnosticMessageText(problem.messageText, ' ')),
     };
 }
 
-function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: readonly string[]) {
-    const wrong = (names: readonly string[],isWrong: (value: unknown) => boolean, wanted: string) => names.filter(name => isWrong(options[name]))
+function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: readonly string[]): string[] {
+    const wrong = (names: readonly string[],isWrong: (value: unknown) => boolean, wanted: string): string[] => names.filter(name => isWrong(options[name]))
         .map(name => `${project}: '${name}' must be ${wanted}. Take the strict options from ${STRICT_OPTIONS} and override none.`);
     return [
         ...wrong(MUST_BE_ON, value => value !== true, 'true'),
@@ -73,38 +75,38 @@ function optionFindings(project: string, options: ts.CompilerOptions, alsoOn: re
     ];
 }
 
-function signpostFindings(root: string) {
+function signpostFindings(root: string): string[] {
     const { files, references } = readProject(root, SIGNPOST);
     const right = files.length === 0 && LEADS_TO.every(project => references.includes(project));
     return right ? [] : [`${SIGNPOST}: it must hold no file and refer to ${LEADS_TO.join(' and ')}. The typed lint reads the projects through it.`];
 }
 
-function exceptionFindings(root: string, checked: ReadonlySet<string>) {
+function exceptionFindings(root: string, checked: ReadonlySet<string>): string[] {
     return [...WRONG_ON_PURPOSE.keys()].flatMap(file => {
-        if (!existsSync(join(root, file))) return [`${file}: this file is gone. Remove it from the list of files that are wrong on purpose.`];
+        if (!existsSync(path.join(root, file))) return [`${file}: this file is gone. Remove it from the list of files that are wrong on purpose.`];
         return checked.has(file) ? [`${file}: a project checks this file. Remove it from the list of files that are wrong on purpose.`] : [];
     });
 }
 
-function findings(root: string, environment: NodeJS.ProcessEnv) {
+function findings(root: string, environment: NodeJS.ProcessEnv): string[] {
     const sources = sourceFiles(root, environment);
-    const projects = [...PROJECTS].map(([path, { folder, alsoOn }]) => {
-        const { options, files, problems } = readProject(root, path);
-        return { path, folder, alsoOn, options, files, problems };
+    const projects = [...PROJECTS].map(([name, { folder, alsoOn }]) => {
+        const { options, files, problems } = readProject(root, name);
+        return { name, folder, alsoOn, options, files, problems };
     });
     const checked = new Set(projects.flatMap(project => project.files.filter(file => file.startsWith(project.folder))));
-    const shipped = new Set(projects.filter(project => project.path === SHIPPED).flatMap(project => project.files));
+    const shipped = new Set(projects.filter(project => project.name === SHIPPED).flatMap(project => project.files));
     return [
-        ...projects.flatMap(({ path, problems }) => problems.map(problem => `${path}: ${problem}`)),
-        ...projects.flatMap(({ path, options, alsoOn }) => optionFindings(path, options, alsoOn)),
+        ...projects.flatMap(({ name, problems }) => problems.map(problem => `${name}: ${problem}`)),
+        ...projects.flatMap(({ name, options, alsoOn }) => optionFindings(name, options, alsoOn)),
         ...signpostFindings(root),
         ...[...checked].filter(file => sources.includes(file) && !file.startsWith('tools/') && !shipped.has(file))
             .map(file => `${file}: ${SHIPPED} does not hold this shipped file. Add it there.`),
-        ...sources.filter(file => /^[tj]sconfig.*\.json$/.test(basename(file)) && !PROJECTS.has(file) && file !== SIGNPOST)
+        ...sources.filter(file => /^[tj]sconfig.*\.json$/u.test(path.basename(file)) && !PROJECTS.has(file) && file !== SIGNPOST)
             .map(file => `${file}: nothing checks this project. Have it checked, then add it to the projects in tools/lint/strict-types.ts.`),
-        ...sources.filter(file => /\.[cm]?ts$/.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
+        ...sources.filter(file => /\.[cm]?ts$/u.test(file) && !checked.has(file) && !WRONG_ON_PURPOSE.has(file))
             .map(file => `${file}: no project holds this file, so its types are not checked. Add it to a tsconfig.`),
-        ...sources.filter(file => /\.([cm]?jsx?|tsx)$/.test(file)).map(file => `${file}: write TypeScript in a .ts file. The other checks do not read this one.`),
+        ...sources.filter(file => /\.(?:[cm]?jsx?|tsx)$/u.test(file)).map(file => `${file}: write TypeScript in a .ts file. The other checks do not read this one.`),
         ...exceptionFindings(root, checked),
     ];
 }
@@ -112,44 +114,44 @@ function findings(root: string, environment: NodeJS.ProcessEnv) {
 /** One planted fault: the change to a sound folder, and the start of each finding it must give. */
 interface Fault { readonly change: (write: (file: string, text: string) => void, remove: (file: string) => void) => void; readonly expected: readonly string[] }
 
-function plantedProject(project: string, options: object, include = ['*.ts']) {
+function plantedProject(project: string, options: object, include = ['*.ts']): string {
     const own = Object.fromEntries((PROJECTS.get(project)?.alsoOn ?? []).map(option => [option, true]));
-    return JSON.stringify({ extends: join(relative(dirname(project), dirname(STRICT_OPTIONS)) || '.', basename(STRICT_OPTIONS)).replace(/^(?!\.)/, './'),
+    return JSON.stringify({ extends: path.join(path.relative(path.dirname(project), path.dirname(STRICT_OPTIONS)) || '.', path.basename(STRICT_OPTIONS)).replace(/^(?!\.)/u, './'),
         compilerOptions: { noLib: true, types: [], ...own, ...options }, include });
 }
-const plantedSignpost = (projects: readonly string[], files: readonly string[] = []) =>
+const plantedSignpost = (projects: readonly string[], files: readonly string[] = []): string =>
     JSON.stringify({ files, references: projects.map(project => ({ path: `./${project}` })) });
 
 /** Plants a sound folder with the real strict options, makes the change and returns the findings. The folder is also the person's home. */
-function findingsAfter(change: Fault['change']) {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'strict-types-')));
-    const write = (file: string, text: string) => {
-        mkdirSync(dirname(join(folder, file)), { recursive: true });
-        writeFileSync(join(folder, file), text);
+function findingsAfter(change: Fault['change']): string[] {
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'strict-types-')));
+    const write = (file: string, text: string): void => {
+        mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+        writeFileSync(path.join(folder, file), text);
     };
     try {
-        mkdirSync(join(folder, dirname(STRICT_OPTIONS)));
-        cpSync(STRICT_OPTIONS, join(folder, STRICT_OPTIONS));
+        mkdirSync(path.join(folder, path.dirname(STRICT_OPTIONS)));
+        cpSync(STRICT_OPTIONS, path.join(folder, STRICT_OPTIONS));
         for (const project of PROJECTS.keys()) {
             write(project, plantedProject(project, {}));
-            write(join(dirname(project), 'sound.ts'), 'export const sound = 1;\n');
+            write(path.join(path.dirname(project), 'sound.ts'), 'export const sound = 1;\n');
         }
         write(SIGNPOST, plantedSignpost(LEADS_TO));
         for (const file of WRONG_ON_PURPOSE.keys()) write(file, "import './missing.ts';\n");
         write('.gitignore', 'built.js\n');
         write('built.js', '');
-        change(write, file => { rmSync(join(folder, file)); });
+        change(write, file => { rmSync(path.join(folder, file)); });
         return findings(folder, { ...process.env, HOME: folder });
     } finally { rmSync(folder, { recursive: true }); }
 }
 
 /** The check must find nothing in a sound folder, which holds an ignored build output, and must name the file of each planted fault. */
-function checkItself() {
+function checkItself(): void {
     const e2e = 'tools/e2e/tsconfig.json';
     const lint = 'tools/lint/tsconfig.json';
     const [exception = ''] = WRONG_ON_PURPOSE.keys();
     const faults: Fault[] = [
-        { change: () => undefined, expected: [] },
+        { change: () => {}, expected: [] },
         { change: write => { write('tools/other/missed.ts', 'export const missed = 1;\n'); }, expected: ['tools/other/missed.ts: no project'] },
         { change: write => { write(STRICT_OPTIONS, '{ "compilerOptions": {} }'); },
             expected: [...PROJECTS.keys()].flatMap(project => [...MUST_BE_ON, ...MUST_BE_REFUSED].map(option => `${project}: '${option}'`)) },
@@ -181,7 +183,7 @@ function checkItself() {
     if (wrong.length > 0) throw new Error(wrong.join('\n'));
 }
 
-function main() {
+function main(): void {
     checkItself();
     const reported = findings(process.cwd(), process.env);
     for (const finding of reported) console.error(finding);

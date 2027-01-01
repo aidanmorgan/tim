@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Expression, Node } from 'typescript';
+import type { CallExpression, Expression, Identifier, Node, StringLiteralLike } from 'typescript';
 
 const root = realpathSync(process.cwd());
 const compiler = fileURLToPath(import.meta.resolve('typescript'));
-assert.equal(compiler, join(root, 'node_modules/typescript/lib/typescript.js'));
+assert.equal(compiler, path.join(root, 'node_modules/typescript/lib/typescript.js'));
 assert.equal(realpathSync(compiler), compiler);
 const { default: ts } = await import('typescript');
 
@@ -29,19 +29,19 @@ function isIntegerLiteral(expression: Expression): boolean {
     return ts.isNumericLiteral(literal) && Number.isInteger(Number(literal.text));
 }
 
-function literalName(expression: Expression) {
+function literalName(expression: Expression): StringLiteralLike | undefined {
     const literal = unwrap(expression);
     return ts.isStringLiteralLike(literal) ? literal : undefined;
 }
 
-function staticName(expression: Expression) {
+function staticName(expression: Expression): StringLiteralLike | Identifier | undefined {
     const target = unwrap(expression);
     if (ts.isElementAccessExpression(target)) return literalName(target.argumentExpression);
     const name = ts.isPropertyAccessExpression(target) ? target.name : target;
     return ts.isIdentifier(name) ? name : undefined;
 }
 
-function frameName(node: Node) {
+function frameName(node: Node): StringLiteralLike | Identifier | undefined {
     if (ts.isIdentifier(node)) return node;
     if (ts.isElementAccessExpression(node)) return literalName(node.argumentExpression);
     if (ts.isComputedPropertyName(node)) return literalName(node.expression);
@@ -57,12 +57,19 @@ function frameName(node: Node) {
     return undefined;
 }
 
-function scan(path: string, text: string, frameAdapter: boolean) {
-    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-    const violations: { path: string; line: number; reason: string }[] = [];
+/** The argument of a builder call that says which slot of a table it writes, or how many slots the table has. */
+function tableSlot(name: string, call: CallExpression): Expression | undefined {
+    if (name === '__offset') return call.arguments[1];
+    return name === 'startObject' || name.startsWith('addField') ? call.arguments[0] : undefined;
+}
+
+interface Violation { path: string; line: number; reason: string; }
+function scan(file: string, text: string, frameAdapter: boolean): Violation[] {
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const violations: Violation[] = [];
     function report(node: Node, reason: string): void {
         const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-        violations.push({ path, line: line + 1, reason });
+        violations.push({ path: file, line: line + 1, reason });
     }
     function visit(node: Node): void {
         if (!frameAdapter) {
@@ -74,9 +81,7 @@ function scan(path: string, text: string, frameAdapter: boolean) {
         if (ts.isCallExpression(node)) {
             const target = staticName(node.expression);
             if (target) {
-                const name = target.text;
-                const slot = name === '__offset' ? node.arguments[1]
-                    : name === 'startObject' || name.startsWith('addField') ? node.arguments[0] : undefined;
+                const slot = tableSlot(target.text, node);
                 if (slot && isIntegerLiteral(slot)) report(target, 'literal FlatBuffers table slot or size');
             }
         }

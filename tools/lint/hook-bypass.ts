@@ -21,26 +21,26 @@ class ShellReader {
     constructor(source: string) { this.source = source; }
 
     /** Reads up to the end sign of this level: a closing bracket, a back quote, or the end of the text. */
-    read(end?: string) {
+    read(end?: string): void {
         while (this.position < this.source.length) {
             const sign = this.source.charAt(this.position);
             if (sign === end) break;
-            if (!(this.readRedirect() || this.readQuoted() || this.readSubstitution() || this.readSeparator())) this.append(this.take(/[^]/y) ?? '');
+            if (!(this.readRedirect() || this.readQuoted() || this.readSubstitution() || this.readSeparator())) this.append(this.take(/[^]/yu) ?? '');
         }
         this.endCommand();
         this.position++;
     }
 
-    private take(pattern: RegExp) {
+    private take(pattern: RegExp): string | undefined {
         pattern.lastIndex = this.position;
         const found = pattern.exec(this.source)?.[0];
         this.position += found?.length ?? 0;
         return found;
     }
 
-    private append(text: string, isQuoted = false) { this.word = { text: (this.word?.text ?? '') + text, isQuoted: this.word?.isQuoted ?? isQuoted }; }
+    private append(text: string, isQuoted = false): void { this.word = { text: (this.word?.text ?? '') + text, isQuoted: this.word?.isQuoted ?? isQuoted }; }
 
-    private endWord() {
+    private endWord(): void {
         const { word } = this;
         this.word = undefined;
         if (word === undefined) return;
@@ -50,48 +50,48 @@ class ShellReader {
         this.hereOperator = undefined;
     }
 
-    private endCommand() {
+    private endCommand(): void {
         this.endWord();
         this.commands.push([]);
     }
 
     /** The file of a redirection is no word of the command. */
-    private readRedirect() {
-        const operator = this.take(this.word === undefined ? /\d*(?:<<<|<<-?|&>>?|[<>]&|<>|>>|>\||[<>](?!\())/y : /<<<|<<-?|&>>?|[<>]&|<>|>>|>\||[<>](?!\()/y);
+    private readRedirect(): boolean {
+        const operator = this.take(this.word === undefined ? /\d*(?:<<<|<<-?|&>>?|[<>]&|<>|>>|>\||[<>](?!\())/yu : /<<<|<<-?|&>>?|[<>]&|<>|>>|>\||[<>](?!\()/yu);
         if (operator === undefined) return false;
         this.endWord();
         this.isRedirectTarget = true;
-        this.hereOperator = /(?<!<)<<-?$/.exec(operator)?.[0];
+        this.hereOperator = /(?<!<)<<-?$/u.exec(operator)?.[0];
         return true;
     }
 
-    private readQuoted() {
+    private readQuoted(): boolean {
         // In $'...' a backslash escapes the next sign; in '...' it is a sign like any other.
-        const plain = this.take(/\$'(?:[^'\\]|\\[^])*'?/y)?.slice(1).replaceAll(/\\([^])|'/g, '$1') ?? this.take(/'[^']*'?/y)?.replaceAll("'", '');
+        const plain = this.take(/\$'(?:[^'\\]|\\[^])*'?/yu)?.slice(1).replaceAll(/\\(?<sign>[^])|'/gu, '$<sign>') ?? this.take(/'[^']*'?/yu)?.replaceAll("'", '');
         if (plain !== undefined) {
             this.append(plain, true);
             return true;
         }
-        const escaped = this.take(/\\[^]?/y);
+        const escaped = this.take(/\\[^]?/yu);
         if (escaped !== undefined) {
             if (escaped !== '\\\n') this.append(escaped.slice(1));
             return true;
         }
-        if (this.take(/\$?"/y) === undefined) return false;
+        if (this.take(/\$?"/yu) === undefined) return false;
         this.append('', true);
-        while (this.position < this.source.length && this.take(/"/y) === undefined) this.readInsideQuotes();
+        while (this.position < this.source.length && this.take(/"/yu) === undefined) this.readInsideQuotes();
         return true;
     }
 
-    private readInsideQuotes() {
-        const escaped = this.take(/\\["\\$`\n]/y);
+    private readInsideQuotes(): void {
+        const escaped = this.take(/\\["\\$`\n]/yu);
         if (escaped !== undefined) this.append(escaped.slice(1));
-        else if (!this.readSubstitution()) this.append(this.take(/[^]/y) ?? '');
+        else if (!this.readSubstitution()) this.append(this.take(/[^]/yu) ?? '');
     }
 
     /** The commands inside $(...) and back quotes are read too. What they print is not known, so they add nothing to the word. */
-    private readSubstitution() {
-        const start = this.take(/[$<>]\(|`/y);
+    private readSubstitution(): boolean {
+        const start = this.take(/[$<>]\(|`/yu);
         if (start === undefined) return false;
         const outer = { word: this.word ?? { text: '', isQuoted: false }, command: this.commands.length - 1, isRedirectTarget: this.isRedirectTarget, hereOperator: this.hereOperator };
         this.word = undefined;
@@ -106,27 +106,27 @@ class ShellReader {
         return true;
     }
 
-    private readSeparator() {
-        if (this.take(/[ \t\r]+/y) !== undefined) this.endWord();
-        else if (this.take(/\n/y) !== undefined) {
+    private readSeparator(): boolean {
+        if (this.take(/[ \t\r]+/yu) !== undefined) this.endWord();
+        else if (this.take(/\n/yu) !== undefined) {
             this.endCommand();
             for (const { end, dropsTabs } of this.hereDocuments.splice(0)) this.skipHereDocument(end, dropsTabs);
-        } else if (this.take(/[;&|)]/y) !== undefined) this.endCommand();
-        else if (this.word === undefined && this.take(/\(/y) !== undefined) this.read(')');
-        else return this.word === undefined && this.take(/#[^\n]*/y) !== undefined;
+        } else if (this.take(/[;&|)]/yu) !== undefined) this.endCommand();
+        else if (this.word === undefined && this.take(/\(/yu) !== undefined) this.read(')');
+        else return this.word === undefined && this.take(/#[^\n]*/yu) !== undefined;
         return true;
     }
 
     /** Without an end line it was no here-document but a shift, as in $((1<<2)), and the lines that follow are commands. */
-    private skipHereDocument(end: string, dropsTabs: boolean) {
+    private skipHereDocument(end: string, dropsTabs: boolean): void {
         const lines = this.source.slice(this.position).split('\n');
-        const last = lines.findIndex(line => (dropsTabs ? line.replace(/^\t+/, '') : line) === end);
+        const last = lines.findIndex(line => (dropsTabs ? line.replace(/^\t+/u, '') : line) === end);
         this.position += lines.slice(0, last + 1).join('\n').length;
     }
 }
 
 /** The first skips every check of Anvil. The second makes the commit hook run its working-tree copy instead of the staged one. */
-const SKIPPING_VARIABLE = /^(?:ANVIL_SKIP_HOOKS|CSHARP_GATE_STAGED_HOOK)=/;
+const SKIPPING_VARIABLE = /^(?:ANVIL_SKIP_HOOKS|CSHARP_GATE_STAGED_HOOK)=/u;
 const HOOKS_PATH = 'core.hookspath';
 /** The options that take the next word as their value. In one word of short options, the rest of it is the value of the first such letter. */
 const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--attr-source']);
@@ -140,16 +140,16 @@ const VALUES = new Map([
 /** Of those letters, the ones whose value can only be in the same word. */
 const ATTACHED_ONLY = 'Su';
 
-function skipsWithOption(subcommand: string, words: readonly string[]) {
+function skipsWithOption(subcommand: string, words: readonly string[]): boolean {
     const values = VALUES.get(subcommand);
     if (values === undefined) return false;
     for (let index = 0; index < words.length; index++) {
         const word = words[index] ?? '';
         if (word === '--') return false;
         // Git takes a long option by its first letters too, as long as they are clear.
-        if (/^--no-veri(?:fy?)?$/.test(word)) return true;
+        if (/^--no-veri(?:fy?)?$/u.test(word)) return true;
         if (values.long.includes(word)) index++;
-        else if (/^-\w/.test(word)) {
+        else if (/^-\w/u.test(word)) {
             let value = 0;
             while (value < word.length && !values.letters.includes(word.charAt(value))) value++;
             if (subcommand === 'commit' && word.slice(0, value).includes('n')) return true;
@@ -160,25 +160,25 @@ function skipsWithOption(subcommand: string, words: readonly string[]) {
 }
 
 /** Reading the setting is no way round the hooks; giving it a value or removing it is. */
-function changesHooksPath(words: readonly string[]) {
+function changesHooksPath(words: readonly string[]): boolean {
     const names = words.filter(word => !word.startsWith('-'));
     const key = names.findIndex(word => word.toLowerCase() === HOOKS_PATH);
     if (key === -1 || words.some(word => word.startsWith('--get')) || names[0] === 'get') return false;
-    return key < names.length - 1 || ['set', 'unset'].includes(names[0] ?? '') || words.some(word => /^--(?:unset|add|replace)/.test(word));
+    return key < names.length - 1 || ['set', 'unset'].includes(names[0] ?? '') || words.some(word => /^--(?:unset|add|replace)/u.test(word));
 }
 
 /**
  * Every unquoted `git` starts a git command, whatever stands before it (env, sudo, xargs, rtk): no list of such programs is complete.
  * A quoted one is a text, unless it is the first word.
  */
-function skipsHooks(command: readonly Word[]) {
+function skipsHooks(command: readonly Word[]): boolean {
     const words = command.map(({ text }) => text);
     return command.some(({ text, isQuoted }, index) => (!isQuoted || index === 0)
-        && (SKIPPING_VARIABLE.test(text) || (/(?:^|\/)git$/.test(text) && gitSkipsHooks(words.slice(index + 1)))));
+        && (SKIPPING_VARIABLE.test(text) || (/(?:^|\/)git$/u.test(text) && gitSkipsHooks(words.slice(index + 1)))));
 }
 
 /** Takes the words after `git`. */
-function gitSkipsHooks(words: readonly string[]) {
+function gitSkipsHooks(words: readonly string[]): boolean {
     for (let index = 0; index < words.length; index++) {
         const word = words[index] ?? '';
         if (!word.startsWith('-')) {
@@ -186,14 +186,14 @@ function gitSkipsHooks(words: readonly string[]) {
             return word === 'config' ? changesHooksPath(rest) : skipsWithOption(word, rest);
         }
         const takesValue = GIT_VALUES.has(word);
-        const setting = takesValue ? words.at(index + 1) : word.replace(/^--config-env=/, '');
+        const setting = takesValue ? words.at(index + 1) : word.replace(/^--config-env=/u, '');
         if ((word === '-c' || word.startsWith('--config-env')) && setting?.toLowerCase().startsWith(HOOKS_PATH)) return true;
         if (takesValue) index++;
     }
     return false;
 }
 
-function commandOf(call: unknown) {
+function commandOf(call: unknown): string {
     if (typeof call === 'object' && call !== null && 'tool_input' in call) {
         const { tool_input: input } = call;
         if (typeof input === 'object' && input !== null && 'command' in input && typeof input.command === 'string') return input.command;
@@ -201,7 +201,7 @@ function commandOf(call: unknown) {
     throw new Error('The tool call has no command.');
 }
 
-function main() {
+function main(): void {
     const reader = new ShellReader(commandOf(JSON.parse(readFileSync(0, 'utf8'))));
     reader.read();
     if (!reader.commands.some(skipsHooks)) return;

@@ -2,12 +2,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
-const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy, declaredSocket } from './workshop-wire.ts';
-import { ElectricalEnable, PortRole, WorkshopConnectionDomain, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
-function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]) {
+import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
+import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+
+const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
+const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
+
+interface Accounting { unique:Buffer[]; debit:number; credit:number }
+interface Payment { tick:bigint; debit:number }
+interface Transfers { credits:number[]; paid:Payment[][]; debit:number; credit:number }
+interface IndicatorPicture { gold:number; marks:boolean[]; terminal:boolean }
+
+function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]): void {
     const saved = decodeSavedConstruction(bytes);
     const construction = saved.construction()!;
     assert.equal(construction.connectionsLength(), targets.length);
@@ -22,12 +30,12 @@ function assertLinks(bytes: Uint8Array, sourceSlot: number, targets: number[]) {
         assert.equal(edge.toSocket(), declaredSocket(construction, targetId, PortRole.PowerIn));
     }
 }
-function accounting(reads:Buffer[], stores:number) {
+function accounting(reads:Buffer[], stores:number): Accounting {
     const commits=new Map<string, WorkshopResponse>(), unique:Buffer[]=[];
     let debit=0, credit=0, previous: WorkshopResponse | undefined;
     for(const read of reads) {
         const res = decodeWorkshopResponse(read);
-        const key = res.epoch() + ':' + res.tick();
+        const key = `${res.epoch()}:${res.tick()}`;
         const duplicate = commits.get(key);
         const source = res.electrical(0);
         const spent = source?.debit() ?? 0;
@@ -52,15 +60,15 @@ function accounting(reads:Buffer[], stores:number) {
         }
         // A missing ordinary 50 W / 120 Hz grant is 0.417 J; 0.01 J detects that routing defect
         // and the 0.25 J excess-credit control without requiring exact cumulative subtraction.
-        assert.ok(Math.abs(spent-supplied)<=0.01,'Finite commit debit='+spent+' credits='+supplied);
+        assert.ok(Math.abs(spent-supplied)<=0.01,`Finite commit debit=${spent} credits=${supplied}`);
         if(spent===0)assert.equal(supplied,0,'Zero debit cannot fund credits');
         debit+=spent;credit+=supplied;previous=res;
     }
     return {unique,debit,credit};
 }
-function assertTransfers(published:Buffer[], stores:number, depleted=false) {
+function assertTransfers(published:Buffer[], stores:number, depleted=false): Transfers {
     const transfer=accounting(published,stores),reads=transfer.unique;
-    const paid=Array.from({length:stores},()=>[] as {tick:bigint,debit:number}[]);
+    const paid=Array.from({length:stores},()=>[] as Payment[]);
     const credits=Array.from({length:stores},()=>0); let finalTick:bigint|undefined;
     for(const read of reads) {
         const res = decodeWorkshopResponse(read);
@@ -80,9 +88,11 @@ function assertTransfers(published:Buffer[], stores:number, depleted=false) {
     }
     // Story 9A.23 D9: each paid hit from the owners' stores (the occurrence rows are device-private; the ring carries each Impact).
     const responses = reads.map(read => decodeWorkshopResponse(read));
-    for(let slot=0;slot<stores;slot++)
-        for(const hit of contactHits(responses, slot))
+    for(let slot=0;slot<stores;slot++) {
+        for(const hit of contactHits(responses, slot)) {
             if(hit.debit>0) paid[slot].push({tick:hit.response.tick(),debit:hit.debit});
+        }
+    }
     for(let slot=0;slot<stores;slot++) {
         assert.ok(credits[slot]>0,'Every connected store must receive positive credit');
         assert.ok(paid[slot].length>=3,'Recharge must fund additional paid impacts, not passive contacts');
@@ -95,11 +105,11 @@ function assertTransfers(published:Buffer[], stores:number, depleted=false) {
     return {credits,paid,debit:transfer.debit,credit:transfer.credit};
 }
 // Frame-settled: wall-clock sleeps raced the Godot frame when the page's main thread was slow (Story 9.4b).
-async function click(driver: WorkshopDriver, x: number, y: number) {
+async function click(driver: WorkshopDriver, x: number, y: number): Promise<void> {
     await driver.clickAt(x,y);
 }
 // The settings panel and its dropdown have no DOM: wait for their rendered state at one pixel of the actual page.
-async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: (r: number, g: number, b: number) => boolean, what: string) {
+async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: (r: number, g: number, b: number) => boolean, what: string): Promise<void> {
     for (const deadline=Date.now()+10000; Date.now()<deadline; await driver.page.waitForTimeout(50)) {
         const png=PNG.sync.read(await driver.page.screenshot({clip:{x,y,width:1,height:1}}));
         if (want(png.data[0],png.data[1],png.data[2])) return;
@@ -107,116 +117,118 @@ async function waitForPixel(driver: WorkshopDriver, x: number, y: number, want: 
     const shot='.anvil/battery-wait-failure.png';await driver.page.screenshot({path:shot});
     throw new Error(`The UI never showed ${what} at (${x}, ${y}); page captured in ${shot}`);
 }
-const isSettingsField=(r:number,g:number,b:number)=>Math.abs(r-114)<16 && Math.abs(g-113)<16 && Math.abs(b-109)<16;
-const isDropdownPopup=(r:number,g:number,b:number)=>r<90 && g<90 && b<90;
-async function connect(driver: WorkshopDriver, existing: boolean, targetX = 720) {
+const isSettingsField=(r:number,g:number,b:number): boolean=>Math.abs(r-114)<16 && Math.abs(g-113)<16 && Math.abs(b-109)<16;
+const isDropdownPopup=(r:number,g:number,b:number): boolean=>r<90 && g<90 && b<90;
+async function connect(driver: WorkshopDriver, existing: boolean, targetX = 720): Promise<void> {
     await driver.selectPartAt(920,510);
     await click(driver,130,existing ? 744 : 789);
     await click(driver,targetX,485);
     await click(driver,130,736);
     await driver.page.keyboard.press('Escape'); await driver.page.waitForTimeout(200);
 }
-for (const depleted of [false,true]) test(depleted ? 'Battery finite60J source exhausts and retains final credit' : 'Battery recharge, disable, Save/Load and Reset', async () => {
-    const driver = await WorkshopDriver.launch();
-    const reads: Buffer[] = [], retained: Buffer[] = [], errors: string[] = [];
-    driver.page.on('console', m => {
-        const text=m.text();
-        if(text.startsWith('CCGPU_RETAINED ')) retained.push(Buffer.from(text.slice(15),'base64'));
-        if(text.startsWith('CCGPU ')) reads.push(Buffer.from(text.slice(6),'base64'));
-        if(m.type()==='error'||/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception/.test(text)) errors.push(text);
-    });
-    driver.page.on('pageerror',error=>errors.push(error.message));
-    try {
-        await driver.selectTool('bowling'); await driver.placeOnCanvas(720,485);
-        await driver.stackUnderLiftedBall('bumper',150);
-        await driver.page.keyboard.press('Escape'); await driver.page.waitForTimeout(200);
-        await driver.selectTool('battery'); await driver.placeOnCanvas(920,510);
-        if(depleted) {
-            await driver.selectPartAt(920,510); await click(driver,130,744);
-            await driver.page.screenshot({path:'.anvil/battery-settings-before.png'});
-            await click(driver,100,586); await driver.page.keyboard.press('Meta+A',{delay:70}); await driver.page.keyboard.type('60',{delay:80}); await driver.page.keyboard.press('Enter',{delay:70}); await click(driver,100,627);
-            await driver.page.screenshot({path:'.anvil/battery-settings-edited.png'});
-            await click(driver,130,746);
-            await driver.page.screenshot({path:'.anvil/battery-settings-after.png'});
+for (const depleted of [false,true]) {
+    test(depleted ? 'Battery finite60J source exhausts and retains final credit' : 'Battery recharge, disable, Save/Load and Reset', async () => {
+        const driver = await WorkshopDriver.launch();
+        const reads: Buffer[] = [], retained: Buffer[] = [], errors: string[] = [];
+        driver.page.on('console', m => {
+            const text=m.text();
+            if(text.startsWith('CCGPU_RETAINED ')) retained.push(Buffer.from(text.slice(15),'base64'));
+            if(text.startsWith('CCGPU ')) reads.push(Buffer.from(text.slice(6),'base64'));
+            if(m.type()==='error'||/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception/u.test(text)) errors.push(text);
+        });
+        driver.page.on('pageerror',error=>errors.push(error.message));
+        try {
+            await driver.selectTool('bowling'); await driver.placeOnCanvas(720,485);
+            await driver.stackUnderLiftedBall('bumper',150);
             await driver.page.keyboard.press('Escape'); await driver.page.waitForTimeout(200);
-        }
-        await connect(driver,false);
-        const { slot: initial } = await driver.save();
-        const initialFb = decodeSavedConstruction(initial);
-        const battery = initialFb.construction()!.instances(2)!;
-        assert.equal(parameter(battery,'capacity'),depleted?60:3600);
-        assert.equal(parameter(battery,'power_limit'),120);
-        assert.equal(parameter(battery,'initial_charge'),1);
-        assert.equal(parameter(battery,'enabled'),1);
-        assertLinks(initial,2,[1]);
-        await driver.reload(); await driver.load(); assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initial));
-        await driver.run(); await driver.page.waitForTimeout(5000); await driver.pauseSimulation();
-        const paid=reads.at(-1)!;
-        assertTransfers(retained,1,depleted);
-        const paidRes = decodeWorkshopResponse(paid);
-        assert.equal(paidRes.electricalLength(), 1); assert.equal(paidRes.contactWorksLength(), 1);
-        assert.ok(paidRes.contactWorks(0)!.occurrenceCount()>=3,'Recharge must permit repeated heavy-ball impacts');
-        if(depleted) {
-            assert.ok(sourceEnergy(paidRes.electrical(0)!) < 60 * 2 ** -18,'The emptied 60 J battery holds less than its minimum payable work');
-            assert.equal(paidRes.electrical(0)!.available(),false);
-            assert.equal(storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),0);
-            const supply=await driver.readLastAnimationSample(String(4n<<32n));
-            assert.equal(supply?.value,0);
-            const depletedPicture=await indicatorPicture(driver,'depleted');assert.equal(depletedPicture.terminal,false);assert.deepEqual(depletedPicture.marks,[false,false,false,false]);
-        } else {
-            const remaining=sourceEnergy(paidRes.electrical(0)!);
-            assert.ok(remaining<3504 && remaining>0);
-            await driver.selectPartAt(920,510); await click(driver,130,823);
-            const disableRes = decodeWorkshopResponse(reads.at(-1)!);
-            assert.equal(storedEnergy(energyStore(disableRes, disableRes.contactWorks(0)!.store())),storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),'Disable must preserve stored work');
-            await driver.resumeSimulation(); await driver.page.waitForTimeout(3500); await driver.pauseSimulation();
-            const off=decodeWorkshopResponse(reads.at(-1)!);
-            assert.equal(off.electrical(0)!.enabled(),ElectricalEnable.Disabled); assert.equal(sourceEnergy(off.electrical(0)!),remaining);
-            assert.equal(storedEnergy(energyStore(off, off.contactWorks(0)!.store())),0);
-            assert.equal((await driver.readLastAnimationSample(String(4n<<32n)))?.value,0);
-            const retainedBeforeEnable=retained.length;
-            await driver.selectPartAt(920,510); await click(driver,130,823);
-            await driver.resumeSimulation(); await driver.page.waitForTimeout(700); await driver.pauseSimulation();
-            const on=decodeWorkshopResponse(reads.at(-1)!);
-            assert.equal(on.electrical(0)!.enabled(),ElectricalEnable.Enabled);
-            assert.ok(sourceEnergy(on.electrical(0)!)<remaining,'Re-enable resumes finite source payment');
-            assert.ok(retained.slice(retainedBeforeEnable).some(read=>(energyStore(decodeWorkshopResponse(read), decodeWorkshopResponse(read).contactWorks(0)!.store()).supplied())>energyStore(off,off.contactWorks(0)!.store()).supplied()),'Re-enabled source actually credits its consumer');
-            assert.equal((await driver.readLastAnimationSample(String(4n<<32n)))?.value,1);
-            // The preceding prolonged unpaid control can leave the ball resting. Reset through UI for a fresh demand cycle.
-            await driver.reset();await driver.run();await driver.page.waitForTimeout(1200);await driver.selectPartAt(920,510);
-            const runningStart=retained.length;await click(driver,130,823);
-            const demandStart=Date.now();while(Date.now()-demandStart<3000 && !retained.slice(runningStart).some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)?.enabled()===ElectricalEnable.Disabled && (storedEnergy(energyStore(r, r.contactWorks(0)!.store())))<32; }))await driver.page.waitForTimeout(40);
-            const disabled=retained.slice(runningStart).filter(read=>decodeWorkshopResponse(read).electrical(0)?.enabled()===ElectricalEnable.Disabled);
-            assert.ok(disabled.some(read=>(storedEnergy(energyStore(decodeWorkshopResponse(read), decodeWorkshopResponse(read).contactWorks(0)!.store())))<32),'Running disabled source has actual store demand');
-            const stoppedRead=decodeWorkshopResponse(disabled[0]);
-            const stopped=sourceEnergy(stoppedRead.electrical(0)!);
-            const stoppedSupply=energyStore(stoppedRead,stoppedRead.contactWorks(0)!.store()).supplied();
-            assert.ok(disabled.every(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)!.debit()===0 && energyStore(r, r.contactWorks(0)!.store()).supplied()===stoppedSupply && sourceEnergy(r.electrical(0)!)===stopped; }));
-            const resumeStart=retained.length;await click(driver,130,823);
-            const supplyStart=Date.now();while(Date.now()-supplyStart<3000 && !retained.slice(resumeStart).some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)?.enabled()===ElectricalEnable.Enabled && r.electrical(0)!.debit()>0 && energyStore(r, r.contactWorks(0)!.store()).supplied()>stoppedSupply; }))await driver.page.waitForTimeout(40);
-            await driver.pauseSimulation();
-            const resumed=retained.slice(resumeStart).filter(read=>decodeWorkshopResponse(read).electrical(0)?.enabled()===ElectricalEnable.Enabled);
-            console.log(JSON.stringify({runningTransfer:retained.slice(runningStart).map(read=>{ const r=decodeWorkshopResponse(read); return {tick:r.tick().toString(),enabled:r.electrical(0)?.enabled(),source:sourceEnergy(r.electrical(0)),debit:r.electrical(0)?.debit(),store:storedEnergy(energyStore(r, r.contactWorks(0)!.store())),credit:energyStore(r, r.contactWorks(0)!.store()).supplied()}; })}));
-            assert.ok(resumed.some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)!.debit()>0 && energyStore(r, r.contactWorks(0)!.store()).supplied()>stoppedSupply; }),'Running re-enable resumes funded transfer');
-            assert.ok(decodeWorkshopResponse(reads.at(-1)!).tick()>decodeWorkshopResponse(disabled[0]).tick());
-            accounting(retained,1);
-        }
-        await driver.reset();
-        const reset=decodeWorkshopResponse(reads.at(-1)!);
-        assert.equal(sourceEnergy(reset.electrical(0)!),depleted?60:3600);
-        assert.equal(reset.electrical(0)!.enabled(),ElectricalEnable.Enabled); assert.equal(storedEnergy(energyStore(reset, reset.contactWorks(0)!.store())),32);
-        assert.equal(reset.contactWorks(0)!.occurrenceCount(),0);
-        const restoredPicture=await indicatorPicture(driver,depleted?'depleted-reset':'funded-reset');assert.equal(restoredPicture.terminal,true);assert.deepEqual(restoredPicture.marks,[true,true,true,true]);
-        assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initial));
-        assert.deepEqual(errors,[]);
-        console.log(JSON.stringify({scenario:depleted?'depleted':'funded-disable',source:sourceEnergy(paidRes.electrical(0)!),store:storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),hits:paidRes.contactWorks(0)!.occurrenceCount()}));
-    } catch (error) { console.error(JSON.stringify({errors})); await driver.page.screenshot({path:depleted?'.anvil/battery-depleted-failure.png':'.anvil/battery-funded-failure.png'}); throw error; }
-    finally { await driver.close(); }
-});
+            await driver.selectTool('battery'); await driver.placeOnCanvas(920,510);
+            if(depleted) {
+                await driver.selectPartAt(920,510); await click(driver,130,744);
+                await driver.page.screenshot({path:'.anvil/battery-settings-before.png'});
+                await click(driver,100,586); await driver.page.keyboard.press('Meta+A',{delay:70}); await driver.page.keyboard.type('60',{delay:80}); await driver.page.keyboard.press('Enter',{delay:70}); await click(driver,100,627);
+                await driver.page.screenshot({path:'.anvil/battery-settings-edited.png'});
+                await click(driver,130,746);
+                await driver.page.screenshot({path:'.anvil/battery-settings-after.png'});
+                await driver.page.keyboard.press('Escape'); await driver.page.waitForTimeout(200);
+            }
+            await connect(driver,false);
+            const { slot: initial } = await driver.save();
+            const initialFb = decodeSavedConstruction(initial);
+            const battery = initialFb.construction()!.instances(2)!;
+            assert.equal(parameter(battery,'capacity'),depleted?60:3600);
+            assert.equal(parameter(battery,'power_limit'),120);
+            assert.equal(parameter(battery,'initial_charge'),1);
+            assert.equal(parameter(battery,'enabled'),1);
+            assertLinks(initial,2,[1]);
+            await driver.reload(); await driver.load(); assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initial));
+            await driver.run(); await driver.page.waitForTimeout(5000); await driver.pauseSimulation();
+            const paid=reads.at(-1)!;
+            assertTransfers(retained,1,depleted);
+            const paidRes = decodeWorkshopResponse(paid);
+            assert.equal(paidRes.electricalLength(), 1); assert.equal(paidRes.contactWorksLength(), 1);
+            assert.ok(paidRes.contactWorks(0)!.occurrenceCount()>=3,'Recharge must permit repeated heavy-ball impacts');
+            if(depleted) {
+                assert.ok(sourceEnergy(paidRes.electrical(0)!) < 60 * 2 ** -18,'The emptied 60 J battery holds less than its minimum payable work');
+                assert.equal(paidRes.electrical(0)!.available(),false);
+                assert.equal(storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),0);
+                const supply=await driver.readLastAnimationSample(String(4n<<32n));
+                assert.equal(supply?.value,0);
+                const depletedPicture=await indicatorPicture(driver,'depleted');assert.equal(depletedPicture.terminal,false);assert.deepEqual(depletedPicture.marks,[false,false,false,false]);
+            } else {
+                const remaining=sourceEnergy(paidRes.electrical(0)!);
+                assert.ok(remaining<3504 && remaining>0);
+                await driver.selectPartAt(920,510); await click(driver,130,823);
+                const disableRes = decodeWorkshopResponse(reads.at(-1)!);
+                assert.equal(storedEnergy(energyStore(disableRes, disableRes.contactWorks(0)!.store())),storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),'Disable must preserve stored work');
+                await driver.resumeSimulation(); await driver.page.waitForTimeout(3500); await driver.pauseSimulation();
+                const off=decodeWorkshopResponse(reads.at(-1)!);
+                assert.equal(off.electrical(0)!.enabled(),ElectricalEnable.Disabled); assert.equal(sourceEnergy(off.electrical(0)!),remaining);
+                assert.equal(storedEnergy(energyStore(off, off.contactWorks(0)!.store())),0);
+                assert.equal((await driver.readLastAnimationSample(String(4n<<32n)))?.value,0);
+                const retainedBeforeEnable=retained.length;
+                await driver.selectPartAt(920,510); await click(driver,130,823);
+                await driver.resumeSimulation(); await driver.page.waitForTimeout(700); await driver.pauseSimulation();
+                const on=decodeWorkshopResponse(reads.at(-1)!);
+                assert.equal(on.electrical(0)!.enabled(),ElectricalEnable.Enabled);
+                assert.ok(sourceEnergy(on.electrical(0)!)<remaining,'Re-enable resumes finite source payment');
+                assert.ok(retained.slice(retainedBeforeEnable).some(read=>(energyStore(decodeWorkshopResponse(read), decodeWorkshopResponse(read).contactWorks(0)!.store()).supplied())>energyStore(off,off.contactWorks(0)!.store()).supplied()),'Re-enabled source actually credits its consumer');
+                assert.equal((await driver.readLastAnimationSample(String(4n<<32n)))?.value,1);
+                // The preceding prolonged unpaid control can leave the ball resting. Reset through UI for a fresh demand cycle.
+                await driver.reset();await driver.run();await driver.page.waitForTimeout(1200);await driver.selectPartAt(920,510);
+                const runningStart=retained.length;await click(driver,130,823);
+                const demandStart=Date.now();while(Date.now()-demandStart<3000 && !retained.slice(runningStart).some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)?.enabled()===ElectricalEnable.Disabled && (storedEnergy(energyStore(r, r.contactWorks(0)!.store())))<32; }))await driver.page.waitForTimeout(40);
+                const disabled=retained.slice(runningStart).filter(read=>decodeWorkshopResponse(read).electrical(0)?.enabled()===ElectricalEnable.Disabled);
+                assert.ok(disabled.some(read=>(storedEnergy(energyStore(decodeWorkshopResponse(read), decodeWorkshopResponse(read).contactWorks(0)!.store())))<32),'Running disabled source has actual store demand');
+                const stoppedRead=decodeWorkshopResponse(disabled[0]);
+                const stopped=sourceEnergy(stoppedRead.electrical(0)!);
+                const stoppedSupply=energyStore(stoppedRead,stoppedRead.contactWorks(0)!.store()).supplied();
+                assert.ok(disabled.every(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)!.debit()===0 && energyStore(r, r.contactWorks(0)!.store()).supplied()===stoppedSupply && sourceEnergy(r.electrical(0)!)===stopped; }));
+                const resumeStart=retained.length;await click(driver,130,823);
+                const supplyStart=Date.now();while(Date.now()-supplyStart<3000 && !retained.slice(resumeStart).some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)?.enabled()===ElectricalEnable.Enabled && r.electrical(0)!.debit()>0 && energyStore(r, r.contactWorks(0)!.store()).supplied()>stoppedSupply; }))await driver.page.waitForTimeout(40);
+                await driver.pauseSimulation();
+                const resumed=retained.slice(resumeStart).filter(read=>decodeWorkshopResponse(read).electrical(0)?.enabled()===ElectricalEnable.Enabled);
+                console.log(JSON.stringify({runningTransfer:retained.slice(runningStart).map(read=>{ const r=decodeWorkshopResponse(read); return {tick:r.tick().toString(),enabled:r.electrical(0)?.enabled(),source:sourceEnergy(r.electrical(0)),debit:r.electrical(0)?.debit(),store:storedEnergy(energyStore(r, r.contactWorks(0)!.store())),credit:energyStore(r, r.contactWorks(0)!.store()).supplied()}; })}));
+                assert.ok(resumed.some(read=>{ const r=decodeWorkshopResponse(read); return r.electrical(0)!.debit()>0 && energyStore(r, r.contactWorks(0)!.store()).supplied()>stoppedSupply; }),'Running re-enable resumes funded transfer');
+                assert.ok(decodeWorkshopResponse(reads.at(-1)!).tick()>decodeWorkshopResponse(disabled[0]).tick());
+                accounting(retained,1);
+            }
+            await driver.reset();
+            const reset=decodeWorkshopResponse(reads.at(-1)!);
+            assert.equal(sourceEnergy(reset.electrical(0)!),depleted?60:3600);
+            assert.equal(reset.electrical(0)!.enabled(),ElectricalEnable.Enabled); assert.equal(storedEnergy(energyStore(reset, reset.contactWorks(0)!.store())),32);
+            assert.equal(reset.contactWorks(0)!.occurrenceCount(),0);
+            const restoredPicture=await indicatorPicture(driver,depleted?'depleted-reset':'funded-reset');assert.equal(restoredPicture.terminal,true);assert.deepEqual(restoredPicture.marks,[true,true,true,true]);
+            assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initial));
+            assert.deepEqual(errors,[]);
+            console.log(JSON.stringify({scenario:depleted?'depleted':'funded-disable',source:sourceEnergy(paidRes.electrical(0)!),store:storedEnergy(energyStore(paidRes, paidRes.contactWorks(0)!.store())),hits:paidRes.contactWorks(0)!.occurrenceCount()}));
+        } catch (error) { console.error(JSON.stringify({errors})); await driver.page.screenshot({path:depleted?'.anvil/battery-depleted-failure.png':'.anvil/battery-funded-failure.png'}); throw error; }
+        finally { await driver.close(); }
+    });
+}
 
 test('Battery fans one finite source out to two existing Bumper stores', async () => {
     const driver=await WorkshopDriver.launch(), reads:Buffer[]=[], retained:Buffer[]=[], errors:string[]=[];
-    driver.page.on('console',m=>{const text=m.text();if(text.startsWith('CCGPU_RETAINED '))retained.push(Buffer.from(text.slice(15),'base64'));if(text.startsWith('CCGPU '))reads.push(Buffer.from(text.slice(6),'base64'));if(/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception/.test(text))errors.push(text);});
+    driver.page.on('console',m=>{const text=m.text();if(text.startsWith('CCGPU_RETAINED '))retained.push(Buffer.from(text.slice(15),'base64'));if(text.startsWith('CCGPU '))reads.push(Buffer.from(text.slice(6),'base64'));if(/CCGPU_TRANSPORT_FAILURE|CCGPU_STARTUP_EXCEPTION|Unhandled exception/u.test(text))errors.push(text);});
     driver.page.on('pageerror',error=>errors.push(error.message));
     try {
         for(const x of [560,720]) {
@@ -249,7 +261,7 @@ test('Battery fans one finite source out to two existing Bumper stores', async (
 // Story 9.4b root cause of "3600 !== 120": the Enabled dropdown's keyboard Home/Enter did not always close its popup, so
 // the Apply click landed on a popup item and the settings were never applied. Each step now waits for its rendered state,
 // the item is chosen by clicking it, and Apply is a command acknowledged by the Simulation.
-async function configure(driver:WorkshopDriver,capacity:number,power:number,fraction:number,enabled:boolean) {
+async function configure(driver:WorkshopDriver,capacity:number,power:number,fraction:number,enabled:boolean): Promise<void> {
     await driver.selectPartAt(920,510);await click(driver,130,744);
     await waitForPixel(driver,190,586,isSettingsField,'the open Battery settings panel'); // field background, right of its text
     for(const [y,value] of [[586,capacity],[627,power],[668,fraction]]) {
@@ -261,16 +273,18 @@ async function configure(driver:WorkshopDriver,capacity:number,power:number,frac
     await waitForPixel(driver,200,770,(r,g,b)=>!isDropdownPopup(r,g,b),'the closed Enabled dropdown');
     await driver.commitAt(130,746);await driver.page.keyboard.press('Escape');
 }
-async function indicatorPicture(driver:WorkshopDriver,name:string) {
-    const image=await driver.page.screenshot({path:'.anvil/battery-'+name+'.png'});
+async function indicatorPicture(driver:WorkshopDriver,name:string): Promise<IndicatorPicture> {
+    const image=await driver.page.screenshot({path:`.anvil/battery-${name}.png`});
     const png=PNG.sync.read(image);
     // Fixed actual-UI battery placement; counts are local rendered gold pixels, not animation telemetry.
     let gold=0;
-    for(let y=450;y<515;y++)for(let x=890;x<950;x++) {
-        const i=(y*png.width+x)*4;
-        if(png.data[i]>png.data[i+2]*1.5 && png.data[i+1]>png.data[i+2]*1.25 && png.data[i]>140)gold++;
+    for(let y=450;y<515;y++) {
+        for(let x=890;x<950;x++) {
+            const i=(y*png.width+x)*4;
+            if(png.data[i]>png.data[i+2]*1.5 && png.data[i+1]>png.data[i+2]*1.25 && png.data[i]>140)gold++;
+        }
     }
-    const lit=(x:number,y:number)=>{
+    const lit=(x:number,y:number): boolean=>{
         const i=(y*png.width+x)*4;
         return png.data[i]>png.data[i+2]*1.5 && png.data[i+1]>png.data[i+2]*1.25;
     };
@@ -299,14 +313,16 @@ test('Battery disconnected authored settings and rendered charge thresholds rest
             const read=decodeWorkshopResponse(reads.at(-1)!);
             assert.equal(sourceEnergy(read.electrical(0)!),120*fraction);assert.equal(read.electrical(0)!.debit(),0);
             assert.equal(energyStore(read, read.contactWorks(0)!.store()).supplied(),0);assert.equal(read.electrical(0)!.enabled(),ElectricalEnable.Disabled);
-            for(let mark=0;mark<5;mark++)assert.equal((await driver.readLastAnimationSample(String((4n<<32n)+BigInt(mark))))?.value,
-                mark===0?0:(fraction>=mark*.25?1:0));
-            const picture=await indicatorPicture(driver,'fraction-'+fraction);assert.ok(picture.gold>previousGold,'Each charge threshold lights one more rendered mark');previousGold=picture.gold;
+            for(let mark=0;mark<5;mark++) {
+                assert.equal((await driver.readLastAnimationSample(String((4n<<32n)+BigInt(mark))))?.value,
+                    mark>0&&fraction>=mark*.25?1:0);
+            }
+            const picture=await indicatorPicture(driver,`fraction-${fraction}`);assert.ok(picture.gold>previousGold,'Each charge threshold lights one more rendered mark');previousGold=picture.gold;
             assert.deepEqual(picture.marks,[.25,.5,.75,1].map(threshold=>fraction>=threshold));assert.equal(picture.terminal,false);
             await driver.reset();assert.deepEqual(authoredState((await driver.save()).slot),authoredState(initial));
             const reset1=decodeWorkshopResponse(reads.at(-1)!);
             assert.equal(sourceEnergy(reset1.electrical(0)!),120*fraction);assert.equal(reset1.electrical(0)!.enabled(),ElectricalEnable.Disabled);
-            const restored=await indicatorPicture(driver,'fraction-reset-'+fraction);assert.deepEqual(restored.marks,picture.marks);assert.equal(restored.terminal,false);
+            const restored=await indicatorPicture(driver,`fraction-reset-${fraction}`);assert.deepEqual(restored.marks,picture.marks);assert.equal(restored.terminal,false);
         }
         // Enabled yet disconnected: source is available, but no credit/debit occurs and preload is finite.
         await configure(driver,120,30,.5,true);const { slot: initial } = await driver.save();assert.equal(parameter(decodeSavedConstruction(initial).construction()!.instances(2)!,'enabled'),1);
@@ -358,9 +374,9 @@ test('Battery paused intent reverses and Running controls preserve stores across
         assert.equal(decodeWorkshopResponse(reads.at(-1)!).electrical(0)!.enabled(),ElectricalEnable.Enabled,'Reset retires pending disable');
         await driver.selectPartAt(920,510);
         for(const enabled of [ElectricalEnable.Disabled,ElectricalEnable.Enabled]) {
-            const before=decodeWorkshopResponse(reads.at(-1)!);await driver.page.screenshot({path:'.anvil/battery-running-before-'+enabled+'.png'});await click(driver,130,823);
+            const before=decodeWorkshopResponse(reads.at(-1)!);await driver.page.screenshot({path:`.anvil/battery-running-before-${enabled}.png`});await click(driver,130,823);
             const start=Date.now();while(Date.now()-start<2500 && !reads.some(read=>{ const r=decodeWorkshopResponse(read); return r.epoch()===before.epoch() && r.tick()>before.tick() && r.electrical(0)?.enabled()===enabled; }))await driver.page.waitForTimeout(40);
-            const after=decodeWorkshopResponse(reads.findLast(read=>{ const r=decodeWorkshopResponse(read); return r.epoch()===before.epoch() && r.tick()>before.tick() && r.electrical(0)?.enabled()===enabled; })!);assert.ok(after,'Observe committed state after Running toggle');await driver.page.screenshot({path:'.anvil/battery-running-after-'+enabled+'.png'});assert.equal(after.electrical(0)!.enabled(),enabled);
+            const after=decodeWorkshopResponse(reads.findLast(read=>{ const r=decodeWorkshopResponse(read); return r.epoch()===before.epoch() && r.tick()>before.tick() && r.electrical(0)?.enabled()===enabled; })!);assert.ok(after,'Observe committed state after Running toggle');await driver.page.screenshot({path:`.anvil/battery-running-after-${enabled}.png`});assert.equal(after.electrical(0)!.enabled(),enabled);
             assert.ok(after.tick()>before.tick(),'Running command commits while physics continues');
             assert.equal(storedEnergy(energyStore(after, after.contactWorks(0)!.store())),32,'Toggle preserves unspent stored work');
             assert.equal(sourceEnergy(after.electrical(0)!),3600);
@@ -387,8 +403,8 @@ test('Battery accounting deduplicates exact commits and rejects mutated or unfun
         contactWorks: [{ store: 1n }, { store: 2n }],
         energyStores: [{ id: 1n, bulk: 16, supplied: 0.75 }, { id: 2n, bulk: 16, supplied: 0.5 }]
     });
-    assert.throws(()=>accounting([read,mutated],2),/Duplicate reservoir supplied work/);
-    assert.throws(()=>accounting([mutated],2),/Finite commit/);
+    assert.throws(()=>accounting([read,mutated],2),/Duplicate reservoir supplied work/u);
+    assert.throws(()=>accounting([mutated],2),/Finite commit/u);
     const free=encodeWorkshopResponse({
         epoch: 1n,
         tick: 1n, physicalRevision: 1n,
@@ -396,5 +412,5 @@ test('Battery accounting deduplicates exact commits and rejects mutated or unfun
         contactWorks: [{ store: 1n }, { store: 2n }],
         energyStores: [{ id: 1n, bulk: 16, supplied: 0.5 }, { id: 2n, bulk: 16, supplied: 0.5 }]
     });
-    assert.throws(()=>accounting([free],2),/Finite commit|Zero debit/);
+    assert.throws(()=>accounting([free],2),/Finite commit|Zero debit/u);
 });

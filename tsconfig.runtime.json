@@ -17,6 +17,9 @@
     "types": [
       "node"
     ],
+    "paths": {
+      "worker-contracts": ["./tools/runtime/worker-contracts.ts"]
+    },
     "rootDirs": [
       "CuriousContraptions.Simulation",
       "CuriousContraptions.web/wwwroot",

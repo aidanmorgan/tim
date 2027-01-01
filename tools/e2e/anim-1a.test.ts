@@ -45,7 +45,7 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
 
         // Listen for transport/solver errors in console
         const errors: string[] = [];
-        const errorHandler = (msg: ConsoleMessage) => {
+        const errorHandler = (msg: ConsoleMessage): void => {
             const text = msg.text();
             if (
                 text.includes('CCGPU_TRANSPORT_FAILURE') ||

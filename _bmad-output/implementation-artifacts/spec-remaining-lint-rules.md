@@ -15,8 +15,10 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 |---|---|
 | ast-grep, `05d9b3ca` | `no-async-void` also refuses an async lambda given to an event or an `Action` |
 | Rules that find real faults | 30 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/` except `tools/e2e` |
-| One style | the explicit types and the one form for each thing |
-| Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`; with them go on `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort` |
+| One style, `6c296eba` | 7 rules, repaired by `oxlint --fix` alone; its message holds the command, which another lane can run on its own files |
+| One style, `92088337` | `prefer-template`, `typescript/prefer-enum-initializers`, `typescript/no-inferrable-types`; repaired by a script, which cannot be run again elsewhere |
+| One style, by hand | 17 rules: `typescript/method-signature-style`, `typescript/explicit-module-boundary-types`, `unicorn/switch-case-braces`, `import/first`, `unicorn/no-useless-undefined`, `unicorn/prefer-spread`, `func-names`, `unicorn/no-useless-spread`, `arrow-body-style`, `prefer-named-capture-group`, `unicorn/no-negated-condition`, `unicorn/prefer-ternary`, `unicorn/no-lonely-if`, `import/no-duplicates`, `no-duplicate-imports`, `unicorn/prefer-class-fields`, `unicorn/prefer-global-this`. Every other file is also repaired for the 12 rules in the next row |
+| Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`. With them go on, first, `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort`; and of the style rules `typescript/explicit-function-return-type` (`allowExpressions`), `typescript/consistent-type-imports`, `typescript/no-import-type-side-effects`, `typescript/consistent-type-definitions`, `import/consistent-type-specifier-style`, `no-nested-ternary`, `unicorn/no-array-for-each`, `require-unicode-regexp`, `curly` (`multi-line`), `unicorn/import-style`, `unicorn/relative-url-style` (`always`) and `unicorn/prefer-at` |
 
 # Rules that stay off
 
@@ -26,7 +28,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-The eight rules that wait for the files of other lanes have findings in those files only. The merge had brought one more, `promise/param-names` at `workshop-isolation.ts:37`; it is repaired.
+The 20 rules that wait for the files of other lanes have findings in those six files only, checked with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, now repaired. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
 # For the reviewer
 
@@ -39,6 +41,16 @@ The eight rules that wait for the files of other lanes have findings in those fi
 `tools/lint/lint-canary.sh` plants one fault for every rule in `.oxlintrc.typed.json`, each in a file of its own, and requires its report. A rule that is added there without a planted fault fails the check too.
 
 `tsconfig.shipped.json` names its own libraries. The harnesses may sort with `toSorted`; the shipped code may not, because older browsers lack it, and the compiler refuses it there.
+
+`unicorn/relative-url-style` is set to `always`, because knip finds a script that is started by its address only when that reads `new URL('./x.js', import.meta.url)`.
+
+`no-duplicate-imports` allows one import of types beside one of values from the same module: `import/consistent-type-specifier-style` asks for that form.
+
+`tools/runtime/external-runtime.d.ts` declares a module with a pattern for its name, and TypeScript refuses a relative import in one. `tsconfig.runtime.json` therefore gives `worker-contracts.ts` a name of its own.
+
+`lastOf` in `tools/e2e/last-of.ts` gives the last recorded row, and says so when there is none. Before, that failed on a property of `undefined`.
+
+One C# guard is corrected for the style rules, `GuardOnlyTheEventRingMemoryViewsTheRingAndEveryAccessorIsAtomic` in `EventRingConsumerTests`. It lists every typed array that `workshop-client.ts` makes. `new Uint8Array(session)` was `session.slice()`, which the guard did not count, so its list has one entry more. That array is a copy of `session`, the 16 bytes of the session's start that `create` has itself copied from its argument `bootstrapBytes`. It cannot be the ring's memory: a typed array made from another typed array always gets memory of its own, and the page refuses an event ring that arrives before that point. The same guard holds the text of `postTo`, which now names its return type, `: void`. Nothing in it is loosened: every view, every access to `.buffer` and every use of `Atomics` is still compared with a complete list.
 
 # The merge of `f9a543e9`
 
@@ -57,10 +69,26 @@ The repaired behaviour stands in each function that both sides had changed: the 
 - In the event ring's stress test, a thread with an unknown role now stops at the check of its data, with an uncaught error. Before, it sent the error as a message. The test fails either way.
 - In the playtest tool, a port that cannot be opened ends the start with its reason. Before, it waited for ever.
 
+The style rules change no behaviour. The compiled scripts of the shipped files, compared with those of `79bf418b`, differ in these points and in layout only. The enums of the wire schema are still written out as numbers, and no script imports anything new.
+
+- All scripts: `length > 0` for `length !== 0` or a bare `length`, and templates for joined texts.
+- `event-ring-cursor.js`: capitals in hexadecimal numbers, three fields with their first values in place of a constructor, and one `for` loop in place of `forEach`.
+- `workshop-bootstrap.js`: two caught values are named `error`; the start function has a name, `startGame`; the choice between two notices has a line of its own; `append` for `appendChild`; a list spread in place of `concat`; `/u` on one pattern.
+- `workshop-client.js`: two imports stand at the top; the choice of the waiting state is a function, `waitingState`; `new Uint8Array(session)` for `session.slice()`; an empty function for one that returns `undefined`; `String.raw` for a doubled backslash.
+- `workshop-isolation-worker.js`: `globalThis` for `self`, which is the same object in a worker; `null` for `undefined` when the browser's store has no answer, which the next line treats alike. The harness's stand-in now makes the worker's scope its global object, as a browser does.
+- `workshop-isolation.js`: `./` before the worker's file name, which gives the same address.
+- `workshop-start.js`: the build's pattern has a named group and `/u`.
+
 # Checks
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- On the clean commit `48d5491f`, which holds main at `6342a2bb` (the asynchronous rules for C#): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `EventRingConsumerTests` and `ElementIsolationTests`: 263 passed, 0 failed, 0 skipped. Run `20270101T081359.3834480Z-0da14347`. Logs: `logs-style-merge-2`. The results below stand for it: between `528e1907` and `48d5491f` no `.ts` or `.json` file changed. The merge did change C#, `.editorconfig`, `Directory.Build.props` and `Directory.Build.targets`, and `WorkshopWireBuildTests` and `TypeCheckBoundaryTests` build with copies of some of these. Main's own runs cover that part: 910 and 378 passed on `6342a2bb`, and the Chrome start on `7b909676`, after which only texts and the ring guard changed.
+- On the clean commit `528e1907`, the style rules on main at `79bf418b`. Logs: `logs-style-final`.
+  - Five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped. Run `20270101T070532.7125300Z-4f828ab9`.
+  - The other 34 classes in files that name a `.ts` or `.js` file: 1062 passed, 1 failed, 0 skipped; 15 deferred browser tests are left out. Run `20270101T073054.8146340Z-8a49cf04`. The one failure is the ring guard. This branch needed the two corrections above; the guard's stale name `animationControl` came from main, where `6342a2bb` repairs it. The array's entry is in `3764ebbe`, before the merge of that commit; the text of `postTo` is in `48d5491f`, after it, because the first failure had hidden it.
+  - The Node harnesses: 338 passed, 0 failed, 0 skipped.
+  - Chrome, on a local publish: 28 of 28 checks of `playtest.ts`, and the refused start. `BundleElements --check-pack` passed on the same publish.
 - On the clean commit `cff4db9b`, which holds main at `e83b7724` (the Conveyor's dimensions): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped (141 in `CuriousContraptions.tests`, 84 in `E2eRunner.Tests`). Recorded as run `20270101T060738.2217720Z-852e5fd5`. Logs: `logs-conveyor`. The same classes had passed on `b49d1ed0`, before that merge (`logs-repairs`); they were repeated because `CSharpStaticGateTests` reads every C# source. The new C# has no finding of `no-async-void`.
 - On the clean commit `b49d1ed0`, which holds main at `52f10d87`:
   - The Node harnesses by themselves: 338 passed, 0 failed, 0 skipped. Log: `logs-repairs/harnesses.tap`.

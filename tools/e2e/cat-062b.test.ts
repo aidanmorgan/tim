@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdir } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, decodeSavedConstruction, authoredState, parameter } from './workshop-wire.ts';
-import { CaptureLatchPhase, type BodyRead, type WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
+import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
+import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
-enum Route { Passive, Charged, Zero, Away, Ready, MissingReceiver }
-const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? '.anvil/preload-ui-' + Date.now();
-assert.ok(resolve(evidence).startsWith(resolve('.anvil')+sep),'Evidence stays inside tim/.anvil');
+enum Route { Passive = 0, Charged = 1, Zero = 2, Away = 3, Ready = 4, MissingReceiver = 5 }
+const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? `.anvil/preload-ui-${Date.now()}`;
+assert.ok(path.resolve(evidence).startsWith(path.resolve('.anvil')+path.sep),'Evidence stays inside tim/.anvil');
 const evidenceReady=mkdir(evidence); // Exclusive once: a prior attempt directory is never overwritten.
-function bodyState(b: BodyRead) {
+interface Vector { x: number; y: number; z: number }
+interface BodyState { id: bigint; cell: Vector; local: Vector; rotation: Vector & { w: number }; com: Vector; velocity: Vector; angularVelocity: Vector }
+function bodyState(b: BodyRead): BodyState {
     return {
         id: b.id(),
         cell: { x: b.cell()!.x(), y: b.cell()!.y(), z: b.cell()!.z() },
@@ -36,9 +39,9 @@ function body(read: WorkshopResponse,id: bigint): BodyRead {
         const slot=read.bodies(i)!;
         if(slot.id()===id)return slot;
     }
-    throw new Error('Missing physical body '+id);
+    throw new Error(`Missing physical body ${id}`);
 }
-function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: number, compression: number) {
+function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: number, compression: number): number {
     assert.equal(read.tick(),0n);
     const savedFb=decodeSavedConstruction(save);
     const board=savedFb.construction()!.instances(boardIndex)!;
@@ -61,7 +64,7 @@ function assertInitial(read: WorkshopResponse, save: Uint8Array, boardIndex: num
     assert.equal(plate.angularVelocity()!.z(),0,'Initial plate velocity/spin is zero');
     return energy;
 }
-function clearances(save: Uint8Array, boardIndex: number) {
+function clearances(save: Uint8Array, boardIndex: number): { plate: number; base: number } {
     const savedFb=decodeSavedConstruction(save);
     const board=savedFb.construction()!.instances(boardIndex)!;
     const ball=savedFb.construction()!.instances(0)!;
@@ -71,7 +74,7 @@ function clearances(save: Uint8Array, boardIndex: number) {
     const local=rotate(b.map((v,i)=>v-p[i]) as V,[-q[0],-q[1],-q[2],q[3]]);
     // The compiled f32 lanes (Story 9A.44): ball radius 0.34, plate half-extents 0.65/0.075/0.6, base centre -0.36 and half-height 0.06.
     const radius=f(.34);
-    const gap=(center: number, height: number)=>Math.hypot(
+    const gap=(center: number, height: number): number=>Math.hypot(
         Math.max(Math.abs(local[0])-f(.65),0),
         Math.max(Math.abs(local[1]-center)-height,0),
         Math.max(Math.abs(local[2])-f(.6),0))-radius;
@@ -80,27 +83,40 @@ function clearances(save: Uint8Array, boardIndex: number) {
     assert.ok(plate>0&&base>0,JSON.stringify({local,plate,base}));
     return {plate,base};
 }
-function renderedRestoration(before: Buffer, after: Buffer, route: Route) {
+/** Where the board of this route is drawn. */
+function boardCentre(route: Route): [number, number] {
+    if(route===Route.Passive)return [524,633];
+    return route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
+}
+function renderedRestoration(before: Buffer, after: Buffer, route: Route): void {
     const requireMcp=createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
     const {PNG}=requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
     const a=PNG.sync.read(before),b=PNG.sync.read(after);
-    const [cx,cy]=route===Route.Passive?[524,633]:route===Route.Ready||route===Route.MissingReceiver?[720,534]:[505,483];
+    const [cx,cy]=boardCentre(route);
     let changed=0;
-    for(let y=cy-45;y<cy+45;y++)for(let x=cx-55;x<cx+55;x++){
-        const at=(y*a.width+x)*4;
-        if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>2))changed++;
+    for(let y=cy-45;y<cy+45;y++) {
+        for(let x=cx-55;x<cx+55;x++){
+            const at=(y*a.width+x)*4;
+            if([0,1,2].some(channel=>Math.abs(a.data[at+channel]-b.data[at+channel])>2))changed++;
+        }
     }
     assert.equal(changed,0,'Reset restores rendered compressed plate and coil');
 }
-async function choose(d: WorkshopDriver, lesson: Lesson) {
+async function choose(d: WorkshopDriver, lesson: Lesson): Promise<void> {
     await d.clickAt(600,47);await d.page.waitForTimeout(350);
     await d.clickAt(600,lesson===Lesson.SpringForward?277:304);await d.page.waitForTimeout(400);
 }
-async function precision(d: WorkshopDriver, precise: boolean) {
+async function precision(d: WorkshopDriver, precise: boolean): Promise<void> {
     await d.clickAt(1394,46);await d.clickAt(precise?1396:1040,350);
     await d.page.keyboard.press('Escape');await d.page.waitForTimeout(200);
 }
-async function construct(d: WorkshopDriver, route: Route) {
+/** The authored orientation of a player-built board, including the matched zero and the control turned 180 degrees about the world's Y. */
+function expectedOrientation(route: Route): Q {
+    if(route===Route.Passive)return [0,0,-.17364820837974548,.9848077297210693];
+    return route===Route.Away?[-.11166255176067352,.9937461614608765,7.4505797087454084e-9,2.980232594040899e-8]
+        :[0,0,-.11166252195835114,.9937461614608765];
+}
+async function construct(d: WorkshopDriver, route: Route): Promise<{ bytes: Uint8Array; boardSlot: number; compression: number }> {
     const ready=route===Route.Ready||route===Route.MissingReceiver;
     await choose(d,ready?Lesson.ReadyToRebound:Lesson.SpringForward);
     if(!ready)await precision(d,true);
@@ -133,31 +149,7 @@ async function construct(d: WorkshopDriver, route: Route) {
     const expectedCompression=route===Route.Passive||route===Route.Zero?0:.2;
     assert.equal(parameter(board,'stiffness'),400);assert.equal(parameter(board,'damping'),f(.2));
     assert.equal(parameter(board,'initial_compression'),f(expectedCompression));
-    if(!ready){
-        assert.equal(savedFb.construction()!.puzzle()!.precision(),1,'Actual precision is Precise');
-        assert.equal(savedFb.construction()!.instances(0)!.locked(),true);
-        assert.equal(savedFb.construction()!.instances(1)!.locked(),true);
-        const rx=savedFb.construction()!.instances(1)!;
-        const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
-            const entry = rx.parameters(index)!;
-            return [entry.key()!, entry.value()] as const;
-        }));
-        const rxPos: V=[(rx.cell()!.x()+rx.local()!.x())/16,(rx.cell()!.y()+rx.local()!.y())/16,(rx.cell()!.z()+rx.local()!.z())/16];
-        assert.ok(rxPos.every((v,i)=>Math.abs(v-[-.7,.55,0][i])<1e-7));
-        // The current declared guide parameter is serialized at its exact generic parameter key.
-        assert.equal(parameters.get("force_maximum_acceleration")!,0,'Precise Receiver guide is zero');
-        const b0=savedFb.construction()!.instances(0)!;
-        const b0Pos: V=[(b0.cell()!.x()+b0.local()!.x())/16,(b0.cell()!.y()+b0.local()!.y())/16,(b0.cell()!.z()+b0.local()!.z())/16];
-        assert.ok(b0Pos.every((v,i)=>Math.abs(v-[-3,3.6,0][i])<1e-7));
-        const expectedQ: Q=route===Route.Passive?[0,0,-.17364820837974548,.9848077297210693]
-            :route===Route.Away?[-.11166255176067352,.9937461614608765,7.4505797087454084e-9,2.980232594040899e-8]
-            :[0,0,-.11166252195835114,.9937461614608765];
-        const bQ: Q=[board.rotation()!.x(),board.rotation()!.y(),board.rotation()!.z(),board.rotation()!.w()];
-        assert.deepEqual(bQ,expectedQ,'Actual authored orientation, including matched zero and world-Y180 control');
-        const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
-        assert.deepEqual(bPos,route===Route.Passive?[-3,f(.8),0]:[f(-3.315333366394043),f(3.1000001430511475),0]);
-        if(route!==Route.Passive)clearances(bytes,boardIndex);
-    }else{
+    if(ready){
         const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
         assert.deepEqual(bPos,[0,2.5,0]);
         assert.ok(Math.abs(savedFb.construction()!.puzzle()!.precision()-.45)<.01,'Actual Ready precision is source Balanced');
@@ -173,11 +165,32 @@ async function construct(d: WorkshopDriver, route: Route) {
             const b2Pos: V=[(b2.cell()!.x()+b2.local()!.x())/16,(b2.cell()!.y()+b2.local()!.y())/16,(b2.cell()!.z()+b2.local()!.z())/16];
             assert.deepEqual(b2Pos,[f(1.8000000715),f(1.3000000715),0]);
         }
+    }else{
+        assert.equal(savedFb.construction()!.puzzle()!.precision(),1,'Actual precision is Precise');
+        assert.equal(savedFb.construction()!.instances(0)!.locked(),true);
+        assert.equal(savedFb.construction()!.instances(1)!.locked(),true);
+        const rx=savedFb.construction()!.instances(1)!;
+        const parameters = new Map(Array.from({length: rx.parametersLength()}, (_, index) => {
+            const entry = rx.parameters(index)!;
+            return [entry.key()!, entry.value()] as const;
+        }));
+        const rxPos: V=[(rx.cell()!.x()+rx.local()!.x())/16,(rx.cell()!.y()+rx.local()!.y())/16,(rx.cell()!.z()+rx.local()!.z())/16];
+        assert.ok(rxPos.every((v,i)=>Math.abs(v-[-.7,.55,0][i])<1e-7));
+        // The current declared guide parameter is serialized at its exact generic parameter key.
+        assert.equal(parameters.get("force_maximum_acceleration")!,0,'Precise Receiver guide is zero');
+        const b0=savedFb.construction()!.instances(0)!;
+        const b0Pos: V=[(b0.cell()!.x()+b0.local()!.x())/16,(b0.cell()!.y()+b0.local()!.y())/16,(b0.cell()!.z()+b0.local()!.z())/16];
+        assert.ok(b0Pos.every((v,i)=>Math.abs(v-[-3,3.6,0][i])<1e-7));
+        const bQ: Q=[board.rotation()!.x(),board.rotation()!.y(),board.rotation()!.z(),board.rotation()!.w()];
+        assert.deepEqual(bQ,expectedOrientation(route),'Actual authored orientation, including matched zero and world-Y180 control');
+        const bPos: V=[(board.cell()!.x()+board.local()!.x())/16,(board.cell()!.y()+board.local()!.y())/16,(board.cell()!.z()+board.local()!.z())/16];
+        assert.deepEqual(bPos,route===Route.Passive?[-3,f(.8),0]:[f(-3.315333366394043),f(3.1000001430511475),0]);
+        if(route!==Route.Passive)clearances(bytes,boardIndex);
     }
     return {bytes,boardSlot:boardIndex,compression:expectedCompression};
 }
 for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Ready,Route.MissingReceiver]){
-    test('CAT062b route '+Route[route]+' preserves construction and repeats after Reset/Load',async()=>{
+    test(`CAT062b route ${Route[route]} preserves construction and repeats after Reset/Load`,async()=>{
         await evidenceReady;
         const d=await WorkshopDriver.launch(),reads:WorkshopResponse[]=[],errors:string[]=[];
         d.page.on('console',m=>{if(m.text().startsWith('CCGPU '))reads.push(decodeWorkshopResponse(Buffer.from(m.text().slice(6),'base64')));if(m.type()==='error')errors.push(m.text());});
@@ -185,7 +198,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
         try{
             const configuration=await construct(d,route),initial=reads.at(-1)!;
             const initialEnergy=assertInitial(initial,configuration.bytes,configuration.boardSlot,configuration.compression);
-            const buildImage=await d.page.screenshot({path:evidence+'/'+Route[route]+'-build.png'});
+            const buildImage=await d.page.screenshot({path:`${evidence}/${Route[route]}-build.png`});
             const expected=route===Route.Passive||route===Route.Charged||route===Route.Ready?1:0;
             const results=[];
             for(let replay=0;replay<2;replay++){
@@ -205,7 +218,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
                 await d.pauseSimulation();assert.ok(reads.at(-1)!.tick()>0n);
                 console.log(JSON.stringify({route:Route[route],replay,motion}));
                 const result=(await d.readCaptured())-before;results.push(result);assert.equal(result,expected);
-                await d.page.screenshot({path:evidence+'/'+Route[route]+'-run'+replay+'.png'});
+                await d.page.screenshot({path:`${evidence}/${Route[route]}-run${replay}.png`});
                 await d.reset();const reset=reads.at(-1)!;
                 assertInitial(reset,configuration.bytes,configuration.boardSlot,configuration.compression);
                 assert.equal(reset.bodiesLength(),initial.bodiesLength(),'Reset restores all physical poses and velocities exactly');
@@ -213,7 +226,7 @@ for(const route of [Route.Passive,Route.Charged,Route.Zero,Route.Away,Route.Read
                 assert.equal(reset.capturesLength(),initial.capturesLength(),'Reset retains the exact capture population');
                 if(reset.capturesLength()>0){assert.equal(reset.captures(0)!.phase(),CaptureLatchPhase.Clear);assert.equal(reset.captures(0)!.eventOrdinal(),0);}
                 assert.deepEqual(authoredState((await d.save()).slot),authoredState(configuration.bytes));
-                const resetImage=await d.page.screenshot({path:evidence+'/'+Route[route]+'-reset'+replay+'.png'});
+                const resetImage=await d.page.screenshot({path:`${evidence}/${Route[route]}-reset${replay}.png`});
                 renderedRestoration(buildImage,resetImage,route);
                 if(replay===0){await d.load();assert.deepEqual(authoredState((await d.save()).slot),authoredState(configuration.bytes));}
             }
@@ -252,7 +265,7 @@ test('CAT062b Ready Receiver deletion and replacement rebind the saved capture g
         assert.equal((await d.readCaptured())-before,1,'Replacement sensor completes the authored goal');
         await d.reset();assert.equal(reads.at(-1)!.captures(0)!.sensor(),expectedSensor);
         assertInitial(reads.at(-1)!,replacementBytes,1,.2);
-        await d.page.screenshot({path:evidence+'/ready-replaced-reset.png'});
+        await d.page.screenshot({path:`${evidence}/ready-replaced-reset.png`});
         assert.deepEqual(errors,[]);console.log(JSON.stringify({oldId:String(oldId),newId:String(newId),expectedSensor:String(expectedSensor),errors}));
     }finally{await d.close();}
 });
