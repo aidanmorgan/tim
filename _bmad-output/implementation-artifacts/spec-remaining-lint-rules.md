@@ -28,7 +28,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-The eight rules that wait for the files of other lanes have findings in those files only. The merge had brought one more, `promise/param-names` at `workshop-isolation.ts:37`; it is repaired.
+The 20 rules that wait for the files of other lanes have findings in those six files only, checked with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, now repaired. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
 # For the reviewer
 
@@ -83,7 +83,7 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
-- On the clean commit `48d5491f`, which holds main at `6342a2bb` (the asynchronous rules for C#): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `EventRingConsumerTests` and `ElementIsolationTests`: 263 passed, 0 failed, 0 skipped. Run `20270101T081359.3834480Z-0da14347`. Logs: `logs-style-merge-2`. The results below stand for it, because no `.ts` or `.json` file has changed since `528e1907`.
+- On the clean commit `48d5491f`, which holds main at `6342a2bb` (the asynchronous rules for C#): five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `EventRingConsumerTests` and `ElementIsolationTests`: 263 passed, 0 failed, 0 skipped. Run `20270101T081359.3834480Z-0da14347`. Logs: `logs-style-merge-2`. The results below stand for it: between `528e1907` and `48d5491f` no `.ts` or `.json` file changed. The merge did change C#, `.editorconfig`, `Directory.Build.props` and `Directory.Build.targets`, and `WorkshopWireBuildTests` and `TypeCheckBoundaryTests` build with copies of some of these. Main's own runs cover that part: 910 and 378 passed on `6342a2bb`, and the Chrome start on `7b909676`, after which only texts and the ring guard changed.
 - On the clean commit `528e1907`, the style rules on main at `79bf418b`. Logs: `logs-style-final`.
   - Five new compiler logs with 0 warnings; `check.ts --built` passed; `CSharpStaticGateTests`, `NodeHarnessTests`, `CheckCommandTests` and `CommitHooksTests`: 225 passed, 0 failed, 0 skipped. Run `20270101T070532.7125300Z-4f828ab9`.
   - The other 34 classes in files that name a `.ts` or `.js` file: 1062 passed, 1 failed, 0 skipped; 15 deferred browser tests are left out. Run `20270101T073054.8146340Z-8a49cf04`. The one failure is the ring guard. This branch needed the two corrections above; the guard's stale name `animationControl` came from main, where `6342a2bb` repairs it. The array's entry is in `3764ebbe`, before the merge of that commit; the text of `postTo` is in `48d5491f`, after it, because the first failure had hidden it.

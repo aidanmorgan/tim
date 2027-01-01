@@ -90,15 +90,15 @@ function exceptionFindings(root: string, checked: ReadonlySet<string>): string[]
 
 function findings(root: string, environment: NodeJS.ProcessEnv): string[] {
     const sources = sourceFiles(root, environment);
-    const projects = [...PROJECTS].map(([path, { folder, alsoOn }]) => {
-        const { options, files, problems } = readProject(root, path);
-        return { path, folder, alsoOn, options, files, problems };
+    const projects = [...PROJECTS].map(([name, { folder, alsoOn }]) => {
+        const { options, files, problems } = readProject(root, name);
+        return { name, folder, alsoOn, options, files, problems };
     });
     const checked = new Set(projects.flatMap(project => project.files.filter(file => file.startsWith(project.folder))));
-    const shipped = new Set(projects.filter(project => project.path === SHIPPED).flatMap(project => project.files));
+    const shipped = new Set(projects.filter(project => project.name === SHIPPED).flatMap(project => project.files));
     return [
-        ...projects.flatMap(({ path, problems }) => problems.map(problem => `${path}: ${problem}`)),
-        ...projects.flatMap(({ path, options, alsoOn }) => optionFindings(path, options, alsoOn)),
+        ...projects.flatMap(({ name, problems }) => problems.map(problem => `${name}: ${problem}`)),
+        ...projects.flatMap(({ name, options, alsoOn }) => optionFindings(name, options, alsoOn)),
         ...signpostFindings(root),
         ...[...checked].filter(file => sources.includes(file) && !file.startsWith('tools/') && !shipped.has(file))
             .map(file => `${file}: ${SHIPPED} does not hold this shipped file. Add it there.`),
