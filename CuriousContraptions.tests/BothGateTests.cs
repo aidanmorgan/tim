@@ -106,7 +106,7 @@ public sealed class BothGateTests
         {
             GpuBodyId Id(GpuBodyId value)=>value.Value switch {4=>new(6),6=>new(4),_=>value};
             parts=parts.Select(part=>part is WorkshopGenericInstance generic && generic.PartId==Kind
-                ? (IWorkshopInstance)(generic with {Id=Id(generic.Id)}):part).ToArray();
+                ? (generic with { Id = Id(generic.Id) }) : part).ToArray();
             links=links.Select(link=>link with {Source=Id(link.Source),Target=Id(link.Target)}).Reverse().ToList();
             Array.Reverse(parts);
         }

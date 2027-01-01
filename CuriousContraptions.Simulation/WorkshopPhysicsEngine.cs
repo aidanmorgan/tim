@@ -177,7 +177,7 @@ internal sealed partial class WorkshopPhysicsEngine
         var dynamicCount = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(PhysicsGpuAbi.HeaderDynamicCountOffset, 4));
 
         var motionOffset = layout.MotionOffset;
-        WriteU32(span, motionOffset + PhysicsMotionRead.CountOffset, (uint)(dynamicCount * (uint)steps));
+        WriteU32(span, motionOffset + PhysicsMotionRead.CountOffset, dynamicCount * (uint)steps);
         WriteU32(span, motionOffset + PhysicsMotionRead.SubstepsOffset, (uint)steps);
         WriteU32(span, motionOffset + PhysicsMotionRead.FirstOrdinalOffset, sourceOrdinal);
         WriteU32(span, motionOffset + PhysicsMotionRead.LastOrdinalOffset, nextOrdinal);

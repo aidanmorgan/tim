@@ -229,7 +229,7 @@ public sealed class PortableAnimationTests(ITestOutputHelper output)
         batch.Advance(2,AnimationTestTime.Seconds(crossing),AnimationTestTime.Seconds(0));
         Assert.Equal(AnimationPlayback.Playing,batch.Read(handle).Playback);
         batch.Advance(3,AnimationTestTime.Seconds(.25+1.5*Math.PI/(double)slow),AnimationTestTime.Seconds(0));
-        Equal(-Math.Exp(-1.5 * Math.PI) * (double)float.Epsilon / slow,batch.Read(handle).Value);
+        Equal(-Math.Exp(-1.5 * Math.PI) * float.Epsilon / slow,batch.Read(handle).Value);
     }
 
     [Fact]

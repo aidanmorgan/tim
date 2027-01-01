@@ -12,6 +12,6 @@ public sealed class WorkshopUiCurves : IWorkshopUiCurves
         WorkshopUiTarget.Goal => Goal,
         _ => throw new ArgumentException("Undeclared UI target.")
     };
-    public UiCurveDeclaration Hint => new(WorkshopUiTarget.Hint, WorkshopUiFeedback.Control, AnimationCurve.SmoothStep, .16f, (float)1);
-    public UiCurveDeclaration Goal => new(WorkshopUiTarget.Goal, WorkshopUiFeedback.Goal, AnimationCurve.Linear, (float)1, (float)0);
+    public UiCurveDeclaration Hint => new(WorkshopUiTarget.Hint, WorkshopUiFeedback.Control, AnimationCurve.SmoothStep, .16f, 1);
+    public UiCurveDeclaration Goal => new(WorkshopUiTarget.Goal, WorkshopUiFeedback.Goal, AnimationCurve.Linear, 1, 0);
 }

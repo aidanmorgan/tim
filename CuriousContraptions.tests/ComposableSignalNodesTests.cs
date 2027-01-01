@@ -137,7 +137,7 @@ public sealed class ComposableSignalNodesTests
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("count", "count")] } });
         Refused(entry with { Signal = entry.Signal! with { Edges = [Edge("memory_a", "count")] } });
         Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "missing", PresentationDriver.CommittedCount, PresentationValueMapping.Identity)] } });
-        Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "count", PresentationDriver.CommittedCount, (PresentationValueMapping)0)] } });
+        Refused(entry with { Presentation = entry.Presentation with { Bindings = [Binding("bad", "count", PresentationDriver.CommittedCount, 0)] } });
         var pair = entry with { Signal = new([new SignalPulseCountDescriptor(new("a"), new("target")),
             new SignalPulseCountDescriptor(new("b"), new("target"))], [Edge("a", "b"), Edge("b", "a")], []), Events = [], Presentation = entry.Presentation with { Bindings = [] } };
         Refused(pair);

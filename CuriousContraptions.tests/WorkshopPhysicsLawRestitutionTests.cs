@@ -55,7 +55,7 @@ public sealed class WorkshopPhysicsLawRestitutionTests
     }
 
     private static readonly float BenchY = LawScene.BenchY;
-    private static readonly float G = -(float)LawScene.Gravity;
+    private static readonly float G = -LawScene.Gravity;
     private const double T = 1.0 / 120;
     private static Vector3 At(float x, float y, float z = 0f) => new(x, y, z);
     private static double Squared(Vector3 v) => (double)v.X * v.X + (double)v.Y * v.Y + (double)v.Z * v.Z;

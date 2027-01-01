@@ -227,7 +227,7 @@ public sealed class ElectricalOrTests
         var (parts,links,closing,ids)=loop switch
         {
             FeedbackLoop.OrToOr => (new[]{supply,Either(4,0),Either(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First)},
-                Link(6,4,GatePorts.First),(string?)null),
+                Link(6,4,GatePorts.First), null),
             FeedbackLoop.WithNand => (new[]{supply,Either(4,0),Nand(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First)},
                 Link(6,4,GatePorts.Second),"4, 6"),
             FeedbackLoop.WithNor => (new[]{supply,Either(4,0),Nor(6,4)},new[]{Link(1,4),Link(1,6),Link(4,6,GatePorts.First)},

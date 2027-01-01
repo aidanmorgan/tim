@@ -59,7 +59,7 @@ public sealed class SwitchElectricalTests
         if(control==Control.MissingSourceWire) construction=construction with {Connections=construction.Connections.Without(Power(3,2))};
         if(control==Control.MissingConsumerWire) construction=construction with {Connections=construction.Connections.Without(Power(2,4))};
         if(control==Control.DisabledSource) construction=construction with {Instances=new(construction.Instances.Select(instance=>instance.PartId==new PartId("battery")
-            ? (IWorkshopInstance)PlacedParts.Battery(instance.Id,-4,3,0,enabled:ElectricalEnable.Disabled):instance).ToArray())};
+            ? PlacedParts.Battery(instance.Id, -4, 3, 0, enabled: ElectricalEnable.Disabled) : instance).ToArray())};
         var (built,reads,reset,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
         Assert.All(reads,read=>Assert.False(Powered(read)));
         Assert.True(MathF.Abs(BladeY(reads[^1])-BladeY(built))<.01f);
@@ -98,7 +98,7 @@ public sealed class SwitchElectricalTests
         {
             GpuBodyId Reidentify(GpuBodyId id)=>id.Value switch {2=>new(6),6=>new(2),_=>id};
             parts=parts.Select(part=>part is WorkshopGenericInstance generic && generic.PartId==new PartId("switch")
-                ? (IWorkshopInstance)(generic with {Id=Reidentify(generic.Id)}):part).ToArray();
+                ? (generic with { Id = Reidentify(generic.Id) }) : part).ToArray();
             links=links.Select(link=>link with {Source=Reidentify(link.Source),Target=Reidentify(link.Target)}).ToList();
             Array.Reverse(parts);links.Reverse();
         }

@@ -178,7 +178,7 @@ public static class RevisionTwoOracles
         Check(RevisionTwoCase.AxisX,()=>Require(Direction(Axis.X)==new Vector(1,0,0)));
         Check(RevisionTwoCase.AxisY,()=>Require(Direction(Axis.Y)==new Vector(0,1,0)));
         Check(RevisionTwoCase.AxisZ,()=>Require(Direction(Axis.Z)==new Vector(0,0,1)));
-        Check(RevisionTwoCase.UnknownAxis,()=>Reject(()=>Direction((Axis)0)));
+        Check(RevisionTwoCase.UnknownAxis,()=>Reject(()=>Direction(0)));
         Check(RevisionTwoCase.ExtentGolden,()=>Require(Extent(Axis.Y,-.5,.1,1,.25)==(.25,-.375)));
         Check(RevisionTwoCase.ExtentMinimumReject,()=>Reject(()=>Extent(Axis.Y,-.5,0,1,.25)));
         Check(RevisionTwoCase.ExtentFractionReject,()=>Reject(()=>Extent(Axis.Y,-.5,.1,1,1.01)));

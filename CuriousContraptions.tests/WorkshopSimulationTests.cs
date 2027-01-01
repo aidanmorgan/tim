@@ -106,7 +106,7 @@ public sealed class WorkshopSimulationTests
     private static WorkshopConstruction PopulationConstruction(int count) =>
         new(new(2), Settings, new(Enumerable.Range(0, count).Select(i =>
             (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new((ulong)i + 1),
-                (float)((i % 4) * 2), 4, (float)((i / 4) * 2), 0, 0, 0, 1)).ToArray()));
+                (i % 4) * 2, 4, (i / 4) * 2, 0, 0, 0, 1)).ToArray()));
 
     public enum InitialSurfaceObservation { ExactZero, ForeignFrame, PositiveDeflection }
 
@@ -814,7 +814,7 @@ public sealed class WorkshopSimulationTests
 
         var advance = simulation.Advance().AsTask();
         Assert.Equal([12f], device.Controls[0].DriveTarget);
-        device.CompleteAdvance(0, dropped ? read => read with { DriveTargets = source.DriveTargets } : (Func<WorkshopRead, WorkshopRead>?)null);
+        device.CompleteAdvance(0, dropped ? read => read with { DriveTargets = source.DriveTargets } : null);
         var result = await advance;
 
         if (dropped)

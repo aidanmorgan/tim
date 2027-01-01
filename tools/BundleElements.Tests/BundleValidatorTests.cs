@@ -60,7 +60,7 @@ public sealed class BundleValidatorTests
             residence with { UpperMargin = Abstractions.Mechanical.MechanicalValue.Fixed(.015f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(0f) },
             residence with { SpeedLimit = Abstractions.Mechanical.MechanicalValue.Fixed(1.12f) },
-            residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)0 },
+            residence with { Occupancy = 0 },
             residence with { Occupancy = (CuriousContraptions.Gpu.ResidenceOccupancy)3 },
             residence with { Dwell = Abstractions.Mechanical.MechanicalValue.FromParameter("unknown") },
             residence with { Position = new(float.NaN, 0f, 0f) },

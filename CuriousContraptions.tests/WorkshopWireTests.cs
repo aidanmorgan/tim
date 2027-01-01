@@ -210,7 +210,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => new PulseRate(0, 0).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Presentation = PresentationCadence.Hz60 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Simulation = (SimulationCadence)99 }).Validate());
-        Assert.Throws<ArgumentException>(() => (settings with { Physical = (PhysicalStepProfile)0 }).Validate());
+        Assert.Throws<ArgumentException>(() => (settings with { Physical = 0 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Animation = (AnimationCadence)99 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Presentation = (PresentationCadence)99 }).Validate());
         foreach (var offset in new[] { 0, 28 }) // an unknown simulation cadence, then the padding word
@@ -884,7 +884,7 @@ public sealed class WorkshopWireTests
         var count = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderBodyCountOffset));
         for (var i = 0; i < count; i++)
         {
-            var offset = PhysicsWorldLayout.BodiesOffset + checked((int)i) * PhysicsGpuAbi.BodyBytes;
+            var offset = PhysicsWorldLayout.BodiesOffset + checked(i) * PhysicsGpuAbi.BodyBytes;
             if (BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(offset + PhysicsGpuAbi.RecordIdentityOffset)) == 1) return offset;
         }
         throw new InvalidOperationException("Fixture dynamic body identity is missing.");

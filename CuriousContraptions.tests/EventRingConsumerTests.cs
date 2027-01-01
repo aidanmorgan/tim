@@ -16,7 +16,7 @@ public sealed class EventRingConsumerTests
 {
     private static GpuEventSourceId EventSource(WorkshopConstruction bench, GpuBodyId owner, SimulationEventKind kind) =>
         new(SimulationEvents.SignalSource(kind) ? bench.Instances.Identities[owner].Signals[new("signal")].Node.Value : owner.Value);
-    private static readonly double Floor = (double)WorkshopConstruction.WorkbenchSurface.Value;
+    private static readonly double Floor = WorkshopConstruction.WorkbenchSurface.Value;
     private static readonly double Half45 = Math.Sqrt(.5);
     private const uint Substeps = 4; // the default 120 Hz cadence: four 480 Hz physical steps per tick
 
@@ -454,7 +454,7 @@ public sealed class EventRingConsumerTests
         Assert.Equal(3.25 / WorkshopCadenceSettings.PhysicalFrequency,
             Animation.At(record) - Animation.At(record with { Ordinal = checked((uint)(tick * Substeps)), Phase = 0f }), 12);
         var timestamp = WorkshopDeclaredPresentation.EventTime(record);
-        Assert.Equal((ulong)record.Ordinal, timestamp.Ordinal);
+        Assert.Equal(record.Ordinal, timestamp.Ordinal);
         Assert.Equal(1024f, timestamp.Phase);
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [record]), run.World);
         var duration = (double)Duration(part);

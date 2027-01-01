@@ -267,6 +267,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.IDE0030.severity = warning",
         "dotnet_diagnostic.IDE0033.severity = warning",
         "dotnet_diagnostic.IDE0036.severity = warning",
+        "dotnet_diagnostic.IDE0040.severity = warning",
         "dotnet_diagnostic.IDE0041.severity = warning",
         "dotnet_diagnostic.IDE0043.severity = warning",
         "dotnet_diagnostic.IDE0054.severity = warning",

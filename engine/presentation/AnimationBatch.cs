@@ -207,7 +207,7 @@ public sealed class AnimationBatch : IAnimationBatch
         catch (OutOfMemoryException) { throw new AnimationStorageException(); }
         _sampleCount=0;_freeCount--;_versions[index]=version;
         slot.Binding=binding;slot.Playback=AnimationPlayback.Stopped;slot.Value=slot.Initial;
-        slot.Rate=new((float)1);slot.Admitted=Clock(slot.Clock);slot.Visible=true;slot.ActiveIndex=-1;
+        slot.Rate=new(1);slot.Admitted=Clock(slot.Clock);slot.Visible=true;slot.ActiveIndex=-1;
         _slots[index]=slot;_writers.Add(binding,index);Schedule(index);
         return handle;
     }
@@ -257,7 +257,7 @@ public sealed class AnimationBatch : IAnimationBatch
         ref var slot = ref _slots[index];
         _sampleCount = 0;
         slot.Started = slot.Admitted = clockTime;
-        slot.Offset = default; slot.Rate = new((float)1); slot.Endpoint = AnimationEndpoint.To;
+        slot.Offset = default; slot.Rate = new(1); slot.Endpoint = AnimationEndpoint.To;
         slot.Value = slot.Definition!.From;
         slot.Playback = AnimationPlayback.Playing;
         Schedule(index);
@@ -275,7 +275,7 @@ public sealed class AnimationBatch : IAnimationBatch
         _sampleCount = 0;
         slot.Started = occurredAt;
         slot.Admitted = PhysicalTime.Max(PhysicalTime.Max(slot.Admitted, Clock(slot.Clock)), occurredAt);
-        slot.Offset = default; slot.Rate = new((float)1); slot.Endpoint = AnimationEndpoint.To;
+        slot.Offset = default; slot.Rate = new(1); slot.Endpoint = AnimationEndpoint.To;
         slot.Value = slot.Definition.From;
         slot.Playback = AnimationPlayback.Playing;
         Schedule(index);
@@ -347,7 +347,7 @@ public sealed class AnimationBatch : IAnimationBatch
         slot.Offset = position; slot.Rate = rate;
         slot.Started = slot.Admitted = clockTime;
         slot.Value = value;
-        slot.Playback = rate.Value == (float)0 ? AnimationPlayback.Stopped : AnimationPlayback.Playing;
+        slot.Playback = rate.Value == 0 ? AnimationPlayback.Stopped : AnimationPlayback.Playing;
         Schedule(index);
     }
 
@@ -410,7 +410,7 @@ public sealed class AnimationBatch : IAnimationBatch
         var held = policy == AnimationStop.Hold && slot.Playback == AnimationPlayback.Playing
             ? AnimationPhase.Capture(Position(slot, clockTime),definition.Repeat) : slot.Offset;
         var heldValue = definition.Evaluate(held.Value,
-            AnimationRepeatRule.Get(definition.Repeat).StopsAtEndpoint && held.Value >= (float)1);
+            AnimationRepeatRule.Get(definition.Repeat).StopsAtEndpoint && held.Value >= 1);
         if (policy == AnimationStop.RestoreInitial)
         {
             slot.Value = definition.From; slot.Offset = default;

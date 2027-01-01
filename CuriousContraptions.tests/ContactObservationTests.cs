@@ -1090,7 +1090,7 @@ public sealed class ContactObservationTests
     [InlineData(ObserverBundleCase.UndefinedRepeat, BundleErrorCode.UndefinedEnum, null)]
     public void ObserverBundleAdmissionReturnsTypedErrors(ObserverBundleCase admission, BundleErrorCode? code, AdmissionRefusal? refusal)
     {
-        var repeat = admission == ObserverBundleCase.UndefinedRepeat ? (IntegrityRepeat)0 : IntegrityRepeat.Once;
+        var repeat = admission == ObserverBundleCase.UndefinedRepeat ? 0 : IntegrityRepeat.Once;
         ContactIntegrityDescriptor Observer(ContactOwnerForm form, params int[] colliders) => new(new(1), new(0), form,
             [.. colliders.Select(c => new BodyColliderIndex(c))], MechanicalValue.Fixed(1f), MechanicalValue.Fixed(.1f), repeat);
         var observer = admission switch

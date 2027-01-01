@@ -6,14 +6,14 @@ using System.Text.Json;
 return StagedTestPolicy.Run();
 
 /// <summary>The questions the staged-source rule asks git.</summary>
-enum GitQuery { IntentToAdd, StagedForScan, StagedInAnyStatus, Untracked, Ignored }
+internal enum GitQuery { IntentToAdd, StagedForScan, StagedInAnyStatus, Untracked, Ignored }
 
 /// <summary>Git's answer to one query: its output, or null with its error text when it failed.</summary>
-sealed record GitAnswer(string? Output, string Error);
+internal sealed record GitAnswer(string? Output, string Error);
 
 /// <summary>What the staged-source rule decided: a git query failed, new C# files are not staged, or the staged
 /// source paths may be scanned.</summary>
-sealed record StagedDecision(string? GitFailure, string[] Unstaged, string[] Scan)
+internal sealed record StagedDecision(string? GitFailure, string[] Unstaged, string[] Scan)
 {
     public bool Refuses => GitFailure is not null || Unstaged.Length > 0;
 }
@@ -25,10 +25,10 @@ sealed record StagedDecision(string? GitFailure, string[] Unstaged, string[] Sca
 /// including deletion, that this tool scans or that is a named build or content input. A checkout holding someone else's untracked
 /// files can therefore still commit documents. It checks new files only: unstaged edits to a tracked file are not
 /// checked.</summary>
-static class StagedSourceRule
+internal static class StagedSourceRule
 {
-    const string CSharpAnywhere = ":(top,glob,icase)**/*.cs";
-    static readonly FrozenDictionary<GitQuery, string[]> Queries = new Dictionary<GitQuery, string[]>
+    private const string CSharpAnywhere = ":(top,glob,icase)**/*.cs";
+    private static readonly FrozenDictionary<GitQuery, string[]> Queries = new Dictionary<GitQuery, string[]>
     {
         [GitQuery.IntentToAdd] = ["diff-files", "-z", "--name-only", "--diff-filter=A", "--", CSharpAnywhere],
         // The skip scan reads staged content, so its set leaves deletions out; a type change has content and is in.
@@ -79,16 +79,16 @@ static class StagedSourceRule
 /// <summary>The rule's own decision, checked on every invocation before the real check (as the maintainability gate
 /// checks its canaries). Each case gives git's answers; the fake answers only the exact queries, held here as
 /// independent literals. What git itself answers is proven against real git by VerifyPolicy.cs.</summary>
-static class StagedSourceSelfCheck
+internal static class StagedSourceSelfCheck
 {
     /// <summary>Staged: added or modified paths. Deleted: staged deletions. Fails: the one query git fails. Scan: the
     /// paths the skip scan must be given, stated literally (none when omitted).</summary>
-    sealed record Case(string Name, string[] Staged, string[] Deleted, string[] IntentToAdd, string[] Untracked,
+    private sealed record Case(string Name, string[] Staged, string[] Deleted, string[] IntentToAdd, string[] Untracked,
         string[] Ignored, GitQuery? Fails, string[] Refused, string[]? Scan = null);
 
-    const string Pathspec = ":(top,glob,icase)**/*.cs";
-    const string GitError = "fatal: this query is unavailable";
-    static readonly (GitQuery Query, string[] Arguments)[] Expected =
+    private const string Pathspec = ":(top,glob,icase)**/*.cs";
+    private const string GitError = "fatal: this query is unavailable";
+    private static readonly (GitQuery Query, string[] Arguments)[] Expected =
     [
         (GitQuery.IntentToAdd, ["diff-files", "-z", "--name-only", "--diff-filter=A", "--", Pathspec]),
         (GitQuery.StagedForScan, ["diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z"]),
@@ -97,7 +97,7 @@ static class StagedSourceSelfCheck
         (GitQuery.Ignored, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", Pathspec]),
     ];
 
-    static readonly Case[] Cases =
+    private static readonly Case[] Cases =
     [
         new("an untracked C# file beside a staged source is refused",
             ["engine/Changed.cs"], [], [], ["engine/New.cs"], [], null, ["engine/New.cs"]),
@@ -134,7 +134,7 @@ static class StagedSourceSelfCheck
     /// <summary>The names of the cases that do not hold; none when the rule is sound.</summary>
     public static string[] Failures() => Cases.Where(test => !Holds(test)).Select(test => test.Name).ToArray();
 
-    static bool Holds(Case test)
+    private static bool Holds(Case test)
     {
         var decision = StagedSourceRule.Decide(arguments => Answer(test, arguments));
         // A failure names the query that failed and carries git's error text.
@@ -146,7 +146,7 @@ static class StagedSourceSelfCheck
             decision.Scan.SequenceEqual(test.Scan ?? [], StringComparer.Ordinal);
     }
 
-    static GitAnswer Answer(Case test, string[] arguments)
+    private static GitAnswer Answer(Case test, string[] arguments)
     {
         var asked = Expected.Where(query => query.Arguments.SequenceEqual(arguments, StringComparer.Ordinal)).ToArray();
         if (asked.Length != 1) return new(null, "fatal: a query the rule must not make");
@@ -167,15 +167,15 @@ static class StagedSourceSelfCheck
 
 /// <summary>External filename boundary (extensions in any case). One place says which staged paths are skip-scanned
 /// and which make a commit a source commit; the rule, its self-check and the line the tool prints all read it.</summary>
-static class SourcePaths
+internal static class SourcePaths
 {
-    static readonly FrozenSet<string> Scanned = new[]
+    private static readonly FrozenSet<string> Scanned = new[]
     {
         ".cs", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
     // Not scanned, but staging one makes the commit a source commit: build inputs and content the build or the tests
     // read. Documents (.md, .yaml, .toml) are not among them.
-    static readonly FrozenSet<string> SourceCommitInputs = new[]
+    private static readonly FrozenSet<string> SourceCommitInputs = new[]
     {
         ".csproj", ".props", ".targets", ".slnx", ".sln", ".rsp", ".editorconfig", ".json", ".tscn"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
@@ -189,10 +189,10 @@ static class SourcePaths
         Scanned.Concat(SourceCommitInputs).Order(StringComparer.Ordinal);
 }
 
-static class StagedTestPolicy
+internal static class StagedTestPolicy
 {
-    const string RegistryPath = "tools/anvil/no-skipped-tests.json";
-    const string ScannerSuffix = ".ts";
+    private const string RegistryPath = "tools/anvil/no-skipped-tests.json";
+    private const string ScannerSuffix = ".ts";
 
     public static int Run()
     {
@@ -218,7 +218,7 @@ static class StagedTestPolicy
         return decision.Scan.Length == 0 ? 0 : SkipScan(root, decision.Scan);
     }
 
-    static int SkipScan(string root, string[] paths)
+    private static int SkipScan(string root, string[] paths)
     {
         var directory = Directory.CreateTempSubdirectory("anvil-no-skipped-tests-");
         try
@@ -269,7 +269,7 @@ static class StagedTestPolicy
 
     /// <summary>Git's output, or its error text when it exits with an error or cannot be started. A directory makes
     /// paths relative to it.</summary>
-    static GitAnswer Git(string? directory, string[] arguments)
+    private static GitAnswer Git(string? directory, string[] arguments)
     {
         try
         {
@@ -285,7 +285,7 @@ static class StagedTestPolicy
         }
     }
 
-    static Process Start(string executable, IEnumerable<string> arguments,
+    private static Process Start(string executable, IEnumerable<string> arguments,
         string? directory = null, string? registry = null, bool captureError = false)
     {
         var info = new ProcessStartInfo(executable)

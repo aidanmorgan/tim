@@ -73,14 +73,14 @@ if (!cleaned) return 1;
 Console.WriteLine($"Policy fixtures: Passed: {Harness.Passed}, Failed: 0, Skipped: 0. Isolated staged-test hook only; full production hook unqualified.");
 return 0;
 
-enum Source { CSharp, TypeScript, JavaScript, JavaScriptModule, JavaScriptCommon, JavaScriptReact, TypeScriptReact }
-enum Outcome { Allow, Block }
-sealed record Case(string Label, Source Source, string Content, Outcome Expected);
-sealed record Result(int ExitCode, string Output);
+internal enum Source { CSharp, TypeScript, JavaScript, JavaScriptModule, JavaScriptCommon, JavaScriptReact, TypeScriptReact }
+internal enum Outcome { Allow, Block }
+internal sealed record Case(string Label, Source Source, string Content, Outcome Expected);
+internal sealed record Result(int ExitCode, string Output);
 
 /// <summary>The skip rule's serialized fixtures (fixtures.json): unknown enum names and numbers are rejected, each
 /// fixture is staged and checked through the isolated hook, and an empty index is checked last.</summary>
-static class Fixtures
+internal static class Fixtures
 {
     public static Case[] Load(string sourceRoot)
     {
@@ -139,12 +139,12 @@ static class Fixtures
 
     // A block names the skip rule. A pass shows that the staged path was scanned: its snapshot line and the scanner's
     // JSON report.
-    static bool Holds(Case test, string path, Result result) => test.Expected == Outcome.Block
+    private static bool Holds(Case test, string path, Result result) => test.Expected == Outcome.Block
         ? result.ExitCode != 0 && result.Output.Contains("TEST-001", StringComparison.Ordinal)
         : result.ExitCode == 0 && result.Output.Contains($"Anvil snapshot 0.ts: {path}", StringComparison.Ordinal) &&
           result.Output.Contains("\"summary\"", StringComparison.Ordinal);
 
-    static string PathOf(Source source) => source switch
+    private static string PathOf(Source source) => source switch
     {
         Source.CSharp => "SampleTests.cs",
         Source.TypeScript => "sample.spec.ts",
@@ -160,12 +160,12 @@ static class Fixtures
 /// <summary>No harness child sees the caller's git variables or the user's, XDG or system git configuration. Each
 /// seed is set in this process's own environment; a child's git still reads only the disposable repository's
 /// configuration, ignores no file by the seeded rules and gives it no seeded attribute.</summary>
-static class ChildIsolation
+internal static class ChildIsolation
 {
-    const string Label = "an inherited git variable or configuration does not reach a child";
-    const string Leaked = "Leaked.cs";
+    private const string Label = "an inherited git variable or configuration does not reach a child";
+    private const string Leaked = "Leaked.cs";
 
-    sealed record Seeds(string GlobalFile, string IgnoreFile, string AttributesFile, IReadOnlyDictionary<string, string> Variables);
+    private sealed record Seeds(string GlobalFile, string IgnoreFile, string AttributesFile, IReadOnlyDictionary<string, string> Variables);
 
     public static void Verify(string root)
     {
@@ -190,7 +190,7 @@ static class ChildIsolation
     }
 
     // Every seed sets core.hooksPath to /nonexistent; GIT_DIR names a decoy repository whose configuration does.
-    static Seeds Seed(string directory)
+    private static Seeds Seed(string directory)
     {
         const string hooksPath = "[core]\n\thooksPath = /nonexistent\n";
         var decoy = Directory.CreateDirectory(Path.Combine(directory, "decoy")).FullName;
@@ -215,7 +215,7 @@ static class ChildIsolation
     }
 
     // Each control passes one seed through the child's own environment, so the check can fail.
-    static void Controls(string root, Seeds seeds)
+    private static void Controls(string root, Seeds seeds)
     {
         var global = HooksPath(root, new Dictionary<string, string> { ["GIT_CONFIG_GLOBAL"] = seeds.GlobalFile });
         Require(global.Contains("/nonexistent", StringComparison.Ordinal), $"control: a global file passed to the child gave [{global}]");
@@ -228,7 +228,7 @@ static class ChildIsolation
     // A system file passed to the child is not read, because every child runs with the system configuration off; the
     // seeded file (it sets core.hooksPath to /nonexistent) serves as that system file. Control: the same file with
     // GIT_CONFIG_NOSYSTEM=0 is read, so the check can fail.
-    static void SystemConfiguration(string root, Seeds seeds)
+    private static void SystemConfiguration(string root, Seeds seeds)
     {
         var system = new Dictionary<string, string> { ["GIT_CONFIG_SYSTEM"] = seeds.GlobalFile };
         var isolated = HooksPath(root, system);
@@ -239,7 +239,7 @@ static class ChildIsolation
             $"control: a system file passed to the child with GIT_CONFIG_NOSYSTEM=0 gave [{control}]");
     }
 
-    static void Isolated(string root)
+    private static void Isolated(string root)
     {
         var hooksPath = HooksPath(root, null);
         Require(hooksPath == "file:.git/config\t.git-hooks", $"core.hooksPath is [{hooksPath}]");
@@ -249,28 +249,28 @@ static class ChildIsolation
         Require(attributes.Length == 0, $"the attributes of {Leaked} are [{attributes}]");
     }
 
-    static Dictionary<string, string> Override(string key, string value) => new()
+    private static Dictionary<string, string> Override(string key, string value) => new()
     {
         ["GIT_CONFIG_COUNT"] = "1", ["GIT_CONFIG_KEY_0"] = key, ["GIT_CONFIG_VALUE_0"] = value,
     };
 
-    static string HooksPath(string root, IReadOnlyDictionary<string, string>? environment) =>
+    private static string HooksPath(string root, IReadOnlyDictionary<string, string>? environment) =>
         Git(root, environment, ["config", "--show-origin", "--get-all", "core.hooksPath"]);
 
-    static string Untracked(string root, IReadOnlyDictionary<string, string>? environment) =>
+    private static string Untracked(string root, IReadOnlyDictionary<string, string>? environment) =>
         Git(root, environment, ["ls-files", "--others", "--exclude-standard"]);
 
-    static string Attributes(string root, IReadOnlyDictionary<string, string>? environment) =>
+    private static string Attributes(string root, IReadOnlyDictionary<string, string>? environment) =>
         Git(root, environment, ["check-attr", "-a", Leaked]);
 
     // Git's whole output, so that a leaked repository or configuration shows in the failure.
-    static string Git(string root, IReadOnlyDictionary<string, string>? environment, string[] arguments) =>
+    private static string Git(string root, IReadOnlyDictionary<string, string>? environment, string[] arguments) =>
         Harness.Execute(root, "git", arguments, requireSuccess: false, environment).Output.TrimEnd('\n');
 
-    static string[] Lines(string output) => output.Split('\n');
+    private static string[] Lines(string output) => output.Split('\n');
 
     // Sets each variable in this process's own environment for the action, then restores the earlier values.
-    static void WithInherited(IReadOnlyDictionary<string, string> variables, Action action)
+    private static void WithInherited(IReadOnlyDictionary<string, string> variables, Action action)
     {
         var earlier = variables.Keys.ToDictionary(name => name, name => Environment.GetEnvironmentVariable(name));
         try
@@ -284,7 +284,7 @@ static class ChildIsolation
         }
     }
 
-    static void Require(bool holds, string detail)
+    private static void Require(bool holds, string detail)
     {
         if (!holds) throw new InvalidOperationException($"FAIL {Label}: {detail}");
     }
@@ -292,7 +292,7 @@ static class ChildIsolation
 
 /// <summary>What the no-argument verification harness shares: its process runner, its per-case reset, its pass count
 /// and its cleanup.</summary>
-static class Harness
+internal static class Harness
 {
     /// <summary>Every hook invocation runs the hook with this shell, so no child needs a shell on its PATH.</summary>
     public const string Shell = "/bin/sh";
@@ -409,7 +409,7 @@ static class Harness
     // Never throws, so it cannot replace the check's own failure. Where the mode is not honoured (as root, or on a file
     // system that ignores it) the directory is already gone and there is nothing to restore. A failed restore is
     // reported; the control's removal then fails the check. Runs from the temporary directory, which always exists.
-    static void RestoreMode(string locked)
+    private static void RestoreMode(string locked)
     {
         if (!Directory.Exists(locked)) return;
         try
@@ -422,7 +422,7 @@ static class Harness
         }
     }
 
-    static bool Remove(DirectoryInfo directory)
+    private static bool Remove(DirectoryInfo directory)
     {
         try
         {
@@ -438,19 +438,19 @@ static class Harness
 }
 
 /// <summary>How a staged-source case puts one file into the disposable repository.</summary>
-enum Placement { Staged, IntentToAdd, OnDisk, DeletedFromHead, RenamedFromHead, TypeChangedFromHead }
+internal enum Placement { Staged, IntentToAdd, OnDisk, DeletedFromHead, RenamedFromHead, TypeChangedFromHead }
 
 /// <summary>The staged-source rule of CheckStagedTests.cs against real git, through the isolated hook. The disposable
 /// repository ignores the directory ignored-dir/, the file name IgnoredByName.cs and the patterns *.log and Scratch*.cs.</summary>
-static class StagedSourceHarness
+internal static class StagedSourceHarness
 {
     /// <summary>From: the subdirectory of the disposable repository the hook runs from (its top level when omitted).</summary>
-    sealed record RealCase(string Label, (string Path, Placement Placement)[] Files, string[] Refused,
+    private sealed record RealCase(string Label, (string Path, Placement Placement)[] Files, string[] Refused,
         string[]? FailureSays = null, string? From = null);
 
-    const string Kept = "Kept.cs";
+    private const string Kept = "Kept.cs";
 
-    static readonly RealCase[] Cases =
+    private static readonly RealCase[] Cases =
     [
         new("an untracked C# file beside a staged source is refused",
             [(Kept, Placement.Staged), ("NewTests.cs", Placement.OnDisk)], ["NewTests.cs"]),
@@ -535,7 +535,7 @@ static class StagedSourceHarness
         Harness.Pass($"staged-source: {label}");
     }
 
-    static void Check(string root, RealCase test)
+    private static void Check(string root, RealCase test)
     {
         Harness.EmptyRepository(root);
         foreach (var file in test.Files) Place(root, file.Path, file.Placement, "// ordinary source");
@@ -550,7 +550,7 @@ static class StagedSourceHarness
 
     // The documented source-commit set, held here independently of the tool: a member dropped from the tool, or
     // added to it without a decision, fails the comparison below.
-    static readonly string[] DocumentedSourceCommitExtensions =
+    private static readonly string[] DocumentedSourceCommitExtensions =
     [
         ".cjs", ".cs", ".csproj", ".editorconfig", ".js", ".json", ".jsx", ".mjs", ".props", ".rsp", ".sln", ".slnx",
         ".targets", ".ts", ".tscn", ".tsx",
@@ -558,7 +558,7 @@ static class StagedSourceHarness
 
     // The set the tool prints on each run must equal the documented set; then one refusal row per member. The bare
     // extension is the whole file name, as .editorconfig is in practice.
-    static void SourceCommitRows(string root)
+    private static void SourceCommitRows(string root)
     {
         const string marker = "stages a path ending in one of: ";
         Harness.EmptyRepository(root);
@@ -577,7 +577,7 @@ static class StagedSourceHarness
 
     // Staged content with a skip marker is blocked by the skip rule whatever the extension's case, and when the path
     // was a symbolic link in the base commit and is now a regular file (a staged type change).
-    static void SkipScans(string root, string skippedTest)
+    private static void SkipScans(string root, string skippedTest)
     {
         Harness.EmptyRepository(root);
         Place(root, "SKIPPED.CS", Placement.Staged, skippedTest);
@@ -597,7 +597,7 @@ static class StagedSourceHarness
     // the skip in 0:Foo.cs and not from a read that failed. The control also holds a committed file literally named
     // :0:Foo.cs, which would make the read ambiguous without its closing "--", and runs with GIT_TRACE=1, so the trace
     // line of a successful read shows that git's standard error reaches the output.
-    static void StageNamedPath(string root, string skippedTest)
+    private static void StageNamedPath(string root, string skippedTest)
     {
         const string label = "a staged skip in a file named 0:Foo.cs beside a clean Foo.cs is rejected";
         Harness.EmptyRepository(root);
@@ -622,7 +622,7 @@ static class StagedSourceHarness
     // A gitlink at a scanned path has no content git can show: one refusal line names the path and carries git's own
     // error, taken from real git in the same repository. The error occurs once in the output, so the tool captured it
     // rather than passing git's message through.
-    static void GitlinkRefusal(string root)
+    private static void GitlinkRefusal(string root)
     {
         const string label = "a staged gitlink at a scanned path is a refusal naming the path and git's error";
         const string refusal = "CheckStagedTests: the staged content of Module.cs could not be read";
@@ -642,7 +642,7 @@ static class StagedSourceHarness
 
     // With GIT_TRACE=1 the failing read writes a trace line before git's error. The refusal is still one line, carrying
     // both joined by "; ", and no other line holds either.
-    static void TracedGitlinkRefusal(string root, string label, string refusal, string gitLine)
+    private static void TracedGitlinkRefusal(string root, string label, string refusal, string gitLine)
     {
         const string carries = "so the commit is refused: ";
         var result = Harness.Execute(root, Harness.Shell, [Harness.Hook], requireSuccess: false,
@@ -658,12 +658,12 @@ static class StagedSourceHarness
             throw new InvalidOperationException($"FAIL staged-source: {label}: with GIT_TRACE=1: {result.ExitCode}\n{result.Output}");
     }
 
-    static int Occurrences(string text, string fragment) =>
+    private static int Occurrences(string text, string fragment) =>
         (text.Length - text.Replace(fragment, "", StringComparison.Ordinal).Length) / fragment.Length;
 
     // Outside any repository, and with no git on the child's PATH, the tool refuses with the query and the error. Both
     // cases build their own conditions, so neither depends on where this harness or the toolchain is installed.
-    static void UnusableGit(string root)
+    private static void UnusableGit(string root)
     {
         Harness.EmptyRepository(root);
         var outside = Directory.CreateTempSubdirectory("anvil-policy-outside-");
@@ -690,7 +690,7 @@ static class StagedSourceHarness
     // The child's whole PATH: the given directory, holding only a link to the dotnet at the root of the runtime this
     // harness runs on (<root>/shared/Microsoft.NETCore.App/<version>/). The hook runs under /bin/sh by its full path,
     // so the child needs nothing else. If git were to start all the same, the case fails for want of the refusal text.
-    static string PathWithoutGit(string directory)
+    private static string PathWithoutGit(string directory)
     {
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var host = Path.Combine(Path.GetFullPath(Path.Combine(runtime, "..", "..", "..")), "dotnet");
@@ -701,7 +701,7 @@ static class StagedSourceHarness
     }
 
     // Runs the hook and requires a non-zero exit with every fragment in its output.
-    static void RequireOutput(string directory, string label, IReadOnlyDictionary<string, string>? environment, string[] fragments,
+    private static void RequireOutput(string directory, string label, IReadOnlyDictionary<string, string>? environment, string[] fragments,
         string hook = Harness.Hook)
     {
         var result = Harness.Execute(directory, Harness.Shell, [hook], requireSuccess: false, environment);
@@ -710,7 +710,7 @@ static class StagedSourceHarness
         Harness.Pass($"staged-source: {label}");
     }
 
-    static void Place(string root, string path, Placement placement, string content)
+    private static void Place(string root, string path, Placement placement, string content)
     {
         var full = Path.Combine(root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -745,7 +745,7 @@ static class StagedSourceHarness
     }
 
     // The file becomes the content of a base commit, made with plumbing so that no hook runs.
-    static void CommitToHead(string root, string path)
+    private static void CommitToHead(string root, string path)
     {
         Harness.Execute(root, "git", ["add", "--", path]);
         var tree = Harness.Execute(root, "git", ["write-tree"]).Output.Trim();
@@ -757,7 +757,7 @@ static class StagedSourceHarness
     // A failed query exits non-zero and its output carries every expected fragment: the header, the query and git's own
     // error. A refusal lists exactly the expected files under the rule's message, with no skip-rule finding. A pass
     // exits zero and its output carries the rule's self-check line.
-    static bool Holds(RealCase test, Result result)
+    private static bool Holds(RealCase test, Result result)
     {
         bool Says(string text) => result.Output.Contains(text, StringComparison.Ordinal);
         if (test.FailureSays is { } fragments) return result.ExitCode != 0 && fragments.All(Says);
@@ -767,29 +767,29 @@ static class StagedSourceHarness
     }
 
     // The names the tool refused: the lines it prints between "Not staged:" and "End of the list.", each indented by two.
-    static IEnumerable<string> Listed(string output) => output.Split('\n')
+    private static IEnumerable<string> Listed(string output) => output.Split('\n')
         .SkipWhile(line => line != "Not staged:").Skip(1).TakeWhile(line => line != "End of the list.")
         .Select(line => line.Length > 2 ? line[2..] : line).Order(StringComparer.Ordinal);
 }
 
 [System.Text.Json.Serialization.JsonSerializable(typeof(Case[]))]
-sealed partial class FixtureContext : System.Text.Json.Serialization.JsonSerializerContext;
+internal sealed partial class FixtureContext : System.Text.Json.Serialization.JsonSerializerContext;
 
-enum Route { Auto, BuildReview, BuildOneshot, CodeReviewNoSpec, CodeReviewFull, ReviewEngineering, ReviewPartial }
-enum Problem { UnsupportedField, InvalidShape, MissingLayer, EmptyInstruction, DuplicateId, MissingPolicy, MissingHook, PolicyNeedsManualCheck, UntrackedPolicy }
-sealed record Finding(Problem Kind, string Detail);
-sealed record BmadResult(List<Finding> Findings, List<string> Conditions);
+internal enum Route { Auto, BuildReview, BuildOneshot, CodeReviewNoSpec, CodeReviewFull, ReviewEngineering, ReviewPartial }
+internal enum Problem { UnsupportedField, InvalidShape, MissingLayer, EmptyInstruction, DuplicateId, MissingPolicy, MissingHook, PolicyNeedsManualCheck, UntrackedPolicy }
+internal sealed record Finding(Problem Kind, string Detail);
+internal sealed record BmadResult(List<Finding> Findings, List<string> Conditions);
 
-static class CustomizationCheck
+internal static class CustomizationCheck
 {
-    static readonly string[] Policies = ["bmad-loop-protocol.md", "project-engineering-contract.md",
+    private static readonly string[] Policies = ["bmad-loop-protocol.md", "project-engineering-contract.md",
         "element-free-engine-design.md", "element-free-engine-review.md"];
     // The role cards the prompts cite and the spec template the spec customization names: a worktree without them cannot run the loop.
-    static readonly string[] Companions = ["role-cards.md", "bmad-spec-template.md"];
-    static readonly string[] CommonLayers = ["blind-hunter", "edge-case-hunter", "verification-gap", "element-free-engine"];
-    const string MaintainabilityHook = "--maintainability --project-root";
+    private static readonly string[] Companions = ["role-cards.md", "bmad-spec-template.md"];
+    private static readonly string[] CommonLayers = ["blind-hunter", "edge-case-hunter", "verification-gap", "element-free-engine"];
+    private const string MaintainabilityHook = "--maintainability --project-root";
     // The same run's coupling check is mandatory on every approving route and must be stated as such.
-    const string CouplingHook = "Balanced coupling is mandatory";
+    private const string CouplingHook = "Balanced coupling is mandatory";
 
     public static int Run(string[] args)
     {
@@ -843,7 +843,7 @@ static class CustomizationCheck
         }
     }
 
-    static string Skill(Route route) => route switch
+    private static string Skill(Route route) => route switch
     {
         Route.Auto => "bmad-build-auto",
         Route.BuildReview or Route.BuildOneshot => "bmad-build",
@@ -852,7 +852,7 @@ static class CustomizationCheck
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 
-    static (JsonObject Schema, JsonObject Effective) Load(string root, string skill)
+    private static (JsonObject Schema, JsonObject Effective) Load(string root, string skill)
     {
         var skillRoot = Path.Combine(root, ".agents", "skills", skill);
         foreach (var suffix in new[] { ".toml", ".user.toml" })
@@ -862,11 +862,11 @@ static class CustomizationCheck
         return (Resolve(root, skillRoot, skillRoot), Resolve(root, skillRoot, root));
     }
 
-    static JsonObject Resolve(string root, string skillRoot, string projectRoot) =>
+    private static JsonObject Resolve(string root, string skillRoot, string projectRoot) =>
         ParseResult(Command("uv", ["run", Path.Combine(root, "_bmad/scripts/resolve_customization.py"),
             "--skill", skillRoot, "--project-root", projectRoot]));
 
-    static (int ExitCode, string Output, string Error) Command(string executable, string[] arguments)
+    private static (int ExitCode, string Output, string Error) Command(string executable, string[] arguments)
     {
         var info = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
@@ -877,13 +877,13 @@ static class CustomizationCheck
         return (process.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
     }
 
-    static JsonObject ParseResult((int ExitCode, string Output, string Error) process)
+    private static JsonObject ParseResult((int ExitCode, string Output, string Error) process)
     {
         if (process.ExitCode != 0) throw new InvalidOperationException($"Resolver exit {process.ExitCode}: {process.Error}");
         return JsonNode.Parse(process.Output) as JsonObject ?? throw new JsonException("Resolver output must be an object.");
     }
 
-    static bool Readable(string path)
+    private static bool Readable(string path)
     {
         try { using var input = File.OpenRead(path); return true; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
@@ -897,7 +897,7 @@ static class CustomizationCheck
         return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    static bool PolicyReadable(string path, Func<string, bool> readable)
+    private static bool PolicyReadable(string path, Func<string, bool> readable)
     {
         var absolute = Path.GetFullPath(path);
         var prefix = Path.GetPathRoot(absolute)!;
@@ -906,7 +906,7 @@ static class CustomizationCheck
         return matches.Length > 0 && matches.All(readable);
     }
 
-    static bool MatchSegment(string pattern, string name)
+    private static bool MatchSegment(string pattern, string name)
     {
         var expression = new System.Text.StringBuilder("\\A");
         for (var index = 0; index < pattern.Length; index++)
@@ -944,7 +944,7 @@ static class CustomizationCheck
         return System.Text.RegularExpressions.Regex.IsMatch(name, expression.ToString(), options);
     }
 
-    static IEnumerable<string> MatchFiles(string directory, string[] parts, int index)
+    private static IEnumerable<string> MatchFiles(string directory, string[] parts, int index)
     {
         if (index == parts.Length)
         {
@@ -973,16 +973,16 @@ static class CustomizationCheck
         }
     }
 
-    static string Expand(string path, string root, string skill)
+    private static string Expand(string path, string root, string skill)
     {
         var expanded = path.Replace("{project-root}", root, StringComparison.Ordinal)
             .Replace("{skill-root}", Path.Combine(root, ".agents", "skills", skill), StringComparison.Ordinal);
         return Path.IsPathRooted(expanded) ? expanded : Path.Combine(root, expanded);
     }
 
-    static string Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : "";
+    private static string Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : "";
 
-    static BmadResult Validate(JsonObject schema, JsonObject effective, Route route, string[] selected, Func<string, bool> readable)
+    private static BmadResult Validate(JsonObject schema, JsonObject effective, Route route, string[] selected, Func<string, bool> readable)
     {
         var errors = new List<Finding>();
         var conditions = new List<string>();
@@ -1025,7 +1025,7 @@ static class CustomizationCheck
         return new(errors, conditions);
     }
 
-    static void CheckPolicies(JsonObject workflow, Func<string, bool> readable, List<Finding> errors)
+    private static void CheckPolicies(JsonObject workflow, Func<string, bool> readable, List<Finding> errors)
     {
         void Add(Problem kind, string detail) => errors.Add(new(kind, detail));
         var facts = (workflow["persistent_facts"] as JsonArray ?? []).Select(Text).ToArray();
@@ -1044,7 +1044,7 @@ static class CustomizationCheck
             { Add(Problem.MissingPolicy, reference); }
     }
 
-    static void CheckHooks(JsonObject workflow, Route route, List<Finding> errors)
+    private static void CheckHooks(JsonObject workflow, Route route, List<Finding> errors)
     {
         void Add(Problem kind, string detail) => errors.Add(new(kind, detail));
         var hooks = string.Join("\n", (workflow["activation_steps_prepend"] as JsonArray ?? []).Select(Text));
@@ -1061,13 +1061,13 @@ static class CustomizationCheck
 
     // Every route loads the protocol and runs VerifyPolicy. Every approving route also runs the maintainability gate (E9);
     // an exact partial lens review grants no approval, so it needs no gate.
-    static string[] RequiredMarkers(Route route) => route == Route.ReviewPartial
+    private static string[] RequiredMarkers(Route route) => route == Route.ReviewPartial
         ? ["bmad-loop-protocol.md", "VerifyPolicy.cs"]
         : ["bmad-loop-protocol.md", "VerifyPolicy.cs", MaintainabilityHook, CouplingHook];
 
     // The maintainability gate and its mandatory coupling check are required on approving routes, not on an exact partial
     // lens review.
-    static int GateHookFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
+    private static int GateHookFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
     {
         MissingGateRefused(schema, fixture());
         MissingCouplingRefused(schema, fixture());
@@ -1075,7 +1075,7 @@ static class CustomizationCheck
         return 3;
     }
 
-    static void MissingGateRefused(JsonObject schema, JsonObject input)
+    private static void MissingGateRefused(JsonObject schema, JsonObject input)
     {
         var prepend = (JsonArray)input["workflow"]!["activation_steps_prepend"]!;
         foreach (var step in prepend.Where(step => Text(step).Contains(MaintainabilityHook, StringComparison.Ordinal)).ToArray())
@@ -1087,7 +1087,7 @@ static class CustomizationCheck
     }
 
     // The gate command alone is not enough: a hook that no longer states coupling is mandatory is refused.
-    static void MissingCouplingRefused(JsonObject schema, JsonObject input)
+    private static void MissingCouplingRefused(JsonObject schema, JsonObject input)
     {
         var prepend = (JsonArray)input["workflow"]!["activation_steps_prepend"]!;
         for (var i = 0; i < prepend.Count; i++)
@@ -1097,7 +1097,7 @@ static class CustomizationCheck
         Console.WriteLine("PASS missing mandatory coupling hook refused");
     }
 
-    static void PartialNeedsNoGate(string root)
+    private static void PartialNeedsNoGate(string root)
     {
         var (partialSchema, partial) = Load(root, Skill(Route.ReviewPartial));
         ((JsonObject)partial["workflow"]!)["activation_steps_prepend"] = new JsonArray(
@@ -1109,7 +1109,7 @@ static class CustomizationCheck
         Console.WriteLine("PASS partial review control needs no maintainability gate");
     }
 
-    static void CheckShape(JsonObject schema, JsonObject value, string prefix, List<Finding> errors)
+    private static void CheckShape(JsonObject schema, JsonObject value, string prefix, List<Finding> errors)
     {
         foreach (var (key, node) in value)
         {
@@ -1147,15 +1147,15 @@ static class CustomizationCheck
     }
 
     // The resolver Run uses: a referenced policy must be inside this checkout and readable.
-    static Func<string, bool> PolicyResolver(string root, string skill) =>
+    private static Func<string, bool> PolicyResolver(string root, string skill) =>
         path => InCheckout(root, Expand(path, root, skill)) && PolicyReadable(Expand(path, root, skill), Readable);
 
-    static int IndexStatus(string root, string path) =>
+    private static int IndexStatus(string root, string path) =>
         Command("git", ["-C", root, "ls-files", "--error-unmatch", "--", path]).ExitCode;
 
     // Every required policy file must be in git's index for this checkout: an untracked file is absent from every other
     // worktree. Exit 0 is tracked and exit 1 is not; any other answer cannot be judged and refuses the check.
-    static IEnumerable<Finding> UntrackedPolicies(Func<string, int> status) => Policies.Concat(Companions)
+    private static IEnumerable<Finding> UntrackedPolicies(Func<string, int> status) => Policies.Concat(Companions)
         .Select(file => "_bmad/custom/" + file)
         .Where(path => status(path) switch
         {
@@ -1165,7 +1165,7 @@ static class CustomizationCheck
         })
         .Select(path => new Finding(Problem.UntrackedPolicy, path));
 
-    static int CheckoutFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
+    private static int CheckoutFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
     {
         var resolver = PolicyResolver(root, Skill(Route.Auto));
         // A readable file that exists outside the checkout, so only the checkout rule can refuse it.
@@ -1194,7 +1194,7 @@ static class CustomizationCheck
         return OutsideCheckoutFixture(root) + 3;
     }
 
-    static int OutsideCheckoutFixture(string root)
+    private static int OutsideCheckoutFixture(string root)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(root))!;
         var inside = InCheckout(root, Path.Combine(root, "_bmad/custom/bmad-loop-protocol.md"));
@@ -1205,7 +1205,7 @@ static class CustomizationCheck
         return 1;
     }
 
-    static int SelfTest(string root)
+    private static int SelfTest(string root)
     {
         var (schema, effective) = Load(root, Skill(Route.Auto));
         var count = 0;
@@ -1313,12 +1313,12 @@ static class CustomizationCheck
 /// canary method that breaks every limit must be reported for every rule, and the same method in a test project for
 /// none, so a run whose injection or test exclusion silently failed cannot pass.
 /// </summary>
-static partial class MaintainabilityGate
+internal static partial class MaintainabilityGate
 {
-    const string AnalyzerPackage = "SonarAnalyzer.CSharp";
-    const string AnalyzerVersion = "10.38.0.16364";
-    const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
-    const string CognitiveRule = "S3776";
+    private const string AnalyzerPackage = "SonarAnalyzer.CSharp";
+    private const string AnalyzerVersion = "10.38.0.16364";
+    private const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
+    private const string CognitiveRule = "S3776";
 
     internal sealed record Build(string Label, string[] Arguments, bool Coupling);
 
@@ -1358,7 +1358,7 @@ static partial class MaintainabilityGate
         }
     }
 
-    static int Gate(string root, string work)
+    private static int Gate(string root, string work)
     {
         ComplexityListSelfCheck.Verify();
         var list = ComplexityList.Load(root);
@@ -1376,7 +1376,7 @@ static partial class MaintainabilityGate
     }
 
     // Every member over a limit, once, with its worst score: conditional code can score differently in each build.
-    static MemberScore[] Score(string root, string work, List<CouplingGate.Report> coupling)
+    private static MemberScore[] Score(string root, string work, List<CouplingGate.Report> coupling)
     {
         var inventory = Path.Combine(work, "inventory");
         var targets = WriteInjection(work, inventory, Analyzer(work));
@@ -1396,7 +1396,7 @@ static partial class MaintainabilityGate
     }
 
     // The analyzer's diagnostic ID is the boundary string; anything else is refused.
-    static Metric ParseRule(string rule) => rule switch
+    private static Metric ParseRule(string rule) => rule switch
     {
         "CA1505" => Metric.MaintainabilityIndex,
         "CA1502" => Metric.CyclomaticComplexity,
@@ -1405,7 +1405,7 @@ static partial class MaintainabilityGate
     };
 
     // The pinned analyzer, through NuGet's own cache; no project of the repository references it.
-    static string Analyzer(string work)
+    private static string Analyzer(string work)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, "analyzer")).FullName;
         var project = Path.Combine(directory, "analyzer.csproj");
@@ -1427,7 +1427,7 @@ static partial class MaintainabilityGate
 
     // The package turns on its other rules by default, and a category setting does not turn them off, so each is named.
     // Its assembly holds every rule ID as a string; an ID missed here fails the build, because warnings are errors.
-    static SortedSet<string> OtherRules(string analyzer)
+    private static SortedSet<string> OtherRules(string analyzer)
     {
         using var image = new PEReader(File.OpenRead(analyzer));
         var reader = image.GetMetadataReader();
@@ -1438,7 +1438,7 @@ static partial class MaintainabilityGate
         return rules;
     }
 
-    static string WriteInjection(string work, string inventory, string analyzer)
+    private static string WriteInjection(string work, string inventory, string analyzer)
     {
         var config = Path.Combine(work, "maintainability.globalconfig");
         var thresholds = Path.Combine(work, "CodeMetricsConfig.txt");
@@ -1475,7 +1475,7 @@ static partial class MaintainabilityGate
         return targets;
     }
 
-    static void Canary(string work, string targets, string inventory)
+    private static void Canary(string work, string targets, string inventory)
     {
         var reported = Analyse(work, CanaryBuild(work, "Canary", ""), targets, inventory);
         foreach (var metric in Enum.GetValues<Metric>())
@@ -1488,7 +1488,7 @@ static partial class MaintainabilityGate
         Console.WriteLine("PASS canary reported for every metric; test-project canary not reported");
     }
 
-    static Build CanaryBuild(string work, string name, string header)
+    private static Build CanaryBuild(string work, string name, string header)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, name)).FullName;
         var branches = string.Concat(Enumerable.Range(1, 120).Select(i => $"            if (x == {i}) y += {i} * x % 7;\n"));
@@ -1532,10 +1532,10 @@ static partial class MaintainabilityGate
             yield return new(app, ["build", app, "--artifacts-path", Path.Combine(work, "apps", app)], Coupling: false);
     }
 
-    static string[] Isolated(string work, string label) => ["--artifacts-path", Path.Combine(work, "builds", label)];
+    private static string[] Isolated(string work, string label) => ["--artifacts-path", Path.Combine(work, "builds", label)];
 
     // A file-based app is a C# file whose first line is a #: directive; tracked or new, never ignored.
-    static string[] FileBasedApps(string root)
+    private static string[] FileBasedApps(string root)
     {
         var (exitCode, output) = Execute(root, "git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.cs"]);
         if (exitCode != 0) throw new InvalidOperationException("Cannot list repository C# files: " + output);
@@ -1545,7 +1545,7 @@ static partial class MaintainabilityGate
             .Order(StringComparer.Ordinal).ToArray();
     }
 
-    static MemberScore[] Analyse(string root, Build build, string targets, string inventory)
+    private static MemberScore[] Analyse(string root, Build build, string targets, string inventory)
     {
         var output = Compile(root, build, targets, inventory);
         MemberScore[] scores = [.. DiagnosticLine().Matches(output).Select(match => ReadScore(root, match))];
@@ -1555,7 +1555,7 @@ static partial class MaintainabilityGate
             : throw new InvalidOperationException($"{build.Label}: read {scores.Length} of {reported} complexity reports.");
     }
 
-    static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
+    private static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
     {
         int Number(string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
         var file = match.Groups["file"].Value;
@@ -1564,7 +1564,7 @@ static partial class MaintainabilityGate
             Number("score"));
     }
 
-    const string TopLevel = "top-level statements";
+    private const string TopLevel = "top-level statements";
 
     // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
     // the types that hold it. A type is found by its indentation, which the formatting rules fix; a closing brace shows
@@ -1635,17 +1635,17 @@ static partial class MaintainabilityGate
     private static partial System.Text.RegularExpressions.Regex TypeDeclaration();
 }
 
-enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
+internal enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
 /// <summary>One member over a limit, as a gate build reported it.</summary>
-sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
+internal sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
 /// <summary>One entry of the list: the member, and the score it may not exceed.</summary>
-sealed record ListedMember(string File, string Member, Metric Metric, int Score)
+internal sealed record ListedMember(string File, string Member, Metric Metric, int Score)
 {
     public (string, string, Metric) Key => (File, Member, Metric);
 }
-enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
+internal enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
 /// <summary>One reason to refuse. Listed is the score on the list, or on main's list for Raised.</summary>
-sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
+internal sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
 
 /// <summary>
 /// The complexity limits, and the shrinking list of the members that were over them when the owner lowered them
@@ -1654,7 +1654,7 @@ sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Li
 /// the list is compared with the one in the commit this checkout shares with origin/main. No entry lifts a member over
 /// the ceilings, which are the limits of 5 November 2026. When the list is empty, delete it and this class's list rules.
 /// </summary>
-static class ComplexityList
+internal static class ComplexityList
 {
     public const string FilePath = "tools/anvil/complexity-list.json";
 
@@ -1667,7 +1667,7 @@ static class ComplexityList
     };
 
     // Cognitive complexity had no limit before, so it has no ceiling.
-    static int? Ceiling(Metric metric) => metric switch
+    private static int? Ceiling(Metric metric) => metric switch
     {
         Metric.MaintainabilityIndex => 20,
         Metric.CyclomaticComplexity => 25,
@@ -1679,11 +1679,11 @@ static class ComplexityList
         $"{Limit(Metric.CyclomaticComplexity)}, S3776 cognitive complexity <= {Limit(Metric.CognitiveComplexity)}";
 
     // How far a score is past a value; a maintainability index gets worse as it falls.
-    static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
+    private static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
 
     public static int Excess(MemberScore score) => Past(score.Metric, score.Score, Limit(score.Metric));
 
-    static bool OverCeiling(MemberScore score) =>
+    private static bool OverCeiling(MemberScore score) =>
         Ceiling(score.Metric) is { } ceiling && Past(score.Metric, score.Score, ceiling) > 0;
 
     public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[] published)
@@ -1697,10 +1697,10 @@ static class ComplexityList
     }
 
     // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
-    static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
+    private static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
         scores.OrderByDescending(Excess).ToLookup(score => (score.File, score.Member, score.Metric));
 
-    static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
+    private static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
     {
         var worst = scores[0];
         int? entry = listed.TryGetValue((worst.File, worst.Member, worst.Metric), out var score) ? score : null;
@@ -1708,7 +1708,7 @@ static class ComplexityList
         foreach (var other in scores.Skip(1)) yield return Refuse(ListFault.OverLimit, other, null);
     }
 
-    static ListFault? JudgeScore(MemberScore score, int? listed)
+    private static ListFault? JudgeScore(MemberScore score, int? listed)
     {
         if (OverCeiling(score)) return ListFault.OverCeiling;
         if (listed is not { } value) return ListFault.OverLimit;
@@ -1720,7 +1720,7 @@ static class ComplexityList
         };
     }
 
-    static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
+    private static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
     {
         var before = published.FirstOrDefault(other => other.Key == entry.Key);
         if (before is null) yield return Refuse(ListFault.Added, entry);
@@ -1728,10 +1728,10 @@ static class ComplexityList
             yield return Refuse(ListFault.Raised, entry) with { Listed = before.Score };
     }
 
-    static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
+    private static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
         new(kind, score.Metric, score.File, score.Line, score.Member, score.Score, listed);
 
-    static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
+    private static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
         new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
 
     /// <summary>The list these scores allow: only main's entries, removed or lowered.
@@ -1752,7 +1752,7 @@ static class ComplexityList
         return $"FAIL {Label(fault.Metric)} {place} {fault.Member}: {Reason(fault)}";
     }
 
-    static string Reason(ComplexityFault fault) => fault.Kind switch
+    private static string Reason(ComplexityFault fault) => fault.Kind switch
     {
         ListFault.OverLimit => $"{fault.Score}, limit {Limit(fault.Metric)}, not listed. Simplify it; the list takes no new entries.",
         ListFault.OverCeiling => $"{fault.Score}, over the ceiling {Ceiling(fault.Metric)}, which no entry lifts. Simplify it.",
@@ -1765,7 +1765,7 @@ static class ComplexityList
         _ => throw new ArgumentOutOfRangeException(nameof(fault))
     };
 
-    static string Label(Metric metric) => metric switch
+    private static string Label(Metric metric) => metric switch
     {
         Metric.MaintainabilityIndex => "MI",
         Metric.CyclomaticComplexity => "CC",
@@ -1773,7 +1773,7 @@ static class ComplexityList
         _ => throw new ArgumentOutOfRangeException(nameof(metric))
     };
 
-    static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
+    private static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
         ? metric : throw new InvalidOperationException($"{FilePath} names an unknown metric: {label}");
 
     public static ListedMember[] Load(string root) => Parse(File.ReadAllText(Path.Combine(root, FilePath)));
@@ -1785,7 +1785,7 @@ static class ComplexityList
         return Parse(Git(root, "show", $"{shared}:{FilePath}"));
     }
 
-    static string Git(string root, params string[] arguments)
+    private static string Git(string root, params string[] arguments)
     {
         var (exitCode, output) = MaintainabilityGate.Execute(root, "git", arguments);
         return exitCode == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {output}");
@@ -1800,7 +1800,7 @@ static class ComplexityList
         }
     }
 
-    static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
+    private static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
         ? new(entry["file"]!.GetValue<string>(), entry["member"]!.GetValue<string>(),
             ParseMetric(entry["metric"]!.GetValue<string>()), entry["score"]!.GetValue<int>())
         : throw new InvalidOperationException($"{FilePath}: every entry needs exactly file, member, metric and score.");
@@ -1819,14 +1819,14 @@ static class ComplexityList
 }
 
 /// <summary>The list rules' own decision, checked before every gate run, as the gate checks its canaries.</summary>
-static class ComplexityListSelfCheck
+internal static class ComplexityListSelfCheck
 {
-    sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
+    private sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
 
-    static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
-    static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
+    private static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
+    private static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
 
-    static readonly Case[] Cases =
+    private static readonly Case[] Cases =
     [
         new("nothing over a limit", [], [], [], []),
         new("a listed member at its score", [Scored(30)], [Listed(30)], [Listed(30)], []),
@@ -1873,10 +1873,10 @@ static class ComplexityListSelfCheck
     }
 
     // Each member's name appears once in the source below, so it gives the position that the analyzer would report.
-    static readonly (string Name, string Expected)[] Names =
+    private static readonly (string Name, string Expected)[] Names =
         [("Inside", "Outer.Edge.Inside"), ("Beside", "Outer.Beside"), ("Local", "Outer.Local"), ("After", "Outer.After"), ("Other", "Second.Other")];
 
-    static readonly string[] NamedSource = """
+    private static readonly string[] NamedSource = """
         sealed class Outer<T> where T : struct
         {
             readonly record struct Edge(int A)
@@ -1895,16 +1895,16 @@ static class ComplexityListSelfCheck
         }
         """.Split('\n');
 
-    static void RequireNamed(string name, string expected)
+    private static void RequireNamed(string name, string expected)
     {
         var line = Array.FindIndex(NamedSource, text => text.Contains(name, StringComparison.Ordinal));
         var found = MaintainabilityGate.MemberAt(NamedSource, line + 1, NamedSource[line].IndexOf(name, StringComparison.Ordinal) + 1);
         Require(found == expected, $"{name} is {expected}, not {found}");
     }
 
-    static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
+    private static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
 
-    static readonly string[] Malformed =
+    private static readonly string[] Malformed =
     [
         Entry("LOC", "30"),
         Entry("COG", "\"30\""),
@@ -1914,14 +1914,14 @@ static class ComplexityListSelfCheck
         "",
     ];
 
-    static void RequireRefused(string json)
+    private static void RequireRefused(string json)
     {
         try { ComplexityList.Parse(json); }
         catch (InvalidOperationException) { return; }
         throw new InvalidOperationException("Complexity list self-check failed: this list was not refused: " + json);
     }
 
-    static void Require(bool condition, string message)
+    private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException("Complexity list self-check failed: " + message);
     }
@@ -1944,7 +1944,7 @@ static class ComplexityListSelfCheck
 /// are out of scope. Before the codebase is read, a fixture solution holding one case of every strength and rule, with
 /// clean controls, must produce exactly its expected findings.
 /// </summary>
-static class CouplingGate
+internal static class CouplingGate
 {
     internal enum Kind { Abstraction, WireContract, Element, Engine, Tool, Test }
     internal enum Strength { Contract, Model, Intrusive }
@@ -1953,16 +1953,16 @@ static class CouplingGate
     internal sealed record Dependency(string Consumer, Kind ConsumerKind, string Target, Kind? TargetKind, Strength Strength, string Symbol);
     internal sealed record Violation(Rule Rule, Dependency Dependency);
     internal sealed record Report(string[] Excluded, Dependency[] Dependencies, Violation[] Violations);
-    sealed record Target(Project Project, Image Image);
+    private sealed record Target(Project Project, Image Image);
 
-    const string SharedSource = "shared-source";
-    const string Reflection = "reflection";
-    const string UnsafeAccessor = "unsafe-accessor";
-    const string NonPublicReflection = "BindingFlags.NonPublic";
-    const string UnsafeAccessorAttribute = "System.Runtime.CompilerServices.UnsafeAccessorAttribute";
+    private const string SharedSource = "shared-source";
+    private const string Reflection = "reflection";
+    private const string UnsafeAccessor = "unsafe-accessor";
+    private const string NonPublicReflection = "BindingFlags.NonPublic";
+    private const string UnsafeAccessorAttribute = "System.Runtime.CompilerServices.UnsafeAccessorAttribute";
 
     // Declared kinds, and with them volatility. Changing a kind to make a dependency pass weakens the gate (E9: Fail).
-    static readonly Dictionary<string, Kind> Declared = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Kind> Declared = new(StringComparer.Ordinal)
     {
         ["CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj"] = Kind.Abstraction,
         ["CuriousContraptions.Abstractions.Electrical/CuriousContraptions.Abstractions.Electrical.csproj"] = Kind.Abstraction,
@@ -1982,7 +1982,7 @@ static class CouplingGate
 
     public static int Run(string[] args) => MaintainabilityGate.Guard("Coupling gate", "--coupling", args, Gate);
 
-    static int Gate(string root, string work)
+    private static int Gate(string root, string work)
     {
         var inventory = Path.Combine(work, "inventory");
         var targets = Path.Combine(work, "coupling.targets");
@@ -2011,7 +2011,7 @@ static class CouplingGate
         };
     }
 
-    static bool Volatile(Kind? kind) => kind is Kind.Engine or Kind.Element;
+    private static bool Volatile(Kind? kind) => kind is Kind.Engine or Kind.Element;
 
     // Each built project records its path, output assembly, test marker and compiled sources; a unique name per
     // project instance keeps parallel builds of one project from writing the same file.
@@ -2052,7 +2052,7 @@ static class CouplingGate
         }
     }
 
-    static Rule? Judge(Dependency dependency) => (dependency.ConsumerKind, dependency.TargetKind, dependency.Strength) switch
+    private static Rule? Judge(Dependency dependency) => (dependency.ConsumerKind, dependency.TargetKind, dependency.Strength) switch
     {
         (Kind.Element, Kind.Element, _) => Rule.SiblingElement,
         (_, _, Strength.Intrusive) => Rule.Intrusive,
@@ -2078,12 +2078,12 @@ static class CouplingGate
         return violations.Length;
     }
 
-    static int Count(Dependency[] dependencies, Strength strength) => dependencies.Count(dependency => dependency.Strength == strength);
+    private static int Count(Dependency[] dependencies, Strength strength) => dependencies.Count(dependency => dependency.Strength == strength);
 
-    static string Describe(Violation violation) =>
+    private static string Describe(Violation violation) =>
         $"{violation.Rule} {violation.Dependency.Strength} {violation.Dependency.Consumer} -> {violation.Dependency.Target} {violation.Dependency.Symbol}";
 
-    static Project[] Inventory(string root, string directory, Func<string, Kind> classify)
+    private static Project[] Inventory(string root, string directory, Func<string, Kind> classify)
     {
         Project[] projects = [.. Directory.GetFiles(directory, "*.inventory").Order(StringComparer.Ordinal)
             .Select(file => ReadProject(root, File.ReadAllLines(file), classify)).DistinctBy(project => project.Path)];
@@ -2091,7 +2091,7 @@ static class CouplingGate
             : throw new InvalidOperationException("The build recorded no projects, so the coupling inventory target did not run.");
     }
 
-    static Project ReadProject(string root, string[] lines, Func<string, Kind> classify)
+    private static Project ReadProject(string root, string[] lines, Func<string, Kind> classify)
     {
         string Value(string key) => lines.Single(line => line.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..];
         var path = Relative(root, Value("project"));
@@ -2101,7 +2101,7 @@ static class CouplingGate
         return new(path, Path.GetFileNameWithoutExtension(output), output, test ? Kind.Test : classify(path), sources);
     }
 
-    static Dictionary<string, Target> Targets(Project[] projects, Dictionary<string, Image> images)
+    private static Dictionary<string, Target> Targets(Project[] projects, Dictionary<string, Image> images)
     {
         var targets = new Dictionary<string, Target>(StringComparer.Ordinal);
         foreach (var project in projects)
@@ -2115,7 +2115,7 @@ static class CouplingGate
         return targets;
     }
 
-    static IEnumerable<Dependency> References(Project consumer, MetadataReader reader, Dictionary<string, Target> targets)
+    private static IEnumerable<Dependency> References(Project consumer, MetadataReader reader, Dictionary<string, Target> targets)
     {
         foreach (var handle in reader.TypeReferences)
             if (Locate(reader, handle, consumer, targets) is { } target)
@@ -2130,13 +2130,13 @@ static class CouplingGate
             yield return new(consumer.Assembly, consumer.Kind, UnsafeAccessor, null, Strength.Intrusive, method);
     }
 
-    static Strength ExposedStrength(Kind kind) => kind is Kind.Abstraction or Kind.WireContract ? Strength.Contract : Strength.Model;
+    private static Strength ExposedStrength(Kind kind) => kind is Kind.Abstraction or Kind.WireContract ? Strength.Contract : Strength.Model;
 
-    static Dependency Edge(Project consumer, Target target, Strength strength, string symbol) =>
+    private static Dependency Edge(Project consumer, Target target, Strength strength, string symbol) =>
         new(consumer.Assembly, consumer.Kind, target.Project.Assembly, target.Project.Kind, strength, symbol);
 
     // The inventoried project that defines a referenced type, or null for the consumer itself and outside assemblies.
-    static Target? Locate(MetadataReader reader, TypeReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
+    private static Target? Locate(MetadataReader reader, TypeReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
     {
         if (ReferenceAssembly(reader, handle) is not { } assembly || assembly == consumer.Assembly
             || !targets.TryGetValue(assembly, out var target)) return null;
@@ -2145,7 +2145,7 @@ static class CouplingGate
     }
 
     // A member reached through InternalsVisibleTo on an otherwise public type is intrusive.
-    static Dependency? HiddenMember(MetadataReader reader, MemberReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
+    private static Dependency? HiddenMember(MetadataReader reader, MemberReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
     {
         var member = reader.GetMemberReference(handle);
         if (ParentType(reader, member.Parent) is not { } parent || Locate(reader, parent, consumer, targets) is not { } target) return null;
@@ -2157,7 +2157,7 @@ static class CouplingGate
         return target.Image.MemberExposed(type, name, field, signature) ? null : Edge(consumer, target, Strength.Intrusive, type + "::" + name);
     }
 
-    static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent) => parent.Kind switch
+    private static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent) => parent.Kind switch
     {
         HandleKind.TypeReference => (TypeReferenceHandle)parent,
         HandleKind.TypeSpecification => GenericDefinition(reader, (TypeSpecificationHandle)parent),
@@ -2165,7 +2165,7 @@ static class CouplingGate
     };
 
     // A member of a generic instantiation names its type through a specification: GENERICINST (CLASS|VALUETYPE) type.
-    static TypeReferenceHandle? GenericDefinition(MetadataReader reader, TypeSpecificationHandle handle)
+    private static TypeReferenceHandle? GenericDefinition(MetadataReader reader, TypeSpecificationHandle handle)
     {
         var blob = reader.GetBlobReader(reader.GetTypeSpecification(handle).Signature);
         if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance) return null;
@@ -2174,7 +2174,7 @@ static class CouplingGate
         return type.Kind == HandleKind.TypeReference ? (TypeReferenceHandle)type : null;
     }
 
-    static IEnumerable<string> UnsafeAccessors(MetadataReader reader)
+    private static IEnumerable<string> UnsafeAccessors(MetadataReader reader)
     {
         foreach (var handle in reader.CustomAttributes)
         {
@@ -2186,13 +2186,13 @@ static class CouplingGate
         }
     }
 
-    static string? AttributeType(MetadataReader reader, EntityHandle constructor) =>
+    private static string? AttributeType(MetadataReader reader, EntityHandle constructor) =>
         constructor.Kind == HandleKind.MemberReference
         && reader.GetMemberReference((MemberReferenceHandle)constructor).Parent is { Kind: HandleKind.TypeReference } parent
             ? ReferenceName(reader, (TypeReferenceHandle)parent) : null;
 
     // One source file compiled into two production assemblies couples them through shared implementation.
-    static IEnumerable<Dependency> SharedSources(string root, Project[] production)
+    private static IEnumerable<Dependency> SharedSources(string root, Project[] production)
     {
         var compiled = production.SelectMany(project => project.Sources.Where(source => InRoot(root, source))
             .Select(source => (Source: source, Project: project))).GroupBy(pair => pair.Source, StringComparer.Ordinal);
@@ -2207,16 +2207,16 @@ static class CouplingGate
     }
 
     // Reflection over non-public members bypasses every declared surface; the reflected type is not visible to this scan.
-    static IEnumerable<Dependency> ReflectionSites(string root, Project[] production) =>
+    private static IEnumerable<Dependency> ReflectionSites(string root, Project[] production) =>
         production.SelectMany(project => project.Sources.Where(source => InRoot(root, source) && File.Exists(source))
             .SelectMany(source => File.ReadLines(source).Select((line, index) => (Line: line, Number: index + 1))
                 .Where(entry => entry.Line.Contains(NonPublicReflection, StringComparison.Ordinal))
                 .Select(entry => new Dependency(project.Assembly, project.Kind, Reflection, null, Strength.Intrusive,
                     $"{Relative(root, source)}:{entry.Number}"))));
 
-    static bool InRoot(string root, string path) => !Relative(root, path).StartsWith("../", StringComparison.Ordinal);
+    private static bool InRoot(string root, string path) => !Relative(root, path).StartsWith("../", StringComparison.Ordinal);
 
-    static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
     // MSBuild reports physical paths, so symbolic links in the root (such as macOS /var and /tmp) are resolved first.
     internal static string RealPath(string path)
@@ -2231,7 +2231,7 @@ static class CouplingGate
         return current;
     }
 
-    static string ReferenceName(MetadataReader reader, TypeReferenceHandle handle)
+    private static string ReferenceName(MetadataReader reader, TypeReferenceHandle handle)
     {
         var type = reader.GetTypeReference(handle);
         var name = reader.GetString(type.Name);
@@ -2241,7 +2241,7 @@ static class CouplingGate
         return space.Length == 0 ? name : space + "." + name;
     }
 
-    static string? ReferenceAssembly(MetadataReader reader, TypeReferenceHandle handle)
+    private static string? ReferenceAssembly(MetadataReader reader, TypeReferenceHandle handle)
     {
         var scope = reader.GetTypeReference(handle).ResolutionScope;
         return scope.Kind switch
@@ -2252,7 +2252,7 @@ static class CouplingGate
         };
     }
 
-    static string DefinitionName(MetadataReader reader, TypeDefinitionHandle handle)
+    private static string DefinitionName(MetadataReader reader, TypeDefinitionHandle handle)
     {
         var type = reader.GetTypeDefinition(handle);
         var name = reader.GetString(type.Name);
@@ -2263,7 +2263,7 @@ static class CouplingGate
     }
 
     // Public and protected surface is exposed; internal and private surface is reachable only intrusively.
-    static bool TypeExposed(MetadataReader reader, TypeDefinitionHandle handle)
+    private static bool TypeExposed(MetadataReader reader, TypeDefinitionHandle handle)
     {
         var type = reader.GetTypeDefinition(handle);
         var outer = type.GetDeclaringType();
@@ -2272,14 +2272,14 @@ static class CouplingGate
             && (outer.IsNil || TypeExposed(reader, outer));
     }
 
-    static bool Exposed(MethodAttributes access) => access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
+    private static bool Exposed(MethodAttributes access) => access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
 
-    static bool Exposed(FieldAttributes access) => access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem;
+    private static bool Exposed(FieldAttributes access) => access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem;
 
-    sealed class Image : IDisposable
+    private sealed class Image : IDisposable
     {
-        readonly PEReader file;
-        readonly Dictionary<string, TypeDefinitionHandle> types = new(StringComparer.Ordinal);
+        private readonly PEReader file;
+        private readonly Dictionary<string, TypeDefinitionHandle> types = new(StringComparer.Ordinal);
 
         public Image(string path)
         {
@@ -2303,18 +2303,18 @@ static class CouplingGate
             throw new InvalidOperationException($"{Name} does not define {type}::{name} {signature}.");
         }
 
-        bool? FieldExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetFields()
+        private bool? FieldExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetFields()
             .Select(Reader.GetFieldDefinition)
             .Where(field => Reader.StringComparer.Equals(field.Name, name) && field.DecodeSignature(SignatureText.Instance, null) == signature)
             .Select(field => (bool?)Exposed(field.Attributes & FieldAttributes.FieldAccessMask)).FirstOrDefault();
 
-        bool? MethodExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetMethods()
+        private bool? MethodExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetMethods()
             .Select(Reader.GetMethodDefinition)
             .Where(method => Reader.StringComparer.Equals(method.Name, name)
                 && SignatureText.Render(method.DecodeSignature(SignatureText.Instance, null)) == signature)
             .Select(method => (bool?)Exposed(method.Attributes & MethodAttributes.MemberAccessMask)).FirstOrDefault();
 
-        TypeDefinitionHandle BaseDefinition(TypeDefinitionHandle handle)
+        private TypeDefinitionHandle BaseDefinition(TypeDefinitionHandle handle)
         {
             var baseType = Reader.GetTypeDefinition(handle).BaseType;
             return !baseType.IsNil && baseType.Kind == HandleKind.TypeDefinition ? (TypeDefinitionHandle)baseType : default;
@@ -2324,7 +2324,7 @@ static class CouplingGate
     }
 
     // Renders signatures to text so a reference's signature compares equal to its definition's across assemblies.
-    sealed class SignatureText : ISignatureTypeProvider<string, object?>
+    private sealed class SignatureText : ISignatureTypeProvider<string, object?>
     {
         public static readonly SignatureText Instance = new();
 
@@ -2353,7 +2353,7 @@ static class CouplingGate
     }
 
     // The fixture: one case of every strength and rule, plus a contract control, a stable-model control and a test project.
-    const string MachineSource = """
+    private const string MachineSource = """
         public static class Machine
         {
             public static int Run(Port port, Frame frame) =>
@@ -2384,7 +2384,7 @@ static class CouplingGate
         Console.WriteLine("PASS coupling canary reported every strength and rule; controls clean; test project excluded");
     }
 
-    static IEnumerable<string> ExpectedFixture()
+    private static IEnumerable<string> ExpectedFixture()
     {
         var reflectionLine = Array.FindIndex(("namespace Fixture;\n" + MachineSource).Split('\n'),
             line => line.Contains(NonPublicReflection, StringComparison.Ordinal)) + 1;
@@ -2399,7 +2399,7 @@ static class CouplingGate
         yield return "UnbalancedModel Model Fixture.Host -> Fixture.Engine Fixture.Solver";
     }
 
-    static Kind FixtureKind(string path) => Path.GetFileNameWithoutExtension(path) switch
+    private static Kind FixtureKind(string path) => Path.GetFileNameWithoutExtension(path) switch
     {
         "Fixture.Abstractions" => Kind.Abstraction,
         "Fixture.Wire" => Kind.WireContract,
@@ -2409,7 +2409,7 @@ static class CouplingGate
         _ => throw new InvalidOperationException("Undeclared fixture project " + path)
     };
 
-    static void WriteFixture(string root)
+    private static void WriteFixture(string root)
     {
         FixtureProject(root, "Fixture.Abstractions", [], "", "public sealed class Port { }");
         FixtureProject(root, "Fixture.Wire", [], "", "public sealed class Frame { }");
@@ -2432,7 +2432,7 @@ static class CouplingGate
         File.WriteAllText(Path.Combine(root, "Fixture.slnx"), "<Solution>\n" + string.Concat(projects) + "</Solution>\n");
     }
 
-    static void FixtureProject(string root, string name, string[] references, string extra, string source)
+    private static void FixtureProject(string root, string name, string[] references, string extra, string source)
     {
         var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
         var items = string.Concat(references.Select(reference => $"<ProjectReference Include=\"../{reference}/{reference}.csproj\" />"));

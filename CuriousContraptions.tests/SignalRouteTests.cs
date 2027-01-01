@@ -219,7 +219,7 @@ public sealed class SignalRouteTests
     [InlineData(UnknownBoundary.Descriptor)]
     public void UnknownValuesKeepTheirBoundarySpecificOutcome(UnknownBoundary boundary)
     {
-        const ActivationNodeKind unknownNode = (ActivationNodeKind)0;
+        const ActivationNodeKind unknownNode = 0;
         var known = Node(ActivationNodeKind.ContactSource);
         var contact = new CompiledSignalContact(new(72), known.Owner, known.Id, SignalContactState.Latched);
         var invalid = known with { Kind = unknownNode };
@@ -1270,7 +1270,7 @@ public sealed class SignalRouteTests
         GpuBodyId source = new(41), trigger = new(42), ball = new(43), battery = new(44);
         var producer = kind switch
         {
-            ActivationNodeKind.PulseCount => (IWorkshopInstance)PlacedParts.Counter(source, 0, 3, 0, 0, 0, 0, 1, 1),
+            ActivationNodeKind.PulseCount => PlacedParts.Counter(source, 0, 3, 0, 0, 0, 0, 1, 1),
             ActivationNodeKind.PassageSource => Part("ball_detector", source, 0),
             ActivationNodeKind.Oscillator => Part("clock", source, 0),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))

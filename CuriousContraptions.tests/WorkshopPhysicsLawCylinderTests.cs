@@ -14,7 +14,7 @@ public sealed class WorkshopPhysicsLawCylinderTests
 {
     private static readonly float BenchY = LawScene.BenchY;
     /// <summary>The gravity a law body is admitted with (its f32 lane).</summary>
-    private static readonly float G = -(float)LawScene.Gravity;
+    private static readonly float G = -LawScene.Gravity;
     private static Vector3 At(float x, float y, float z = 0f) => new(x, y, z);
     private static Quaternion AboutX(double degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitX, (float)(degrees * Math.PI / 180));
     private static Quaternion AboutZ(double degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)(degrees * Math.PI / 180));
