@@ -1850,16 +1850,20 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 <a id="godot-exporter-crash"></a>
 
-### Godot's exporter crashed once in the commit hook's web build (1 January 2027)
+### Godot's exporter and importer sometimes crash (first seen in the commit hook's web build, 1 January 2027)
 
 - **source:** the first attempt to commit `ae889124`, 23:16:51, about 14 s after the exporter started, load average about 80.
 - **summary:** the step that packs the web game (`2dog.import --export-pack Web`) ended with code 139, so the hook refused the commit. The same staged files passed at the second attempt.
 - **evidence:** `EXC_BAD_ACCESS` at address 0x0 on a thread of Godot's own: `libgodot-editor.dylib+30017404`, called from `+21491420`. Report: `dotnet-2027-01-01-231653.ips` in `~/Library/Logs/DiagnosticReports`.
 - **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
-- **cause:** not known. The commit changed no scene, asset or C# of the game.
-- **if it comes again:** compare the two offsets first.
+- **again:** 2 January 2027, 00:32:36, load about 64, in the commit check of a change to documents only. Again code 139 and address 0x0, but at `libgodot-editor.dylib+70557628`, called from `+75743632` (`dotnet-2027-01-02-003242.ips`). The same files passed at the next attempt. A third report in the same library, `dotnet-2027-01-01-234553.ips` (`+14274932`, `+70280284`), is of an export in `lane-test-runner`.
+- **the import crashes too:** 2 January 2027, 02:34:09, in the commit check of a merge in `lane-random-machines`. Code 139 came from `TwoDogImportGodotProject` in the solution build: the same program on the same library, but it imports the files and exports nothing. Report: `dotnet-2027-01-02-023410.ips` (`+7437848`, called from `+70200836`). The three reports above are all exports.
+- **cause:** not known. The offsets differ each time, and neither commit changed a scene, asset or C# of the game.
+- **what still can crash:** the commit check and the full round no longer run the export, and the maintainability gate runs neither ([record](spec-commit-check-2.md)). The import still runs in the commit check and the full round, so a crash there can still refuse a sound commit or end a sound round. Their tests need it: every class of `CuriousContraptions.tests`, the two gate classes included, first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
+- **what would take the import out of the commit check:** the two gate classes in a test project that does not start the Workshop. The compiler calls are the same without the import.
+- **if it comes again:** compare the offsets first.
 - **owner:** unassigned.
-- **status:** open.
+- **status:** open for the cause.
 
 <a id="arch-9a-row-count"></a>
 
@@ -1868,6 +1872,17 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the review of `ae889124`; older than that slice.
 - **summary:** `tools/e2e/arch-9a-catalogue.test.ts:117` expects 22 rows, and the bundle gives 78, so the suite fails when it is run. The row positions in that file (`LAST_UNSCROLLED_ROW`, `LAST_ROW_Y_SCROLLED`) are for the same 22 rows.
 - **destination:** the browser phase, when the suite is switched on again.
+- **owner:** unassigned.
+- **status:** open.
+
+<a id="run-number-takes-limit-silently"></a>
+
+### A number that takes its limit in a Run would not say so (the words about a number, 2 January 2027)
+
+- **source:** the playtest of `e0e4c549`, from reading.
+- **summary:** `AskScalar` in `ui/WorkshopConfiguration.cs` takes the limit for a setting that is declared so, and the line then says only that it changed. [Player experience](../../docs/design/player-experience.md), section 10, item 10 wants the limit named.
+- **evidence:** no player can meet it. The two numbers that a Run offers, the speed of the Electric motor and of the Mixer, are refused beyond their limits.
+- **destination:** the slice that first declares a number for a Run that takes its limit.
 - **owner:** unassigned.
 - **status:** open.
 
