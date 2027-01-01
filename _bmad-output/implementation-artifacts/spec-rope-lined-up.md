@@ -34,7 +34,7 @@ A rope over a Pulley slips off sideways in the machines that a player builds fir
 Three limits, accepted by the coordinator on 1 January 2027, with figures and causes in [E9](run-logs/spec-rope-lined-up.md):
 
 - **a.** A Weight .1 to .28 m beside the groove opposite a fixed end comes off the side: 0 of 9 hold, main held 4 ([deferred](deferred-work.md#rope-off-the-side-from-beside-the-groove)).
-- **b.** 1 against 3 kg: 3 of 9 keep the rope for 15 s, as many as on main but not the same. The light Weight lies against the wheel and slips off it ([deferred](deferred-work.md#light-load-slips-off-the-wheel)).
+- **b.** 1 against 3 kg: 3 of 9 keep the rope for 15 s, as many as on main but not the same. In the other six it comes off after 3 to 14 s: the light Weight lies against the wheel and slips off it ([deferred](deferred-work.md#light-load-slips-off-the-wheel)).
 - **c.** When an end is dragged sideways above the wheel, the rope's way and the length shown jump, by up to 3.5 m ([deferred](deferred-work.md#rope-way-jumps-above-the-wheel)). "No drag jumps more than on main" was dropped as a condition because no rule can meet it: an end led once round the wheel must meet a place where the way changes.
 
 ## Engine design answers
