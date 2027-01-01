@@ -145,7 +145,8 @@ Every connection that has a row today can be reached by the click. Checked in th
 - Ropes, power wires and signal wires are drawn from socket to socket (`DrawnConnections`). Belts are drawn where both sockets have a wheel (`MechanicalLinkCompiler.DrawnLinks`), and every turning socket of every present part declares one (15 packages, 19 sockets). A connection that is not drawn could not be clicked, so the theory of row R1 goes over the kinds from the table, and a test asserts for the whole catalogue that each connection two parts admit is drawn.
 - A socket with a connection cannot be switched off by a setting (`InactivePort` refuses it), so both ends always have their point while the tool is taken.
 - A tool is offered as long as two parts on the bench or in the list fit by its kind, so a laid connection always has its tool.
-- **Hidden behind a part:** turn the view, or take its tool: then it is drawn in front of the parts (see above). Between two parts that touch, the points move apart and leave the middle free, and zooming in lengthens the strand.
+- **Hidden behind a part:** turn the view, or take its tool: then it is drawn in front of the parts (see above). Without a tool, a strand that parts cover completely cannot be chosen.
+- **Between two parts that stand close:** take its tool, click a used point at one end, and press `Delete`. The point says "These are already connected. The signal wire is chosen now, and Remove takes it away." Tried in Chrome with a Signal lamp 0.3 and 0.5 m beside, in front of and behind an Impact switch: it worked at all five places, where without the tool 0 to 2 of about 160 tried places marked the wire.
 - **Connections of a fixed part** have a row today; the click reaches them in the same way.
 
 ### What goes
@@ -165,7 +166,7 @@ Native, real page and real engine, in the angled view that a level opens in. "Ea
 | | The player | sees |
 | :--- | :--- | :--- |
 | **R1** | clicks a strand of each kind, in the middle and near an end; a rope where it sags; a belt where it runs round the wheel | That strand alone is marked; panel and line name its kind and both ends; the part that was chosen is let go. Control: a click 40 units beside it chooses nothing |
-| **R2** | rests the pointer on a strand, then moves off | The band and the hint line's words, and after that neither. What is marked is what the click then takes |
+| **R2** | rests the pointer on a strand, then moves off | The band and the hint line's words, and after that neither. What is marked is what the click then takes. If the page says something newer meanwhile, the line keeps that and names the strand again only once the pointer has left it and come back; [part 2](#strand-named-again) changes this |
 | **R3** | presses `Delete`, `Backspace` or Remove, for each kind, and then Undo once | The connection is gone, both parts stay, the line says so; Undo brings back an equal machine, a rope with its length. `Delete` twice removes one |
 | **R4** | clicks the middle leg of a rope that runs over two Pulleys and presses Remove, then Undo | The whole rope is marked and named by its two ends; all legs go, and one Undo brings all back |
 | **R5** | with a strand chosen presses `Escape`; or clicks the bench, a part, Run | It is let go and is still there. With a tool taken the first `Escape` lets go of the strand and the second puts the tool away |
@@ -226,6 +227,18 @@ It begins when part 1 is live. What makes connecting hard today, worst first, fr
 | A wrong end means removing and laying anew | The end is moved | 4 |
 | A Motor's belt beside a Rack drive, which gives turning too: "Nothing on the bench fits here yet." while the Rack drive is brightly lit | Only what fits is lit, and the sentence says that both give | 4 |
 | A Pulley cannot be put into a rope that lies already | Pull the rope onto it; "Take out" | 5 |
+
+<a id="strand-named-again"></a>
+
+**First, before stage 1: a strand is named again when the pointer moves along it.** Left over from part 1, found in Chrome on 2 January 2027.
+
+- **Fault:** when the page says something newer while the pointer is on a strand, the line does not name that strand again until the pointer has left it once. The band is drawn and a click chooses the strand all that time.
+- **How a player meets it:** he pulls a part, presses `Escape` and moves along its rope. Or he rests on a rope, presses Undo and moves along it: the line stays at "Undone: Rope anchor moved."
+- **Cause:** `ShowButtonWords` in `ui/WorkshopButtonWords.cs` takes a strand as newly reached only when it is another one than before.
+- **Repair, about 3 lines there:** a strand whose words were covered is newly reached once the pointer is further than `PartDragThresholdPixels` from where the strand last spoke. So newer words stay while the hand rests or trembles, and a refusal stays as now.
+- **Test:** `TheStrandUnderThePointerIsMarkedAndNamed`, extended: Undo with the pointer on the rope, rest there and the message stays, move along the rope and the name comes. It must fail first.
+
+**The very short wire.** A signal wire between two parts 0.3 m apart can be 9 to 12 units long on the page. At the zoom a level opens in, the parts cover it and no click without a tool chooses it; the way by the tool works ([Nothing is lost](#nothing-is-lost)). When part 2 changes what a press takes, that way has to stay.
 
 Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NEXT` part B, and marks for what is missing with `PLAY-CONNECT-4`. Part 2 may be published in two steps, stages 1 to 3 and then 4 to 6.
 

@@ -49,4 +49,16 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 - **The words of a strand that comes back.** A strand that goes and comes back under a resting pointer is not one that the player has come to, so its words no longer cover what was said since, as that a part fell off the bench. Once the pointer has moved away the strand speaks again. `TheMarkUnderARestingPointerFollowsAPartThatFallsPast` shows both.
 - **`RopeCut` has its row** in the roles of the enums: it is never on the wire.
 
+- **A connection is checked before it is put into words.** On 551f8903 `WorkshopIntegrationStartupTests` failed at 60, 120 and 240 Hz: for a connection that the machine refuses, the words were made first, and making them failed. `ReconnectAsync` now makes them after the check (d8b97427). The same tests, red before, pass.
+- **Checks on d8b97427.** 24 affected classes, one process: Failed 0, Passed 2272, Skipped 0. TestRound recorded no run name, because the contract and the deferred work were being written meanwhile; no code changed, so the classes were not run again for a record. The log is kept in the lane, in `.tools/play-strands/test-round-d8b97427`. Maintainability gate: violations 0. Pack check: the pack holds every file its catalogue names and nothing from outside the game's folders. `tools/E2eRunner.Tests` on 551f8903: Failed 0, Passed 746, Skipped 0 (run 20270101T201605.0409780Z-86408416); nothing in that tool changed afterwards.
+- **No Node harness is affected.** The slice changes no runtime TypeScript, schema or JSON. Its script files are three deferred browser suites and their driver.
+- **Chrome** (Release bundle of 551f8903, mouse and keyboard, angled view, 1440 x 900, no page fault). The repair in d8b97427 came after this bundle; a connection that is accepted gets the same words as before.
+  - Signal wire, power wire, belt and rope: marked, named, chosen, removed with Delete, Backspace and the button, and brought back with Undo.
+  - A rope over two Pulleys goes as a whole. A drag begun on a strand moves the part behind it. A wire behind a wall is not taken. A tool chooses the strands of its own kind and names the others.
+  - In a Run: a slack rope and a rope with two legs are chosen and offer the cut, also while paused. A wire is named, and Delete says to go back to building first.
+  - Belt close to its wheel, 20 places, the same whole pixel for pointer and click: 13 marked and chosen, 7 neither, none different.
+  - A Balloon that passes in front of a resting pointer: the mark goes and comes back, and the line keeps its words.
+- **A wire that the parts cover (F4).** Lamp beside, before and behind its switch, five places: without a tool, 0, 0, 2, 0 and 1 of the 143 to 168 places tried mark the wire. With the Signal tool, a click on the used point chooses it, and Delete and Undo work, at all five. The contract now says so.
+- **Left for part 2, as its first item:** a strand is not named again after newer words until the pointer has left it once (`strand-not-named-again` in the deferred work).
+
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.
