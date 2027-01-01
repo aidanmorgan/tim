@@ -76,8 +76,11 @@ function list(value: unknown): unknown[] {
     return value;
 }
 
+/** A match of a pattern with named groups. A group that took no part is undefined, which the type of the language leaves out. */
+interface Match { groups?: Partial<Record<string, string>> }
+
 /** One finding for each match; the pattern names the groups place, line, rule and message, and may leave any out. */
-const matches = (source: string, pattern: RegExp, rule: string, message = ''): Finding[] => [...source.matchAll(pattern)].map(({ groups = {} }) => ({
+const matches = (source: string, pattern: RegExp, rule: string, message = ''): Finding[] => [...source.matchAll(pattern)].map(({ groups = {} }: Match) => ({
     rule: groups['rule'] ?? rule,
     at: [groups['place'], groups['line']].filter(part => part !== undefined).join(':'),
     message: groups['message'] ?? message,
@@ -178,7 +181,7 @@ const TOOLS: readonly Check[] = [
     { tool: Tool.AstGrep, command: ['ast-grep', 'scan', '--json=compact', '--globs', '!**/node_modules/**'], json: true, findings: astGrepFindings },
     { tool: Tool.LintCanary, command: ['tools/lint/lint-canary.sh'],
         findings: run => matches(run.stderr, /^error: (?<message>.+)$/gm, 'lint-canary') },
-    { tool: Tool.Oxlint, command: ['oxlint', '-f', 'json'], json: true, findings: oxlintFindings },
+    { tool: Tool.Oxlint, command: ['oxlint', '-c', '.oxlintrc.json', '-f', 'json'], json: true, findings: oxlintFindings },
     { tool: Tool.TypeScript, command: ['tsc', '-p', 'tools/lint', '--pretty', 'false'], findings: compilerErrors },
     { tool: Tool.StrictTypes, command: ['node', 'tools/lint/strict-types.ts'], findings: run => countedFindings(run, 'strict-types') },
     { tool: Tool.Maintainability, command: ['node', 'tools/lint/maintainability.ts'], findings: run => countedFindings(run, 'maintainability-index') },
@@ -326,12 +329,16 @@ async function runBuilds(repository: string, reports: string, interrupted: Abort
     } finally { rmSync(logs, { recursive: true }); }
 }
 
-const firstFindings = ({ findings, raw }: Result) =>
-    ({ findings: findings.slice(0, MOST_FINDINGS), ...(findings.length > MOST_FINDINGS && { more: findings.length - MOST_FINDINGS }), raw });
+/** JSON leaves out a count that is undefined. */
+const firstFindings = (findings: readonly Finding[]) =>
+    ({ findings: findings.slice(0, MOST_FINDINGS), more: findings.length > MOST_FINDINGS ? findings.length - MOST_FINDINGS : undefined });
 
 function report(results: readonly Result[], notRun: string | undefined) {
     const faults = results.flatMap(({ tool, fault, raw }) => (fault === undefined ? [] : [{ tool, reason: fault, raw }]));
-    const issues = results.filter(({ findings }) => findings.length > 0).map(result => ({ tool: result.tool, ...firstFindings(result) }));
+    const issues = results.filter(result => result.findings.length > 0).map(({ tool, raw, findings }) => {
+        const { findings: first, more } = firstFindings(findings);
+        return { tool, findings: first, more, raw };
+    });
     const ok = allClean(results);
     console.log(JSON.stringify({ ok, ...(faults.length > 0 && { faults }), ...(issues.length > 0 && { issues }), ...(notRun !== undefined && { notRun }) }));
     if (faults.length > 0) return ExitCode.NotRunProperly;
@@ -361,7 +368,8 @@ function addedLines() {
     let lines: [number, number][] = [];
     // A line of a file starts with + or -, so only a heading matches.
     const headings = /^--- .*\n\+\+\+ (?<name>.*?)\t?\n(?=@@)|^@@ -\S+ \+(?<first>\d+)(?:,(?<count>\d+))? @@/gm;
-    for (const { groups = {} } of git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings)) {
+    const changed: Iterable<Match> = git('diff', '-M', '--unified=0', '--no-prefix', '--no-ext-diff', '--no-color', base).matchAll(headings);
+    for (const { groups = {} } of changed) {
         if (groups['name'] !== undefined) added.set(groups['name'], lines = []);
         else lines.push([Number(groups['first']), Number(groups['first']) + Number(groups['count'] ?? 1) - 1]);
     }
@@ -396,7 +404,7 @@ export async function similar(interrupted: AbortSignal) {
     }
     writeFileSync(found.raw, JSON.stringify(found.findings));
     const listed = 'matches where at least half of the lines of one side are new since origin/main';
-    console.log(JSON.stringify({ ok: true, listed, ...(found.findings.length > 0 && firstFindings(found)) }));
+    console.log(JSON.stringify({ ok: true, listed, ...(found.findings.length > 0 && { ...firstFindings(found.findings), raw: found.raw }) }));
     if (found.findings.length === 0) rmSync(reports, { recursive: true });
 }
 

@@ -111,7 +111,7 @@ async function listening() {
     const worker = await animationWorker(), simulation = simulationTicks();
     worker.installed.epoch = InstalledWorld;
     worker.send({ tickRing: simulation.ring });
-    return { worker, simulation, heard: () => worker.reads.map(bytes => [...bytes]) };
+    return { worker, simulation, heard: () => Array.from(worker.reads, bytes => [...bytes]) };
 }
 // Defect excluded: only the newest tick is read, so a lamp that flashes in one tick of three stays dark.
 test('every tick is read once and in order, however many arrive between two turns', async () => {

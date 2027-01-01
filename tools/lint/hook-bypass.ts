@@ -186,7 +186,7 @@ function gitSkipsHooks(words: readonly string[]) {
             return word === 'config' ? changesHooksPath(rest) : skipsWithOption(word, rest);
         }
         const takesValue = GIT_VALUES.has(word);
-        const setting = takesValue ? words[index + 1] : word.replace(/^--config-env=/, '');
+        const setting = takesValue ? words.at(index + 1) : word.replace(/^--config-env=/, '');
         if ((word === '-c' || word.startsWith('--config-env')) && setting?.toLowerCase().startsWith(HOOKS_PATH)) return true;
         if (takesValue) index++;
     }

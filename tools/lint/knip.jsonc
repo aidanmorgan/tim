@@ -10,8 +10,8 @@
         // Tests, which Node starts, and the scripts that C# tests start with Node.
         "**/*.test.ts",
         "tools/runtime/{event-roundtrip,wire-conformance,wire-source-guard,event-worker-harness}.ts",
-        // npm scripts, hooks and tools/lint/check-tools.ts start these.
-        "tools/lint/{check,hook-bypass,maintainability,similar,strict-types,unused-code}.ts",
+        // npm scripts, hooks, tools/lint/check-tools.ts and tools/lint/lint-canary.sh start these.
+        "tools/lint/{active-rules,check,hook-bypass,maintainability,similar,strict-types,unused-code}.ts",
         // A person starts it (tools/e2e/README.md).
         "tools/e2e/playtest.ts",
         // Types without an import.

@@ -131,7 +131,7 @@ async function sample(driver: WorkshopDriver, ms: number, blades: string[], tag:
         }
         await driver.page.waitForTimeout(25);
     }
-    console.log(`[9R.3 ${tag}] ${JSON.stringify(samples.filter((_, i) => i % 4 === 0).map(s => [s.sequence,
+    console.log(`[9R.3 ${tag}] ${JSON.stringify(Array.from(samples.filter((_, i) => i % 4 === 0), s => [s.sequence,
         ...blades.map(id => Number((s.blades.get(id)?.py ?? Number.NaN).toFixed(3))),
         ...(s.ball ? [Number(s.ball.px.toFixed(3)), Number(s.ball.py.toFixed(3)), Number(s.ball.pz.toFixed(3))] : [])]))}`);
     assert.ok(samples.length > 10, `${tag}: expected > 10 distinct pose publications, got ${samples.length}`);

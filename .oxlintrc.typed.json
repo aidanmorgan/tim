@@ -69,14 +69,6 @@
     "typescript/unbound-method": ["error", { "ignoreStatic": true }],
     "typescript/use-unknown-in-catch-callback-variable": "error"
   },
-  "overrides": [
-    {
-      // The tools are compiled without noUncheckedIndexedAccess: the types call an element present that may be absent, and the rule calls its check
-      // unnecessary. Everything outside tools/ is compiled with it.
-      "files": ["tools/**"],
-      "rules": { "typescript/no-unnecessary-condition": "off" }
-    }
-  ],
   "ignorePatterns": [
     "_bmad/**",
     "_bmad-output/**",

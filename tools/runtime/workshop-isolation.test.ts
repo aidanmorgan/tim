@@ -57,7 +57,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
         const watching = new Set<() => void>();
         const worker = { scriptURL: wrongController ? 'https://example.test/foreign.js' : 'https://example.test/tim/workshop-isolation-worker.js', state: 'activated',
             addEventListener(_name: string, callback: () => void) { watching.add(callback); }, removeEventListener(_name: string, callback: () => void) { watching.delete(callback); },
-            postMessage(message: { policyRequest?: boolean }, ports: { peer: Port }[]) { if (message?.policyRequest === true) queueMicrotask(() => {
+            postMessage(message: { policyRequest?: boolean }, ports: { peer: Port }[]) { if (message.policyRequest === true) queueMicrotask(() => {
                 if (silent) { answerLate = () => ports[0].peer.onmessage?.({ data: reply }); return; }
                 if (waitingOnReply) registration.waiting = changedWorker(Changed.TakesOver);
                 if (goes !== undefined) { worker.state = 'redundant'; setImmediate(() => replaceController(servingWorker())); }

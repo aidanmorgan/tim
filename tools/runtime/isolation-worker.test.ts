@@ -67,8 +67,9 @@ test('the files whose addresses never change are checked with the site each time
     const addresses = [game, game + 'index.html', game + 'workshop-isolation-worker.js'], h = worker([game], new Map(addresses.map(address => [address, { status: 200 }])));
     for (const address of addresses) {
         const response = await h.load(address);
-        assert.equal(response?.headers.get('Cache-Control'), 'no-cache'); assert.deepEqual(h.requested.at(-1), { address, cache: 'no-cache' });
-        assert.equal(response?.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+        assert.ok(response);
+        assert.equal(response.headers.get('Cache-Control'), 'no-cache'); assert.deepEqual(h.requested.at(-1), { address, cache: 'no-cache' });
+        assert.equal(response.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
     }
     assert.equal(await h.load('https://example.test/other/index.html'), undefined, 'another site of the same owner');
 });

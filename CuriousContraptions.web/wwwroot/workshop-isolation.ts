@@ -34,7 +34,7 @@ export function fetchingMachine() { reportStage(LoadingStage.FetchingMachine); }
 export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;
 let qualify = () => {}, refuse: (error: unknown) => void = () => {};
-const failure = new Promise<never>((_, reject) => { refuse = reject; });
+const failure = new Promise<never>((_resolve, reject) => { refuse = reject; });
 const qualification = bounded(new Promise<void>(resolve => { qualify = resolve; }));
 qualification.catch(() => {}); failure.catch(() => {});
 function navigationTime() {

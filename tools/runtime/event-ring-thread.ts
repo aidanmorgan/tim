@@ -24,7 +24,7 @@ try {
             publish(worker.imports, publication(BigInt(data.epoch), data.capacity, written, to)); written = to;
         }
         send({ kind: StressMessage.Done, written }); worker.imports.dispose();
-    } else if (data.role === StressRole.Reader) {
+    } else {
         assert.ok(data.ring);
         const cursor = new EventRingCursor(); cursor.attach(data.ring);
         Atomics.add(state, 0, 1); Atomics.notify(state, 0);
@@ -37,5 +37,5 @@ try {
             for (const sequence of sequences(read)) { assert.ok(sequence > last); last = sequence; delivered++; }
         }
         send({ kind: StressMessage.Result, result: { delivered, skipped, lapped: cursor.lapped, torn } });
-    } else throw new Error('Undefined stress role.');
+    }
 } catch (error) { send({ kind: StressMessage.Error, error: String(error instanceof Error ? error.stack : error) }); }

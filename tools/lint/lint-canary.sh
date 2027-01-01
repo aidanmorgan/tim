@@ -1,8 +1,11 @@
 #!/bin/sh
-# A lint rule that stops running must fail the checks: oxlint says nothing of a rule that its settings no longer name, and its support for
-# plugins is in alpha. This plants one function over both complexity limits and one at both, and requires exactly the two reports of the
-# first. Then it plants one fault for each rule that needs types, and requires one report of that rule, in the file of its fault.
+# A lint rule that stops running must fail the checks, because oxlint says nothing of it. active-rules.ts requires that every rule which the
+# settings name is in force, in every folder. Two kinds can be in force and still find nothing, so this plants faults for them: a rule from
+# a plugin, which oxlint supports in alpha only, and a rule that needs types. It plants one function over both complexity limits and one at
+# both, and requires exactly the two reports of the first. Then it plants one fault for each rule that needs types, and requires one report
+# of that rule, in the file of its fault.
 set -eu
+node tools/lint/active-rules.ts
 
 canary=$(mktemp -d "${TMPDIR:-/tmp}/lint-canary.XXXXXX")
 trap 'rm -rf "$canary"' EXIT

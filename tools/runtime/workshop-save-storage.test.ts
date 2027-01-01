@@ -43,7 +43,7 @@ async function harness(initial?: unknown, open = (request: Opening) => { request
                             assert.equal(direction, 'prev');
                             let at = 0;
                             const request = ask(() => {
-                                const primaryKey = numbers(place).toReversed()[at++];
+                                const primaryKey = numbers(place).toReversed().at(at++);
                                 return primaryKey === undefined ? null
                                     : { primaryKey, value: structuredClone(draft.get(primaryKey)), continue() { waiting.push(request); } };
                             });
@@ -161,7 +161,7 @@ for (const [name, bytes, time] of [['holds something else than a machine', 'no m
         const done = async <T>(answer: Promise<T>) => { await h.opened(); h.current.commit(); return answer; };
         await done(h.api.saveConstruction(own, fixture({ revision: 2, massKg: 1, bodyId: 5n }), null, 20));
         const text = await done(h.api.loadConstructions(own, 20)), [good, damaged] = listed(text);
-        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged?.length, 0);
+        assert.equal(decodeFixture(good).revision, 2); assert.equal(damaged.length, 0);
         assert.match(text, /\{"id":1,"time":0,"bytes":""\}\]$/, 'a number and a time that the game can read');
         await done(h.api.deleteConstructions([1]));
         assert.deepEqual(listed(await done(h.api.loadConstructions(own, 20))).map(machine => decodeFixture(machine).revision), [2]);

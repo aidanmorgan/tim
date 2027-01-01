@@ -18,7 +18,8 @@ public sealed partial class CSharpStaticGateTests
         "node tools/lint/maintainability.ts",
         "node tools/lint/strict-types.ts",
         "node tools/lint/unused-code.ts tools/lint/no-suppressions.sh ast-grep tools/lint/lint-canary.sh oxlint tsc node depcruise jscpd tsgolint",
-        "oxlint -f json",
+        // Without -c, a settings file in a subfolder takes over there.
+        "oxlint -c .oxlintrc.json -f json",
         "tsc -p tools/lint --pretty false",
     ];
 

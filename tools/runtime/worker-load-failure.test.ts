@@ -25,7 +25,7 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
         self: { onmessage: null, postMessage(message: Posted) { posted.push(message); }, close() { closed++; } },
         MessageChannel: class { port1 = {}; port2 = {}; }, SharedArrayBuffer, Atomics, RangeError, WebAssembly, performance, clearInterval, clearTimeout
     });
-    const modules: Record<string, Record<string, unknown>> = {
+    const modules: Partial<Record<string, Record<string, unknown>>> = {
         './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
         '../tick-ring.js': tickRing, '../event-ring-cursor.js': eventRingCursor
     };

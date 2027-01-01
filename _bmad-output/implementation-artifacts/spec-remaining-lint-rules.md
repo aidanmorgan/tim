@@ -14,7 +14,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 | Commit | Rules |
 |---|---|
 | ast-grep, `05d9b3ca` | `no-async-void` also refuses an async lambda given to an event or an `Action` |
-| Rules that find real faults | 29 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/` except `tools/e2e` |
+| Rules that find real faults | 30 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/` except `tools/e2e` |
 | One style | the explicit types and the one form for each thing |
 | Files that other lanes were changing | `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp` and `playtest-player.ts`; with them go on `no-loop-func`, `no-promise-executor-return`, `no-shadow`, `promise/param-names`, `unicorn/consistent-existence-index-check`, `unicorn/no-array-callback-reference`, `unicorn/no-array-reverse` and `unicorn/no-array-sort` |
 
@@ -22,13 +22,19 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 | Rule | Reason |
 |---|---|
-| `oxc/no-map-spread` | It contradicts `prefer-object-spread`, which is on: `({ tool: result.tool, ...firstFindings(result) })` in `check-tools.ts` |
 | `typescript/promise-function-async` | It contradicts `require-await`: `skipWaiting: () => { tookOver++; return Promise.resolve(); }`. In shipped code it would also change when a caller goes on |
-| `typescript/no-unnecessary-condition`, in `tools/` only | The tools compile without `noUncheckedIndexedAccess`, so the types call an element present that may be absent, and the rule calls its check unnecessary |
+
+Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
+
+The eight rules that wait for the files of other lanes have findings in those files only. The merge had brought one more, `promise/param-names` at `workshop-isolation.ts:37`; it is repaired.
 
 # For the reviewer
 
 `hasFailed(client)` in `workshop-client.ts` is there because a test `if (client.failure)` tells the compiler that the failure is an object of no known kind, which `only-throw-error` refuses. The failure is unknown and is thrown on as it came, which the rule's own option allows.
+
+`tools/lint/active-rules.ts`, which `lint-canary.sh` starts, compares each settings file with the configuration that oxlint makes of it (`--print-config`). Every rule named must be in force at the level error, so a plugin that is missing from the list is found, and no override may switch a rule off or name other plugins. The only exception is the two complexity limits in tests. It cannot see a rule that somebody deletes from a settings file: nothing else names the rules, and a second list of them would have to be kept in step by hand.
+
+`no-async-void` reads the syntax only. Every `+=` counts, so a lambda for an event of `Func<Task>` is refused too; the tree has none.
 
 `tools/lint/lint-canary.sh` plants one fault for every rule in `.oxlintrc.typed.json`, each in a file of its own, and requires its report. A rule that is added there without a planted fault fails the check too.
 
@@ -47,6 +53,8 @@ The repaired behaviour stands in each function that both sides had changed: the 
   - `changedController`, with an `Error` that it makes;
   - `prepareIsolation`, with what its own code or the browser threw: an `Error` or a `DOMException`;
   - the end of the page's start, and `create`, `fail` and `activate` in `workshop-client.ts`: these run only after the preparation has ended, when no wait is open, or stop at `requireIsolation`, which throws an `Error`.
+- The code check names the settings file to oxlint (`-c .oxlintrc.json`). Without it, a settings file in a subfolder takes over for that folder and can switch a rule off, which `active-rules.ts` would not see. The tree has no such file.
+- In the event ring's stress test, a thread with an unknown role now stops at the check of its data, with an uncaught error. Before, it sent the error as a message. The test fails either way.
 - In the playtest tool, a port that cannot be opened ends the start with its reason. Before, it waited for ever.
 
 # Checks
