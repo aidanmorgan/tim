@@ -64,9 +64,9 @@ public partial class Workshop
             var typed = depth.Value;
             SetLayer(typed);
             depth.Show((float)_depth.Value);
-            var now = $"The depth is now {Limit(depth.Value)} {name.Unit}.";
-            if (range.Takes(typed)) SayInTurn(() => _status.Text = now);
-            else SayOfANumber(name.Taken(typed, Math.Clamp(typed, range.Minimum, range.Maximum)));
+            if (range.Takes(typed)) return;
+            var limit = Math.Clamp(typed, range.Minimum, range.Maximum);
+            SayOfANumber(name.Taken(typed, limit), new(limit));
         }
     }
 }

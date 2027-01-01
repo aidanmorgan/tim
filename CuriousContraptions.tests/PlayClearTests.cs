@@ -35,27 +35,97 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>The depth says its range before the player types, and when a number is beyond it. A number within it takes the place of
-    /// those words. failure: 9 becomes 4 and nothing says so; after -9, 0 is taken and the line still says that the depth is set to
-    /// -4.</summary>
+    private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.";
+
+    /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
+    /// so.</summary>
     [Fact]
     public void TheDepthSaysHowFarItGoes() => OnPage(1440, 900, 1, (scene, _) =>
     {
         Assert.Contains(Descendants<Label>(Named(scene, "WorkshopMenu")), label => label.Text == "Depth (-4 to 4 m)");
         var depth = DepthRow(scene);
-        foreach (var (typed, taken, words) in new[]
-        {
-            ("2", 2f, "The depth is now 2 m."), // control
-            ("9", 4f, "Depth can be at most 4 m, so it is set to that."),
-            ("-9", -4f, "Depth can be at least -4 m, so it is set to that."),
-            ("0", 0f, "The depth is now 0 m.")
-        })
+        depth.Typed = "2";
+        depth.End();
+        Assert.Equal(2f, depth.Value);
+        Assert.DoesNotContain("set to that", Status(scene), StringComparison.Ordinal); // control
+        foreach (var (typed, taken, words) in new[] { ("9", 4f, "Depth can be at most 4 m, so it is set to that."), ("-9", -4f, DepthAtItsLeast) })
         {
             depth.Typed = typed;
             depth.End();
             Assert.Equal((taken, words), (depth.Value, Status(scene)));
         }
     });
+
+    public enum DepthChange { Typed, LayerList, PageUpKey }
+
+    /// <summary>The words about the limit go as soon as the depth is another one, and no other words do. failure: after -9 the depth is 0 and
+    /// the line still says that it is set to -4.</summary>
+    [Theory]
+    [InlineData(DepthChange.Typed)]
+    [InlineData(DepthChange.LayerList)]
+    [InlineData(DepthChange.PageUpKey)]
+    public void TheWordsAboutTheDepthsLimitGoWithTheLimit(DepthChange way) => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        scene.CancelTool();
+        var before = Status(scene);
+        TypeDepth(scene, "-9");
+        Assert.Equal((-4f, DepthAtItsLeast), (DepthRow(scene).Value, Status(scene)));
+        Change();
+        Assert.NotEqual(-4f, DepthRow(scene).Value);
+        Assert.Equal(before, Status(scene));
+
+        TypeDepth(scene, "-9"); // control: newer words stay
+        Action(scene, "↺ Undo");
+        Change();
+        Assert.NotEqual(-4f, DepthRow(scene).Value);
+        Assert.Equal("There is nothing to undo.", Status(scene));
+
+        void Change()
+        {
+            switch (way)
+            {
+                case DepthChange.Typed: TypeDepth(scene, "0"); break;
+                case DepthChange.LayerList:
+                    var layers = Assert.IsAssignableFrom<OptionButton>(Named(scene, "LayerPicker"));
+                    var middle = Enumerable.Range(0, layers.ItemCount).Single(index => layers.GetItemMetadata(index).AsSingle() == 0);
+                    layers.EmitSignal(OptionButton.SignalName.ItemSelected, middle);
+                    break;
+                case DepthChange.PageUpKey: PressKey(scene, Key.Pageup); break;
+                default: throw new ArgumentOutOfRangeException(nameof(way), way, null);
+            }
+        }
+    });
+
+    public enum HeldChange { MovesTheDepth, IsRefused, LeavesTheDepth }
+
+    /// <summary>-9 typed while a change is on its way: once the change is over, the words about the limit are said again only if the depth is
+    /// still that limit. failure: the line says that the depth is set to -4 while it is .5, or the reason of a refusal is gone.</summary>
+    [Theory]
+    [InlineData(HeldChange.MovesTheDepth)]
+    [InlineData(HeldChange.IsRefused)]
+    [InlineData(HeldChange.LeavesTheDepth)] // control
+    public void TheDepthsLimitIsSaidAgainOnlyWhileItHolds(HeldChange change) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("ball"), new(0, 3, 0));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+        client.HoldNextCompletion = true;
+        if (change == HeldChange.IsRefused) client.Answer = PlacementAnswer.Rejected;
+        PressKey(scene, change == HeldChange.LeavesTheDepth ? Key.Delete : Key.Pageup);
+        client.Answer = PlacementAnswer.Applied;
+        Assert.True(client.HasHeldCompletion);
+        TypeDepth(scene, "-9");
+        Assert.Equal((-4f, DepthAtItsLeast), (DepthRow(scene).Value, Status(scene)));
+        client.Complete();
+        Frame(scene);
+        Assert.Equal(change == HeldChange.MovesTheDepth ? .5f : -4f, DepthRow(scene).Value, .01f);
+        switch (change)
+        {
+            case HeldChange.MovesTheDepth: Assert.Equal(PartSelected, Status(scene)); break;
+            case HeldChange.IsRefused: Assert.StartsWith(Refused, Status(scene), StringComparison.Ordinal); break;
+            case HeldChange.LeavesTheDepth: Assert.Equal(DepthAtItsLeast, Status(scene)); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
+        }
+    }));
 
     /// <summary>Fine rotate shows what it opens, and closes it again. failure: at 1440 × 900 the controls open below the menu's lower edge and
     /// the press seems to do nothing.</summary>

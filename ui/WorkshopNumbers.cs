@@ -295,15 +295,30 @@ public partial class Workshop
         return row;
     }
 
-    /// <summary>Says it now, and again when what is under way has written its own words.</summary>
-    private void SayInTurn(Action say)
+    /// <summary>The limit that the depth has taken, and how much the status line had said with the words for it.</summary>
+    private (Metres Depth, int Said)? _depthLimit;
+
+    /// <summary>Says it now, and again when what is under way has written its own words. Words about a limit of the depth are said only while
+    /// the depth is <paramref name="depthLimit"/>.</summary>
+    private void SayOfANumber(string words, Metres? depthLimit = null)
     {
         if (_workshopUiRemoved) return;
-        say();
-        if (!_line.IsEmpty) Join(new(nameof(SayInTurn), () => { say(); return Task.FromResult(true); }));
+        Say();
+        if (!_line.IsEmpty) Join(new(nameof(SayOfANumber), () => { Say(); return Task.FromResult(true); }));
+
+        void Say()
+        {
+            if (depthLimit is not null && depthLimit != _depth) return;
+            SayNotDone(words);
+            if (depthLimit is not null) _depthLimit = (_depth, _status.Said);
+        }
     }
 
-    private void SayOfANumber(string words) => SayInTurn(() => SayNotDone(words));
+    /// <summary>Takes the words about a limit off the line once the depth is another one.</summary>
+    private void DropDepthLimit()
+    {
+        if (_depthLimit is { } told && told.Said == _status.Said && told.Depth != _depth) SayWhatCanBeDone();
+    }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
     private void EndNumbers()
