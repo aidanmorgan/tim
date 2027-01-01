@@ -92,7 +92,7 @@ public sealed class PushCapTests(ITestOutputHelper output)
         scene.StaticBox(new(0f, -.5f, 0f), new(2f, .5f, 2f), material: Material);
         var box = scene.Box(new(0f, half - .004f, 0f), new(half), 1f, Material, gravity: gravity);
         var world = scene.Admit();
-        float Depth(LawBody b)
+        static float Depth(LawBody b)
         {
             var lowest = float.PositiveInfinity;
             for (var i = 0; i < 8; i++)

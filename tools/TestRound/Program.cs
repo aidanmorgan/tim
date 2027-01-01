@@ -16,8 +16,9 @@ internal static class Program
             var deferral = new Deferral(BrowserDeferral.RunnerTestsProgram, BrowserDeferral.RunnerTestMethods);
             var options = RoundOptions.Parse(args);
             if (options.AsksOnly)
-                return PassRecord.Open(options, RunSetup.Read, Console.Out) is not { } passes ? 1 : passes.AlreadyPassed() ? 0 : NotPassed;
-            var result = await BuiltRound.RunAsync(options, RunSetup.Read, deferral, Limits.Usual, Console.Out).ConfigureAwait(false);
+                return await PassRecord.OpenAsync(options, RunSetup.ReadAsync, Console.Out).ConfigureAwait(false) is not { } passes ? 1
+                    : await passes.AlreadyPassedAsync().ConfigureAwait(false) ? 0 : NotPassed;
+            var result = await BuiltRound.RunAsync(options, RunSetup.ReadAsync, deferral, Limits.Usual, Console.Out).ConfigureAwait(false);
             return result.Passed ? 0 : 1;
         }
         catch (RoundRefusedException refusal)

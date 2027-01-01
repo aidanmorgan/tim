@@ -217,7 +217,7 @@ Both reviewers failed `8a43ad68` for the cost of the thin Domino wall. The trace
 | Old names | 100 | 2,116 | 5 | 0.449 mm | 37 |
 | Lasting names | 97 | 1,513 | 6 | 0.945 mm | 34 |
 
-No bridge sags or falls. A hinge that is open by a millimetre for a tick does not show, so this is settled. The bridge test took one start, in which no solve stops any more. It now takes five of the first twelve in which one does (0, 1, 6, 9, 10), and its limit is 5 mm, what a player could see. Start 2 stops too and is left out, because its planks stay awake on both engines.
+No bridge sags or falls. A hinge that is open by a millimetre for a tick does not show, so this is settled. The bridge test took one start, in which no solve stops any more. It now takes the six of the first twelve in which one does (0, 1, 2, 6, 9, 10) and reads the hinges after 2 s, against the 0.5 mm of a joint at rest. Start 2 is excepted by name from the sleep, because its planks stay awake on both engines.
 
 **The lift and the heap once more,** million instructions a tick:
 

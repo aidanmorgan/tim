@@ -25,7 +25,7 @@ internal sealed class FreePortSource : IPortSource
 
 /// <summary>The runner's matching prebuilt Preview output on a free port, retried on a new port up to three times when the port is
 /// lost to a race, and proven to be this process by the full served-identity check. Each attempt appends to the preview log through
-/// its own sink; <see cref="Stop"/> stops its process tree through the process lifecycle and closes that sink.</summary>
+/// its own sink; <see cref="StopAsync"/> stops its process tree through the process lifecycle and closes that sink.</summary>
 internal sealed class PreviewHost
 {
     public const int Attempts = 3;
@@ -72,7 +72,7 @@ internal sealed class PreviewHost
             try { await manifest.VerifyServedAsync(client, host.BaseUri, cancellation).ConfigureAwait(false); }
             catch (Exception failure)
             {
-                host.StopAfterFailure(failure);
+                await host.StopAfterFailureAsync(failure).ConfigureAwait(false);
                 throw;
             }
             return host;
@@ -99,12 +99,12 @@ internal sealed class PreviewHost
         try
         {
             if (await host.AnswersAsync(client, ready.Task, cancellation).ConfigureAwait(false)) return host;
-            host.Stop();
+            await host.StopAsync().ConfigureAwait(false);
             return null;
         }
         catch (Exception failure)
         {
-            host.StopAfterFailure(failure);
+            await host.StopAfterFailureAsync(failure).ConfigureAwait(false);
             throw;
         }
     }
@@ -152,29 +152,29 @@ internal sealed class PreviewHost
     /// <summary>Stops the preview once (a second call does nothing): one kill of its tree, one grace wait for its root, its output
     /// drained for the grace when the root ended, and its log closed with the runner's lines. A root still running is a typed
     /// ProcessNotStopped refusal; output that could not be read or recorded is ProcessOutputFailed.</summary>
-    public void Stop()
+    public async Task StopAsync()
     {
-        if (StopOnce() is { } refusal) throw refusal;
+        if (await StopOnceAsync().ConfigureAwait(false) is { } refusal) throw refusal;
     }
 
     /// <summary>Stops the preview while another failure is in flight. Only a ProcessNotStopped of the stop replaces that failure (a
     /// process the run owns may still run), as one refusal naming both when the failure in flight is a ProcessNotStopped too; any
     /// other outcome of the stop gives way to the failure in flight.</summary>
-    public void StopAfterFailure(Exception inFlight)
+    public async Task StopAfterFailureAsync(Exception inFlight)
     {
         ArgumentNullException.ThrowIfNull(inFlight);
-        if (StopOnce() is not { Error: RunnerError.ProcessNotStopped } notStopped) return;
+        if (await StopOnceAsync().ConfigureAwait(false) is not { Error: RunnerError.ProcessNotStopped } notStopped) return;
         throw inFlight is RunnerException { Error: RunnerError.ProcessNotStopped }
             ? ProcessLifecycle.BothNotStopped(inFlight, notStopped)
             : notStopped;
     }
 
     /// <summary>The outcome of the one stop: null when the preview stopped cleanly or was already stopped.</summary>
-    private RunnerException? StopOnce()
+    private async Task<RunnerException?> StopOnceAsync()
     {
         if (_stopped) return null;
         _stopped = true;
-        try { return KillAndCloseAsync().GetAwaiter().GetResult(); }
+        try { return await KillAndCloseAsync().ConfigureAwait(false); }
         finally { _child.Dispose(); }
     }
 

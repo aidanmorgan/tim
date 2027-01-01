@@ -118,7 +118,7 @@ public readonly struct ContactWorkLedger
                 if (actuator.Id != earlier.Id || actuator.Store != earlier.Store)
                     throw new ArgumentException("Actuator release ownership changed.");
                 if (actuator.Store != after.Id || actuator.OccurrenceCount == earlier.OccurrenceCount) continue;
-                if ((ulong)actuator.OccurrenceCount != (ulong)earlier.OccurrenceCount + 1UL ||
+                if (actuator.OccurrenceCount != earlier.OccurrenceCount + 1UL ||
                     actuator.LastResult != FiniteWorkRequestResult.Fired)
                     throw new ArgumentException("Actuator release lacks its single accepted occurrence.");
                 debit += actuator.LastDebit.Value;

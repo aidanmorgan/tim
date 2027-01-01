@@ -166,7 +166,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     [InlineData(-4f)]
     public void TheBladeImpulseIsSharedByTheDrivingBranchesStandstillLoads(float target)
     {
-        CaptureBranch Branch(uint nozzle, float load) =>
+        static CaptureBranch Branch(uint nozzle, float load) =>
             new(Rotor, Vector3.Zero, nozzle, new(0f, 0f, -1f), Vector3.UnitX, Vector3.UnitZ, load, Base, Vector3.UnitZ);
         var pairs = new BodyImpulse[9];
         var count = CaptureReactions.Impulses(1f, target, [Branch(3, 3f), Branch(4, 1f), Branch(5, -2f)], pairs);

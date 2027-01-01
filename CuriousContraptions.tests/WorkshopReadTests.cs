@@ -36,7 +36,7 @@ public sealed class WorkshopReadTests
     [Fact]
     public void ASourceWithoutABalanceIsAdmittedPayingFromItsGrantWithItsBalanceUnchanged()
     {
-        ElectricalSourceRead Row(FiniteEnergyBalance balance, float debit, uint transactions) => new(new(1), new(2), balance, new(debit),
+        static ElectricalSourceRead Row(FiniteEnergyBalance balance, float debit, uint transactions) => new(new(1), new(2), balance, new(debit),
             ElectricalEnable.Enabled, transactions, new(0f), ElectricalSourcePayment.Unlimited);
         var previous = new PhysicsElectricalRead([Row(default, 0f, 0)]);
         new PhysicsElectricalRead([Row(default, .5f, 4)]).ValidateAdvance(previous);
@@ -471,7 +471,7 @@ public sealed class WorkshopReadTests
     public void TheDeviceLedgerAccountsForEveryHitAndRefusesAMalformedAdvance()
     {
         var target = new GpuBodyId(1);
-        ContactWorkLedger Ledger(uint count, ContactWorkOccurrence row) =>
+        static ContactWorkLedger Ledger(uint count, ContactWorkOccurrence row) =>
             new([new ContactWorkRead(new(9), new(8), count, new(6))], [row]);
         static PhysicsEnergyStoreRead Stores(float remaining, float released, float supplied = 0f) =>
             new([new(new(6), new(8), new(remaining, 0f), new(supplied), new(released), new(supplied), new(released), released > 0 || supplied > 0 ? 2u : 0u)]);

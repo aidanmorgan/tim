@@ -306,7 +306,7 @@ public sealed class PhysicsWorldLayout : IPhysicsWorldLayout
     private static int After(int offset, long count, int bytes)
     {
         if (count < 0) throw new ArgumentException("A table population cannot be negative.");
-        var end = offset + (long)count * bytes;
+        var end = offset + count * bytes;
         if (end > Array.MaxLength) throw new WorkshopStorageException("Physical world storage is not representable.");
         return (int)end;
     }

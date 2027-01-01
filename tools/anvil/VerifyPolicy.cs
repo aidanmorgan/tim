@@ -11,11 +11,11 @@ using System.Text.Json.Nodes;
 
 if (args.Length > 0)
 {
-    if (args[0] == "--bmad-check") return CustomizationCheck.Run(args[1..]);
-    if (args[0] == "--maintainability") return MaintainabilityGate.Run(args[1..]);
-    if (args[0] == "--write-complexity-list") return MaintainabilityGate.WriteList(args[1..]);
-    if (args[0] == "--coupling") return CouplingGate.Run(args[1..]);
-    Console.Error.WriteLine("Unknown operation; use no arguments, --bmad-check, --maintainability, --write-complexity-list or --coupling.");
+    if (args[0] == "--bmad-check") return await CustomizationCheck.RunAsync(args[1..]);
+    if (args[0] == "--maintainability") return await MaintainabilityGate.RunAsync(args[1..]);
+    if (args[0] == "--write-complexity-list") return await MaintainabilityGate.WriteListAsync(args[1..]);
+    if (args[0] == "--coupling") return await CouplingGate.RunAsync(args[1..]);
+    await Console.Error.WriteLineAsync("Unknown operation; use no arguments, --bmad-check, --maintainability, --write-complexity-list or --coupling.");
     return 1;
 }
 
@@ -34,35 +34,35 @@ try
     File.Copy(Path.Combine(sourceRoot, "tools/anvil/no-skipped-tests.json"), Path.Combine(root, "tools/anvil/no-skipped-tests.json"));
     Directory.CreateDirectory(Path.Combine(root, ".git-hooks"));
     // This isolated hook proves staged-test policy and Git blocking, not the full production build hook.
-    File.WriteAllText(Path.Combine(root, ".git-hooks/pre-commit"),
+    await File.WriteAllTextAsync(Path.Combine(root, ".git-hooks/pre-commit"),
         $"#!/bin/sh\nset -eu\nexec dotnet run --file {Harness.ShellQuote(tool)}\n");
-    Harness.Execute(root, "chmod", ["+x", ".git-hooks/pre-commit"]);
-    Harness.Execute(root, "git", ["init", "-q"]);
+    await Harness.ExecuteAsync(root, "chmod", ["+x", ".git-hooks/pre-commit"]);
+    await Harness.ExecuteAsync(root, "git", ["init", "-q"]);
     // Local ignore rules for the staged-source cases: one ignored directory and one file ignored by name.
     Directory.CreateDirectory(Path.Combine(root, ".git/info"));
-    File.WriteAllText(Path.Combine(root, ".git/info/exclude"), "ignored-dir/\nIgnoredByName.cs\n*.log\nScratch*.cs\n");
-    Harness.Execute(root, "git", ["config", "user.name", "Policy verification"]);
-    Harness.Execute(root, "git", ["config", "user.email", "policy@example.invalid"]);
-    Harness.Execute(root, "git", ["config", "core.hooksPath", ".git-hooks"]);
+    await File.WriteAllTextAsync(Path.Combine(root, ".git/info/exclude"), "ignored-dir/\nIgnoredByName.cs\n*.log\nScratch*.cs\n");
+    await Harness.ExecuteAsync(root, "git", ["config", "user.name", "Policy verification"]);
+    await Harness.ExecuteAsync(root, "git", ["config", "user.email", "policy@example.invalid"]);
+    await Harness.ExecuteAsync(root, "git", ["config", "core.hooksPath", ".git-hooks"]);
     // Git reads the user's default ignore and attributes files whatever GIT_CONFIG_GLOBAL names, so this repository
     // names none.
-    Harness.Execute(root, "git", ["config", "core.excludesFile", "/dev/null"]);
-    Harness.Execute(root, "git", ["config", "core.attributesFile", "/dev/null"]);
-    ChildIsolation.Verify(root);
+    await Harness.ExecuteAsync(root, "git", ["config", "core.excludesFile", "/dev/null"]);
+    await Harness.ExecuteAsync(root, "git", ["config", "core.attributesFile", "/dev/null"]);
+    await ChildIsolation.VerifyAsync(root);
     var cases = Fixtures.Load(sourceRoot);
-    Fixtures.Verify(root, cases);
+    await Fixtures.VerifyAsync(root, cases);
     // The staged-source rule against real git, and the skip scan of an upper-case extension.
-    StagedSourceHarness.Verify(root,
+    await StagedSourceHarness.VerifyAsync(root,
         cases.First(test => test.Expected == Outcome.Block && test.Source == Source.CSharp).Content);
-    Harness.EmptyRepository(root);
-    File.WriteAllText(Path.Combine(root, "SampleTests.cs"), cases.First(test => test.Expected == Outcome.Block).Content);
-    Harness.Execute(root, "git", ["add", "SampleTests.cs"]);
-    var commit = Harness.Execute(root, "git", ["commit", "-m", "Must be blocked"], requireSuccess: false);
+    await Harness.EmptyRepositoryAsync(root);
+    await File.WriteAllTextAsync(Path.Combine(root, "SampleTests.cs"), cases.First(test => test.Expected == Outcome.Block).Content);
+    await Harness.ExecuteAsync(root, "git", ["add", "SampleTests.cs"]);
+    var commit = await Harness.ExecuteAsync(root, "git", ["commit", "-m", "Must be blocked"], requireSuccess: false);
     if (commit.ExitCode == 0 || !commit.Output.Contains("TEST-001", StringComparison.Ordinal))
         throw new InvalidOperationException("Git commit was not rejected by TEST-001.");
     Harness.Pass("real git commit rejected");
-    StagedSourceHarness.RealCommitRefusal(root);
-    Harness.VerifyCleanupFailure();
+    await StagedSourceHarness.RealCommitRefusalAsync(root);
+    await Harness.VerifyCleanupFailureAsync();
 }
 finally
 {
@@ -73,14 +73,14 @@ if (!cleaned) return 1;
 Console.WriteLine($"Policy fixtures: Passed: {Harness.Passed}, Failed: 0, Skipped: 0. Isolated staged-test hook only; full production hook unqualified.");
 return 0;
 
-enum Source { CSharp, TypeScript, JavaScript, JavaScriptModule, JavaScriptCommon, JavaScriptReact, TypeScriptReact }
-enum Outcome { Allow, Block }
-sealed record Case(string Label, Source Source, string Content, Outcome Expected);
-sealed record Result(int ExitCode, string Output);
+internal enum Source { CSharp, TypeScript, JavaScript, JavaScriptModule, JavaScriptCommon, JavaScriptReact, TypeScriptReact }
+internal enum Outcome { Allow, Block }
+internal sealed record Case(string Label, Source Source, string Content, Outcome Expected);
+internal sealed record Result(int ExitCode, string Output);
 
 /// <summary>The skip rule's serialized fixtures (fixtures.json): unknown enum names and numbers are rejected, each
 /// fixture is staged and checked through the isolated hook, and an empty index is checked last.</summary>
-static class Fixtures
+internal static class Fixtures
 {
     public static Case[] Load(string sourceRoot)
     {
@@ -113,24 +113,24 @@ static class Fixtures
         return cases;
     }
 
-    public static void Verify(string root, Case[] cases)
+    public static async Task VerifyAsync(string root, Case[] cases)
     {
         foreach (var test in cases)
         {
-            Harness.EmptyRepository(root);
+            await Harness.EmptyRepositoryAsync(root);
             var path = PathOf(test.Source);
-            File.WriteAllText(Path.Combine(root, path), test.Content);
-            Harness.Execute(root, "git", ["add", "--", path]);
+            await File.WriteAllTextAsync(Path.Combine(root, path), test.Content);
+            await Harness.ExecuteAsync(root, "git", ["add", "--", path]);
             // Check staged bytes, even when the worktree looks clean.
-            File.WriteAllText(Path.Combine(root, path), "// unstaged clean control");
-            var result = Harness.Execute(root, Harness.Shell, [Harness.Hook], requireSuccess: false);
+            await File.WriteAllTextAsync(Path.Combine(root, path), "// unstaged clean control");
+            var result = await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook], requireSuccess: false);
             if (!Holds(test, path, result))
                 throw new InvalidOperationException($"FAIL {test.Label}: {result.ExitCode}\n{result.Output}");
             Harness.Pass(test.Label);
         }
         // An empty index passes after the rule's self-check, with nothing scanned.
-        Harness.EmptyRepository(root);
-        var empty = Harness.Execute(root, Harness.Shell, [Harness.Hook]);
+        await Harness.EmptyRepositoryAsync(root);
+        var empty = await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook]);
         if (!empty.Output.Contains("the staged-source rule held its", StringComparison.Ordinal) ||
             empty.Output.Contains("Anvil snapshot", StringComparison.Ordinal))
             throw new InvalidOperationException($"FAIL empty index:\n{empty.Output}");
@@ -139,12 +139,12 @@ static class Fixtures
 
     // A block names the skip rule. A pass shows that the staged path was scanned: its snapshot line and the scanner's
     // JSON report.
-    static bool Holds(Case test, string path, Result result) => test.Expected == Outcome.Block
+    private static bool Holds(Case test, string path, Result result) => test.Expected == Outcome.Block
         ? result.ExitCode != 0 && result.Output.Contains("TEST-001", StringComparison.Ordinal)
         : result.ExitCode == 0 && result.Output.Contains($"Anvil snapshot 0.ts: {path}", StringComparison.Ordinal) &&
           result.Output.Contains("\"summary\"", StringComparison.Ordinal);
 
-    static string PathOf(Source source) => source switch
+    private static string PathOf(Source source) => source switch
     {
         Source.CSharp => "SampleTests.cs",
         Source.TypeScript => "sample.spec.ts",
@@ -160,25 +160,25 @@ static class Fixtures
 /// <summary>No harness child sees the caller's git variables or the user's, XDG or system git configuration. Each
 /// seed is set in this process's own environment; a child's git still reads only the disposable repository's
 /// configuration, ignores no file by the seeded rules and gives it no seeded attribute.</summary>
-static class ChildIsolation
+internal static class ChildIsolation
 {
-    const string Label = "an inherited git variable or configuration does not reach a child";
-    const string Leaked = "Leaked.cs";
+    private const string Label = "an inherited git variable or configuration does not reach a child";
+    private const string Leaked = "Leaked.cs";
 
-    sealed record Seeds(string GlobalFile, string IgnoreFile, string AttributesFile, IReadOnlyDictionary<string, string> Variables);
+    private sealed record Seeds(string GlobalFile, string IgnoreFile, string AttributesFile, IReadOnlyDictionary<string, string> Variables);
 
-    public static void Verify(string root)
+    public static async Task VerifyAsync(string root)
     {
-        Harness.EmptyRepository(root);
-        File.WriteAllText(Path.Combine(root, Leaked), "// untracked");
+        await Harness.EmptyRepositoryAsync(root);
+        await File.WriteAllTextAsync(Path.Combine(root, Leaked), "// untracked");
         var directory = Directory.CreateTempSubdirectory("anvil-policy-seeds-");
         // A failed cleanup is reported and fails the run without replacing the check's own failure.
         try
         {
-            var seeds = Seed(directory.FullName);
-            Controls(root, seeds);
-            SystemConfiguration(root, seeds);
-            WithInherited(seeds.Variables, () => Isolated(root));
+            var seeds = await SeedAsync(directory.FullName);
+            await ControlsAsync(root, seeds);
+            await SystemConfigurationAsync(root, seeds);
+            await WithInheritedAsync(seeds.Variables, () => IsolatedAsync(root));
         }
         catch
         {
@@ -190,18 +190,18 @@ static class ChildIsolation
     }
 
     // Every seed sets core.hooksPath to /nonexistent; GIT_DIR names a decoy repository whose configuration does.
-    static Seeds Seed(string directory)
+    private static async Task<Seeds> SeedAsync(string directory)
     {
         const string hooksPath = "[core]\n\thooksPath = /nonexistent\n";
         var decoy = Directory.CreateDirectory(Path.Combine(directory, "decoy")).FullName;
-        Harness.Execute(decoy, "git", ["init", "-q"]);
-        Harness.Execute(decoy, "git", ["config", "core.hooksPath", "/nonexistent"]);
+        await Harness.ExecuteAsync(decoy, "git", ["init", "-q"]);
+        await Harness.ExecuteAsync(decoy, "git", ["config", "core.hooksPath", "/nonexistent"]);
         var global = Path.Combine(directory, "global.config");
-        File.WriteAllText(global, hooksPath);
+        await File.WriteAllTextAsync(global, hooksPath);
         var xdg = Directory.CreateDirectory(Path.Combine(directory, "xdg", "git")).FullName;
-        File.WriteAllText(Path.Combine(xdg, "config"), hooksPath);
-        File.WriteAllText(Path.Combine(xdg, "ignore"), Leaked + "\n");
-        File.WriteAllText(Path.Combine(xdg, "attributes"), Leaked + " foo=bar\n");
+        await File.WriteAllTextAsync(Path.Combine(xdg, "config"), hooksPath);
+        await File.WriteAllTextAsync(Path.Combine(xdg, "ignore"), Leaked + "\n");
+        await File.WriteAllTextAsync(Path.Combine(xdg, "attributes"), Leaked + " foo=bar\n");
         return new(global, Path.Combine(xdg, "ignore"), Path.Combine(xdg, "attributes"), new Dictionary<string, string>
         {
             ["GIT_DIR"] = Path.Combine(decoy, ".git"),
@@ -215,68 +215,68 @@ static class ChildIsolation
     }
 
     // Each control passes one seed through the child's own environment, so the check can fail.
-    static void Controls(string root, Seeds seeds)
+    private static async Task ControlsAsync(string root, Seeds seeds)
     {
-        var global = HooksPath(root, new Dictionary<string, string> { ["GIT_CONFIG_GLOBAL"] = seeds.GlobalFile });
+        var global = await HooksPathAsync(root, new Dictionary<string, string> { ["GIT_CONFIG_GLOBAL"] = seeds.GlobalFile });
         Require(global.Contains("/nonexistent", StringComparison.Ordinal), $"control: a global file passed to the child gave [{global}]");
-        var untracked = Untracked(root, Override("core.excludesFile", seeds.IgnoreFile));
+        var untracked = await UntrackedAsync(root, Override("core.excludesFile", seeds.IgnoreFile));
         Require(!Lines(untracked).Contains(Leaked, StringComparer.Ordinal), $"control: the seeded ignore file passed to the child gave [{untracked}]");
-        var attributes = Attributes(root, Override("core.attributesFile", seeds.AttributesFile));
+        var attributes = await AttributesAsync(root, Override("core.attributesFile", seeds.AttributesFile));
         Require(attributes == "Leaked.cs: foo: bar", $"control: the seeded attributes file passed to the child gave [{attributes}]");
     }
 
     // A system file passed to the child is not read, because every child runs with the system configuration off; the
     // seeded file (it sets core.hooksPath to /nonexistent) serves as that system file. Control: the same file with
     // GIT_CONFIG_NOSYSTEM=0 is read, so the check can fail.
-    static void SystemConfiguration(string root, Seeds seeds)
+    private static async Task SystemConfigurationAsync(string root, Seeds seeds)
     {
         var system = new Dictionary<string, string> { ["GIT_CONFIG_SYSTEM"] = seeds.GlobalFile };
-        var isolated = HooksPath(root, system);
+        var isolated = await HooksPathAsync(root, system);
         Require(isolated == "file:.git/config\t.git-hooks", $"a system file passed to the child gave [{isolated}]");
         system["GIT_CONFIG_NOSYSTEM"] = "0";
-        var control = HooksPath(root, system);
+        var control = await HooksPathAsync(root, system);
         Require(control.Contains("/nonexistent", StringComparison.Ordinal),
             $"control: a system file passed to the child with GIT_CONFIG_NOSYSTEM=0 gave [{control}]");
     }
 
-    static void Isolated(string root)
+    private static async Task IsolatedAsync(string root)
     {
-        var hooksPath = HooksPath(root, null);
+        var hooksPath = await HooksPathAsync(root, null);
         Require(hooksPath == "file:.git/config\t.git-hooks", $"core.hooksPath is [{hooksPath}]");
-        var untracked = Untracked(root, null);
+        var untracked = await UntrackedAsync(root, null);
         Require(Lines(untracked).Contains(Leaked, StringComparer.Ordinal), $"the untracked files are [{untracked}]");
-        var attributes = Attributes(root, null);
+        var attributes = await AttributesAsync(root, null);
         Require(attributes.Length == 0, $"the attributes of {Leaked} are [{attributes}]");
     }
 
-    static Dictionary<string, string> Override(string key, string value) => new()
+    private static Dictionary<string, string> Override(string key, string value) => new()
     {
         ["GIT_CONFIG_COUNT"] = "1", ["GIT_CONFIG_KEY_0"] = key, ["GIT_CONFIG_VALUE_0"] = value,
     };
 
-    static string HooksPath(string root, IReadOnlyDictionary<string, string>? environment) =>
-        Git(root, environment, ["config", "--show-origin", "--get-all", "core.hooksPath"]);
+    private static Task<string> HooksPathAsync(string root, IReadOnlyDictionary<string, string>? environment) =>
+        GitAsync(root, environment, ["config", "--show-origin", "--get-all", "core.hooksPath"]);
 
-    static string Untracked(string root, IReadOnlyDictionary<string, string>? environment) =>
-        Git(root, environment, ["ls-files", "--others", "--exclude-standard"]);
+    private static Task<string> UntrackedAsync(string root, IReadOnlyDictionary<string, string>? environment) =>
+        GitAsync(root, environment, ["ls-files", "--others", "--exclude-standard"]);
 
-    static string Attributes(string root, IReadOnlyDictionary<string, string>? environment) =>
-        Git(root, environment, ["check-attr", "-a", Leaked]);
+    private static Task<string> AttributesAsync(string root, IReadOnlyDictionary<string, string>? environment) =>
+        GitAsync(root, environment, ["check-attr", "-a", Leaked]);
 
     // Git's whole output, so that a leaked repository or configuration shows in the failure.
-    static string Git(string root, IReadOnlyDictionary<string, string>? environment, string[] arguments) =>
-        Harness.Execute(root, "git", arguments, requireSuccess: false, environment).Output.TrimEnd('\n');
+    private static async Task<string> GitAsync(string root, IReadOnlyDictionary<string, string>? environment, string[] arguments) =>
+        (await Harness.ExecuteAsync(root, "git", arguments, requireSuccess: false, environment)).Output.TrimEnd('\n');
 
-    static string[] Lines(string output) => output.Split('\n');
+    private static string[] Lines(string output) => output.Split('\n');
 
     // Sets each variable in this process's own environment for the action, then restores the earlier values.
-    static void WithInherited(IReadOnlyDictionary<string, string> variables, Action action)
+    private static async Task WithInheritedAsync(IReadOnlyDictionary<string, string> variables, Func<Task> action)
     {
         var earlier = variables.Keys.ToDictionary(name => name, name => Environment.GetEnvironmentVariable(name));
         try
         {
             foreach (var (name, value) in variables) Environment.SetEnvironmentVariable(name, value);
-            action();
+            await action();
         }
         finally
         {
@@ -284,7 +284,7 @@ static class ChildIsolation
         }
     }
 
-    static void Require(bool holds, string detail)
+    private static void Require(bool holds, string detail)
     {
         if (!holds) throw new InvalidOperationException($"FAIL {Label}: {detail}");
     }
@@ -292,7 +292,7 @@ static class ChildIsolation
 
 /// <summary>What the no-argument verification harness shares: its process runner, its per-case reset, its pass count
 /// and its cleanup.</summary>
-static class Harness
+internal static class Harness
 {
     /// <summary>Every hook invocation runs the hook with this shell, so no child needs a shell on its PATH.</summary>
     public const string Shell = "/bin/sh";
@@ -311,7 +311,7 @@ static class Harness
     /// <summary>Runs a command in a directory. No child inherits a git variable (any GIT_* name) or the system, user
     /// or XDG git configuration, and git's messages are in the C locale; environment then adds or replaces
     /// variables.</summary>
-    public static Result Execute(string root, string executable, string[] arguments, bool requireSuccess = true,
+    public static async Task<Result> ExecuteAsync(string root, string executable, string[] arguments, bool requireSuccess = true,
         IReadOnlyDictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo(executable)
@@ -330,21 +330,21 @@ static class Harness
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start verification command.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        var result = new Result(process.ExitCode, output.Result + error.Result);
+        await process.WaitForExitAsync();
+        var result = new Result(process.ExitCode, await output + await error);
         if (requireSuccess && result.ExitCode != 0) throw new InvalidOperationException(result.Output);
         return result;
     }
 
     /// <summary>Each case starts with an empty index and an empty working tree apart from the harness's own files, so
     /// the only sources on disk are the ones that case places.</summary>
-    public static void EmptyRepository(string root)
+    public static async Task EmptyRepositoryAsync(string root)
     {
         // A branch that is never created: no case inherits a commit from the one before it.
-        Execute(root, "git", ["symbolic-ref", "HEAD", "refs/heads/unborn"]);
+        await ExecuteAsync(root, "git", ["symbolic-ref", "HEAD", "refs/heads/unborn"]);
         // A case may have left an unreadable index behind.
         File.Delete(Path.Combine(root, ".git/index"));
-        Execute(root, "git", ["read-tree", "--empty"]);
+        await ExecuteAsync(root, "git", ["read-tree", "--empty"]);
         string[] kept = [".git", ".git-hooks", "tools"];
         foreach (var entry in new DirectoryInfo(root).EnumerateFileSystemInfos().Where(entry => !kept.Contains(entry.Name, StringComparer.Ordinal)))
         {
@@ -364,7 +364,7 @@ static class Harness
 
     /// <summary>A directory the harness cannot delete is reported and fails the cleanup, and the other directory is
     /// still removed. Both are fresh temporary directories outside the disposable repository.</summary>
-    public static void VerifyCleanupFailure()
+    public static async Task VerifyCleanupFailureAsync()
     {
         const string label = "a directory the harness cannot delete is reported and fails the run";
         DirectoryInfo? undeletable = null, deletable = null;
@@ -376,13 +376,13 @@ static class Harness
             undeletable = Directory.CreateTempSubdirectory("anvil-policy-undeletable-");
             deletable = Directory.CreateTempSubdirectory("anvil-policy-deletable-");
             var locked = Directory.CreateDirectory(Path.Combine(undeletable.FullName, "locked")).FullName;
-            File.WriteAllText(Path.Combine(locked, "kept.txt"), "kept");
-            using var report = new StringWriter();
+            await File.WriteAllTextAsync(Path.Combine(locked, "kept.txt"), "kept");
+            await using var report = new StringWriter();
             var standardError = Console.Error;
             bool removed;
             try
             {
-                Execute(undeletable.FullName, "chmod", ["0500", locked]);
+                await ExecuteAsync(undeletable.FullName, "chmod", ["0500", locked]);
                 Console.SetError(report);
                 attempted = true;
                 removed = RemoveAll(undeletable, deletable);
@@ -390,7 +390,7 @@ static class Harness
             finally
             {
                 Console.SetError(standardError);
-                RestoreMode(locked);
+                await RestoreModeAsync(locked);
             }
             if (removed || !Directory.Exists(undeletable.FullName) || Directory.Exists(deletable.FullName) ||
                 !report.ToString().Contains($"Cleanup failed for {undeletable.FullName}", StringComparison.Ordinal))
@@ -409,20 +409,20 @@ static class Harness
     // Never throws, so it cannot replace the check's own failure. Where the mode is not honoured (as root, or on a file
     // system that ignores it) the directory is already gone and there is nothing to restore. A failed restore is
     // reported; the control's removal then fails the check. Runs from the temporary directory, which always exists.
-    static void RestoreMode(string locked)
+    private static async Task RestoreModeAsync(string locked)
     {
         if (!Directory.Exists(locked)) return;
         try
         {
-            Execute(Path.GetTempPath(), "chmod", ["0700", locked]);
+            await ExecuteAsync(Path.GetTempPath(), "chmod", ["0700", locked]);
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            Console.Error.WriteLine($"Mode restore failed for {locked}: {error.Message}");
+            await Console.Error.WriteLineAsync($"Mode restore failed for {locked}: {error.Message}");
         }
     }
 
-    static bool Remove(DirectoryInfo directory)
+    private static bool Remove(DirectoryInfo directory)
     {
         try
         {
@@ -438,19 +438,19 @@ static class Harness
 }
 
 /// <summary>How a staged-source case puts one file into the disposable repository.</summary>
-enum Placement { Staged, IntentToAdd, OnDisk, DeletedFromHead, RenamedFromHead, TypeChangedFromHead }
+internal enum Placement { Staged, IntentToAdd, OnDisk, DeletedFromHead, RenamedFromHead, TypeChangedFromHead }
 
 /// <summary>The staged-source rule of CheckStagedTests.cs against real git, through the isolated hook. The disposable
 /// repository ignores the directory ignored-dir/, the file name IgnoredByName.cs and the patterns *.log and Scratch*.cs.</summary>
-static class StagedSourceHarness
+internal static class StagedSourceHarness
 {
     /// <summary>From: the subdirectory of the disposable repository the hook runs from (its top level when omitted).</summary>
-    sealed record RealCase(string Label, (string Path, Placement Placement)[] Files, string[] Refused,
+    private sealed record RealCase(string Label, (string Path, Placement Placement)[] Files, string[] Refused,
         string[]? FailureSays = null, string? From = null);
 
-    const string Kept = "Kept.cs";
+    private const string Kept = "Kept.cs";
 
-    static readonly RealCase[] Cases =
+    private static readonly RealCase[] Cases =
     [
         new("an untracked C# file beside a staged source is refused",
             [(Kept, Placement.Staged), ("NewTests.cs", Placement.OnDisk)], ["NewTests.cs"]),
@@ -511,38 +511,38 @@ static class StagedSourceHarness
     ];
 
     /// <summary>Runs every case.</summary>
-    public static void Verify(string root, string skippedTest)
+    public static async Task VerifyAsync(string root, string skippedTest)
     {
-        foreach (var test in Cases) Check(root, test);
-        SourceCommitRows(root);
-        SkipScans(root, skippedTest);
-        UnusableGit(root);
+        foreach (var test in Cases) await CheckAsync(root, test);
+        await SourceCommitRowsAsync(root);
+        await SkipScansAsync(root, skippedTest);
+        await UnusableGitAsync(root);
     }
 
     /// <summary>The staged-source rule through a real git commit: the hook refuses it, listing the file, and no commit
     /// is made.</summary>
-    public static void RealCommitRefusal(string root)
+    public static async Task RealCommitRefusalAsync(string root)
     {
         const string label = "a real git commit with an unstaged new C# file is refused";
-        Harness.EmptyRepository(root);
-        Place(root, Kept, Placement.Staged, "// ordinary source");
-        Place(root, "NewTests.cs", Placement.OnDisk, "// ordinary source");
-        var commit = Harness.Execute(root, "git", ["commit", "-m", "Must be refused"], requireSuccess: false);
-        var head = Harness.Execute(root, "git", ["rev-parse", "-q", "--verify", "HEAD"], requireSuccess: false);
+        await Harness.EmptyRepositoryAsync(root);
+        await PlaceAsync(root, Kept, Placement.Staged, "// ordinary source");
+        await PlaceAsync(root, "NewTests.cs", Placement.OnDisk, "// ordinary source");
+        var commit = await Harness.ExecuteAsync(root, "git", ["commit", "-m", "Must be refused"], requireSuccess: false);
+        var head = await Harness.ExecuteAsync(root, "git", ["rev-parse", "-q", "--verify", "HEAD"], requireSuccess: false);
         if (commit.ExitCode == 0 || head.ExitCode == 0 ||
             !Listed(commit.Output).SequenceEqual(["NewTests.cs"], StringComparer.Ordinal))
             throw new InvalidOperationException($"FAIL staged-source: {label}: {commit.ExitCode}\n{commit.Output}\nHEAD: {head.Output}");
         Harness.Pass($"staged-source: {label}");
     }
 
-    static void Check(string root, RealCase test)
+    private static async Task CheckAsync(string root, RealCase test)
     {
-        Harness.EmptyRepository(root);
-        foreach (var file in test.Files) Place(root, file.Path, file.Placement, "// ordinary source");
+        await Harness.EmptyRepositoryAsync(root);
+        foreach (var file in test.Files) await PlaceAsync(root, file.Path, file.Placement, "// ordinary source");
         // The hook runs from the case's directory, by a path relative to it.
         var directory = Directory.CreateDirectory(Path.Combine(root, test.From ?? "")).FullName;
         var hook = Path.GetRelativePath(directory, Path.Combine(root, Harness.Hook));
-        var result = Harness.Execute(directory, Harness.Shell, [hook], requireSuccess: false);
+        var result = await Harness.ExecuteAsync(directory, Harness.Shell, [hook], requireSuccess: false);
         if (!Holds(test, result))
             throw new InvalidOperationException($"FAIL staged-source: {test.Label}: {result.ExitCode}\n{result.Output}");
         Harness.Pass($"staged-source: {test.Label}");
@@ -550,7 +550,7 @@ static class StagedSourceHarness
 
     // The documented source-commit set, held here independently of the tool: a member dropped from the tool, or
     // added to it without a decision, fails the comparison below.
-    static readonly string[] DocumentedSourceCommitExtensions =
+    private static readonly string[] DocumentedSourceCommitExtensions =
     [
         ".cjs", ".cs", ".csproj", ".editorconfig", ".js", ".json", ".jsx", ".mjs", ".props", ".rsp", ".sln", ".slnx",
         ".targets", ".ts", ".tscn", ".tsx",
@@ -558,11 +558,11 @@ static class StagedSourceHarness
 
     // The set the tool prints on each run must equal the documented set; then one refusal row per member. The bare
     // extension is the whole file name, as .editorconfig is in practice.
-    static void SourceCommitRows(string root)
+    private static async Task SourceCommitRowsAsync(string root)
     {
         const string marker = "stages a path ending in one of: ";
-        Harness.EmptyRepository(root);
-        var line = Harness.Execute(root, Harness.Shell, [Harness.Hook]).Output.Split('\n')
+        await Harness.EmptyRepositoryAsync(root);
+        var line = (await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook])).Output.Split('\n')
             .Single(line => line.Contains(marker, StringComparison.Ordinal));
         var printed = line[(line.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..]
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -571,25 +571,25 @@ static class StagedSourceHarness
                 $"[{string.Join(' ', printed)}], the documented set is [{string.Join(' ', DocumentedSourceCommitExtensions)}].");
         Harness.Pass("staged-source: the tool's source-commit set equals the documented set");
         foreach (var extension in DocumentedSourceCommitExtensions)
-            Check(root, new($"an untracked C# file beside a staged file named {extension} is refused",
+            await CheckAsync(root, new($"an untracked C# file beside a staged file named {extension} is refused",
                 [(extension, Placement.Staged), ("NewTests.cs", Placement.OnDisk)], ["NewTests.cs"]));
     }
 
     // Staged content with a skip marker is blocked by the skip rule whatever the extension's case, and when the path
     // was a symbolic link in the base commit and is now a regular file (a staged type change).
-    static void SkipScans(string root, string skippedTest)
+    private static async Task SkipScansAsync(string root, string skippedTest)
     {
-        Harness.EmptyRepository(root);
-        Place(root, "SKIPPED.CS", Placement.Staged, skippedTest);
-        RequireOutput(root, "a staged skip in a .CS file is rejected", null, ["TEST-001"]);
-        Harness.EmptyRepository(root);
+        await Harness.EmptyRepositoryAsync(root);
+        await PlaceAsync(root, "SKIPPED.CS", Placement.Staged, skippedTest);
+        await RequireOutputAsync(root, "a staged skip in a .CS file is rejected", null, ["TEST-001"]);
+        await Harness.EmptyRepositoryAsync(root);
         File.CreateSymbolicLink(Path.Combine(root, "Linked.cs"), "elsewhere");
-        CommitToHead(root, "Linked.cs");
+        await CommitToHeadAsync(root, "Linked.cs");
         File.Delete(Path.Combine(root, "Linked.cs"));
-        Place(root, "Linked.cs", Placement.Staged, skippedTest);
-        RequireOutput(root, "a staged skip in a file that replaced a symbolic link is rejected", null, ["TEST-001"]);
-        StageNamedPath(root, skippedTest);
-        GitlinkRefusal(root);
+        await PlaceAsync(root, "Linked.cs", Placement.Staged, skippedTest);
+        await RequireOutputAsync(root, "a staged skip in a file that replaced a symbolic link is rejected", null, ["TEST-001"]);
+        await StageNamedPathAsync(root, skippedTest);
+        await GitlinkRefusalAsync(root);
     }
 
     // A staged path named like a stage of another path is read as itself, not as stage 0 of Foo.cs. Control, with no
@@ -597,55 +597,55 @@ static class StagedSourceHarness
     // the skip in 0:Foo.cs and not from a read that failed. The control also holds a committed file literally named
     // :0:Foo.cs, which would make the read ambiguous without its closing "--", and runs with GIT_TRACE=1, so the trace
     // line of a successful read shows that git's standard error reaches the output.
-    static void StageNamedPath(string root, string skippedTest)
+    private static async Task StageNamedPathAsync(string root, string skippedTest)
     {
         const string label = "a staged skip in a file named 0:Foo.cs beside a clean Foo.cs is rejected";
-        Harness.EmptyRepository(root);
-        File.WriteAllText(Path.Combine(root, ":0:Foo.cs"), "// ordinary source");
+        await Harness.EmptyRepositoryAsync(root);
+        await File.WriteAllTextAsync(Path.Combine(root, ":0:Foo.cs"), "// ordinary source");
         // A leading colon is pathspec magic, so the literal name is staged as :(literal):0:Foo.cs.
-        CommitToHead(root, ":(literal):0:Foo.cs");
-        Place(root, "Foo.cs", Placement.Staged, "// ordinary source");
-        Place(root, "0:Foo.cs", Placement.Staged, "// ordinary source");
-        var clean = Harness.Execute(root, Harness.Shell, [Harness.Hook], requireSuccess: false,
+        await CommitToHeadAsync(root, ":(literal):0:Foo.cs");
+        await PlaceAsync(root, "Foo.cs", Placement.Staged, "// ordinary source");
+        await PlaceAsync(root, "0:Foo.cs", Placement.Staged, "// ordinary source");
+        var clean = await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook], requireSuccess: false,
             new Dictionary<string, string> { ["GIT_TRACE"] = "1" });
         if (clean.ExitCode != 0 || !clean.Output.Contains("Anvil snapshot 0.ts: 0:Foo.cs\n", StringComparison.Ordinal) ||
             !clean.Output.Contains("Anvil snapshot 1.ts: Foo.cs\n", StringComparison.Ordinal) ||
             !clean.Output.Contains("\"summary\"", StringComparison.Ordinal) ||
             !clean.Output.Contains("trace: built-in: git show :0:Foo.cs --", StringComparison.Ordinal))
             throw new InvalidOperationException($"FAIL staged-source: {label}: control: {clean.ExitCode}\n{clean.Output}");
-        Harness.EmptyRepository(root);
-        Place(root, "Foo.cs", Placement.Staged, "// ordinary source");
-        Place(root, "0:Foo.cs", Placement.Staged, skippedTest);
-        RequireOutput(root, label, null, ["TEST-001"]);
+        await Harness.EmptyRepositoryAsync(root);
+        await PlaceAsync(root, "Foo.cs", Placement.Staged, "// ordinary source");
+        await PlaceAsync(root, "0:Foo.cs", Placement.Staged, skippedTest);
+        await RequireOutputAsync(root, label, null, ["TEST-001"]);
     }
 
     // A gitlink at a scanned path has no content git can show: one refusal line names the path and carries git's own
     // error, taken from real git in the same repository. The error occurs once in the output, so the tool captured it
     // rather than passing git's message through.
-    static void GitlinkRefusal(string root)
+    private static async Task GitlinkRefusalAsync(string root)
     {
         const string label = "a staged gitlink at a scanned path is a refusal naming the path and git's error";
         const string refusal = "CheckStagedTests: the staged content of Module.cs could not be read";
-        Harness.EmptyRepository(root);
-        Harness.Execute(root, "git", ["update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,Module.cs"]);
-        var shown = Harness.Execute(root, "git", ["show", ":0:Module.cs", "--"], requireSuccess: false);
+        await Harness.EmptyRepositoryAsync(root);
+        await Harness.ExecuteAsync(root, "git", ["update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,Module.cs"]);
+        var shown = await Harness.ExecuteAsync(root, "git", ["show", ":0:Module.cs", "--"], requireSuccess: false);
         var gitLine = shown.Output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "";
-        var result = Harness.Execute(root, Harness.Shell, [Harness.Hook], requireSuccess: false);
+        var result = await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook], requireSuccess: false);
         var refusalLine = result.Output.Split('\n').FirstOrDefault(line => line.StartsWith(refusal, StringComparison.Ordinal)) ?? "";
         if (shown.ExitCode == 0 || gitLine.Length == 0 || result.ExitCode == 0 ||
             !refusalLine.Contains(gitLine, StringComparison.Ordinal) || Occurrences(result.Output, gitLine) != 1 ||
             result.Output.Contains("Unhandled exception", StringComparison.Ordinal))
             throw new InvalidOperationException($"FAIL staged-source: {label}: {result.ExitCode}\ngit show: {shown.Output}\n{result.Output}");
-        TracedGitlinkRefusal(root, label, refusal, gitLine);
+        await TracedGitlinkRefusalAsync(root, label, refusal, gitLine);
         Harness.Pass($"staged-source: {label}");
     }
 
     // With GIT_TRACE=1 the failing read writes a trace line before git's error. The refusal is still one line, carrying
     // both joined by "; ", and no other line holds either.
-    static void TracedGitlinkRefusal(string root, string label, string refusal, string gitLine)
+    private static async Task TracedGitlinkRefusalAsync(string root, string label, string refusal, string gitLine)
     {
         const string carries = "so the commit is refused: ";
-        var result = Harness.Execute(root, Harness.Shell, [Harness.Hook], requireSuccess: false,
+        var result = await Harness.ExecuteAsync(root, Harness.Shell, [Harness.Hook], requireSuccess: false,
             new Dictionary<string, string> { ["GIT_TRACE"] = "1" });
         var lines = result.Output.Split('\n');
         var refusals = lines.Where(line => line.StartsWith(refusal, StringComparison.Ordinal)).ToArray();
@@ -658,23 +658,23 @@ static class StagedSourceHarness
             throw new InvalidOperationException($"FAIL staged-source: {label}: with GIT_TRACE=1: {result.ExitCode}\n{result.Output}");
     }
 
-    static int Occurrences(string text, string fragment) =>
+    private static int Occurrences(string text, string fragment) =>
         (text.Length - text.Replace(fragment, "", StringComparison.Ordinal).Length) / fragment.Length;
 
     // Outside any repository, and with no git on the child's PATH, the tool refuses with the query and the error. Both
     // cases build their own conditions, so neither depends on where this harness or the toolchain is installed.
-    static void UnusableGit(string root)
+    private static async Task UnusableGitAsync(string root)
     {
-        Harness.EmptyRepository(root);
+        await Harness.EmptyRepositoryAsync(root);
         var outside = Directory.CreateTempSubdirectory("anvil-policy-outside-");
         var withoutGit = Directory.CreateTempSubdirectory("anvil-policy-no-git-");
         // Both are attempted; a failed cleanup is reported and fails the run without replacing the case's own failure.
         try
         {
-            RequireOutput(outside.FullName, "outside any repository the tool refuses, naming the query",
+            await RequireOutputAsync(outside.FullName, "outside any repository the tool refuses, naming the query",
                 new Dictionary<string, string> { ["GIT_CEILING_DIRECTORIES"] = outside.Parent!.FullName },
                 ["a git query failed", "git rev-parse --show-toplevel", "not a git repository"], Path.Combine(root, Harness.Hook));
-            RequireOutput(root, "a git that cannot be started is a refusal, naming the query",
+            await RequireOutputAsync(root, "a git that cannot be started is a refusal, naming the query",
                 new Dictionary<string, string> { ["PATH"] = PathWithoutGit(withoutGit.FullName) },
                 ["a git query failed", "git rev-parse --show-toplevel", "git could not be started"]);
         }
@@ -690,7 +690,7 @@ static class StagedSourceHarness
     // The child's whole PATH: the given directory, holding only a link to the dotnet at the root of the runtime this
     // harness runs on (<root>/shared/Microsoft.NETCore.App/<version>/). The hook runs under /bin/sh by its full path,
     // so the child needs nothing else. If git were to start all the same, the case fails for want of the refusal text.
-    static string PathWithoutGit(string directory)
+    private static string PathWithoutGit(string directory)
     {
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var host = Path.Combine(Path.GetFullPath(Path.Combine(runtime, "..", "..", "..")), "dotnet");
@@ -701,43 +701,43 @@ static class StagedSourceHarness
     }
 
     // Runs the hook and requires a non-zero exit with every fragment in its output.
-    static void RequireOutput(string directory, string label, IReadOnlyDictionary<string, string>? environment, string[] fragments,
+    private static async Task RequireOutputAsync(string directory, string label, IReadOnlyDictionary<string, string>? environment, string[] fragments,
         string hook = Harness.Hook)
     {
-        var result = Harness.Execute(directory, Harness.Shell, [hook], requireSuccess: false, environment);
+        var result = await Harness.ExecuteAsync(directory, Harness.Shell, [hook], requireSuccess: false, environment);
         if (result.ExitCode == 0 || !fragments.All(fragment => result.Output.Contains(fragment, StringComparison.Ordinal)))
             throw new InvalidOperationException($"FAIL staged-source: {label}: {result.ExitCode}\n{result.Output}");
         Harness.Pass($"staged-source: {label}");
     }
 
-    static void Place(string root, string path, Placement placement, string content)
+    private static async Task PlaceAsync(string root, string path, Placement placement, string content)
     {
         var full = Path.Combine(root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        File.WriteAllText(full, content);
+        await File.WriteAllTextAsync(full, content);
         switch (placement)
         {
             case Placement.OnDisk:
                 break;
             case Placement.Staged:
-                Harness.Execute(root, "git", ["add", "--", path]);
+                await Harness.ExecuteAsync(root, "git", ["add", "--", path]);
                 break;
             case Placement.IntentToAdd:
-                Harness.Execute(root, "git", ["add", "-N", "--", path]);
+                await Harness.ExecuteAsync(root, "git", ["add", "-N", "--", path]);
                 break;
             case Placement.DeletedFromHead:
-                CommitToHead(root, path);
-                Harness.Execute(root, "git", ["rm", "-q", "--", path]);
+                await CommitToHeadAsync(root, path);
+                await Harness.ExecuteAsync(root, "git", ["rm", "-q", "--", path]);
                 break;
             case Placement.RenamedFromHead:
-                CommitToHead(root, path);
-                Harness.Execute(root, "git", ["mv", "--", path, path + ".txt"]);
+                await CommitToHeadAsync(root, path);
+                await Harness.ExecuteAsync(root, "git", ["mv", "--", path, path + ".txt"]);
                 break;
             case Placement.TypeChangedFromHead:
-                CommitToHead(root, path);
+                await CommitToHeadAsync(root, path);
                 File.Delete(full);
                 File.CreateSymbolicLink(full, "elsewhere");
-                Harness.Execute(root, "git", ["add", "--", path]);
+                await Harness.ExecuteAsync(root, "git", ["add", "--", path]);
                 break;
             default:
                 throw new InvalidOperationException("Unsupported placement.");
@@ -745,19 +745,19 @@ static class StagedSourceHarness
     }
 
     // The file becomes the content of a base commit, made with plumbing so that no hook runs.
-    static void CommitToHead(string root, string path)
+    private static async Task CommitToHeadAsync(string root, string path)
     {
-        Harness.Execute(root, "git", ["add", "--", path]);
-        var tree = Harness.Execute(root, "git", ["write-tree"]).Output.Trim();
-        var commit = Harness.Execute(root, "git", ["commit-tree", tree, "-m", "base"]).Output.Trim();
-        Harness.Execute(root, "git", ["update-ref", "refs/heads/with-base", commit]);
-        Harness.Execute(root, "git", ["symbolic-ref", "HEAD", "refs/heads/with-base"]);
+        await Harness.ExecuteAsync(root, "git", ["add", "--", path]);
+        var tree = (await Harness.ExecuteAsync(root, "git", ["write-tree"])).Output.Trim();
+        var commit = (await Harness.ExecuteAsync(root, "git", ["commit-tree", tree, "-m", "base"])).Output.Trim();
+        await Harness.ExecuteAsync(root, "git", ["update-ref", "refs/heads/with-base", commit]);
+        await Harness.ExecuteAsync(root, "git", ["symbolic-ref", "HEAD", "refs/heads/with-base"]);
     }
 
     // A failed query exits non-zero and its output carries every expected fragment: the header, the query and git's own
     // error. A refusal lists exactly the expected files under the rule's message, with no skip-rule finding. A pass
     // exits zero and its output carries the rule's self-check line.
-    static bool Holds(RealCase test, Result result)
+    private static bool Holds(RealCase test, Result result)
     {
         bool Says(string text) => result.Output.Contains(text, StringComparison.Ordinal);
         if (test.FailureSays is { } fragments) return result.ExitCode != 0 && fragments.All(Says);
@@ -767,31 +767,31 @@ static class StagedSourceHarness
     }
 
     // The names the tool refused: the lines it prints between "Not staged:" and "End of the list.", each indented by two.
-    static IEnumerable<string> Listed(string output) => output.Split('\n')
+    private static IEnumerable<string> Listed(string output) => output.Split('\n')
         .SkipWhile(line => line != "Not staged:").Skip(1).TakeWhile(line => line != "End of the list.")
         .Select(line => line.Length > 2 ? line[2..] : line).Order(StringComparer.Ordinal);
 }
 
 [System.Text.Json.Serialization.JsonSerializable(typeof(Case[]))]
-sealed partial class FixtureContext : System.Text.Json.Serialization.JsonSerializerContext;
+internal sealed partial class FixtureContext : System.Text.Json.Serialization.JsonSerializerContext;
 
-enum Route { Auto, BuildReview, BuildOneshot, CodeReviewNoSpec, CodeReviewFull, ReviewEngineering, ReviewPartial }
-enum Problem { UnsupportedField, InvalidShape, MissingLayer, EmptyInstruction, DuplicateId, MissingPolicy, MissingHook, PolicyNeedsManualCheck, UntrackedPolicy }
-sealed record Finding(Problem Kind, string Detail);
-sealed record BmadResult(List<Finding> Findings, List<string> Conditions);
+internal enum Route { Auto, BuildReview, BuildOneshot, CodeReviewNoSpec, CodeReviewFull, ReviewEngineering, ReviewPartial }
+internal enum Problem { UnsupportedField, InvalidShape, MissingLayer, EmptyInstruction, DuplicateId, MissingPolicy, MissingHook, PolicyNeedsManualCheck, UntrackedPolicy }
+internal sealed record Finding(Problem Kind, string Detail);
+internal sealed record BmadResult(List<Finding> Findings, List<string> Conditions);
 
-static class CustomizationCheck
+internal static class CustomizationCheck
 {
-    static readonly string[] Policies = ["bmad-loop-protocol.md", "project-engineering-contract.md",
+    private static readonly string[] Policies = ["bmad-loop-protocol.md", "project-engineering-contract.md",
         "element-free-engine-design.md", "element-free-engine-review.md"];
     // The role cards the prompts cite and the spec template the spec customization names: a worktree without them cannot run the loop.
-    static readonly string[] Companions = ["role-cards.md", "bmad-spec-template.md"];
-    static readonly string[] CommonLayers = ["blind-hunter", "edge-case-hunter", "verification-gap", "element-free-engine"];
-    const string MaintainabilityHook = "--maintainability --project-root";
+    private static readonly string[] Companions = ["role-cards.md", "bmad-spec-template.md"];
+    private static readonly string[] CommonLayers = ["blind-hunter", "edge-case-hunter", "verification-gap", "element-free-engine"];
+    private const string MaintainabilityHook = "--maintainability --project-root";
     // The same run's coupling check is mandatory on every approving route and must be stated as such.
-    const string CouplingHook = "Balanced coupling is mandatory";
+    private const string CouplingHook = "Balanced coupling is mandatory";
 
-    public static int Run(string[] args)
+    public static async Task<int> RunAsync(string[] args)
     {
         try
         {
@@ -817,17 +817,17 @@ static class CustomizationCheck
                 throw new ArgumentException("ReviewPartial requires --lenses with the exact selected IDs.");
             if (selected.Length != 0 && route != Route.ReviewPartial)
                 throw new ArgumentException("--lenses is only valid for ReviewPartial.");
-            if (selfTest) return SelfTest(root);
+            if (selfTest) return await SelfTest(root);
             var routes = route is { } one ? new[] { one } : Enum.GetValues<Route>().Where(r => r != Route.ReviewPartial);
-            var untracked = UntrackedPolicies(path => IndexStatus(root, path)).ToArray();
-            foreach (var finding in untracked) Console.Error.WriteLine($"Policy: {finding.Kind}: {finding.Detail}");
+            var untracked = await UntrackedPoliciesAsync(path => IndexStatusAsync(root, path));
+            foreach (var finding in untracked) await Console.Error.WriteLineAsync($"Policy: {finding.Kind}: {finding.Detail}");
             var failures = untracked.Length;
             foreach (var current in routes)
             {
                 var skill = Skill(current);
-                var (schema, effective) = Load(root, skill);
+                var (schema, effective) = await LoadAsync(root, skill);
                 var result = Validate(schema, effective, current, selected, PolicyResolver(root, skill));
-                foreach (var finding in result.Findings) Console.Error.WriteLine($"{current}: {finding.Kind}: {finding.Detail}");
+                foreach (var finding in result.Findings) await Console.Error.WriteLineAsync($"{current}: {finding.Kind}: {finding.Detail}");
                 foreach (var condition in result.Conditions) Console.WriteLine($"{current}: semantic condition review required: {condition}");
                 Console.WriteLine($"{current}: structural findings={result.Findings.Count}");
                 failures += result.Findings.Count;
@@ -838,12 +838,12 @@ static class CustomizationCheck
         catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException or InvalidOperationException
             or JsonException or IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine("Customization check refused: " + error.Message);
+            await Console.Error.WriteLineAsync("Customization check refused: " + error.Message);
             return 1;
         }
     }
 
-    static string Skill(Route route) => route switch
+    private static string Skill(Route route) => route switch
     {
         Route.Auto => "bmad-build-auto",
         Route.BuildReview or Route.BuildOneshot => "bmad-build",
@@ -852,38 +852,38 @@ static class CustomizationCheck
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 
-    static (JsonObject Schema, JsonObject Effective) Load(string root, string skill)
+    private static async Task<(JsonObject Schema, JsonObject Effective)> LoadAsync(string root, string skill)
     {
         var skillRoot = Path.Combine(root, ".agents", "skills", skill);
         foreach (var suffix in new[] { ".toml", ".user.toml" })
             if (File.Exists(Path.Combine(skillRoot, "_bmad", "custom", skill + suffix)))
                 throw new InvalidOperationException("Base-schema root contains an override: " + skillRoot);
         // Explicit project root prevents the resolver's cwd-based override discovery.
-        return (Resolve(root, skillRoot, skillRoot), Resolve(root, skillRoot, root));
+        return (await ResolveAsync(root, skillRoot, skillRoot), await ResolveAsync(root, skillRoot, root));
     }
 
-    static JsonObject Resolve(string root, string skillRoot, string projectRoot) =>
-        ParseResult(Command("uv", ["run", Path.Combine(root, "_bmad/scripts/resolve_customization.py"),
+    private static async Task<JsonObject> ResolveAsync(string root, string skillRoot, string projectRoot) =>
+        ParseResult(await CommandAsync("uv", ["run", Path.Combine(root, "_bmad/scripts/resolve_customization.py"),
             "--skill", skillRoot, "--project-root", projectRoot]));
 
-    static (int ExitCode, string Output, string Error) Command(string executable, string[] arguments)
+    private static async Task<(int ExitCode, string Output, string Error)> CommandAsync(string executable, string[] arguments)
     {
         var info = new ProcessStartInfo(executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Cannot start resolver.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        return (process.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, await error);
     }
 
-    static JsonObject ParseResult((int ExitCode, string Output, string Error) process)
+    private static JsonObject ParseResult((int ExitCode, string Output, string Error) process)
     {
         if (process.ExitCode != 0) throw new InvalidOperationException($"Resolver exit {process.ExitCode}: {process.Error}");
         return JsonNode.Parse(process.Output) as JsonObject ?? throw new JsonException("Resolver output must be an object.");
     }
 
-    static bool Readable(string path)
+    private static bool Readable(string path)
     {
         try { using var input = File.OpenRead(path); return true; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
@@ -897,7 +897,7 @@ static class CustomizationCheck
         return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    static bool PolicyReadable(string path, Func<string, bool> readable)
+    private static bool PolicyReadable(string path, Func<string, bool> readable)
     {
         var absolute = Path.GetFullPath(path);
         var prefix = Path.GetPathRoot(absolute)!;
@@ -906,7 +906,7 @@ static class CustomizationCheck
         return matches.Length > 0 && matches.All(readable);
     }
 
-    static bool MatchSegment(string pattern, string name)
+    private static bool MatchSegment(string pattern, string name)
     {
         var expression = new System.Text.StringBuilder("\\A");
         for (var index = 0; index < pattern.Length; index++)
@@ -944,7 +944,7 @@ static class CustomizationCheck
         return System.Text.RegularExpressions.Regex.IsMatch(name, expression.ToString(), options);
     }
 
-    static IEnumerable<string> MatchFiles(string directory, string[] parts, int index)
+    private static IEnumerable<string> MatchFiles(string directory, string[] parts, int index)
     {
         if (index == parts.Length)
         {
@@ -973,16 +973,16 @@ static class CustomizationCheck
         }
     }
 
-    static string Expand(string path, string root, string skill)
+    private static string Expand(string path, string root, string skill)
     {
         var expanded = path.Replace("{project-root}", root, StringComparison.Ordinal)
             .Replace("{skill-root}", Path.Combine(root, ".agents", "skills", skill), StringComparison.Ordinal);
         return Path.IsPathRooted(expanded) ? expanded : Path.Combine(root, expanded);
     }
 
-    static string Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : "";
+    private static string Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : "";
 
-    static BmadResult Validate(JsonObject schema, JsonObject effective, Route route, string[] selected, Func<string, bool> readable)
+    private static BmadResult Validate(JsonObject schema, JsonObject effective, Route route, string[] selected, Func<string, bool> readable)
     {
         var errors = new List<Finding>();
         var conditions = new List<string>();
@@ -1025,7 +1025,7 @@ static class CustomizationCheck
         return new(errors, conditions);
     }
 
-    static void CheckPolicies(JsonObject workflow, Func<string, bool> readable, List<Finding> errors)
+    private static void CheckPolicies(JsonObject workflow, Func<string, bool> readable, List<Finding> errors)
     {
         void Add(Problem kind, string detail) => errors.Add(new(kind, detail));
         var facts = (workflow["persistent_facts"] as JsonArray ?? []).Select(Text).ToArray();
@@ -1044,7 +1044,7 @@ static class CustomizationCheck
             { Add(Problem.MissingPolicy, reference); }
     }
 
-    static void CheckHooks(JsonObject workflow, Route route, List<Finding> errors)
+    private static void CheckHooks(JsonObject workflow, Route route, List<Finding> errors)
     {
         void Add(Problem kind, string detail) => errors.Add(new(kind, detail));
         var hooks = string.Join("\n", (workflow["activation_steps_prepend"] as JsonArray ?? []).Select(Text));
@@ -1061,21 +1061,21 @@ static class CustomizationCheck
 
     // Every route loads the protocol and runs VerifyPolicy. Every approving route also runs the maintainability gate (E9);
     // an exact partial lens review grants no approval, so it needs no gate.
-    static string[] RequiredMarkers(Route route) => route == Route.ReviewPartial
+    private static string[] RequiredMarkers(Route route) => route == Route.ReviewPartial
         ? ["bmad-loop-protocol.md", "VerifyPolicy.cs"]
         : ["bmad-loop-protocol.md", "VerifyPolicy.cs", MaintainabilityHook, CouplingHook];
 
     // The maintainability gate and its mandatory coupling check are required on approving routes, not on an exact partial
     // lens review.
-    static int GateHookFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
+    private static async Task<int> GateHookFixturesAsync(string root, JsonObject schema, Func<JsonObject> fixture)
     {
         MissingGateRefused(schema, fixture());
         MissingCouplingRefused(schema, fixture());
-        PartialNeedsNoGate(root);
+        await PartialNeedsNoGateAsync(root);
         return 3;
     }
 
-    static void MissingGateRefused(JsonObject schema, JsonObject input)
+    private static void MissingGateRefused(JsonObject schema, JsonObject input)
     {
         var prepend = (JsonArray)input["workflow"]!["activation_steps_prepend"]!;
         foreach (var step in prepend.Where(step => Text(step).Contains(MaintainabilityHook, StringComparison.Ordinal)).ToArray())
@@ -1087,7 +1087,7 @@ static class CustomizationCheck
     }
 
     // The gate command alone is not enough: a hook that no longer states coupling is mandatory is refused.
-    static void MissingCouplingRefused(JsonObject schema, JsonObject input)
+    private static void MissingCouplingRefused(JsonObject schema, JsonObject input)
     {
         var prepend = (JsonArray)input["workflow"]!["activation_steps_prepend"]!;
         for (var i = 0; i < prepend.Count; i++)
@@ -1097,9 +1097,9 @@ static class CustomizationCheck
         Console.WriteLine("PASS missing mandatory coupling hook refused");
     }
 
-    static void PartialNeedsNoGate(string root)
+    private static async Task PartialNeedsNoGateAsync(string root)
     {
-        var (partialSchema, partial) = Load(root, Skill(Route.ReviewPartial));
+        var (partialSchema, partial) = await LoadAsync(root, Skill(Route.ReviewPartial));
         ((JsonObject)partial["workflow"]!)["activation_steps_prepend"] = new JsonArray(
             ((JsonArray)partial["workflow"]!["activation_steps_prepend"]!).Select(Text)
                 .Where(step => !step.Contains(MaintainabilityHook, StringComparison.Ordinal))
@@ -1109,7 +1109,7 @@ static class CustomizationCheck
         Console.WriteLine("PASS partial review control needs no maintainability gate");
     }
 
-    static void CheckShape(JsonObject schema, JsonObject value, string prefix, List<Finding> errors)
+    private static void CheckShape(JsonObject schema, JsonObject value, string prefix, List<Finding> errors)
     {
         foreach (var (key, node) in value)
         {
@@ -1147,25 +1147,28 @@ static class CustomizationCheck
     }
 
     // The resolver Run uses: a referenced policy must be inside this checkout and readable.
-    static Func<string, bool> PolicyResolver(string root, string skill) =>
+    private static Func<string, bool> PolicyResolver(string root, string skill) =>
         path => InCheckout(root, Expand(path, root, skill)) && PolicyReadable(Expand(path, root, skill), Readable);
 
-    static int IndexStatus(string root, string path) =>
-        Command("git", ["-C", root, "ls-files", "--error-unmatch", "--", path]).ExitCode;
+    private static async Task<int> IndexStatusAsync(string root, string path) =>
+        (await CommandAsync("git", ["-C", root, "ls-files", "--error-unmatch", "--", path])).ExitCode;
 
     // Every required policy file must be in git's index for this checkout: an untracked file is absent from every other
     // worktree. Exit 0 is tracked and exit 1 is not; any other answer cannot be judged and refuses the check.
-    static IEnumerable<Finding> UntrackedPolicies(Func<string, int> status) => Policies.Concat(Companions)
-        .Select(file => "_bmad/custom/" + file)
-        .Where(path => status(path) switch
-        {
-            0 => false,
-            1 => true,
-            var code => throw new InvalidOperationException($"Cannot determine whether {path} is tracked (git exit {code}).")
-        })
-        .Select(path => new Finding(Problem.UntrackedPolicy, path));
+    private static async Task<Finding[]> UntrackedPoliciesAsync(Func<string, Task<int>> status)
+    {
+        var findings = new List<Finding>();
+        foreach (var path in Policies.Concat(Companions).Select(file => "_bmad/custom/" + file))
+            switch (await status(path))
+            {
+                case 0: break;
+                case 1: findings.Add(new(Problem.UntrackedPolicy, path)); break;
+                case var code: throw new InvalidOperationException($"Cannot determine whether {path} is tracked (git exit {code}).");
+            }
+        return [.. findings];
+    }
 
-    static int CheckoutFixtures(string root, JsonObject schema, Func<JsonObject> fixture)
+    private static async Task<int> CheckoutFixturesAsync(string root, JsonObject schema, Func<JsonObject> fixture)
     {
         var resolver = PolicyResolver(root, Skill(Route.Auto));
         // A readable file that exists outside the checkout, so only the checkout rule can refuse it.
@@ -1182,19 +1185,19 @@ static class CustomizationCheck
         }
         finally { File.Delete(elsewhere); }
         Console.WriteLine("PASS policy reference outside the checkout refused; inside control accepted");
-        if (UntrackedPolicies(path => path.EndsWith("/role-cards.md", StringComparison.Ordinal) ? 1 : 0).ToArray() is not
+        if (await UntrackedPoliciesAsync(path => Task.FromResult(path.EndsWith("/role-cards.md", StringComparison.Ordinal) ? 1 : 0)) is not
             [{ Kind: Problem.UntrackedPolicy, Detail: "_bmad/custom/role-cards.md" }])
             throw new InvalidOperationException("Fixture failed: untracked policy reported");
         Console.WriteLine("PASS untracked policy reported; tracked controls accepted");
         var refused = false;
-        try { _ = UntrackedPolicies(_ => 128).ToArray(); }
+        try { await UntrackedPoliciesAsync(_ => Task.FromResult(128)); }
         catch (InvalidOperationException) { refused = true; }
         if (!refused) throw new InvalidOperationException("Fixture failed: undetermined tracking state refused");
         Console.WriteLine("PASS undetermined tracking state refused");
         return OutsideCheckoutFixture(root) + 3;
     }
 
-    static int OutsideCheckoutFixture(string root)
+    private static int OutsideCheckoutFixture(string root)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(root))!;
         var inside = InCheckout(root, Path.Combine(root, "_bmad/custom/bmad-loop-protocol.md"));
@@ -1205,9 +1208,9 @@ static class CustomizationCheck
         return 1;
     }
 
-    static int SelfTest(string root)
+    private static async Task<int> SelfTest(string root)
     {
-        var (schema, effective) = Load(root, Skill(Route.Auto));
+        var (schema, effective) = await LoadAsync(root, Skill(Route.Auto));
         var count = 0;
         void Expect(string name, JsonObject input, Problem? problem, Func<string, bool>? readable = null)
         {
@@ -1226,7 +1229,7 @@ static class CustomizationCheck
         input = Fixture(); First(input)["invented_field"] = ""; Expect("unsupported layer field refused", input, Problem.UnsupportedField);
         input = Fixture(); First(input)["instruction"] = 1; Expect("non-string instruction refused", input, Problem.InvalidShape);
         input = Fixture(); input["workflow"]!["activation_steps_prepend"] = new JsonArray(); Expect("missing hook refused", input, Problem.MissingHook);
-        count += GateHookFixtures(root, schema, Fixture);
+        count += await GateHookFixturesAsync(root, schema, Fixture);
         Expect("unreadable policy refused", Fixture(), Problem.MissingPolicy, _ => false);
         input = Fixture(); input["workflow"]!["persistent_facts"] = new JsonArray(); Expect("missing policy reference refused", input, Problem.MissingPolicy);
         input = Fixture(); First(input)["when"] = "Unresolved external condition";
@@ -1234,7 +1237,7 @@ static class CustomizationCheck
         if (conditional.Findings.Count != 0 || !conditional.Conditions.Any(c => c.Contains("Unresolved external condition", StringComparison.Ordinal)))
             throw new InvalidOperationException("Condition must be exposed for semantic review.");
         Console.WriteLine("PASS condition exposed, never evaluated"); count++;
-        var (lensSchema, lenses) = Load(root, Skill(Route.ReviewPartial));
+        var (lensSchema, lenses) = await LoadAsync(root, Skill(Route.ReviewPartial));
         foreach (var item in (JsonArray)lenses["workflow"]!["lenses"]!)
             if (Text(item!["code"]) == "element-free-engine") item!["instruction"] = "";
         if (Validate(lensSchema, lenses, Route.ReviewPartial, ["prose"], _ => true).Findings.Count != 0 ||
@@ -1243,7 +1246,7 @@ static class CustomizationCheck
         Console.WriteLine("PASS partial lens set preserved; engineering approval checks its auditor"); count++;
         try { ParseResult((0, "{invalid", "")); throw new InvalidOperationException("Malformed JSON accepted."); }
         catch (JsonException) { Console.WriteLine("PASS malformed JSON refused"); count++; }
-        var failed = Command("uv", ["run", Path.Combine(root, "_bmad/scripts/resolve_customization.py"), "--invalid-fixture-option"]);
+        var failed = await CommandAsync("uv", ["run", Path.Combine(root, "_bmad/scripts/resolve_customization.py"), "--invalid-fixture-option"]);
         if (failed.ExitCode == 0) throw new InvalidOperationException("Resolver failure fixture unexpectedly succeeded.");
         var refused = false;
         try { ParseResult(failed); }
@@ -1272,11 +1275,11 @@ static class CustomizationCheck
         if (PolicyReadable(Path.Combine(root, "_bmad/custom/*.md"), _ => ++readableCalls != 2) || readableCalls != 2)
             throw new InvalidOperationException("Glob with an unreadable matched file accepted.");
         Console.WriteLine("PASS unreadable match refuses whole glob"); count++;
-        count += CheckoutFixtures(root, schema, Fixture);
+        count += await CheckoutFixturesAsync(root, schema, Fixture);
 
-        void RouteFixture(Route requiredRoute, Route controlRoute, string collection, string id)
+        async Task RouteFixtureAsync(Route requiredRoute, Route controlRoute, string collection, string id)
         {
-            var (routeSchema, original) = Load(root, Skill(requiredRoute));
+            var (routeSchema, original) = await LoadAsync(root, Skill(requiredRoute));
             foreach (var empty in new[] { false, true })
             {
                 var fixture = (JsonObject)original.DeepClone();
@@ -1291,8 +1294,8 @@ static class CustomizationCheck
                 Console.WriteLine($"PASS {requiredRoute} {expected} {id}; {controlRoute} control"); count++;
             }
         }
-        RouteFixture(Route.CodeReviewFull, Route.CodeReviewNoSpec, "review_layers", "acceptance-auditor");
-        RouteFixture(Route.BuildOneshot, Route.BuildReview, "oneshot_review_layers", "element-free-engine");
+        await RouteFixtureAsync(Route.CodeReviewFull, Route.CodeReviewNoSpec, "review_layers", "acceptance-auditor");
+        await RouteFixtureAsync(Route.BuildOneshot, Route.BuildReview, "oneshot_review_layers", "element-free-engine");
         Console.WriteLine($"Fixtures: Passed: {count}, Failed: 0, Skipped: 0. Configuration inputs only; no agent execution.");
         return 0;
     }
@@ -1313,29 +1316,29 @@ static class CustomizationCheck
 /// canary method that breaks every limit must be reported for every rule, and the same method in a test project for
 /// none, so a run whose injection or test exclusion silently failed cannot pass.
 /// </summary>
-static partial class MaintainabilityGate
+internal static partial class MaintainabilityGate
 {
-    const string AnalyzerPackage = "SonarAnalyzer.CSharp";
-    const string AnalyzerVersion = "10.38.0.16364";
-    const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
-    const string CognitiveRule = "S3776";
+    private const string AnalyzerPackage = "SonarAnalyzer.CSharp";
+    private const string AnalyzerVersion = "10.38.0.16364";
+    private const string AnalyzerSha256 = "EB341842F0F2B76D4BD51888FEABD63B30137640577B394C787E0B4A494FF68A";
+    private const string CognitiveRule = "S3776";
 
     internal sealed record Build(string Label, string[] Arguments, bool Coupling);
 
-    public static int Run(string[] args) => Guard("Maintainability gate", "--maintainability", args, Gate);
+    public static Task<int> RunAsync(string[] args) => GuardAsync("Maintainability gate", "--maintainability", args, GateAsync);
 
     /// <summary>Writes the list from a gate run. It can remove entries and lower scores, never the reverse.</summary>
-    public static int WriteList(string[] args) => Guard("Complexity list", "--write-complexity-list", args, (root, work) =>
+    public static Task<int> WriteListAsync(string[] args) => GuardAsync("Complexity list", "--write-complexity-list", args, async (root, work) =>
     {
-        var scores = Score(root, work, []);
-        var list = ComplexityList.Shrink(scores, ComplexityList.Published(root));
+        var scores = await ScoreAsync(root, work, []);
+        var list = ComplexityList.Shrink(scores, await ComplexityList.PublishedAsync(root));
         ComplexityList.Save(root, list);
         Console.WriteLine($"{ComplexityList.FilePath}: {list.Length} entries");
         return 0;
     });
 
     // Shared entry for both gates: resolve the root, give the gate a temporary folder and refuse on tool failure.
-    internal static int Guard(string name, string operation, string[] args, Func<string, string, int> gate)
+    internal static async Task<int> GuardAsync(string name, string operation, string[] args, Func<string, string, Task<int>> gate)
     {
         try
         {
@@ -1347,24 +1350,24 @@ static partial class MaintainabilityGate
             };
             var work = Directory.CreateTempSubdirectory("maintainability-gate-");
             // The compiler reports real paths, so the root and the work folder are compared as real paths too.
-            try { return gate(CouplingGate.RealPath(root), CouplingGate.RealPath(work.FullName)); }
+            try { return await gate(CouplingGate.RealPath(root), CouplingGate.RealPath(work.FullName)); }
             finally { work.Delete(true); }
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException or BadImageFormatException)
         {
-            Console.Error.WriteLine(name + " refused: " + error.Message);
+            await Console.Error.WriteLineAsync(name +" refused: " + error.Message);
             return 1;
         }
     }
 
-    static int Gate(string root, string work)
+    private static async Task<int> GateAsync(string root, string work)
     {
         ComplexityListSelfCheck.Verify();
         var list = ComplexityList.Load(root);
-        var published = ComplexityList.Published(root);
+        var published = await ComplexityList.PublishedAsync(root);
         var coupling = new List<CouplingGate.Report>();
-        var scores = Score(root, work, coupling);
+        var scores = await ScoreAsync(root, work, coupling);
         var faults = ComplexityList.Judge(scores, list, published);
         foreach (var fault in faults) Console.WriteLine(ComplexityList.Describe(fault));
         var couplingViolations = CouplingGate.Print(coupling);
@@ -1376,16 +1379,16 @@ static partial class MaintainabilityGate
     }
 
     // Every member over a limit, once, with its worst score: conditional code can score differently in each build.
-    static MemberScore[] Score(string root, string work, List<CouplingGate.Report> coupling)
+    private static async Task<MemberScore[]> ScoreAsync(string root, string work, List<CouplingGate.Report> coupling)
     {
         var inventory = Path.Combine(work, "inventory");
-        var targets = WriteInjection(work, inventory, Analyzer(work));
-        Canary(work, targets, inventory);
-        CouplingGate.Canary(work);
+        var targets = WriteInjection(work, inventory, await AnalyzerAsync(work));
+        await CanaryAsync(work, targets, inventory);
+        await CouplingGate.CanaryAsync(work);
         var scores = new List<MemberScore>();
-        foreach (var build in Builds(root, work))
+        await foreach (var build in BuildsAsync(root, work))
         {
-            scores.AddRange(Analyse(root, build, targets, inventory));
+            scores.AddRange(await AnalyseAsync(root, build, targets, inventory));
             // The inventory folder is emptied for each build, so each build's IL is read before the next build runs.
             if (build.Coupling) coupling.Add(CouplingGate.Analyse(root, inventory, CouplingGate.Classify));
         }
@@ -1396,7 +1399,7 @@ static partial class MaintainabilityGate
     }
 
     // The analyzer's diagnostic ID is the boundary string; anything else is refused.
-    static Metric ParseRule(string rule) => rule switch
+    private static Metric ParseRule(string rule) => rule switch
     {
         "CA1505" => Metric.MaintainabilityIndex,
         "CA1502" => Metric.CyclomaticComplexity,
@@ -1405,29 +1408,29 @@ static partial class MaintainabilityGate
     };
 
     // The pinned analyzer, through NuGet's own cache; no project of the repository references it.
-    static string Analyzer(string work)
+    private static async Task<string> AnalyzerAsync(string work)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, "analyzer")).FullName;
         var project = Path.Combine(directory, "analyzer.csproj");
-        File.WriteAllText(project, $"""
+        await File.WriteAllTextAsync(project, $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
               <ItemGroup><PackageDownload Include="{AnalyzerPackage}" Version="[{AnalyzerVersion}]" /></ItemGroup>
             </Project>
             """);
-        var (restored, log) = Execute(directory, "dotnet", ["restore", project, "-nologo", "-v", "q"]);
+        var (restored, log) = await ExecuteAsync(directory, "dotnet", ["restore", project, "-nologo", "-v", "q"]);
         if (restored != 0) throw new InvalidOperationException($"Cannot restore {AnalyzerPackage} {AnalyzerVersion}: {log}");
-        var (read, packages) = Execute(directory, "dotnet", ["msbuild", project, "-getProperty:NuGetPackageRoot"]);
+        var (read, packages) = await ExecuteAsync(directory, "dotnet", ["msbuild", project, "-getProperty:NuGetPackageRoot"]);
         if (read != 0) throw new InvalidOperationException("Cannot read the NuGet package folder: " + packages);
         var path = Path.Combine(packages.Trim(), AnalyzerPackage.ToLowerInvariant(), AnalyzerVersion, "analyzers", AnalyzerPackage + ".dll");
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path)));
         return hash == AnalyzerSha256 ? path
             : throw new InvalidOperationException($"{path} is not the pinned {AnalyzerPackage} {AnalyzerVersion}.");
     }
 
     // The package turns on its other rules by default, and a category setting does not turn them off, so each is named.
     // Its assembly holds every rule ID as a string; an ID missed here fails the build, because warnings are errors.
-    static SortedSet<string> OtherRules(string analyzer)
+    private static SortedSet<string> OtherRules(string analyzer)
     {
         using var image = new PEReader(File.OpenRead(analyzer));
         var reader = image.GetMetadataReader();
@@ -1438,7 +1441,7 @@ static partial class MaintainabilityGate
         return rules;
     }
 
-    static string WriteInjection(string work, string inventory, string analyzer)
+    private static string WriteInjection(string work, string inventory, string analyzer)
     {
         var config = Path.Combine(work, "maintainability.globalconfig");
         var thresholds = Path.Combine(work, "CodeMetricsConfig.txt");
@@ -1475,20 +1478,20 @@ static partial class MaintainabilityGate
         return targets;
     }
 
-    static void Canary(string work, string targets, string inventory)
+    private static async Task CanaryAsync(string work, string targets, string inventory)
     {
-        var reported = Analyse(work, CanaryBuild(work, "Canary", ""), targets, inventory);
+        var reported = await AnalyseAsync(work, CanaryBuild(work, "Canary", ""), targets, inventory);
         foreach (var metric in Enum.GetValues<Metric>())
             foreach (var member in new[] { TopLevel, "Canary.Inner.Score" })
                 if (!reported.Any(score => score.Metric == metric && score.Member == member && score.File == Path.Combine("Canary", "Canary.cs")))
                     throw new InvalidOperationException($"The canary's {member} was not reported for {metric}, so its rule did not run or its name was misread.");
         // The same member in a test project is the control: any report means the test exclusion failed.
-        if (Analyse(work, CanaryBuild(work, "TestCanary", "#:property IsTestProject=true\n"), targets, inventory).Length != 0)
+        if ((await AnalyseAsync(work, CanaryBuild(work, "TestCanary", "#:property IsTestProject=true\n"), targets, inventory)).Length != 0)
             throw new InvalidOperationException("The test-project canary was reported, so test projects are not excluded.");
         Console.WriteLine("PASS canary reported for every metric; test-project canary not reported");
     }
 
-    static Build CanaryBuild(string work, string name, string header)
+    private static Build CanaryBuild(string work, string name, string header)
     {
         var directory = Directory.CreateDirectory(Path.Combine(work, name)).FullName;
         var branches = string.Concat(Enumerable.Range(1, 120).Select(i => $"            if (x == {i}) y += {i} * x % 7;\n"));
@@ -1514,7 +1517,7 @@ static partial class MaintainabilityGate
         return new(name, ["build", file, "--artifacts-path", Path.Combine(work, name + "-artifacts")], Coupling: false);
     }
 
-    internal static IEnumerable<Build> Builds(string root, string work)
+    internal static async IAsyncEnumerable<Build> BuildsAsync(string root, string work)
     {
         // Each project build writes to its own folder under the gate's temporary directory, so the checkout's bin and obj
         // folders, and the normal verification builds and compiler logs made from them, are left as they were. The one
@@ -1528,16 +1531,16 @@ static partial class MaintainabilityGate
             "-p:WasmBuildOnlyAfterPublish=true", "-p:TwoDogAutoImport=false", .. Isolated(work, "web")], Coupling: true);
         // File-based apps reject MSBuild-only switches; a separate artifacts path never overwrites a running app.
         // They have no project references, so coupling reads only the three project builds above.
-        foreach (var app in FileBasedApps(root))
+        foreach (var app in await FileBasedAppsAsync(root))
             yield return new(app, ["build", app, "--artifacts-path", Path.Combine(work, "apps", app)], Coupling: false);
     }
 
-    static string[] Isolated(string work, string label) => ["--artifacts-path", Path.Combine(work, "builds", label)];
+    private static string[] Isolated(string work, string label) => ["--artifacts-path", Path.Combine(work, "builds", label)];
 
     // A file-based app is a C# file whose first line is a #: directive; tracked or new, never ignored.
-    static string[] FileBasedApps(string root)
+    private static async Task<string[]> FileBasedAppsAsync(string root)
     {
-        var (exitCode, output) = Execute(root, "git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.cs"]);
+        var (exitCode, output) = await ExecuteAsync(root, "git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.cs"]);
         if (exitCode != 0) throw new InvalidOperationException("Cannot list repository C# files: " + output);
         return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(path => File.Exists(Path.Combine(root, path)) &&
@@ -1545,9 +1548,9 @@ static partial class MaintainabilityGate
             .Order(StringComparer.Ordinal).ToArray();
     }
 
-    static MemberScore[] Analyse(string root, Build build, string targets, string inventory)
+    private static async Task<MemberScore[]> AnalyseAsync(string root, Build build, string targets, string inventory)
     {
-        var output = Compile(root, build, targets, inventory);
+        var output = await CompileAsync(root, build, targets, inventory);
         MemberScore[] scores = [.. DiagnosticLine().Matches(output).Select(match => ReadScore(root, match))];
         // A changed message would otherwise go unread, and its member unscored.
         var reported = RuleMention().Count(output);
@@ -1555,7 +1558,7 @@ static partial class MaintainabilityGate
             : throw new InvalidOperationException($"{build.Label}: read {scores.Length} of {reported} complexity reports.");
     }
 
-    static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
+    private static MemberScore ReadScore(string root, System.Text.RegularExpressions.Match match)
     {
         int Number(string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
         var file = match.Groups["file"].Value;
@@ -1564,7 +1567,7 @@ static partial class MaintainabilityGate
             Number("score"));
     }
 
-    const string TopLevel = "top-level statements";
+    private const string TopLevel = "top-level statements";
 
     // S3776 reports a position and no name, so every member is named by the source text at its reported position, after
     // the types that hold it. A type is found by its indentation, which the formatting rules fix; a closing brace shows
@@ -1587,18 +1590,18 @@ static partial class MaintainabilityGate
 
     // Rebuilds from scratch with the injected targets, into the build's own output folder; the emptied inventory folder
     // then lists only this build's projects.
-    internal static string Compile(string root, Build build, string targets, string inventory)
+    internal static async Task<string> CompileAsync(string root, Build build, string targets, string inventory)
     {
         if (Directory.Exists(inventory)) Directory.Delete(inventory, true);
         Directory.CreateDirectory(inventory);
         string[] arguments = [.. build.Arguments, "-nologo", "-v", "q", "--no-incremental",
             "-p:CustomAfterMicrosoftCommonTargets=" + targets];
-        var (exitCode, output) = Execute(root, "dotnet", arguments);
+        var (exitCode, output) = await ExecuteAsync(root, "dotnet", arguments);
         return exitCode == 0 ? output : throw new InvalidOperationException(
             $"{build.Label} build failed (exit {exitCode}); the gate scores only a compiling candidate.\n{output}");
     }
 
-    internal static (int ExitCode, string Output) Execute(string directory, string executable, string[] arguments)
+    internal static async Task<(int ExitCode, string Output)> ExecuteAsync(string directory, string executable, string[] arguments)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -1611,9 +1614,9 @@ static partial class MaintainabilityGate
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start " + executable + ".");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
+        await process.WaitForExitAsync();
         // The output is data when the command succeeds, so a warning on the error stream is only part of a failure.
-        return (process.ExitCode, output.GetAwaiter().GetResult() + (process.ExitCode == 0 ? "" : error.GetAwaiter().GetResult()));
+        return (process.ExitCode, await output + (process.ExitCode == 0 ? "" : await error));
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(
@@ -1635,17 +1638,17 @@ static partial class MaintainabilityGate
     private static partial System.Text.RegularExpressions.Regex TypeDeclaration();
 }
 
-enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
+internal enum Metric { MaintainabilityIndex, CyclomaticComplexity, CognitiveComplexity }
 /// <summary>One member over a limit, as a gate build reported it.</summary>
-sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
+internal sealed record MemberScore(Metric Metric, string File, int Line, string Member, int Score);
 /// <summary>One entry of the list: the member, and the score it may not exceed.</summary>
-sealed record ListedMember(string File, string Member, Metric Metric, int Score)
+internal sealed record ListedMember(string File, string Member, Metric Metric, int Score)
 {
     public (string, string, Metric) Key => (File, Member, Metric);
 }
-enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
+internal enum ListFault { OverLimit, OverCeiling, Worse, Improved, NotNeeded, Added, Raised, Repeated }
 /// <summary>One reason to refuse. Listed is the score on the list, or on main's list for Raised.</summary>
-sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
+internal sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Line, string Member, int Score, int? Listed);
 
 /// <summary>
 /// The complexity limits, and the shrinking list of the members that were over them when the owner lowered them
@@ -1654,7 +1657,7 @@ sealed record ComplexityFault(ListFault Kind, Metric Metric, string File, int Li
 /// the list is compared with the one in the commit this checkout shares with origin/main. No entry lifts a member over
 /// the ceilings, which are the limits of 5 November 2026. When the list is empty, delete it and this class's list rules.
 /// </summary>
-static class ComplexityList
+internal static class ComplexityList
 {
     public const string FilePath = "tools/anvil/complexity-list.json";
 
@@ -1667,7 +1670,7 @@ static class ComplexityList
     };
 
     // Cognitive complexity had no limit before, so it has no ceiling.
-    static int? Ceiling(Metric metric) => metric switch
+    private static int? Ceiling(Metric metric) => metric switch
     {
         Metric.MaintainabilityIndex => 20,
         Metric.CyclomaticComplexity => 25,
@@ -1679,11 +1682,11 @@ static class ComplexityList
         $"{Limit(Metric.CyclomaticComplexity)}, S3776 cognitive complexity <= {Limit(Metric.CognitiveComplexity)}";
 
     // How far a score is past a value; a maintainability index gets worse as it falls.
-    static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
+    private static int Past(Metric metric, int score, int value) => metric == Metric.MaintainabilityIndex ? value - score : score - value;
 
     public static int Excess(MemberScore score) => Past(score.Metric, score.Score, Limit(score.Metric));
 
-    static bool OverCeiling(MemberScore score) =>
+    private static bool OverCeiling(MemberScore score) =>
         Ceiling(score.Metric) is { } ceiling && Past(score.Metric, score.Score, ceiling) > 0;
 
     public static ComplexityFault[] Judge(MemberScore[] scores, ListedMember[] list, ListedMember[] published)
@@ -1697,10 +1700,10 @@ static class ComplexityList
     }
 
     // Overloads share a name, so an entry covers only the worst of them; the others must meet the limit.
-    static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
+    private static ILookup<(string, string, Metric), MemberScore> Members(MemberScore[] scores) =>
         scores.OrderByDescending(Excess).ToLookup(score => (score.File, score.Member, score.Metric));
 
-    static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
+    private static IEnumerable<ComplexityFault> JudgeMember(MemberScore[] scores, Dictionary<(string, string, Metric), int> listed)
     {
         var worst = scores[0];
         int? entry = listed.TryGetValue((worst.File, worst.Member, worst.Metric), out var score) ? score : null;
@@ -1708,7 +1711,7 @@ static class ComplexityList
         foreach (var other in scores.Skip(1)) yield return Refuse(ListFault.OverLimit, other, null);
     }
 
-    static ListFault? JudgeScore(MemberScore score, int? listed)
+    private static ListFault? JudgeScore(MemberScore score, int? listed)
     {
         if (OverCeiling(score)) return ListFault.OverCeiling;
         if (listed is not { } value) return ListFault.OverLimit;
@@ -1720,7 +1723,7 @@ static class ComplexityList
         };
     }
 
-    static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
+    private static IEnumerable<ComplexityFault> JudgeEntry(ListedMember entry, ListedMember[] published)
     {
         var before = published.FirstOrDefault(other => other.Key == entry.Key);
         if (before is null) yield return Refuse(ListFault.Added, entry);
@@ -1728,10 +1731,10 @@ static class ComplexityList
             yield return Refuse(ListFault.Raised, entry) with { Listed = before.Score };
     }
 
-    static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
+    private static ComplexityFault Refuse(ListFault kind, MemberScore score, int? listed) =>
         new(kind, score.Metric, score.File, score.Line, score.Member, score.Score, listed);
 
-    static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
+    private static ComplexityFault Refuse(ListFault kind, ListedMember entry) =>
         new(kind, entry.Metric, entry.File, 0, entry.Member, entry.Score, entry.Score);
 
     /// <summary>The list these scores allow: only main's entries, removed or lowered.
@@ -1752,7 +1755,7 @@ static class ComplexityList
         return $"FAIL {Label(fault.Metric)} {place} {fault.Member}: {Reason(fault)}";
     }
 
-    static string Reason(ComplexityFault fault) => fault.Kind switch
+    private static string Reason(ComplexityFault fault) => fault.Kind switch
     {
         ListFault.OverLimit => $"{fault.Score}, limit {Limit(fault.Metric)}, not listed. Simplify it; the list takes no new entries.",
         ListFault.OverCeiling => $"{fault.Score}, over the ceiling {Ceiling(fault.Metric)}, which no entry lifts. Simplify it.",
@@ -1765,7 +1768,7 @@ static class ComplexityList
         _ => throw new ArgumentOutOfRangeException(nameof(fault))
     };
 
-    static string Label(Metric metric) => metric switch
+    private static string Label(Metric metric) => metric switch
     {
         Metric.MaintainabilityIndex => "MI",
         Metric.CyclomaticComplexity => "CC",
@@ -1773,21 +1776,21 @@ static class ComplexityList
         _ => throw new ArgumentOutOfRangeException(nameof(metric))
     };
 
-    static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
+    private static Metric ParseMetric(string label) => Enum.GetValues<Metric>().Where(metric => Label(metric) == label).ToArray() is [var metric]
         ? metric : throw new InvalidOperationException($"{FilePath} names an unknown metric: {label}");
 
     public static ListedMember[] Load(string root) => Parse(File.ReadAllText(Path.Combine(root, FilePath)));
 
     /// <summary>The list in the commit this checkout shares with origin/main. A commit without one is refused.</summary>
-    public static ListedMember[] Published(string root)
+    public static async Task<ListedMember[]> PublishedAsync(string root)
     {
-        var shared = Git(root, "merge-base", "HEAD", "origin/main").Trim();
-        return Parse(Git(root, "show", $"{shared}:{FilePath}"));
+        var shared = (await GitAsync(root, "merge-base", "HEAD", "origin/main")).Trim();
+        return Parse(await GitAsync(root, "show", $"{shared}:{FilePath}"));
     }
 
-    static string Git(string root, params string[] arguments)
+    private static async Task<string> GitAsync(string root, params string[] arguments)
     {
-        var (exitCode, output) = MaintainabilityGate.Execute(root, "git", arguments);
+        var (exitCode, output) = await MaintainabilityGate.ExecuteAsync(root, "git", arguments);
         return exitCode == 0 ? output : throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {output}");
     }
 
@@ -1800,7 +1803,7 @@ static class ComplexityList
         }
     }
 
-    static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
+    private static ListedMember ReadEntry(JsonNode? node) => node is JsonObject { Count: 4 } entry
         ? new(entry["file"]!.GetValue<string>(), entry["member"]!.GetValue<string>(),
             ParseMetric(entry["metric"]!.GetValue<string>()), entry["score"]!.GetValue<int>())
         : throw new InvalidOperationException($"{FilePath}: every entry needs exactly file, member, metric and score.");
@@ -1819,14 +1822,14 @@ static class ComplexityList
 }
 
 /// <summary>The list rules' own decision, checked before every gate run, as the gate checks its canaries.</summary>
-static class ComplexityListSelfCheck
+internal static class ComplexityListSelfCheck
 {
-    sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
+    private sealed record Case(string Name, MemberScore[] Scores, ListedMember[] List, ListedMember[] Published, ListFault[] Expected);
 
-    static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
-    static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
+    private static MemberScore Scored(int score, Metric metric = Metric.CognitiveComplexity, int line = 1) => new(metric, "A.cs", line, "Run", score);
+    private static ListedMember Listed(int score, Metric metric = Metric.CognitiveComplexity, string member = "Run") => new("A.cs", member, metric, score);
 
-    static readonly Case[] Cases =
+    private static readonly Case[] Cases =
     [
         new("nothing over a limit", [], [], [], []),
         new("a listed member at its score", [Scored(30)], [Listed(30)], [Listed(30)], []),
@@ -1873,10 +1876,10 @@ static class ComplexityListSelfCheck
     }
 
     // Each member's name appears once in the source below, so it gives the position that the analyzer would report.
-    static readonly (string Name, string Expected)[] Names =
+    private static readonly (string Name, string Expected)[] Names =
         [("Inside", "Outer.Edge.Inside"), ("Beside", "Outer.Beside"), ("Local", "Outer.Local"), ("After", "Outer.After"), ("Other", "Second.Other")];
 
-    static readonly string[] NamedSource = """
+    private static readonly string[] NamedSource = """
         sealed class Outer<T> where T : struct
         {
             readonly record struct Edge(int A)
@@ -1895,16 +1898,16 @@ static class ComplexityListSelfCheck
         }
         """.Split('\n');
 
-    static void RequireNamed(string name, string expected)
+    private static void RequireNamed(string name, string expected)
     {
         var line = Array.FindIndex(NamedSource, text => text.Contains(name, StringComparison.Ordinal));
         var found = MaintainabilityGate.MemberAt(NamedSource, line + 1, NamedSource[line].IndexOf(name, StringComparison.Ordinal) + 1);
         Require(found == expected, $"{name} is {expected}, not {found}");
     }
 
-    static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
+    private static string Entry(string metric, string score) => $$"""[{"file":"A.cs","member":"Run","metric":"{{metric}}","score":{{score}}}]""";
 
-    static readonly string[] Malformed =
+    private static readonly string[] Malformed =
     [
         Entry("LOC", "30"),
         Entry("COG", "\"30\""),
@@ -1914,14 +1917,14 @@ static class ComplexityListSelfCheck
         "",
     ];
 
-    static void RequireRefused(string json)
+    private static void RequireRefused(string json)
     {
         try { ComplexityList.Parse(json); }
         catch (InvalidOperationException) { return; }
         throw new InvalidOperationException("Complexity list self-check failed: this list was not refused: " + json);
     }
 
-    static void Require(bool condition, string message)
+    private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException("Complexity list self-check failed: " + message);
     }
@@ -1944,7 +1947,7 @@ static class ComplexityListSelfCheck
 /// are out of scope. Before the codebase is read, a fixture solution holding one case of every strength and rule, with
 /// clean controls, must produce exactly its expected findings.
 /// </summary>
-static class CouplingGate
+internal static class CouplingGate
 {
     internal enum Kind { Abstraction, WireContract, Element, Engine, Tool, Test }
     internal enum Strength { Contract, Model, Intrusive }
@@ -1953,16 +1956,16 @@ static class CouplingGate
     internal sealed record Dependency(string Consumer, Kind ConsumerKind, string Target, Kind? TargetKind, Strength Strength, string Symbol);
     internal sealed record Violation(Rule Rule, Dependency Dependency);
     internal sealed record Report(string[] Excluded, Dependency[] Dependencies, Violation[] Violations);
-    sealed record Target(Project Project, Image Image);
+    private sealed record Target(Project Project, Image Image);
 
-    const string SharedSource = "shared-source";
-    const string Reflection = "reflection";
-    const string UnsafeAccessor = "unsafe-accessor";
-    const string NonPublicReflection = "BindingFlags.NonPublic";
-    const string UnsafeAccessorAttribute = "System.Runtime.CompilerServices.UnsafeAccessorAttribute";
+    private const string SharedSource = "shared-source";
+    private const string Reflection = "reflection";
+    private const string UnsafeAccessor = "unsafe-accessor";
+    private const string NonPublicReflection = "BindingFlags.NonPublic";
+    private const string UnsafeAccessorAttribute = "System.Runtime.CompilerServices.UnsafeAccessorAttribute";
 
     // Declared kinds, and with them volatility. Changing a kind to make a dependency pass weakens the gate (E9: Fail).
-    static readonly Dictionary<string, Kind> Declared = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Kind> Declared = new(StringComparer.Ordinal)
     {
         ["CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj"] = Kind.Abstraction,
         ["CuriousContraptions.Abstractions.Electrical/CuriousContraptions.Abstractions.Electrical.csproj"] = Kind.Abstraction,
@@ -1980,18 +1983,18 @@ static class CouplingGate
         ["CuriousContraptions.Bundle/CuriousContraptions.Bundle.csproj"] = Kind.Engine,
     };
 
-    public static int Run(string[] args) => MaintainabilityGate.Guard("Coupling gate", "--coupling", args, Gate);
+    public static Task<int> RunAsync(string[] args) => MaintainabilityGate.GuardAsync("Coupling gate", "--coupling", args, GateAsync);
 
-    static int Gate(string root, string work)
+    private static async Task<int> GateAsync(string root, string work)
     {
         var inventory = Path.Combine(work, "inventory");
         var targets = Path.Combine(work, "coupling.targets");
-        File.WriteAllText(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
-        Canary(work);
+        await File.WriteAllTextAsync(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
+        await CanaryAsync(work);
         var reports = new List<Report>();
-        foreach (var build in MaintainabilityGate.Builds(root, work).Where(build => build.Coupling))
+        await foreach (var build in MaintainabilityGate.BuildsAsync(root, work).Where(build => build.Coupling))
         {
-            MaintainabilityGate.Compile(root, build, targets, inventory);
+            await MaintainabilityGate.CompileAsync(root, build, targets, inventory);
             reports.Add(Analyse(root, inventory, Classify));
         }
         var violations = Print(reports);
@@ -2011,7 +2014,7 @@ static class CouplingGate
         };
     }
 
-    static bool Volatile(Kind? kind) => kind is Kind.Engine or Kind.Element;
+    private static bool Volatile(Kind? kind) => kind is Kind.Engine or Kind.Element;
 
     // Each built project records its path, output assembly, test marker and compiled sources; a unique name per
     // project instance keeps parallel builds of one project from writing the same file.
@@ -2052,7 +2055,7 @@ static class CouplingGate
         }
     }
 
-    static Rule? Judge(Dependency dependency) => (dependency.ConsumerKind, dependency.TargetKind, dependency.Strength) switch
+    private static Rule? Judge(Dependency dependency) => (dependency.ConsumerKind, dependency.TargetKind, dependency.Strength) switch
     {
         (Kind.Element, Kind.Element, _) => Rule.SiblingElement,
         (_, _, Strength.Intrusive) => Rule.Intrusive,
@@ -2078,12 +2081,12 @@ static class CouplingGate
         return violations.Length;
     }
 
-    static int Count(Dependency[] dependencies, Strength strength) => dependencies.Count(dependency => dependency.Strength == strength);
+    private static int Count(Dependency[] dependencies, Strength strength) => dependencies.Count(dependency => dependency.Strength == strength);
 
-    static string Describe(Violation violation) =>
+    private static string Describe(Violation violation) =>
         $"{violation.Rule} {violation.Dependency.Strength} {violation.Dependency.Consumer} -> {violation.Dependency.Target} {violation.Dependency.Symbol}";
 
-    static Project[] Inventory(string root, string directory, Func<string, Kind> classify)
+    private static Project[] Inventory(string root, string directory, Func<string, Kind> classify)
     {
         Project[] projects = [.. Directory.GetFiles(directory, "*.inventory").Order(StringComparer.Ordinal)
             .Select(file => ReadProject(root, File.ReadAllLines(file), classify)).DistinctBy(project => project.Path)];
@@ -2091,7 +2094,7 @@ static class CouplingGate
             : throw new InvalidOperationException("The build recorded no projects, so the coupling inventory target did not run.");
     }
 
-    static Project ReadProject(string root, string[] lines, Func<string, Kind> classify)
+    private static Project ReadProject(string root, string[] lines, Func<string, Kind> classify)
     {
         string Value(string key) => lines.Single(line => line.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..];
         var path = Relative(root, Value("project"));
@@ -2101,7 +2104,7 @@ static class CouplingGate
         return new(path, Path.GetFileNameWithoutExtension(output), output, test ? Kind.Test : classify(path), sources);
     }
 
-    static Dictionary<string, Target> Targets(Project[] projects, Dictionary<string, Image> images)
+    private static Dictionary<string, Target> Targets(Project[] projects, Dictionary<string, Image> images)
     {
         var targets = new Dictionary<string, Target>(StringComparer.Ordinal);
         foreach (var project in projects)
@@ -2115,7 +2118,7 @@ static class CouplingGate
         return targets;
     }
 
-    static IEnumerable<Dependency> References(Project consumer, MetadataReader reader, Dictionary<string, Target> targets)
+    private static IEnumerable<Dependency> References(Project consumer, MetadataReader reader, Dictionary<string, Target> targets)
     {
         foreach (var handle in reader.TypeReferences)
             if (Locate(reader, handle, consumer, targets) is { } target)
@@ -2130,13 +2133,13 @@ static class CouplingGate
             yield return new(consumer.Assembly, consumer.Kind, UnsafeAccessor, null, Strength.Intrusive, method);
     }
 
-    static Strength ExposedStrength(Kind kind) => kind is Kind.Abstraction or Kind.WireContract ? Strength.Contract : Strength.Model;
+    private static Strength ExposedStrength(Kind kind) => kind is Kind.Abstraction or Kind.WireContract ? Strength.Contract : Strength.Model;
 
-    static Dependency Edge(Project consumer, Target target, Strength strength, string symbol) =>
+    private static Dependency Edge(Project consumer, Target target, Strength strength, string symbol) =>
         new(consumer.Assembly, consumer.Kind, target.Project.Assembly, target.Project.Kind, strength, symbol);
 
     // The inventoried project that defines a referenced type, or null for the consumer itself and outside assemblies.
-    static Target? Locate(MetadataReader reader, TypeReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
+    private static Target? Locate(MetadataReader reader, TypeReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
     {
         if (ReferenceAssembly(reader, handle) is not { } assembly || assembly == consumer.Assembly
             || !targets.TryGetValue(assembly, out var target)) return null;
@@ -2145,7 +2148,7 @@ static class CouplingGate
     }
 
     // A member reached through InternalsVisibleTo on an otherwise public type is intrusive.
-    static Dependency? HiddenMember(MetadataReader reader, MemberReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
+    private static Dependency? HiddenMember(MetadataReader reader, MemberReferenceHandle handle, Project consumer, Dictionary<string, Target> targets)
     {
         var member = reader.GetMemberReference(handle);
         if (ParentType(reader, member.Parent) is not { } parent || Locate(reader, parent, consumer, targets) is not { } target) return null;
@@ -2157,7 +2160,7 @@ static class CouplingGate
         return target.Image.MemberExposed(type, name, field, signature) ? null : Edge(consumer, target, Strength.Intrusive, type + "::" + name);
     }
 
-    static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent) => parent.Kind switch
+    private static TypeReferenceHandle? ParentType(MetadataReader reader, EntityHandle parent) => parent.Kind switch
     {
         HandleKind.TypeReference => (TypeReferenceHandle)parent,
         HandleKind.TypeSpecification => GenericDefinition(reader, (TypeSpecificationHandle)parent),
@@ -2165,7 +2168,7 @@ static class CouplingGate
     };
 
     // A member of a generic instantiation names its type through a specification: GENERICINST (CLASS|VALUETYPE) type.
-    static TypeReferenceHandle? GenericDefinition(MetadataReader reader, TypeSpecificationHandle handle)
+    private static TypeReferenceHandle? GenericDefinition(MetadataReader reader, TypeSpecificationHandle handle)
     {
         var blob = reader.GetBlobReader(reader.GetTypeSpecification(handle).Signature);
         if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance) return null;
@@ -2174,7 +2177,7 @@ static class CouplingGate
         return type.Kind == HandleKind.TypeReference ? (TypeReferenceHandle)type : null;
     }
 
-    static IEnumerable<string> UnsafeAccessors(MetadataReader reader)
+    private static IEnumerable<string> UnsafeAccessors(MetadataReader reader)
     {
         foreach (var handle in reader.CustomAttributes)
         {
@@ -2186,13 +2189,13 @@ static class CouplingGate
         }
     }
 
-    static string? AttributeType(MetadataReader reader, EntityHandle constructor) =>
+    private static string? AttributeType(MetadataReader reader, EntityHandle constructor) =>
         constructor.Kind == HandleKind.MemberReference
         && reader.GetMemberReference((MemberReferenceHandle)constructor).Parent is { Kind: HandleKind.TypeReference } parent
             ? ReferenceName(reader, (TypeReferenceHandle)parent) : null;
 
     // One source file compiled into two production assemblies couples them through shared implementation.
-    static IEnumerable<Dependency> SharedSources(string root, Project[] production)
+    private static IEnumerable<Dependency> SharedSources(string root, Project[] production)
     {
         var compiled = production.SelectMany(project => project.Sources.Where(source => InRoot(root, source))
             .Select(source => (Source: source, Project: project))).GroupBy(pair => pair.Source, StringComparer.Ordinal);
@@ -2207,16 +2210,16 @@ static class CouplingGate
     }
 
     // Reflection over non-public members bypasses every declared surface; the reflected type is not visible to this scan.
-    static IEnumerable<Dependency> ReflectionSites(string root, Project[] production) =>
+    private static IEnumerable<Dependency> ReflectionSites(string root, Project[] production) =>
         production.SelectMany(project => project.Sources.Where(source => InRoot(root, source) && File.Exists(source))
             .SelectMany(source => File.ReadLines(source).Select((line, index) => (Line: line, Number: index + 1))
                 .Where(entry => entry.Line.Contains(NonPublicReflection, StringComparison.Ordinal))
                 .Select(entry => new Dependency(project.Assembly, project.Kind, Reflection, null, Strength.Intrusive,
                     $"{Relative(root, source)}:{entry.Number}"))));
 
-    static bool InRoot(string root, string path) => !Relative(root, path).StartsWith("../", StringComparison.Ordinal);
+    private static bool InRoot(string root, string path) => !Relative(root, path).StartsWith("../", StringComparison.Ordinal);
 
-    static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
     // MSBuild reports physical paths, so symbolic links in the root (such as macOS /var and /tmp) are resolved first.
     internal static string RealPath(string path)
@@ -2231,7 +2234,7 @@ static class CouplingGate
         return current;
     }
 
-    static string ReferenceName(MetadataReader reader, TypeReferenceHandle handle)
+    private static string ReferenceName(MetadataReader reader, TypeReferenceHandle handle)
     {
         var type = reader.GetTypeReference(handle);
         var name = reader.GetString(type.Name);
@@ -2241,7 +2244,7 @@ static class CouplingGate
         return space.Length == 0 ? name : space + "." + name;
     }
 
-    static string? ReferenceAssembly(MetadataReader reader, TypeReferenceHandle handle)
+    private static string? ReferenceAssembly(MetadataReader reader, TypeReferenceHandle handle)
     {
         var scope = reader.GetTypeReference(handle).ResolutionScope;
         return scope.Kind switch
@@ -2252,7 +2255,7 @@ static class CouplingGate
         };
     }
 
-    static string DefinitionName(MetadataReader reader, TypeDefinitionHandle handle)
+    private static string DefinitionName(MetadataReader reader, TypeDefinitionHandle handle)
     {
         var type = reader.GetTypeDefinition(handle);
         var name = reader.GetString(type.Name);
@@ -2263,7 +2266,7 @@ static class CouplingGate
     }
 
     // Public and protected surface is exposed; internal and private surface is reachable only intrusively.
-    static bool TypeExposed(MetadataReader reader, TypeDefinitionHandle handle)
+    private static bool TypeExposed(MetadataReader reader, TypeDefinitionHandle handle)
     {
         var type = reader.GetTypeDefinition(handle);
         var outer = type.GetDeclaringType();
@@ -2272,14 +2275,14 @@ static class CouplingGate
             && (outer.IsNil || TypeExposed(reader, outer));
     }
 
-    static bool Exposed(MethodAttributes access) => access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
+    private static bool Exposed(MethodAttributes access) => access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
 
-    static bool Exposed(FieldAttributes access) => access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem;
+    private static bool Exposed(FieldAttributes access) => access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem;
 
-    sealed class Image : IDisposable
+    private sealed class Image : IDisposable
     {
-        readonly PEReader file;
-        readonly Dictionary<string, TypeDefinitionHandle> types = new(StringComparer.Ordinal);
+        private readonly PEReader file;
+        private readonly Dictionary<string, TypeDefinitionHandle> types = new(StringComparer.Ordinal);
 
         public Image(string path)
         {
@@ -2303,18 +2306,18 @@ static class CouplingGate
             throw new InvalidOperationException($"{Name} does not define {type}::{name} {signature}.");
         }
 
-        bool? FieldExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetFields()
+        private bool? FieldExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetFields()
             .Select(Reader.GetFieldDefinition)
             .Where(field => Reader.StringComparer.Equals(field.Name, name) && field.DecodeSignature(SignatureText.Instance, null) == signature)
             .Select(field => (bool?)Exposed(field.Attributes & FieldAttributes.FieldAccessMask)).FirstOrDefault();
 
-        bool? MethodExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetMethods()
+        private bool? MethodExposed(TypeDefinitionHandle handle, string name, string signature) => Reader.GetTypeDefinition(handle).GetMethods()
             .Select(Reader.GetMethodDefinition)
             .Where(method => Reader.StringComparer.Equals(method.Name, name)
                 && SignatureText.Render(method.DecodeSignature(SignatureText.Instance, null)) == signature)
             .Select(method => (bool?)Exposed(method.Attributes & MethodAttributes.MemberAccessMask)).FirstOrDefault();
 
-        TypeDefinitionHandle BaseDefinition(TypeDefinitionHandle handle)
+        private TypeDefinitionHandle BaseDefinition(TypeDefinitionHandle handle)
         {
             var baseType = Reader.GetTypeDefinition(handle).BaseType;
             return !baseType.IsNil && baseType.Kind == HandleKind.TypeDefinition ? (TypeDefinitionHandle)baseType : default;
@@ -2324,7 +2327,7 @@ static class CouplingGate
     }
 
     // Renders signatures to text so a reference's signature compares equal to its definition's across assemblies.
-    sealed class SignatureText : ISignatureTypeProvider<string, object?>
+    private sealed class SignatureText : ISignatureTypeProvider<string, object?>
     {
         public static readonly SignatureText Instance = new();
 
@@ -2353,7 +2356,7 @@ static class CouplingGate
     }
 
     // The fixture: one case of every strength and rule, plus a contract control, a stable-model control and a test project.
-    const string MachineSource = """
+    private const string MachineSource = """
         public static class Machine
         {
             public static int Run(Port port, Frame frame) =>
@@ -2366,14 +2369,14 @@ static class CouplingGate
         }
         """;
 
-    internal static void Canary(string work)
+    internal static async Task CanaryAsync(string work)
     {
         var root = Directory.CreateDirectory(Path.Combine(work, "coupling-canary")).FullName;
         var inventory = Path.Combine(work, "coupling-canary-inventory");
         var targets = Path.Combine(work, "coupling-canary.targets");
-        File.WriteAllText(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
+        await File.WriteAllTextAsync(targets, "<Project>\n" + InventoryTarget(inventory) + "\n</Project>\n");
         WriteFixture(root);
-        MaintainabilityGate.Compile(root, new("coupling canary", ["build", "Fixture.slnx"], Coupling: true), targets, inventory);
+        await MaintainabilityGate.CompileAsync(root, new("coupling canary", ["build", "Fixture.slnx"], Coupling: true), targets, inventory);
         var report = Analyse(root, inventory, FixtureKind);
         string[] actual = [.. report.Violations.Select(Describe).Order(StringComparer.Ordinal)];
         var controls = report.Dependencies.Any(dependency => dependency is { Strength: Strength.Contract, Symbol: "Fixture.Port" })
@@ -2384,7 +2387,7 @@ static class CouplingGate
         Console.WriteLine("PASS coupling canary reported every strength and rule; controls clean; test project excluded");
     }
 
-    static IEnumerable<string> ExpectedFixture()
+    private static IEnumerable<string> ExpectedFixture()
     {
         var reflectionLine = Array.FindIndex(("namespace Fixture;\n" + MachineSource).Split('\n'),
             line => line.Contains(NonPublicReflection, StringComparison.Ordinal)) + 1;
@@ -2399,7 +2402,7 @@ static class CouplingGate
         yield return "UnbalancedModel Model Fixture.Host -> Fixture.Engine Fixture.Solver";
     }
 
-    static Kind FixtureKind(string path) => Path.GetFileNameWithoutExtension(path) switch
+    private static Kind FixtureKind(string path) => Path.GetFileNameWithoutExtension(path) switch
     {
         "Fixture.Abstractions" => Kind.Abstraction,
         "Fixture.Wire" => Kind.WireContract,
@@ -2409,7 +2412,7 @@ static class CouplingGate
         _ => throw new InvalidOperationException("Undeclared fixture project " + path)
     };
 
-    static void WriteFixture(string root)
+    private static void WriteFixture(string root)
     {
         FixtureProject(root, "Fixture.Abstractions", [], "", "public sealed class Port { }");
         FixtureProject(root, "Fixture.Wire", [], "", "public sealed class Frame { }");
@@ -2432,7 +2435,7 @@ static class CouplingGate
         File.WriteAllText(Path.Combine(root, "Fixture.slnx"), "<Solution>\n" + string.Concat(projects) + "</Solution>\n");
     }
 
-    static void FixtureProject(string root, string name, string[] references, string extra, string source)
+    private static void FixtureProject(string root, string name, string[] references, string extra, string source)
     {
         var directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
         var items = string.Concat(references.Select(reference => $"<ProjectReference Include=\"../{reference}/{reference}.csproj\" />"));

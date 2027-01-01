@@ -52,7 +52,7 @@ public sealed class StoppedSolveTests(ITestOutputHelper output)
         var intoLane = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, .12f);
         // A body's lowest height in a frame turned by `into` from the world (identity for the floor's): a sphere's centre less its
         // radius, a box's lowest of its eight turned corners.
-        float Lowest(LawBody body, bool isSphere, Vector3 origin, Quaternion into)
+        static float Lowest(LawBody body, bool isSphere, Vector3 origin, Quaternion into)
         {
             var centre = Vector3.Transform(body.Position - origin, into);
             if (isSphere) return centre.Y - half;
@@ -88,22 +88,23 @@ public sealed class StoppedSolveTests(ITestOutputHelper output)
 
     // Stopped solves that hold hinges (RedundantContactTests reads them on contacts alone). Three to six planks of 0.3 to 5 kg are hinged
     // end to end between two posts, every second one rests on a block, and each carries two boxes of 0.1 to 20 kg. The hinges, the blocks
-    // and the boxes hold the planks more often than they need. Outcomes in a Run of 2 s: at least one solve stops; no hinge opens by 5 mm
-    // at any tick, a gap that a player would see; and all planks sleep. Failures excluded: a stopped solve that gives its loads away and
-    // starts from none, or a solve that calls itself converged although a contact it could meet still approaches. In the bridge of start 3,
-    // while its solves still stopped, either kept the planks moving and none slept. Neither opened a hinge by a millimetre, so the sleep
-    // finds them, and the hinges are the check that the bridge holds together.
-    // The starts are those of the first twelve in which a solve stops, without 2: its planks stay awake, as do those of 34 in 200
-    // (deferred-work.md#engine-solver-stall).
+    // and the boxes hold the planks more often than they need. Outcomes in a Run of 2 s: at least one solve stops, all planks sleep, and
+    // after it every hinge is closed to Joint Rest Error, 0.5 mm (Physics Core §7). Failures excluded: a stopped solve that gives its
+    // loads away and starts from none, or a solve that calls itself converged although a contact it could meet still approaches. Either
+    // keeps the planks moving, so none sleeps (right: all of them). Measured in the bridge of start 3, whose solves no longer stop. They
+    // opened its hinges by 0.24 and 0.07 mm only, so the sleep finds them and the hinge bound does not: it says that the bridge holds.
+    // The starts are those of the first twelve in which a solve stops. Start 2 is excepted by name from the sleep, and from nothing else:
+    // its planks stay awake, as in 34 of 200 such bridges, which is the open entry ENGINE-SOLVER-STALL in deferred-work.md.
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(6)]
-    [InlineData(9)]
-    [InlineData(10)]
-    public void AStoppedSolveHoldsTheHingesOfALoadedBridge(int seed)
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(6, true)]
+    [InlineData(9, true)]
+    [InlineData(10, true)]
+    public void AStoppedSolveHoldsTheHingesOfALoadedBridge(int seed, bool sleeps)
     {
-        const float hingeAt = .25f, pitch = 2f * hingeAt, height = 1f, plankHalf = .11f, visibleGap = .005f;
+        const float hingeAt = .25f, pitch = 2f * hingeAt, height = 1f, plankHalf = .11f, jointRestError = .0005f;
         var random = new Random(seed);
         float Between(float low, float high) => low + (high - low) * random.NextSingle();
         float Mass(float low, float high) => MathF.Exp(Between(MathF.Log(low), MathF.Log(high)));
@@ -141,13 +142,14 @@ public sealed class StoppedSolveTests(ITestOutputHelper output)
         {
             for (var s = 0; s < engine.RowDiagnostics.Substeps; s++)
                 stopped += engine.RowDiagnostics.Stalls(s) + engine.RowDiagnostics.WorkCapStops(s) + engine.RowDiagnostics.CertificateStops(s);
+            if (tick != ticks) return;
             for (var i = 0; i <= count; i++) opened = MathF.Max(opened, Opening(state, i));
-            if (tick == ticks) resting = planks.Count(state.Asleep);
+            resting = planks.Count(state.Asleep);
         }, prepare: run => engine = run);
-        output.WriteLine($"{count} planks: {stopped} stopped solves, a hinge opens {opened * 1000f:F3} mm, {resting} planks asleep");
+        output.WriteLine($"{count} planks: {stopped} stopped solves, a hinge is open {opened * 1000f:F3} mm at the end, {resting} planks asleep");
         Assert.True(stopped > 0, "precondition: no solve stopped, so the stop rule was not read");
-        Assert.True(opened < visibleGap, $"a hinge opens {opened * 1000f:F2} mm");
-        Assert.Equal(count, resting);
+        Assert.True(opened < jointRestError, $"after 2 s a hinge is open by {opened * 1000f:F2} mm, more than Joint Rest Error");
+        if (sleeps) Assert.True(resting == count, $"after 2 s {resting} of {count} planks sleep: the stopped solves keep the others moving");
     }
 
     // A converged exact solve whose returned state breaks E(v) ≤ E(v*) + Σ λ·t certified a wrong face: R2's step 3, reduced to six

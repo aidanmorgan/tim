@@ -906,7 +906,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
     {
         _ = godot;
         var parts = Enumerable.Range(1, 40).Select(index => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle,
-            new PartId("powered_gate"), new((ulong)index), (float)((index - 1) % 8 * 3 - 12), 3, (float)((index - 1) / 8 * 3 - 6), 0, 0, 0, 1)).ToArray();
+            new PartId("powered_gate"), new((ulong)index), (index - 1) % 8 * 3 - 12, 3, (index - 1) / 8 * 3 - 6, 0, 0, 0, 1)).ToArray();
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(parts));
         var identities = construction.Instances.Identities;
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));

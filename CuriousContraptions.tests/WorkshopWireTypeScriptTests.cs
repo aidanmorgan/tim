@@ -21,7 +21,7 @@ public sealed class WorkshopWireTypeScriptTests
     // ----- T1: the generated module exports every schema type, one per file, with no `any` ------------------------------
 
     [Fact]
-    public void TheGeneratedModuleExportsEverySchemaTypeWithoutAny()
+    public async Task TheGeneratedModuleExportsEverySchemaTypeWithoutAny()
     {
         var files = ReadGeneratedTypeScript(Path.Combine(Root, WireDirectory));
         var schemas = Path.Combine(Root, "schemas");
@@ -31,9 +31,9 @@ public sealed class WorkshopWireTypeScriptTests
         Assert.Empty(GeneratedTypeScriptViolations(files, schemas));
         // AC1: the real checkout ignores the generated folder and tracks nothing under it; control: the ignore rules do not cover a
         // hand-written module (--no-index applies the rules to a tracked path too).
-        Assert.Equal(0, Git("check-ignore", "-q", "tools/e2e/.wire/curious-contraptions/wire.ts").ExitCode);
-        Assert.Equal(1, Git("check-ignore", "-q", "--no-index", "tools/e2e/workshop-wire.ts").ExitCode);
-        Assert.Equal("", Git("ls-files", "--", "tools/e2e/.wire").Output);
+        Assert.Equal(0, (await GitAsync("check-ignore", "-q", "tools/e2e/.wire/curious-contraptions/wire.ts")).ExitCode);
+        Assert.Equal(1, (await GitAsync("check-ignore", "-q", "--no-index", "tools/e2e/workshop-wire.ts")).ExitCode);
+        Assert.Equal("", (await GitAsync("ls-files", "--", "tools/e2e/.wire")).Output);
 
         // Control: a schema type missing from the module is named.
         var missing = new Dictionary<string, string>(files, StringComparer.Ordinal) { [EntryModule] = files[EntryModule].Replace("export { Vec3f, Vec3fT } from './wire/vec3f.js';\n", "", StringComparison.Ordinal) };
@@ -52,18 +52,11 @@ public sealed class WorkshopWireTypeScriptTests
         Assert.Contains("the entry module exports Vec3f more than once", GeneratedTypeScriptViolations(duplicated, schemas));
     }
 
-    private static (int ExitCode, string Output) Git(params string[] arguments)
+    private static async Task<FinishedProcess> GitAsync(params string[] arguments)
     {
-        var start = new System.Diagnostics.ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add("-C");
-        start.ArgumentList.Add(Root);
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("git did not start.");
-        var errors = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(errors.Result.Length == 0, $"git {string.Join(' ', arguments)} wrote to stderr: {errors.Result}");
-        return (process.ExitCode, output);
+        var git = await FinishedProcess.RunAsync(new System.Diagnostics.ProcessStartInfo("git", ["-C", Root, .. arguments]));
+        Assert.True(git.Errors.Length == 0, $"git {string.Join(' ', arguments)} wrote to stderr: {git.Errors}");
+        return git;
     }
 
     private static Dictionary<string, string> Replaced(Dictionary<string, string> files, string path, string find, string replacement)

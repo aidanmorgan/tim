@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
 using System.Text;
 using Xunit;
 
@@ -82,21 +84,20 @@ public sealed class IdentityTests : IDisposable
 
     /// <summary>A run of the real engine and preview that needs no suite toolchain (no tsx: any file fails before its process).</summary>
     private (RunOptions Options, RunDependencies Dependencies, string Output) Run(string bundle, IPortSource ports, IBundleWatcher watcher,
-        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Action? verifyArtifact = null, TimeSpan? httpTimeout = null)
+        IReadOnlyList<ScheduledFile> files, Func<string, string> suitePath, Func<Task>? verifyArtifact = null)
     {
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
         var dependencies = new RunDependencies
         {
-            VerifyArtifact = verifyArtifact ?? (() => { }),
-            SuiteSources = () => "fixed",
+            VerifyArtifact = verifyArtifact ?? (() => Task.CompletedTask),
+            SuiteSources = () => Task.FromResult("fixed"),
             Watch = _ => watcher,
             Ports = ports,
             TsxLoader = "",
             ParentEnvironment = Environment.GetEnvironmentVariables(),
             WallLimit = TimeSpan.FromMinutes(2),
             SuitePath = suitePath,
-            HttpTimeout = httpTimeout ?? TimeSpan.FromMinutes(2),
         };
         return (new RunOptions(_work.FullName, output, bundle, "lifecycle-test", files, 1, null, [], new Dictionary<string, string>()), dependencies,
             output);
@@ -260,9 +261,21 @@ public sealed class IdentityTests : IDisposable
         Assert.InRange(server.FileRequests, 0, BundleManifest.Parallelism);
     }
 
+    /// <summary>Kills the process that listens on the port and waits until it is gone.</summary>
+    private static async Task KillListenerAsync(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var lsof = Process.Start(new ProcessStartInfo("lsof", ["-nP", $"-iTCP:{port}", "-sTCP:LISTEN", "-t"]) { RedirectStandardOutput = true })!;
+        var listed = await lsof.StandardOutput.ReadToEndAsync(token);
+        await lsof.WaitForExitAsync(token);
+        var pid = int.Parse(listed.Split('\n')[0].Trim(), CultureInfo.InvariantCulture);
+        ProcessesTests.Kill(pid);
+        Assert.True(await ProcessesTests.GoneAsync(pid), $"the preview {pid} still runs");
+    }
+
     // BH4-2/BH4-3/VG4-2: at the end of a finished run, a preview address that stops answering files is reported as "preview not
     // responding": the run is Incomplete (PreviewNotResponding) with that detail and header, not an identity change; the run's HTTP
-    // timeout is injected (3 s). Once the run is under way (the file's suite-path lookup), the preview process is killed and its port
+    // timeout is injected (3 s). While the run's one file waits for its release, the preview process is killed and its port
     // taken by a server that accepts and never answers a file. (Suspending the preview with SIGSTOP instead is not usable: the test
     // host is its parent, and a stopped child stalls the runtime's child-process tracking.)
     [Fact]
@@ -273,22 +286,17 @@ public sealed class IdentityTests : IDisposable
         RootOnlyServer? unanswering = null;
         try
         {
-            var (options, dependencies, output) = Run(Bundle("hung", "one"), ports, watcher, [new ScheduledFile("hang-preview", SuiteTiming.Parallel)],
-                label =>
-                {
-                    var pid = int.Parse(Processes.Run("lsof", ["-nP", $"-iTCP:{ports.Last}", "-sTCP:LISTEN", "-t"]).Output.Split('\n')[0].Trim(),
-                        CultureInfo.InvariantCulture);
-                    Assert.Equal(0, Processes.Run("kill", ["-9", pid.ToString(CultureInfo.InvariantCulture)]).ExitCode);
-                    Assert.True(ProcessesTests.Gone(pid), $"the preview {pid} still runs");
-                    unanswering = new RootOnlyServer(ports.Last);
-                    return label;
-                }, httpTimeout: TimeSpan.FromSeconds(3));
-            var summary = await RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken);
+            var summary = await RunWaitingAsync(Bundle("hung", "one"), async release =>
+            {
+                await KillListenerAsync(ports.Last);
+                unanswering = new RootOnlyServer(ports.Last);
+                await File.WriteAllTextAsync(release, "");
+            }, watcher, ports: ports, httpTimeout: TimeSpan.FromSeconds(3));
             Assert.Equal(Verdict.Incomplete, summary.Verdict);
             Assert.Equal(IncompleteReason.PreviewNotResponding, summary.Incomplete);
             Assert.StartsWith("preview not responding: ", summary.Detail, StringComparison.Ordinal);
             Assert.StartsWith("preview not responding: ", summary.Header["servedCheck.end"], StringComparison.Ordinal);
-            Assert.True(File.Exists(Path.Combine(output, "summary.json")));
+            Assert.Single(_work.GetFiles("summary.json", SearchOption.AllDirectories));
         }
         finally { unanswering?.Dispose(); }
     }
@@ -315,20 +323,15 @@ public sealed class IdentityTests : IDisposable
     {
         var ports = new CountingPorts();
         using var watcher = new SilentWatcher();
-        var (options, dependencies, output) = Run(Bundle("stopped-listening", "one"), ports, watcher,
-            [new ScheduledFile("kill-preview", SuiteTiming.Parallel)], label =>
-            {
-                var pid = int.Parse(Processes.Run("lsof", ["-nP", $"-iTCP:{ports.Last}", "-sTCP:LISTEN", "-t"]).Output.Split('\n')[0].Trim(),
-                    CultureInfo.InvariantCulture);
-                Assert.Equal(0, Processes.Run("kill", ["-9", pid.ToString(CultureInfo.InvariantCulture)]).ExitCode);
-                Assert.True(ProcessesTests.Gone(pid), $"the preview {pid} still runs");
-                return label;
-            });
-        var summary = await RunEngine.RunAsync(options, dependencies, TestContext.Current.CancellationToken);
+        var summary = await RunWaitingAsync(Bundle("stopped-listening", "one"), async release =>
+        {
+            await KillListenerAsync(ports.Last);
+            await File.WriteAllTextAsync(release, "");
+        }, watcher, ports: ports);
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("the end served check differs from the bundle", summary.Detail, StringComparison.Ordinal);
         Assert.Contains("could not be fetched", summary.Header["servedCheck.end"], StringComparison.Ordinal);
-        Assert.True(File.Exists(Path.Combine(output, "summary.json")));
+        Assert.Single(_work.GetFiles("summary.json", SearchOption.AllDirectories));
     }
 
     // ECH4-2 (Spec Change Log 3(c)): a caller cancellation during the preview start (no bundle change) still ends as a typed refusal,
@@ -351,26 +354,25 @@ public sealed class IdentityTests : IDisposable
     // starts, so the start's served check still passes) is an identity detail of the written summary, and the end served check is not
     // run. Its precondition (the file really unreadable; a run as root ignores the mode) is asserted before the verdict.
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task AFinishedRunWhoseEndReHashCannotReadTheBundleIsAnIdentityChange()
     {
         var token = TestContext.Current.CancellationToken;
         var bundle = Bundle("unreadable", "one");
         var hidden = Path.Combine(bundle, ".hidden");
-        int? chmodExit = null;
         using var watcher = new SilentWatcher();
-        var ports = new CountingPorts(() => chmodExit = Processes.Run("chmod", ["000", hidden]).ExitCode);
+        var ports = new CountingPorts(() => File.SetUnixFileMode(hidden, UnixFileMode.None));
         try
         {
             var (options, dependencies, output) = Run(bundle, ports, watcher, [], label => label);
             var summary = await RunEngine.RunAsync(options, dependencies, token);
-            Assert.Equal(0, chmodExit);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => File.ReadAllBytesAsync(hidden, token));
             Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
             Assert.Contains("the bundle could not be re-hashed (", summary.Detail, StringComparison.Ordinal);
             Assert.Equal("not run: the bundle could not be re-hashed", summary.Header["servedCheck.end"]);
             Assert.True(File.Exists(Path.Combine(output, "summary.json")));
         }
-        finally { Processes.Run("chmod", ["644", hidden]); }
+        finally { File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead); }
     }
 
     // VG3-2: a change the watcher missed (a NotServed file rewritten while the preview starts) is caught by a finished run's end re-hash.
@@ -414,13 +416,13 @@ public sealed class IdentityTests : IDisposable
         var output = "";
         var checks = 0;
         bool? stoppedBeforeSummary = null;
-        void VerifyArtifact()
+        async Task VerifyArtifactAsync()
         {
             if (++checks != 2) return;
-            var lines = File.ReadAllLines(Path.Combine(output, "preview.log"));
+            var lines = await File.ReadAllLinesAsync(Path.Combine(output, "preview.log"), TestContext.Current.CancellationToken);
             stoppedBeforeSummary = lines[^1].StartsWith(StopLine(ports.Last), StringComparison.Ordinal) && !File.Exists(Path.Combine(output, "summary.json"));
         }
-        var run = Run(Bundle("finished", "one"), ports, watcher, [], label => label, VerifyArtifact);
+        var run = Run(Bundle("finished", "one"), ports, watcher, [], label => label, VerifyArtifactAsync);
         output = run.Output;
         var summary = await RunEngine.RunAsync(run.Options, run.Dependencies, TestContext.Current.CancellationToken);
         Assert.Equal(Verdict.Pass, summary.Verdict);
@@ -476,8 +478,8 @@ public sealed class IdentityTests : IDisposable
             var refusal = await Assert.ThrowsAsync<RunnerException>(() => other.VerifyServedAsync(client, preview.BaseUri, token));
             Assert.Equal(RunnerError.ServedIdentityMismatch, refusal.Error);
         }
-        finally { preview.Stop(); }
-        Assert.True(ProcessesTests.Gone(root), $"the preview root {root} still runs after Stop");
+        finally { await preview.StopAsync(); }
+        Assert.True(await ProcessesTests.GoneAsync(root), $"the preview root {root} still runs after Stop");
     }
 
     [Fact]
@@ -510,7 +512,7 @@ public sealed class IdentityTests : IDisposable
         var preview = await PreviewHost.StartAsync(TestRepository.Root, bundle, BundleManifest.Compute(bundle), new Ports(held), client,
             log, ChildProcess.Start, token);
         try { Assert.NotEqual(held, preview.Port); }
-        finally { preview.Stop(); }
+        finally { await preview.StopAsync(); }
         var lines = await File.ReadAllLinesAsync(log, token);
         Assert.Contains(lines, line => line.StartsWith($"preview[{held}] E2E_RUNNER stop (stop requested): ", StringComparison.Ordinal));
         Assert.StartsWith($"preview[{preview.Port}] E2E_RUNNER stop (stop requested): ", lines[^1], StringComparison.Ordinal);
@@ -534,7 +536,7 @@ public sealed class IdentityTests : IDisposable
     }
 
     private async Task<RunSummary> RunWaitingAsync(string bundle, Func<string, Task> duringRun, IBundleWatcher? watcher = null,
-        Func<string>? sources = null)
+        Func<Task<string>>? sources = null, IPortSource? ports = null, TimeSpan? httpTimeout = null)
     {
         var token = TestContext.Current.CancellationToken;
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
@@ -543,13 +545,14 @@ public sealed class IdentityTests : IDisposable
         var parent = new Hashtable(Environment.GetEnvironmentVariables()) { ["TMPDIR"] = _work.FullName };
         var dependencies = new RunDependencies
         {
-            VerifyArtifact = () => { }, // These fixtures inject bundle/source boundaries independently of CI provenance.
-            SuiteSources = sources ?? (() => "fixed"),
+            VerifyArtifact = () => Task.CompletedTask, // These fixtures inject bundle/source boundaries independently of CI provenance.
+            SuiteSources = sources ?? (() => Task.FromResult("fixed")),
             Watch = directory => watcher ?? new FileSystemBundleWatcher(directory),
-            Ports = new FreePortSource(),
+            Ports = ports ?? new FreePortSource(),
             TsxLoader = Toolchain.ResolveTsxLoader(Home),
             ParentEnvironment = parent,
             WallLimit = TimeSpan.FromMinutes(2),
+            HttpTimeout = httpTimeout ?? TimeSpan.FromMinutes(2),
             SuitePath = label => $"tools/E2eRunner.Tests/Fixtures/{label}.test.ts",
         };
         var options = new RunOptions(TestRepository.Root, output, bundle, "identity-test", [new ScheduledFile("wait", SuiteTiming.Parallel)], 1,
@@ -609,55 +612,55 @@ public sealed class IdentityTests : IDisposable
 
     // The tracked npm manifests and generated modules are suite inputs. Ignored non-module files are irrelevant.
     [Fact]
-    public void TheSuiteDigestCoversTheGeneratedWireModulesAndNoOtherIgnoredFile()
+    public async Task TheSuiteDigestCoversTheGeneratedWireModulesAndNoOtherIgnoredFile()
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
-        File.WriteAllText(Path.Combine(root, ".gitignore"), "tools/e2e/.wire/\n*.tmp\n");
+        await Processes.GitAsync(root, "init", "-q");
+        await PutAsync(Path.Combine(root, ".gitignore"), "tools/e2e/.wire/\n*.tmp\n");
         Directory.CreateDirectory(Path.Combine(root, "tools", "e2e", ".wire", "curious-contraptions", "wire"));
         Directory.CreateDirectory(Path.Combine(root, "tools", "runtime"));
-        File.WriteAllText(Path.Combine(root, "tools", "e2e", "a.test.ts"), "import { A } from './.wire/curious-contraptions/wire.ts';\n");
+        await PutAsync(Path.Combine(root, "tools", "e2e", "a.test.ts"), "import { A } from './.wire/curious-contraptions/wire.ts';\n");
         var wireFrame = Path.Combine(root, "tools", "runtime", "wire-frame.ts");
-        File.WriteAllText(wireFrame, "export function openFrame() {}\n");
-        File.WriteAllText(Path.Combine(root, "tools", "e2e", ".wire", "curious-contraptions", "wire.ts"), "export { A } from './wire/a.js';\n");
+        await PutAsync(wireFrame, "export function openFrame() {}\n");
+        await PutAsync(Path.Combine(root, "tools", "e2e", ".wire", "curious-contraptions", "wire.ts"), "export { A } from './wire/a.js';\n");
         var generated = Path.Combine(root, "tools", "e2e", ".wire", "curious-contraptions", "wire", "a.ts");
-        File.WriteAllText(generated, "export class A {}\n");
+        await PutAsync(generated, "export class A {}\n");
         var unrelated = Path.Combine(root, "tools", "e2e", "notes.tmp");
-        File.WriteAllText(unrelated, "one");
+        await PutAsync(unrelated, "one");
         var retired = Path.Combine(root, "tools", "e2e", ".wire", "schemas.txt");
-        File.WriteAllText(retired, "obsolete");
+        await PutAsync(retired, "obsolete");
         var manifest = Path.Combine(root, "package.json");
         var packageLock = Path.Combine(root, "package-lock.json");
-        File.WriteAllText(manifest, "{}");
-        File.WriteAllText(packageLock, "{}");
-        Processes.Git(root, "add", "--", "package.json", "package-lock.json");
+        await PutAsync(manifest, "{}");
+        await PutAsync(packageLock, "{}");
+        await Processes.GitAsync(root, "add", "--", "package.json", "package-lock.json");
         string[] admitted = ["tools/e2e/.wire/curious-contraptions/wire.ts", "tools/e2e/.wire/curious-contraptions/wire/a.ts"];
-        var first = SourceIdentity.SuiteSources(root, admitted);
+        var first = await SourceIdentity.SuiteSourcesAsync(root, admitted);
 
-        File.WriteAllText(unrelated, "two");
-        File.WriteAllText(retired, "other obsolete contents");
+        await PutAsync(unrelated, "two");
+        await PutAsync(retired, "other obsolete contents");
         var unlisted = Path.Combine(Path.GetDirectoryName(generated)!, "unlisted.ts");
-        File.WriteAllText(unlisted, "export class Unlisted {}\n");
-        Processes.Git(root, "add", "-f", "--", unlisted);
-        Assert.Equal(first, SourceIdentity.SuiteSources(root, admitted));
+        await PutAsync(unlisted, "export class Unlisted {}\n");
+        await Processes.GitAsync(root, "add", "-f", "--", unlisted);
+        Assert.Equal(first, await SourceIdentity.SuiteSourcesAsync(root, admitted));
 
-        File.WriteAllText(manifest, """{"private":true}""");
-        var manifestChanged = SourceIdentity.SuiteSources(root, admitted);
+        await PutAsync(manifest, """{"private":true}""");
+        var manifestChanged = await SourceIdentity.SuiteSourcesAsync(root, admitted);
         Assert.NotEqual(first, manifestChanged);
-        File.WriteAllText(packageLock, """{"lockfileVersion":3}""");
-        var lockChanged = SourceIdentity.SuiteSources(root, admitted);
+        await PutAsync(packageLock, """{"lockfileVersion":3}""");
+        var lockChanged = await SourceIdentity.SuiteSourcesAsync(root, admitted);
         Assert.NotEqual(manifestChanged, lockChanged);
 
-        File.WriteAllText(generated, "export class A { b = 1; }\n");
-        var regenerated = SourceIdentity.SuiteSources(root, admitted);
+        await PutAsync(generated, "export class A { b = 1; }\n");
+        var regenerated = await SourceIdentity.SuiteSourcesAsync(root, admitted);
         Assert.NotEqual(lockChanged, regenerated);
 
-        File.WriteAllText(wireFrame, "export function openFrame() { return 1; }\n");
-        var frameChanged = SourceIdentity.SuiteSources(root, admitted);
+        await PutAsync(wireFrame, "export function openFrame() { return 1; }\n");
+        var frameChanged = await SourceIdentity.SuiteSourcesAsync(root, admitted);
         Assert.NotEqual(regenerated, frameChanged);
 
         Directory.Delete(Path.Combine(root, "tools", "e2e", ".wire"), recursive: true);
-        var removed = SourceIdentity.SuiteSources(root, admitted);
+        var removed = await SourceIdentity.SuiteSourcesAsync(root, admitted);
         Assert.NotEqual(frameChanged, removed);
         Assert.NotEqual(first, removed);
     }
@@ -665,44 +668,44 @@ public sealed class IdentityTests : IDisposable
     [Theory]
     [InlineData("package.json")]
     [InlineData("package-lock.json")]
-    public void RetiredNestedNpmManifestChangesSuiteIdentityByPresence(string filename)
+    public async Task RetiredNestedNpmManifestChangesSuiteIdentityByPresence(string filename)
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
-        File.WriteAllText(Path.Combine(root, ".gitignore"), $"tools/e2e/{filename}\n");
+        await Processes.GitAsync(root, "init", "-q");
+        await PutAsync(Path.Combine(root, ".gitignore"), $"tools/e2e/{filename}\n");
         var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName, filename);
-        var absent = SourceIdentity.SuiteSources(root, []);
+        var absent = await SourceIdentity.SuiteSourcesAsync(root, []);
 
-        File.WriteAllText(path, "first ignored retired content");
-        var present = SourceIdentity.SuiteSources(root, []);
+        await PutAsync(path, "first ignored retired content");
+        var present = await SourceIdentity.SuiteSourcesAsync(root, []);
         Assert.NotEqual(absent, present);
 
-        File.WriteAllText(path, "different ignored retired content");
-        Assert.Equal(present, SourceIdentity.SuiteSources(root, []));
+        await PutAsync(path, "different ignored retired content");
+        Assert.Equal(present, await SourceIdentity.SuiteSourcesAsync(root, []));
 
         File.Delete(path);
-        Assert.Equal(absent, SourceIdentity.SuiteSources(root, []));
+        Assert.Equal(absent, await SourceIdentity.SuiteSourcesAsync(root, []));
     }
 
     [Theory]
     [InlineData("package.json")]
     [InlineData("package-lock.json")]
-    public void GitListedRetiredNpmInputsContributePresenceOnly(string name)
+    public async Task GitListedRetiredNpmInputsContributePresenceOnly(string name)
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
+        await Processes.GitAsync(root, "init", "-q");
         var reserved = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName, name);
-        var absent = SourceIdentity.SuiteSources(root, []);
-        File.WriteAllText(reserved, "malformed retired npm input");
-        Processes.Git(root, "add", "--", reserved);
+        var absent = await SourceIdentity.SuiteSourcesAsync(root, []);
+        await PutAsync(reserved, "malformed retired npm input");
+        await Processes.GitAsync(root, "add", "--", reserved);
 
-        var present = SourceIdentity.SuiteSources(root, []);
+        var present = await SourceIdentity.SuiteSourcesAsync(root, []);
         Assert.NotEqual(absent, present);
-        File.WriteAllText(reserved, "changed retired contents");
-        Assert.Equal(present, SourceIdentity.SuiteSources(root, []));
+        await PutAsync(reserved, "changed retired contents");
+        Assert.Equal(present, await SourceIdentity.SuiteSourcesAsync(root, []));
 
         File.Delete(reserved);
-        Assert.Equal(absent, SourceIdentity.SuiteSources(root, []));
+        Assert.Equal(absent, await SourceIdentity.SuiteSourcesAsync(root, []));
     }
 
     [Theory]
@@ -710,64 +713,64 @@ public sealed class IdentityTests : IDisposable
     [InlineData("package-lock.json", "package-lock.json")]
     [InlineData("package.json", "PACKAGE.JSON")]
     [InlineData("package.json", "pac\u212Aage.json")]
-    public void GitListedChildrenLeaveARetiredDirectoryIdentityUnchanged(string name, string spelling)
+    public async Task GitListedChildrenLeaveARetiredDirectoryIdentityUnchanged(string name, string spelling)
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
+        await Processes.GitAsync(root, "init", "-q");
         var parent = Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName;
-        var absent = SourceIdentity.SuiteSources(root, []);
+        var absent = await SourceIdentity.SuiteSourcesAsync(root, []);
         var directory = Directory.CreateDirectory(Path.Combine(parent, spelling));
         var retired = Directory.Exists(Path.Combine(parent, name));
-        var empty = SourceIdentity.SuiteSources(root, []);
+        var empty = await SourceIdentity.SuiteSourcesAsync(root, []);
         Assert.Equal(retired, absent != empty);
 
         var tracked = Path.Combine(directory.FullName, "unread.txt");
-        File.WriteAllText(tracked, "first child contents");
-        TrackManifestSpelling(root, tracked);
-        var withChild = SourceIdentity.SuiteSources(root, []);
+        await PutAsync(tracked, "first child contents");
+        await TrackManifestSpellingAsync(root, tracked);
+        var withChild = await SourceIdentity.SuiteSourcesAsync(root, []);
         Assert.Equal(retired, empty == withChild);
-        File.WriteAllText(tracked, "changed child contents");
-        Assert.Equal(retired, withChild == SourceIdentity.SuiteSources(root, []));
+        await PutAsync(tracked, "changed child contents");
+        Assert.Equal(retired, withChild == await SourceIdentity.SuiteSourcesAsync(root, []));
 
         File.Delete(tracked);
         if (retired)
-            Assert.Equal(empty, SourceIdentity.SuiteSources(root, []));
-        Processes.Git(root, "rm", "--cached", "-f", "--", tracked);
+            Assert.Equal(empty, await SourceIdentity.SuiteSourcesAsync(root, []));
+        await Processes.GitAsync(root, "rm", "--cached", "-f", "--", tracked);
         Assert.True(Directory.Exists(directory.FullName));
-        Assert.Equal(empty, SourceIdentity.SuiteSources(root, []));
+        Assert.Equal(empty, await SourceIdentity.SuiteSourcesAsync(root, []));
 
         directory.Delete();
-        Assert.Equal(absent, SourceIdentity.SuiteSources(root, []));
+        Assert.Equal(absent, await SourceIdentity.SuiteSourcesAsync(root, []));
     }
 
     [Theory]
     [InlineData("package.json", "PACKAGE.JSON")]
     [InlineData("package-lock.json", "PACKAGE-LOCK.JSON")]
     [InlineData("package.json", "pac\u212Aage.json")]
-    public void GitListedManifestCaseVariantsFollowFilesystemIdentity(string name, string variant)
+    public async Task GitListedManifestCaseVariantsFollowFilesystemIdentity(string name, string variant)
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
+        await Processes.GitAsync(root, "init", "-q");
         var directory = Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName;
         var canonical = Path.Combine(directory, name);
         var alternate = Path.Combine(directory, variant);
-        var absent = SourceIdentity.SuiteSources(root, []);
-        File.WriteAllText(alternate, "first case variant contents");
-        TrackManifestSpelling(root, alternate);
+        var absent = await SourceIdentity.SuiteSourcesAsync(root, []);
+        await PutAsync(alternate, "first case variant contents");
+        await TrackManifestSpellingAsync(root, alternate);
 
         var aliasesCanonical = Path.Exists(canonical);
         if (!aliasesCanonical)
-            File.WriteAllText(canonical, "distinct retired manifest");
-        var before = SourceIdentity.SuiteSources(root, []);
-        File.WriteAllText(alternate, "changed case variant contents");
-        var after = SourceIdentity.SuiteSources(root, []);
+            await PutAsync(canonical, "distinct retired manifest");
+        var before = await SourceIdentity.SuiteSourcesAsync(root, []);
+        await PutAsync(alternate, "changed case variant contents");
+        var after = await SourceIdentity.SuiteSourcesAsync(root, []);
 
         if (aliasesCanonical)
         {
             Assert.NotEqual(absent, before);
             Assert.Equal(before, after);
             File.Delete(alternate);
-            Assert.Equal(absent, SourceIdentity.SuiteSources(root, []));
+            Assert.Equal(absent, await SourceIdentity.SuiteSourcesAsync(root, []));
         }
         else
         {
@@ -775,41 +778,43 @@ public sealed class IdentityTests : IDisposable
         }
     }
 
-    private static void TrackManifestSpelling(string root, string path)
+    private static Task PutAsync(string path, string text) => File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
+
+    private static async Task TrackManifestSpellingAsync(string root, string path)
     {
-        Processes.Git(root, "config", "core.precomposeunicode", "false");
-        Processes.Git(root, "add", "--", path);
-        var listed = Processes.Git(root, "ls-files", "-z", "--cached").Split('\0');
+        await Processes.GitAsync(root, "config", "core.precomposeunicode", "false");
+        await Processes.GitAsync(root, "add", "--", path);
+        var listed = (await Processes.GitAsync(root, "ls-files", "-z", "--cached")).Split('\0');
         Assert.Contains(Path.GetRelativePath(root, path).Replace('\\', '/'), listed);
     }
 
     [Fact]
-    public void AdjacentManifestBackupParticipatesInSuiteIdentity()
+    public async Task AdjacentManifestBackupParticipatesInSuiteIdentity()
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
+        await Processes.GitAsync(root, "init", "-q");
         var directory = Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName;
         var backup = Path.Combine(directory, "package.json.backup");
-        File.WriteAllText(backup, "first backup contents");
-        Processes.Git(root, "add", "--", backup);
-        var before = SourceIdentity.SuiteSources(root, []);
+        await PutAsync(backup, "first backup contents");
+        await Processes.GitAsync(root, "add", "--", backup);
+        var before = await SourceIdentity.SuiteSourcesAsync(root, []);
 
-        File.WriteAllText(backup, "changed backup contents");
+        await PutAsync(backup, "changed backup contents");
 
-        Assert.NotEqual(before, SourceIdentity.SuiteSources(root, []));
+        Assert.NotEqual(before, await SourceIdentity.SuiteSourcesAsync(root, []));
     }
 
     [Fact]
     public async Task RetiredManifestAppearingMidRunChangesIdentity()
     {
         var root = _work.FullName;
-        Processes.Git(root, "init", "-q");
+        await Processes.GitAsync(root, "init", "-q");
         var e2e = Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName;
         var summary = await RunWaitingAsync(Bundle("retired", "one"), async release =>
         {
             await File.WriteAllTextAsync(Path.Combine(e2e, "package.json"), "retired manifest appeared");
             await File.WriteAllTextAsync(release, "");
-        }, sources: () => SourceIdentity.SuiteSources(root, []));
+        }, sources: () => SourceIdentity.SuiteSourcesAsync(root, []));
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("suite sources changed", summary.Detail, StringComparison.Ordinal);
     }
@@ -823,7 +828,7 @@ public sealed class IdentityTests : IDisposable
         {
             await File.WriteAllTextAsync(source, "two");
             await File.WriteAllTextAsync(release, "");
-        }, sources: () => BundleManifest.Hash(File.ReadAllBytes(source)));
+        }, sources: async () => BundleManifest.Hash(await File.ReadAllBytesAsync(source)));
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("suite sources changed", summary.Detail, StringComparison.Ordinal);
     }

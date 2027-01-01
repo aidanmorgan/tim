@@ -334,7 +334,7 @@ public sealed class ElectricalNorTests
         Assert.Equal((GateConditions.Neither,false,false),(Logic(built,4).Conditions(),Logic(built,4).Supplied,Logic(built,4).Active));
         WorkshopMessages.ValidatePresentationOwners(built,CompiledSceneFixture.Compile(construction));
         foreach(var read in phases.SelectMany(rows=>rows)) WorkshopMessages.ValidatePresentationOwners(read,CompiledSceneFixture.Compile(construction));
-        WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
+        static WorkshopRead Replace(WorkshopRead read,ElectricalLogicRead logic)=>read with {Presentation=new(read.Presentation.Actuators,read.Presentation.Loads,[logic])};
         // Rows contradicting the declared Nor law are refused at admission: a supplied 00 left off (an Or- or And-shaped row) and a
         // supplied 10 passed on (a Nand- or Or-shaped row).
         Assert.Throws<ArgumentException>(()=>WorkshopMessages.ValidatePresentationOwners(Replace(phases[0][^1],Logic(phases[0][^1],4) with {Active=false}),CompiledSceneFixture.Compile(construction)));
@@ -361,7 +361,7 @@ public sealed class ElectricalNorPresentationTests(NativeSceneFixture godot)
             var dot=Assert.Single(face.GetChildren().OfType<MeshInstance3D>(),mesh=>mesh.Name.ToString().StartsWith("TruthDot",StringComparison.Ordinal));
             Assert.Equal("TruthDot00",dot.Name.ToString());
             Assert.Equal(new Vector2(-.21f,-.4f),new Vector2(dot.Position.X,dot.Position.Y));
-            Assert.Equal(.07f,dot.Mesh!.GetAabb().Size.X,4);
+            Assert.Equal(.07f,dot.Mesh.GetAabb().Size.X,4);
             Assert.Equal(new Color(.91f,.718f,.392f),Assert.IsType<StandardMaterial3D>(dot.GetActiveMaterial(0)).AlbedoColor);
             var strokes=part.GetNode<Node3D>("Visual/Pictogram").GetChildren().OfType<MeshInstance3D>().ToArray();
             // Counted from electrical_nor.tscn: two input stubs, four upper-curve, four lower-curve and four concave-back segments,

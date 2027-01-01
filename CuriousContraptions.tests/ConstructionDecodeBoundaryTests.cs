@@ -133,7 +133,7 @@ public sealed class ConstructionDecodeBoundaryTests
     {
         var error = Record.Exception(decode);
         Assert.True(error is not null, $"{label}: decoded instead of rejecting");
-        Assert.True(error is ArgumentException or WireFaultException, $"{label}: rejected with {error!.GetType().Name} ({error.Message})");
+        Assert.True(error is ArgumentException or WireFaultException, $"{label}: rejected with {error.GetType().Name} ({error.Message})");
     }
 
     [Theory]

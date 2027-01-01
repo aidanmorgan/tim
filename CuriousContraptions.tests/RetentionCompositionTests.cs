@@ -61,7 +61,7 @@ public sealed class RetentionCompositionTests
         Assert.Empty(BundleValidator.Validate([new("dual", entry)]));
         var malformed = entry with { Signal = entry.Signal! with { Nodes =
             entry.Signal.Nodes.Select(node => node.Id == new SignalNodeId("z_request")
-                ? (SignalNodeDescriptor)new SignalPhysicalRequestDescriptor(node.Id, LocalPhysicalRequestTarget.ForRetention(new(99)), PhysicalRequestOperation.Release) : node).ToArray() } };
+                ? new SignalPhysicalRequestDescriptor(node.Id, LocalPhysicalRequestTarget.ForRetention(new(99)), PhysicalRequestOperation.Release) : node).ToArray() } };
         Assert.Contains(BundleValidator.Validate([new("foreign", malformed)]), e => e.Code == BundleErrorCode.OutOfRange && e.Detail.EndsWith(".Signal.PhysicalRequest", StringComparison.Ordinal));
         var decoded = Assert.Single(BundleSchema.Read(BundleSchema.WriteEntries([entry])).Elements);
         using var declarations = DeclaredPhysics.Scoped([decoded]);

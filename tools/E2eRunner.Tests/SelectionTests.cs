@@ -8,52 +8,54 @@ public sealed class SelectionTests
 {
     private static string? Head(string path) { var full = Path.Combine(TestRepository.Root, path); return File.Exists(full) ? File.ReadAllText(full) : null; }
 
-    private static Selection Select(string[] paths, Func<string, string?>? baseReader = null, Func<string, string?>? headOverride = null) =>
-        Selector.Select(paths, new ImpactContext(TestRepository.Root, baseReader ?? Head, headOverride is null ? null : path => headOverride(path) ?? Head(path)));
+    private static Task<string?> BaseAsync(string path) => Task.FromResult(Head(path));
+
+    private static Task<Selection> SelectAsync(string[] paths, Func<string, string?>? headOverride = null) =>
+        Selector.SelectAsync(paths, new ImpactContext(TestRepository.Root, BaseAsync, headOverride is null ? null : path => headOverride(path) ?? Head(path)));
 
     private static string[] Names(Selection selection) => [.. selection.Suites.Select(suite => SuiteCatalogue.FileName(suite.Suite)).Order(StringComparer.Ordinal)];
     private static readonly string[] Smoke = ["engine-core-2a1", "engine-core-2b1"];
 
 
     [Fact]
-    public void PackageIdentityComesFromBundleSceneDirectory()
+    public async Task PackageIdentityComesFromBundleSceneDirectory()
     {
         var bundle = TestRepository.Read(ImpactContext.BundlePath)
             .Replace("res://elements/Counter/counter.tscn", "res://elements/UnfamiliarDirectory/device.tscn", StringComparison.Ordinal);
         Assert.NotEqual(TestRepository.Read(ImpactContext.BundlePath), bundle);
-        var selection = Select(["elements/UnfamiliarDirectory/Device.cs"], headOverride:
+        var selection = await SelectAsync(["elements/UnfamiliarDirectory/Device.cs"], headOverride:
             path => path == ImpactContext.BundlePath ? bundle : null);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         Assert.Equal("counter", Assert.Single(selection.Paths).Detail);
         Assert.Contains("cat-020", Names(selection));
         Assert.Contains("cat-005", Names(selection));
         Assert.DoesNotContain("cat-049", Names(selection));
-        Assert.Equal(SelectionMode.Full, Select(["elements/Counter/Device.cs"], headOverride:
-            path => path == ImpactContext.BundlePath ? bundle : null).Mode);
+        Assert.Equal(SelectionMode.Full, (await SelectAsync(["elements/Counter/Device.cs"], headOverride:
+            path => path == ImpactContext.BundlePath ? bundle : null)).Mode);
     }
 
     [Fact]
-    public void AnUnfamiliarDeclaredPackageNeedsNoImpactTableEdit()
+    public async Task AnUnfamiliarDeclaredPackageNeedsNoImpactTableEdit()
     {
         const string bundle = """
             {"Elements":[{"Metadata":{"Id":"unfamiliar_part","ScenePath":"res://elements/NovelPackage/device.tscn"},"Ports":[]}]}
             """;
-        var context = new ImpactContext(TestRepository.Root, Head, path => path == ImpactContext.BundlePath ? bundle : Head(path));
+        var context = new ImpactContext(TestRepository.Root, BaseAsync, path => path == ImpactContext.BundlePath ? bundle : Head(path));
         Assert.Equal(new PartId("unfamiliar_part"), context.Rules.PackagePart("elements/NovelPackage/Device.cs"));
         Assert.Equal(ImpactKind.Element, context.Rules.Resolve("elements/NovelPackage/Device.cs").Kind);
         // The distinct coverage gate still refuses a package with no named interaction suite.
-        var error = Assert.Throws<RunnerException>(() => Selector.Select(["elements/NovelPackage/Device.cs"], context));
+        var error = await Assert.ThrowsAsync<RunnerException>(() => Selector.SelectAsync(["elements/NovelPackage/Device.cs"], context));
         Assert.Equal(RunnerError.NoPrimarySuite, error.Error);
         const string lesson = """
             [{"id":"first_principles","availability":"Playable","placements":[{"slot":"probe","instance":{"part":"unfamiliar_part","locked":true}}]}]
             """;
-        var covered = new ImpactContext(TestRepository.Root, Head, path => path switch
+        var covered = new ImpactContext(TestRepository.Root, BaseAsync, path => path switch
         {
             ImpactContext.BundlePath => bundle,
             ImpactContext.LevelsPath => lesson,
             _ => Head(path)
         });
-        var selection = Selector.Select(["elements/NovelPackage/Device.cs"], covered);
+        var selection = await Selector.SelectAsync(["elements/NovelPackage/Device.cs"], covered);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         Assert.Equal("unfamiliar_part", Assert.Single(selection.Paths).Detail);
         Assert.Contains("anim-1a", Names(selection));
@@ -69,13 +71,13 @@ public sealed class SelectionTests
     [InlineData("res://elements/Counter/device.svg")]
     [InlineData("res://elements/Counter/device.tscn?x")]
     [InlineData(null)]
-    public void MalformedPackagePathsSelectFullImpact(string? scene)
+    public async Task MalformedPackagePathsSelectFullImpact(string? scene)
     {
         var bundle = System.Text.Json.JsonSerializer.Serialize(new
         {
             Elements = new[] { new { Metadata = new { Id = "counter", ScenePath = scene }, Ports = Array.Empty<object>() } }
         });
-        var selection = Select(["elements/Counter/Device.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
+        var selection = await SelectAsync(["elements/Counter/Device.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
         Assert.Equal(SelectionMode.Full, selection.Mode);
         Assert.Equal(FullReason.Unknown, Assert.Single(selection.Paths).Full);
     }
@@ -83,7 +85,7 @@ public sealed class SelectionTests
     [Theory]
     [InlineData("counter", "Other")]
     [InlineData("other", "Counter")]
-    public void DuplicatePackageIdentitiesOrDirectoriesSelectFullImpact(string secondId, string secondDirectory)
+    public async Task DuplicatePackageIdentitiesOrDirectoriesSelectFullImpact(string secondId, string secondDirectory)
     {
         var bundle = System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -93,16 +95,16 @@ public sealed class SelectionTests
                 new { Metadata = new { Id = secondId, ScenePath = $"res://elements/{secondDirectory}/device.tscn" }, Ports = Array.Empty<object>() }
             }
         });
-        var selection = Select(["elements/Counter/Device.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
+        var selection = await SelectAsync(["elements/Counter/Device.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
         Assert.Equal(SelectionMode.Full, selection.Mode);
-        Assert.Null(BuildImpact.Parts(BuildImpact.Solution, new ImpactContext(TestRepository.Root, Head,
+        Assert.Null(await BuildImpact.Parts(BuildImpact.Solution, new ImpactContext(TestRepository.Root, BaseAsync,
             path => path == ImpactContext.BundlePath ? bundle : Head(path))));
     }
 
     [Fact]
-    public void CounterDeclarationSelectsOwnIntegrationConnectedAndSmoke()
+    public async Task CounterDeclarationSelectsOwnIntegrationConnectedAndSmoke()
     {
-        var selection = Select(["elements/Counter/CounterElementDeclaration.cs"]);
+        var selection = await SelectAsync(["elements/Counter/CounterElementDeclaration.cs"]);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         var required = new[] { "arch-9a-catalogue", "cat-002", "cat-005", "cat-015a", "cat-017", "cat-020", "cat-023b", "cat-037", "cat-051", "cat-052",
             "cat-052-lamp", "cat-052-two-plates", "engine-core-2a1", "engine-core-2b1", "palette-placement", "pkg-3", "anim-1b" };
@@ -127,25 +129,25 @@ public sealed class SelectionTests
     // PKG-3: the moved scenes map to their parts by content; their primary suites are cat-022 (Story 9.5a) and cat-063 (C-Switch).
     [InlineData("elements/DelayBox/delay.tscn", "delay")]
     [InlineData("elements/ImpactSwitch/switch.tscn", "switch")]
-    public void ElementWithoutAPrimarySuiteUsesDeclaredCoverage(string path, string part)
+    public async Task ElementWithoutAPrimarySuiteUsesDeclaredCoverage(string path, string part)
     {
-        var selection = Select([path]);
+        var selection = await SelectAsync([path]);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         Assert.Contains(selection.Suites, suite => suite.Reasons.Any(reason => reason.Contains($"places {part}", StringComparison.Ordinal)));
         Assert.All(SuiteCatalogue.SmokePair, smoke => Assert.Contains(selection.Suites, suite => suite.Suite == smoke));
     }
 
     [Fact]
-    public void PartPreplacedByADeclaredLevelSelectsThatLevelsSuites()
+    public async Task PartPreplacedByADeclaredLevelSelectsThatLevelsSuites()
     {
         // domino_effect's current typed placements lock a Basketball, the end Domino and a Signal lamp. cat-023b declares that
         // level but does not place a Basketball itself, so changing the Basketball selects it only through the level (B1, spec D6).
-        var selection = Select(["elements/Ball/BallElementDeclaration.cs"]);
+        var selection = await SelectAsync(["elements/Ball/BallElementDeclaration.cs"]);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         Assert.Contains("integration: level domino_effect places ball",
             Assert.Single(selection.Suites, suite => suite.Suite == SuiteId.Cat023b).Reasons);
         // Control: the lesson no longer pre-places a Bowling ball, so a Bowling ball change reaches no suite through domino_effect.
-        var bowling = Select(["elements/BowlingBall/BowlingBallElementDeclaration.cs"]).Suites.Select(suite => suite.ReasonLine).ToArray();
+        var bowling = (await SelectAsync(["elements/BowlingBall/BowlingBallElementDeclaration.cs"])).Suites.Select(suite => suite.ReasonLine).ToArray();
         Assert.Contains("cat-014\town: elements/BowlingBall/BowlingBallElementDeclaration.cs changes bowling; integration: places bowling", bowling);
         Assert.DoesNotContain(bowling, line => line.Contains("level domino_effect", StringComparison.Ordinal));
     }
@@ -154,20 +156,20 @@ public sealed class SelectionTests
     [Theory]
     [InlineData("parts/catalog/ball.tres")]
     [InlineData("parts/scenes/ball.tscn")]
-    public void APathUnderTheDeletedPartsTreeIsUnknown(string path)
+    public async Task APathUnderTheDeletedPartsTreeIsUnknown(string path)
     {
-        var selection = Select([path]);
+        var selection = await SelectAsync([path]);
         Assert.Equal(SelectionMode.Full, selection.Mode);
         Assert.Equal(FullReason.Unknown, Assert.Single(selection.Paths).Full);
     }
 
     [Fact]
-    public void OneChangedLevelSelectsTheSuitesDeclaringIt()
+    public async Task OneChangedLevelSelectsTheSuitesDeclaringIt()
     {
         var current = TestRepository.Read(ImpactContext.LevelsPath);
         var edited = current.Replace("\"id\": \"clear_pipe\"", "\"id\": \"clear_pipe\", \"edited\": true", StringComparison.Ordinal);
         Assert.NotEqual(current, edited);
-        var selection = Select([ImpactContext.LevelsPath], headOverride: path => path == ImpactContext.LevelsPath ? edited : null);
+        var selection = await SelectAsync([ImpactContext.LevelsPath], headOverride: path => path == ImpactContext.LevelsPath ? edited : null);
         Assert.Equal(["cat-048b", .. Smoke, "tube-snapping"], Names(selection));
         Assert.Contains("cat-048b\tlevel: declares clear_pipe", selection.Suites.Select(suite => suite.ReasonLine));
     }
@@ -190,17 +192,17 @@ public sealed class SelectionTests
     [InlineData("{\"Elements\": [{\"Metadata\": {\"Id\": \"counter\", \"ScenePath\": \"res://x.tscn\"}, \"Ports\": [{\"Id\": \"PowerIn\", \"Domain\": \"Voltage\", \"Direction\": \"Input\"}]}]}")]
     [InlineData("{\"Elements\": [{\"Metadata\": {\"Id\": \"counter\", \"ScenePath\": \"res://x.tscn\"}, \"Ports\": [{\"Id\": \"\", \"Domain\": \"Electrical\", \"Direction\": \"Input\"}]}]}")]
     [InlineData("{\"Elements\": [{\"Metadata\": {\"Id\": \"counter\", \"ScenePath\": \"res://x.tscn\"}, \"Ports\": [{\"Socket\": \"PowerIn\", \"Domain\": \"Electrical\", \"Direction\": \"Input\"}]}]}")]
-    public void AnElementChangeWithAnUnreadableBundleIsFull(string bundle)
+    public async Task AnElementChangeWithAnUnreadableBundleIsFull(string bundle)
     {
-        var selection = Select(["elements/Counter/CounterElementDeclaration.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
+        var selection = await SelectAsync(["elements/Counter/CounterElementDeclaration.cs"], headOverride: path => path == ImpactContext.BundlePath ? bundle : null);
         Assert.Equal(SelectionMode.Full, selection.Mode);
         Assert.Contains("is missing or does not parse", Assert.Single(selection.Paths).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SharedConsoleModuleSelectsItsImporters()
+    public async Task SharedConsoleModuleSelectsItsImporters()
     {
-        var selection = Select(["tools/workshop-console.ts"]);
+        var selection = await SelectAsync(["tools/workshop-console.ts"]);
         Assert.Equal(["anim-1a", "arch-9a-catalogue", "capacity-9r", "capacity-9r5b", "cat-002", "cat-014", "cat-017", "cat-020", "cat-023a", "cat-023b", "cat-030", "cat-037", "cat-048a",
             "cat-048b", "cat-049", "cat-050", "cat-050-joined", "cat-051", "cat-051-own-supply", "cat-052", "cat-052-lamp", "cat-052-two-plates", "engine-core-2a1", "engine-core-2b1", "engine-core-2b2", "engine-core-2b3",
             "engine-core-2b4", "engine-core-2c", "pkg-1", "pkg-3", "tube-snapping"], Names(selection));
@@ -230,10 +232,10 @@ public sealed class SelectionTests
 
     [Theory]
     [MemberData(nameof(FullPathCases))]
-    public void SharedOrUnknownChangeSelectsTheFullRun(string path)
+    public async Task SharedOrUnknownChangeSelectsTheFullRun(string path)
     {
         var reason = FullPaths[path];
-        var selection = Select([path]);
+        var selection = await SelectAsync([path]);
         Assert.Equal(SelectionMode.Full, selection.Mode);
         Assert.True(selection.Tier3Required);
         Assert.Equal(reason, Assert.Single(selection.Paths).Full);
@@ -242,9 +244,9 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public void WorkshopAreaFileSelectsTheAreaSuitesAndSmoke()
+    public async Task WorkshopAreaFileSelectsTheAreaSuitesAndSmoke()
     {
-        var selection = Select(["ui/WorkshopBenchPlacement.cs", "engine/PartRegistry.cs"]);
+        var selection = await SelectAsync(["ui/WorkshopBenchPlacement.cs", "engine/PartRegistry.cs"]);
         // Story 9R.6: tube-snapping also exercises bench placement (the snap-socket join, engine/SnapSockets.cs).
         // PKG-1 and PKG-3: pkg-1 and pkg-3 place their packaged parts from the palette onto the bench; Story 9A.14's
         // arch-9a-catalogue places every bundle element.
@@ -254,32 +256,35 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public void DocsOnlySelectsTheSmokePair()
+    public async Task DocsOnlySelectsTheSmokePair()
     {
-        var selection = Select(["docs/delivery-workflow.md", "README.md", "_bmad-output/planning-artifacts/epics.md", "tools/e2e/README.md"]);
+        var selection = await SelectAsync(["docs/delivery-workflow.md", "README.md", "_bmad-output/planning-artifacts/epics.md", "tools/e2e/README.md"]);
         Assert.Equal(Smoke, Names(selection));
         Assert.All(selection.Paths, path => Assert.Equal(ImpactKind.NoBrowserImpact, path.Kind));
     }
 
     [Fact]
-    public void EmptySetSelectsTheSmokePair()
+    public async Task EmptySetSelectsTheSmokePair()
     {
-        var selection = Select([]);
+        var selection = await SelectAsync([]);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
         Assert.Equal(Smoke, Names(selection));
     }
 
     [Fact]
-    public void RenameOutOfElementsIsFull()
+    public async Task RenameOutOfElementsIsFull()
     {
-        var selection = Select(["elements/Counter/CounterElementDeclaration.cs", "misc/CounterElementDeclaration.cs"]);
+        var selection = await SelectAsync(["elements/Counter/CounterElementDeclaration.cs", "misc/CounterElementDeclaration.cs"]);
         Assert.Equal(SelectionMode.Full, selection.Mode);
         Assert.Contains(selection.Paths, path => path.Path == "misc/CounterElementDeclaration.cs" && path.Full == FullReason.Unknown);
     }
 
     [Fact]
-    public void ChangedSuiteSelectsItself() =>
-        Assert.Equal(["cat-049", .. Smoke], Names(Select(["tools/e2e/cat-049.test.ts"])));
+    public async Task ChangedSuiteSelectsItself()
+    {
+        var selection = await SelectAsync(["tools/e2e/cat-049.test.ts"]);
+        Assert.Equal(["cat-049", .. Smoke], Names(selection));
+    }
 
     [Theory]
     [InlineData("elements/Counter/icon.svg", "counter")]
@@ -289,15 +294,15 @@ public sealed class SelectionTests
     [InlineData("elements/Pipe/pipe.tscn", "pipe")]
     [InlineData("elements/PipeBend45/pipe_bend_45.tscn", "pipe_bend_45")]
     [InlineData("elements/PipeBend90/pipe_bend_90.tscn", "pipe_bend_90")]
-    public void CatalogueAndScenesMapByContent(string path, string part) =>
-        Assert.Equal(part, Assert.Single(Select([path]).Paths).Detail);
+    public async Task CatalogueAndScenesMapByContent(string path, string part) =>
+        Assert.Equal(part, Assert.Single((await SelectAsync([path])).Paths).Detail);
 
     [Fact]
-    public void RuleTableResolvesEveryTrackedPathWithoutOverlap()
+    public async Task RuleTableResolvesEveryTrackedPathWithoutOverlap()
     {
         var failures = new List<string>();
-        var context = new ImpactContext(TestRepository.Root, Head);
-        foreach (var path in TestRepository.ListFiles())
+        var context = new ImpactContext(TestRepository.Root, BaseAsync);
+        foreach (var path in await TestRepository.ListFilesAsync())
         {
             try { context.Rules.Resolve(path); }
             catch (InvalidOperationException error) { failures.Add(error.Message); }
@@ -306,9 +311,9 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public void AreaTableMatchesEngineUiAndScenes()
+    public async Task AreaTableMatchesEngineUiAndScenes()
     {
-        var files = TestRepository.ListFiles("engine", "ui", "scenes").Where(path => !path.StartsWith("engine/gpu/", StringComparison.Ordinal)).ToArray();
+        var files = (await TestRepository.ListFilesAsync("engine", "ui", "scenes")).Where(path => !path.StartsWith("engine/gpu/", StringComparison.Ordinal)).ToArray();
         Assert.Equal("", string.Join(", ", files.Where(path => ImpactRules.AreaOf(path) is null)));
         Assert.Equal("", string.Join(", ", ImpactRules.AreaFiles.Keys.Where(path => !files.Contains(path))));
     }
