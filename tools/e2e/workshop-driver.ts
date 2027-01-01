@@ -279,8 +279,6 @@ const UI_ANCHORS = {
             delete: { x: 148, y: 285 },
         }
     },
-    // Each "Connect ActivationOut" / "Disconnect signal" row above the dock pushes the part dock down by one row.
-    signalRowHeight: 41,
     // Activation wiring buttons rendered by ui/WorkshopConnections.cs inside the parts panel (Godot canvas).
     connections: {
         // "Connect ActivationOut" row: a locked level part shows no configuration rows above it; a Delay shows its duration row first;
@@ -708,12 +706,10 @@ export class WorkshopDriver {
         await this.frames(UI_SETTLE_FRAMES);
     }
 
-    // signalRows: connection rows the selected part shows above its dock (a Domino shows "Connect ActivationOut"; a wired part adds "Disconnect signal").
-    async setPartMode(mode: PartMode,signalRows = 0): Promise<void> {
+    async setPartMode(mode: PartMode): Promise<void> {
         const anchor = UI_ANCHORS.dock[this.currentLevel][mode];
         if (!anchor) throw new Error(`Unknown part mode ${mode} for level ${this.currentLevel}`);
-        const y = this.currentLevel === WorkshopLevel.FreeWorkshop ? anchor.y : anchor.y + signalRows * UI_ANCHORS.signalRowHeight;
-        await (mode === PartMode.Delete ? this.construct('setPartMode(delete)', () => this.press(anchor.x, y)) : this.clickAt(anchor.x, y));
+        await (mode === PartMode.Delete ? this.construct('setPartMode(delete)', () => this.press(anchor.x, anchor.y)) : this.clickAt(anchor.x, anchor.y));
     }
 
     // Rotate the selected part about Z in 5° steps through the Workshop menu's Fine rotate row (positive steps press "Tilt +").

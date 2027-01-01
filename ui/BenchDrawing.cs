@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -103,6 +104,41 @@ internal sealed class BenchPicture
     }
 }
 
+/// <summary>What shows a strand under the pointer or a chosen one, along its whole length and in front of everything
+/// (visual-and-ux-design.md, "Connection Kinds").</summary>
+internal sealed class StrandPicture
+{
+    private const float Beside = 4, EndReach = 17, EndInner = 11;
+    private readonly ImmutableArray<BenchPaint>.Builder _bands = ImmutableArray.CreateBuilder<BenchPaint>(), _rings = ImmutableArray.CreateBuilder<BenchPaint>();
+
+    public ImmutableArray<BenchPaint> Paints => [.. _bands, .. _rings];
+
+    /// <summary>The light band of one strand with the strand itself on it. A chosen one has an edge too.</summary>
+    /// <param name="width">How wide the strand is drawn on the page.</param>
+    public void Band(ReadOnlySpan<StrandPiece> pieces, Color colour, float width, bool chosen)
+    {
+        if (pieces.Length == 0) return;
+        var line = ImmutableArray.CreateBuilder<Vector2>(pieces.Length + 1);
+        line.Add(pieces[0].From);
+        // A piece that points at the player has no length on the page, and a line cannot turn in one place.
+        foreach (var piece in pieces) if (piece.To.DistanceTo(line[^1]) > .1f) line.Add(piece.To);
+        if (line.Count < 2) return;
+        var way = line.ToImmutable();
+        if (chosen) _bands.Add(new BenchLine(way, BenchPicture.Edge, width + 2 * (Beside + BenchPicture.EdgeWidth)));
+        _bands.Add(new BenchLine(way, BenchPicture.Lit, width + 2 * Beside));
+        _bands.Add(new BenchLine(way, colour, width));
+    }
+
+    /// <summary>The ring at an end of the chosen strand, as large as that of a lit mark and open in the middle.</summary>
+    public void Ring(Vector2 at)
+    {
+        const float Middle = (EndReach + EndInner) / 2, Width = EndReach - EndInner;
+        ImmutableArray<Vector2> circle = [.. Enumerable.Range(0, 33).Select(i => at + Vector2.FromAngle(Mathf.Tau * i / 32) * Middle)];
+        _rings.Add(new BenchLine(circle, BenchPicture.Edge, Width));
+        _rings.Add(new BenchLine(circle, BenchPicture.Lit, Width - BenchPicture.EdgeWidth));
+    }
+}
+
 /// <summary>What moves with the finger: the strand in hand, and the words about what it would do there.</summary>
 internal sealed class HandPicture
 {
@@ -133,12 +169,12 @@ public partial class BenchDrawing : Control
 {
     private const int NameSize = 14;
     private static readonly Vector2 NameRoom = new(12, 6);
-    private readonly Sheet _strand, _still, _words;
+    private readonly Sheet _bands, _strand, _still, _words;
 
     public BenchDrawing()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        (_strand, _still, _words) = (Over(), Over(), Over());
+        (_bands, _strand, _still, _words) = (Over(), Over(), Over(), Over());
     }
 
     /// <summary>A sheet over those that are there already.</summary>
@@ -150,7 +186,10 @@ public partial class BenchDrawing : Control
     }
 
     /// <summary>All that is shown, from the bottom to the top.</summary>
-    internal ImmutableArray<BenchPaint> Paints => [.. _strand.Paints, .. _still.Paints, .. _words.Paints];
+    internal ImmutableArray<BenchPaint> Paints => [.. _bands.Paints, .. _strand.Paints, .. _still.Paints, .. _words.Paints];
+
+    /// <summary>Replaces the bands of the strand under the pointer and of the chosen one.</summary>
+    internal void Band(StrandPicture picture) => _bands.Show(picture.Paints);
 
     /// <summary>The place that words take on a page that wide, with a little room around them.</summary>
     internal static Vector2 NameBox(string words, float page)

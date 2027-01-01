@@ -979,10 +979,9 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.True(knots[1].Position.DistanceTo(authoredKnots[1]) > .05f);
             Descendants(scene).OfType<Button>().Single(button => button.Text == "Pause").EmitSignal(BaseButton.SignalName.Pressed);
             Assert.Equal(WorkshopSimulationPhase.Paused, scene.World.WorkshopPhase);
-            var part = scene.World.Parts.Single(item => item.AuthoredId == anchor.Id);
             var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
             using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
+                Position = camera.UnprojectPosition(segments[segments.Length / 2].Position) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
             Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut when the machine goes on", Visible: true });
@@ -991,8 +990,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();
             Assert.Equal(RopeIntegrity.Cut, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
-            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Rope cut", Visible: true });
-            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Rope cut" or "Cut rope", Visible: true });
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Rope cut.", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Control>(), control => control is Button { Text: "Cut rope", Visible: true } or Label { Text: "Cut when the machine goes on", Visible: true });
             Assert.All(retained, node => Assert.False(node.Visible));
             await scene.World.ResetWorkshop(); Frame();
             Assert.All(retained, node => Assert.True(node.Visible));

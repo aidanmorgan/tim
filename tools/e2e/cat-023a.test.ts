@@ -58,7 +58,7 @@ async function placeDominoOnBench(driver: WorkshopDriver): Promise<void> {
     await driver.selectTool(ToolKind.Domino);
     await driver.placeOnCanvas(DOMINO_SCREEN.x, DOMINO_SCREEN.y);
     await driver.selectPartAt(DOMINO_SCREEN.x, DOMINO_SCREEN.y);
-    await driver.setPartMode(PartMode.Move, 1); // the Domino's "Connect ActivationOut" row sits above the dock since CAT-023b
+    await driver.setPartMode(PartMode.Move);
     await driver.liftSelectedPart(LOWER_TO_BENCH_PX, DOMINO_SCREEN.x, DOMINO_SCREEN.y);
 }
 

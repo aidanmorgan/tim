@@ -14,15 +14,6 @@ internal sealed class SocketWords(ElementPortCatalogue ports, Func<PartId, strin
     public string WasConnected(WorkshopConnection link) => $"{Before(Source(link))} connected to {Whole(Target(link))}";
     public string WasDisconnected(WorkshopConnection link) => $"{Before(Source(link))} disconnected from {Whole(Target(link))}";
 
-    /// <summary>The row in the panel of one of the two parts. The socket of that part stands behind, in brackets.</summary>
-    public string Remove(WorkshopConnection link, GpuBodyId panel)
-    {
-        var gives = link.Source == panel;
-        var (own, other) = gives ? (Source(link), Target(link)) : (Target(link), Source(link));
-        var row = ConnectionKinds.RemoveLabel(link.Domain, gives, Whole(other));
-        return own.Socket is { } socket ? $"{row} ({socket})" : row;
-    }
-
     /// <summary>One end: the name of its part, and that of its socket where the part's name does not say enough.</summary>
     private readonly record struct End(string Part, string? Socket);
 

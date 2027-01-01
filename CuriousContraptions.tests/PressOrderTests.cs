@@ -193,8 +193,10 @@ public sealed partial class PalettePlacementTests
                 SetNumber(scene, "capacity", "900");
                 break;
             case Asked.Disconnect:
-                if (DisconnectButton() is null) ChosenAgain();
-                DisconnectButton()?.EmitSignal(Button.SignalName.Pressed);
+                if (!ChooseWire(scene)) break;
+                Action(scene, "Remove");
+                // What is chosen after the press is not what it takes away.
+                if (scene.World.Parts.SingleOrDefault(part => part.PartId == new PartId("battery")) is { } other) Assert.Empty(Click(scene, OnPage(scene, other.GlobalPosition)));
                 break;
             case Asked.Atmosphere: SelectVacuum(scene); break;
             case Asked.Undo: PressKey(scene, Key.Z, control: true); break;
@@ -209,9 +211,6 @@ public sealed partial class PalettePlacementTests
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(asked));
         }
-
-        Button? DisconnectButton() =>
-            Descendants<Button>(Choices(scene)).FirstOrDefault(button => button.Text == "Remove power to Toy cannon");
 
         bool ChosenAgain()
         {
@@ -391,8 +390,8 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
-    /// <summary>A double tap on Disconnect takes the connection away once and one on Remove removes once, and the words are those of what was done. failure: the
-    /// page says that the machine has changed or that no part is selected, although everything went well.</summary>
+    /// <summary>A double tap on Remove takes a wire or a part away once, and the words are those of what was done. failure: the page says that the
+    /// machine has changed or that nothing is chosen, although everything went well.</summary>
     [Fact]
     public void ADoubleTapDoesItOnceAndSaysNothingWrong() => InTurn(() =>
     {
@@ -403,17 +402,16 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("cannon"), new(4, 3, 0));
             var (battery, cannon) = (scene.World.Parts[0], scene.World.Parts[1]);
             Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
-            Assert.Empty(Select(scene, battery));
+            Assert.True(ChooseWire(scene));
             var edits = client.EditCount;
-            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon");
-            Twice(() => disconnect.EmitSignal(Button.SignalName.Pressed));
+            Twice(() => Action(scene, "Remove"));
             Assert.Equal((0, edits + 1), (scene.World.Construction.Connections.Count, client.EditCount));
             Assert.StartsWith("Disconnected: ", Status(scene), StringComparison.Ordinal);
 
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("battery"))));
             Twice(() => Action(scene, "Remove"));
             Assert.Equal(new PartId("cannon"), Assert.Single(scene.World.Construction.Instances).PartId);
-            Assert.NotEqual("Choose a part that can be moved first.", Status(scene));
+            Assert.NotEqual("Choose a part or a connection first.", Status(scene));
         }
         finally { Release(scene); }
 

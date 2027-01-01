@@ -420,9 +420,9 @@ public sealed partial class PalettePlacementTests
         Assert.Equal([true, true, true, false, false], new ulong[] { 1, 2, 3, 4, 5 }.Select(part => MarkAt(scene, "Rope", SocketAt(scene, part, "Tie")).Faint));
 
         Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope.", Status(scene));
+        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Pulley already has a rope running over it.", Status(scene));
+        Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
         // Point 13: the rope in hand is refused with the name of the part that has no room.
         Press(scene, SocketAt(scene, 4, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
@@ -434,10 +434,10 @@ public sealed partial class PalettePlacementTests
     /// <summary>W9 for strands with two ends. failure: a motor that has its power says "Nothing on the bench fits here yet.", and the player
     /// looks for another part; or what it says depends on a part that has nothing to do with it.</summary>
     [Theory]
-    [InlineData("Power", "battery", "Supply", "motor", "PowerIn", "conveyor", "These are already connected.", "This part already gets power.")]
-    [InlineData("Belt", "motor", "Drive", "conveyor", "DriveIn", "battery", "This part already turns another.", "Something already turns this part.")]
-    [InlineData("Signal", "switch", "ActivationOut", "lamp", "ActivationIn", "battery", "These are already connected.", "These are already connected.")]
-    public void AConnectedPointSaysWhatItHas(string tool, string giver, string output, string taker, string input, string other, string gives, string takes) =>
+    [InlineData("Power", "battery", "Supply", "motor", "PowerIn", "conveyor", "These are already connected.", "This part already gets power.", "power wire")]
+    [InlineData("Belt", "motor", "Drive", "conveyor", "DriveIn", "battery", "This part already turns another.", "Something already turns this part.", "belt")]
+    [InlineData("Signal", "switch", "ActivationOut", "lamp", "ActivationIn", "battery", "These are already connected.", "These are already connected.", "signal wire")]
+    public void AConnectedPointSaysWhatItHas(string tool, string giver, string output, string taker, string input, string other, string gives, string takes, string strand) =>
         OnPage(1366, 650, 1, (scene, _) =>
         {
             scene.JudgingTime = TimeSpan.FromMinutes(1);
@@ -450,9 +450,10 @@ public sealed partial class PalettePlacementTests
                 Press(scene, SocketAt(scene, 2, input));
                 Assert.Single(scene.World.Construction.Connections);
                 Press(scene, SocketAt(scene, 1, output));
-                Assert.Equal(gives, Status(scene));
+                Assert.Equal($"{gives} The {strand} is chosen now, and Remove takes it away.", Status(scene));
                 Press(scene, SocketAt(scene, 2, input));
-                Assert.Equal(takes, Status(scene));
+                Assert.Equal($"{takes} The {strand} is chosen now, and Remove takes it away.", Status(scene));
+                Strike(scene, Key.Escape, Key.Escape);
                 Strike(scene, Key.Escape, Key.Escape);
             }
         });
@@ -469,15 +470,16 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Strike(scene, Key.Escape, Key.Escape);
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("These are already connected.", Status(scene));
+        Assert.Equal("These are already connected. The rope is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope.", Status(scene));
+        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
+        Strike(scene, Key.Escape, Key.Escape);
         Strike(scene, Key.Escape, Key.Escape);
 
         LayRope(scene, RopeBench.OverAPulley);
         TakeTool(scene, "Rope");
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Pulley already has a rope running over it.", Status(scene));
+        Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
     });
 
     /// <summary>W9, "Wait for it". failure: the player has to choose between "Signal in" and "Signal out" although only one of them can begin.</summary>
@@ -725,50 +727,6 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
         Assert.Equal("The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.", Status(scene));
-    });
-
-    /// <summary>W12. failure: two rows both say "Disconnect rope", and the player takes the wrong rope away; or the strands stay pale.</summary>
-    [Fact]
-    public Task ARowOfThePanelShowsItsStrand() => OnTheRealMachine(scene =>
-    {
-        LayRope(scene, RopeBench.OverAPulley);
-        Assert.Empty(Select(scene, PartOf(scene, 2)));
-        Frame(scene);
-        var rows = Descendants<Button>(Choices(scene)).Where(button => button.Text.StartsWith("Remove rope", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["Remove rope to Rope anchor", "Remove rope to Weight"], rows.Select(row => row.Text).Order());
-        Settle(scene);
-        Assert.Equal((true, true), Strong());
-        foreach (var row in rows)
-        {
-            Point(scene, Reveal(scene, row));
-            Assert.Equal(Alone(row), Strong());
-        }
-        Point(scene, EmptyBench(scene)); // Control: no row is meant.
-        Assert.Equal((true, true), Strong());
-
-        // The same for a player who goes through the panel with the keyboard.
-        foreach (var row in rows)
-        {
-            row.GrabFocus();
-            Frame(scene);
-            Assert.Equal(Alone(row), Strong());
-        }
-        rows[^1].ReleaseFocus(); // Control: the keyboard is on no row.
-        Frame(scene);
-        Assert.Equal((true, true), Strong());
-
-        static (bool, bool) Alone(Button row) => row.Text.EndsWith("Weight", StringComparison.Ordinal) ? (false, true) : (true, false);
-
-        // Whether the rope to the anchor on the left and the one to the Weight on the right have their strength.
-        (bool Left, bool Right) Strong()
-        {
-            var pieces = Descendants<Node3D>(scene).Single(node => node.Name == "WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
-                .Where(piece => piece.Visible && Math.Abs(piece.Position.X) > 1).ToArray();
-            return (Side(piece => piece.Position.X < 0), Side(piece => piece.Position.X > 0));
-
-            bool Side(Func<MeshInstance3D, bool> there) => Assert.Single(pieces.Where(there)
-                .Select(piece => Assert.IsType<StandardMaterial3D>(piece.MaterialOverride).AlbedoColor.A == 1f).Distinct());
-        }
     });
 
     /// <summary>W12, point 15. failure: a floppy disk and a folder, and nobody younger than thirty knows which is which.</summary>

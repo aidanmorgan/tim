@@ -214,17 +214,6 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         return false;
     }
 
-    /// <summary>Whether the element declares a port a rope attaches to: admission gives a port an attachment role exactly when its
-    /// domain carries rope attachment (<see cref="SimulationDomains.CarriesRopeAttachment"/>). An element the bundle does not
-    /// declare owns no port.</summary>
-    public bool HasRopeAttachment(PartId element)
-    {
-        if (!_ports.TryGetValue(element, out var ports)) return false;
-        foreach (var port in ports)
-            if (port.AttachmentRole != RopeAttachmentRole.None) return true;
-        return false;
-    }
-
     /// <summary>What a rope finds at one port: how it holds there, and which of the element's bodies it holds.</summary>
     public RopeTopology.Attachment Attachment(PartId element, PortId portId)
     {

@@ -40,7 +40,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         AssertDrawn(scene, Weighted(), Anchored());
 
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
-        await Cut(scene, Lever, connection: 1);
+        await Cut(scene, Weighted());
         AssertDrawn(scene, Anchored());
 
         await scene.World.ResetWorkshop(); Frame(scene);
@@ -65,7 +65,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
 
         Run(scene);
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
-        await Cut(scene, Lever, chosen);
+        await Cut(scene, Ropes()[chosen]);
 
         AssertDrawn(scene, Ropes()[1 - chosen]);
     });
@@ -79,16 +79,21 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         await Build(scene, [Part("impact_lever", 1, 0, 6, 0), Part("impact_lever", 2, 0, 3, 0)],
             Rope(Lever, TieB, lower, TieB, true), Rope(Lever, TieA, lower, TieA, false));
         Run(scene);
-        Select(scene, Lever);
+        Choose(scene, BetweenLevers(0));
         var span = scene.World.RopeOf(scene.World.Construction.Connections[0]).Span;
         harness.CutOnItsWay = async () => await harness.Require(WorkshopCommandKind.CutRope, cut: span);
         harness.CutAnswerOnItsWay = async () => { await harness.Advance(1); Frame(scene); };
 
-        Press(scene, 0);
+        PressCut(scene);
 
         Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "This rope is already cut.");
-        Assert.Equal([("Rope cut", false), ("Cut rope", true)], CutButtons(scene));
+        Assert.Empty(CutWords(scene));
+        Choose(scene, BetweenLevers(1));
+        Assert.Equal([("Cut rope", true)], CutWords(scene));
     });
+
+    /// <summary>The middle of the rope between the right ends of two levers that hang at 6 m and 3 m, or of the one between their left ends.</summary>
+    private static (Vector3, Vector3) BetweenLevers(int rope) => rope == 0 ? (new(Arm, 6, 0), new(Arm, 3, 0)) : (new(-Arm, 6, 0), new(-Arm, 3, 0));
 
     /// <summary>A running machine is drawn again while a Cut travels to the worker or its answer travels back. A page that then drops the
     /// answer keeps offering "Cut rope" for the rope that is cut.</summary>
@@ -102,10 +107,10 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         var lower = new GpuBodyId(2);
         await Build(scene, [Part("impact_lever", 1, 0, 6, 0), Part("impact_lever", 2, 0, 3, 0)],
             Rope(Lever, TieB, lower, TieB, true), Rope(Lever, TieA, lower, TieA, false));
-        var usableMeanwhile = -1;
+        var meanwhile = new List<(string, bool)>();
         async Task RunOn()
         {
-            usableMeanwhile = CutButtons(scene).Count(button => button.Usable);
+            meanwhile.AddRange(CutWords(scene));
             await harness.Advance(3); Frame(scene);
         }
         if (answerIsLate) harness.CutAnswerOnItsWay = RunOn; else harness.CutOnItsWay = RunOn;
@@ -113,21 +118,18 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         for (var run = 1; run <= 2; run++)
         {
             Run(scene);
-            Select(scene, Lever);
-            Assert.Equal([("Cut rope", true), ("Cut rope", true)], CutButtons(scene));
-
-            Press(scene, chosen);
-            await harness.Advance(1); Frame(scene);
-            (string, bool)[] expected = [("Cut rope", true), ("Cut rope", true)];
-            expected[chosen] = ("Rope cut", false);
-            Assert.Equal(expected, CutButtons(scene));
-            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Rope cut.");
-            // Before the answer only the rope that is being cut takes no press.
-            Assert.Equal(1, usableMeanwhile);
-
-            Press(scene, 1 - chosen);
-            await harness.Advance(1); Frame(scene);
-            Assert.Equal([("Rope cut", false), ("Rope cut", false)], CutButtons(scene));
+            foreach (var rope in new[] { chosen, 1 - chosen })
+            {
+                Choose(scene, BetweenLevers(rope));
+                Assert.Equal([("Cut rope", true)], CutWords(scene));
+                meanwhile.Clear();
+                PressCut(scene);
+                await harness.Advance(1); Frame(scene);
+                Assert.Empty(CutWords(scene));
+                Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Rope cut.");
+                Assert.Equal([("Cut in a moment", false)], meanwhile);
+                Assert.Equal(rope == chosen ? 2 : 0, Knots(scene).Length);
+            }
 
             using var reset = new InputEventKey { Keycode = Key.Space, Pressed = true };
             scene._UnhandledInput(reset);
@@ -157,7 +159,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
 
         Run(scene);
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
-        await Cut(scene, weight.Id, connection: 0);
+        await Cut(scene, (leaves, WeightEnd()));
 
         AssertPoints([LeverEnd()], Knots(scene));
     });
@@ -285,36 +287,38 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
     }
 
-    /// <summary>Selects a part, presses its Cut for the rope at place <paramref name="connection"/> among its connections, and takes one
-    /// physical step.</summary>
-    private static async Task Cut(Workshop scene, GpuBodyId part, int connection)
+    /// <summary>Clicks the rope between these two places, presses its Cut, and takes one physical step.</summary>
+    private static async Task Cut(Workshop scene, (Vector3 From, Vector3 To) rope)
     {
-        Select(scene, part);
-        var ropes = scene.World.Construction.Connections.Count(link => link.Source == part || link.Target == part);
-        Assert.Equal(Enumerable.Repeat(("Cut rope", true), ropes), CutButtons(scene));
-        Press(scene, connection);
-        Assert.Single(CutButtons(scene), button => button == ("Cut in a moment", false));
+        Choose(scene, rope);
+        Assert.Equal([("Cut rope", true)], CutWords(scene));
+        PressCut(scene);
+        Assert.Equal([("Cut in a moment", false)], CutWords(scene));
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step);
         Frame(scene);
     }
 
-    private static void Select(Workshop scene, GpuBodyId part)
+    /// <summary>Clicks the strand that is drawn nearest to the middle between these two places.</summary>
+    private static void Choose(Workshop scene, (Vector3 From, Vector3 To) rope)
     {
-        var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
-        var target = scene.World.Parts.Single(item => item.AuthoredId == part);
+        Frame(scene);
+        var middle = (rope.From + rope.To) / 2;
+        var piece = scene.GetNode("WorkshopConnections").GetChildren().OfType<MeshInstance3D>().Where(piece => piece.Visible && piece.Mesh is CylinderMesh)
+            .MinBy(piece => piece.Position.DistanceTo(middle))!;
         using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-            Position = camera.UnprojectPosition(target.GlobalPosition) };
+            Position = Assert.Single(Descendants(scene).OfType<Camera3D>()).UnprojectPosition(piece.Position) };
         scene._UnhandledInput(click);
+        Frame(scene); // The panel opens.
     }
 
-    /// <summary>What the selected part's panel says for each of its ropes, in their order, and whether it takes a press.</summary>
-    private static (string Words, bool Usable)[] CutButtons(Workshop scene) =>
-        [.. Descendants(scene).OfType<Control>().Where(control => control.Visible)
+    /// <summary>What the panel says for the chosen rope, and whether it takes a press.</summary>
+    private static (string Words, bool Usable)[] CutWords(Workshop scene) =>
+        [.. Descendants(scene).OfType<Control>().Where(control => control.IsVisibleInTree())
             .Select(control => control switch { Button button => (button.Text, !button.Disabled), Label label => (label.Text, false), _ => ("", false) })
-            .Where(choice => choice.Item1 is "Cut rope" or "Cut in a moment" or "Cut when the machine goes on" or "Rope cut")];
+            .Where(choice => choice.Item1 is "Cut rope" or "Cut in a moment" or "Cut when the machine goes on")];
 
-    private static void Press(Workshop scene, int rope) =>
-        Descendants(scene).OfType<Button>().Where(button => button.Text == "Cut rope").ElementAt(rope).EmitSignal(BaseButton.SignalName.Pressed);
+    private static void PressCut(Workshop scene) =>
+        Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope").EmitSignal(BaseButton.SignalName.Pressed);
 
     private static Vector3 BeamPoint(Workshop scene, WorkshopIntegrationHarness harness, GpuBodyId lever, float x) =>
         BodyPoint(harness, Assert.Single(scene.World.Construction.Instances.Identities[lever].Hinges).Body, new(x, 0, 0));

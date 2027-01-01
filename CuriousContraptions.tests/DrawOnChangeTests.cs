@@ -151,25 +151,29 @@ public sealed partial class PalettePlacementTests
         int Faint() => Marks(scene, "Power").Count(mark => mark.Faint);
     });
 
-    /// <summary>failure: the player points at a row of the panel and no rope stands out, or the bench is drawn for as long as he points.</summary>
+    /// <summary>failure: the player points at a rope or chooses it and sees no mark, or the bench is drawn for as long as the mark is there.</summary>
     [Fact]
-    public Task AStrandIsDrawnWhenItsRowIsPointedAt() => OnTheRealMachine(scene =>
+    public Task APointedAndAChosenStrandAreDrawnOnce() => OnTheRealMachine(scene =>
     {
-        LayRope(scene, RopeBench.OverAPulley);
-        Assert.Empty(Select(scene, PartOf(scene, 2)));
-        Frame(scene);
-        var row = Reveal(scene, Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith("Remove rope", StringComparison.Ordinal)));
-        Assert.Equal([1f], Strengths());
+        LayRope(scene, RopeBench.AnchorToWeight);
+        Hover(EmptyBench(scene)); // Where the rope was laid the pointer is still on it.
         Settle(scene);
+        Assert.Empty(Bands(scene));
+        var places = StrandPlaces(scene, above: 0);
+        var middle = OnPage(scene, places[places.Length / 2]);
 
-        Hover(row);
-        Assert.True(Draws(scene), "the strand was not drawn");
-        Assert.Contains(Strengths(), alpha => alpha < 1f);
-        Settle(scene);
-        for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+        Hover(middle);
+        Assert.True(Draws(scene), "the strand under the pointer was not marked");
+        Rests();
+        Assert.Empty(Click(scene, middle));
+        Assert.True(Draws(scene), "the chosen strand was not marked");
+        Rests();
 
-        float[] Strengths() => [.. Descendants<Node3D>(scene).Single(node => node.Name == "WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
-            .Where(piece => piece.Visible).Select(piece => Assert.IsType<StandardMaterial3D>(piece.MaterialOverride).AlbedoColor.A).Distinct()];
+        void Rests()
+        {
+            Settle(scene);
+            for (var frame = 0; frame < 10; frame++) Assert.False(Draws(scene), $"frame {frame} would draw unchanged strands");
+        }
     });
 
     /// <summary>failure: the player does something and goes on looking at the old picture.</summary>

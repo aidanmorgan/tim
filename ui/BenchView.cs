@@ -15,6 +15,9 @@ internal readonly record struct BenchView(Vector2 Origin, Vector2 X, Vector2 Y, 
 
     public Vector2 On(Vector3 place) => Origin + X * place.X + Y * place.Y + Z * place.Z;
 
+    /// <summary>How many units of the page show one metre that lies across the view.</summary>
+    public float Scale => Mathf.Sqrt((X.LengthSquared() + Y.LengthSquared() + Z.LengthSquared()) / 2);
+
     /// <summary>Less for a place nearer to the player.</summary>
     public float Depth(Vector3 place) => Forward.Dot(place);
 }

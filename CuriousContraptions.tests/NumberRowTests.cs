@@ -204,10 +204,10 @@ public sealed partial class PalettePlacementTests
     });
 
     /// <summary>The settings of a fan stay open while the choice of its supply gives it a socket, the socket is connected and the choice is
-    /// made back. The connection buttons are always those of the machine. failure: the rows are built anew under the finger, the player is
-    /// offered a connection that is gone, or a refused choice stays on the page.</summary>
+    /// made back. The wire is drawn as long as the machine has it. failure: the rows are built anew under the finger, the player sees a wire
+    /// that is gone, or a refused choice stays on the page.</summary>
     [Fact]
-    public void AChoiceKeepsTheRowsAndRenewsTheConnectionButtons() => InTurn(() =>
+    public void AChoiceKeepsTheRowsAndTheWiresOfTheMachine() => InTurn(() =>
     {
         var (scene, _) = BenchScene(new("fan"), PlacementAnswer.Applied);
         try
@@ -239,7 +239,8 @@ public sealed partial class PalettePlacementTests
             {
                 Assert.True(GodotObject.IsInstanceValid(options) && options.IsVisibleInTree(), "the rows were built anew");
                 Assert.Equal(Fan().Parameters[power.Availability!.Value.Parameter], options.Selected);
-                Assert.Equal(connected ? 1 : 0, Descendants<Button>(Choices(scene)).Count(button => button.Text == "Remove power from Battery"));
+                scene._Process(0);
+                Assert.Equal(connected, StrandPlaces(scene, above: 0).Length > 0);
             }
         }
         finally { Release(scene); }
@@ -472,30 +473,30 @@ public sealed partial class PalettePlacementTests
     });
 
     /// <summary>A click on another button of the part right after a number was typed: the number goes to the machine only after the lift, and
-    /// the click counts only when the number can be read. failure: the number changes the page under the pressed button, or the connection
-    /// goes although the number was refused.</summary>
+    /// the click counts only when the number can be read. failure: the number changes the page under the pressed button, or the part goes
+    /// although the number was refused.</summary>
     [Theory]
     [InlineData("-", false)]
     [InlineData("900", true)]
     public void AClickInThePanelWaitsForTheNumberThatItEnds(string typed, bool counts) => InWindow(new(1440, 900), new("battery"), (scene, client) =>
     {
         PlaceAt(scene, new("battery"), new(-4, 3, 0));
-        PlaceAt(scene, new("cannon"), new(0, 3, 0));
-        var (battery, cannon) = (scene.World.Parts[0], scene.World.Parts[1]);
-        Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+        var battery = scene.World.Parts[0];
         Assert.Empty(Select(scene, battery));
         OpenSettings(scene);
         Frame(scene);
         var before = Capacity();
         TypeByMouse(scene, Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity"), typed);
-        var disconnect = Reveal(scene, Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon"));
+        var remove = Reveal(scene, ActionButton(scene, "Remove"));
         var commands = client.Commands.Count;
-        Mouse(disconnect, true);
+        Mouse(remove, true);
         Assert.Equal(commands, client.Commands.Count);
-        Mouse(disconnect, false);
+        Mouse(remove, false);
         Frame(scene);
-        Assert.Equal((counts ? 900f : before, counts ? 0 : 1), (Capacity(), scene.World.Construction.Connections.Count));
+        Assert.Equal(counts ? 0 : 1, scene.World.Construction.Instances.Count);
         Assert.Equal(!counts, Status(scene) == "Capacity must be between 60 and 14400 J.");
+        if (counts) Assert.Empty(Undo(scene)); // The part comes back with the number that it had when it went.
+        Assert.Equal(counts ? 900f : before, Capacity());
 
         float Capacity() => Assert.IsType<WorkshopGenericInstance>(
             scene.World.Construction.Instances.Single(part => part.Id == battery.AuthoredId)).Parameters[new("capacity")];
@@ -720,7 +721,6 @@ public sealed partial class PalettePlacementTests
                 Action(scene, "Remove");
                 Assert.Empty(scene.World.Construction.Instances);
             }
-            named.AddRange(ConnectionKinds.InToolOrder.Select(kind => ConnectionKinds.RemoveLabel(kind, false, "Battery")).Where(FromTheCode));
             Assert.Empty(named);
 
             void Read(PartId id) => named.AddRange(Descendants<Control>(Choices(scene)).SelectMany(Words).Where(FromTheCode).Select(text => $"{id}: {text}"));

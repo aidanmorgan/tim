@@ -151,7 +151,7 @@ public sealed partial class PalettePlacementTests
                     case BenchPress.LiftStep: Action(scene, "↑"); break;
                     case BenchPress.LayerStep: PressKey(scene, Key.Pageup); break;
                     case BenchPress.MoveToLayer: Action(scene, "Move selected here"); break;
-                    case BenchPress.Disconnect: Of("Remove power to Toy cannon").EmitSignal(Button.SignalName.Pressed); break;
+                    case BenchPress.Disconnect: Assert.True(ChooseWire(scene)); Action(scene, "Remove"); break;
                     case BenchPress.Configure: Of("Settings").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Lesson:
                         var picker = LevelPicker(scene);
@@ -236,12 +236,12 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
-    /// <summary>A finger that is on a part's connection button while an answer comes keeps its tap, with the settings closed or open.
-    /// failure: the button is built anew under the finger and the tap does nothing.</summary>
+    /// <summary>A finger that is on a button of the chosen wire or part while an answer comes keeps its tap. failure: the button is built anew
+    /// under the finger and the tap does nothing.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AFingerOnAConnectionButtonKeepsItsTapWhenAnAnswerComes(bool settingsOpen) => InTurn(() =>
+    public void AFingerOnAButtonOfThePanelKeepsItsTapWhenAnAnswerComes(bool ofWire) => InTurn(() =>
         InWindow(new(1440, 900), new("battery"), (scene, client) =>
         {
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
@@ -249,14 +249,11 @@ public sealed partial class PalettePlacementTests
             var battery = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
             Ended(scene.ChangeConnectionAsync(new(battery.Id, new("Supply"), scene.World.Construction.Instances[1].Id, new("PowerIn"),
                 WorkshopConnectionDomain.Electrical), true));
-            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
-            if (settingsOpen) OpenSettings(scene);
+            if (ofWire) Assert.True(ChooseWire(scene));
+            else Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
             Frame(scene);
-            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Remove power to Toy cannon");
-            for (Node? at = disconnect; at is not null; at = at.GetParent())
-                if (at is ScrollContainer list) list.EnsureControlVisible(disconnect);
-            Frame(scene);
-            var finger = Middle(disconnect);
+            var button = ofWire ? ActionButton(scene, "Remove") : Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Settings");
+            var finger = Reveal(scene, button);
             client.HoldNextCompletion = true;
             var edit = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(battery.Id, new(new Dictionary<ParameterId, float>(battery.Parameters.ToDictionary())
                 { [new("capacity")] = 900f })));
@@ -267,7 +264,7 @@ public sealed partial class PalettePlacementTests
             Frame(scene);
             Touch(finger, false);
             Frame(scene);
-            Assert.Empty(scene.World.Construction.Connections);
+            Assert.Equal((ofWire ? 0 : 1, !ofWire), (scene.World.Construction.Connections.Count, Descendants<LineEdit>(Choices(scene)).Any(field => field.Name == "capacity")));
         }));
 
     /// <summary>An Undo pressed while a part is being placed takes that part back. failure: it takes back the change before it, or

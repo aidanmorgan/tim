@@ -62,6 +62,35 @@ public partial class Workshop
 
     private MachinePart? PartAt(BenchAim aim) => TakenAt(aim, []).Part;
 
+    /// <summary>A place in front of everything on the bench lies this far towards the player.</summary>
+    private const float InFrontOfAll = 100;
+
+    /// <summary>Whether a part hides this place of the bench from the player. One that is seen through does not.</summary>
+    private bool IsHidden(Vector3 place, BenchAim aim)
+    {
+        var (at, shown, player) = (aim.View.On(place), ShapesFor(aim), place - aim.View.Forward * InFrontOfAll);
+        for (var i = 0; i < shown.Parts.Length; i++)
+            if (BenchPoints.Contains(shown.Shapes[i].Outline, at) && OpacityOf(shown.Parts[i]) >= 1f && StandsBetween(shown.Parts[i], place, player)) return true;
+        return false;
+    }
+
+    /// <summary>Whether something solid of this part is drawn between the two places. The outline cannot tell: it covers empty space too, as
+    /// that under a handle.</summary>
+    private static bool StandsBetween(MachinePart part, Vector3 from, Vector3 to)
+    {
+        foreach (var drawn in part.AuthoredRenderMeshes)
+        {
+            if (!drawn.IsVisibleInTree() || drawn.GetActiveMaterial(0) is BaseMaterial3D { Transparency: not BaseMaterial3D.TransparencyEnum.Disabled }) continue;
+            var inside = drawn.GlobalTransform.AffineInverse();
+            var (start, end) = (inside * from, inside * to);
+            if (!drawn.GetAabb().IntersectsSegment(start, end)) continue;
+            using var faces = drawn.Mesh.GenerateTriangleMesh();
+            using var met = faces.IntersectSegment(start, end);
+            if (met.Count > 0) return true;
+        }
+        return false;
+    }
+
     private static ImmutableArray<Vector2> Outline(MachinePart part, BenchView view)
     {
         Vector2[] corners = [.. Corners(part).Select(view.On)];
