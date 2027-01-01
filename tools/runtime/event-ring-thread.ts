@@ -2,11 +2,12 @@ import { parentPort, workerData } from 'node:worker_threads';
 import assert from 'node:assert/strict';
 import { EventRingCursor } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { eventWorker } from './event-worker-harness.js';
-import { StressRole, StressMessage, publication, publish, hasExpectedFields, sequences } from './event-ring-fixture.js';
-import type { StressData, StressReply } from './event-ring-fixture.js';
+import { StressRole, StressMessage, isStressData, publication, publish, hasExpectedFields, sequences } from './event-ring-fixture.js';
+import type { StressReply } from './event-ring-fixture.js';
 assert.ok(parentPort);
 const port = parentPort;
-const data = workerData as StressData;
+const data: unknown = workerData;
+assert.ok(isStressData(data));
 function send(reply: StressReply) { port.postMessage(reply); }
 try {
     const state = new Int32Array(data.control);

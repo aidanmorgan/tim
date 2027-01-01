@@ -29,7 +29,7 @@ public sealed class DeclaredContactLoadTests
             ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f),
             ReleaseHold: MechanicalValue.Fixed(.1f)), declared);
         Assert.Equal([1, 7], load.SupportingColliders);
-        var face = CuriousContraptions.Bundle.BundleGeometry.Colliders(DeclaredPhysics.Of(new PartId("pressure_plate")))[1];
+        var face = RuntimeTestServices.Bundle.Colliders(DeclaredPhysics.Of(new PartId("pressure_plate")))[1];
         Assert.Equal((CuriousContraptions.Abstractions.ColliderShapeKind.Box, .9f, .05f, .9f), (face.ShapeKind, face.HalfExtents.X, face.HalfExtents.Y, face.HalfExtents.Z));
 
         var plate = Assert.IsType<WorkshopGenericInstance>(PlacedParts.Plate(new(3), -4, (float)(PlateY), 0, 2f));

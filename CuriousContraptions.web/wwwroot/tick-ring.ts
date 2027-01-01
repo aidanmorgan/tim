@@ -28,7 +28,7 @@ function allocate(depth: number, payloadWords: number): Words {
     return words;
 }
 function slotOf(words: Words, record: number) {
-    return HEADER_WORDS + record % words[DEPTH_WORD] * (SLOT_HEADER_WORDS + words[PAYLOAD_WORDS_WORD]);
+    return HEADER_WORDS + record % Atomics.load(words, DEPTH_WORD) * (SLOT_HEADER_WORDS + Atomics.load(words, PAYLOAD_WORDS_WORD));
 }
 
 export class TickRingWriter {
@@ -66,7 +66,7 @@ export class TickRingWriter {
     /** Stores the next record. */
     write(bytes: Uint8Array, { world, tick, message, depth }: TickRecordContext) {
         this.#fit(Math.ceil(bytes.length / 4), depth);
-        const words = this.#words, record = words[NEWEST_WORD] + 1, slot = slotOf(words, record), payload = slot + SLOT_HEADER_WORDS;
+        const words = this.#words, record = Atomics.load(words, NEWEST_WORD) + 1, slot = slotOf(words, record), payload = slot + SLOT_HEADER_WORDS;
         const sequence = Atomics.load(words, slot + SEQUENCE);
         Atomics.store(words, slot + SEQUENCE, sequence + 1);
         Atomics.store(words, slot + RECORD, record);
@@ -83,18 +83,18 @@ export class TickRingWriter {
 
     /** Replaces the ring when a payload or the depth outgrows it, keeps every record that it still held, and posts it to the readers. */
     #fit(payloadWords: number, depth: number) {
-        const old = this.#words, oldDepth = old[DEPTH_WORD], newest = old[NEWEST_WORD];
-        if (payloadWords <= old[PAYLOAD_WORDS_WORD] && depth <= oldDepth) return;
-        let capacity = old[PAYLOAD_WORDS_WORD];
+        const old = this.#words, oldDepth = Atomics.load(old, DEPTH_WORD), newest = Atomics.load(old, NEWEST_WORD);
+        let capacity = Atomics.load(old, PAYLOAD_WORDS_WORD);
+        if (payloadWords <= capacity && depth <= oldDepth) return;
         while (capacity < payloadWords) capacity *= 2;
         const words = allocate(Math.max(depth, oldDepth), capacity);
         // Nobody else holds the new ring yet, so plain copies are safe.
         for (let record = Math.max(1, newest - oldDepth + 1); record <= newest; record++) {
             const from = slotOf(old, record);
-            words.set(old.subarray(from, from + SLOT_HEADER_WORDS + Math.ceil(old[from + LENGTH] / 4)), slotOf(words, record));
+            words.set(old.subarray(from, from + SLOT_HEADER_WORDS + Math.ceil(Atomics.load(old, from + LENGTH) / 4)), slotOf(words, record));
         }
         words[NEWEST_WORD] = newest;
-        words[BEAT_WORD] = old[BEAT_WORD];
+        words[BEAT_WORD] = Atomics.load(old, BEAT_WORD);
         this.#words = words;
         for (const recipient of this.#recipients) recipient.postMessage({ tickRing: words.buffer });
     }
@@ -107,7 +107,7 @@ export class TickRingReader {
     attach(buffer: SharedArrayBuffer) {
         if (!(buffer instanceof SharedArrayBuffer) || buffer.byteLength % 4 !== 0 || buffer.byteLength <= HEADER_WORDS * 4)
             throw new Error('A tick ring must be shared.');
-        const words = new Uint32Array(buffer), depth = words[DEPTH_WORD], payloadWords = words[PAYLOAD_WORDS_WORD];
+        const words = new Uint32Array(buffer), depth = Atomics.load(words, DEPTH_WORD), payloadWords = Atomics.load(words, PAYLOAD_WORDS_WORD);
         if (depth < 2 || payloadWords < 1 || words.length !== HEADER_WORDS + depth * (SLOT_HEADER_WORDS + payloadWords))
             throw new Error('A tick ring does not have the size that it states.');
         this.#words = words;
@@ -146,7 +146,7 @@ export class TickRingReader {
         return this.#load(record, (words, slot) => {
             const length = Atomics.load(words, slot + LENGTH);
             // A header read while it changes can state any length; the sequence refuses the copy afterwards.
-            if (length > words[PAYLOAD_WORDS_WORD] * 4) return undefined;
+            if (length > Atomics.load(words, PAYLOAD_WORDS_WORD) * 4) return undefined;
             const copy = new Uint32Array(Math.ceil(length / 4)), payload = slot + SLOT_HEADER_WORDS;
             for (let word = 0; word < copy.length; word++) copy[word] = Atomics.load(words, payload + word);
             return new Uint8Array(copy.buffer, 0, length);

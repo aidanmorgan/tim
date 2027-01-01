@@ -91,15 +91,14 @@ public sealed class SnapSocketTests
 
     /// <summary>Joinable 0.20 m, 20° sockets, all in one pose at <paramref name="x"/>.</summary>
     private static SnapSocketPayload Facing(float degrees, float x, params string[] ids) =>
-        new([.. ids.Select(id => new SnapSocketDescriptor(new(id), SnapSocketKind.Joinable, .2f, Mathf.DegToRad(20f)))], [])
+        new([.. ids.Select(id => new SnapSocketDescriptor(new(id), SnapSocketKind.Joinable, .2f, Mathf.DegToRad(20f)))])
         { SocketLocators = [.. ids.Select(id => Locator(new(id), new(x, 0f, 0f), degrees))] };
 
     private static SnapSocketPayload Sockets(SnapSocketKind drain, float distance, float degrees)
     {
         var angle = Mathf.DegToRad(degrees);
         LocalSnapSocketId a = new("a"), b = new("b"), third = new("drain");
-        return new([new(a, SnapSocketKind.Joinable, distance, angle), new(b, SnapSocketKind.Joinable, distance, angle), new(third, drain, distance, angle)],
-            [])
+        return new([new(a, SnapSocketKind.Joinable, distance, angle), new(b, SnapSocketKind.Joinable, distance, angle), new(third, drain, distance, angle)])
         { SocketLocators = [Locator(a, new(-1f, 0f, 0f), 180f), Locator(b, new(1f, 0f, 0f), 0f), Locator(third, new(0f, -1f, 0f), -90f)] };
     }
 

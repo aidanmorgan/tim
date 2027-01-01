@@ -43,15 +43,15 @@ public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryE
 
     public IReadOnlyList<PortDescriptor> Ports => [];
 
-    public IReadOnlyList<SocketParameterBinding> SocketBindings => [new(new("start"), GeometryComponent.OffsetX, "length", -.5f, -MouthReach),
-        new(new("end"), GeometryComponent.OffsetX, "length", .5f, MouthReach)];
 
-    /// <summary>The shell Tube's half-length (its Y lane) reaches both mouths; the collars follow the length's ends.</summary>
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
+    /// <summary>The shell Tube's half-length (its Y lane) reaches both mouths; the collars and the sockets follow the length's ends.</summary>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
     [
-        new(0, GeometryComponent.HalfExtentY, "length", .5f, MouthReach),
-        new(1, GeometryComponent.OffsetX, "length", -.5f, 0f),
-        new(2, GeometryComponent.OffsetX, "length", .5f, 0f)
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("length"), .5f, MouthReach),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetX, new("length"), -.5f, 0f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetX, new("length"), .5f, 0f),
+        new(GeometryTarget.ForSocket(new("start")), GeometryComponent.OffsetX, new("length"), -.5f, -MouthReach),
+        new(GeometryTarget.ForSocket(new("end")), GeometryComponent.OffsetX, new("length"), .5f, MouthReach)
     ];
 
     /// <summary>The pipe family's documented restitution 0.15 (CAT-048).</summary>

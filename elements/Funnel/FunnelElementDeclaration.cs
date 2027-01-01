@@ -54,5 +54,4 @@ public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometr
     /// <summary>The wide inlet and the outlet each join a compatible tube mouth within 0.45 m and 20°.</summary>
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
         [new(new("start"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f)];
-    public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

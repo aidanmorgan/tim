@@ -76,8 +76,9 @@ public static class RopeSections
     private static (WorkshopPhysicsCompiler.InitialPose Body, Vector3 Local) Start(WorkshopGenericInstance part, PortId socket)
     {
         var (body, local) = DeclaredPorts.Current.Anchor(part, socket);
-        var mechanical = DeclaredPhysics.Of(part.PartId).Mechanical;
+        var entry = DeclaredPhysics.Of(part.PartId);
+        var parameters = DeclaredPhysics.Parameters(part);
         return (WorkshopPhysicsCompiler.AssembleInitialBodies(new(part.Cell, part.Local, part.Rotation),
-            DeclaredPhysics.Parameters(part), mechanical?.Sliders ?? [], mechanical?.Hinges ?? []).Slots[body.Value], local);
+            parameters, entry.Mechanical?.Sliders ?? [], GeometryPositions.Hinges(entry, parameters)).Slots[body.Value], local);
     }
 }

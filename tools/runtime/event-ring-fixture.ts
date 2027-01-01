@@ -36,9 +36,11 @@ export function hasExpectedFields(read: EventDelivery) {
     return sequences(read).every((sequence, i) => {
         const record = new DataView(read.records.buffer, read.records.byteOffset + i * 64, 64);
         const loaded = sequence % 2n === 0n;
+        // The record holds the numbers of these enums.
+        const kind: number = loaded ? SimulationEventKind.LevelChanged : SimulationEventKind.Passage, domain: number = SimulationDomain.Mechanical;
         return record.getBigUint64(8, true) === sequence &&
-            record.getUint32(16, true) === (loaded ? SimulationEventKind.LevelChanged : SimulationEventKind.Passage) &&
-            record.getUint32(20, true) === SimulationDomain.Mechanical &&
+            record.getUint32(16, true) === kind &&
+            record.getUint32(20, true) === domain &&
             record.getBigUint64(24, true) === sequence + 100n &&
             record.getBigUint64(32, true) === (loaded ? 0n : sequence + 200n) &&
             record.getUint32(40, true) === Number(sequence * 4n - 1n) &&
@@ -53,6 +55,12 @@ export enum StressMessage { Ring, Done, Result, Error }
 export interface StressData {
     role: StressRole; capacity: number; total: number; epoch: number; seed: number;
     control: SharedArrayBuffer; readers: number; ring?: SharedArrayBuffer;
+}
+/** What a thread gets from the thread that starts it has no type of its own. */
+export function isStressData(value: unknown): value is StressData {
+    return typeof value === 'object' && value !== null && 'control' in value && value.control instanceof SharedArrayBuffer &&
+        (!('ring' in value) || value.ring === undefined || value.ring instanceof SharedArrayBuffer) &&
+        ['role', 'capacity', 'total', 'epoch', 'seed', 'readers'].every(name => typeof Reflect.get(value, name) === 'number');
 }
 export interface StressResult { delivered: bigint; skipped: bigint; lapped: bigint; torn: number; }
 export type StressReply = { kind: StressMessage.Ring; ring: SharedArrayBuffer } |

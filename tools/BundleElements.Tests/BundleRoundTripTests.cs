@@ -378,8 +378,8 @@ public sealed class BundleRoundTripTests
         if (declaration is ISnapSocketElement snapping)
         {
             AssertSame(snapping.SnapSockets, entry.SnapSockets!.Sockets, "Sockets");
-            AssertSame(snapping.SocketBindings, entry.SnapSockets.Bindings, "SocketBindings");
         }
+        AssertSame(declaration is IParameterizedGeometryElement bound ? bound.GeometryBindings : [], entry.GeometryBindings, "GeometryBindings");
         AssertSame((declaration as IImmersedPortElement)?.ImmersedPorts, entry.ImmersedPorts?.Ports, "ImmersedPorts");
     }
 

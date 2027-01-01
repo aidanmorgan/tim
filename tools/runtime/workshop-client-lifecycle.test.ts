@@ -1,7 +1,9 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { pathToFileURL } from 'node:url';
 import type { TestContext } from 'node:test';
-type ClientApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
+const clientExports = ['create', 'activate', 'status', 'dispose', 'send', 'now', 'acknowledgement', 'completeAcknowledgement', 'animationControl',
+    'animationReady', 'eventBytes', 'newestTick', 'readTick'] as const;
+type ClientApi = Pick<typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js'), typeof clientExports[number]>;
 interface Timer { callback(): void; delay: number; }
 interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
 interface HarnessWorker { terminated: boolean; onmessage(event: { data: unknown }): void; onerror(event: { message: string }): void; onmessageerror(event: unknown): void; }
@@ -19,6 +21,7 @@ import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/ww
 import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
+import { realmExports } from './realm-exports.js';
 /** These two stand for the page's own classes: their module needs a page to load. */
 class FileFailure extends Error {}
 class MemoryFailure extends Error { constructor(cause?: unknown) { super('not enough memory', { cause }); } }
@@ -38,8 +41,8 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
     let isolationFailure: Error | undefined;
-    const notice = { hidden: true };
-    const page = { baseURI: 'http://127.0.0.1:8060/', hidden: false, getElementById: (name: string) => name === 'silence-notice' ? notice : null };
+    const notice = { hidden: true }; let hasNotice = true;
+    const page = { baseURI: 'http://127.0.0.1:8060/', hidden: false, getElementById: (name: string) => name === 'silence-notice' && hasNotice ? notice : null };
     const context = {
         Uint8Array, Float64Array, DataView, URL, Map, Error, Array, Promise, Math,
         SharedArrayBuffer, BigInt64Array, Float32Array, Atomics,
@@ -48,7 +51,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         // The harness clock moves only when a test moves it.
         performance: { now: () => { clockReads++; return milliseconds; } },
         requireIsolation: () => { if (isolationFailure) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
-        isolationEvidence: () => ({}), stopIsolation: (error: unknown) => { stops.push(error); },
+        stopIsolation: (error: unknown) => { stops.push(error); },
         console: { error: (...args: unknown[]) => errors.push(args) },
         setInterval: (callback: () => void, delay: number) => {
             const id = ++timerId; intervals.set(id, { callback, delay }); return id;
@@ -74,11 +77,11 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
-    const api = module.namespace as unknown as ClientApi;
+    const api = realmExports<ClientApi>(module.namespace, clientExports);
     const session = new Uint8Array(16); session[0] = 1;
     const creation = api.create(session, captureMode, false,
         () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), () => observationCallback?.(),
@@ -108,7 +111,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         clockReads: () => clockReads, outputCalls: () => outputCalls,
         clock: (value: number) => { milliseconds = value; },
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
-        notice, hide: (hidden: boolean) => { page.hidden = hidden; },
+        notice, removeNotice: () => { hasNotice = false; }, hide: (hidden: boolean) => { page.hidden = hidden; },
         ready: async () => {
             ticks.attach({ postMessage: message => workers[0].onmessage({ data: message }) });
             workers[0].onmessage({ data: { ready: true, captureMode } });
@@ -289,6 +292,13 @@ test('a long silence shows the notice, ends nothing, and the next beat takes the
     assertAlive(h, id);
     h.resumeSimulation(); serviceFor(h, 71_200, 10);
     assert.equal(h.notice.hidden, true);
+    h.api.dispose(id);
+});
+
+// Defect: nobody learns that the page lacks its notice before a Simulation is silent, and then the session ends for it.
+test('a page without the silence notice refuses the session when it starts, and names what is missing', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.removeNotice();
+    assert.throws(() => h.api.activate(id), /The page has no element silence-notice\./); assert.equal(h.intervals.size, 0);
     h.api.dispose(id);
 });
 

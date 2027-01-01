@@ -44,10 +44,10 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
             [new(new(0, .5f, 0), .25f), new(new(0, -.5f, 0), .25f),
              new(new(0, 0, .5f), .25f), new(new(0, 0, -.5f), .25f)])];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(.2f, .3f, 0, .1f))];
-    public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
-        [new(0, GeometryComponent.HalfExtentX, "radius", 1, 0),
-         new(0, GeometryComponent.HalfExtentY, "radius", 1, 0),
-         new(0, GeometryComponent.HalfExtentZ, "radius", 1, 0)];
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
+        [new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, new("radius"), 1, 0),
+         new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentY, new("radius"), 1, 0),
+         new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, new("radius"), 1, 0)];
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings =>
         [new(new(0), MaterialComponent.Restitution, new("bounce"))];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];

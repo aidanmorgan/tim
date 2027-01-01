@@ -405,12 +405,12 @@ public sealed class VisibleSolidColliderTests
 
     public static TheoryData<PartId> Listed => new(Specs.Keys);
 
-    /// <summary>The parameter values the art and colliders are compared at: the defaults, then each collider-bound parameter alone at
+    /// <summary>The parameter values the art and colliders are compared at: the defaults, then each geometry-bound parameter alone at
     /// its declared minimum and at its maximum (the others at their defaults), so mixed bounds are covered.</summary>
     private static IEnumerable<IReadOnlyDictionary<string, float>> ParameterSets(BundleEntry entry)
     {
         yield return BundleGeometry.Parameters(entry);
-        foreach (var parameter in entry.Metadata.Parameters.Where(p => entry.ColliderBindings.Any(b => b.Parameter == p.Key)))
+        foreach (var parameter in entry.Metadata.Parameters.Where(p => entry.GeometryBindings.Any(b => b.Parameter.Value == p.Key)))
             foreach (var bound in new[] { parameter.Minimum, parameter.Maximum })
                 yield return BundleGeometry.Parameters(entry, new Dictionary<string, float> { [parameter.Key] = bound });
     }
@@ -428,8 +428,8 @@ public sealed class VisibleSolidColliderTests
             Assert.All(art.Meshes.Keys, path => Assert.True(entries.Count(e => Names(e, path)) == 1, $"{element}: art '{path}' is not classified once"));
             Assert.All(entries, e => Assert.True(art.Meshes.Keys.Any(path => Names(e, path)), $"{element}: '{e}' names no art"));
 
-            var colliders = BundleGeometry.Colliders(entry, parameters).ToList();
-            var moving = MovingPools(element, entry, spec);
+            var colliders = RuntimeTestServices.Bundle.Colliders(entry, parameters).ToList();
+            var moving = MovingPools(element, entry, spec, parameters);
             var extrusions = new HashSet<ClippedExtrusionDescriptor>();
             // H3 runs first: it takes each extrusion collider out of its body's pool by its declared index, before another match shifts it.
             foreach (var path in spec.Spanned ?? []) SpannedCollider(element, entry, spec, art, path, moving, extrusions);
@@ -477,11 +477,11 @@ public sealed class VisibleSolidColliderTests
     /// <summary>One collider pool per moving body, in the package's scene ownership order (the sliders' bodies, then the hinges'). The
     /// spec's moving roots must be those bodies' roots in that order, so the pool at index i belongs to the body whose root is
     /// <c>MovingRoots[i]</c>, and a reordered or missing root fails here instead of matching art against another body.</summary>
-    private static List<ColliderDescriptor>[] MovingPools(PartId element, BundleEntry entry, ArtSpec spec)
+    private static List<ColliderDescriptor>[] MovingPools(PartId element, BundleEntry entry, ArtSpec spec, IReadOnlyDictionary<string, float> parameters)
     {
         var declaration = TestBundle.Packages.Single(package => package.Declaration.Metadata.Id == element.Value).Declaration;
         Assert.Equal(declaration.SceneBodies.Skip(1).Select(body => body.Root), spec.MovingRoots);
-        return entry.Mechanical is { } mechanical ? [.. mechanical.MovingBodyColliders.Select(body => body.ToList())] : [];
+        return [.. spec.MovingRoots.Select((_, index) => RuntimeTestServices.Bundle.BodyColliders(entry, new(index + 1), parameters).ToList())];
     }
 
     /// <summary>The pool of the body that owns an art path: the moving body whose root lies above it (scene body roots do not nest),
@@ -1638,7 +1638,7 @@ public sealed class VisibleSolidColliderTests
             At(ColliderShapeKind.Torus, 3f, new(.05f, .1f, ColliderDeclaration.FullSweep), .3f),
             At(ColliderShapeKind.Frustum, 5f, new(.05f, .1f, .2f), .3f)
         ];
-        var entry = ramp with { Colliders = declared, ColliderBindings = [], MaterialBindings = [] };
+        var entry = ramp with { Colliders = declared, GeometryBindings = [],MaterialBindings = [] };
         Assert.DoesNotContain(BundleValidator.Validate([new("Ramp", entry)]), error => error.Code == BundleErrorCode.UndefinedEnum);
 
         var body = new GpuBodyId(10);

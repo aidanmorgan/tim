@@ -9,19 +9,47 @@ namespace CuriousContraptions.Elements.Conveyor;
 /// <summary>The Conveyor belt (CAT-019, Story 11.1b): a static carrier box carrying an unpowered dynamic roller on a continuous
 /// revolute hinge about local +Z, with a declared driven surface on its top face (+Y) coupled to that roller. Mechanical shaft coupling
 /// on DriveIn spins the roller and drives surface transport along local +X with realistic friction and reaction torque. Drive relays
-/// rotation onward. Unloaded belt transfers zero work; power cut decelerates the belt to rest under friction.</summary>
-public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceElement, ISceneGeometryElement
+/// rotation onward. Unloaded belt transfers zero work; power cut decelerates the belt to rest under friction. Length and Width size the
+/// whole part: both ends stand <see cref="EndInset"/> inside the belt's ends, the wheels <see cref="WheelReach"/> outside its side.</summary>
+public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceElement, ISceneGeometryElement, IParameterizedGeometryElement
 {
     private static readonly PortId DriveIn = new("DriveIn");
     private static readonly PortId Drive = new("Drive");
-    private const float RollerMass = .5f;
+    private static readonly ParameterId Length = new("length");
+    private static readonly ParameterId Width = new("width");
+    private const float DefaultLength = 3f;
+    private const float DefaultWidth = 1.2f;
+    private const float EndInset = .15f;
+    private const float WheelReach = .18f;
     private const float RollerRadius = .16f;
-    private const float RollerWidth = 1.3f;
+    /// <summary>How much longer a roller is than the belt is wide.</summary>
+    private const float RollerOverhang = .1f;
+    private const float RollerMassPerMetre = .5f / (DefaultWidth + RollerOverhang);
 
-    public ElementPresentation Presentation => new(.85f, PresentationAxes.None,
+    public ElementPresentation Presentation => new(.85f, PresentationAxes.XZ,
         [new("Visual/PulleyOut", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedRevoluteAngle,
             PresentationValueMapping.Identity, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f,
-            Actuator: new(CoordinateKind.Revolute, 0))], [new("Visual/Roller", new PackageBodyIndex(1), Vector3.Zero)], [], []);
+            Actuator: new(CoordinateKind.Revolute, 0))], [new("Visual/Roller", new PackageBodyIndex(1), Vector3.Zero)], [],
+        [
+            new("Visual/Visual_Carrier", PresentationProperty.ScaleX, "length", 1f / DefaultLength, 0f),
+            new("Visual/Visual_Carrier", PresentationProperty.ScaleZ, "width", 1f / DefaultWidth, 0f),
+            new("Visual/Visual_RailA", PresentationProperty.ScaleX, "length", 1f / DefaultLength, 0f),
+            new("Visual/Visual_RailA", PresentationProperty.LocalZ, "width", -.5f, 0f),
+            new("Visual/Visual_RailB", PresentationProperty.ScaleX, "length", 1f / DefaultLength, 0f),
+            new("Visual/Visual_RailB", PresentationProperty.LocalZ, "width", .5f, 0f),
+            new("Visual/Visual_IdleRoller", PresentationProperty.LocalX, "length", .5f, -EndInset),
+            new("Visual/Visual_IdleRoller", PresentationProperty.ScaleY, "width", 1f / (DefaultWidth + RollerOverhang), RollerOverhang / (DefaultWidth + RollerOverhang)),
+            new("Visual/Visual_SupportA", PresentationProperty.LocalX, "length", -.5f, EndInset),
+            new("Visual/Visual_SupportA", PresentationProperty.ScaleZ, "width", 1f / DefaultWidth, 0f),
+            new("Visual/Visual_SupportB", PresentationProperty.LocalX, "length", .5f, -EndInset),
+            new("Visual/Visual_SupportB", PresentationProperty.ScaleZ, "width", 1f / DefaultWidth, 0f),
+            new("Visual/Roller/Visual_Roller", PresentationProperty.ScaleY, "width", 1f / (DefaultWidth + RollerOverhang), RollerOverhang / (DefaultWidth + RollerOverhang)),
+            new("Visual/Roller/PulleyIn", PresentationProperty.LocalZ, "width", .5f, WheelReach),
+            new("Visual/PulleyOut", PresentationProperty.LocalX, "length", .5f, -EndInset),
+            new("Visual/PulleyOut", PresentationProperty.LocalZ, "width", .5f, WheelReach)
+        ],
+        new(new(DefaultLength, .6f, DefaultWidth), new(.25f, 0f, 0f), new(.1f, 0f, 0f),
+            [new("length", PresentationAxes.X), new("width", PresentationAxes.Z)]));
 
     public ElementMetadata Metadata => new(
         Id: "conveyor",
@@ -51,6 +79,37 @@ public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceEl
             new Vector3(1.35f, -.07f, .78f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(1.35f, -.07f, .78f), Quaternion.Identity, .22f, 1f))
+    ];
+
+    /// <summary>Colliders of the carrier: 0 belt, 1 and 2 rails, 3 idle roller, 4 and 5 supports, 6 output wheel. Of the roller's body:
+    /// 0 roller, 1 input wheel.</summary>
+    public IReadOnlyList<GeometryParameterBinding> GeometryBindings =>
+    [
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentX, Length, .5f, 0f),
+        new(GeometryTarget.ForCollider(0), GeometryComponent.HalfExtentZ, Width, .5f, 0f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.HalfExtentX, Length, .5f, 0f),
+        new(GeometryTarget.ForCollider(1), GeometryComponent.OffsetZ, Width, -.5f, 0f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.HalfExtentX, Length, .5f, 0f),
+        new(GeometryTarget.ForCollider(2), GeometryComponent.OffsetZ, Width, .5f, 0f),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.OffsetX, Length, .5f, -EndInset),
+        new(GeometryTarget.ForCollider(3), GeometryComponent.HalfExtentY, Width, .5f, RollerOverhang / 2f),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.OffsetX, Length, -.5f, EndInset),
+        new(GeometryTarget.ForCollider(4), GeometryComponent.HalfExtentZ, Width, .4f, 0f),
+        new(GeometryTarget.ForCollider(5), GeometryComponent.OffsetX, Length, .5f, -EndInset),
+        new(GeometryTarget.ForCollider(5), GeometryComponent.HalfExtentZ, Width, .4f, 0f),
+        new(GeometryTarget.ForCollider(6), GeometryComponent.OffsetX, Length, .5f, -EndInset),
+        new(GeometryTarget.ForCollider(6), GeometryComponent.OffsetZ, Width, .5f, WheelReach),
+        new(GeometryTarget.ForCollider(0, body: 1), GeometryComponent.HalfExtentY, Width, .5f, RollerOverhang / 2f),
+        new(GeometryTarget.ForCollider(1, body: 1), GeometryComponent.OffsetZ, Width, .5f, WheelReach),
+        new(GeometryTarget.ForHinge(0), GeometryComponent.OffsetX, Length, -.5f, EndInset),
+        new(GeometryTarget.ForPort(DriveIn), GeometryComponent.OffsetX, Length, -.5f, EndInset),
+        new(GeometryTarget.ForPort(DriveIn), GeometryComponent.OffsetZ, Width, .5f, WheelReach),
+        new(GeometryTarget.ForRim(DriveIn), GeometryComponent.OffsetX, Length, -.5f, EndInset),
+        new(GeometryTarget.ForRim(DriveIn), GeometryComponent.OffsetZ, Width, .5f, WheelReach),
+        new(GeometryTarget.ForPort(Drive), GeometryComponent.OffsetX, Length, .5f, -EndInset),
+        new(GeometryTarget.ForPort(Drive), GeometryComponent.OffsetZ, Width, .5f, WheelReach),
+        new(GeometryTarget.ForRim(Drive), GeometryComponent.OffsetX, Length, .5f, -EndInset),
+        new(GeometryTarget.ForRim(Drive), GeometryComponent.OffsetZ, Width, .5f, WheelReach)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -90,18 +149,26 @@ public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceEl
             InitialAngle: MechanicalValue.Fixed(0f),
             BodiesCollide: false,
             MovingBody: new(
-                MassFrame: MassFrameDeclaration.Constant(
-                    mass: RollerMass,
-                    centreOfMass: Vector3.Zero,
-                    principalMoments: new Vector3(
-                        RollerMass * (3f * RollerRadius * RollerRadius + RollerWidth * RollerWidth) / 12f,
-                        RollerMass * RollerRadius * RollerRadius / 2f,
-                        RollerMass * (3f * RollerRadius * RollerRadius + RollerWidth * RollerWidth) / 12f),
-                    principalFrame: new Quaternion(MathF.Sqrt(.5f), 0f, 0f, MathF.Sqrt(.5f)),
-                    linearDrag: 0f,
-                    gravity: new Vector3(0f, -9.81f, 0f))),
+                MassFrame: new(
+                    BodyMassSourceDeclaration.Declared(
+                        new(Width, RollerMassPerMetre * RollerOverhang, RollerMassPerMetre, 0f, 0f),
+                        PrincipalMomentDeclaration.FromPolynomial(new(TransverseMoment, AxialMoment, TransverseMoment))),
+                    MassVector.Constant(Vector3.Zero),
+                    new Quaternion(MathF.Sqrt(.5f), 0f, 0f, MathF.Sqrt(.5f)),
+                    MassScalar.Constant(0f),
+                    WorldAccelerationDeclaration.Constant(new(0f, -9.81f, 0f)))),
             Drive: null)
     ];
+
+    // A solid cylinder of length l = width + overhang and mass k·l: ½·k·l·r² about its axis and k·l·(3r² + l²)/12 across it.
+    private static MassScalar AxialMoment => new(Width,
+        RollerMassPerMetre * RollerRadius * RollerRadius / 2f * RollerOverhang,
+        RollerMassPerMetre * RollerRadius * RollerRadius / 2f, 0f, 0f);
+    private static MassScalar TransverseMoment => new(Width,
+        RollerMassPerMetre / 12f * RollerOverhang * (3f * RollerRadius * RollerRadius + RollerOverhang * RollerOverhang),
+        RollerMassPerMetre / 12f * (3f * RollerRadius * RollerRadius + 3f * RollerOverhang * RollerOverhang),
+        RollerMassPerMetre / 12f * 3f * RollerOverhang,
+        RollerMassPerMetre / 12f);
 
     public IReadOnlyList<DrivenSurfaceDescriptor> DrivenSurfaces =>
     [
