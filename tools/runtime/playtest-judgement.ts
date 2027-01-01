@@ -27,6 +27,11 @@ export function runWords(line: string): RunWords {
 const faultWords = /went wrong|nothing changed|try again|cannot|could not|no longer|too large|does not|start inside|not possible|not clear whether|did not get through|outside the range|must be between|must be a whole number between|no more of these|no memory|keep up|damaged|reload the page|exception|error/iu;
 export const saysFault = (line: string): boolean => faultWords.test(line);
 
+const preparing = plain('The machine is still being prepared');
+/** Whether the line, read after the press on Run, says that no Run will come. What ui/Workshop.cs says of a slow start names the reload
+ *  of the page too, and is no fault. */
+export const saysNoRun = (line: string): boolean => saysFault(line) && !plain(line).includes(preparing);
+
 /** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
 export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(line);
 
@@ -65,17 +70,17 @@ export function changedShare(before: Uint8Array, after: Uint8Array): number {
 /** The frames of a filmed Run, each part of a picture read only when it is needed: a clip is too large to hold as pixels. */
 export interface Filmed {
     readonly count: number;
-    /** The row with Run and Undo, and the bench with all that stands on it, as four numbers a pixel. */
-    readonly buttons: (index: number) => Promise<Uint8Array>; readonly bench: (index: number) => Promise<Uint8Array>;
+    /** The place of the Run's clock, empty while the player builds, and the bench with all that stands on it, as four numbers a pixel. */
+    readonly clock: (index: number) => Promise<Uint8Array>; readonly bench: (index: number) => Promise<Uint8Array>;
 }
 /** The frame since the start of the Run whose bench differs most from that start, among some two dozen, and how much of it differs. The
- *  Run begins when the button row changes. The guide lines of Build go at that moment, and compared with a frame that has them every
- *  part would seem to move. */
+ *  Run begins when its clock appears: the page takes the guide lines of Build away in that same frame (RefreshToolVisibility in
+ *  ui/WorkshopGuidance.cs), and compared with a frame that has them every part would seem to move. The button's words change earlier. */
 export async function mostChanged(filmed: Filmed): Promise<{ readonly index: number; readonly changed: number }> {
-    const building = await filmed.buttons(0);
+    const empty = await filmed.clock(0);
     let start = 1;
-    // The pointer on Run alone recolours 6% of the row; the Run's own buttons and clock change 24%.
-    while (start < filmed.count && changedShare(building, await filmed.buttons(start)) <= 0.12) start++;
+    // The clock covers its whole place.
+    while (start < filmed.count && changedShare(empty, await filmed.clock(start)) <= 0.5) start++;
     if (start >= filmed.count) throw new Error('The clip does not show the Run begin.');
     const step = Math.ceil((filmed.count - start) / 24), first = await filmed.bench(start);
     let most = { index: start, changed: 0 };

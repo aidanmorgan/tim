@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
-import { RunWords, changedShare, missingNames, mostChanged, nearly, plain, runWords, saysConnected, saysFault } from '../runtime/playtest-judgement.ts';
+import { RunWords, changedShare, missingNames, mostChanged, nearly, plain, runWords, saysConnected, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
 import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
@@ -75,8 +75,8 @@ export enum ConnectionTool { Rope = '1', Power = '2', Signal = '3', Belt = '4' }
 export enum MenuButton { Save = 'Save', Load = 'Load', StartAgain = 'Start again', ResetCamera = 'Reset camera' }
 /** What to drag a chosen part by, by the panel's button that shows it. */
 enum Handles { Arrows = 'Move', Rings = 'Turn' }
-/** What the button that starts a Run says; it is Cancel while a Run is being prepared. */
-enum RunButton { Run = 'run', BackToBuilding = 'backtobuilding', Cancel = 'cancel' }
+/** What the button that starts a Run says. */
+enum RunButton { Run = 'run', BackToBuilding = 'backtobuilding' }
 
 /** The size of the page in pixels. */
 const viewport = { width: 1440, height: 900 };
@@ -92,9 +92,13 @@ const menuPanel: Region = { x: 1030, y: 74, width: 394, height: 704 };
 const buttonRow: Region = { x: 282, y: 786, width: 1142, height: 52 };
 /** That row and the status line: recognition can read a very flat picture upside down, "Undo" as "opun". */
 const buttonsAndStatus: Region = { ...buttonRow, height: 108 };
+/** Inside the clock of a Run, right of Undo. While the player builds only the sky is there, and Undo never reaches it. */
+const runClock: Region = { x: 1040, y: 802, width: 54, height: 20 };
 const bench: Region = { x: 300, y: 80, width: 1130, height: 720 };
 /** Where the bench top can show: right of the parts list and above the buttons. */
 const aroundBench: Region = { x: 290, y: 66, width: 1140, height: 700 };
+/** Where movement is looked for: above the line "Running slowly", which comes and goes during a Run (PlaceSlowRun in ui/WorkshopPage.cs). */
+const filmedBench: Region = { ...aroundBench, height: 680 };
 /** The cream of the bench top; the page's buttons are a little darker in green. */
 const isBenchTop = (red: number, green: number, blue: number): boolean => red > 252 && green > 250 && blue > 222 && blue < 242;
 
@@ -328,7 +332,7 @@ export class Player implements Watched {
         try { await this.run(); await this.wait(5000); } finally { await this.page.screencast.stop(); }
         const frames = await wholeFrames(this.eye, taken, viewport);
         const seen = async (index: number, region: Region): Promise<Uint8Array> => (await this.pixels(frames[index].data, region)).data;
-        const { index, changed } = await mostChanged({ count: frames.length, buttons: at => seen(at, buttonRow), bench: at => seen(at, aroundBench) });
+        const { index, changed } = await mostChanged({ count: frames.length, clock: at => seen(at, runClock), bench: at => seen(at, filmedBench) });
         const film = await clipOf(this.eye, frames, viewport);
         writeFileSync(path.join(this.output, clip), film);
         writeFileSync(path.join(this.output, still), frames[index].data);
@@ -552,17 +556,18 @@ export class Player implements Watched {
         await this.settleEdit('Undo');
     }
 
+    /** Presses Run and waits until the status line says that the Run goes on. The button offers the way back from the press on, while a slow
+     *  device may still prepare the Run for long. A refused Run puts the button back to Run. */
     async run(): Promise<void> {
         await this.key('Escape');
         await this.pressRunButton();
         for (let i = 0; i < 20 && await this.isBuilding(); i++) await this.wait(100);
-        // A slow device may prepare a Run for long; the page then offers Cancel.
-        for (const end = Date.now() + stallGuard; (await this.runButton()).says === RunButton.Cancel;) {
-            if (Date.now() >= end) throw new Error(`The game was still preparing the Run after ${stallGuard / 1000} s.`);
+        const end = Date.now() + stallGuard;
+        for (let line = await this.readStatus(); runWords(line) === RunWords.Unknown; line = await this.readStatus()) {
+            if (saysNoRun(line) || await this.isBuilding()) throw new Error(`Run did not start; the game said: ${await this.checkStatus('Run')}`);
+            if (Date.now() >= end) throw new Error(`The Run had not begun after ${stallGuard / 1000} s; the game said: ${line}`);
             await this.wait(100);
         }
-        if ((await this.runButton()).says !== RunButton.BackToBuilding) throw new Error(`Run did not start; the game said: ${await this.checkStatus('Run')}`);
-        await this.checkRun('Run');
     }
     async reset(): Promise<void> {
         await this.pressRunButton();
