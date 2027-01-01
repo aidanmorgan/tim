@@ -403,7 +403,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
       Shown --> Typing: a letter goes in where the caret stands
       Marked --> Marked: an answer changes the number
       Marked --> Typing: the first letter takes the number's place
-      Marked --> Shown: a single click, Escape or a press elsewhere, and nothing is sent
+      Marked --> Shown: a later single click, Escape or a press elsewhere, and nothing is sent
       Typing --> Typing: an answer comes, and the typing stays
       Typing --> Shown: Enter, Escape or a press elsewhere ends the typing
   ```

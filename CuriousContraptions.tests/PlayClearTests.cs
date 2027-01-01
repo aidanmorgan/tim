@@ -213,7 +213,7 @@ public sealed partial class PalettePlacementTests
     [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "3.5")]
     [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
     [InlineData("dsd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
-    [InlineData("sds", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheClicks, "2.5")] // control
     [InlineData("sd", AnswerComes.RefusedBeforeTheDigits, "3.5")]
     [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "3.5")]
     [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "2.5")]
@@ -232,7 +232,7 @@ public sealed partial class PalettePlacementTests
         Assert.True(client.HasHeldCompletion);
         if (comes != AnswerComes.TakenBeforeTheDigits)
         {
-            Mark("sds");
+            Mark("sd");
             Type("50\n");
         }
 
