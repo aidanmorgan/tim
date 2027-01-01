@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, encodeWorkshopResponse, decodeSavedConstruction, authoredState, contactHits, parameter, storedEnergy, sourceEnergy, declaredSocket } from './workshop-wire.ts';
 import { ElectricalEnable, PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import type { WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
@@ -138,10 +138,10 @@ for (const depleted of [false,true]) {
         });
         driver.page.on('pageerror',error=>errors.push(error.message));
         try {
-            await driver.selectTool('bowling'); await driver.placeOnCanvas(720,485);
-            await driver.stackUnderLiftedBall('bumper',150);
+            await driver.selectTool(ToolKind.Bowling); await driver.placeOnCanvas(720,485);
+            await driver.stackUnderLiftedBall(ToolKind.Bumper, 150);
             await driver.page.keyboard.press('Escape'); await driver.page.waitForTimeout(200);
-            await driver.selectTool('battery'); await driver.placeOnCanvas(920,510);
+            await driver.selectTool(ToolKind.Battery); await driver.placeOnCanvas(920,510);
             if(depleted) {
                 await driver.selectPartAt(920,510); await click(driver,130,744);
                 await driver.page.screenshot({path:'.anvil/battery-settings-before.png'});
@@ -233,11 +233,11 @@ test('Battery fans one finite source out to two existing Bumper stores', async (
     try {
         for(const x of [560,720]) {
             await driver.page.keyboard.press('Escape');await driver.page.waitForTimeout(200);
-            await driver.selectTool('bowling');await driver.placeOnCanvas(x,485);
-            await driver.stackUnderLiftedBall('bumper',150,x,485);
+            await driver.selectTool(ToolKind.Bowling);await driver.placeOnCanvas(x,485);
+            await driver.stackUnderLiftedBall(ToolKind.Bumper, 150,x,485);
         }
         await driver.page.keyboard.press('Escape');await driver.page.waitForTimeout(200);
-        await driver.selectTool('battery');await driver.placeOnCanvas(920,510);
+        await driver.selectTool(ToolKind.Battery);await driver.placeOnCanvas(920,510);
         await connect(driver,false,560);await connect(driver,true,720);
         const { slot: initial } = await driver.save();assertLinks(initial,4,[1,3]);
         await driver.reload();await driver.load();const { slot: loaded } = await driver.save();assert.deepEqual(authoredState(loaded),authoredState(initial));assertLinks(loaded,4,[1,3]);
@@ -296,9 +296,9 @@ test('Battery disconnected authored settings and rendered charge thresholds rest
     driver.page.on('console',m=>{const text=m.text();if(text.startsWith('CCGPU '))reads.push(Buffer.from(text.slice(6),'base64'));if(m.type()==='error')errors.push(text);});
     driver.page.on('pageerror',e=>errors.push(e.message));
     try {
-        await driver.selectTool('bowling');await driver.placeOnCanvas(720,485);
-        await driver.stackUnderLiftedBall('bumper',150);
-        await driver.page.keyboard.press('Escape');await driver.selectTool('battery');await driver.placeOnCanvas(920,510);
+        await driver.selectTool(ToolKind.Bowling);await driver.placeOnCanvas(720,485);
+        await driver.stackUnderLiftedBall(ToolKind.Bumper, 150);
+        await driver.page.keyboard.press('Escape');await driver.selectTool(ToolKind.Battery);await driver.placeOnCanvas(920,510);
         let previousGold=-1;
         for(const fraction of [0,.25,.5,.75,1]) {
             await configure(driver,120,30,fraction,false);
@@ -355,8 +355,8 @@ test('Battery paused intent reverses and Running controls preserve stores across
     driver.page.on('console',m=>{const text=m.text();if(text.startsWith('CCGPU_RETAINED '))reads.push(Buffer.from(text.slice(15),'base64'));if(text.startsWith('CCGPU '))reads.push(Buffer.from(text.slice(6),'base64'));if(m.type()==='error')errors.push(text);});
     driver.page.on('pageerror',e=>errors.push(e.message));
     try{
-        await driver.selectTool('bumper');await driver.placeOnCanvas(720,485);
-        await driver.page.keyboard.press('Escape');await driver.selectTool('battery');await driver.placeOnCanvas(920,510);
+        await driver.selectTool(ToolKind.Bumper);await driver.placeOnCanvas(720,485);
+        await driver.page.keyboard.press('Escape');await driver.selectTool(ToolKind.Battery);await driver.placeOnCanvas(920,510);
         const { slot: initial } = await driver.save();
         await driver.run();await driver.page.waitForTimeout(400);await driver.pauseSimulation();
         const paused=decodeWorkshopResponse(reads.at(-1)!);await driver.selectPartAt(920,510);await click(driver,130,823);

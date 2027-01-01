@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 // ANIM-1c moved the Receiver halo onto the declared Capture cosmetic path: target 3·2^32 + receiver body (First principles
@@ -37,7 +37,7 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
     });
 
     test('1. Animation worker qualification & Receiver capture halo ramp upon goal solve', { timeout: 120000 }, async () => {
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Verify dedicated WebAssembly animation worker is bootstrapped and clock-qualified
         const qualified = await driver.isAnimationQualified();
@@ -59,12 +59,12 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
         driver.page.on('console', errorHandler);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -167,15 +167,15 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
 
     test('3. Exact Reset and Save/Load persistence roundtrip with clean animation re-activation', { timeout: 120000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Place Ramp 1
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -207,7 +207,7 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
 
         // Reload page to start with blank First Principles state
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Verify captured count is reset cleanly to 0
         assert.equal(await driver.readCaptured(), 0, 'Captured count must be 0 after page reload');

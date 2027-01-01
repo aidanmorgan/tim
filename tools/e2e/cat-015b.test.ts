@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdirSync} from 'node:fs';
 import path from 'node:path';
-import {WorkshopDriver} from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import {decodeWorkshopResponse, energyStore, decodeSavedConstruction, authoredState, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
 import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
 import type { BodyRead, WorkshopResponse, SavedConstruction } from './.wire/curious-contraptions/wire.ts';
 
-// Closed numeric sets; external level names are converted only at the driver boundary.
+// Closed numeric sets; a lesson becomes the driver's level only where the level is chosen.
 enum Lesson { Depth=5, Wall=6 }
 enum Route { Paid = 0, Miss = 1 }
 interface Vector { x: number; y: number; z: number }
@@ -72,17 +72,17 @@ for(const lesson of [Lesson.Depth,Lesson.Wall]) {
                 if(m.type()==='error')errors.push(t);
             });d.page.on('pageerror',e=>errors.push(e.message));
             try{
-                await d.selectLevel(lesson===Lesson.Depth?'bumper_depth':'wall_and_bumper');
+                await d.selectLevel(lesson===Lesson.Depth?WorkshopLevel.BumperDepth:WorkshopLevel.WallAndBumper);
                 await difficultyControls(d);
-                await d.selectTool('bumper');await d.placeOnCanvas(lesson===Lesson.Depth?720:505,620);
+                await d.selectTool(ToolKind.Bumper);await d.placeOnCanvas(lesson===Lesson.Depth?720:505,620);
                 if(lesson===Lesson.Depth&&route===Route.Paid){
                     await d.selectPartAt(720,620);await d.page.keyboard.press('q',{delay:1300});
-                    await d.page.waitForTimeout(300);await d.setPartMode('move');
+                    await d.page.waitForTimeout(300);await d.setPartMode(PartMode.Move);
                     await d.page.keyboard.down('Shift');await drag(d,636,607,421,607);await d.page.keyboard.up('Shift');
                 }
                 if(lesson===Lesson.Wall&&route===Route.Paid){
-                    await d.selectTool('wall');await d.placeOnCanvas(655,424);await d.selectPartAt(655,424);
-                    await d.setPartMode('resize');await d.page.keyboard.down('Shift');
+                    await d.selectTool(ToolKind.Wall);await d.placeOnCanvas(655,424);await d.selectPartAt(655,424);
+                    await d.setPartMode(PartMode.Resize);await d.page.keyboard.down('Shift');
                     await drag(d,785,424,695,424);await drag(d,655,350,655,180);await d.page.keyboard.up('Shift');
                     await d.page.keyboard.press('q',{delay:1300});await d.page.waitForTimeout(300);
                     await d.page.keyboard.down('Shift');await drag(d,556,404,515,404);await d.page.keyboard.up('Shift');

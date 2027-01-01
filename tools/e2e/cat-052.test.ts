@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
@@ -65,7 +65,7 @@ function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plate
 
 // What rests on the plate: nothing, a light domino, two dominoes, a 4 kg bowling ball (each placed from the drawer onto the face,
 // F.6 F-1), or that ball lifted above the plate tilted 30° so that it rolls off.
-type PlateLoad = 'none' | 'domino' | 'dominoes' | 'bowling' | 'rolloff';
+enum PlateLoad { None = 'none', Domino = 'domino', Dominoes = 'dominoes', Bowling = 'bowling', RollOff = 'rolloff' }
 // Two standing dominoes on the plate face (plate centre world (3, -1.05)), 0.8 m apart along x.
 const DOMINO_LEFT = screen(2.6, -1.05);
 const DOMINO_RIGHT = screen(3.4, -1.05);
@@ -75,7 +75,9 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     const errors: string[] = [];
     const BLADE_BODY_ID = '4294967810'; // GpuBodyId: (1n << 32n) + 256n + 1n * 256n + 2n
     // The committed (dynamic) bodies: the basketball and the gate blade, plus the domino or bowling ball when one is placed.
-    const benchBodies: Readonly<Record<PlateLoad, number>> = { none: 2, domino: 3, dominoes: 4, bowling: 3, rolloff: 3 };
+    const benchBodies: Readonly<Record<PlateLoad, number>> = {
+        [PlateLoad.None]: 2, [PlateLoad.Domino]: 3, [PlateLoad.Dominoes]: 4, [PlateLoad.Bowling]: 3, [PlateLoad.RollOff]: 3,
+    };
     const bench = (load: PlateLoad): { bodies: number } => ({ bodies: benchBodies[load] });
 
     before(async () => {
@@ -96,16 +98,16 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     async function buildPlateBench(load: PlateLoad): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(720, 485);
         await driver.selectPartAt(720, 485);
         await driver.tiltSelectedByFineRotate(-3);
         const ballScreen = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ballScreen.x, ballScreen.y);
-        await driver.selectTool('pressure_plate');
+        await driver.selectTool(ToolKind.PressurePlate);
         await driver.placeOnCanvas(920, 510);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(1080, 510);
 
         await driver.selectPartAt(920, 510);
@@ -117,31 +119,31 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         await driver.clickAt(920, 510); // Click pressure plate
         await driver.clickAt(133, 736); // "Supply → PowerIn"
 
-        if (load === 'rolloff') {
+        if (load === PlateLoad.RollOff) {
             await driver.selectPartAt(920, 510);
             await driver.tiltSelectedByFineRotate(6);
         }
-        if (load === 'domino' || load === 'dominoes') {
+        if (load === PlateLoad.Domino || load === PlateLoad.Dominoes) {
             // F.6 F-1 (C-Plate): a domino placed from the drawer at the 3 m placement plane, which would straddle the plate's top,
             // rests on the face instead (foot at y 3.08, centre 3.63); no gizmo lift.
-            for (const at of load === 'domino' ? [{ x: 920, y: 510 }] : [DOMINO_LEFT, DOMINO_RIGHT]) {
-                await driver.selectTool('domino');
+            for (const at of load === PlateLoad.Domino ? [{ x: 920, y: 510 }] : [DOMINO_LEFT, DOMINO_RIGHT]) {
+                await driver.selectTool(ToolKind.Domino);
                 await driver.placeOnCanvas(at.x, at.y);
                 await driver.page.keyboard.press('Escape');
                 await driver.page.waitForTimeout(200);
             }
-        } else if (load === 'bowling') {
+        } else if (load === PlateLoad.Bowling) {
             // F.6 F-1: the bowling ball placed from the drawer rests on the face (centre y 3.36).
-            await driver.selectTool('bowling');
+            await driver.selectTool(ToolKind.Bowling);
             await driver.placeOnCanvas(920, 510);
             await driver.page.keyboard.press('Escape');
             await driver.page.waitForTimeout(200);
-        } else if (load === 'rolloff') {
+        } else if (load === PlateLoad.RollOff) {
             // The plate is tilted 30°, so its face is not horizontal and placement does not rest the ball on it (F-1); the move
             // gizmo lifts the ball just above the tilted plate.
-            await driver.selectTool('bowling');
+            await driver.selectTool(ToolKind.Bowling);
             await driver.placeOnCanvas(920, 510);
-            await driver.setPartMode('move');
+            await driver.setPartMode(PartMode.Move);
             await driver.liftSelectedPart(12, 920, 510);
             await driver.page.keyboard.press('Escape');
             await driver.page.waitForTimeout(200);
@@ -207,14 +209,14 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     }
 
     test('1. Free workshop placement & wiring: place gate, basketball, plate, and battery; wire Battery -> Plate -> Gate', { timeout: 150000 }, async () => {
-        await buildPlateBench('none');
+        await buildPlateBench(PlateLoad.None);
         // The saved slot records both electrical links (Gate is slot 0, Plate is slot 2, Battery is slot 3)
         assertPressurePlateWiring(await driver.readNewestSave(), 3, 2, 0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
     test('2. Negative control: unweighted pressure plate leaves contact open, gate remains closed, blocking basketball', { timeout: 150000 }, async () => {
-        const s0 = await buildPlateBench('none');
+        const s0 = await buildPlateBench(PlateLoad.None);
         for (const cycle of ['first run', 'second run']) {
             assertBlocked(await runAndSample(s0, 1800), cycle);
             await resetMatches(s0);
@@ -223,7 +225,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     });
 
     test('3. Underweight control: placing lightweight domino on pressure plate does not trigger contact (< 0.5 kg)', { timeout: 150000 }, async () => {
-        const s0 = await buildPlateBench('domino');
+        const s0 = await buildPlateBench(PlateLoad.Domino);
         const samples = await runAndSample(s0, 1800);
         const final = lastOf(samples).ball;
         assert.ok(final.px >= -0.5, `Ball must remain stopped upstream under light load, got px=${final.px}`);
@@ -235,7 +237,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     });
 
     test('4. Loaded trigger: bowling ball (5.0 kg >= 0.5 kg) resting on plate closes contact, opens gate, ball rolls through', { timeout: 150000 }, async () => {
-        const s0 = await buildPlateBench('bowling');
+        const s0 = await buildPlateBench(PlateLoad.Bowling);
         for (const cycle of ['first run', 'second run']) {
             assertOpened(await runAndSample(s0, 3500), cycle);
             await resetMatches(s0);
@@ -245,14 +247,14 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
 
     test('5. State persistence: Save / reload / Load preserves gate, battery, plate and electrical links bit-identically', { timeout: 150000 }, async () => {
         // captureSnapshot saves the bench with the bowling ball on the plate.
-        const s0 = await buildPlateBench('bowling');
+        const s0 = await buildPlateBench(PlateLoad.Bowling);
         const initialSaved = await driver.readNewestSave();
         assertPressurePlateWiring(initialSaved, 3, 2, 0);
 
         // Reload page, then Load the saved state
         await driver.reload();
         await driver.load();
-        const loaded = await driver.captureSnapshot(bench('bowling'));
+        const loaded = await driver.captureSnapshot(bench(PlateLoad.Bowling));
         assertLoadRestores(s0, loaded);
         const loadedSaved = await driver.readNewestSave();
         assert.deepEqual(authoredState(loadedSaved), authoredState(initialSaved), 'Authored state must roundtrip exactly');
@@ -267,7 +269,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     });
 
     test('6. Sum: two dominoes (0.8 kg) on the plate close its contact, the gate opens and the ball passes', { timeout: 150000 }, async () => {
-        const s0 = await buildPlateBench('dominoes');
+        const s0 = await buildPlateBench(PlateLoad.Dominoes);
         const plate = decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(2)!;
         assert.equal(parameter(plate, 'minimum_mass'), 0.5, 'the plate keeps its 0.5 kg minimum');
         assertOpened(await runAndSample(s0, 3500), 'two dominoes');
@@ -277,7 +279,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     });
 
     test('7. Removal: the ball rolls off a 30° plate, its contact opens and the gate closes again', { timeout: 150000 }, async () => {
-        const s0 = await buildPlateBench('rolloff');
+        const s0 = await buildPlateBench(PlateLoad.RollOff);
         const samples = await runAndSample(s0, 4500);
         const blades = samples.map(s => s.blade).filter((b): b is WorkshopBodyPose => b !== undefined);
         assert.ok(blades.length > 20, `blade poses observed, got ${blades.length}`);

@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { decodeSavedConstruction, authoredState, declaredPorts } from './workshop-wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
@@ -69,7 +69,7 @@ const LAMP_TARGET = '7'; // the lamp's Memory cosmetic: ActivationTarget(lamp no
 const BOUNCE_LIFT_PX = 112;
 const BOWLING_LIFT_PX = 12;
 
-type PlateLoad = 'basketball' | 'bounce' | 'domino' | 'rolloff';
+enum PlateLoad { Basketball = 'basketball', Bounce = 'bounce', Domino = 'domino', RollOff = 'rolloff' }
 interface TickRead { tick: bigint; plate: boolean; lamp: boolean; qualifying: boolean }
 
 /** The saved links as `domain:source.fromRole→target.toRole` (instance ids), sorted. Each saved socket is the endpoint part's
@@ -160,11 +160,11 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     }
 
     /** Places a part from the drawer on the plate and, when `lift` is non-zero, lifts it with the move gizmo. */
-    async function placeNewPart(tool: 'basketball' | 'bowling' | 'domino', lift: number): Promise<void> {
+    async function placeNewPart(tool: ToolKind.Basketball | ToolKind.Bowling | ToolKind.Domino,lift: number): Promise<void> {
         await driver.selectTool(tool);
         await driver.placeOnCanvas(PLATE.x, PLATE.y);
         if (lift !== 0) {
-            await driver.setPartMode('move');
+            await driver.setPartMode(PartMode.Move);
             await driver.liftSelectedPart(lift, PLATE.x, PLATE.y);
         }
         await driver.page.keyboard.press('Escape');
@@ -174,18 +174,18 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     async function buildLampBench(load: PlateLoad): Promise<RunResetSnapshot> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectTool('powered_gate');
+        await driver.selectTool(ToolKind.PoweredGate);
         await driver.placeOnCanvas(GATE.x, GATE.y);
         await driver.selectPartAt(GATE.x, GATE.y);
         await driver.tiltSelectedByFineRotate(-3);
         const ball = screen(-0.08, 0);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(ball.x, ball.y);
-        await driver.selectTool('pressure_plate');
+        await driver.selectTool(ToolKind.PressurePlate);
         await driver.placeOnCanvas(PLATE.x, PLATE.y);
-        await driver.selectTool('battery');
+        await driver.selectTool(ToolKind.Battery);
         await driver.placeOnCanvas(BATTERY.x, BATTERY.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(LAMP.x, LAMP.y);
         // Plate rows: [Connect ActivationOut, Connect Supply] → ActivationOut to ActivationIn on the lamp (single text choice).
         await connect(PLATE, ROW_SECOND_LAST, LAMP, TEXT_CHOICE);
@@ -193,14 +193,14 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         await connect(PLATE, ROW_SECOND_LAST, GATE, TEXT_CHOICE);
         // Battery rows: [Battery settings, Connect Supply] → Supply to PowerIn on the plate.
         await connect(BATTERY, ROW_LAST, PLATE, TEXT_CHOICE);
-        if (load === 'rolloff') {
+        if (load === PlateLoad.RollOff) {
             await driver.selectPartAt(PLATE.x, PLATE.y);
             await driver.tiltSelectedByFineRotate(6);
         }
-        if (load === 'basketball') await placeNewPart('basketball', 0);
-        else if (load === 'bounce') await placeNewPart('basketball', BOUNCE_LIFT_PX);
-        else if (load === 'domino') await placeNewPart('domino', 0);
-        else await placeNewPart('bowling', BOWLING_LIFT_PX);
+        if (load === PlateLoad.Basketball) await placeNewPart(ToolKind.Basketball, 0);
+        else if (load === PlateLoad.Bounce) await placeNewPart(ToolKind.Basketball, BOUNCE_LIFT_PX);
+        else if (load === PlateLoad.Domino) await placeNewPart(ToolKind.Domino, 0);
+        else await placeNewPart(ToolKind.Bowling, BOWLING_LIFT_PX);
         const s0 = await driver.captureSnapshot(BENCH);
         assert.deepEqual(savedLinks(await driver.readNewestSave()), BENCH_LINKS, 'the drawer stored the three wires');
         assert.deepEqual([phase(s0, PLATE_NODE), phase(s0, LAMP_NODE), holdDue(s0)], [ActivationPhase.Clear, ActivationPhase.Clear, 0n],
@@ -229,7 +229,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     }
 
     test('1. Rest and both domains: a resting Basketball lights the lamp while the same plate opens the gate', { timeout: 150000 }, async () => {
-        const s0 = await buildLampBench('basketball');
+        const s0 = await buildLampBench(PlateLoad.Basketball);
         assert.ok(isBulbDark(await bulbColour(driver, 'build')), 'Build: the bulb is Slate');
         await driver.run();
         const started = Date.now();
@@ -261,7 +261,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     });
 
     test('2. Leave: a ball rolling off a 30° plate darkens the lamp on the 12th tick after its last qualifying tick', { timeout: 600000 }, async () => {
-        const s0 = await buildLampBench('rolloff');
+        const s0 = await buildLampBench(PlateLoad.RollOff);
         const lastQualifying = (reads: TickRead[]): bigint | undefined => reads.findLast(t => t.qualifying)?.tick;
         const trace = await stepTrace(s0, 1200, t => {
             const latest = lastQualifying(t);
@@ -285,7 +285,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     });
 
     test('3. Underweight control: a 0.4 kg Domino leaves the plate Underweight and the lamp dark', { timeout: 150000 }, async () => {
-        const s0 = await buildLampBench('domino');
+        const s0 = await buildLampBench(PlateLoad.Domino);
         await driver.run(1800);
         const read = tickRead(await driver.expectRunAdvanced(s0));
         assert.deepEqual([read.plate, read.lamp], [false, false], 'the domino never loads the plate');
@@ -298,7 +298,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     });
 
     test('4. Bounce: a Basketball dropped about 2 m rebounds yet keeps the lamp steadily lit from first contact', { timeout: 600000 }, async () => {
-        const s0 = await buildLampBench('bounce');
+        const s0 = await buildLampBench(PlateLoad.Bounce);
         const first = (reads: TickRead[]): bigint | undefined => reads.find(t => t.qualifying)?.tick;
         const trace = await stepTrace(s0, 1200, t => { const f = first(t); return f !== undefined && lastOf(t).tick >= f + 60n; });
         const landed = trace.filter(t => t.tick >= first(trace)!);
@@ -311,7 +311,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     test('5. Refusals: the plate (and the latch) ActivationOut connects only to an input that admits a level', { timeout: 150000 }, async () => {
         errors.length = 0;
         await driver.reload();
-        for (const [tool, at] of [['pressure_plate', PLATE], ['counter', COUNTER], ['delay', DELAY], ['latch', LATCH], ['lamp', LAMP]] as const) {
+        for (const [tool, at] of [[ToolKind.PressurePlate, PLATE], [ToolKind.Counter, COUNTER], [ToolKind.Delay, DELAY], [ToolKind.Latch, LATCH], [ToolKind.Lamp, LAMP]] as const) {
             await driver.selectTool(tool);
             await driver.placeOnCanvas(at.x, at.y);
         }
@@ -347,7 +347,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     });
 
     test('6. Save / reload / Load preserves the activation_out wire and replays the lit lamp', { timeout: 150000 }, async () => {
-        const s0 = await buildLampBench('basketball');
+        const s0 = await buildLampBench(PlateLoad.Basketball);
         const initial = await driver.readNewestSave();
         await driver.reload();
         await driver.load();

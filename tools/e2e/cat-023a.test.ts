@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { lastOf } from './last-of.ts';
 import { reportsNaN } from '../workshop-console.ts';
@@ -55,10 +55,10 @@ async function sampleUntil(driver: WorkshopDriver, id: string, predicate: (b: Wo
 
 // Place a Domino at the placement plane and lower it onto the bench with the real move gizmo (no setters, no numeric menus).
 async function placeDominoOnBench(driver: WorkshopDriver): Promise<void> {
-    await driver.selectTool('domino');
+    await driver.selectTool(ToolKind.Domino);
     await driver.placeOnCanvas(DOMINO_SCREEN.x, DOMINO_SCREEN.y);
     await driver.selectPartAt(DOMINO_SCREEN.x, DOMINO_SCREEN.y);
-    await driver.setPartMode('move', 1); // the Domino's "Connect ActivationOut" row sits above the dock since CAT-023b
+    await driver.setPartMode(PartMode.Move, 1); // the Domino's "Connect ActivationOut" row sits above the dock since CAT-023b
     await driver.liftSelectedPart(LOWER_TO_BENCH_PX, DOMINO_SCREEN.x, DOMINO_SCREEN.y);
 }
 
@@ -108,7 +108,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
     test('2. Struck by a Basketball dropped onto its upper third the Domino topples past 60 deg and settles flat without jitter', { timeout: 150000 }, async () => {
         await driver.reload();
         await placeDominoOnBench(driver);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(BALL_SCREEN.x, BALL_SCREEN.y);
         await driver.save();
 

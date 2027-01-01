@@ -16,12 +16,12 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { HeldKey, Precision, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { decodeSavedConstruction } from './workshop-wire.ts';
 import type { AssistanceKnotRecord } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores, snapshotEntries, snapshotValue } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
-import { assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub } from './tube-mouths.ts';
+import { MouthEnd, assertJoined, assertNotJoined, dot, length, mouth, pipeLength, pose, rotate, sub } from './tube-mouths.ts';
 import type { Vec3 } from './tube-mouths.ts';
 
 // The locked ball is the only dynamic body; the bend, the Receiver and the pipe are static.
@@ -82,13 +82,13 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
     async function openLevel(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectLevel('joined_pipe');
+        await driver.selectLevel(WorkshopLevel.JoinedPipe);
     }
 
     /** Place the granted pipe at PARK through the drawer and select it. */
     async function placePipe(): Promise<{ x: number; y: number }> {
         const at = screen(...PARK);
-        await driver.selectTool('pipe');
+        await driver.selectTool(ToolKind.Pipe);
         await driver.placeOnCanvas(at.x, at.y);
         await driver.selectPartAt(at.x, at.y);
         return at;
@@ -110,7 +110,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         const grab = (x: number, y: number): { x: number; y: number } => screen(x + 0.6 * Math.SQRT1_2, y - 0.6 * Math.SQRT1_2);
         const from = grab(...PARK), target = grab(...to);
         await driver.dragPart(from.x, from.y, target.x, target.y);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const s0 = await driver.captureSnapshot(BENCH);
         assert.ok(Math.abs(pipeLength(s0, PIPE) - metres) < 1e-6, `the saved pipe is ${pipeLength(s0, PIPE)} m, not ${metres} m`);
         return s0;
@@ -141,7 +141,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
     /** Whether a ball centre has passed the bend's upper mouth plane inside its bore (it entered the bend). */
     function inBendMouth(s0: RunResetSnapshot, p: Vec3): boolean {
-        const { at, out } = mouth(s0, BEND, 'start');
+        const { at, out } = mouth(s0, BEND, MouthEnd.Start);
         const offset = sub(p, at), depth = -dot(offset, out);
         const lateral = length(sub(offset, [out[0] * -depth, out[1] * -depth, out[2] * -depth]));
         return depth > 0 && depth < 1 && lateral < BORE;
@@ -216,14 +216,14 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
         // The granted pipe is the only one: with it placed, the drawer row is spent and a canvas click issues nothing.
         await placePipe();
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const placed = await driver.captureSnapshot(BENCH);
         const spot = screen(3, 6);
         await driver.expectNoCommand('second pipe', async () => {
             await driver.clickAt(130, 155);
             await driver.clickAt(spot.x, spot.y);
         });
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const unchanged = await driver.captureSnapshot(BENCH);
         assert.deepEqual(snapshotEntries(unchanged, 'saved'), snapshotEntries(placed, 'saved'), 'the saved construction is unchanged');
         assert.equal(snapshotEntries(unchanged, 'saved.construction.instances').filter(([path]) => path.endsWith('.partId')).length, 4);
@@ -233,8 +233,8 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
     test('2. Solve: a 2 m pipe tilted downhill and snapped to the bend delivers the ball; exactly one solve', { timeout: 150000 }, async () => {
         await openLevel();
         const s0 = await build(2, SOLUTION);
-        assertJoined(s0, { id: PIPE, end: 'end' }, { id: BEND, end: 'start' }, 'the pipe joins the locked bend');
-        assert.ok(Math.abs(mouth(s0, PIPE, 'start').at[0] - -1.3081) < 0.02, 'the upper mouth is on the drop line');
+        assertJoined(s0, { id: PIPE, end: MouthEnd.End }, { id: BEND, end: MouthEnd.Start }, 'the pipe joins the locked bend');
+        assert.ok(Math.abs(mouth(s0, PIPE, MouthEnd.Start).at[0] - -1.3081) < 0.02, 'the upper mouth is on the drop line');
         await runSolved(s0, 'solved run');
         await resetMatches(s0);
         noErrors();
@@ -250,13 +250,13 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
         // The snapshot's Save stored the joined construction; a reload starts a new page.
         await driver.reload();
-        await driver.selectLevel('joined_pipe');
+        await driver.selectLevel(WorkshopLevel.JoinedPipe);
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);
         assert.deepEqual(snapshotEntries(loaded, `saved.construction.instances[id=${PIPE}]`),
             snapshotEntries(s0, `saved.construction.instances[id=${PIPE}]`), 'the pipe pose and length match the authored values');
-        assertJoined(loaded, { id: PIPE, end: 'end' }, { id: BEND, end: 'start' }, 'the loaded joint');
+        assertJoined(loaded, { id: PIPE, end: MouthEnd.End }, { id: BEND, end: MouthEnd.Start }, 'the loaded joint');
         await runSolved(loaded, 'loaded run');
         await resetMatches(loaded);
         noErrors();
@@ -264,10 +264,10 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
     test('4. Unsnapped at Precise: released 0.72 m off the joint, the ball leaves the route and the goal stays unsolved', { timeout: 150000 }, async () => {
         await openLevel();
-        await driver.setPrecision('precise');
+        await driver.setPrecision(Precision.Precise);
         const s0 = await build(2, UNSNAPPED);
-        assertNotJoined(s0, { id: PIPE, end: 'end' }, { id: BEND, end: 'start' }, 'the refused snap');
-        const gap = length(sub(mouth(s0, PIPE, 'end').at, mouth(s0, BEND, 'start').at));
+        assertNotJoined(s0, { id: PIPE, end: MouthEnd.End }, { id: BEND, end: MouthEnd.Start }, 'the refused snap');
+        const gap = length(sub(mouth(s0, PIPE, MouthEnd.End).at, mouth(s0, BEND, MouthEnd.Start).at));
         assert.ok(gap >= 0.72, `the mouths are ${gap} m apart (pipe at ${pose(s0, PIPE).position.join(', ')}), not 0.72 m off`);
         const samples = await runUnsolved(s0, 'unsnapped');
         assert.ok(samples.length > 50, `${samples.length} pose samples`);
@@ -280,10 +280,10 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
     test('5. Default length at Precise: a 3.6 m pipe snapped to the bend misses the drop line', { timeout: 150000 }, async () => {
         await openLevel();
-        await driver.setPrecision('precise');
+        await driver.setPrecision(Precision.Precise);
         const s0 = await build(3.6, DEFAULT_SNAP);
-        assertJoined(s0, { id: PIPE, end: 'end' }, { id: BEND, end: 'start' }, 'the 3.6 m joint');
-        assert.ok(mouth(s0, PIPE, 'start').at[0] < -1.9, 'the 3.6 m upper mouth lies about 1 m left of the drop line');
+        assertJoined(s0, { id: PIPE, end: MouthEnd.End }, { id: BEND, end: MouthEnd.Start }, 'the 3.6 m joint');
+        assert.ok(mouth(s0, PIPE, MouthEnd.Start).at[0] < -1.9, 'the 3.6 m upper mouth lies about 1 m left of the drop line');
         const samples = await runUnsolved(s0, 'default length');
         assert.ok(!samples.some(p => inPipeBore(s0, p)), 'the ball strikes the outer shell, never the bore');
         noErrors();
@@ -293,7 +293,7 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         await openLevel();
         const at = await placePipe();
         await resize(at, 3.6, -3); // drags past 1 m: the pointer boundary clamps
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const short = await driver.captureSnapshot(BENCH);
         assert.equal(pipeLength(short, PIPE), 1, 'the shortest pipe is exactly 1 m');
         await driver.undo();
@@ -303,20 +303,20 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
 
         await driver.selectPartAt(at.x, at.y);
         await resize(at, 3.6, 5); // past 8 m
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const long = await driver.captureSnapshot(BENCH);
         assert.equal(pipeLength(long, PIPE), 8, 'the longest pipe is exactly 8 m');
 
         await driver.selectPartAt(at.x, at.y);
         const handle = { x: Math.round(at.x + PX_PER_M * handleRadius(8)), y: at.y };
         await driver.resizeSelectedPartCancelled(handle, METRE_X, -3);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const cancelled = await driver.captureSnapshot(BENCH);
         assert.deepEqual(snapshotEntries(cancelled, 'saved'), snapshotEntries(long, 'saved'), 'Escape left the 8 m pipe unchanged');
         // Control: the same drag from the same handle point without Escape commits, so the cancelled gesture did grab the handle.
         await driver.selectPartAt(at.x, at.y);
         await driver.resizeSelectedPart(handle, METRE_X, -3);
-        await driver.pressKey('Escape');
+        await driver.pressKey(HeldKey.Escape);
         const shortened = await driver.captureSnapshot(BENCH);
         assert.equal(pipeLength(shortened, PIPE), 5, 'the uncancelled drag commits 5 m');
         noErrors();

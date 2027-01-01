@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { HeldKey, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 
@@ -37,13 +37,13 @@ describe('CAT-049: 45-Degree Pipe Bend Hollow Torus Segment & Level Gentle Bend 
     async function openLevel(): Promise<void> {
         errors.length = 0;
         await driver.reload();
-        await driver.selectLevel('gentle_bend');
+        await driver.selectLevel(WorkshopLevel.GentleBend);
     }
 
     // pipe_bend_45 placed at (0, 4, 0) -> screen (720, 424), tilted by -18 fine-rotate steps (-90 deg about Z).
     async function buildSolvedBench(): Promise<RunResetSnapshot> {
         await openLevel();
-        await driver.selectTool('pipe_bend_45');
+        await driver.selectTool(ToolKind.PipeBend45);
         await driver.placeOnCanvas(720, 424);
         await driver.selectPartAt(720, 424);
         await driver.tiltSelectedByFineRotate(-18);
@@ -71,8 +71,8 @@ describe('CAT-049: 45-Degree Pipe Bend Hollow Torus Segment & Level Gentle Bend 
         await openLevel();
 
         // Verify pipe_bend_45 tool is selectable in authored inventory (count 1)
-        await driver.selectTool('pipe_bend_45');
-        await driver.pressKey('Escape');
+        await driver.selectTool(ToolKind.PipeBend45);
+        await driver.pressKey(HeldKey.Escape);
 
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -115,7 +115,7 @@ describe('CAT-049: 45-Degree Pipe Bend Hollow Torus Segment & Level Gentle Bend 
 
         await driver.reload();
         assert.equal(await driver.readCaptured(), 0, 'Captured count must be reset after reload');
-        await driver.selectLevel('gentle_bend');
+        await driver.selectLevel(WorkshopLevel.GentleBend);
         await driver.load();
         const loaded = await driver.captureSnapshot(BENCH);
         assertLoadRestores(s0, loaded);

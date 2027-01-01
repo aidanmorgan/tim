@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarative Spatial Force Regions)', () => {
@@ -25,7 +25,7 @@ describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarat
     });
 
     test('1. First principles receiver assistance knots evaluated as declared spatial acceleration fields (smooth entrance without moving collider walls)', { timeout: 120000 }, async () => {
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Listen for any solver, guide predictor, or transport errors in console
         const errors: string[] = [];
@@ -46,12 +46,12 @@ describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarat
         driver.page.on('console', errorHandler);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 
@@ -97,15 +97,15 @@ describe('ENGINE-CORE-2b4: Guide Horizon & Departure Ownership Removal (Declarat
 
     test('2. Multi-body ramp rolling and assistance knot interaction under pure spatial force regions', { timeout: 120000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('first_principles');
+        await driver.selectLevel(WorkshopLevel.FirstPrinciples);
 
         // Place Ramp 1 at (498, 404) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(498, 404);
         await driver.tiltSelectedRamp(498, 404, -20);
 
         // Place Ramp 2 at (674, 509) and tilt -20 deg
-        await driver.selectTool('ramp');
+        await driver.selectTool(ToolKind.Ramp);
         await driver.placeOnCanvas(674, 509);
         await driver.tiltSelectedRamp(674, 509, -20);
 

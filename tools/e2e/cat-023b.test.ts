@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ConnectPanel, PartMode, ToolKind, WorkshopDriver, WorkshopLevel } from './workshop-driver.ts';
 import type { AnimationSampleRecord, WorkshopBodyPose } from './workshop-driver.ts';
 import { lastOf } from './last-of.ts';
 import { decodeWorkshopResponse } from './workshop-wire.ts';
@@ -75,7 +75,7 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs: number, stepMs = 5
 
 async function placeChain(driver: WorkshopDriver, xs: number[]): Promise<void> {
     for (const x of xs) {
-        await driver.selectTool('domino');
+        await driver.selectTool(ToolKind.Domino);
         await driver.placeOnCanvas(tileScreenX(x), TILE_Y);
     }
 }
@@ -169,9 +169,9 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
     });
 
     test('1. Four dominoes wired end → lamp topple in sequence, the lamp lights and CCGOAL_SOLVED prints exactly once', { timeout: 150000 }, async () => {
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         await placeChain(driver, CHAIN_X);
-        await driver.connectActivation({ ...END_SCREEN, panel: 'locked' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...END_SCREEN, panel: ConnectPanel.Locked }, LAMP_SCREEN);
         await driver.save();
         assertEndRestored('authored saved end Domino');
         assert.equal(await driver.readLastAnimationSample(LAMP_TARGET), null, 'No lamp sample before Run');
@@ -210,10 +210,10 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
 
     test('2. Three dominoes leave a gap: the chain breaks, the end Domino stays upright and the lamp never lights', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         const threeChain = [-4, -3, -1];
         await placeChain(driver, threeChain);
-        await driver.connectActivation({ ...END_SCREEN, panel: 'locked' }, LAMP_SCREEN);
+        await driver.connectActivation({ ...END_SCREEN, panel: ConnectPanel.Locked }, LAMP_SCREEN);
 
         await driver.run();
         const placedIds = ['4', '5', '6'];
@@ -233,15 +233,15 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
 
     test('3. A Domino tilted 10 deg through Fine rotate and wired to a lamp rocks back without emitting', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectTool('domino');
+        await driver.selectTool(ToolKind.Domino);
         await driver.placeOnCanvas(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.selectTool('lamp');
+        await driver.selectTool(ToolKind.Lamp);
         await driver.placeOnCanvas(FREE_LAMP_SCREEN.x, FREE_LAMP_SCREEN.y);
         await driver.selectPartAt(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.setPartMode('move', 1);
+        await driver.setPartMode(PartMode.Move, 1);
         await driver.liftSelectedPart(LOWER_TILTED_TO_BENCH_PX, FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
         await driver.tiltSelectedByFineRotate(2);                        // 2 × 5° about Z
-        await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: 'domino' }, FREE_LAMP_SCREEN);
+        await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: ConnectPanel.Domino }, FREE_LAMP_SCREEN);
 
         await driver.run();
         const first = (await bodies(driver)).get('1')!;
@@ -265,7 +265,7 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
     test('4. Save / reload / Load restores the wired chain and solves; Reset rearms the sensor and a second Run solves again', { timeout: 150000 }, async () => {
         // Ordering dependency: a fresh page loads the construction test 1 saved to IndexedDB (four tiles, end → lamp wire).
         await driver.reload();
-        await driver.selectLevel('domino_effect');
+        await driver.selectLevel(WorkshopLevel.DominoEffect);
         await driver.load();
         assertEndRestored('loaded end Domino');
         await driver.run();

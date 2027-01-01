@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 
 const BENCH_Y = -0.46;
@@ -88,26 +88,26 @@ function assertReplaysExactly(original: WorkshopBodyPose[], restored: WorkshopBo
 // Place a Domino at the placement plane above lane z and lower it onto the bench with the real move gizmo (no setters, no numeric menus).
 async function placeTileOnBench(driver: WorkshopDriver, z: number): Promise<void> {
     const at = screen(0, z);
-    await driver.selectTool('domino');
+    await driver.selectTool(ToolKind.Domino);
     await driver.placeOnCanvas(at.x, at.y);
     await driver.selectPartAt(at.x, at.y);
-    await driver.setPartMode('move', 1);          // the Domino's "Connect ActivationOut" row sits above the dock
+    await driver.setPartMode(PartMode.Move, 1);          // the Domino's "Connect ActivationOut" row sits above the dock
     await driver.liftSelectedPart(LOWER_TILE_PX, at.x, at.y);
 }
 // Place a ball beside the tile and lower it by the same drag as the other lane, so both balls are released identically.
-async function placeBallLowered(driver: WorkshopDriver, kind: 'basketball' | 'bowling', z: number): Promise<void> {
+async function placeBallLowered(driver: WorkshopDriver, kind: ToolKind.Basketball | ToolKind.Bowling,z: number): Promise<void> {
     const at = screen(BALL_X, z);
     await driver.selectTool(kind);
     await driver.placeOnCanvas(at.x, at.y);
     await driver.selectPartAt(at.x, at.y);
-    await driver.setPartMode('move');
+    await driver.setPartMode(PartMode.Move);
     await driver.liftSelectedPart(LOWER_BALL_PX, at.x, at.y);
 }
 async function buildTwoLanes(driver: WorkshopDriver): Promise<void> {
     await placeTileOnBench(driver, LANE_Z.basketball);
     await placeTileOnBench(driver, LANE_Z.bowling);
-    await placeBallLowered(driver, 'basketball', LANE_Z.basketball);
-    await placeBallLowered(driver, 'bowling', LANE_Z.bowling);
+    await placeBallLowered(driver, ToolKind.Basketball, LANE_Z.basketball);
+    await placeBallLowered(driver, ToolKind.Bowling, LANE_Z.bowling);
 }
 function assertTileInLane(b: WorkshopBodyPose, z: number, label: string): void {
     assert.ok(tiltDegrees(b) < 3, `${label}: standing (tilt ${tiltDegrees(b).toFixed(3)} deg; the first strike may already have landed)`);
@@ -207,9 +207,9 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
     test('2. Dropped from the placement plane the Bowling ball barely rebounds and rests at its 0.28 m radius; the Basketball rebounds high; Reset replays both worlds bit-for-bit', { timeout: 150000 }, async () => {
         await driver.reload();
         const a = screen(0, LANE_Z.basketball), b = screen(0, LANE_Z.bowling);
-        await driver.selectTool('basketball');
+        await driver.selectTool(ToolKind.Basketball);
         await driver.placeOnCanvas(a.x, a.y);
-        await driver.selectTool('bowling');
+        await driver.selectTool(ToolKind.Bowling);
         await driver.placeOnCanvas(b.x, b.y);
 
         await driver.run();
@@ -260,9 +260,9 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
 
     test('3. A Bowling ball dropped into a placed Receiver is captured and the declared capture halo animates', { timeout: 150000 }, async () => {
         await driver.reload();
-        await driver.selectTool('bowling');
+        await driver.selectTool(ToolKind.Bowling);
         await driver.placeOnCanvas(720, 485);
-        await driver.stackUnderLiftedBall('receiver', 150);
+        await driver.stackUnderLiftedBall(ToolKind.Receiver, 150);
         assert.equal(await driver.readLastAnimationSample(RECEIVER_HALO_TARGET), null, 'No capture sample before Run');
 
         await driver.run();

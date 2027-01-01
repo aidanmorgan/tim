@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lastOf } from './last-of.ts';
-import { WorkshopDriver } from './workshop-driver.ts';
+import { ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import { decodeWorkshopResponse, energyStore, authoredState, decodeSavedConstruction, parameter, contactHits, storedEnergy } from './workshop-wire.ts';
 import type { BodyRead, WorkshopResponse, InstanceRecord } from './.wire/curious-contraptions/wire.ts';
 
@@ -19,7 +19,7 @@ function bodyState(b: BodyRead): BodyState {
         angularVelocity: { x: b.angularVelocity()!.x(), y: b.angularVelocity()!.y(), z: b.angularVelocity()!.z() },
     };
 }
-async function scenario(kind: 'basketball' | 'bowling', duration: number): Promise<void> {
+async function scenario(kind: ToolKind.Basketball | ToolKind.Bowling,duration: number): Promise<void> {
     const driver = await WorkshopDriver.launch();
     const errors: string[] = [];
     const observations: WorkshopResponse[] = [];
@@ -32,12 +32,12 @@ async function scenario(kind: 'basketball' | 'bowling', duration: number): Promi
     try {
         await driver.selectTool(kind);
         await driver.placeOnCanvas(720, 485);
-        await driver.stackUnderLiftedBall('bumper', 150);
+        await driver.stackUnderLiftedBall(ToolKind.Bumper, 150);
         const authored = bodyState(lastOf(observations).bodies(0)!);
         const { slot: construction } = await driver.save();
         const fbSave = decodeSavedConstruction(construction);
         const c = fbSave.construction()!;
-        const payloadPartId = kind === 'basketball' ? 'ball' : kind;
+        const payloadPartId = kind === ToolKind.Basketball ? 'ball' : 'bowling';
         let ballInst: InstanceRecord | null = null;
         let bumperInst: InstanceRecord | null = null;
         for (let i = 0; i < c.instancesLength(); i++) {
@@ -82,7 +82,7 @@ async function scenario(kind: 'basketball' | 'bowling', duration: number): Promi
         assert.equal(history.at(-1)?.value, 0, 'Paid pulse must return to neutral');
         const maximumUpwardSpeed = Math.max(...samples.map(value => value.vy));
         console.log(JSON.stringify({ kind, remaining, debit, effect, count, maximumUpwardSpeed, samples }));
-        if (kind === 'basketball') {
+        if (kind === ToolKind.Basketball) {
             assert.ok(maximumUpwardSpeed > 7.2 && maximumUpwardSpeed <= 8.01, String(maximumUpwardSpeed));
             assert.ok(remaining > 0 && remaining < 32);
             assert.ok(debit > 0 && effect === 1 && count === 1);
@@ -112,5 +112,5 @@ async function scenario(kind: 'basketball' | 'bowling', duration: number): Promi
         await driver.close();
     }
 }
-test('CAT-015a paid default bumper conserves finite work and restores after Save/Load and Reset', {timeout:120000}, () => scenario('basketball', 1100));
-test('CAT-015a heavy payload receives partial affordable boost, then ordinary unpaid bounce', {timeout:120000}, () => scenario('bowling', 3600));
+test('CAT-015a paid default bumper conserves finite work and restores after Save/Load and Reset', {timeout:120000}, () => scenario(ToolKind.Basketball, 1100));
+test('CAT-015a heavy payload receives partial affordable boost, then ordinary unpaid bounce', {timeout:120000}, () => scenario(ToolKind.Bowling, 3600));

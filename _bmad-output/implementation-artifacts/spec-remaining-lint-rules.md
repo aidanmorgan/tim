@@ -54,6 +54,16 @@ The last 20 rules had findings in those six files only, checked beforehand with 
 
 One C# guard is corrected for the style rules, `GuardOnlyTheEventRingMemoryViewsTheRingAndEveryAccessorIsAtomic` in `EventRingConsumerTests`. It lists every typed array that `workshop-client.ts` makes. `new Uint8Array(session)` was `session.slice()`, which the guard did not count, so its list has one entry more. That array is a copy of `session`, the 16 bytes of the session's start that `create` has itself copied from its argument `bootstrapBytes`. It cannot be the ring's memory: a typed array made from another typed array always gets memory of its own, and the page refuses an event ring that arrives before that point. The same guard holds the text of `postTo`, which now names its return type, `: void`. Nothing in it is loosened: every view, every access to `.buffer` and every use of `Atomics` is still compared with a complete list.
 
+# Closed sets in the browser suites
+
+The informed review of `8a60f638` found closed sets in `tools/e2e` that were unions of texts, which decision 24ay does not allow. They are enums now: in the driver `WorkshopLevel`, `ToolKind`, `HeldKey`, `PartMode`, `Precision` and `ConnectPanel`; beside them `TubePart`, `MouthEnd` and `Coordinate` in `tube-mouths.ts`, and the scenes of `cat-015a-sidekick`, `cat-037`, `cat-052` and `cat-052-lamp`. Every member keeps its old text, so names of tests, messages and pictures are unchanged. This command finds the unions of texts that are left:
+
+`ast-grep run -l ts --kind union_type tools/e2e | rg "'"`
+
+They are seven lines in `workshop-wire.ts` and `cat-020.test.ts`, and each names properties of a generated record for `Pick` or `Omit`. Those are keys of a type, no set of values. The callers need no search: `tsc -p tools/e2e` refuses a text where an enum is expected. Two things stay texts. IDs of saved parts, such as `powered_gate` in a saved construction, are compared with decoded data. `signalLampTarget` in `cat-037` gives an animation target, which is an ID like `LATCH_TARGET`, so its type is `string` in place of `'9' | '8'`.
+
+`LiteralPlacementsAndLevelsAreDeclared` in `TimingDeclarationTests` looked for texts in the calls that place a part or choose a level. It now looks for the members of the driver's enums and reads their texts from the driver, so it compares the same names with the catalogue as before. It also fails when a call is given a text, when a member does not exist, and when it finds no placement or no level at all.
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
