@@ -988,7 +988,7 @@ public sealed class EventRingConsumerTests
         Assert.Equal(2 + Count(memory, @"Atomics\.(load|store)\((this|ring)\.#words, "), Count(memory, "#words"));
         // The preallocated private message is the only path that exposes the shared buffer.
         Assert.Contains("this.#message = { eventRing: buffer };", memory);
-        Assert.Contains("postTo(target: EventRingRecipient) { target.postMessage(this.#message); }", memory);
+        Assert.Contains("postTo(target: EventRingRecipient): void { target.postMessage(this.#message); }", memory);
         Assert.Equal(3, Count(memory, "#message"));
 
         // C#: the reference ring's memory.
