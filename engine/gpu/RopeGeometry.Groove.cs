@@ -145,19 +145,6 @@ public static partial class RopeGeometry
         return Turned(kept, normal, here.Turning, previous.To, next.To);
     }
 
-    /// <summary>The rope once it has gone over a flank. Beside the groove nothing holds it from sliding on to the nearer way round, in the plane
-    /// of its neighbours, and there it may come off the wheel.</summary>
-    private static RouteGuideState SlidOver(RouteGuideState kept, Vector3 normal, Vector3 toPrevious, Vector3 toNext)
-    {
-        var cross = Vector3.Cross(Unit(toPrevious), Unit(toNext));
-        var sine = cross.Length();
-        return kept with { Normal = sine < OneLine ? normal : cross / sine, Way = RopeWay.Near };
-    }
-
-    private static RouteGuideState Turned(RouteGuideState kept, Vector3 normal, float turning, Vector3 toPrevious, Vector3 toNext) =>
-        LegsAreTogether(toPrevious, toNext) ? kept with { Normal = normal }
-            : kept with { Normal = normal, Way = turning <= MathF.PI ? RopeWay.Near : RopeWay.Far };
-
     /// <summary>The turn to where the slope ends if the length is bowl-shaped here, else a longest step down the slope.</summary>
     private static Vector3 Downhill(RouteGuide wheel, Vector3 normal, RouteSide previous, RouteSide next, RouteSlant here, Vector3 first, Vector3 second)
     {

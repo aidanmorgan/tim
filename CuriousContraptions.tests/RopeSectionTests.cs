@@ -52,17 +52,17 @@ public sealed class RopeSectionTests
         AssertWays([3 + half, 3 + 2 * half, 2 + half], Ways(parts, Link(1, 2), Link(2, 3), Link(3, 4)));
     }
 
-    /// <summary>An end 2 m before the wheel: its straight piece is the slope of 3 m down and 2 m forward. The rope lies in the slanted plane
-    /// through both ends and the wheel's centre. There it goes round the full turn, less the angle between the ends as seen from the centre
-    /// and less what each straight piece covers. In the wheel's own flat plane it would be half a turn, 7 cm more for each leg.</summary>
+    /// <summary>An end 2 m before the wheel: its straight piece is the slope of 3 m down and 2 m forward. The groove holds the rope, so it goes
+    /// half a turn round the wheel, and only leans a little to the end. If it lay in the slanted plane through both ends and the wheel's
+    /// centre, as beside the groove, each leg would be 7 cm shorter; half of that is the limit here.</summary>
     [Fact]
-    public void AnEndBeforeTheWheelHasALongerWay()
+    public void AnEndBeforeTheWheelHasALongerWayRoundItsGroove()
     {
-        var parts = new WorkshopInstances(Eye(1, -Groove, 2, 2), Wheel(2, 0), Eye(3, Groove, 3));
-        Vector3 before = new(-Groove, -3, 2), beside = new(Groove, -2, 0);
-        var between = MathF.Acos(Vector3.Dot(before, beside) / (before.Length() * beside.Length()));
-        var arc = Groove * (MathF.Tau - between - MathF.Acos(Groove / before.Length()) - MathF.Acos(Groove / beside.Length()));
-        AssertWays([MathF.Sqrt(13) + arc / 2, 2 + arc / 2], Ways(parts, Link(1, 2), Link(2, 3)));
+        const float halfArc = MathF.PI * Groove / 2, nearerToTheGroove = .035f;
+        var ways = Ways(new(Eye(1, -Groove, 2, 2), Wheel(2, 0), Eye(3, Groove, 3)), Link(1, 2), Link(2, 3));
+        Assert.Equal(2, ways.Length);
+        Assert.Equal(MathF.Sqrt(13) + halfArc, ways[0], nearerToTheGroove);
+        Assert.Equal(2 + halfArc, ways[1], nearerToTheGroove);
     }
 
     /// <summary>A rope that ends at a wheel has no second side, so nothing says yet how it lies round it: it goes straight to the mark on

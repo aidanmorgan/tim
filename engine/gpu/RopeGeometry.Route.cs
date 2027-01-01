@@ -206,6 +206,20 @@ public static partial class RopeGeometry
         return kept with { Normal = agrees || kept.Way == RopeWay.Near ? axis : -axis };
     }
 
+    /// <summary>The rope once it has gone over a flank. Beside the groove nothing holds it from sliding on to the nearer way round, in the plane
+    /// of its neighbours, and there it may come off the wheel.</summary>
+    private static RouteGuideState SlidOver(RouteGuideState kept, Vector3 normal, Vector3 toPrevious, Vector3 toNext)
+    {
+        var cross = Vector3.Cross(Unit(toPrevious), Unit(toNext));
+        var sine = cross.Length();
+        return kept with { Normal = sine < OneLine ? normal : cross / sine, Way = RopeWay.Near };
+    }
+
+    /// <summary>The rope in the groove once its plane has turned. The way follows the turning, except where <see cref="FollowPlane"/> keeps it.</summary>
+    private static RouteGuideState Turned(RouteGuideState kept, Vector3 normal, float turning, Vector3 toPrevious, Vector3 toNext) =>
+        LegsAreTogether(toPrevious, toNext) ? kept with { Normal = normal }
+            : kept with { Normal = normal, Way = turning <= MathF.PI ? RopeWay.Near : RopeWay.Far };
+
     private static bool LegsAreTogether(Vector3 toPrevious, Vector3 toNext) => Vector3.Dot(Unit(toPrevious), Unit(toNext)) >= KeptWay;
 
     private static bool LegsAreTogether(RopeRouteWorkspace workspace, int before, int wheel, int after) =>

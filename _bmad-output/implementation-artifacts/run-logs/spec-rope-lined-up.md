@@ -196,4 +196,8 @@ Neither of the two lost in line gets its first sideways push from the law of the
 - 8 kg at 1.8 m, Hook at -1.2 m: at tick 139 it swings up against the Hook, touches it .22 m out of the middle and leaves with .914 m/s sideways. On main the same hit has the same figures, but the rope stays on. Here it is off at 8.1 s. Why the two differ after the hit was not traced.
 - 1 kg at 1.5 m, Hook at -2.4 m: at tick 111 it touches both flanks at once, with .908 and .911 N·s, and leaves with .022 m/s sideways. The rope is off at 20.7 s. On main, which has no flanks, it got no sideways speed in the 1,000 ticks traced.
 
+The wider classes on 9a794f55 (run `20270101T140053.7360390Z-9ef721ac`) had 4,813 passes and two failures. `RopeSectionTests` still expected the rope of an end 2 m before the wheel in the slanted plane through both ends; with the groove it is laid in the groove, 6 cm longer, and the test now says so. `WireEnumMirrorTests` refuses `RopeWay` outside the file that declares it and the Simulation worker, so `SlidOver` and `Turned` stand in `RopeGeometry.Route.cs`, unchanged.
+
+Picture in Chrome, local Release build of 9a794f55, two Weights over the Pulley, as close as a player can go. From the side it is a grooved wheel: two cream flanks with the rope between them. In the angled 3D view it is so only in part. The far flank is hardly seen, and the rope, half sunk in the groove, stands as a brown band outside the near one, as if it lay round the wheel's edge.
+
 The shared C# compiler wrote broken assemblies between 21:01 and 21:17. This series was measured again after that on a full rebuild without it; the other figures of E10 come from assemblies built before.
