@@ -15,7 +15,7 @@
     <!-- 2dog packages (2dog.xunit pulls in 2dog.engine for the fixtures and ships the xUnit
          collection definitions as compile-in source) -->
     <ItemGroup>
-        <PackageReference Include="2dog.xunit" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.xunit" />
     </ItemGroup>
 
     <!-- Native library packages arrive transitively: 2dog pins the platform packages it was built against and
@@ -23,11 +23,10 @@
 
     <!-- Test framework packages -->
     <ItemGroup>
-        <!-- Pinned exactly, and identically in tools/Coverage.Tests, so one solution run loads one xunit (Story 9.4b). -->
-        <PackageReference Include="coverlet.collector" Version="10.1.0" />
-        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
-        <PackageReference Include="xunit.v3" Version="3.2.2" />
-        <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+        <PackageReference Include="coverlet.collector" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit.v3" />
+        <PackageReference Include="xunit.runner.visualstudio" />
     </ItemGroup>
 
     <ItemGroup>
@@ -90,6 +89,6 @@
     </PropertyGroup>
 
     <ItemGroup Condition="'$(Configuration)' == 'Editor'">
-        <PackageReference Include="2dog.godotsharp.editor" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.godotsharp.editor" />
     </ItemGroup>
 </Project>

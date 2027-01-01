@@ -40,7 +40,7 @@ public sealed class WorkshopWireBuildTests
 
     // The shared build files the vendored project's build reads, besides its own tracked files and the schemas.
     private static readonly string[] SharedBuildFiles =
-        ["Directory.Build.props", "Directory.Build.targets", "global.json", ".editorconfig", "tools/runtime/RuntimeTypeScript.targets", "tools/runtime/FlatcCompiler.targets"];
+        ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "nuget.config", "global.json", ".editorconfig", "tools/runtime/RuntimeTypeScript.targets", "tools/runtime/FlatcCompiler.targets"];
 
     // A cold restore and compile take seconds; this only stops a hung child from hanging the round.
     private static readonly TimeSpan ChildTimeout = TimeSpan.FromMinutes(10);

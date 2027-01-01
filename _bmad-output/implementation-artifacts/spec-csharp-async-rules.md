@@ -200,4 +200,6 @@ VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or
 
 # Approval and publication
 
-As the coordinator reported them on 2 January 2027: the blind review passed, the informed review gave SnapshotApproval, and the review of the unused members (`spec-unused-csharp.md`) passed, all for `2390e466`. That commit is `origin/main`. **The third part is published, live playtest pending.**
+As the coordinator reported them on 2 January 2027: the blind review passed, the informed review gave SnapshotApproval, and the review of the unused members (`spec-unused-csharp.md`) passed, all for `2390e466`. GitHub Pages deployed that commit (run 53208995886, build mark 639344411677205181).
+
+The coordinator played the live page on 2 January 2027, in Chrome through Playwright and with a person's controls only: the playtest passed 28 of 28 at about 60 frames a second, without a console error, and the handles of Move, Turn and Resize passed 14 of 14. **The third part is published and its live playtest passed.**

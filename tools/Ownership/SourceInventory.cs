@@ -74,7 +74,7 @@ public static class SourceInventory
                 Path.Combine(Property("MSBuildProjectExtensionsPath"), Path.GetFileName(project) + ".nuget.g.props"),
                 Path.Combine(Property("MSBuildProjectExtensionsPath"), Path.GetFileName(project) + ".nuget.g.targets"),
                 Path.Combine(root, "Directory.Build.props"), Path.Combine(root, "Directory.Build.targets"),
-                Path.Combine(root, "global.json")])
+                Path.Combine(root, "Directory.Packages.props"), Path.Combine(root, "nuget.config"), Path.Combine(root, "global.json")])
             .Select(path => Path.GetRelativePath(root, Path.GetFullPath(path, root)))
             .Distinct().Order(StringComparer.Ordinal).ToArray();
         return new(ItemPaths("Compile"), (Directory.Exists(generatedDirectory)
@@ -110,11 +110,12 @@ public static class SourceInventory
             .GetString()!.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(path => Path.GetRelativePath(root, path));
         SourcePath[] explicitInputs =
         [
-            new(WebProject), new("CuriousContraptions.web/Directory.Build.props"), new("CuriousContraptions.web/global.json"),
+            new(WebProject), new("CuriousContraptions.web/Directory.Build.props"),
             new("CuriousContraptions.web/obj/project.assets.json"),
             new("CuriousContraptions.web/obj/CuriousContraptions.web.csproj.nuget.g.props"),
             new("CuriousContraptions.web/obj/CuriousContraptions.web.csproj.nuget.g.targets"),
-            new(MainProject), new("Directory.Build.props"), new("Directory.Build.targets"), new("global.json")
+            new(MainProject), new("Directory.Build.props"), new("Directory.Build.targets"),
+            new("Directory.Packages.props"), new("nuget.config"), new("global.json")
         ];
         return explicitInputs.Concat(compile.Concat(imports).Select(path => new SourcePath(path)))
             .Distinct().OrderBy(path => path.Value, StringComparer.Ordinal).ToArray();
