@@ -31,6 +31,8 @@ public sealed class RopeRouteWorkspace
     public ReadOnlyMemory<RouteGuideState> States { get; internal set; }
 
     // One place for each point of a route: the end A, the wheels in their order, the end B.
+    // While a path is measured, the place of an end within a wheel's radius is a point of the surface; the terminal is the end itself.
+    internal Vector3 TerminalA, TerminalB;
     internal Vector3[] Points = [], Normals = [], Slopes = [], TotalSlopes = [], ByPrevious = [], ByNext = [];
     internal float[] Radii = [], TakenIn = [], TakenOut = [], Turning = [], Pieces = [];
     internal int[] Next = [];
@@ -236,6 +238,7 @@ public static partial class RopeGeometry
         workspace.Ensure(count);
         if (count == 0) return Straight(terminalA, terminalB, workspace);
 
+        (workspace.TerminalA, workspace.TerminalB) = (terminalA, terminalB);
         workspace.Points[0] = terminalA; workspace.Radii[0] = 0f;
         workspace.Points[count + 1] = terminalB; workspace.Radii[count + 1] = 0f;
         for (var i = 0; i < count; i++)
@@ -317,8 +320,13 @@ public static partial class RopeGeometry
         var direction = Unit(from);
         var share = distance / radius;
         return new(centre + radius * (direction == Vector3.Zero ? Vector3.UnitY : direction), direction,
-            .5f * share * (3f - share * share), 1.5f * (1f - share * share) / radius, direction == Vector3.Zero ? 0f : 1f / share);
+            WeightAt(share), FadeAt(share) / radius, direction == Vector3.Zero ? 0f : 1f / share);
     }
+
+    /// <summary>The weight of an end at a part of the radius from the centre: 0 there, and 1 on the surface, where it ends level.</summary>
+    private static float WeightAt(float share) => MathF.Min(1f, .5f * share * (3f - share * share));
+
+    private static float FadeAt(float share) => MathF.Max(0f, 1.5f * (1f - share * share));
 
     /// <summary>Carries an inner end's slope from the surface point to the end and its wheel, and adds the slope of the end's weight.</summary>
     private static void Blend(RopeRouteWorkspace workspace, int end, int wheel, RouteEnd at, float fading)
@@ -611,10 +619,7 @@ public static partial class RopeGeometry
     private static void RequireGuide(RouteGuide guide)
     {
         if (!float.IsFinite(guide.Radius) || guide.Radius <= 0f || !Finite(guide.Centre)) throw new ArgumentException("Invalid rope guide geometry.");
-        var groove = guide.Groove;
-        // The axle is a direction: 1e-3 separates f32 rounding from a groove that has none.
-        if (groove != default && (!(groove.Height > 0f) || !(groove.HalfWidth > 0f) || !(groove.HalfWidth <= guide.Radius) || !float.IsFinite(groove.Height) ||
-            !(MathF.Abs(groove.Axle.Length() - 1f) < 1e-3f))) throw new ArgumentException("Invalid rope guide groove.");
+        if (!guide.Groove.IsValid(guide.Radius)) throw new ArgumentException("Invalid rope guide groove.");
     }
 
     private static Vector3 Unit(Vector3 value)

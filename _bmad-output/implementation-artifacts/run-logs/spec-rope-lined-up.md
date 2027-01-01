@@ -201,3 +201,41 @@ The wider classes on 9a794f55 (run `20270101T140053.7360390Z-9ef721ac`) had 4,81
 Picture in Chrome, local Release build of 9a794f55, two Weights over the Pulley, as close as a player can go. From the side it is a grooved wheel: two cream flanks with the rope between them. In the angled 3D view it is so only in part. The far flank is hardly seen, and the rope, half sunk in the groove, stands as a brown band outside the near one, as if it lay round the wheel's edge.
 
 The shared C# compiler wrote broken assemblies between 21:01 and 21:17. This series was measured again after that on a full rebuild without it; the other figures of E10 come from assemblies built before.
+
+## E11. The repair after the two reviews of d45016b4 (1 January 2027)
+
+Each finding was first looked for with a test on the code of d45016b4.
+
+| Finding | On d45016b4 | After the repair |
+| :--- | :--- | :--- |
+| 1. An end inside the rope's circle: the pull is not the change of the length | red: at (.39, 0, .04) the pull is -.264 and the length changes by -.466; at (.3, .05, .03) .254 and .051 | green |
+| 2. An end just outside the circle is pulled too hard | red: up to 5.37 times the tension in steps of 1 mm, where the test allows 4.7. The reviewer's 126, 41 and 24 were not met | green; by derivation at most 4.5 |
+| 3. The section test passes with the rope over the flank | its scene 2 m before the wheel does lie over the flank; the old test did not notice | two rows, .2 m and 2 m before the wheel, that tell groove and flank apart; both pass on the old law too |
+| 4. A groove wider than its wheel | red: accepted by the bundle's check | refused with its reason; one rule for all four checks |
+| 5. Two grooved wheels out of line | green | green, the test stays as a guard |
+| 6. The drawing test allows 4 cm of air in the plane | the limit was too wide | the old limit for that row |
+| 9. Over the edge of the groove and back | green: no jump but the intended one | green, the test stays as a guard |
+
+**The law.** An end nearer than the radius no longer holds the plane, and the angle that the askew piece takes off the turning is rounded near the circle. The first form of it softened that angle at every distance; it kept both lists, but lost a 1 kg Weight level with its Hook (`AMachineOutOfLineKeepsItsRopeOverTheWheels`, the turned Pulley). The second form rounds near the circle only, and is the one that stays.
+
+**The flanks** now end at .44 m, where the law lets the rope go over; before they ended at .39 m.
+
+**What holds for 30 s:**
+
+| Series | d45016b4, flanks .39 | The same law, flanks .44 | Repaired law, flanks .44 |
+| :--- | :--- | :--- | :--- |
+| Live list | 60 of 60 | 60 | 60 |
+| Longer list | 102 of 102 | 102 | 102 |
+| Level with the Hook: in line, 2 cm, 5 cm aside | 58, 53, 55 of 60 | 56, 50, 52 | 56, 51, 52 |
+| `steep` at 0 and 5 cm either side | 3 of 3 | not run | 3 of 3 |
+| The Pulley turned in its own plane, 6 machines | 6 | not run | 6 |
+| The wheel askew, four machines at 15 angles | 42 of 60 | not run | 42 |
+| of these at 5 to 10 degrees | 16 of 16 | not run | 15 |
+
+The one lost at 10 degrees is 1 kg level with its Hook, after 7.7 s. In line that same machine came off at 20.7 s before and holds now. `drawnUp` comes off after 1.13 to 1.17 s, as intended; `edgeSlide` was not run again.
+
+**Tests.** The rope, Pulley, bundle, wire and static-gate classes with matching compiler logs: 1,592 passed, 0 failed, 0 skipped (23 classes, one process).
+
+**Pictures in Chrome**, local Release build, no faults and nothing in the console. Two Weights over the Pulley: in the angled view the near ring now stands in front of the rope, where in E10 the rope looked laid round the wheel's edge; from the side the rope runs between the two rings. The rings no longer touch the rim: sky is seen through the 3 cm between them, so they look a little like hoops of their own. The Pulley turned by 30 degrees on the bench: the rope lies over the flanks and its top reaches .49 m, where the mount's underside is at .475 m. By these sizes it goes 1.5 cm into the mount; in the pictures it meets the mount's underside, and no gap or broken end is seen.
+
+**`pulley_depth`**, measured with its Switch and its Weight .2 m lower: the rope stays on both wheels for 30 s ([deferred](../deferred-work.md#pulley-lesson-weight-start)). A first run without the Switch lost it, in one plane too, and so said nothing about the lesson.

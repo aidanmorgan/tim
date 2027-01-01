@@ -183,8 +183,9 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a non-positive or non-finite guide radius");
             if (!float.IsFinite(port.GuideOffset.X) || !float.IsFinite(port.GuideOffset.Y) || !float.IsFinite(port.GuideOffset.Z))
                 throw Refused(ElementPortRejection.NonFinitePosition, element, index, "declares a non-finite guide offset");
-            if (!port.GuideGroove.IsValid())
-                throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a guide groove without a unit axle and a positive finite width and height");
+            if (!port.GuideGroove.IsValid(port.GuideRadius))
+                throw Refused(ElementPortRejection.OutOfRange, element, index,
+                    "declares a guide groove without a unit axle, a positive finite height and a positive half width up to the guide radius");
         }
         else
         {

@@ -5,8 +5,10 @@ using CuriousContraptions.Abstractions;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>A neighbour of a wheel: where it is seen from the wheel's centre, and by how much its own radius brings the straight piece between
-/// them nearer to the centre. That is 0 for an end, a wheel's radius if the rope turns the same way on it, and minus that if it crosses over.</summary>
-internal readonly record struct RouteSide(Vector3 To, float Across);
+/// them nearer to the centre. That is 0 for an end, a wheel's radius if the rope turns the same way on it, and minus that if it crosses over.
+/// <see cref="Distance"/> is how far the neighbour itself is from the centre; for an end nearer than the radius, <see cref="To"/> may be the
+/// point of the surface in its direction.</summary>
+internal readonly record struct RouteSide(Vector3 To, float Across, float Distance);
 
 /// <summary>The groove of a wheel (docs/design/constraints-drives-and-transmissions.md, rope over guides). A rope whose plane stands askew to
 /// the wheel rides up on the groove's flanks, so the circle on which it lies is larger the more askew it is. A tight rope takes the shortest
@@ -21,6 +23,10 @@ public static partial class RopeGeometry
     private const float LongestStep = .05f;
 
     private const int SlideSteps = 48;
+
+    /// <summary>How much of the circle's square the askew tangent is rounded by near it (<see cref="TakenAt"/>). It keeps that part of the pull
+    /// below 1 / (2√m·(1 + m)) = 1.44 times the tension.</summary>
+    private const float Rounding = .1f;
 
     /// <summary>How far up the flank the rope rides, from 0 in the groove to 1 over the flank, by its plane's normal.</summary>
     private static float Askew(RouteGuide wheel, Vector3 normal) =>
@@ -40,7 +46,7 @@ public static partial class RopeGeometry
     private static RouteGuideState LaidInGroove(RouteGuideState laid, RouteGuide wheel, Vector3 toPrevious, Vector3 toNext)
     {
         if (!(wheel.Groove.Height > 0f)) return laid;
-        var (previous, next) = (new RouteSide(toPrevious, 0f), new RouteSide(toNext, 0f));
+        var (previous, next) = (new RouteSide(toPrevious, 0f, toPrevious.Length()), new RouteSide(toNext, 0f, toNext.Length()));
         var along = laid with { Normal = Vector3.Dot(laid.Normal, wheel.Groove.Axle) < 0f ? -wheel.Groove.Axle : wheel.Groove.Axle };
         if (Slant(wheel, along.Normal, previous, next, 0f) is not { Sweep: > 0f }) return laid;
         var slid = Slide(along, wheel, previous, next);
@@ -61,68 +67,77 @@ public static partial class RopeGeometry
 
     /// <summary>A way round a wheel in a plane that need not hold the neighbours: its length, up to a part that does not change with the
     /// plane, the angle over which the rope lies on the wheel, the turning between the neighbours, and how the length changes as the plane is
-    /// turned about each direction in it.</summary>
-    private readonly record struct RouteSlant(float Length, float Sweep, float Turning, Vector3 Slope);
+    /// turned about each direction in it. <see cref="Whole"/> is the length before the half turn that an end nearer than the radius mixes
+    /// in.</summary>
+    private readonly record struct RouteSlant(float Length, float Whole, float Sweep, float Turning, Vector3 Slope);
 
-    /// <summary>The way in the plane of a normal, or none where a neighbour is seen inside the circle on which the rope lies. An end nearer than
-    /// the radius is taken on the surface, so only a plane that holds it counts.</summary>
+    /// <summary>The way in the plane of a normal, or none where the plane stands across a neighbour's direction and so does not say how far the
+    /// rope turns.</summary>
     private static RouteSlant? Slant(RouteGuide wheel, Vector3 normal, RouteSide previous, RouteSide next, float turningBefore)
     {
         var radius = RadiusOf(wheel, normal);
         if (SeenFrom(previous, normal, radius) is not { } first || SeenFrom(next, normal, radius) is not { } last) return null;
         var turning = MathF.Atan2(Vector3.Dot(Vector3.Cross(first.Direction, last.Direction), normal), Vector3.Dot(first.Direction, last.Direction));
         turning += MathF.Tau * MathF.Round((turningBefore - turning) / MathF.Tau);
-        var sweep = turning - first.Taken - last.Taken;
-        var slope = radius * (last.Turned - first.Turned + first.Lifted + last.Lifted);
+        // What the plane changes has the share of the two ends' weights; the rest is a half turn whatever the plane.
+        var (whole, taken, share) = (turning - first.Askew - last.Askew, first.Taken + last.Taken, first.Share * last.Share);
+        var sweep = share * whole + (1f - share) * MathF.PI - taken;
+        var slope = radius * share * (last.Turned - first.Turned + first.Lifted + last.Lifted);
         if (wheel.Groove.Height > 0f)
         {
-            // The longer circle: the whole rope that lies on it, and what the two tangent points do not make up for.
+            // The longer circle: the whole rope that lies on it, what the askew pieces do not make up for, and the change of the two weights.
             var steepness = wheel.Radius / wheel.Groove.HalfWidth;
             var rising = 6f * wheel.Groove.Height * (1f - Askew(wheel, normal)) * steepness * steepness;
-            slope -= (sweep + radius * (first.Uneven + last.Uneven)) * rising * Vector3.Dot(normal, wheel.Groove.Axle) *
-                Vector3.Cross(normal, wheel.Groove.Axle);
+            var fading = first.Fading * last.Share + first.Share * last.Fading;
+            slope -= (sweep + radius * (share * (first.Uneven + last.Uneven) + fading * (whole - MathF.PI))) * rising *
+                Vector3.Dot(normal, wheel.Groove.Axle) * Vector3.Cross(normal, wheel.Groove.Axle);
         }
-        return new(first.Straight + last.Straight + radius * sweep, sweep, turning, slope);
+        var straight = first.Straight + last.Straight;
+        return new(straight + radius * sweep, straight + radius * (whole - taken), sweep, turning, slope);
     }
 
     /// <summary>A neighbour seen in a plane through the wheel's centre. <see cref="Straight"/> is the straight piece to it, less what it takes
-    /// off a wheel there; <see cref="Taken"/> the angle that the piece takes off the turning. The rest says how they change: the turning and the
-    /// taken angle as the plane is turned, and the whole as the radius grows.</summary>
-    private readonly record struct RouteView(Vector3 Direction, float Straight, float Taken, Vector3 Turned, Vector3 Lifted, float Uneven);
+    /// off a wheel there; <see cref="Taken"/> the angle that the piece takes off the turning, and <see cref="Askew"/> how much more it takes
+    /// because the plane does not hold the neighbour (<see cref="TakenAskew"/>). <see cref="Share"/> is an end's weight. The rest says how they
+    /// change: the turning and the angle taken askew as the plane is turned, and that angle and the weight as the radius grows.</summary>
+    private readonly record struct RouteView(Vector3 Direction, float Straight, float Taken, float Askew, Vector3 Turned, Vector3 Lifted,
+        float Uneven, float Share, float Fading);
 
     private static RouteView? SeenFrom(RouteSide side, Vector3 normal, float radius)
     {
-        var aside = Vector3.Dot(side.To, normal);
-        var flat = side.To - aside * normal;
-        var (distance, seen) = (side.To.Length(), flat.Length());
-        var direction = Unit(flat);
-        if (IsInner(side, radius))
-            return MathF.Abs(aside) <= AtRest * radius ? new(direction, 0f, 0f, Vector3.Zero, Vector3.Zero, 0f) : null;
+        var to = Outside(side, radius);
+        var aside = Vector3.Dot(to, normal);
+        var flat = to - aside * normal;
+        var (distance, seen) = (to.Length(), flat.Length());
         var across = radius - side.Across;
-        if (!(seen > MathF.Abs(across))) return null;
-        var piece = MathF.Sqrt((distance - across) * (distance + across));
-        var inPlane = MathF.Sqrt((seen - across) * (seen + across));
-        var taken = MathF.Atan2(inPlane, across);
+        var inner = IsInner(side, radius);
+        if (!(seen > OneLine * distance) || (!inner && !(distance > MathF.Abs(across)))) return null;
+        var direction = flat / seen;
+        var piece = inner ? 0f : MathF.Sqrt((distance - across) * (distance + across));
+        var taken = MathF.Atan2(piece, across);
         // The neighbour is a wheel where Across is not 0; the piece takes the rest of the half turn off it, or as much if the rope crosses over.
-        var there = MathF.Abs(side.Across) * (side.Across > 0f ? MathF.PI - MathF.Atan2(piece, across) : MathF.Atan2(piece, across));
-        return new(direction, piece - there, taken, aside / seen * direction,
-            across * aside / (seen * inPlane) * Vector3.Cross(normal, direction), 1f / inPlane - 1f / piece);
+        var there = MathF.Abs(side.Across) * (side.Across > 0f ? MathF.PI - taken : taken);
+        var (at, full) = (TakenAt(seen, across), TakenAt(distance, across));
+        var (share, fading) = inner ? (WeightAt(side.Distance / radius), -FadeAt(side.Distance / radius) * side.Distance / (radius * radius)) : (1f, 0f);
+        return new(direction, piece - there, taken, TakenAskew(side, normal, radius), aside / seen * direction,
+            at.ByDistance * aside * Vector3.Cross(normal, direction), inner ? 0f : full.ByAcross - at.ByAcross, share, fading);
     }
 
-    private static bool IsInner(RouteSide side, float radius) => side.Across == 0f && side.To.LengthSquared() <= radius * radius * (1f + 1e-5f);
+    private static bool IsInner(RouteSide side, float radius) => side.Across == 0f && side.Distance <= radius * (1f + 5e-6f);
+
+    /// <summary>Where a neighbour is taken to be: an end nearer than the radius at the point of the surface in its direction.</summary>
+    private static Vector3 Outside(RouteSide side, float radius) => IsInner(side, radius) ? radius * Unit(side.To) : side.To;
 
     /// <summary>Turns the plane from where the rope lay to where its way is shortest, and never over a way that is longer. If the plane leaves
     /// the groove, the rope lies beside it from then on.</summary>
     private static RouteGuideState Slide(RouteGuideState kept, RouteGuide wheel, RouteSide previous, RouteSide next)
     {
-        var normal = Admitted(wheel, kept.Normal, previous, next);
-        if (Slant(wheel, normal, previous, next, Turning(previous.To, next.To, kept with { Normal = normal })) is not { Sweep: > 0f } here)
+        var normal = kept.Normal;
+        if (Slant(wheel, normal, previous, next, Turning(previous.To, next.To, kept)) is not { Sweep: > 0f } here)
             return FollowPlane(kept, previous.To, next.To);
         for (var step = 0; step < SlideSteps; step++)
         {
-            var radius = RadiusOf(wheel, normal);
-            var (first, second) = Free(normal, previous, next, radius);
-            var turn = Downhill(wheel, normal, previous, next, here, first, second);
+            var turn = Downhill(wheel, normal, previous, next, here);
             var size = turn.Length();
             if (!(size > AtRest)) break;
             if (size > LongestStep) turn *= LongestStep / size;
@@ -146,64 +161,39 @@ public static partial class RopeGeometry
     }
 
     /// <summary>The turn to where the slope ends if the length is bowl-shaped here, else a longest step down the slope.</summary>
-    private static Vector3 Downhill(RouteGuide wheel, Vector3 normal, RouteSide previous, RouteSide next, RouteSlant here, Vector3 first, Vector3 second)
+    private static Vector3 Downhill(RouteGuide wheel, Vector3 normal, RouteSide previous, RouteSide next, RouteSlant here)
     {
         const float probe = 1e-3f;
+        var first = Unit(Vector3.Cross(normal, MathF.Abs(normal.X) < .8f ? Vector3.UnitX : Vector3.UnitY));
+        var second = Vector3.Cross(normal, first);
         var (down1, down2) = (-Vector3.Dot(here.Slope, first), -Vector3.Dot(here.Slope, second));
         var slope = new Vector2(down1, down2);
         if (!(slope.LengthSquared() > 1e-14f)) return Vector3.Zero;
         var steepest = LongestStep / slope.Length() * (down1 * first + down2 * second);
         Vector3? Bent(Vector3 about)
         {
-            if (about == Vector3.Zero) return Vector3.Zero;
             var (up, down) = (Unit(normal + probe * Vector3.Cross(about, normal)), Unit(normal - probe * Vector3.Cross(about, normal)));
             return Slant(wheel, up, previous, next, here.Turning) is { } above && Slant(wheel, down, previous, next, here.Turning) is { } below
                 ? (above.Slope - below.Slope) / (2f * probe) : null;
         }
         if (Bent(first) is not { } byFirst || Bent(second) is not { } bySecond) return steepest;
         var (c11, c12) = (Vector3.Dot(byFirst, first), .5f * (Vector3.Dot(byFirst, second) + Vector3.Dot(bySecond, first)));
-        if (second == Vector3.Zero) return c11 > 0f ? down1 / c11 * first : steepest;
         var c22 = Vector3.Dot(bySecond, second);
         var bowl = c11 * c22 - c12 * c12;
         if (!(bowl > 0f) || !(c11 > 0f)) return steepest;
         return (down1 * c22 - down2 * c12) / bowl * first + (down2 * c11 - down1 * c12) / bowl * second;
     }
 
-    /// <summary>The directions about which the plane can turn. It holds an end that is nearer than the radius, so then it turns only about that
-    /// end, and not at all between two of them.</summary>
-    private static (Vector3 First, Vector3 Second) Free(Vector3 normal, RouteSide previous, RouteSide next, float radius)
-    {
-        var (holdsPrevious, holdsNext) = (IsInner(previous, radius), IsInner(next, radius));
-        if (holdsPrevious && holdsNext) return (Vector3.Zero, Vector3.Zero);
-        if (holdsPrevious || holdsNext) return (Unit(holdsPrevious ? previous.To : next.To), Vector3.Zero);
-        var first = Unit(Vector3.Cross(normal, MathF.Abs(normal.X) < .8f ? Vector3.UnitX : Vector3.UnitY));
-        return (first, Vector3.Cross(normal, first));
-    }
-
-    /// <summary>The plane nearest to this one in which both neighbours are seen outside the circle on which the rope lies.</summary>
-    private static Vector3 Admitted(RouteGuide wheel, Vector3 normal, RouteSide previous, RouteSide next)
-    {
-        for (var pass = 0; pass < 4; pass++)
-        {
-            normal = Towards(normal, previous, RadiusOf(wheel, normal));
-            normal = Towards(normal, next, RadiusOf(wheel, normal));
-        }
-        return normal;
-    }
-
-    private static Vector3 Towards(Vector3 normal, RouteSide side, float radius)
-    {
-        var direction = Unit(side.To);
-        var across = radius - side.Across;
-        var most = IsInner(side, radius) ? 0f : .99f * MathF.Sqrt(MathF.Max(0f, 1f - across * across / side.To.LengthSquared()));
-        var aside = Vector3.Dot(normal, direction);
-        return MathF.Abs(aside) <= most ? normal : Unit(normal - (aside - MathF.CopySign(most, aside)) * direction);
-    }
-
     /// <summary>The point of the path before or after a wheel, as the wheel sees it.</summary>
-    private static RouteSide Side(RopeRouteWorkspace workspace, int neighbour, int wheel) =>
-        new(workspace.Points[neighbour] - workspace.Points[wheel],
-            Sign(workspace, Math.Min(neighbour, wheel), Math.Max(neighbour, wheel)) * workspace.Radii[neighbour]);
+    private static RouteSide Side(RopeRouteWorkspace workspace, int neighbour, int wheel)
+    {
+        var centre = workspace.Points[wheel];
+        var to = workspace.Points[neighbour] - centre;
+        // Only an end has no radius; A comes before every wheel, and B after.
+        if (workspace.Radii[neighbour] == 0f)
+            return new(to, 0f, Vector3.Distance(neighbour < wheel ? workspace.TerminalA : workspace.TerminalB, centre));
+        return new(to, Sign(workspace, Math.Min(neighbour, wheel), Math.Max(neighbour, wheel)) * workspace.Radii[neighbour], to.Length());
+    }
 
     private static RouteGuideState Follow(RopeRouteWorkspace workspace, int before, int wheel, int after) =>
         Follow(workspace.Kept[wheel - 1], workspace.Wheels[wheel - 1], Side(workspace, before, wheel), Side(workspace, after, wheel));
@@ -213,6 +203,7 @@ public static partial class RopeGeometry
     private static float TurningInGroove(RouteSide previous, RouteSide next, float radius, RouteGuideState state)
     {
         var (first, last) = (Flat(previous.To, state.Normal), Flat(next.To, state.Normal));
+        // The full turns are those of the neighbours' plane.
         var inPlane = Turning(previous.To, next.To, state);
         var turning = MathF.Atan2(Vector3.Dot(Vector3.Cross(first, last), state.Normal), Vector3.Dot(first, last));
         turning += MathF.Tau * MathF.Round((inPlane - turning) / MathF.Tau);
@@ -223,23 +214,39 @@ public static partial class RopeGeometry
     /// piece that runs along the wheel, as the neighbour is seen nearer in the plane than it is.</summary>
     private static float TakenAskew(RouteSide side, Vector3 normal, float radius)
     {
-        var (distance, seen) = (side.To.Length(), Flat(side.To, normal).Length());
+        var to = Outside(side, radius);
+        var (distance, seen) = (to.Length(), Flat(to, normal).Length());
         if (distance - seen <= 1e-7f * distance) return 0f;
         var across = radius - side.Across;
-        return TakenAt(seen, across) - TakenAt(distance, across);
+        return TakenAt(seen, across).Angle - TakenAt(distance, across).Angle;
     }
 
-    private static float TakenAt(float distance, float across) =>
-        MathF.Atan2(MathF.Sqrt(MathF.Max(0f, (distance - across) * (distance + across))), across);
+    /// <summary>The angle that a tangent takes off from a point at a distance, atan2(u, c) with u² = d² − c², and how it changes with the
+    /// distance and with c. Near the circle that angle changes without limit, and a load drawn up to the rim would be pulled as hard. So u² is
+    /// rounded there, (x + √(x² + 4m²)) / 2 for x = d² − c² and m = <see cref="Rounding"/> · c²: for a point one and a half radii out it is
+    /// the tangent's to within a hundredth, and it has a value inside the circle too.</summary>
+    private static (float Angle, float ByDistance, float ByAcross) TakenAt(float distance, float across)
+    {
+        var square = across * across;
+        var (outside, least) = ((distance - across) * (distance + across), Rounding * square);
+        var root = MathF.Sqrt(outside * outside + 4f * least * least);
+        // The same value either way; the second form does not lose it between two nearly equal numbers.
+        var rounded = outside >= 0f ? .5f * (outside + root) : 2f * least * least / (root - outside);
+        var piece = MathF.Sqrt(rounded);
+        var turned = rounded + square;
+        return (MathF.Atan2(piece, across), across * piece * distance / (turned * root),
+            -piece / turned * (1f + square * (1f - 2f * Rounding * least / rounded) / root));
+    }
 
-    /// <summary>How <see cref="TakenAskew"/> changes with the neighbour's place.</summary>
+    /// <summary>How <see cref="TakenAskew"/> changes with the neighbour's place, for an end nearer than the radius with its point of the
+    /// surface.</summary>
     private static Vector3 TakenAskewBy(RouteSide side, Vector3 normal, float radius)
     {
-        var flat = Flat(side.To, normal);
-        var (distance, seen) = (side.To.Length(), flat.Length());
+        var to = Outside(side, radius);
+        var flat = Flat(to, normal);
+        var (distance, seen) = (to.Length(), flat.Length());
+        if (!(seen > 0f) || distance - seen <= 1e-7f * distance) return Vector3.Zero;
         var across = radius - side.Across;
-        var (piece, inPlane) = ((distance - across) * (distance + across), (seen - across) * (seen + across));
-        if (!(inPlane > 0f) || distance - seen <= 1e-7f * distance) return Vector3.Zero;
-        return across / (seen * seen * MathF.Sqrt(inPlane)) * flat - across / (distance * distance * MathF.Sqrt(piece)) * side.To;
+        return TakenAt(seen, across).ByDistance / seen * flat - TakenAt(distance, across).ByDistance / distance * to;
     }
 }

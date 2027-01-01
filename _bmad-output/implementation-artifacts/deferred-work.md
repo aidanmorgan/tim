@@ -222,7 +222,7 @@
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
   summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, in one plane since 1 January 2027). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027).
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027) and, since 1 January 2027, the two flanks of its groove (centreline 0.41 m, tube 0.03 m, 8 cm to each side). `pulley_depth` was measured once with the groove, its Switch in place and its Weight 0.2 m lower: its two Pulleys are 2 m apart in depth, so the rope leaves each wheel at about 27°, over the flank. It stays on both wheels for 30 s, and the load reaches the Switch's height after 0.8 s. Whether the lesson is then solved was not looked at. Without the Switch to stop the load, the rope comes off both wheels after 1.4 s, and it does so in one plane too.
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1742,9 +1742,20 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### A Weight that swings in from far out can take the rope off the wheel (ROPE-LINED-UP, 1 January 2027)
 
 - **source:** the implementer's measurement, [E10](run-logs/spec-rope-lined-up.md).
-- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 58 keep the rope for 30 s in line, 53 with the Weight 2 cm aside and 55 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 7 to 21 s.
-- **cause, as far as traced:** in the two that are in line the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
+- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 56 keep the rope for 30 s in line, 51 with the Weight 2 cm aside and 52 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 5 to 28 s.
+- **cause, as far as traced:** before the review's repair and with lower flanks it was 58, 53 and 55 ([E11](run-logs/spec-rope-lined-up.md)). In the two that were lost in line then the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
 - **status:** a known limit, decided by the coordinator, 1 January 2027. The flanks stay solid, because what is seen is solid. The push from the two flanks has [an entry of its own](#two-equal-contacts-push-aside).
+
+<a id="guide-on-a-moving-body-gets-no-pull"></a>
+
+### A guide on a moving body gets no force or torque from its rope (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the review of d45016b4, recorded as latent.
+- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it.
+- **observable today:** nothing. The body of every part with a guide port stands still.
+- **design:** [Dynamic Guides](../../docs/design/constraints-drives-and-transmissions.md#rope-over-guides) asks for that pull.
+- **destination:** the slice that gives the first moving body a guide port.
+- **status:** latent.
 
 <a id="two-equal-contacts-push-aside"></a>
 

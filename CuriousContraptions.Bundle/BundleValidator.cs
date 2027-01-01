@@ -566,7 +566,7 @@ public static class BundleValidator
                 if (!float.IsFinite(port.GuideRadius) || port.GuideRadius <= 0f)
                     OutOfRange(path + ".GuideRadius");
                 Finite(path + ".GuideOffset", port.GuideOffset);
-                if (!port.GuideGroove.IsValid()) OutOfRange(path + ".GuideGroove");
+                if (!port.GuideGroove.IsValid(port.GuideRadius)) OutOfRange(path + ".GuideGroove");
             }
             else
             {

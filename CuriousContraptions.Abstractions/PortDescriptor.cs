@@ -71,11 +71,13 @@ public enum RopeAttachmentRole : byte { None = 0, Anchor = 1, Load = 2, Guide = 
 /// above its floor, in metres. A wheel without a groove has the default value, all zero.</summary>
 public readonly record struct GuideGroove(Vector3 Axle, float HalfWidth, float Height)
 {
-    /// <summary>Whether this is a whole groove or none: a part of one is refused.</summary>
-    public bool IsValid() => this == default ||
+    /// <summary>Whether this is a whole groove for a wheel of this radius, or none: a part of one is refused, and one that is wider than its
+    /// wheel, out of which no rope could come.</summary>
+    public bool IsValid(float radius) => this == default ||
         // A direction: unit length within f32 rounding.
-        (MathF.Abs(Axle.LengthSquared() - 1f) <= 1e-5f && float.IsFinite(HalfWidth) && HalfWidth > 0f && float.IsFinite(Height) && Height > 0f);
+        (MathF.Abs(Axle.LengthSquared() - 1f) <= 1e-5f && HalfWidth > 0f && HalfWidth <= radius && float.IsFinite(Height) && Height > 0f);
 
-    /// <summary>The groove as it stands once its body is turned.</summary>
-    public GuideGroove Turned(Quaternion rotation) => this with { Axle = Vector3.Transform(Axle, rotation) };
+    /// <summary>The groove as it stands once its body is turned. The axle stays a direction, whatever the rounding of the rotation.</summary>
+    public GuideGroove Turned(Quaternion rotation) =>
+        this == default ? this : this with { Axle = Vector3.Normalize(Vector3.Transform(Axle, rotation)) };
 }

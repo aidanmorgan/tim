@@ -211,7 +211,7 @@ public static partial class RopeGeometry
         var turning = Turning(previous.To, next.To, state);
         if (RadiusOf(wheel, state.Normal) == radius && !LiesInGroove(wheel, state.Normal)) return turning;
         return Slant(wheel, state.Normal, previous, next, turning) is { } way
-            ? (way.Length - Reckoned(previous, radius) - Reckoned(next, radius)) / radius : turning;
+            ? (way.Whole - Reckoned(previous, radius) - Reckoned(next, radius)) / radius : turning;
     }
 
     /// <summary>What a span counts for the straight piece at a wheel, in a plane that holds the neighbour.</summary>

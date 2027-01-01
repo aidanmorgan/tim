@@ -37,8 +37,8 @@ ring_segments = 8
 
 [sub_resource type="TorusMesh" id="Mesh_Flank"]
 material = SubResource("Mat_Cream")
-inner_radius = 0.32
-outer_radius = 0.39
+inner_radius = 0.38
+outer_radius = 0.44
 rings = 32
 ring_segments = 8
 

@@ -344,11 +344,13 @@ public sealed class RopeGuideTests
     {
         new(Vector3.UnitZ, .08f, 0f), new(Vector3.UnitZ, 0f, .04f), new(Vector3.Zero, .08f, .04f), new(new(0f, 0f, .9f), .08f, .04f),
         new(Vector3.UnitZ, -.08f, .04f), new(Vector3.UnitZ, .08f, -.04f), new(Vector3.UnitZ, float.NaN, .04f),
-        new(Vector3.UnitZ, .08f, float.PositiveInfinity), new(new(float.NaN, 0f, 1f), .08f, .04f)
+        new(Vector3.UnitZ, .08f, float.PositiveInfinity), new(new(float.NaN, 0f, 1f), .08f, .04f),
+        // .41 m to each side on a wheel of .4 m: a rope across the wheel would still lie in it.
+        new(Vector3.UnitZ, .41f, .04f)
     }];
 
     /// <summary>A groove is declared whole or not at all, and only for a guide. With half the data accepted, the Run divides by a width of 0
-    /// or the rope has no side to slide to.</summary>
+    /// or the rope has no side to slide to; a groove wider than its wheel was accepted, and the Run then stopped.</summary>
     [Theory]
     [MemberData(nameof(Ungrooved))]
     public void AGrooveThatIsNotWholeIsRefusedWhereverItIsDeclared(GuideGroove groove)

@@ -1101,15 +1101,15 @@ public sealed class VisibleSolidColliderTests
         // CAT-058: the Anchor on its back, the eye lying flat at the origin's height: the top of its tube (centreline radius 0.2, tube
         // 0.0275) at x 0.2. The mount's top is 0.22 under the origin plane; the opening is 0.1725 m, narrower than the ball.
         Feature.AnchorEye => (new PartId("rope_anchor"), Back, .0275, .2f, 0, 1),
-        // CAT-053: the Pulley face down: the post's back face (local z −0.24) is 0.24 above the origin plane, 0.125 m above the back
-        // flank's 0.115. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.58) the ball clears
+        // CAT-053: the Pulley face down: the post's back face (local z −0.24) is 0.24 above the origin plane, 0.13 m above the back
+        // flank's 0.11. Dropped at world z 0.15, over the post's length (0.025 to 0.575): resting there (centre 0.58) the ball clears
         // the mount's near edge (z 0.475, height 0.3) by √(0.325² + 0.28²) = 0.429 m, beyond its 0.34 radius.
         Feature.PulleyPost => (new PartId("pulley"), Front, .24, 0, .15f, 1),
-        // CAT-053: the Pulley upside down, its mount under the wheel: the ball lies on both flanks of the groove (centreline radius 0.355,
-        // tube 0.035, 0.08 m to each side), so its centre stands √((0.34 + 0.035)² − 0.08²) over their centrelines. Without the flanks it
-        // would stop 3 cm lower on the rim's 0.35, and with one alone it would roll off.
+        // CAT-053: the Pulley upside down, its mount under the wheel: the ball lies on both flanks of the groove (centreline radius 0.41,
+        // tube 0.03, 0.08 m to each side), so its centre stands √((0.34 + 0.03)² − 0.08²) over their centrelines. Without the flanks it
+        // would stop 8 cm lower on the rim's 0.35, and with one alone it would roll off.
         Feature.PulleyFlanks => (new PartId("pulley"), new(1, 0, 0, 0),
-            .355 + Math.Sqrt((BallRadius + .035) * (BallRadius + .035) - .08 * .08) - BallRadius, 0, 0, 1),
+            .41 + Math.Sqrt((BallRadius + .03) * (BallRadius + .03) - .08 * .08) - BallRadius, 0, 0, 1),
         // CAT-028: the upright Fan: the top of the ring's tube (centreline radius 0.56, tube 0.07) at the origin's x and z; the
         // hub's top is 0.49 m lower. The ball is outside the Fan's stream: its cone has no radius at the source plane.
         Feature.FanRing => (new PartId("fan"), NumQuaternion.Identity, .56 + .07, 0, 0, 1),

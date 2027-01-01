@@ -30,6 +30,8 @@ public sealed class RopeDrawingTests
     {
         Vector3[] centres = wheels == 1 ? [default] : [default, new(-3, 0, -2)];
         var last = centres[^1];
+        // In line with its wheel the rope lies on the floor of the groove.
+        var lies = anchorBefore == 0f && weightBefore == 0f ? Radius : Radius + Flank;
         await using var world = await WorkshopIntegrationHarness.Running(WheelRopes.Roped(
             [WheelRopes.Anchor(1, new(2.5f, -1, anchorBefore)), .. centres.Select((at, i) => WheelRopes.Pulley((ulong)i + 2, at)),
                 WheelRopes.Weight(9, last + new Vector3(-Radius, -2, weightBefore), 4)]));
@@ -41,7 +43,7 @@ public sealed class RopeDrawingTests
         {
             var distances = path.Select(point => Vector3.Distance(point, WheelRopes.Wheel + centre)).ToArray();
             Assert.True(distances.Min() > Radius - AtTheRim, $"The rope is drawn {distances.Min()} m from the centre, inside the wheel.");
-            Assert.True(distances.Count(distance => distance < Radius + Flank + AtTheRim) >= 3, "The rope is not drawn along the rim or the flank.");
+            Assert.True(distances.Count(distance => distance < lies + AtTheRim) >= 3, "The rope is not drawn along the rim or the flank.");
         }
     }
 

@@ -52,18 +52,16 @@ public sealed class RopeSectionTests
         AssertWays([3 + half, 3 + 2 * half, 2 + half], Ways(parts, Link(1, 2), Link(2, 3), Link(3, 4)));
     }
 
-    /// <summary>An end 2 m before the wheel: its straight piece is the slope of 3 m down and 2 m forward. The groove holds the rope, so it goes
-    /// half a turn round the wheel, and only leans a little to the end. If it lay in the slanted plane through both ends and the wheel's
-    /// centre, as beside the groove, each leg would be 7 cm shorter; half of that is the limit here.</summary>
-    [Fact]
-    public void AnEndBeforeTheWheelHasALongerWayRoundItsGroove()
-    {
-        const float halfArc = MathF.PI * Groove / 2, nearerToTheGroove = .035f;
-        var ways = Ways(new(Eye(1, -Groove, 2, 2), Wheel(2, 0), Eye(3, Groove, 3)), Link(1, 2), Link(2, 3));
-        Assert.Equal(2, ways.Length);
-        Assert.Equal(MathF.Sqrt(13) + halfArc, ways[0], nearerToTheGroove);
-        Assert.Equal(2 + halfArc, ways[1], nearerToTheGroove);
-    }
+    /// <summary>One end hangs before the wheel, 3 m below its middle, the other 2 m below it in its plane. .2 m before it the rope stays in the
+    /// groove: √(3² + .2²) and 2 m straight and half a turn of .4 m, 6.263 m. Over the flank half a turn is 12 cm longer. 2 m before it the rope
+    /// goes over the flank, into the plane through both ends and the wheel's centre, on the flank's top at .44 m. The ends are 3.628 and 2.040 m
+    /// from the centre, 37.9 degrees apart, so it is 3.601 and 1.992 m straight and an arc of 161.5 degrees, 6.833 m. In the groove it would
+    /// be 2.9 cm longer, and without one 11 cm shorter.</summary>
+    [Theory]
+    [InlineData(.2f, 6.263f, .03f)]
+    [InlineData(2f, 6.833f, .01f)]
+    public void AnEndBeforeTheWheelDrawsTheRopeOverTheFlankOnlyFromFarOut(float before, float expected, float tolerance) =>
+        Assert.Equal(expected, Ways(new(Eye(1, -Groove, 2, before), Wheel(2, 0), Eye(3, Groove, 3)), Link(1, 2), Link(2, 3)).Sum(), tolerance);
 
     /// <summary>A rope that ends at a wheel has no second side, so nothing says yet how it lies round it: it goes straight to the mark on
     /// the wheel's top.</summary>

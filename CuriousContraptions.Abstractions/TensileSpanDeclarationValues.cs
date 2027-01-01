@@ -19,7 +19,7 @@ public readonly record struct RopeGuideDeclaration(RopeGuideId Id, GpuBodyId Bod
         if (!float.IsFinite(Radius) || Radius <= 0f) throw new ArgumentException("Invalid rope guide radius.");
         if (!float.IsFinite(Offset.X) || !float.IsFinite(Offset.Y) || !float.IsFinite(Offset.Z))
             throw new ArgumentException("Nonfinite rope guide offset.");
-        if (!Groove.IsValid()) throw new ArgumentException("Invalid rope guide groove.");
+        if (!Groove.IsValid(Radius)) throw new ArgumentException("Invalid rope guide groove.");
     }
 }
 
@@ -37,7 +37,7 @@ public readonly record struct TensileSpanDeclaration(RopeSpanId Id, RopeRouteId 
         if (!Finite(LocalA) || !Finite(LocalB)) throw new ArgumentException("Nonfinite tensile attachment.");
         if (!float.IsFinite(GuideRadius) || GuideRadius < 0f) throw new ArgumentException("Invalid guide radius.");
         if (!Finite(GuideOffset)) throw new ArgumentException("Nonfinite guide offset.");
-        if (!GuideGroove.IsValid()) throw new ArgumentException("Invalid guide groove.");
+        if (!GuideGroove.IsValid(GuideRadius)) throw new ArgumentException("Invalid guide groove.");
         if ((Guide.Value == 0) != (GuideRadius == 0f) || (Guide.Value == 0 && (GuideOffset != Vector3.Zero || GuideGroove != default)))
             throw new ArgumentException("Guide identity and geometry must be declared together.");
     }
