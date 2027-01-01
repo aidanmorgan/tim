@@ -145,6 +145,202 @@ const winding: SetUp = {
     },
 };
 
+/** Stands an Impact switch under a Basketball, which gives one signal soon after the start. */
+const struck = async (player: Player, x: number): Promise<Placed> => { await player.place('ball', x, 3); return player.stand('switch', x); };
+/** Stands a Boxing glove with power and a Basketball before it, so that a signal shows as a punch. */
+const punching = async (player: Player, x: number): Promise<Placed> => {
+    const battery = await player.stand('battery', x - 2), glove = await player.stand('boxing_glove', x);
+    await player.stand('ball', x + 1.9);
+    await player.connect(ConnectionTool.Power, battery, glove);
+    return glove;
+};
+/** The gate has power, and its second input too for the two seconds that the timer runs. The Mixer shows what it lets through. */
+const gated = (firstOn: boolean): SetUp => ({
+    words: `with power at ${firstOn ? 'First all the time' : 'First never'} and at Second for two seconds from a Hold timer that a Basketball on an Impact switch starts, and wired to an Electric mixer`,
+    mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const trigger = await struck(player, -5.8), timer = await player.stand('hold_timer', -3.6), battery = await player.stand('battery', -1.6);
+        const part = await player.stand(id, 0.6), mixer = await player.stand('mixer', 3.6);
+        await player.connect(ConnectionTool.Signal, trigger, timer);
+        await player.connect(ConnectionTool.Power, battery, timer);
+        await player.connect(ConnectionTool.Power, battery, point(part, 0, -0.75, 0.55));
+        if (firstOn) await player.connect(ConnectionTool.Power, battery, point(part, -0.94, 0.35, 0));
+        // The mark of Second is moved away from First, to the left and down.
+        await player.connect(ConnectionTool.Power, point(part, -1.29, -0.8, 0), timer);
+        await player.connect(ConnectionTool.Power, mixer, part);
+    },
+});
+const holding: SetUp = {
+    words: 'with power, started by a Basketball on an Impact switch, and wired to an Electric mixer', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const trigger = await struck(player, -4.5), battery = await player.stand('battery', -2.3), part = await player.stand(id, 0), mixer = await player.stand('mixer', 3);
+        await player.connect(ConnectionTool.Signal, trigger, part);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Power, mixer, part);
+    },
+};
+/** The clock gives its third signal after three seconds, and then the Mixer starts. */
+const counting: SetUp = {
+    words: 'with power, counting the signals of a Repeating clock, and wired to an Electric mixer', mustMove: true, mover: 'Electric mixer',
+    build: async (player, id) => {
+        const battery = await player.stand('battery', -4.5), clock = await player.stand('clock', -2.3), part = await player.stand(id, 0), mixer = await player.stand('mixer', 3);
+        await player.connect(ConnectionTool.Power, battery, clock);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Signal, clock, part);
+        await player.connect(ConnectionTool.Power, mixer, part);
+    },
+};
+/** The same hit sets the latch and, one second later, resets it. */
+const latching: SetUp = {
+    words: 'with power, set by a Basketball on an Impact switch, reset by a Delay one second later, and wired to an Electric mixer', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const trigger = await struck(player, -5.8), delay = await player.stand('delay', -3.6), battery = await player.stand('battery', -1.6);
+        const part = await player.stand(id, 0.6), mixer = await player.stand('mixer', 3.6);
+        await player.connect(ConnectionTool.Signal, trigger, point(part, -0.45, 0.72, 0));
+        await player.connect(ConnectionTool.Signal, trigger, delay);
+        await player.connect(ConnectionTool.Signal, point(part, 0.45, 0.72, 0), delay);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Power, mixer, part);
+    },
+};
+const delaying: SetUp = {
+    words: 'between an Impact switch under a Basketball and a Boxing glove with power', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const trigger = await struck(player, -5.8), part = await player.stand(id, -3.6), glove = await punching(player, 0.6);
+        await player.connect(ConnectionTool.Signal, trigger, part);
+        await player.connect(ConnectionTool.Signal, glove, part);
+    },
+};
+const ticking: SetUp = {
+    words: 'wired to a Battery and to a Boxing glove with power', mustMove: true, mover: 'Boxing glove',
+    build: async (player, id) => {
+        const battery = await player.stand('battery', -5.6), part = await player.stand(id, -3.4), glove = await punching(player, 0.6);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Signal, part, glove);
+    },
+};
+/** Its arrow points down. A Basketball is too wide for the ring. */
+const detecting: SetUp = {
+    words: 'turned on its side, under a Tennis ball, and wired to a Boxing glove with power', mustMove: true, mover: 'Tennis ball',
+    build: async (player, id) => {
+        await player.place('tennis', -4, 3.5);
+        const part = await player.place(id, -4, 1.5), glove = await punching(player, 0.6);
+        await player.connect(ConnectionTool.Signal, part, glove);
+        await player.turn(part, Axis.Z, -90);
+    },
+};
+const struckGlove: SetUp = {
+    words: 'with power, before a Basketball, and wired to an Impact switch under another', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const trigger = await struck(player, -4.5), battery = await player.stand('battery', -2), part = await player.stand(id, 0.3);
+        await player.stand('ball', 2.2);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Signal, trigger, part);
+    },
+};
+const litByPlate: SetUp = {
+    words: 'wired to a Pressure plate under a Bowling ball', mustMove: true, mover: 'Bowling ball',
+    build: async (player, id) => {
+        await player.place('bowling', -1.5, 1.5);
+        await player.connect(ConnectionTool.Signal, await player.stand('pressure_plate', -1.5), await player.stand(id, 1.5));
+    },
+};
+/** The marks of its points are spread out, so the press for Push out is to the right of its own place. */
+const pushing: SetUp = {
+    words: 'with power at Power in and Push out, before a Basketball', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.stand('ball', 0.7);
+        const battery = await player.stand('battery', -3.4), part = await player.stand(id, -1);
+        await player.connect(ConnectionTool.Power, battery, point(part, -0.45, -0.4, 0.5));
+        await player.connect(ConnectionTool.Power, battery, point(part, 0.65, -0.4, 0.5));
+    },
+};
+const cueing: SetUp = {
+    words: 'with power at Power in and Strike, before a Pool ball', mustMove: true, mover: 'Pool ball',
+    build: async (player, id) => {
+        await player.stand('pool_ball', -0.2);
+        const battery = await player.stand('battery', -4.5), part = await player.stand(id, -1.5);
+        await player.connect(ConnectionTool.Power, battery, point(part, -1.35, 0.08, 0.3));
+        await player.connect(ConnectionTool.Power, battery, point(part, 0.55, 0.08, 0.3));
+    },
+};
+const flipping: SetUp = {
+    words: 'with power at Power in and Strike, and a Basketball on its bat', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.place('ball', 0.7, 1.9);
+        const battery = await player.stand('battery', -2.5), part = await player.place(id, 0, 1.2);
+        await player.connect(ConnectionTool.Power, battery, point(part, -0.2, -0.25, 0.4));
+        await player.connect(ConnectionTool.Power, battery, point(part, 0.94, -0.25, 0.4));
+    },
+};
+/** The marks of its points are spread out, so the press for Up is to the right of its own place. */
+const lifting: SetUp = {
+    words: 'with power at Power in and Up, and a Basketball on its tray', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const battery = await player.stand('battery', -3), part = await player.stand(id, 0);
+        await player.connect(ConnectionTool.Power, battery, point(part, 0, 0, 0.65));
+        await player.connect(ConnectionTool.Power, battery, point(part, 1.06, 0, 0.65));
+        await player.place('ball', 0, part.at[1] + 0.65);
+    },
+};
+const reloading: SetUp = {
+    words: 'with power at Power in, Send and Launcher back, under two Basketballs', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.place('ball', -0.3, 4.5); await player.place('ball', -0.3, 3.7);
+        const battery = await player.stand('battery', -3.5), part = await player.place(id, 0, 2.5);
+        for (const right of [-1.25, -0.22, 0.8]) await player.connect(ConnectionTool.Power, battery, point(part, right, -0.06, 0.6));
+    },
+};
+const toBlue: SetUp = {
+    words: 'with power at Power in and Blue lane, under a Basketball', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.place('ball', -1.3, 2.1);
+        const battery = await player.stand('battery', -3.8), part = await player.place(id, 0, 1.5);
+        await player.connect(ConnectionTool.Power, battery, point(part, -1.36, 0.39, 0.61));
+        await player.connect(ConnectionTool.Power, battery, point(part, 0.18, 0.18, 1.13));
+    },
+};
+/** The second ball rolls in when the blade has changed over behind the first. */
+const takingTurns: SetUp = {
+    words: 'wired to a Battery, with a Basketball above its tray and another on a tilted Ramp behind it', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.turn(await player.place('ramp', -3.6, 2.1), Axis.Z, -8);
+        await player.place('ball', -4.2, 2.7); await player.place('ball', -1.3, 2.1);
+        const battery = await player.stand('battery', -3.8), part = await player.place(id, 0, 1.5);
+        await player.connect(ConnectionTool.Power, battery, part);
+    },
+};
+const blowing: SetUp = {
+    words: 'wired to a Battery, with a Basketball in its foot', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        const ball = await player.place('ball', -1.2, 0.5), battery = await player.stand('battery', -3), part = await player.stand(id, 0.5);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.pull(ball, Axis.X, 0.5);
+    },
+};
+/** The Cannon is full after about two seconds. Until then the clock's signals do nothing. */
+const loadedCannon: SetUp = {
+    words: 'pointing up, loaded with a Basketball, and wired to a Battery and a Repeating clock', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.place('ball', 0.3, 2.7);
+        const battery = await player.stand('battery', -4.5), clock = await player.stand('clock', -2.3), part = await player.place(id, 0, 1.5);
+        await player.connect(ConnectionTool.Power, battery, clock);
+        await player.connect(ConnectionTool.Power, battery, part);
+        await player.connect(ConnectionTool.Signal, clock, part);
+        await player.turn(part, Axis.Z, 75);
+    },
+};
+const loadedBlaster: SetUp = {
+    words: 'pointing up, loaded with a Tennis ball, and wired to a Repeating clock', mustMove: true, mover: 'Tennis ball',
+    build: async (player, id) => {
+        await player.place('tennis', 0, 2.2);
+        const battery = await player.stand('battery', -4.5), clock = await player.stand('clock', -2.3), part = await player.place(id, 0, 1);
+        await player.connect(ConnectionTool.Power, battery, clock);
+        await player.connect(ConnectionTool.Signal, clock, part);
+        await player.turn(part, Axis.Z, 90);
+    },
+};
+
 /** What is built to show each part, by part id. A part that is not here is shown alone, and the report says so. */
 const setUps: ReadonlyMap<string, SetUp> = new Map([
     ...['ball', 'baseball', 'bowling', 'cannonball', 'pool_ball', 'soccer', 'tennis', 'weight'].map(id => [id, hungUp] as const),
@@ -171,6 +367,26 @@ const setUps: ReadonlyMap<string, SetUp> = new Map([
     ['dynamo', generating],
     ['windmill', inWind],
     ['wound_spring', winding],
+    ...['both_gate', 'electrical_nand', 'electrical_xor'].map(id => [id, gated(true)] as const),
+    ...['electrical_or', 'electrical_nor'].map(id => [id, gated(false)] as const),
+    ['hold_timer', holding],
+    ['counter', counting],
+    ['latch', latching],
+    ['delay', delaying],
+    ['clock', ticking],
+    ['ball_detector', detecting],
+    ['boxing_glove', struckGlove],
+    ['lamp', litByPlate],
+    ['linear_pusher', pushing],
+    ['pool_cue', cueing],
+    ['flipper', flipping],
+    ['docking_lift', lifting],
+    ['reload_shuttle', reloading],
+    ['diverter_powered', toBlue],
+    ['diverter_alternating', takingTurns],
+    ['airlift', blowing],
+    ['cannon', loadedCannon],
+    ['toy_revolver', loadedBlaster],
 ]);
 
 export interface Film extends Clip { readonly part: ShippedPart; readonly setUp: Shown }
