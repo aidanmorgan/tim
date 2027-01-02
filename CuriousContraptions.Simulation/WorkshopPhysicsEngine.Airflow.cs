@@ -224,12 +224,11 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The box of the jet leaving <paramref name="origin"/> along unit <paramref name="axis"/>: its outlet disc of radius
     /// <paramref name="outlet"/> and its terminal disc of radius <paramref name="terminal"/> at <paramref name="reach"/>, a disc's
-    /// half-extent on world axis k being radius·√(1 − axis_k²).</summary>
+    /// half-extent on world axis k being radius·|axis × e_k|.</summary>
     private static void JetBounds(Vector3 origin, Vector3 axis, float reach, float outlet, float terminal, out Vector3 min, out Vector3 max)
     {
         var end = origin + axis * reach;
-        var disc = new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - axis.X * axis.X)),
-            MathF.Sqrt(MathF.Max(0f, 1f - axis.Y * axis.Y)), MathF.Sqrt(MathF.Max(0f, 1f - axis.Z * axis.Z)));
+        var disc = new Vector3(new Vector2(axis.Y, axis.Z).Length(), new Vector2(axis.X, axis.Z).Length(), new Vector2(axis.X, axis.Y).Length());
         min = Vector3.Min(origin - outlet * disc, end - terminal * disc);
         max = Vector3.Max(origin + outlet * disc, end + terminal * disc);
     }

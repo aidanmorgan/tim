@@ -1,6 +1,6 @@
 # CAT-023 · domino — declaration readiness spec
 
-**Status (22 November 2026).** Delivered except the offset centre of mass: package `elements/Domino`, id `domino` (Stories 5.1 and 5.2; generic declared instance by Story 9A.32; pip colliders by `engine-multi-collider-dynamic`, published `28a2d302`). The offset is owned by the existing story CAT-023c; its value (0, −0.05, 0) m is approved (owner decision 8, 22 November 2026). Every residual slice, CAT-023c included, is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gap was `ENGINE-ISLANDS-SLEEP` (resting tiles were still stepped) (revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`, so resting tiles now sleep). Sections 2 and 3 are read from the package and its tests in this checkout (`path:line`; tests are in `CuriousContraptions.tests/`). Browser qualification is pending until the post-catalogue E2E phase. Citations of the form `path@a6c914e` in section 4 are the legacy harvest, not current instructions.
+**Status (22 November 2026).** Delivered except the offset centre of mass: package `elements/Domino`, id `domino` (Stories 5.1 and 5.2; generic declared instance by Story 9A.32; pips printed flat, without colliders, since 1 January 2027). The offset is owned by the existing story CAT-023c; its value (0, −0.05, 0) m is approved (owner decision 8, 22 November 2026). Every residual slice, CAT-023c included, is blocked on the engine programme (owner decision 3a, 22 November 2026); the part's own engine gap was `ENGINE-ISLANDS-SLEEP` (resting tiles were still stepped) (revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`, so resting tiles now sleep). Sections 2 and 3 are read from the package and its tests in this checkout (`path:line`; tests are in `CuriousContraptions.tests/`). Browser qualification is pending until the post-catalogue E2E phase. Citations of the form `path@a6c914e` in section 4 are the legacy harvest, not current instructions.
 
 ## 1. Identity
 
@@ -24,13 +24,13 @@ Read from `elements/Domino/DominoElementDeclaration.cs` (cited as `:line`) and `
 
 | Collider | Shape | Dimensions (m) | Centre (m) | Source |
 | --- | --- | --- | --- | --- |
-| `col_0_0` | Box | 0.25 × 1.1 × 0.65 | (0, 0, 0) | `tscn:19-20`, `:40-44` |
-| `col_visual_pip1` | Sphere | radius 0.045 | (0.14, −0.25, 0) | `tscn:14-17`, `:46-49` |
-| `col_visual_pip2` | Sphere | radius 0.045 | (0.14, 0.25, 0) | `tscn:14-17`, `:51-54` |
+| `col_0_0` | Box | 0.16 × 1.1 × 0.65 | (0, 0, 0) | `tscn:22-23`, `:43-47` |
 
-Mass frame (`:47-53`): 0.4 kg; centre of mass (0, 0, 0); principal moments of the homogeneous box, (0.0544, 0.0162, 0.0424) kg·m² about x, y, z; identity principal frame; no linear drag; gravity (0, −9.81, 0) m/s². Colliders are shape only; they add no mass. Material (`:36`): restitution 0.05, friction 0.6, rolling resistance 0, bounce threshold 0.1 m/s.
+Mass frame (`:47-53`): 0.3 kg; centre of mass (0, 0, 0); principal moments of the homogeneous box, (0.0408, 0.0112, 0.0309) kg·m² about x, y, z; identity principal frame; no linear drag; gravity (0, −9.81, 0) m/s². Colliders are shape only; they add no mass. Material (`:36`): restitution 0.05, friction 0.6, rolling resistance 0, bounce threshold 0.1 m/s.
 
-**Planned change (CAT-023c).** The centre of mass becomes (0, −0.05, 0) m in the tile frame, a fixed declared value with no parameter, as `EL-193-domino.md` has it. The moments keep the homogeneous values (the parallel-axis difference is 0.001 kg·m², under 2% of the tipping-axis moment). The body origin, the colliders and the art do not move. The offset raises the static tipping angle about a bottom long edge from 12.8° to 14.0°; the delivered 10° rock-back and 30° topple are both outside that band.
+**Why this size and mass (owner decision [24bc](readiness/owner-decisions-2026-11-22.md), 1 January 2027).** Every listed ball must topple a standing tile by ordinary physics. At 0.16 m thick, like a real domino for its height, the tile goes over past atan(0.08/0.55) = 8.3°, and lifting its centre over the edge takes 0.3 × 9.81 × (√(0.55² + 0.08²) − 0.55) = 0.017 J.
+
+**Planned change (CAT-023c).** The centre of mass becomes (0, −0.05, 0) m in the tile frame, a fixed declared value with no parameter, as `EL-193-domino.md` has it. The moments keep the homogeneous values (the parallel-axis difference is 0.3 × 0.05² = 0.00075 kg·m², 2.4% of the tipping-axis moment). The body origin, the colliders and the art do not move. The offset raises the static tipping angle about a bottom long edge from 8.3° to 9.1°; the delivered 5° rock-back and 30° topple are both outside that band. It must keep decision 24bc: every listed ball still topples the tile.
 
 **Parameters:** none (`:23`). The placed tile is a generic instance with no editor panel; a save carrying a typed field or a parameter for it is refused (`WorkshopDominoTests.SaveRoundTripsTheGenericDominoAndRefusesAnyTypedFieldOrParameter`).
 
@@ -53,10 +53,10 @@ Capability probe, 22 November 2026. Counts: 7 present, 1 present but untested, 2
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
 | Dynamic box with a declared mass frame; a chain that topples by real contact | present | `MassFrameDeclaration` (`CuriousContraptions.Abstractions/MassFrameValues.cs:38`) | `WorkshopDominoTests.DominoCompilesAsOneDynamicBoxWithDeclaredMassMaterialAndGravity`, `.CompiledInertiaIsTheHomogeneousBoxTensorAboutTheBoxCentre`; `DominoGuardTests.TheWiredLessonCascadeTopplesByContactFiresOnceAtFortyFiveDegreesAndSolvesOnce`, `.AGapBreaksTheChainSoTheEndStandsAndTheLampStaysDark` |
-| Declared orientation threshold on a dynamic body, firing a pulse output once | present | `SignalOrientationDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:56`), `OrientationThreshold` (4° to 179°, `CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs:9-21`), compiled at `engine/gpu/WorkshopPhysicsCompiler.cs:369-378`, evaluated at `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1345-1362` | `DominoGuardTests.ATileTenDegreesOffUprightRocksBackSilentlyAndThirtyDegreesTopplesAndFires`, `.AnUprightWiredTileStandsAndNeverFires`, `.AnUnwiredEndObservesItsFallButTheLampStaysDark`; `DeclaredOrientationTests.TheCompilerUsesEachDeclaredOrientationThreshold`, `.EveryDeclaredTileCompilesItsOwnSensorIncludingAnUnwiredTile` |
+| Declared orientation threshold on a dynamic body, firing a pulse output once | present | `SignalOrientationDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:56`), `OrientationThreshold` (4° to 179°, `CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs:9-21`), compiled at `engine/gpu/WorkshopPhysicsCompiler.cs:369-378`, evaluated at `CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:1345-1362` | `DominoGuardTests.ATileFiveDegreesOffUprightRocksBackSilentlyAndThirtyDegreesTopplesAndFires`, `.AnUprightWiredTileStandsAndNeverFires`, `.AnUnwiredEndObservesItsFallButTheLampStaysDark`; `DeclaredOrientationTests.TheCompilerUsesEachDeclaredOrientationThreshold`, `.EveryDeclaredTileCompilesItsOwnSensorIncludingAnUnwiredTile` |
 | A connection into a part with no input port is refused; placement bounds | present | port typing in `engine/gpu/WorkshopConnections.cs` | `DominoGuardTests.AnActivationInputIntoADominoIsRefusedAtTheEditAndSaveBoundaries`, `.TheHighestAndLowestPlacementsAreAdmittedAndOneBeyondIsRefused` |
 | Reset, save and load | present | generic instance and sensor rearm on admission | `DominoGuardTests.ResetRestoresUprightTilesAndRearmsTheSensorSoTheSecondRunReplaysTheFirst`, `.SaveAndLoadPreserveTheWiredCascade` |
-| Several colliders on one dynamic body (the pips) | present | scene colliders `col_visual_pip1`, `col_visual_pip2` | `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` (row `domino`, `VisibleSolidColliderTests.cs:133`) |
+| Tiles lie flat on each other and a wall of them stands | present | the box collider; stacked contacts in one island | `StandingWallTests.AWallOfDominoesStandsInItsPlaneAndFallsAsleep` |
 | `domino_effect` solved, unsolved without its cause | present | lesson content in `content/puzzles.json` | `LaunchLessonSolveTests.AuthoredLessonSolvesAndOneMissingCausePreventsTheGoal` (the authored precision, at 60, 120 and 240 Hz); the cascade test above runs precision 0, 0.45 and 1 |
 | A centre of mass off the body origin, in free flight | present | `MassFrameDeclaration.CentreOfMass`, read by the solver at `WorkshopPhysicsEngine.cs:346` | `WorkshopPhysicsLawTests.ABodyWhoseCentreOfMassSitsOffItsOriginSpinsAboutThatCentreInFreeFlight` |
 | A centre of mass off the body origin, in resting and tipping contact | present, untested | the same symbols; no delivered package declares a non-zero centre | CAT-023c |
@@ -65,30 +65,31 @@ Capability probe, 22 November 2026. Counts: 7 present, 1 present but untested, 2
 
 ### Engine conformance
 
-**Compiled counts.** Bodies 1 (dynamic). Colliders 3: 1 box, 2 spheres. Joints 0. Drives 0. Sensors 1 (orientation). Domain nodes 1 (signal node `signal`). Stores 0. Presentation bindings 0. Events 1 kind. Every tile compiles its own sensor row, wired or not. All counts are fixed at compile time.
+**Compiled counts.** Bodies 1 (dynamic). Colliders 1, the box. Joints 0. Drives 0. Sensors 1 (orientation). Domain nodes 1 (signal node `signal`). Stores 0. Presentation bindings 0. Events 1 kind. Every tile compiles its own sensor row, wired or not. All counts are fixed at compile time.
 
 **Art and layers.**
 
 | Art node | Mesh (m) | Classification | Moved by |
 | --- | --- | --- | --- |
-| `Visual/Visual_Body` | box 0.25 × 1.1 × 0.65, cream (`tscn:10-12`, `:26-27`) | solid, collider `col_0_0` | body pose |
-| `Visual/Visual_Pip1` | sphere r 0.045 at (0.14, −0.25, 0), navy (`tscn:14-17`, `:29-31`) | solid, collider `col_visual_pip1` | body pose |
-| `Visual/Visual_Pip2` | sphere r 0.045 at (0.14, 0.25, 0), navy (`tscn:33-35`) | solid, collider `col_visual_pip2` | body pose |
+| `Visual/Visual_Body` | box 0.16 × 1.1 × 0.65, cream (`tscn:10-12`, `:29-30`) | solid, collider `col_0_0` | body pose |
+| `Visual/Visual_Pip1` | disc r 0.045 on the +X face at (0.08, −0.25, 0), 0.3 mm in front of it, navy (`tscn:14-20`, `:32-34`) | decorative: printed flat | body pose |
+| `Visual/Visual_Pip2` | the same disc at (0.08, 0.25, 0) (`tscn:36-38`) | decorative: printed flat | body pose |
 
-The table agrees with `VisibleSolidColliderTests.cs:133`. No open visible-solid finding.
+The table agrees with the row `domino` of `VisibleSolidColliderTests`; `DominoArtTests` holds the print to 0.5 mm. No open visible-solid finding.
 
 **Generic laws.**
 
 | Behaviour | Law | Declared values |
 | --- | --- | --- |
-| A tile stands, rocks back from 10° and topples from 30° | Rigid-body dynamics under gravity with contact and Coulomb friction on its support | 0.4 kg, the box moments, friction 0.6, restitution 0.05, bounce threshold 0.1 m/s |
+| A tile stands, rocks back from 5° and topples from 30° | Rigid-body dynamics under gravity with contact and Coulomb friction on its support | 0.3 kg, the box moments, friction 0.6, restitution 0.05, bounce threshold 0.1 m/s |
+| A ball that hits it knocks it over (owner decision 24bc) | Contact impulse at the strike, against the tile's weight about its base edge (`WorkshopPhysicsEngineTests.ABallThatRollsOffARampTopplesAStandingDomino`, `ABallThatRollsIntoADominoOrDropsOnItsEdgeTopplesIt`) | 0.3 kg, 0.16 m thick; the balls' own declared masses |
 | A chain propagates, and a gap stops it | Contact impulses between tiles; no neighbour scan and no prescribed flip | the same body data; the spacing is level content |
 | The output fires once when the tile has turned 45° from its placed pose | Orientation sensor law: \|⟨q, q₀⟩\| ≤ cos(θ/2), sampled at substep endpoints, sticky, rearmed only by admission; the node emits one pulse | threshold 45°; pulse `ActivationOut` |
 | A wire into the tile is refused | Port typing: the part declares no input port | the port list |
 
-**Why three colliders.** Visible = solid: each pip stands 6 cm proud of the +X face, so each has a sphere collider (owner's collider-fidelity decision, 25 October 2026). That is two more colliders than the Basketball, whose seam is printed (owner ruling, 16 December 2026), and a twelve-tile lane carries 36 colliders. The alternative, pips printed flush, would save two per tile; it is not proposed, because the delivered pips are tested and no workload measurement asks for it.
+**Why one collider.** Visible = solid: the pips are painted marks, flush with the face like a ball's seam (owner ruling, 16 December 2026), so they have no collider. A tile laid on its broad face, or on another tile, then lies on the whole face. Raised pips made it lie on two points in one line, and a wall of lying tiles fell within 5 s.
 
-**Performance fitness.** One dynamic body per tile. A resting tile sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. A moving body striking a sleeping tile wakes it through the contact. The orientation sensor is one row per tile and costs one quaternion dot product per substep while armed, nothing after it fires; it is not a volume and scans nothing. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); the tile is 25 cm thick and the pips are 9 cm across. Nothing here is proportional to the whole scene.
+**Performance fitness.** One dynamic body per tile. A resting tile sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule. A moving body striking a sleeping tile wakes it through the contact. The orientation sensor is one row per tile and costs one quaternion dot product per substep while armed, nothing after it fires; it is not a volume and scans nothing. Tunnelling is excluded by the engine's general means, 480 Hz substeps with speculative contact margins ([Physics Core §7](../../design/physics-core-and-soa.md#game-grade-envelope)); the tile is 16 cm thick. Nothing here is proportional to the whole scene.
 
 **No engine code names the package.** The audit's engine search found no id literal, file or branch for `domino`. Residue: one comment gives the Domino's 45° as an example (`CuriousContraptions.Abstractions/OrientationSensorDeclarationValues.cs:11`); no finding.
 
@@ -120,10 +121,10 @@ Acceptance: [CAT-023](../requirements.md#current-cat-023) and its delivery notes
 
 - **Construction.** `domino_effect`: place four dominoes from inventory, wire the end domino to the lamp, Run. When the level is re-authored (completion-ledger OS-06; owner decisions 24f and 24o(3); coordinator decision 41) the lamp and its wire go and the goal stays Captured: the last domino knocks a ball into a Receiving basket.
 - **Positive.** A close-gap chain topples by real contact, each tile starting to turn only after the one before it; `ActivationOut` emits once past 45°; Solved once.
-- **Negative/control.** A gap breaks the chain; a 10° tilt rocks back without emitting; an upright tile never fires; an unwired end falls but lights nothing; a wire into a domino is refused; the striker does not reach the second tile first (the cascade test asserts the order of first motion).
+- **Negative/control.** A gap breaks the chain; a 5° tilt rocks back without emitting; an upright tile never fires; an unwired end falls but lights nothing; a wire into a domino is refused; the striker does not reach the second tile first (the cascade test asserts the order of first motion).
 - **Run/Reset, Save/Load.** Reset restores upright poses and rearms the sensor; save and load restore the chain.
 - **Integrations.** Contact and cargo connection audit [sequence-task-285](../requirements.md#sequence-task-285); [IX-01 contact impulse](../requirements.md#interaction-01) for the chain and [IX-07 signal propagation](../requirements.md#interaction-07) for `ActivationOut`; campaign first use 1–10 in the [element coverage ledger](../requirements.md#campaign-element-coverage). Partners: Basketball and Bowling ball strikers, Signal lamp through `ActivationOut`.
-- **Owed, in CAT-023c.** The rows are in `EL-193-domino.md` section 5 ("Planned in CAT-023c"): an offset tile tips at the angle its centre of mass gives; the delivered cascade, gap, upright, 10° and 30° cases keep their outcomes with the offset; the drawn tile stays on its collider while it falls (`DominoGuardTests.TheDrawnTileStaysOnItsColliderWhileItFalls`, within 0.005 m, where a double or missing subtraction of the offset shows as 0.05 m); a non-finite centre is refused with a typed reason. Composite domino levels belong to the campaign slices.
+- **Owed, in CAT-023c.** The rows are in `EL-193-domino.md` section 5 ("Planned in CAT-023c"): an offset tile tips at the angle its centre of mass gives; the delivered cascade, gap, upright, 5°, 30° and struck-by-a-ball cases keep their outcomes with the offset; the drawn tile stays on its collider while it falls (`DominoGuardTests.TheDrawnTileStaysOnItsColliderWhileItFalls`, within 0.005 m, where a double or missing subtraction of the offset shows as 0.05 m); a non-finite centre is refused with a typed reason. Composite domino levels belong to the campaign slices.
 
 ## 6. Open questions
 
@@ -143,6 +144,6 @@ Needs the owner: nothing.
 
 ## 8. Delivery
 
-- **Disposition.** Delivered: package `domino`. Records under `_bmad-output/implementation-artifacts/`: `spec-5-1-dynamic-box-rigid-body-upright-stability.md`, `spec-5-2-domino-cascade-orientation-threshold-sensor.md`, `review-9a-32-domino.md`; pip colliders published at `28a2d302`.
+- **Disposition.** Delivered: package `domino`. Records under `_bmad-output/implementation-artifacts/`: `spec-5-1-dynamic-box-rigid-body-upright-stability.md`, `spec-5-2-domino-cascade-orientation-threshold-sensor.md`, `review-9a-32-domino.md`.
 - **Residual.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: CAT-023c (engine tier, six review layers), with the value approved by owner decision 8. It re-authors `WorkshopDominoTests.cs:46` (`Assert.Equal(default, properties.LocalCentreOfMass)`) and re-runs `DominoGuardTests`; it edits `elements/Domino/DominoElementDeclaration.cs:46` and the generic motion-read callers, with no Domino branch in the solver. EL-193 is closed by rows inside that slice. Chrome proof is queued for the post-catalogue phase.
 - **Disqualifiers.** A neighbour scan or prescribed flip; a change of the 45° threshold without re-running `domino_effect` at every precision; `domino_effect` no longer solving with the offset (then the offset is reduced, never the stall guard stretched).

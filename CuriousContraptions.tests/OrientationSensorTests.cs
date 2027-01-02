@@ -19,8 +19,7 @@ public sealed class OrientationSensorTests
         var declared = construction.Instances.Identities[body].Colliders;
         var owned = scene.Colliders.ToArray().Where(c => c.Body == body).ToArray();
         Assert.Equal(declared.ToArray(), owned.Select(c => c.Id).ToArray());
-        Assert.Equal(new[] { ColliderShapeKind.Box, ColliderShapeKind.Sphere, ColliderShapeKind.Sphere }, owned.Select(c => c.Shape));
-        // Orientation event provenance is the first declared child; all children remain owned.
+        Assert.Equal([ColliderShapeKind.Box], owned.Select(c => c.Shape));
         return declared[0];
     }
     private static Span<byte> Record(byte[] bytes, int slot) => bytes.AsSpan(PhysicsGpuAbi.Layout(bytes).OrientationSensorOffset(slot), PhysicsGpuAbi.OrientationSensorBytes);

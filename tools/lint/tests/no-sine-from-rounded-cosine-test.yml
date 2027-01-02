@@ -1,0 +1,12 @@
+id: no-sine-from-rounded-cosine
+valid:
+  - 'class A { float B(Vector3 a, Vector3 b) => Vector3.Cross(a, b).Length(); }'
+  - 'class A { float B(Vector3 a) => new Vector2(a.X, a.Z).Length(); }'
+  - 'class A { float B(float r, float x) => MathF.Sqrt(r * r - x * x); }'
+  - 'class A { float B(float x, float y) => MathF.Sqrt(1f - x * y); }'
+  - 'class A { float B(float x) => 1f - x * x; }'
+invalid:
+  - 'class A { float B(float t) => MathF.Sqrt(1f - t * t); }'
+  - 'class A { float B(float t) => MathF.Sqrt(MathF.Max(0f, 1f - t * t)); }'
+  - 'class A { double B(double t) => Math.Sqrt(1 - t * t); }'
+  - 'class A { float B(S s, Vector3 n) => MathF.Sqrt(MathF.Max(0f, 1f - s.Y.Dot(n) * s.Y.Dot(n))); }'

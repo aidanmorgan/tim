@@ -173,7 +173,7 @@ public sealed class GyroscopicTermTests(ITestOutputHelper output)
     // under the 128 rad/s clamp commits the carry's own value.
     // On the carry alone because no Run produces a non-finite carried spin: admission refuses a non-finite angular velocity
     // (PhysicsDeclarationValues.cs:161, :389), and the kernel discards a solve whose velocity change is non-finite before the carry
-    // reads it (IslandKernel.cs:348).
+    // reads it (IslandKernel.Finish).
     [Fact]
     public void TheCarryCommitsANonFiniteSpinAsZero()
     {

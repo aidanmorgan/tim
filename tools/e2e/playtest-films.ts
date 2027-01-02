@@ -59,6 +59,15 @@ const tilted: SetUp = {
     words: 'tilted, under a Basketball', mustMove: true, mover: 'Basketball',
     build: async (player, id) => { await player.place('ball', -0.8, 2.5); await player.turn(await player.place(id, 0, 1), Axis.Z, -20); },
 };
+/** The ball rolls down the Ramp into the first of four parts, and each topples the next. */
+const inRow: SetUp = {
+    words: 'the first of four in a row, with a Basketball that rolls down a Ramp into it', mustMove: true, mover: 'Basketball',
+    build: async (player, id) => {
+        await player.place('ball', -3.5, 1.5);
+        await player.turn(await player.place('ramp', -2.4, 0.2), Axis.Z, -20);
+        for (const x of [0, 0.7, 1.4, 2.1]) await player.stand(id, x);
+    },
+};
 const onSlope: SetUp = {
     words: 'above a tilted Ramp', mustMove: true,
     build: async (player, id) => { await player.place(id, -0.8, 2); await player.turn(await player.place('ramp', 0, 1), Axis.Z, -20); },
@@ -362,7 +371,7 @@ const setUps: ReadonlyMap<string, SetUp> = new Map([
     ...['spring', 'trampoline', 'bumper', 'switch', 'pressure_plate'].map(id => [id, under('ball', 'Basketball')] as const),
     ...['impact_lever', 'tipsy_platform'].map(id => [id, under('bowling', 'Bowling ball', -0.8)] as const),
     ...['mouse_motor', 'weight_tray', 'rack_pinion'].map(id => [id, under('bowling', 'Bowling ball')] as const),
-    ['domino', under('ball', 'Basketball', -0.3)],
+    ['domino', inRow],
     ['basket', under('ball', 'Basketball', 0, 1.4)],
     ['hook', onRope(1.5, 3)],
     ['hanging_bucket', onRope(0.5, 3.6, part => point(part, 'Handle rope', 0, 1.585, 0))],

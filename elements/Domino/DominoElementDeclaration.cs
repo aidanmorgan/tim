@@ -42,9 +42,9 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
 
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(
-        mass: 0.4f,
+        mass: 0.3f,
         centreOfMass: Vector3.Zero,
-        principalMoments: new Vector3((.4f / 3f) * (.55f * .55f + .325f * .325f), (.4f / 3f) * (.125f * .125f + .325f * .325f), (.4f / 3f) * (.125f * .125f + .55f * .55f)),
+        principalMoments: new Vector3((.3f / 3f) * (.55f * .55f + .325f * .325f), (.3f / 3f) * (.08f * .08f + .325f * .325f), (.3f / 3f) * (.08f * .08f + .55f * .55f)),
         principalFrame: Quaternion.Identity,
         linearDrag: 0f,
         gravity: new Vector3(0, -9.81f, 0));

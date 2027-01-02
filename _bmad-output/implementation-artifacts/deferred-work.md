@@ -1353,6 +1353,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner and destination:** `PLAY-KEEP`.
 - **status:** done by PLAY-KEEP (31 December 2026): `RefusedRequest.Lesson` and `RefusedRequest.Difficulty` have their own words.
 
+<a id="cylinder-deep-in-a-solid"></a>
+
 ### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; the limit is stated in `docs/design/hollow-sdf-geometry.md` §3, "Flat faces of thin solids".
@@ -1360,6 +1362,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** the informed reviewer's 60,000 random poses against a distance and depth in double precision. Wrong means that moving by the contact's depth and way leaves more than 2 mm and a tenth of the depth. Of 24,990 overlaps with a box deeper than 1 mm, 2,154 are wrong (3,148 before the slice's kernel repair); of 24,425 between two cylinders, 3,437 (4,488 before). 5,374 of these 5,591 are 20 mm deep or more. Between 1 and 5 mm it is 5 of 685 and between 5 and 10 mm 33 of 993, the same poses in number as before the repair. The blind reviewer's example: a disc of 0.21 by 0.015 m half length, 19.8 mm in a box's edge, is said to be 10.2 mm deep the opposite way. In the implementer's walks out of a round board's edge, in steps of 2 mm, the contact's way sometimes turns back on the step before, from 3 mm deep; out of a straight edge a Weight's body does so only deeper than 60 mm.
 - **in play:** the closing reviewer threw a Weight down onto a second Weight that stands at the bench's right edge, 600 times. In 2 throws a Weight sank deeper into the bench's edge than the 5 mm that the design allows (`docs/design/physics-core-and-soa.md`, Temporary Penetration): throw 165 (seed 5365) 19.05 mm, over 5 mm for 17 ticks; throw 230 (seed 5430) 24.55 mm, 51 ticks. In the traced one, 165, it came free by itself and fell as it should. The kernel before the slice's two repairs (57f5d4a3) gives the same depths. Of 400 gentle drops at the edge none passed 5 mm; the deepest was 2.1 mm. The path is `CylinderBoxClosest`. Likely cause, not proven: the direction of the deepest contact switches by about 90 degrees while the depth grows. Since the end of a cylinder on a box is held at four points of its rim (the slice's last repair) none of the same 600 throws passes 5.5 mm. That does not close this entry: `CylinderBoxClosest` is unchanged, and the poses are judged as before.
 - **to reproduce:** the standing Weight is upright up to 0.3 m inside the edge at x = 8.4 m; the other starts 1.6 to 2.6 m above the bench top within 0.5 m of it in x and z, turned at random, at up to 6 m/s downwards and up to 2 m/s in x and z. Throw n draws from `new Random(5200 + n)`. The probes `ZrBcMany.cs.txt` and `ZrBcTrace.cs.txt` are in the git-ignored `.tools/bench/` of the bench-edge worktree.
+- **also from it, a standing Weight that never sleeps (ENGINE-RANDOM-MACHINES, 1 January 2027):** a standing Weight slides into the corner of a floor and two walls, where the floor slab ends exactly at the walls' faces. 360 directions, 10 s each. Where the floor runs on under the walls, all sleep on the engines of `4e220e71` and later.
+
+  | Engine | Awake, floor ends at the walls | Awake, floor runs on |
+  | --- | --- | --- |
+  | `8159c01b`, live | 36 | 32 |
+  | `4e220e71`, cylinder reach repaired | 0 | 0 |
+  | `72383da6`, friction memory repaired too | 0 | 0 |
+  | `83014abf`, with the slice's repairs | 23 | 0 |
+
+  - **Trace, directions 270 and 90 degrees on `83014abf`:** the Weight is 1.3 to 1.4 mm in the floor and 0.188 mm in the wall. Every 17 to 20 ticks (at 110, 127, 144, 162 and at 104, 121, 138, 156) all its floor contacts are gone for one substep. It falls 0.04 mm, and the slow push out of the floor begins again.
+  - **Cause:** the way out past the floor's edge is as short as the overlap with the wall. When the floor contact claims no more than that, its depth is cut to it (`NoDeeperThan` in the cylinder and box query). The slice's repairs do not make this, they let the Weight rest 0.188 mm in the wall, where before it stood clear of it.
+  - **In play:** nothing shows. From 10 to 30 s the awake ones move 0 mm sideways and 0.11 mm up and down, and neither tilt nor turn; on the live engine 0.84 mm up and down. They only keep costing time.
 - **why it can wait:** it is rare, it was there before the slice, and a start with parts in each other is refused.
 - **what it could need:** the pair's own depth where a feature's way does not free the pair, for two cylinders as for a cylinder and a box.
 - **owner:** a new slice, `ENGINE-CYLINDER-BOX-EDGE`, among the next contact repairs.
@@ -1417,8 +1431,144 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **saved scenes:** seeds 197 (ticks 36 to 42, at most 46.65 J of 582 J), 191 (tick 77, 46.10 J of 783 J), 217 (tick 24, 40.77 J of 520 J), 199 (tick 89, 37.30 J of 166 J) and 178 (tick 10, 29.10 J of 544 J) of the scenes without a store, built by `Machine(seed, false)` in [the saved probe](evidence-strong-parts/GainCompare.cs.txt); and seed 11 with stores, `Machine(11, true)` (ticks 160 to 162: 31.65, 52.73 and 13.01 J of 542 J).
 - **traced (seed 11):** a ball of 0.034 kg in the corner of two walls is pressed by a ball of 12 kg that spins fast. All of the gain is work of the friction rows in the Relax pass, at the light ball's contacts with both walls and with the heavy ball: their impulses hardly change from substep to substep while the sliding turns round, so friction pushes along the motion. Nearly all of the energy goes to the heavy ball. The normal, rolling, bounce and kick parts add nothing.
 - **also for this slice, kicks that pay almost nothing:** when other bodies touch the ball, now and then a kick pays under 2 % of what the same kick pays on the ball alone: 12 of 10,462 random runs at `80a91517`, 25 at `5273e2d7`. Three of them would have paid a real kick alone: seeds 1939 (51 J) and 3368 (14.7 J) with fixed kickers, and 4216 (29.5 J) with moving ones. A player would see a kick missing now and then in a pile. The scenes are the blind reviewer's, `Neighbours(movingOwner)` in [the saved probe](evidence-strong-parts/Neighbours.cs.txt). The cause was not looked for, and it may not be the one below.
-- **what it could need:** friction that follows the sliding of a light body between heavier ones within the substep. A first place to look: the exact re-solve of a pass keeps the friction of the sweep before it ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). That cause is not proven, and the gain was not measured against the *Island Energy* row of the same document.
 - **decision:** its own contact slice, high in the order (coordinator, 30 December 2026).
+- **status:** closed by ENGINE-RANDOM-MACHINES (1 January 2027, [contract](spec-engine-random-machines.md)). The re-solve was not the cause. Friction carried over from the substep before pushed on after the sliding had turned round, or after the contact had parted. Both are repaired in the one law, and the saved probe finds no such gain left: 0 of 400 scenes without stores and 0 of 1,320 with them, in ticks without a kick. The weak kicks are in [the next entry](#engine-loaded-kick).
+
+<a id="engine-loaded-kick"></a>
+
+### ENGINE-LOADED-KICK: a kick under a load sometimes pays only part of what it should (random machines, 1 January 2027)
+
+- **source:** the traces of the weak kicks named in the entry above, and `RandomMachineTests.AKickerPaysForAPressedBallInACrowdAsForTheBallAlone`.
+- **summary:** a kicker that is pressed by a ball under a load spends less than on the ball alone in a few cases. A player would see a weak kick now and then in a pile. No kick that is really pressed pays nothing.
+- **most of the old cases are no fault:** in 11 of the 12 dead kicks of the old count the ball did not press the kicker in that tick, so there was nothing to pay for (1939 presses another weak kicker instead).
+- **scenes left:**
+  - Seed 35 of the test, the one seed from which it asks less than half the share, only that the kick is not dead: a ball of 0.034 kg under balls of 0.18, 2.8 and 1.2 kg. It pays 0.123 J, alone 0.319 J. The push of the second solve, 0.609 N·s, is estimated from the first solve, but two more contacts close in the second, so the ball reaches only 0.40 m/s.
+  - `Neighbours` ([the saved probe](evidence-strong-parts/Neighbours.cs.txt)), seed 2159, fixed kickers: 0.235 of 2.25 J and 24.9 of 100.2 J. The second solve is not taken, because the first pays more in all.
+  - Seed 5309: 0.84 J, alone 11.0 J. The ball is pinched between two kickers, and the push of the first drives it away from the second.
+  - Seed 2491, moving kickers: 1.59 J, alone 5.28 J, and 0.017 J, alone 1.32 J. Two light moving kickers push each other and the crowd.
+- **cause:** the limit of the design, not a slip in the code: a group with a kick is solved at most twice, and the better paid of the two results stands ([at most two solves](../../docs/design/physics-core-and-soa.md#kick-solves)). One trace each; no other cause was found.
+- **what it could need:** a better estimate of the push when more contacts close in the second solve. A third solve costs every kick in a crowd.
+- **with it:** the choice of four contact points of a manifold starts from the deepest (`ReduceManifold`), so among points of nearly equal depth rounding decides which four are kept.
+- **owner:** ENGINE-LOADED-KICK, scheduled with the next solver slice, together with ENGINE-SOLVER-STALL and ENGINE-SPIN-REST.
+- **status:** open.
+
+<a id="wheel-depth-in-corner"></a>
+
+### A wheel sent into a corner goes deeper into a surface than the design allows (random machines, 1 January 2027)
+
+- **source:** seen by the builder of the cylinder repair `4e220e71`, measured again for ENGINE-RANDOM-MACHINES.
+- **summary:** a wheel of 0.3 m radius, 0.12 m thick and 1 kg slides at 2.1 m/s into the corner of a floor and two walls. Lying flat it goes 7.3 mm into a surface, set down on its rim at 40 degrees 8.2 mm. [Physics Core §7](../../docs/design/physics-core-and-soa.md#game-grade-envelope) allows 5 mm.
+- **evidence:** the deepest of 24 directions, 15 degrees apart. A Weight and a can in the same corner stay below 3.8 mm.
+- **not changed by the repairs:** 7.29 and 8.14 mm without those of ENGINE-RANDOM-MACHINES, 7.26 and 8.20 mm with them.
+- **cause:** not traced.
+- **owner:** none yet; the contact of cylinders.
+- **status:** open.
+
+<a id="second-push-moves-nothing"></a>
+
+### Most second solves of Push change nothing that shows (random machines, 1 January 2027)
+
+- **source:** the cost analysis of ENGINE-RANDOM-MACHINES.
+- **summary:** where a contact has let go, its kept friction leaves Push and Push is solved a second time ([design](../../docs/design/physics-core-and-soa.md#let-go)). In a settling pile that friction is mostly too small to move anything.
+- **evidence:** a pyramid of 30 Weights, seven starts of 30 s each, about 3,300 second solves a start. In 78 % the friction moves no body by more than one rounding step of its place in the substep. In another 15 % it stays below the speed at which a part counts as resting, and in 7 % it is above it.
+- **seldom now:** these counts are from before `960eed6e`. Since then a contact counts as gone only when it is open as well, and in the same seven pyramids the worst tick holds no second solve. Nothing was counted again.
+- **what it could need:** a way to tell beforehand that the second solve changes nothing, without a threshold that lets a body be pulled along.
+- **owner:** none yet.
+- **status:** open, low.
+
+<a id="engine-solver-stall"></a>
+
+### ENGINE-SOLVER-STALL: solves of an almost straight bridge end early, and friction kept as a direction in space waits on it (random machines, 1 January 2027)
+
+- **what it delivers:** two changes together. The exact solver no longer stalls on a weak pivot, and friction is remembered as one direction in space (`45f80d48`, taken back on `random-machines`). Without the first, the second keeps a loaded bridge awake.
+- **source:** the bridge of `StoppedSolveTests.AStoppedSolveHoldsTheHingesOfALoadedBridge` from seed 3, which stays awake with `45f80d48`; traced in [R10 and R11](run-logs/spec-engine-random-machines.md).
+- **since the contacts of boxes keep their names** ([R14](run-logs/spec-engine-random-machines.md)): seed 3 has no stopped solve any more and sleeps, so the test takes other seeds. Solves still stop in 97 of 200 such bridges, and 34 are awake after 2 s (100 and 37 with the old names). None sags or falls. Everything below was measured with the old names.
+- **summary:** planks hinged in an almost straight line between two fixed posts and loaded with boxes keep trembling, because one exact solve after another ends early as a stall. At rest the state handed back leaves contacts closing at up to 18 mm/s, and while boxes land up to 0.54 m/s (below). A player would see the bridge stay awake and, close up, tremble.
+- **during a landing it is much worse, and a player sees nothing of it** ([R15](run-logs/spec-engine-random-machines.md)). The six starts of the test, every stopped solve read: 139 stops, all stalls, all finished from the loads reached. In 11 a contact or hinge is left moving more than 0.01 m/s past its target, all in the first 37 substeps. From 0.25 s on none is above 0.00004 m/s.
+
+  | Start | Most that a stopped solve leaves, m/s | Widest hinge, mm | Stops |
+  | --- | --- | --- | --- |
+  | 0 | 0.018 | 0.032 | 1 |
+  | 1 | 0.116 | 0.212 | 3 |
+  | 2 | 0.002 | 0.001 | 109 |
+  | 6 | 0.038 | 0.017 | 15 |
+  | 9 | 0.543 | 0.945 | 7 |
+  | 10 | 0.001 | 0.002 | 4 |
+
+  After 2 s every hinge is shut again (0.000 mm).
+- **start here: start 9, substep 23, Push.** The stalled solve hands back a state that is worse than the one it was given: 0.276 m/s missed on entry, 0.543 after it. Relax, which stalls too, brings that to 0.064.
+  - The bodies: four planks of 1.089, 0.354, 1.155 and 0.640 kg from left to right, and on each the box that lands on it, 15.954, 13.263, 0.224 and 3.059 kg, at 0.23 to 0.31 m/s.
+  - The row that misses by 0.543 is the upright row of the hinge between planks 3 and 4. The one between planks 2 and 3 misses by 0.230, the one at the right post by 0.131.
+  - The loads that the solve returns, in N·s for the substep: along the line every hinge pulls with 3,237 (6,018 in Relax). The upright hinge rows carry, from left to right, 2.95, 1.11, 0.49, 0.15 and 0.22; the corners of the four boxes together 2.69, 1.30, 0.11 and 0.57. So the pull along the line is a thousand times what the bridge carries, and the smallest error in it outweighs the upright loads. Start 1, substep 23, shows the same with a pull of 353.
+  - To read it again: replay the substep as that test does, and print the rows of the view.
+- **evidence:** 30 bridges, 8 s each: 26.2 stalls in 1,000 solves, and 1,497 of the 2,019 stopped solves leave a row missed by more than 1 mm/s. Seed 3 does not sleep in 8 s. In the other scenes stalls are rare: 0.1 in 1,000 in a heap of 40 balls, none in the pyramid or in the random machines.
+- **cause, traced:** in such a line one hinge row is almost dependent on the others. Eliminating by it makes the running magnitude of the contact rows behind it about 4,000 times larger than the rows. The rank decision measures by that magnitude, and a front looks only at the part of a row on its own body. It throws away parts of up to 4 % of a row that is independent as a whole. The face is then solved wrongly, the loads go downhill, and a face from before comes back. It is no tie, and the friction memory of `45f80d48` gives no inconsistent row; it only brings seed 3 into such poses.
+- **friction memory, open again:** the friction of a contact is kept from one substep to the next as two numbers along two directions. The directions are chosen anew from the normal in each substep, and a tilt of less than a degree makes them change places. What held a body along x then pushes it along z. Seen before `45f80d48`:
+  - a box pushed along x on a level box gets 6 mm/s along z at once;
+  - a cube on a box, on a 15° ramp that faces a corner of the room, slips 6 mm in a minute;
+  - a ball held on a loose plate on a 2° ramp is turned across the ramp;
+  - walls of thirty Dominoes stand 5 to 36 mm out of their plane a second after they land, and a wall of flat boxes 2.4 mm. Another 0.75 mm of the flat boxes came from the landing itself and stayed with the repair.
+  - The tests for these came with `45f80d48` and left with it; the patch holds them. They are `ABoxPushedAlongXGetsNoSpeedAlongZ`, the 135° row of `AStackOnARampWithinItsFrictionAngleDoesNotCreep`, `ABallHeldByItsRollingResistanceOnALoosePlateIsNotTurnedAcrossTheRamp` and `AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands`.
+- **tried in the solver, all three dropped** (figures in R10 and R11):
+  - *Attempt 1:* never drop such a part. Bridges: 3.4 stalls in 1,000, and seed 3 sleeps at tick 188.
+  - *Attempt 2:* the same, and rank measured by the row's own norm. Bridges: none, and all 30 sleep.
+  - Both break `RedundantContactTests`. Of 1,000 leaning stacks only 3 end early, where the solver as it is ends 178. But in one of the 3 two boxes are left approaching at 0.15 m/s instead of 8.8 mm/s at most, and a stack gains 43 mJ in the next second instead of 0.1 mJ. Traced: the face is right there and its loads are inaccurate.
+  - *Attempt 3:* attempt 2, its loads refined up to six times against the rows as given, and the best state handed back on a stop. This cures the leaning stacks and the bridges. In 48 heaps of 40 balls it leaves 104 rows missed by more than 1 mm/s where the solver as it is leaves 93, and 8 of them by more than 30 mm/s where there is none today. Ordinary machines cost up to 13.6 % more.
+- **what it could need:** a way that the weak hinge row does not enlarge the rows behind it, for example by eliminating it on another body. Not tried. Judge heaps by 48 or more starts: on 12 starts attempt 3 looked nine times better than today, by chance.
+- **a second way in which the same solver loses time, without stalls: the chosen set of contacts turns over.** Measured in a wall of thirty thin Dominoes, one start, Debug ([R14](run-logs/spec-engine-random-machines.md)):
+  - In ticks 57 to 59 a tick costs 1,350 to 2,020 million instructions. In each tick about 250 rows leave the set that carries and about 270 join it, while only 9 to 18 of the 800 contact points of the tick's four substeps have a new name. So it is not new contacts that cause it.
+  - A substep has about 200 contact points on 30 bodies, far more than are needed to hold them.
+  - A pyramid of 30 Weights behaves the same way: 320 million a tick, before and after the contacts of boxes got lasting names.
+  - *An idea to test, not a finding:* when more contacts touch than are needed, the sharing of the load is not unique, and the chosen set changes at the smallest change of the loads. Two things might stop that: a rule that prefers the set that carried in the last solve among equally good ones, or a tiny give in each contact, which makes the sharing unique.
+- **two tests to change with any cure that works:** in `StoppedSolveTests` nothing stops any more with attempt 3, so the precondition of the bridge test and the expected end of `AnExactSolveThatBreaksTheEnergyCertificateEndsByTheStopRuleAndLaunchesNoPart` no longer hold.
+- **patches** (not in git; in the worktree `lane-random-machines`, folder `.tools/random/`, and gone when that worktree is removed):
+  - `friction-direction-45f80d48.patch`; the commit is also on the branch `cylinder-extent`.
+  - `Solver.attempt1.clean`, `Solver.attempt2` with `FinalFace.attempt2`: whole files of attempts 1 and 2.
+  - `attempt3.patch`: attempt 3 without trace code, with its design text, but with an early finish of the refinement that does badly in the heaps (74 missed rows in 12).
+  - `Solver.trace4` with `Ascent.trace3`: all modes behind a switch. `LI_RANK=2 LI_REFINE=6 LI_STOP=1` is attempt 3 as measured.
+- **owner:** ENGINE-SOLVER-STALL, scheduled with the next solver slice, together with [ENGINE-LOADED-KICK](#engine-loaded-kick) and [ENGINE-SPIN-REST](../planning-artifacts/epics.md).
+- **status:** open.
+
+<a id="heap-stays-awake"></a>
+
+### A heap of balls in a tray often never sleeps (random machines, 1 January 2027)
+
+- **source:** found while the test of such a heap was examined in ENGINE-RANDOM-MACHINES ([R12](run-logs/spec-engine-random-machines.md)). Older than that slice.
+- **summary:** 40 pool balls dropped in five layers into a tray come to rest to the eye, but in two starts of three the heap is still awake after 20 s. Nothing shows, except in start 17, where one ball turns on its place.
+- **evidence:** 48 starts: 33 awake on the live engine `79bf418b`, 33 with the repairs of this slice, 25 with the friction memory of `45f80d48` too. From the 10th to the 20th second no ball moves more than 1.73 mm, except in start 17: 9.5 mm, with a ball that spins at 0.39 rad/s. That is more than the 8.9 mm the test allows; the test takes the first four starts.
+- **what it costs:** an awake heap takes 38 to 63 million instructions a tick, a sleeping one 1.0 (16 starts, Debug, 12 awake). That is about 2 to 3 ms of the 8.3 ms of a tick for as long as the game runs.
+- **no test asks for sleep now:** `RestingIslandTests.AHeapOfBallsInATrayFallsAsleep` did, from one start that slept by chance. It is now `AHeapOfBallsStaysInItsTrayAndComesToRest`. The repair brings the assertion back.
+- **to reproduce:** the starts of that test; start n sets every ball off by up to a fiftieth of its radius with `new Random(n)`.
+- **cause:** not traced as a whole. The friction memory is a part of it, as the 25 show.
+- **owner:** [ENGINE-SOLVER-STALL](#engine-solver-stall) for the friction memory, `ENGINE-HEAP-CREEP` for what creeps at rest, and [ENGINE-SPIN-REST](../planning-artifacts/epics.md) for spinning balls, whose acceptance already holds "a pile of balls sleeps".
+- **status:** open.
+
+<a id="thin-wall-cost"></a>
+
+### A wall of thirty thin Dominoes runs slowly until it sleeps (random machines, 1 January 2027)
+
+- **source:** the closing measurement of ENGINE-RANDOM-MACHINES, with the Domino of `594d2c55` ([R12 and R14](run-logs/spec-engine-random-machines.md)).
+- **summary:** thirty thin Dominoes laid as a wall stand, where the thick ones fall. Until they sleep, after about 1.4 s, a tick takes 710 to 790 million instructions on average (Debug) and 1,900 to 2,320 at worst. In Chrome the first 1.4 s of the Run take about 11 to 12 s of real time, at 0.05 to 0.17 of real time for most of it, and after that the wall keeps real time (three runs, 2 January 2027, Release build of `dd26ff00`, load average of the Mac 23 to 55). The page says "Running slowly" meanwhile. What a quiet Mac does was not measured.
+- **first acceptance figure of the next solver slice:** this wall in Chrome. To repeat it, serve a Release bundle with `tools/Preview`, copy [the script](evidence-random-machines/chrome.ts.txt) to `.tools/chrome-pace/chrome.ts` and run `npx --yes --package=tsx@4.23.15 tsx .tools/chrome-pace/chrome.ts http://127.0.0.1:<port>/ 25 .tools/chrome-pace/out _bmad-output/implementation-artifacts/evidence-random-machines/wall_live.save`. It prints the speed of each second. `wallhit10.save` beside it is the wall of 10 that a ball hits.
+- **160 million a tick was too high a limit:** it was assumed to be what the browser manages in 8.3 ms. The wall of 10 that is hit stays below 106 apart from short stretches, and still fell to 0.7 to 0.9 of real time on the loaded Mac.
+- **what a player usually builds is cheaper:** a chain of 20 that a ball knocks over, and towers and walls of 6, 10 and 15 that lie. None has a tick above 97 million ([table](run-logs/spec-engine-random-machines.md)). The chain and the wall and tower of 10 keep real time in Chrome.
+- **a wall of 10 that a ball hits stays awake** (15 s watched from three starts with these names and with the old ones, 30 s with these), and goes on costing 42 to 106 million a tick, with single stretches of 5 to 7 ticks above 160. The wall lies still. The ball rests against it and turns on its place at 3 to 10 mrad/s, which the rest rule counts as moving. That is [ENGINE-SPIN-REST](../planning-artifacts/epics.md).
+- **cause of the big wall, traced in part:** Dominoes that lie flat on each other touch in far more points than are needed to hold them, and the solver changes the set that carries again and again. The measurements are in [ENGINE-SOLVER-STALL](#engine-solver-stall), under "the chosen set of contacts turns over". Why the set changes is not proven.
+- **what the slice did about it:** the contacts of two boxes keep their names while the boxes rock. Before, a tick renamed 188 points on average in this wall, now 12. That takes a part of the cost away: 950 to 1,370 million a tick before, 710 to 790 now.
+- **also seen:** in the first second the eight walls stand up to 2.3 mm out of their plane (live engine 2.4 mm), and 0.6 mm with the friction memory of `45f80d48`. That part belongs to [ENGINE-SOLVER-STALL](#engine-solver-stall).
+- **owner:** an engine slice of its own, next in line (coordinator, 1 January 2027). The thin Domino is published before it, on the condition that the chain and the walls of up to ten run in about real time in Chrome. The coordinator took the figures above as meeting it (2 January 2027): at 0.7 to 0.9 a player sees a slightly slow Run.
+- **status:** open.
+
+<a id="rim-in-corner-awake"></a>
+
+### Weights and cans set down on their rim in a corner often never sleep (random machines, 1 January 2027)
+
+- **source:** seen by the builder of the cylinder repair `4e220e71`, measured again for ENGINE-RANDOM-MACHINES.
+- **summary:** a Weight or a can slides on its rim, at 40 degrees, into the corner of a floor and two walls. After 10 s about half are still awake. They still lean, and turn on at up to 3.2 rad/s; the fastest moves at 0.26 m/s.
+- **evidence:** of 24 directions each, 10 Weights and 11 cans are awake, and 2 of 24 wheels. Lying ones sleep. Of the standing ones one Weight does not; that is another fault, traced in [the entry on a cylinder deep in another solid](#cylinder-deep-in-a-solid).
+- **hardly changed by the repairs:** without those of ENGINE-RANDOM-MACHINES 11 Weights, 13 cans and 2 wheels are awake, the fastest at 0.32 m/s.
+- **cause:** not traced. [ENGINE-SPIN-REST](../planning-artifacts/epics.md) is near it, but these turn about a slanted axis and not on one point.
+- **owner:** none yet; look at it with ENGINE-SPIN-REST.
 - **status:** open.
 
 ### A settling pile of 256 bodies is 20 to 110 times too slow for a running game (strong parts, 30 December 2026)

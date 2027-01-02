@@ -23,7 +23,7 @@ Nothing is deliverable now: every step is **blocked on the engine programme (own
 
 The ledger entry also retains the CAT-014 acceptance, of which one item is open and one is decided:
 
-1. **Lever loading against a matched Basketball** (CAT-014: "Domino/lever loading against a matched Basketball control"). The Domino half is executed; the lever half has no Basketball striker. Tests only (row A4); no capability is missing.
+1. **Lever loading against a matched Basketball** (CAT-014: "Domino/lever loading against a matched Basketball control"). The Domino half is executed, and both balls topple it (owner decision 24bc); the lever half has no Basketball striker. Tests only (row A4); no capability is missing.
 2. **Buoyancy** (CAT-014 lists the field). For this identity it is the declared ambient lift (owner decision 24, 23 November 2026), and the field is delivered: the ball declares an ambient load with zero lift (`BowlingBallElementDeclaration.cs:61`–`:62`). Sinking in a liquid is acceptance of [ENGINE-LIQUID](../../../_bmad-output/planning-artifacts/epics.md#story-engine-liquid-conserved-liquid-inventory-head-driven-flow-and-immersion), which cites this part (row A6); it does not hold this identity open.
 
 After row A4 the identity has no delta from `bowling` and closes by a recorded check in the "Cargo" closure review ([delivery batches 2a](../invest/delivery-batches.md#2-duplicate-closures)).
@@ -46,7 +46,7 @@ Probe of 22 November 2026. "Opened" means the test body was read for this spec; 
 
 | Capability the row needs | Status | Symbol | Test |
 | --- | --- | --- | --- |
-| Declared mass and moments decide momentum transfer, independent of radius | present | the shared contact rows solved by the island kernel (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs`, `IslandKernel.cs`) | `WorkshopPhysicsEngineTests.RollingStrikeTopplesTheDominoOnlyWithTheHeavierMass` (`CuriousContraptions.tests/WorkshopPhysicsEngineTests.cs:710`, opened) |
+| Declared mass and moments decide momentum transfer | present | the shared contact rows solved by the island kernel (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs`, `IslandKernel.cs`) | `WorkshopPhysicsEngineTests.ABallThatRollsOffARampTopplesAStandingDomino`; `WorkshopPhysicsLawTests.ARollingBowlingBallPushingARestingBasketballBringsBothToRestTogether` |
 | Sphere contact with declared restitution | present | `WorkshopCollisionKernels.CollideSpherePlane` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:293`) | `WorkshopPhysicsEngineTests.DroppedFromThreeMetresEachBallReboundsToESquaredHOfItsDeclaredBounce` (`:408`, opened) |
 | Loading a hinged beam by impact | present | `CuriousContraptions.Simulation/Rows/JointRowAssembly.cs` | `ImpactLeverTests.AlignedBowlingBallImpact_FlingsPayloadUpward` (`CuriousContraptions.tests/ImpactLeverTests.cs:73`) |
 | Rolling resistance and ambient drag, the drag scaled by the atmosphere preset | present | `ContactRowAssembly.RollingBlock` (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs:310`); `ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:95`) | `BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment` (`CuriousContraptions.tests/BalloonTests.cs:171`, opened, row `bowling`) |
@@ -75,7 +75,7 @@ Point of truth: [element-188](../requirements.md#element-188) and [CAT-014](../r
 
 ### Behaviour and numbers
 
-- **Work comes from mass, not size.** A ball rolling at 0.7 m/s carries momentum m·v and, rolling without slip, kinetic energy 0.7·m·v² (0.5 translation plus 0.2 rotation for a solid sphere). At 4 kg: 2.8 kg·m/s and 1.37 J. At 1 kg: 0.7 kg·m/s and 0.34 J. The delivered theory sets the mass to 1 or 4 kg at each of the two radii (0.34 and 0.28 m): 4 kg topples the Domino at either radius, 1 kg at neither. The radius changes nothing, so drawn size supplies no work.
+- **Work comes from mass, not size.** A ball rolling at 0.7 m/s carries momentum m·v and, rolling without slip, kinetic energy 0.7·m·v² (0.5 translation plus 0.2 rotation for a solid sphere). At 4 kg: 2.8 kg·m/s and 1.37 J. At 1 kg: 0.7 kg·m/s and 0.34 J. Drawn size is in neither figure, so it supplies no work. Both balls topple a stock Domino (owner decision 24bc), so the Domino does not show the difference; the lever (row A4) does.
 - **Rebound.** Rest height −0.46 + 0.28 = −0.18 m; a 3 m release falls 3.18 m; first apex 0.14² × 3.18 = 0.062 m (the Basketball's is 0.944 m).
 - **Lever.** In the delivered lever scene (`ImpactLeverTests.cs:75`–`:77`, opened) the lever is at y = 3 m, the Basketball payload rests on the arm at centre height 3.46 m, so the arm's top is at 3.46 − 0.34 = 3.12 m, and the striker is released at 6 m. The Bowling ball falls 6 − (3.12 + 0.28) = 2.60 m and arrives with m·g·h = 4 × 9.81 × 2.60 = 102 J. A 1 kg Basketball released from the same point falls 6 − (3.12 + 0.34) = 2.54 m and arrives with 1 × 9.81 × 2.54 = 24.9 J, a quarter of the work. That difference is what row A4 must show.
 - **Buoyancy in a liquid (ENGINE-LIQUID's scenario).** At D2's 16 kg/m³ the ball displaces (4/3)π × 0.28³ × 16 = 1.47 kg against its own 4 kg and sinks.
@@ -85,7 +85,7 @@ Point of truth: [element-188](../requirements.md#element-188) and [CAT-014](../r
 
 | # | Given / When / Then | Test | Control and boundary | State |
 | --- | --- | --- | --- | --- |
-| A1 | A rolling strike topples a Domino only with the heavier mass, at either radius | `WorkshopPhysicsEngineTests.RollingStrikeTopplesTheDominoOnlyWithTheHeavierMass` | 1 kg rows at both radii; maximum tilt above 60° only for 4 kg | executed |
+| A1 | It topples a standing Domino when it rolls into it or drops on its edge (owner decision 24bc) | `WorkshopPhysicsEngineTests.ABallThatRollsOffARampTopplesAStandingDomino`; `ABallThatRollsIntoADominoOrDropsOnItsEdgeTopplesIt` | without a ball the tile stands | executed |
 | A2 | Dropped on the bench it barely rebounds and rests at 0.28 m | `WorkshopPhysicsEngineTests.DroppedBowlingBallBarelyReboundsAndRestsAtItsOwnRadius` (`:393`); `DroppedFromThreeMetresEachBallReboundsToESquaredHOfItsDeclaredBounce` | the Basketball row of the same theory | executed |
 | A3 | It loads a lever and flings the payload | `ImpactLeverTests.AlignedBowlingBallImpact_FlingsPayloadUpward` | `DepthMissControl_PayloadRemainsUndisturbed`; `PivotHitControl_PayloadRemainsUndisturbed` | executed |
 | A4 | A Basketball striker in the same lever scene flings the payload visibly lower | planned `ImpactLeverTests.ABasketballStrikerFlingsThePayloadLowerThanTheBowlingBall` (defined in [CAT-014 §5](CAT-014-bowling.md#5-acceptance-outline): highest point differs by at least 0.3 m; two runs with one striker agree within 0.05 m; 2 s per run) | as defined there | planned, tests only; blocked on the engine programme (owner decision 3a) and run after it (owner decision 22) |
