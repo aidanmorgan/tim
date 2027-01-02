@@ -17,7 +17,7 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 |---|---|
 | First, on main as `6342a2bb` | the asynchronous rules that are `warning` in `.editorconfig`, CA1851 and CA5392 |
 | Second | IDE0040, IDE0251 and IDE0330 on; the free blocking waits repaired; `.claude/rules/csharp.md` |
-| Third, this slice (`csharp-rules-2`) | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); IDE0031 and IDE1006 on; the free switches over enums (IDE0010, IDE0072); the free findings of CA1802, IDE0004 and IDE0062; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
+| Third (`csharp-rules-2`), on main as `2390e466` | a test through `RunEngine` that the sampler is disposed before the header is written and that its failure is reported when the run fails (`573d5184`); IDE0031 and IDE1006 on; the free switches over enums (IDE0010, IDE0072); the free findings of CA1802, IDE0004 and IDE0062; names of enum values are read in one place, `ClosedSet`, and a lint rule refuses the raw calls |
 | When the held files are free, with one full round | the findings under "What still holds a rule off"; IDE0004, IDE0010, IDE0044, IDE0062, IDE0072 and CA1802 go on, each in the commit that brings it to zero |
 
 These parts are slices of their own. None of them has started:
@@ -189,4 +189,17 @@ VSTHRD110 does not see `_ = ServeAsync()` in `Join` (`ui/WorkshopPresses.cs`) or
 - On the merge of 49272c4d into `csharp-rules-2`, before its commit: the five strict builds without a warning; the maintainability gate with 0 violations; `tools/LifecycleContract` with 474 checks and 0 failures; 34 affected test classes with 2,872 passed, 0 failed, 0 skipped (2,362 in 16 classes of `CuriousContraptions.tests`, 416 in 14 of `tools/E2eRunner.Tests`, 94 in 4 of `tools/Coverage.Tests`); the policy harness with 78 passed. The rules found one line in main's new code, `ui/WorkshopNumbers.cs` 331 (IDE0031), and it is repaired.
 - On the merge of e86f6088, before its commit: the strict builds without a warning; the maintainability gate with 0 violations; `tools/LifecycleContract` with 474 checks and 0 failures; the policy harness with 78 passed. The rules found nothing in the code of 8eb0eeaa and e86f6088; the one place that needed work was the merge conflict in `ui/WorkshopNumbers.cs`, which took main's text.
 - Five classes ran on that merge, with 1,678 passed, 0 failed, 0 skipped: `BundleValidatorTests` (86), and `PalettePlacementTests`, `PresentationRouteTests`, `CSharpStaticGateTests` and `WireSchemaGuards` (1,592 together). They hold the new and repaired cases and the gates that read the compiler logs. No other class ran before the commit. The full round on the commit covers the rest, and the slice is not ready to push without it.
-- The round and the Chrome checks stand in the hand-back.
+- The full round on `2390e466`, run by the coordinator (run `20270101T215120.4697700Z-a9916bd5`): 13,660 passed (12,291 + 451 + 142 + 748 + 28), 0 failed, 0 skipped, no pass reused. 13 browser tests are deferred.
+- On `2390e466`, locally: the Release publish ended without a warning or a crash of Godot, and the pack check passed on the `godot.pck` that the publish writes.
+- In Chrome, against that local build, with no error or warning in the console:
+  - the smoke playtest, 5 of 5;
+  - the handles of Move, Turn and Resize, 14 of 14: they show on the part, can be dragged, and are gone when another part is chosen. A second press straight after that choice took no handle in five tries of each kind. The presses were sent without a pause; that they fell into one frame was not measured;
+  - a speed that cannot be read, typed early in a Run, 5 of 5: the line names the range, and after a click beside the part it speaks of the Run again. The machine was already running by then: it starts in less than 0.1 s, and the script needed 0.7 s to type. So Chrome did not show the same path while the machine still starts.
+
+  Before these passes the handles script failed once and the other script twice. The faults were in the scripts, which read too small a part of the panel and missed a single digit; the pictures showed the game right each time. No file of the tree changed.
+
+# Approval and publication
+
+As the coordinator reported them on 2 January 2027: the blind review passed, the informed review gave SnapshotApproval, and the review of the unused members (`spec-unused-csharp.md`) passed, all for `2390e466`. GitHub Pages deployed that commit (run 53208995886, build mark 639344411677205181).
+
+The coordinator played the live page on 2 January 2027, in Chrome through Playwright and with a person's controls only: the playtest passed 28 of 28 at about 60 frames a second, without a console error, and the handles of Move, Turn and Resize passed 14 of 14. **The third part is published and its live playtest passed.**

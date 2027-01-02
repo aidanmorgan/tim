@@ -9,12 +9,12 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>CuriousContraptions.Tests</RootNamespace>
   </PropertyGroup>
-  <!-- The same versions as in CuriousContraptions.tests, so that one test round reads the same listing and report from every test program. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
-    <PackageReference Include="xunit.v3" Version="3.2.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <!-- Scores the cognitive complexity of the recorded compiles (CSharpStaticGateTests.Complexity.cs). Downloaded only: nothing compiles with it. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Scores the cognitive complexity of the recorded compiles (CSharpStaticGateTests.Complexity.cs). Downloaded only: nothing compiles with it.
+         NuGet takes the version of a download from here and not from Directory.Packages.props. -->
     <PackageDownload Include="SonarAnalyzer.CSharp" Version="[10.38.0.16364]" />
   </ItemGroup>
   <ItemGroup>
