@@ -49,35 +49,42 @@ public partial class Workshop
         return true;
     }
 
-    /// <summary>Sends what waits, one after the other. The next one goes here and nowhere else.</summary>
+    /// <summary>Sends what waits, one after the other. The next one goes here and nowhere else. What fails outside the sending itself is
+    /// reported too, and the next one is still sent.</summary>
     private async Task ServeWishesAsync()
     {
-        while (_runWishes.TryTakeNext(out var next))
+        while (_runWishes.TryTakeNext(out var next)) await UnwaitedAsync(() => ServeWishAsync(next));
+    }
+
+    /// <summary>Sends one wish. Whatever fails, its turn is over and it has an answer.</summary>
+    private async Task ServeWishAsync(RunWish wish)
+    {
+        var taken = false;
+        if (wish.Kind == WorkshopCommandKind.Reset) _refusal = null;
+        try
         {
-            var taken = false;
-            if (next.Kind == WorkshopCommandKind.Reset) _refusal = null;
-            try
+            if (IsWorthSending(wish))
             {
-                if (IsWorthSending(next))
-                {
-                    TellWish(next.Kind);
-                    var answer = SendAsync(next);
-                    ShowMachineControls();
-                    taken = await answer;
-                }
-                // Its own words still stand there when no answer has replaced them.
-                else if (_wishTold == (next.Kind, _status.Said)) ReconcileCommittedUi();
+                TellWish(wish.Kind);
+                var answer = SendAsync(wish);
+                ShowMachineControls();
+                taken = await answer;
             }
-            catch (Exception error) { HandlerFailed(nameof(ServeWishesAsync), error); }
-            _runWishes.Answered(taken);
+            // Its own words still stand there when no answer has replaced them.
+            else if (_wishTold == (wish.Kind, _status.Said)) ReconcileCommittedUi();
+        }
+        catch (Exception error) { HandlerFailed(nameof(ServeWishAsync), error); }
+        finally { _runWishes.Answered(taken); }
+        try
+        {
             if (_workshopUiRemoved) _runWishes.Close();
             else
             {
-                if (next.Control is { } control) AnswerRunControl(control);
+                if (wish.Control is { } control) AnswerRunControl(control);
                 ShowMachineControls();
             }
-            next.Answer.SetResult(taken);
         }
+        finally { wish.Answer.SetResult(taken); }
     }
 
     /// <summary>Every wish goes to the machine, which alone knows whether it runs: what the page last drew can be older. Only a rope that the

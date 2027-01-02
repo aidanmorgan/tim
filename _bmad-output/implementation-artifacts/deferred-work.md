@@ -2181,6 +2181,19 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - **owner:** the implementer of part 2.
 - **status:** open.
 
+<a id="run-loop-without-owner"></a>
+
+### The worker's run loop has no owner that can await it (csharp-quality-rules, 2 January 2027)
+
+- **source:** the reviews of `cb3745f6` in [csharp-quality-rules](spec-csharp-quality-rules.md).
+- **summary:** `CuriousContraptions.Simulation/Program.cs` drops the task of `RunLoop` in two places. The loop catches its own failure, so nothing is lost silently. What is missing is an owner that can await it, and that touches how the worker pauses, resets and ends.
+- **evidence:** lines 191 and 195 of that file, `_ = RunLoop(RunTick.TakeOwnership())`.
+- **cause:** the lint rule `no-dropped-task` goes by the name of the method, and this one does not end in `Async`.
+- **repair:** an owner for the task. The C# gate, which knows types, refuses a discarded Task or ValueTask whatever the method is called, and replaces the lint rule. The two discards of `ContinueWith`, in `engine/gpu/BrowserWorkshopClient.cs` and `tools/E2eRunner/ChildProcess.cs`, get a form that the gate accepts. There is no list of exceptions.
+- **destination:** commit 3 of that slice, the next one.
+- **owner:** the implementer of that slice.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet

@@ -4,15 +4,24 @@ severity: error
 message: 'No task behind a discard. Put it where its owner can await it.'
 note: 'If nobody can await the task, its failure is lost (decision 24az). Keep it in a field, hand it to the owner that keeps such tasks, or await it. VSTHRD110 refuses a task that is not even discarded. A task from a method whose name does not end in Async needs the type of the value and is not read here.'
 utils:
+  # The function that the value comes from, and not one that is named in its arguments.
   starts-task:
     any:
       - kind: invocation_expression
         has: { field: function, regex: '(Async(<.*>)?|(^|\.)Task\.Run(<.*>)?|(^|\.)Task\.Factory\.StartNew(<.*>)?)$' }
-      - kind: conditional_access_expression
+      - kind: invocation_expression
         has:
-          stopBy: end
-          kind: invocation_expression
-          has: { field: function, regex: 'Async(<.*>)?$' }
+          field: function
+          kind: member_access_expression
+          all:
+            - has: { field: name, regex: '^ConfigureAwait$' }
+            - has: { field: expression, matches: starts-task }
+      - kind: conditional_expression
+        any:
+          - has: { field: consequence, matches: starts-task }
+          - has: { field: alternative, matches: starts-task }
+      - kind: parenthesized_expression
+        has: { matches: starts-task }
 rule:
   any:
     - kind: assignment_expression

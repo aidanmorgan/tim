@@ -15,9 +15,10 @@ The C# rules that were still off go on, and the code that they refuse is repaire
 |---|---|
 | 1 | VSTHRD002 (a wait that blocks a thread) goes on. A guard refuses members without a use, and the six known ones are deleted |
 | 2 | VSTHRD110 (a task that nobody keeps) goes on with its repairs in `ui/`, and a lint rule refuses `_ = SomethingAsync()` |
-| 3 | Writable static state goes, with a rule that refuses it |
-| 4 | Typed identities in place of the raw `ulong` ones of the memory layout |
-| 5 | IDE0004 (casts that do nothing), if it runs in the build without false alarms |
+| 3, open | The task of the worker's `RunLoop` gets an owner that can await it. The C# gate refuses a discarded Task or ValueTask by its type, in place of the lint rule, and the two discards of `ContinueWith` are rewritten ([deferred work](deferred-work.md#run-loop-without-owner)) |
+| 4 | Writable static state goes, with a rule that refuses it |
+| 5 | Typed identities in place of the raw `ulong` ones of the memory layout |
+| 6 | IDE0004 (casts that do nothing), if it runs in the build without false alarms |
 
 # Blocking waits
 
@@ -29,15 +30,16 @@ The C# rules that were still off go on, and the code that they refuse is repaire
 
 # Tasks that nobody keeps
 
-VSTHRD110 refuses a call whose task is dropped. The lint rule `no-dropped-task` refuses the same behind a discard, by name: a method that ends in `Async`, `Task.Run` and `Task.Factory.StartNew`. A task from a method with another name needs the type of the value and is not seen.
+VSTHRD110 refuses a call whose task is dropped. The lint rule `no-dropped-task` refuses the same behind a discard, by name: a method that ends in `Async`, `Task.Run` and `Task.Factory.StartNew`, also behind `?.`, in either branch of a `? :` and before `ConfigureAwait`. A task that is only named in an argument is not meant. A task from a method with another name needs the type of the value and is not seen.
 
 - `Workshop.Keep` is the one owner of what a press begins and nothing else waits for: the two lines, the overdue Cancel, and what the browser is asked while the page goes on. `Workshop.Unfinished` ends when all of it has. A task that failed stays in it, so its failure reaches whoever awaits it.
-- The page is taken down by Godot in a method that cannot wait, so nothing awaits `Unfinished` there. The player sees a failure all the same: every one of these tasks catches its own, logs it and shows it on the status line (`HandlerFailed`).
+- The page is taken down by Godot in a method that cannot wait, so nothing awaits `Unfinished` there. The player sees a failure all the same: every one of these tasks catches its own, logs it and shows it on the status line (`HandlerFailed`). `CancelOverdueAsync` has its own way: it logs through `WorkshopUiFailure.Report` and shows the failure only as long as the player still waits for the overdue change.
+- Each turn of the two lines stands behind a boundary of its own (`UnwaitedAsync`). If the page fails outside the press or the command itself, for instance while it draws its controls after the answer, that is reported, the turn is over, the press has its answer, and what waits behind it still gets its turn.
 - A caller that only asks gets no task back: `AskToBuild`, `AskMachine`, `Wish` and `Join`. Whoever needs the answer has `Ask`, `AskToBuildAsync` or the `Answer` of the press or the wish. The order of the calls in `ToggleRun`, `CompletePointerEdit` and the lines is as it was.
 - The tasks that had a place already keep it: `Startup`, `Choosing`, `Ticking`, `FineScroll`, the saves.
 - `RootOnlyServer` in `IdentityTests` keeps its accept loop and awaits it when it is disposed.
-- Two discards of `ContinueWith` stay, in `BrowserWorkshopClient` and `ChildProcess`: the continuation is itself what reads the failure.
-- `CuriousContraptions.Simulation/Program.cs` drops `RunLoop` twice. The loop reports its own failure, and the repair changes the worker, so it is not part of this commit.
+- Two discards of `ContinueWith` stay for now, in `BrowserWorkshopClient` and `ChildProcess`: the continuation is itself what reads the failure. Commit 3 rewrites them.
+- `CuriousContraptions.Simulation/Program.cs` drops `RunLoop` twice. The loop reports its own failure, and the repair changes the worker, so it is not part of this commit. It is open, as commit 3 of the table.
 
 # Members without a use
 
@@ -93,4 +95,5 @@ Two that had no reader have one now. `Program.Running` of the web page holds the
 - 2 January 2027, after the repairs of the first commit: the five strict builds have 0 warnings and 0 errors, `EveryMemberHasAUse` names nothing and its planted cases pass, `lint:check` is in order, and the coupling check has 0 violations.
 - 2 January 2027, reviews of f11b53df: the informed one passed, the blind one failed the check for unused members (an assignment as a whole body, a promise kept by a derived class, two programs with the same names). Repaired with the merge of 6d17d89f; the same checks pass. They ran outside TestRound, so no saved run names their totals; the full round replaces them.
 - 2 January 2027, second commit: VSTHRD110 named the 28 calls in `ui/` before their repair, and `no-dropped-task` the 10 discards in `ui/` and `IdentityTests`. After it both name none. The second reviews of f622e8fc had two points on the check for unused members, `a?.Member = x` and the exact `Dispose`, which are repaired here.
+- 2 January 2027, reviews of cb3745f6 and 6caa325f: both passed, with one closing repair. A failure outside a press or a command left its line occupied for ever, and nobody heard of it; two tests showed that before the repair. `no-dropped-task` took `_ = cache?.Use(() => LoadAsync())?.Length` for a dropped task, and missed one in a branch of `? :` and one before `ConfigureAwait`; the planted cases showed all of that before the repair. The form that the review named, without the last `?.`, was accepted before too.
 - Still to run: the full round, the strict web build, the Chrome check, and the live playtest after the push.

@@ -462,6 +462,57 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
     });
 
+    /// <summary>A failure that has no words, so the page fails once more when it wants to log it. No Run produces that: the page already catches
+    /// a failure to show one, so the log is the only step after a press that can still fail.</summary>
+    private sealed class FailureWithoutWords : Exception
+    {
+        public override string Message => throw new InvalidOperationException("this failure has no words");
+    }
+
+    /// <summary>A press fails, and the page fails again while it reports that. This is logged and shown, and the next press is done. failure:
+    /// the line stays occupied for ever, so every later press waits without a word.</summary>
+    [Fact]
+    public void APressIsDoneAlthoughThePageFailedAfterTheOneBeforeIt() => InTurn(() =>
+    {
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var broken = scene.Ask(_ => throw new FailureWithoutWords());
+            Assert.False(Finished.Value(broken));
+            Assert.Contains("this failure has no words", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
+            Assert.Equal(WorkshopRejectionWords.Defect, Status(scene));
+
+            Assert.True(Finished.Value(scene.Ask(_ => Task.FromResult(true))));
+            Ended(scene.Unfinished);
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>The machine answers Pause, and the page cannot draw its controls after it because one of them is gone. That is logged and shown,
+    /// and Resume, which waited behind it, is still sent. failure: the machine takes no command any more, not even the way back.</summary>
+    [Fact]
+    public void AMachineCommandIsSentAlthoughThePageFailedAfterTheOneBeforeIt() => InTurn(() =>
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Frame(scene);
+            var sent = client.Commands.Count;
+            client.HoldNextCompletion = true;
+            ActionButton(scene, "Pause").EmitSignal(Button.SignalName.Pressed);
+            ActionButton(scene, "Resume").EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal([WorkshopCommandKind.Pause], client.Commands.Skip(sent).Select(command => command.Kind));
+            ActionButton(scene, "Step").Free();
+            client.Complete();
+            Assert.Equal([WorkshopCommandKind.Pause, WorkshopCommandKind.Resume], client.Commands.Skip(sent).Select(command => command.Kind));
+            Assert.Contains(nameof(ObjectDisposedException), string.Join('\n', godot.Errors.Drain()), StringComparison.Ordinal);
+            Assert.Equal(WorkshopRejectionWords.Defect, Status(scene));
+            Ended(scene.Unfinished);
+        }
+        finally { Release(scene); }
+    });
+
     /// <summary>The smallest and the largest number that the page names for a setting may be set. failure: the page says "0 to 12" and refuses
     /// 0.</summary>
     [Fact]
