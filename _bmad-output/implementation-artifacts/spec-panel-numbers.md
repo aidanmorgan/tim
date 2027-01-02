@@ -20,7 +20,7 @@ Seven faults and two small ones, found by playing on 2 January 2027. The binding
 - **F3, Undo of a number.** The part stays chosen and its panel open, and the field is active with the whole number marked.
 - **F4, overlap.** Allowed. After a change of size, a move or a turn the line names both parts. The test is the one that placing uses. Parts that are joined at their mouths do not count. A rope that had to grow is told behind it.
 - **F5, − or + with a refused text.** Nothing is stepped, the line names the limits, the text stays marked in the active field. A typed number beyond the limit of a setting that takes its limit is no refused text: the limit is taken, and the step starts there.
-- **F6, − or + at a limit.** The line says the limit.
+- **F6, − or + at a limit.** The line says the limit. Where the same change also carries the part into another or makes a rope longer, one sentence says all of it: the limit, the other part, the rope. The change itself puts it together when it is done.
 - **F7, Menu.** Move, Turn and Remove stay where they are, and work.
 - **Small.** "no less than" in place of "at least"; the Counter's setting is named "Target count"; a number with more than three decimals shows two.
 
@@ -62,11 +62,13 @@ All in `CuriousContraptions.tests/PanelNumbersTests.cs`, through the page.
 | F3 with the keyboard in another field, untouched or with a text there | `UndoLeadsBackToItsNumberFromAnotherField` |
 | F4 by size and by move; control: clear of each other | `ThePageSaysWhenOnePartReachesIntoAnother` |
 | F4 and F1 when a rope also grows | `ALongerRopeTakesNoOtherWordsAway` |
-| F4 parts that are joined by a drag | `PartsThatJoinDoNotReachIntoEachOther` |
+| F4 parts that are joined by a drag | `PartsThatJoinDoNotReachIntoEachOther`; control: `PipesThatCrossReachIntoEachOther` |
 | F5 unreadable and beyond the limit, − and + | `AStepWithARefusedTextStepsNothing` |
 | F5 a setting that takes its limit, − and + | `AStepGoesOnFromTheLimitOfANumberBeyondIt` |
 | F6 both ends, a whole number too; control: one step off the limit | `AStepAtALimitSaysTheLimit` |
 | F6 a hold past a limit, of the setting and of the bench; the answer at once and late | `AHoldPastALimitSaysWhereTheNumberEnded` |
+| F6 with F4: a hold or another press past the limit, and into another part; the answer at once and late | `ALimitTakesNoWordsOfTheSameChangeAway` |
+| F6 while another setting is on its way, and in a Run | `AStepAtALimitWaitsForTheChangeBeforeIt`, `AStepPastALimitInARunSaysTheLimit` |
 | F7 with the menu and with the saves | `TheMenuMovesNoField` |
 | Small, decimals | `ANumberShowsTwoDecimalsAndKeepsItsValue` |
 

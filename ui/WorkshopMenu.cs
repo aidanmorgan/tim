@@ -57,6 +57,7 @@ public partial class Workshop
         row.AddChild(depth);
         depth.Stepped += Take;
         depth.Ended += Take;
+        depth.AtLimit += () => SayPastLimit(depth);
         return depth;
 
         void Take()

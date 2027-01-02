@@ -97,9 +97,9 @@ public partial class NumberRow : HBoxContainer
 
     /// <summary>A step has changed the number that is shown.</summary>
     public event Action? Stepped;
-    /// <summary>− or + was pressed at a limit, with true at the highest.</summary>
-    public event Action<bool>? AtLimit;
-    /// <summary>The player has finished with a new number.</summary>
+    /// <summary>− or + was pressed at a limit, and there is no new number.</summary>
+    public event Action? AtLimit;
+    /// <summary>The player has finished with a new number. <see cref="PastLimit"/> says whether − or + went on past its limit.</summary>
     public event Action? Ended;
     /// <summary>What was typed is no number, and the row shows its number again; or − or + was pressed on a text that is refused.</summary>
     public event Action? Unreadable;
@@ -162,7 +162,7 @@ public partial class NumberRow : HBoxContainer
                 _step = StepBy(direction);
                 if (_step == StepOutcome.Refused) button.Drop();
             };
-            button.LetGo += () => EndStep(direction > 0);
+            button.LetGo += EndStep;
             return button;
         }
     }
@@ -179,6 +179,19 @@ public partial class NumberRow : HBoxContainer
     }
 
     private StepOutcome _step;
+    /// <summary>The way in which the last step found the number at its limit: 1 or -1. 0 when it found room, or a number was typed since.</summary>
+    private int _pastLimit;
+
+    /// <summary>What the page says of the limit that − or + went on past, as long as the number stands there.</summary>
+    public string? PastLimit
+    {
+        get
+        {
+            if (_pastLimit == 0) return null;
+            var limit = _pastLimit > 0 ? Range.Maximum : Range.Minimum;
+            return Value == limit ? Called.Taken(_pastLimit > 0, limit) : null;
+        }
+    }
 
     private StepOutcome StepBy(int direction)
     {
@@ -195,18 +208,20 @@ public partial class NumberRow : HBoxContainer
         var from = Math.Clamp(Value, Range.Minimum, Range.Maximum);
         Value = NumberStep.Next(from, direction, Range.Minimum, Range.Maximum, Range.Finest);
         _field.Text = Words(Value);
+        var atLimit = Value == from;
+        _pastLimit = atLimit ? direction : 0;
         Stepped?.Invoke();
-        return Value == from ? StepOutcome.AtLimit : StepOutcome.Stepped;
+        return atLimit ? StepOutcome.AtLimit : StepOutcome.Stepped;
     }
 
     /// <summary>The press is over. A refused text goes on standing there, until the player types or leaves.</summary>
-    private void EndStep(bool up)
+    private void EndStep()
     {
-        var step = _step;
-        if (step == StepOutcome.Refused) return;
+        if (_step == StepOutcome.Refused) return;
+        var onlyAtLimit = _step == StepOutcome.AtLimit && Value == _last;
         _step = StepOutcome.Stepped;
         End();
-        if (step == StepOutcome.AtLimit) AtLimit?.Invoke(up);
+        if (onlyAtLimit) AtLimit?.Invoke();
     }
 
     /// <summary>Makes the field ready for the next number, with all that stands there marked.</summary>
@@ -325,9 +340,10 @@ public partial class NumberRow : HBoxContainer
         _field.AddThemeStyleboxOverride("focus", _active);
     }
 
-    public static NumberRow Of(string name, float value, NumberRange range, (Control Label, string Words) caption)
+    public static NumberRow Of(string name, float value, NumberRange range, Control label, NumberName called)
     {
-        var row = new NumberRow { Range = range, Caption = caption };
+        var caption = (Label: label, called.Words);
+        var row = new NumberRow { Range = range, Caption = caption, Called = called };
         row._field.Name = name;
         row._less.SetMeta("action_label", name + " −");
         row._more.SetMeta("action_label", name + " +");
@@ -337,6 +353,8 @@ public partial class NumberRow : HBoxContainer
     }
 
     public NumberRange Range { get; private init; }
+    /// <summary>What the page calls the number.</summary>
+    private NumberName Called { get; init; }
     /// <summary>The number the player has stepped to or finished typing.</summary>
     public float Value { get; private set; }
     public bool Editable
@@ -376,6 +394,7 @@ public partial class NumberRow : HBoxContainer
         var readable = true;
         if (IsTyping)
         {
+            _pastLimit = 0;
             readable = TryRead(_field.Text, out var typed);
             if (readable) Value = typed;
             _field.Text = Words(Value);
@@ -468,20 +487,22 @@ public partial class Workshop
 
     private NumberRow AddNumber(string name, float value, NumberRange range, Control label, NumberName words)
     {
-        var row = NumberRow.Of(name, value, range, (label, words.Words));
+        var row = NumberRow.Of(name, value, range, label, words);
         row.Unreadable += () => { _numberRefused = true; SayOfATypedNumber(new(words.Between(range), row, UntilTyped: true)); };
-        row.AtLimit += up =>
-        {
-            var limit = up ? range.Maximum : range.Minimum;
-            if (row.Value == limit) SayOfATypedNumber(new(words.Taken(up, limit), row, UntilTyped: false) { SetTo = limit });
-            // Otherwise the machine has taken another number already and has said why.
-        };
         row.Read += () => { if (_numberWords is { UntilTyped: true }) TakeBackWordsOf(row); };
         row.Dropped += () => _status.Say("The typed number is not taken."); // It confirms what the player did, and holds no news back.
-        row.Changed += () => { if (_numberWords?.SetTo != row.Accepted) TakeBackWordsOf(row); };
+        // Words about a limit that − or + went on past hold on when the machine takes that limit.
+        row.Changed += () => { if (row.PastLimit is null || row.Accepted != row.Value) TakeBackWordsOf(row); };
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
+    }
+
+    /// <summary>Says the limit that − or + went on past, for a number that no part is built with: of a Run, or the working depth. A setting has
+    /// its limit said by its change, with the other news of that (<see cref="ApplyDeclaredParametersAsync"/>).</summary>
+    private void SayPastLimit(NumberRow row)
+    {
+        if (row.PastLimit is { } limit) SayOfATypedNumber(new(limit, row, UntilTyped: false));
     }
 
     /// <summary>What the line says of the number in one row: that it is set to a limit, or, with <paramref name="UntilTyped"/>, what it must
@@ -489,8 +510,6 @@ public partial class Workshop
     /// read.</summary>
     private sealed record NumberWords(string Words, NumberRow? Row, bool UntilTyped)
     {
-        /// <summary>The limit that the player has stepped to. The words go on holding when the machine takes it.</summary>
-        public float? SetTo { get; init; }
         /// <summary>The sentence that says them on the line.</summary>
         public LineSentence? Sentence { get; set; }
     }

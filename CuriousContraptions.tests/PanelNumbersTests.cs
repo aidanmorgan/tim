@@ -222,17 +222,73 @@ public sealed partial class PalettePlacementTests
         {
             OpenPartAt(scene, "wall", new(x, 3, 0), Quaternion.Identity);
             Enter(scene, "width", from);
-            NextKey(scene);
             client.HoldNextCompletion = late;
-            var button = StepOf(scene, "width", way);
-            button.Hold();
-            for (var step = 0; step < 40; step++) button._Process(.1);
-            button.Release();
+            HoldStep(scene, "width", way);
             if (late) client.Complete();
             Frame(scene);
             Assert.Equal(ends, Setting(scene, "width"), .011f);
             Assert.Equal(words, Status(scene));
         }));
+
+    /// <summary>How + leads a Wall of 7 m past 8 m: in one hold, or to 8 m and then by another press.</summary>
+    public enum PastTheLimit : byte { ByHold, ByAnotherPress }
+
+    /// <summary>A Wall grows to its limit of 8 m and into a Basketball at its end. failure: the line says that 8 m is the most, and no more of
+    /// the Basketball. Another press after the answer is no new change, so then the limit stands alone.</summary>
+    [Theory]
+    [InlineData(PastTheLimit.ByHold, false, true)]
+    [InlineData(PastTheLimit.ByHold, true, true)]
+    [InlineData(PastTheLimit.ByAnotherPress, true, true)]
+    [InlineData(PastTheLimit.ByAnotherPress, false, false)] // control
+    public void ALimitTakesNoWordsOfTheSameChangeAway(PastTheLimit way, bool late, bool inside) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        // The Basketball begins at 3.86 m, so a Wall of 7.5 m is clear of it and one of 8 m is not.
+        OpenFirstOf(scene, PartAt("wall", 1, new(0, 3, 0), Quaternion.Identity), PartAt("ball", 2, new(4.2f, 3, 0), Quaternion.Identity));
+        Enter(scene, "width", way == PastTheLimit.ByHold ? "7" : "7.5");
+        Assert.DoesNotContain("reaches into", Status(scene), StringComparison.Ordinal);
+        client.HoldNextCompletion = late;
+        if (way == PastTheLimit.ByHold) HoldStep(scene, "width", 1);
+        else for (var press = 0; press < 2; press++) StepOnce(scene, "width", 1);
+        if (late) client.Complete();
+        Frame(scene);
+        Assert.Equal((8f, "Width can be at most 8 m, so it is set to that." + (inside ? " The Wall now reaches into the Basketball." : "")),
+            (Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]).Parameters[new("width")], Status(scene)));
+    }));
+
+    /// <summary>+ on a Wall that is 8 m wide already, while the change of its height is on its way. failure: the answer for the height takes the
+    /// words of the limit away.</summary>
+    [Fact]
+    public void AStepAtALimitWaitsForTheChangeBeforeIt() => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        OpenPartAt(scene, "wall", new(0, 3, 0), Quaternion.Identity);
+        Enter(scene, "width", "8");
+        client.HoldNextCompletion = true;
+        Enter(scene, "height", "1.5");
+        Assert.True(client.HasHeldCompletion);
+        StepOnce(scene, "width", 1);
+        client.Complete();
+        Frame(scene);
+        Assert.Equal((1.5f, 8f, "Width can be at most 8 m, so it is set to that."), (Setting(scene, "height"), Setting(scene, "width"), Status(scene)));
+    }));
+
+    /// <summary>+ goes on past the 20 rad/s of a Motor in a Run, and is pressed again there. failure: "Speed changed.", or nothing, and the
+    /// player does not learn why it turns no faster.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStepPastALimitInARunSaysTheLimit(bool late) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        OpenPartAt(scene, "motor", new(0, 3, 0), Quaternion.Identity);
+        RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed);
+        Refresh(scene);
+        client.HoldNextCompletion = late;
+        HoldStep(scene, "speed", 1);
+        if (late) client.Complete();
+        Frame(scene);
+        Assert.Equal((20f, "Speed can be at most 20 rad/s, so it is set to that."), (client.Controls[^1].Value.Scalar, Status(scene)));
+        StepOnce(scene, "speed", 1);
+        Assert.Equal("Speed can be at most 20 rad/s, so it is set to that.", Status(scene));
+    }));
 
     /// <summary>A Battery's Capacity ends at 14,400 J. − or + after a greater number that was typed goes on from that limit. failure: the text
     /// is refused although Enter takes it, or the step goes on from the old number. At the limit + says so.</summary>
@@ -270,18 +326,28 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(2000f, CapacityOf(scene));
     });
 
+    public enum RopeGrows : byte { ByAMove, ByATypedMass, ByAHold }
+
     /// <summary>A Weight hangs on a rope that is 1 cm longer than its way. It is moved half a metre into a Wall, or made heavier beside a Wall
-    /// and the edge of the bench. failure: the line tells only of the rope, so nothing says why the number ended or what the Weight lies in
-    /// now. All of it fits the line of the smallest window.</summary>
+    /// and the edge of the bench, or made heavier far from the edge by a hold of + that goes on past its limit of 8 kg. failure: the line tells
+    /// only of the rope, or only of the limit, so the player misses why the number ended, what the Weight lies in now, or that the rope is
+    /// another one. All of it fits the line of the smallest window.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public Task ALongerRopeTakesNoOtherWordsAway(bool moved) => OnTheRealMachine((scene, _) =>
+    [InlineData(RopeGrows.ByAMove)]
+    [InlineData(RopeGrows.ByATypedMass)]
+    [InlineData(RopeGrows.ByAHold)]
+    public Task ALongerRopeTakesNoOtherWordsAway(RopeGrows way) => OnTheRealMachine((scene, _) =>
     {
         const string Rope = "The rope was too short for this and is longer now.", Into = "The Weight now reaches into the Wall.";
         // The Weight reaches .36 m from its middle, and the Wall is .25 m thick. The heavier Weight has .5 m to the edge and .42 m to the Wall.
-        var (weight, wall, anchor) = moved ? (new Vector3(2, 3, 0), new Vector3(2, 3, .9f), new Vector3(-2, 5, 0))
-            : (new(6.5f, 3, 0), new(5.4f, 3, .545f), new(3, 1, 0));
+        // One of 8 kg reaches .54 m.
+        var (weight, wall, anchor) = way switch
+        {
+            RopeGrows.ByAMove => (new Vector3(2, 3, 0), new Vector3(2, 3, .9f), new Vector3(-2, 5, 0)),
+            RopeGrows.ByATypedMass => (new(6.5f, 3, 0), new(5.4f, 3, .545f), new(3, 1, 0)),
+            RopeGrows.ByAHold => (new(2, 3, 0), new(2, 3, .545f), new(-1.5f, 1, 0)),
+            _ => throw new ArgumentOutOfRangeException(nameof(way), way, null)
+        };
         Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([PartAt("weight", 1, weight, Quaternion.Identity),
             PartAt("wall", 2, wall, Quaternion.Identity), PartAt("rope_anchor", 3, anchor, Quaternion.Identity)])));
         Frame(scene);
@@ -293,16 +359,23 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(Select(scene, PartOf(scene, 1)));
         Assert.Empty(EndGesture(scene, false));
         OpenSettings(scene);
-        if (moved)
+        switch (way)
         {
-            StrikeKey(scene, Key.Pageup);
-            Assert.Equal($"{Into} {Rope}", Status(scene));
-        }
-        else
-        {
-            Enter(scene, "mass", "8");
-            Assert.StartsWith("Mass can be at most ", Status(scene), StringComparison.Ordinal);
-            Assert.EndsWith($" here, so that it stays on the bench. {Into} {Rope}", Status(scene), StringComparison.Ordinal);
+            case RopeGrows.ByAMove:
+                StrikeKey(scene, Key.Pageup);
+                Assert.Equal($"{Into} {Rope}", Status(scene));
+                break;
+            case RopeGrows.ByATypedMass:
+                Enter(scene, "mass", "8");
+                Assert.StartsWith("Mass can be at most ", Status(scene), StringComparison.Ordinal);
+                Assert.EndsWith($" here, so that it stays on the bench. {Into} {Rope}", Status(scene), StringComparison.Ordinal);
+                break;
+            case RopeGrows.ByAHold:
+                Frame(scene);
+                HoldStep(scene, "mass", 1);
+                Assert.Equal($"Mass can be at most 8 kg, so it is set to that. {Into} {Rope}", Status(scene));
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(way), way, null);
         }
         Frame(scene);
         AssertWhole(scene, Shown(scene));
@@ -349,6 +422,18 @@ public sealed partial class PalettePlacementTests
         }
     });
 
+    /// <summary>One Clear pipe is moved across the middle of another, far from every mouth. failure: tube parts never reach into each other, so
+    /// the line says nothing of two pipes that stand in one place. Control: one step short of it nothing is said.</summary>
+    [Fact]
+    public void PipesThatCrossReachIntoEachOther() => InTurn(() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        OpenFirstOf(scene, PartAt("pipe", 1, new(0, 3, -2), new Quaternion(Vector3.Back, MathF.PI / 2)), PartAt("pipe", 2, new(0, 3, 0), Quaternion.Identity));
+        StrikeKey(scene, Key.Pageup); // A key moves it 0.5 m. The middles are still 1.5 m apart, and a pipe is 1.4 m thick there.
+        Assert.DoesNotContain("reaches into", Status(scene), StringComparison.Ordinal);
+        StrikeKey(scene, Key.Pageup);
+        Assert.Equal("The Clear pipe now reaches into another Clear pipe.", Status(scene));
+    }));
+
     /// <summary>The player opens the menu, or the saves, and goes on with the numbers. failure: Move, Turn and Remove go, and the field that
     /// was under the pointer lies somewhere else. The buttons still work there.</summary>
     [Theory]
@@ -389,9 +474,12 @@ public sealed partial class PalettePlacementTests
         play(scene);
     }));
 
-    private void OpenPartAt(Workshop scene, string part, Vector3 at, Quaternion turned)
+    private void OpenPartAt(Workshop scene, string part, Vector3 at, Quaternion turned) => OpenFirstOf(scene, PartAt(part, 1, at, turned));
+
+    /// <summary>These parts alone on the bench, with the settings of the first one open.</summary>
+    private void OpenFirstOf(Workshop scene, params WorkshopGenericInstance[] parts)
     {
-        Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([PartAt(part, 1, at, turned)])));
+        Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([.. parts])));
         Frame(scene);
         Assert.Empty(Select(scene, PartOf(scene, 1)));
         Assert.Empty(EndGesture(scene, false));
@@ -401,6 +489,16 @@ public sealed partial class PalettePlacementTests
 
     private static WorkshopGenericInstance PartAt(string part, ulong id, Vector3 at, Quaternion turned) => WorkshopInput.Generic(
         RuntimeTestServices.Bundle, new(part), new(id), at.X, at.Y, at.Z, turned.X, turned.Y, turned.Z, turned.W);
+
+    /// <summary>Holds − or + for 8 s, which is some steps more than any number here needs to its limit, and lets go.</summary>
+    private static void HoldStep(Workshop scene, string setting, int way)
+    {
+        NextKey(scene);
+        var button = StepOf(scene, setting, way);
+        button.Hold();
+        for (var frame = 0; frame < 80; frame++) button._Process(.1);
+        button.Release();
+    }
 
     private static void StepOnce(Workshop scene, string setting, int way)
     {

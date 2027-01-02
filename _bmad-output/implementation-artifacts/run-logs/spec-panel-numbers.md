@@ -60,3 +60,20 @@ Chrome, Release build, angled view, a player's controls only, the pictures looke
   goes to the width; a text in the height is dropped first. A pipe joined to a pipe and one joined to the Airlift say nothing of reaching. At
   1280 × 720 "Mass can be at most 6.75 kg here, so that it stays on the bench. The Weight now reaches into the Wall." stands whole on the line. No page
   faults. The words of a rope that grew were not played: no control on the page makes a rope longer than its way yet.
+
+`cae5c0e0` holds these repairs. Recorded run on it, `20270102T112143.4757290Z-cea0f009`: 3435 passed, 0 failed, 0 skipped.
+
+## Entry 5 — repair after the second reviews, of `cae5c0e0`
+
+Both reviews found one fault: a hold of + past 8 m that also carries the Wall into a Basketball says only the limit. The press at the limit wrote
+its own sentence over that of the change, and wrote it again when the answer came.
+
+- Red on the page of `cae5c0e0` (`PalettePlacementTests`): 1309 tests, 4 failed, 0 skipped: the hold with the answer at once and late, another press
+  at the limit before the answer, and a hold that also makes a rope longer. Two rounds before it did not count: in them the scenes were wrong (the
+  buttons not laid out yet, the ball too near, the pipes 1.4 m thick).
+- The row now knows that its last step found the limit, and the change of the setting puts limit, other part and rope together when it is done. A
+  press at the limit alone goes through the same line and says the limit in its turn.
+- Words that are said again after another change are left for what has no change of its own to speak for it: a refused text, the working depth, and a
+  number of a Run.
+- The crossing pipes, the press at a limit while another setting is on its way, and the limit in a Run were green from the start. They are controls.
+- Green (`PalettePlacementTests`, `WorkshopHintTests`, `WorkshopIntegrationStartupTests`): 1349 passed, 0 failed, 0 skipped.

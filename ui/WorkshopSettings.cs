@@ -150,6 +150,8 @@ public partial class Workshop
         setting.AddChild(number);
         open.Numbers.Add(key, number);
         number.Ended += () => set(number.Value);
+        // The machine has this number, so the turn of this press only says the limit. Before that the change under way says it.
+        number.AtLimit += () => { if (number.Value == number.Accepted) set(number.Value); };
         open.Answers[key] = number.Answer;
         open.Refreshes.Add(() => { if (PartOf(open) is { } now) number.Refresh(now.Parameters[key]); });
     }

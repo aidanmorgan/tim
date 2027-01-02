@@ -135,7 +135,8 @@ public partial class Workshop
         open.Numbers.Add(key, number);
         open.Refreshes.Add(() => number.Refresh(RunControlIntent(site).Scalar));
         open.Answers[key] = number.Answer;
-        number.Ended += () => AskScalar(site, row, number);
+        number.Ended += () => { AskScalar(site, row, number); SayPastLimit(number); };
+        number.AtLimit += () => SayPastLimit(number);
     }
 
     /// <summary>Asks the machine for a scalar control's new number. It takes the parameter's editor policy (a Clamp parameter clamps into its
@@ -242,7 +243,7 @@ public partial class Workshop
                 if (!await SubmitUndoableConstruction(previous, proposed, "Settings changed.", inside)) return false;
                 inside = WithTheRope(inside);
             }
-            if ((edge ?? limit) is { } said) SayTheLimit(said, inside, asked);
+            if ((edge ?? limit ?? asked?.PastLimit) is { } said) SayTheLimit(said, inside, asked);
             return true;
         }
         catch (Exception error)
