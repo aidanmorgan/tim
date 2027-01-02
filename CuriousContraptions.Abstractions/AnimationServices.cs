@@ -12,7 +12,6 @@ public interface IAnimationBatch
 {
     AnimationGeneration Generation { get; }
     int RegisteredCount { get; }
-    int ScheduledCount { get; }
     ReadOnlySpan<AnimationSample> Samples { get; }
     int Capacity { get; }
     void EnsureCapacity(int capacity);
@@ -39,7 +38,6 @@ public interface IAnimationBatch
     void StopPlayback(IAnimationHandle handle, AnimationStop policy, PhysicalTime clockTime);
     void SetVisible(IAnimationHandle handle, bool visible);
     AnimationBinding Binding(IAnimationHandle handle);
-    AnimationBinding ScheduledBindingAt(int index);
     AnimationRead Read(IAnimationHandle handle);
     void Remove(IAnimationHandle handle);
     AnimationFrameWork Advance(ulong frame, PhysicalTime presentationTime, PhysicalTime simulationTime);

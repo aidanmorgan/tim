@@ -44,7 +44,7 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
     /// <summary>A Weight on a rope and a Motor. Unless it is still being built, the machine has run for a third of a second.</summary>
     private async Task Play(WorkshopSimulationPhase start, int undrawn, Func<Page, Task> play)
     {
-        using var machine = new WorkshopActivationAnimationTests.NativeClient();
+        await using var machine = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var world = RuntimeTestServices.CreateWorld();
         world.Registry.Load();
         godot.Tree.Root.AddChild(world);

@@ -155,7 +155,7 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.VSTHRD115.severity = warning",
         "dotnet_diagnostic.VSTHRD116.severity = warning",
         "dotnet_diagnostic.VSTHRD117.severity = warning",
-        "dotnet_diagnostic.VSTHRD002.severity = none",
+        "dotnet_diagnostic.VSTHRD002.severity = warning",
         "dotnet_diagnostic.VSTHRD110.severity = none",
         "dotnet_diagnostic.VSTHRD111.severity = none",
         "dotnet_diagnostic.VSTHRD003.severity = none",

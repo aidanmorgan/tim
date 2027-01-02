@@ -71,4 +71,13 @@ That merge deletes `tools/Ownership/SourceInventory.cs`, which this slice had on
 
 # Later
 
-S8b, the lock files for NuGet. They are apart because they can stop a publication: the game project has two packages more in Debug than in Release.
+S8b, the lock files for NuGet. They are apart because they can stop a publication: the game project has two packages more in Debug than in Release. Still open, for the same slice: GitHub warns that the pinned actions target Node 20 and runs them on Node 24.
+
+# Publication
+
+Pushed as `bc0cc541` on 2 January 2027, 14:03, with SnapshotApproval.
+
+- Tests on that commit: 72 classes, Passed 2,421, Failed 0, Skipped 0 (run `20270102T052125.5307950Z-60cf3958`); three scan classes, Passed 87, Failed 0, Skipped 0 (run `20270102T060010.2182400Z-b3ff79f6`).
+- Pages run 53257652637 succeeded and deployed at 06:19:56 UTC, build mark 639344675510200525.
+- `upload-pages-artifact` v4.0.0 and the audit worked at their first run there. The audit found no known vulnerability in the npm and NuGet packages.
+- Live playtest: 28 of 28.

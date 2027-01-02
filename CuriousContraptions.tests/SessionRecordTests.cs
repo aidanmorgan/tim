@@ -36,7 +36,7 @@ public sealed class SessionRecordTests
     [Fact]
     public async Task ManyCommandsKeepTheNewestReceipts()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         for (var command = 0; command < 300; command++) await transport.Client.Execute(WorkshopCommandKind.Save);
         var kept = port.Receipts(port.Session, default).Value!.Length;
@@ -101,7 +101,7 @@ public sealed class SessionRecordTests
     public async Task AMachineIsKeptAsLongAsTheRecordOfItsRun()
     {
         const int runs = 150;
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         var trace = new WorkshopTrace();
         var scenes = new List<CompiledSceneId>();

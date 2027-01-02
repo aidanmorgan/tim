@@ -837,7 +837,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene.SaveStore = store ?? new MemoryStore();
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
-        scene.Startup.GetAwaiter().GetResult();
+        Finished.Work(scene.Startup);
         scene.SetProcess(false);
         // Orbit mode places on the horizontal bench, through the same mouse input as a player.
         using var orbit = new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true };
@@ -914,7 +914,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
     private static List<Exception> Apply(Workshop scene, GpuBodyId owner, InstanceParameterCollection parameters)
     {
-        scene.Ask(_ => scene.ApplyDeclaredParametersAsync(owner, parameters)).GetAwaiter().GetResult();
+        Finished.Work(scene.Ask(_ => scene.ApplyDeclaredParametersAsync(owner, parameters)));
         return [];
     }
     private static List<Exception> EndGesture(Workshop scene, bool cancel)
@@ -927,7 +927,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
     private static WorkshopConstruction Install(Workshop scene, WorkshopConstruction construction)
     {
-        var completion = scene.World.ReplaceConstruction(construction).GetAwaiter().GetResult();
+        var completion = Finished.Value(scene.World.ReplaceConstruction(construction));
         Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
         scene._Process(0);
         return scene.World.Construction;
@@ -1010,7 +1010,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(WallApply.UnchangedThenRelease)]
     public async Task ApplyParametersDuringResizeRetainsAcceptedWallGeometry(WallApply applyMode)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var id = new PartId("wall");
         var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
         scene.World.SetProcess(false);
@@ -1505,14 +1505,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         // Count the invocation, its async operations and forwarded callbacks through their actual execution.
         private int _pending = 1;
-        public Task Completed => _completed.Task;
+        private Task _followed = Task.CompletedTask;
+        /// <summary>Ends with the last of the work. Ask for it once everything has been followed.</summary>
+        public Task Completed => Task.WhenAll(_completed.Task, _followed);
 
         /// <summary>Counts work that the invocation started until it ends, and keeps its failure. Its end is heard in a turn of its own, after
         /// the scene has finished the turn that ended it.</summary>
         public void Follow(Task work)
         {
             OperationStarted();
-            work.ContinueWith(ended =>
+            _followed = work.ContinueWith(ended =>
             {
                 Post(_ => ended.GetAwaiter().GetResult(), null);
                 OperationCompleted();
@@ -3352,7 +3354,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [Fact]
     public async Task BrowserNativeSpanRefusalLeavesPinnedCodecCommandAndSequenceAvailable()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var id = new PartId("spring");
         var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
         try
@@ -3430,7 +3432,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [Fact]
     public async Task BrowserRefusesMisplacedConstructPreparationBeforeDispatchingCadence()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = client.Settings with { Presentation = PresentationCadence.Hz30, PresentationRate = new(30, 1) };
         var prior = transport.Committed;
@@ -3718,7 +3720,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(false, true)]
     public async Task LatestBuildingFrameOwnsSpringboardSpanThroughResize(bool release, bool collapseAtEntry)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var id = new PartId("spring");
         var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
         scene.World.SetProcess(false);
@@ -3867,7 +3869,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [Fact]
     public async Task LoadDuringResizeRetainsNewParametersAndSpanOnReusedPart()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var id = new PartId("spring");
         var store = new MemoryStore();
         var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client), store);
@@ -3982,7 +3984,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [Fact]
     public async Task ApplyParametersDuringResizeCollapsesSpringOnCommittedAxes()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var id = new PartId("wound_spring");
         var scene = BenchSceneWithClient(id, () => Task.FromResult<IWorkshopClient>(transport.Client));
         scene.World.SetProcess(false);
@@ -4025,8 +4027,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             CheckOpen(new(strokeDelta, .15f, strokeDelta * .5f));
             CheckDistinctAxes(coil.Basis, committedAxes);
 
+            Task<bool>? settings = null;
             await HoldNativeEditorAcknowledgement(transport,
-                () => ObserveEditorCompletion(scene, () => scene.Ask(_ => scene.ApplyDeclaredParametersAsync(part.AuthoredId, new(wound)))), () =>
+                () => ObserveEditorCompletion(scene, () => settings = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(part.AuthoredId, new(wound)))), () =>
                 {
                     Assert.Equal(requests + 1, transport.SentCommands);
                     Assert.Equal(prior, scene.World.Construction);
@@ -4035,6 +4038,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     CheckCoilTransverseAxes(committedAxes, coil.Basis, turn);
                 });
 
+            Assert.True(await settings!);
             Assert.Equal("Settings changed.", VisibleStatus(scene));
             Assert.Same(part, Assert.Single(scene.World.Parts));
             Assert.Equal(.8f, part.Dimensions.X);

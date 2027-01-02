@@ -255,7 +255,7 @@ public sealed class CompiledSceneBoundaryTests
     [Fact]
     public async Task MainCompilerRefusesAnInitialHollowOverlapWithoutDispatchOrWorldChange()
     {
-        using var host = new WorkshopActivationAnimationTests.NativeClient();
+        await using var host = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var settings = WorkshopCadenceSettings.Default();
         var pipe = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var valid = new WorkshopConstruction(new(2), settings, new(

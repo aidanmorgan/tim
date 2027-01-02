@@ -644,10 +644,10 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>W11, a slow answer. failure: the rope comes back into the hand of a player who has taken another tool meanwhile.</summary>
     [Fact]
-    public void ARopeDoesNotTakeTheHandThatHoldsSomethingElse() => InTurn(() =>
+    public async Task ARopeDoesNotTakeTheHandThatHoldsSomethingElse()
     {
-        using var machine = new WorkshopActivationAnimationTests.NativeClient();
-        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(machine.Client)), 1366, 650, 1, scene =>
+        await using var machine = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+        InTurn(() => OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(machine.Client)), 1366, 650, 1, scene =>
         {
             scene.JudgingTime = TimeSpan.FromMinutes(1);
             Lay(scene, ("weight", -3, 3), ("pulley", 0, 5), ("weight", 3, 3), ("battery", -1.2f, 2.5f), ("motor", 1.2f, 2.5f));
@@ -669,8 +669,8 @@ public sealed partial class PalettePlacementTests
             Frame(scene);
             Assert.Equal("Connected: Battery to Electric motor.", Status(scene));
             Assert.Equal([WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical], scene.World.Construction.Connections.Select(link => link.Domain));
-        });
-    });
+        }));
+    }
 
     public enum WayOutOfTheHand { AnotherTool, APart, Undo, Save, Run, Escape }
 

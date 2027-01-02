@@ -18,10 +18,7 @@ public sealed partial class WireEnumMirrorTests
     // The world ABI types: their members read and write the Simulation worker's world bytes, partials included.
     private static readonly string[] WorldTypes = ["CuriousContraptions.Gpu.PhysicsGpuAbi", "CuriousContraptions.Simulation.WorkshopPhysicsEngine"];
 
-    private static readonly string[] CanonicalBodyCodecTypes =
-    [
-        "CuriousContraptions.Gpu.CanonicalBodyCodec", "CuriousContraptions.Gpu.ICanonicalBodyCodec", "CuriousContraptions.Runtime.CoreCanonicalBodyCodec",
-    ];
+    private const string CanonicalBodyCodecType = "CuriousContraptions.Gpu.CanonicalBodyCodec";
 
     /// <summary>The only members (methods, accessors and fields) that convert a MirroredToTypeScript or InProcessInteger set, or a
     /// WorldAbiInternal set outside the world ABI types and the Simulation project: each with the set it converts, exactly how many
@@ -79,7 +76,7 @@ public sealed partial class WireEnumMirrorTests
     ];
 
     // A property, not a field: its parts are fields of the other partial file, whose initialisation order against this one is unspecified.
-    private static HashSet<string> Watched => new(WorldAbiInternal.Concat(TestOnlyCodec).Concat(CanonicalBodyCodecTypes), StringComparer.Ordinal);
+    private static HashSet<string> Watched => new(WorldAbiInternal.Concat(TestOnlyCodec).Append(CanonicalBodyCodecType), StringComparer.Ordinal);
 
     private static readonly Lazy<SemanticFacts> ProductionFacts = new(() =>
     {
@@ -168,9 +165,9 @@ public sealed partial class WireEnumMirrorTests
     public void TheCanonicalBodyCodecHasNoProductionCaller()
     {
         var facts = CompiledProductionFacts();
-        // Setup precondition: the walk sees the codec's own adapter bind its interface.
+        // Setup precondition: the walk sees the codec bind its own sets.
         Assert.Contains(facts.Bound, bound => bound is
-            { Site.Path: "CuriousContraptions.Core/CoreCanonicalBodyCodec.cs", Type: "CuriousContraptions.Gpu.ICanonicalBodyCodec" });
+            { Site.Path: CanonicalBodyCodecFile, Type: "CuriousContraptions.Gpu.CellScale" });
         string[] callers = [.. CanonicalBodyCodecCallers(facts)];
         Assert.True(callers.Length == 0, string.Join(Environment.NewLine, callers));
     }
@@ -354,12 +351,10 @@ public sealed partial class WireEnumMirrorTests
     }
 
     [Theory]
-    [InlineData("engine/gpu/X.cs", "class Probe { byte[] M(IRuntimeCodecs c, CanonicalBody b) => c.Bodies.Encode(b); }", true)]
-    [InlineData("engine/gpu/X.cs", "class Probe { object M(IRuntimeCodecs c) { var codec = c.Bodies; return codec; } }", true)]
     [InlineData("engine/gpu/X.cs", "class Probe { object M(byte[] d) => CanonicalBodyCodec.Decode(d); }", true)]
     [InlineData("engine/gpu/X.cs", "class Probe { byte[] M(CanonicalBody b) => b.Encode(); }", true)]
     [InlineData("engine/gpu/X.cs", "class Probe { object M() => CellScale.Metres; }", true)]
-    [InlineData("CuriousContraptions.Core/CoreCanonicalBodyCodec.cs", "class Probe { object M(byte[] d) => CanonicalBodyCodec.Decode(d); }", false)]
+    [InlineData("engine/gpu/CanonicalBodyCodec.cs", "class Probe { object M(byte[] d) => CanonicalBodyCodec.Decode(d); }", false)]
     [InlineData("engine/gpu/X.cs", "class Probe { int M(int[] r) => r.Length; } // CanonicalBodyCodec.Decode", false)]
     public void ACallOfTheCanonicalBodyCodecOutsideItsOwnFilesIsAProductionCaller(string path, string source, bool caller)
     {
@@ -444,11 +439,11 @@ public sealed partial class WireEnumMirrorTests
 
     private static bool InWorld(Site site) => site.InWorldType || InSimulation(site) || WorldAbiConsumers.Contains(site.Path);
 
-    /// <summary>Each binding of the canonical body codec, its interface, its adapter or one of its sets, or call of one of their
-    /// members, outside the codec's own files and the sets' declaration.</summary>
+    /// <summary>Each binding of the canonical body codec or one of its sets, or call of one of their
+    /// members, outside the codec's own file and the sets' declaration.</summary>
     internal static IEnumerable<string> CanonicalBodyCodecCallers(SemanticFacts facts) =>
-        facts.Bound.Where(bound => (CanonicalBodyCodecTypes.Contains(bound.Type) || TestOnlyCodec.Contains(bound.Type)) &&
-                !CanonicalBodyCodecFiles.Contains(bound.Site.Path) && bound.Site.Path != CanonicalBodyValuesFile)
+        facts.Bound.Where(bound => (bound.Type == CanonicalBodyCodecType || TestOnlyCodec.Contains(bound.Type)) &&
+                bound.Site.Path != CanonicalBodyCodecFile && bound.Site.Path != CanonicalBodyValuesFile)
             .Select(bound => $"{bound.Site.Path}:{bound.Site.Line}: {bound.Type}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
 
     /// <summary>Reads one compile's facts for every tree <paramref name="pathOf"/> names.</summary>
@@ -803,8 +798,6 @@ public sealed partial class WireEnumMirrorTests
             "public static OrientationSensorRead ReadOrientationSensor(System.ReadOnlySpan<byte> data, int slot) => default; }"),
         ("engine/gpu/CanonicalBodyCodec.cs", "namespace CuriousContraptions.Gpu; public static class CanonicalBodyCodec { " +
             "public static byte[] Encode(this CanonicalBody body) => []; public static CanonicalBody Decode(byte[] data) => default; }"),
-        ("CuriousContraptions.Abstractions/RuntimeCodecs.cs", "namespace CuriousContraptions.Gpu; " +
-            "public interface ICanonicalBodyCodec { byte[] Encode(CanonicalBody body); } public interface IRuntimeCodecs { ICanonicalBodyCodec Bodies { get; } }"),
         (CanonicalBodyValuesFile, "namespace CuriousContraptions.Gpu; public enum CellScale : int { Metres = -4 } " +
             "public readonly record struct CanonicalBody(CellScale Scale);"),
     ];

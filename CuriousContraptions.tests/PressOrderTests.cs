@@ -455,7 +455,7 @@ public sealed partial class PalettePlacementTests
     {
         var broken = scene.Ask(_ => throw new InvalidOperationException("broken press"));
         client.Complete();
-        Assert.False(broken.GetAwaiter().GetResult());
+        Assert.False(Finished.Value(broken));
         Assert.Equal(WorkshopRejectionWords.Defect, Status(scene));
         Assert.Contains("broken press", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
         AskFor(scene, Asked.Run, false);

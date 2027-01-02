@@ -460,6 +460,11 @@ public sealed partial class PalettePlacementTests
         var fine = MenuButton(list, "Fine rotate");
         SwipeUntilShown(scene, list, fine, -1);
         Tap(scene, Middle(fine));
+        for (var frame = 0; !scene.FineScroll.IsCompleted; frame++)
+        {
+            Assert.True(frame < 60, "the list did not scroll to the exact controls");
+            godot.Engine.Iteration();
+        }
         return list;
     }
     private static NumberRow DepthRow(Workshop scene) => Assert.IsType<NumberRow>(Named(scene, "LayerDepth").GetParent());

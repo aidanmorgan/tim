@@ -70,16 +70,15 @@ internal sealed class FakeChild(IEnumerable<RootAnswer> root, IEnumerable<Output
     }
 }
 
-/// <summary>A launcher that hands out one scripted handle, keeping the start description and receiver it was given; it may
-/// deliver output to the receiver at the start.</summary>
+/// <summary>A launcher that hands out one scripted handle, keeping the receiver it was given; it may
+/// deliver output to the receiver at the start. What it is asked to start makes no difference to it, but a <see cref="LaunchChild"/> takes
+/// that too.</summary>
 internal sealed class FakeLauncher(IChildProcess child, Action<IOutputReceiver>? atStart = null)
 {
     public IOutputReceiver? Receiver { get; private set; }
-    public ProcessStartInfo? Start { get; private set; }
 
-    public IChildProcess Launch(ProcessStartInfo start, IOutputReceiver receiver)
+    public IChildProcess Launch(ProcessStartInfo _, IOutputReceiver receiver)
     {
-        Start = start;
         Receiver = receiver;
         atStart?.Invoke(receiver);
         return child;

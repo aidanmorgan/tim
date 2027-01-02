@@ -321,7 +321,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     [Fact]
     public async Task ActualWorldRestoresBuildingOnGenuineRejectedRunBeforeRendering()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 1));
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(initialOperation: new(ulong.MaxValue - 1));
         var world = RuntimeTestServices.CreateWorld();
         try
         {
@@ -378,7 +378,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
     [Fact]
     public async Task ActualWorldStaysRunningOnGenuinePauseOperationRefusalBeforeRendering()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(initialOperation: new(ulong.MaxValue - 2));
         var world = RuntimeTestServices.CreateWorld();
         try
         {

@@ -141,7 +141,7 @@ public sealed partial class PalettePlacementTests
     {
         var (bumper, id) = (new PartId("bumper"), new GpuBodyId(50));
         var (scene, _) = BenchScene(bumper, PlacementAnswer.Applied);
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        await using var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         try
         {
             Install(scene, scene.World.Construction with

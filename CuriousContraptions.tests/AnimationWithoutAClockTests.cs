@@ -61,7 +61,7 @@ public sealed class AnimationWithoutAClockTests
     [InlineData(300)]
     public async Task TheHintFadesInAfterAReset(int resetLate)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(PlacedParts.Battery(new(1), 0, 1, 0))));
         await Apply(session, WorkshopCommandKind.Run);
         DelayNextCommit(session, resetLate);
@@ -81,7 +81,7 @@ public sealed class AnimationWithoutAClockTests
     [InlineData(300)]
     public async Task SolvedAppearsOverAPausedMachine(int pauseLate)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         await session.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
             new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(1f)));
         await Apply(session, WorkshopCommandKind.Run);

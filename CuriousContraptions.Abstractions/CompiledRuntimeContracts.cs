@@ -116,58 +116,30 @@ public interface ICompiledMemoryLayout
 {
     int GetGasStoreSlot(GasStoreId id);
     int GetGasStoreOffset(GasStoreId id);
-    int GetIntegrityObserverSlot(IntegrityObservationId id);
     int GetIntegrityObserverOffset(IntegrityObservationId id);
     IReadOnlyDictionary<GpuBodyId, int> BodySlots { get; }
     bool HasParticipatingCollider(int bodySlot);
-    IReadOnlyDictionary<GpuBodyId, int> BodyOffsets { get; }
     IReadOnlyDictionary<GpuColliderId, int> ColliderSlots { get; }
-    IReadOnlyDictionary<GpuColliderId, int> ColliderOffsets { get; }
     IReadOnlyDictionary<GpuMaterialId, int> MaterialSlots { get; }
-    IReadOnlyDictionary<GpuMaterialId, int> MaterialOffsets { get; }
     IReadOnlyDictionary<GpuSensorId, int> SensorSlots { get; }
-    IReadOnlyDictionary<GpuSensorId, int> SensorOffsets { get; }
-    IReadOnlyDictionary<GpuForceId, int> GuideSlots { get; }
-    IReadOnlyDictionary<GpuForceId, int> GuideOffsets { get; }
-    IReadOnlyDictionary<GpuContactTriggerId, int> TriggerSlots { get; }
-    IReadOnlyDictionary<GpuContactTriggerId, int> TriggerOffsets { get; }
-    IReadOnlyDictionary<GpuContactWorkId, int> ContactWorkSlots { get; }
-    IReadOnlyDictionary<GpuContactWorkId, int> ContactWorkOffsets { get; }
-    IReadOnlyDictionary<EnergyStoreId, int> EnergyStoreSlots { get; }
-    IReadOnlyDictionary<EnergyStoreId, int> EnergyStoreOffsets { get; }
-    IReadOnlyDictionary<GpuOrientationSensorId, int> OrientationSensorSlots { get; }
-    IReadOnlyDictionary<GpuOrientationSensorId, int> OrientationSensorOffsets { get; }
     IReadOnlyDictionary<ElectricalSourceId, int> ElectricalSourceSlots { get; }
-    IReadOnlyDictionary<ElectricalSourceId, int> ElectricalSourceOffsets { get; }
-    IReadOnlyDictionary<ulong, int> PrismaticSlots { get; }
-    IReadOnlyDictionary<ulong, int> PrismaticOffsets { get; }
-    IReadOnlyDictionary<ulong, int> RevoluteSlots { get; }
-    IReadOnlyDictionary<ulong, int> RevoluteOffsets { get; }
-    IReadOnlyDictionary<ulong, int> CompliantSurfaceSlots { get; }
-    IReadOnlyDictionary<ulong, int> CompliantSurfaceOffsets { get; }
     IReadOnlyDictionary<ulong, int> MechanicalTransmissionSlots { get; }
-    IReadOnlyDictionary<ulong, int> MechanicalTransmissionOffsets { get; }
     int GetBodySlot(GpuBodyId id);
     int GetBodyOffset(GpuBodyId id);
     int GetColliderSlot(GpuColliderId id);
     int GetColliderOffset(GpuColliderId id);
     int GetMaterialSlot(GpuMaterialId id);
     int GetMaterialOffset(GpuMaterialId id);
-    int GetSensorSlot(GpuSensorId id);
     int GetSensorOffset(GpuSensorId id);
-    int GetGuideSlot(GpuForceId id);
     int GetGuideOffset(GpuForceId id);
     int GetTriggerSlot(GpuContactTriggerId id);
     int GetTriggerOffset(GpuContactTriggerId id);
-    int GetContactWorkSlot(GpuContactWorkId id);
     int GetContactWorkOffset(GpuContactWorkId id);
     int GetEnergyStoreSlot(EnergyStoreId id);
     int GetChamberRegionSlot(ChamberRegionId id);
     int GetChamberRegionOffset(ChamberRegionId id);
-    int GetFiniteWorkActuatorSlot(FiniteWorkActuatorId id);
     int GetFiniteWorkActuatorOffset(FiniteWorkActuatorId id);
     int GetEnergyStoreOffset(EnergyStoreId id);
-    int GetOrientationSensorSlot(GpuOrientationSensorId id);
     int GetOrientationSensorOffset(GpuOrientationSensorId id);
     int GetElectricalSourceSlot(ElectricalSourceId id);
     int GetElectricalSourceOffset(ElectricalSourceId id);
@@ -175,7 +147,6 @@ public interface ICompiledMemoryLayout
     int GetPrismaticOffset(ulong id);
     int GetRevoluteSlot(ulong id);
     int GetRevoluteOffset(ulong id);
-    int GetCompliantSurfaceSlot(ulong id);
     int GetCompliantSurfaceOffset(ulong id);
     int GetMechanicalTransmissionSlot(ulong id);
     int GetMechanicalTransmissionOffset(ulong id);

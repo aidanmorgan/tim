@@ -44,7 +44,7 @@ public sealed class WorkerHostStartupTests
     [Fact]
     public async Task AFailedAttemptReachesASleepingPageAfterTheLastGoodTick()
     {
-        using var driver = new WorkshopActivationAnimationTests.NativeClient();
+        await using var driver = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         Assert.True((await driver.Client.Execute(WorkshopCommandKind.Run)).Applicable);
         var rows = new List<WorkshopPhysicalPublication>();
         driver.PhysicalPublication = rows.Add;
@@ -182,7 +182,7 @@ public sealed class WorkerHostStartupTests
     [InlineData(TerminalBarrier.MaximumAuthority)]
     public async Task AnAnswerThatEndsTheRunComesAfterTheLastTickBeforeIt(TerminalBarrier barrier)
     {
-        using var driver = new WorkshopActivationAnimationTests.NativeClient();
+        await using var driver = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = driver.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var rows = new List<WorkshopPhysicalPublication>();
@@ -636,7 +636,7 @@ public sealed class WorkerHostStartupTests
         WorkshopPhysicalPublication? queuedTerminal = null, queuedFirstRead = null;
         Action<byte[]>? inspect = null;
         AnimationHost host = null!;
-        using var driver = new WorkshopActivationAnimationTests.NativeClient(configureTransport: native =>
+        await using var driver = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(configureTransport: native =>
         {
             host = native.Animation;
             native.AnimationReadDelivery = packet =>
@@ -1159,7 +1159,7 @@ public sealed class WorkerHostStartupTests
     public async Task AControlThatComesBeforeItsInstallationIsAnsweredAfterIt(LaterInstallation later)
     {
         var onTheWay = new Queue<byte[]>();
-        using var page = PageAheadOfItsAnimation(onTheWay);
+        await using var page = await PageAheadOfItsAnimation(onTheWay);
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
         if (later != LaterInstallation.TheFirst)
         {
@@ -1187,7 +1187,7 @@ public sealed class WorkerHostStartupTests
     public async Task AControlWhoseInstallationIsTakenBackIsRefusedAndTheNextIsTaken()
     {
         var onTheWay = new Queue<byte[]>();
-        using var page = PageAheadOfItsAnimation(onTheWay);
+        await using var page = await PageAheadOfItsAnimation(onTheWay);
         while (onTheWay.TryDequeue(out var first)) page.Animation.Receive(first, page.WorkerNow());
         page.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
         var control = Assert.Single(page.Controls);
@@ -1213,8 +1213,8 @@ public sealed class WorkerHostStartupTests
     }
 
     /// <summary>A page whose Animation worker has not yet read the schedule controls that lie in <paramref name="onTheWay"/>.</summary>
-    private static WorkshopActivationAnimationTests.NativeClient PageAheadOfItsAnimation(Queue<byte[]> onTheWay) =>
-        new(configureTransport: native => native.AnimationScheduleDelivery = bytes => onTheWay.Enqueue(bytes.ToArray()));
+    private static Task<WorkshopActivationAnimationTests.NativeClient> PageAheadOfItsAnimation(Queue<byte[]> onTheWay) =>
+        WorkshopActivationAnimationTests.NativeClient.CreateAsync(configureTransport: native => native.AnimationScheduleDelivery = bytes => onTheWay.Enqueue(bytes.ToArray()));
 
     private static (AnimationOutputKind Kind, ulong Sequence) Answer(byte[] reply) =>
         ((AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(WorkshopAnimationWire.OutputKindOffset)),

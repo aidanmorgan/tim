@@ -112,7 +112,6 @@ public interface ICoreServices
     ISupplyQueries Supply { get; }
     IWorkshopUiCurves UiCurves { get; }
     IRunControlServices RunControls { get; }
-    CaptureLatch ConsumeCapture(CaptureLatch latch, ResidenceRead candidate);
     uint TimerDuration(float seconds, SimulationCadence cadence);
     IRuntimeCodecs Codecs { get; }
     ISchedulingServices Scheduling { get; }
@@ -120,8 +119,6 @@ public interface ICoreServices
     IWorkshopAnimationTracks CreateAnimationTracks(IAnimationServices animation);
     IAnimationControlDeferral CreateAnimationDeferral(IWorkshopDiagnostics? diagnostics = null);
     IWorkshopDiagnostics CreateDiagnostics(Action<WorkshopDiagnostic>? publish = null);
-    IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device,ICompiledScene scene, CadenceRevision revision,
-        IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null);
     IPhysicsSceneDeclaration CreatePhysicsScene(PhysicsDocumentId document, ulong nextIdentity,
         ReadOnlySpan<RigidBodyDeclaration> bodies, ReadOnlySpan<ColliderDeclaration> colliders,
         ReadOnlySpan<ContactMaterialDeclaration> materials, ReadOnlySpan<ResidenceSensorDeclaration> sensors,

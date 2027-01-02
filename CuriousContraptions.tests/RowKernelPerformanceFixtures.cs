@@ -16,9 +16,6 @@ internal static class RowKernelPerformanceFixtures
     public const int SettleTicks = 240;
     public const int MeasuredTicks = 600;
 
-    /// <summary>R1's grid sides: 8 × 8, 16 × 16 and 32 × 32 boxes.</summary>
-    public static readonly int[] RestingGridSides = [8, 16, 32];
-
     /// <summary>The one material of R1 and R2 (restitution 0, friction 0.5, rolling resistance 0). The bounce threshold, which a
     /// zero restitution never reads, is the workbench's 0.1 m/s.</summary>
     private static readonly LawMaterial PileMaterial = new(0f, .1f, .5f, 0f);
@@ -145,12 +142,8 @@ internal static class RowKernelPerformanceFixtures
         return new(scene.Admit().Scene, bodies);
     }
 
-    /// <summary>The fair moving scene's run: 480 ticks (4 s at 120 Hz), valid when at least 105 bodies move faster than 0.05 m/s at
-    /// every tick from 0.5 s to 4 s.</summary>
+    /// <summary>The fair moving scene's run: 480 ticks (4 s at 120 Hz).</summary>
     public const int FairTicks = 480;
-    public const int FairValidFromTick = 60;
-    public const int FairMovingBodies = 105;
-    public const float FairMovingSpeed = .05f;
 
     /// <summary>R4 (ENGINE-SPATIAL-QUERIES E11): <paramref name="instances"/> instances, 4 m apart along x, of each counted capability on
     /// a static floor whose top face is y = 0: an airflow source on a static nozzle at (x_i, 1, −2) blowing along +x (the law harness's
@@ -302,19 +295,9 @@ internal sealed class FixtureRun : IAsyncDisposable
         _read = candidate.Read;
     }
 
-    /// <summary>The committed state of one body.</summary>
-    public LawBody Body(GpuBodyId id) => LawState.Read(Fixture.Physics, _device.CommittedWorld.ToArray(), id);
-
     /// <summary>The solver kernel test interface's captured view of the next tick's first substep from the committed world and inputs
     /// (<see cref="RowCapture.Of"/>), so the Run is unchanged.</summary>
     public RowCapture Capture() => RowCapture.Of(_device.CommittedWorld.Span, _device.CommittedInputs, Fixture.Physics.DrivenSurfaces);
-
-    /// <summary>The number of the fixture's bodies whose committed linear speed exceeds <paramref name="speed"/>.</summary>
-    public int MovingFasterThan(float speed)
-    {
-        var world = _device.CommittedWorld.ToArray();
-        return Fixture.Bodies.Count(id => LawState.Read(Fixture.Physics, world, id).Speed > speed);
-    }
 
     public ValueTask DisposeAsync() => _device.DisposeAsync();
 }

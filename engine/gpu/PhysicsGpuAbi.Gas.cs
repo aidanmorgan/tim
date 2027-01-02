@@ -8,13 +8,13 @@ public static partial class PhysicsGpuAbi
     public const int GasStoreBytes = 128, GasShapeBytes = 16, InventoryMassBytes = 16, AmbientLoadBytes = 32;
     public const int GasBodyOffset = 8, GasMaterialOffset = 12, GasReferenceOffset = 36;
     public const int GasBoundaryOffset = 48, GasGaugeOffset = 52, GasConductanceOffset = 56;
-    public const int GasPreparationWorkOffset = 60, GasPreparationElasticOffset = 64, GasPreparedVolumeOffset = 68, GasPreparedEnergyOffset = 72, GasDeclarationPaddingOffset = 76;
+    public const int GasPreparationWorkOffset = 60, GasPreparationElasticOffset = 64, GasPreparedVolumeOffset = 68, GasPreparedEnergyOffset = 72;
     public const int GasDeclarationBytes = 80, GasMassOffset = 80, GasVolumeOffset = 84, GasEnergyOffset = 88;
     public const int GasOutletOffset = 92, GasEnthalpyOffset = 96, GasBoundaryWorkOffset = 100, GasElasticReleasedOffset = 104;
     public const int GasMomentumOffset = 108, GasKineticOutOffset = 120, GasPaddingOffset = 124;
-    public const int GasShapeColliderOffset = 0, GasShapeStoreOffset = 4, GasShapeDryRadiusOffset = 8, GasShapePaddingOffset = 12;
-    public const int InventoryMassBodyOffset = 0, InventoryMassDryOffset = 4, InventoryMassPaddingOffset = 8;
-    public const int AmbientBodyOffset = 0, AmbientStoreOffset = 4, AmbientAccelerationOffset = 8, AmbientDragOffset = 20, AmbientPaddingOffset = 24;
+    public const int GasShapeColliderOffset = 0, GasShapeStoreOffset = 4, GasShapeDryRadiusOffset = 8;
+    public const int InventoryMassBodyOffset = 0, InventoryMassDryOffset = 4;
+    public const int AmbientBodyOffset = 0, AmbientStoreOffset = 4, AmbientAccelerationOffset = 8, AmbientDragOffset = 20;
 
     private static void AdmitGas(Span<byte> world, IPhysicsSceneDeclaration scene)
     {

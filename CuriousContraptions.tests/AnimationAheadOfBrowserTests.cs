@@ -20,7 +20,7 @@ public sealed class AnimationAheadOfBrowserTests
     [InlineData(NextInstall.Cadence)]
     public async Task ADeclaredChannelThatPrecedesItsCommitIsDrawnAfterIt(NextInstall next)
     {
-        using var session = await Bench();
+        await using var session = await Bench();
         var channel = session.Declared(Battery, 0);
         var (install, ahead) = HoldCommit(session, next);
         var start = new PhysicalTime(ahead.World.AnchorTick.Value * ahead.Settings.PhysicalStepsPerCommit);
@@ -38,7 +38,7 @@ public sealed class AnimationAheadOfBrowserTests
     [Fact]
     public async Task TheHintStillFadesAcrossANewCadence()
     {
-        using var session = await Bench();
+        await using var session = await Bench();
         session.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
         var reveal = session.Controls[^1];
         session.Output(reveal, AnimationOutputKind.Acknowledgement);
@@ -59,7 +59,7 @@ public sealed class AnimationAheadOfBrowserTests
     [Fact]
     public async Task AChannelThatNoPartOfTheWorldDeclaresIsRefused()
     {
-        using var session = await Bench();
+        await using var session = await Bench();
         var owned = session.Declared(Battery, 0);
         session.DeliverChannels(Batch(session.Schedule.World.WorldGeneration, default, owned with { Target = new(owned.Target.Value + 999) }));
         Assert.Throws<ArgumentException>(() => session.Client.TryDeclaredFrame(session.At(default), Battery, out _));
@@ -73,7 +73,7 @@ public sealed class AnimationAheadOfBrowserTests
 
     private static async Task<WorkshopActivationAnimationTests.NativeClient> Bench()
     {
-        var session = new WorkshopActivationAnimationTests.NativeClient();
+        var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         await session.Construct(Bench(0));
         return session;
     }

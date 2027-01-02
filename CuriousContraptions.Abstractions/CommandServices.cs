@@ -204,8 +204,6 @@ public interface IMemoryServices
 {
     WorkshopMemoryMeasurement Capture();
     bool IsStopped(WorkshopSimulationPhase phase);
-    WorkshopCommandResult Admit(WorkshopSimulationPhase phase, bool gpuOperationPending);
     void ValidateCarriage(WorkshopCommandKind kind, WorkshopResponse acknowledgement);
-    WorkshopMemoryReply Complete(WorkshopCommandKind kind, WorkshopResponse acknowledgement, bool applicable, Func<WorkshopMemoryMeasurement> captureBrowser);
     IMemoryQueryOwner CreateOwner();
 }

@@ -23,7 +23,6 @@ public sealed class CoreServices : ICoreServices
     public ISupplyQueries Supply { get; } = new CoreSupplyQueries();
     public IWorkshopUiCurves UiCurves { get; } = new WorkshopUiCurves();
     public IRunControlServices RunControls { get; } = new CoreRunControlServices();
-    public CaptureLatch ConsumeCapture(CaptureLatch latch, ResidenceRead candidate) => CaptureLatchController.Consume(latch, candidate);
     public uint TimerDuration(float seconds, SimulationCadence cadence) => ActivationTimerTransitions.Duration(seconds, cadence);
     public IRuntimeCodecs Codecs { get; } = new CoreRuntimeCodecs();
     public ISchedulingServices Scheduling { get; } = new CoreSchedulingServices();
@@ -31,9 +30,6 @@ public sealed class CoreServices : ICoreServices
     public IWorkshopAnimationTracks CreateAnimationTracks(IAnimationServices animation) => new WorkshopAnimationTracks(animation);
     public IAnimationControlDeferral CreateAnimationDeferral(IWorkshopDiagnostics? diagnostics = null) => new AnimationControlDeferral(diagnostics);
     public IWorkshopDiagnostics CreateDiagnostics(Action<WorkshopDiagnostic>? publish = null) => new WorkshopDiagnostics(publish);
-    public IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device,ICompiledScene scene, CadenceRevision revision,
-        IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null) =>
-        new WorkshopSimulation(device, scene, revision, installation, deviceOwnership, diagnostics);
     public IPhysicsSceneDeclaration CreatePhysicsScene(PhysicsDocumentId document, ulong nextIdentity,
         ReadOnlySpan<RigidBodyDeclaration> bodies, ReadOnlySpan<ColliderDeclaration> colliders,
         ReadOnlySpan<ContactMaterialDeclaration> materials, ReadOnlySpan<ResidenceSensorDeclaration> sensors,

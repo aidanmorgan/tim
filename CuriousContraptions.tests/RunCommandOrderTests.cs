@@ -536,7 +536,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     /// <summary>Two levers joined by two ropes, and a Motor beside them. No fault may be logged, unless the test takes the worker away.</summary>
     private async Task Play(Func<Bench, Task> play, bool workerIsLost = false)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = new Workshop { Name = "Workshop", SaveStore = new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);

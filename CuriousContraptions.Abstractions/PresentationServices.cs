@@ -73,7 +73,6 @@ public interface IPresentationServices
     IReadOnlyList<MechanicalLinkGeometry> CommittedLinks(ICompiledScene construction, WorkshopRead read);
     /// <summary>Each mechanical link's geometry at the moment, and from the bodies, that a frame draws.</summary>
     IReadOnlyList<MechanicalLinkGeometry> Links(ICompiledScene construction, WorkshopPresentationSample drawn);
-    PhysicalTime EventTime(SimulationEventRecord record);
     AnimationProperty PropertyFor(PresentationProperty channel);
     AnimationValue ValueFor(PresentationProperty channel, float value);
     bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback);

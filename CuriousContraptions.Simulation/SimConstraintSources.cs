@@ -7,7 +7,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation;
 
-/// <summary>A two-body coordinate's Jacobian (each body's linear and angular parts) and its position error, for the observations that
+/// <summary>A two-body coordinate's Jacobian (each body's linear and angular parts), for the observations that
 /// read a coordinate's rate (L4's rows carry their own).</summary>
 internal struct ConstraintRowData
 {
@@ -15,7 +15,6 @@ internal struct ConstraintRowData
     public Vector3 Lb;
     public Vector3 Aa;
     public Vector3 Ab;
-    public float Error;
 }
 
 /// <summary>L1's prismatic joint as L4 reads it each substep: its bodies and frames, travel, declared spring, supplied drive and servo

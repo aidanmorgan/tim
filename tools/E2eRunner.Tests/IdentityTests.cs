@@ -64,7 +64,6 @@ public sealed class IdentityTests : IDisposable
 
     private sealed class SilentWatcher : IBundleWatcher
     {
-        public string? FirstChange => null;
         public event Action<string>? Changed { add { } remove { } }
         public void Dispose() { }
     }
@@ -72,13 +71,8 @@ public sealed class IdentityTests : IDisposable
     /// <summary>A watcher the test fires (a bundle change at a chosen moment).</summary>
     private sealed class FiredWatcher : IBundleWatcher
     {
-        public string? FirstChange { get; private set; }
         public event Action<string>? Changed;
-        public void Fire(string change)
-        {
-            FirstChange ??= change;
-            Changed?.Invoke(change);
-        }
+        public void Fire(string change) => Changed?.Invoke(change);
         public void Dispose() { }
     }
 

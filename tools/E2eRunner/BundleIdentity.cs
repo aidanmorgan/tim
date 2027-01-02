@@ -95,15 +95,12 @@ internal sealed record BundleManifest(IReadOnlyList<ManifestEntry> Entries, stri
 /// rewrites abort too); the end-of-run re-hash and second served check are authoritative.</summary>
 internal interface IBundleWatcher : IDisposable
 {
-    /// <summary>The first change event, or null when nothing changed.</summary>
-    string? FirstChange { get; }
     event Action<string>? Changed;
 }
 
 internal sealed class FileSystemBundleWatcher : IBundleWatcher
 {
     private readonly FileSystemWatcher _watcher;
-    private readonly Lock _gate = new();
 
     public FileSystemBundleWatcher(string bundleDirectory)
     {
@@ -121,14 +118,9 @@ internal sealed class FileSystemBundleWatcher : IBundleWatcher
         _watcher.EnableRaisingEvents = true;
     }
 
-    public string? FirstChange { get; private set; }
     public event Action<string>? Changed;
 
-    private void Record(string change)
-    {
-        lock (_gate) FirstChange ??= change;
-        Changed?.Invoke(change);
-    }
+    private void Record(string change) => Changed?.Invoke(change);
 
     public void Dispose() => _watcher.Dispose();
 }

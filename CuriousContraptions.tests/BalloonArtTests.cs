@@ -64,7 +64,7 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
             var envelope = part.GetNode<Node3D>("Envelope");
             var carrier = part.GetNode<Node3D>("Carrier");
             Assert.Equal(Projection, envelope.Scale.X);
-            using var session = new WorkshopActivationAnimationTests.NativeClient();
+            await using var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
             var balloon = BalloonTests.Balloon(y: 5, radius: radius);
             await session.Construct(TennisBallTests.Scene(balloon));
             var collider = Assert.Single(session.InstalledScene.Physics.Colliders.ToArray(), c => c.Body == balloon.Id).Radius.Value;

@@ -43,10 +43,10 @@ dotnet_diagnostic.VSTHRD114.severity = warning
 dotnet_diagnostic.VSTHRD115.severity = warning
 dotnet_diagnostic.VSTHRD116.severity = warning
 dotnet_diagnostic.VSTHRD117.severity = warning
+# A wait that blocks a thread. A Task whose IsCompleted was asked first does not block.
+dotnet_diagnostic.VSTHRD002.severity = warning
 # The package switches most of its rules on by itself, so each one that stays off needs a line.
-# These two go on when their findings are repaired; some are in files that other lanes are changing (spec-csharp-async-rules.md).
-# VSTHRD002: a wait that blocks a thread. VSTHRD110: a Task that nobody keeps.
-dotnet_diagnostic.VSTHRD002.severity = none
+# This one goes on with the repair of its findings in ui/ (spec-csharp-quality-rules.md). VSTHRD110: a Task that nobody keeps.
 dotnet_diagnostic.VSTHRD110.severity = none
 # Off: it asks for ConfigureAwait, which chooses where the rest of a method runs. The game's code must go on where it began: Godot's
 # main thread, or the browser's single thread. The console tools have no such context, so there it changes nothing.

@@ -188,7 +188,7 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
 
     private async Task Play(WorkshopConstruction machine, Func<Page, Task> play, MemoryStore? store = null)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = new Workshop { Name = "Workshop", SaveStore = store ?? new MemoryStore() };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);

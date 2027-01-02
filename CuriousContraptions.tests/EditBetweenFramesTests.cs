@@ -32,7 +32,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(PlayerEdit.Load)]
     public async Task AnEditAnsweredBetweenFramesLeavesTheBenchEditable(PlayerEdit edit)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -58,7 +58,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task AReversedClockStillStopsTheBenchAfterAnEdit()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -82,7 +82,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task AHintKeepsFadingInWhileAnEditWaitsForItsAnswer()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -125,7 +125,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task TheEditedWorldIsPresentedThoughAFrameBeganBeforeTheAnswer()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -158,7 +158,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(PlayerEdit.Load)]
     public async Task AReplacedMachineMovesItsOwnPartsOnly(PlayerEdit edit)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -193,7 +193,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task ADisplayFrameLeavesNoRecordBehind()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await LiveBench(transport);
         try
         {
@@ -222,7 +222,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task AShaftTurnsWithItsFrameAndStaysThroughARedrawBetweenFrames()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await BeltBench(transport);
         try
         {
@@ -255,7 +255,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task ABeltMovesInTheSameFrameAsThePartAnEditMoves()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await BeltBench(transport);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -306,7 +306,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public async Task ABeltWaitsWithItsWheelsForTheNextAdmittedFrame()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = await BeltBench(transport);
         try
         {

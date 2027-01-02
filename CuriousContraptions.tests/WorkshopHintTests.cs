@@ -41,7 +41,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         _client = new HintReadClient();
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(_client);
         godot.Tree.Root.AddChild(scene);
-        scene.Startup.GetAwaiter().GetResult();
+        Finished.Work(scene.Startup);
         scene.SetProcess(false);
         return scene;
     }
