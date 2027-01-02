@@ -498,9 +498,10 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 ### Census literal for added `LEVEL-` headings, from the lettered level ids slice — 24 November 2026
 
 - source: `spec-tool-lettered-level-ids.md`, decision D5.
-- summary: the slice that authors each of the other 73 lettered levels adds its `LEVEL-` heading to `docs/planning/invest/campaign.md`; any slice that adds, removes or changes an authored placement or planned part (locked or movable) updates its `FIX-` row in `current-consumers.md`. The heading census (`CurrentOwnerMembership.CountDeclaredHeadings(root)`) refuses a counted heading that is not a declared owner, and the live check `CurrentCatalogueTests.ActualPartIdentityTableDeclaresEveryCatalogueResource` holds the `FIX-` rows to `content/puzzles.json`. No census constant, lettered-id list, fixture count or source count is pinned any more.
-- evidence: `tools/Ownership/CurrentOwnerMembership.cs` (`CountDeclaredHeadings`); `tools/Coverage/CurrentCatalogue.cs` (`ValidateFixtures`, run by `CurrentCatalogue.Read`).
+- summary: the slice that authors each of the other 73 lettered levels adds its `LEVEL-` heading to `docs/planning/invest/campaign.md`; any slice that adds, removes or changes an authored placement or planned part (locked or movable) updates its `FIX-` row in `current-consumers.md`. The live check `CurrentCatalogueTests.ActualPartIdentityTableDeclaresEveryCatalogueResource` holds the `FIX-` rows to `content/puzzles.json`. No census constant, lettered-id list, fixture count or source count is pinned any more.
+- evidence: `tools/Coverage/CurrentCatalogue.cs` (`ValidateFixtures`, run by `CurrentCatalogue.Read`).
 - status, 9 December 2026: the pin and constant duties are **Resolved** by `delete-doc-reading-tests` (`spec-delete-doc-reading-tests.md`), which deleted `DeclaredHeadingCount` and the pinned tests; the heading-authoring work above remains.
+- status, 2 January 2027: the heading census (`CountDeclaredHeadings`) is deleted by the slice [`ownership-tool`](spec-ownership-tool.md). Only `Ownership --oracles .` ran it on the repository's own documents, by hand.
 - owner: the slice that authors each of the other 73 lettered levels and adds its heading. No slice queued.
 
 ### Coverage manifests still bind the removed fixtures, from the content housekeeping slice — 25 November 2026
@@ -509,12 +510,6 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - summary: `docs/coverage/**` (`catalogue-elements.json`, `source-inventory.json`, the `engine-capabilities` fixture shards and the README's counts) still binds the 182 fixtures of the 29 levels removed under owner decision 24d, and `docs/planning/general-engine-element-map.md:17` still counts 302 fixture source IDs; the current fixture table has 122. Both stay stale until the manifests are regenerated. Their only readers are the manual `Coverage audit-*` commands (`docs/coverage/README.md:12–14`), which already fail on main (`docs/coverage/README.md:30`); no required run reads them.
 - evidence: `docs/planning/invest/current-consumers.md` (122 `FIX-` rows); `docs/coverage/README.md:7`, `:30`; `docs/planning/general-engine-element-map.md:17`.
 - owner: the engine programme's coverage reconciliation, the same owner as the README's existing drift. No slice queued.
-
-### Deferred from the content housekeeping review (pass 3, Re-review scope) — 25 November 2026
-
-Each is outside the pass-2 repair diff and what it directly affects, and breaks no hard rule, required-now criterion or gameplay behaviour (`spec-content-campaign-housekeeping.md`, Review Triage Log, pass 3).
-
-- source: pass 3 finding FO3 borderline 3. summary: the seven invest document names are listed in `tools/Coverage/CurrentOwnerRelations.cs:12–13` independently of `tools/Ownership/CurrentOwnerMembership.cs`, so the two can drift (one rule, two lists; not a second path). evidence: `CurrentOwnerRelations.cs:12–13`; `CurrentOwnerMembership.cs` `EngineDocument`, `ConsumersDocument`, `ScopeDocuments`. owner: the next slice that changes either reader. No slice queued.
 
 ### Deferred from DOC-ENGINE-STATUS — 25 November 2026
 
@@ -2063,11 +2058,10 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the implementer's three runs of the tool on the slice's tree.
 - **summary:** the run ends with "Actual policy capture has binding errors" in `OwnershipOracles.CheckCurrentPolicyAsync`: the compilations that the tool puts together itself have compile errors, although the real builds have none. It stops before it reads one policy entry, so the entry this slice removed is not the cause. The exception is unhandled, and it does not list the errors; `--members .` does.
 - **what it needs first, and its README does not say:** a Release build of `CuriousContraptions.tests` with `PlaytestDiagnostics=true`. Without a Release build its first compilation lacks a reference; a Release build without that property does not compile the tests.
-- **not known yet:** which errors they are, and whether a tree without this slice ends the same way.
+- **cause:** two older changes, and not the unused C# slice. The tool drops the `using` aliases of the project files (CS0138, since c36abf99, 5 November 2026). Behind that, `WorkshopSimulation._operation` lies outside the projects it captures (since 71135ecd, 30 October 2026).
 - **who uses it:** no hook, workflow or script runs the program. `tools/Coverage` uses its library for the declared owners (`CurrentOwnerMembership`), and that part works and is tested.
-- **cure:** a slice of its own that repairs the source capture, or deletes it with its oracles and policy and keeps the owner reading.
-- **owner:** unassigned.
-- **status:** open.
+- **cure:** the source capture, its oracles and its policy are deleted, and the reading of owners stays ([record](spec-ownership-tool.md)).
+- **status:** resolved, 2 January 2027, by the slice `ownership-tool`.
 
 <a id="shared-compiler-wrote-broken-programs"></a>
 

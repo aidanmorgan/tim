@@ -7,7 +7,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { closeSync, ftruncateSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -19,6 +19,8 @@ const LONGEST_MESSAGE = 240;
 const LOCKF = '/usr/bin/lockf';
 /** The exit code of lockf when somebody else has the lock (EX_TEMPFAIL). */
 const LOCK_IS_TAKEN = 75;
+/** The exit code of lockf -n when there is no such file (EX_UNAVAILABLE). */
+const LOCK_FILE_IS_GONE = 69;
 
 enum Tool {
     Suppressions = 'suppressions',
@@ -404,61 +406,121 @@ function stepsLeft(steps: readonly Check[], results: readonly Result[]): string 
     return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
 }
 
-/** Locks an open file, unless another check has it. */
-function takeLock(lock: number): boolean {
-    const { status, error } = spawnSync(LOCKF, ['-s', '-t', '0', '3'], { stdio: ['ignore', 'ignore', 'inherit', lock] });
+/** Tries a lock without waiting, and returns the exit code: 0, LOCK_IS_TAKEN, or LOCK_FILE_IS_GONE when lockf gets a name. */
+function tryLock(target: readonly string[], open: readonly number[]): number {
+    const { status, error } = spawnSync(LOCKF, ['-s', '-t', '0', ...target], { stdio: ['ignore', 'ignore', 'inherit', ...open] });
     if (error) throw new Error(`The commit check needs ${LOCKF}, a program of macOS, to run one at a time.`, { cause: error });
-    if (status !== 0 && status !== LOCK_IS_TAKEN) throw new Error(`lockf ended with code ${status}.`);
-    return status === 0;
+    if (status !== 0 && status !== LOCK_IS_TAKEN && status !== LOCK_FILE_IS_GONE) throw new Error(`lockf ended with code ${status}.`);
+    return status;
 }
 
-/** Waits by the name of the file: then lockf sleeps in the system. Given an open file, it asks without a pause and keeps a processor busy. */
-async function waitForLock(file: string, interrupted: AbortSignal): Promise<void> {
-    const free: Promise<unknown[]> = once(spawn(LOCKF, ['-k', file, '/usr/bin/true'], { stdio: ['ignore', 'ignore', 'inherit'], signal: interrupted }), 'exit');
+/**
+ * Locks an open file, unless another process has it. Only this process keeps the file open, so the system frees the lock when this process
+ * ends, in whatever way, and not before.
+ */
+const takeLock = (lock: number): boolean => tryLock(['3'], [lock]) === 0;
+
+/**
+ * Waits by the name of the file: then lockf sleeps in the system. Given an open file, it asks without a pause and keeps a processor busy.
+ * Returns false when there is no such file.
+ */
+async function waitForLock(file: string, interrupted: AbortSignal): Promise<boolean> {
+    const free: Promise<unknown[]> = once(spawn(LOCKF, ['-s', '-k', '-n', file, '/usr/bin/true'], { stdio: ['ignore', 'ignore', 'inherit'], signal: interrupted }), 'exit');
     const [code] = await free.catch((error: unknown) => {
         interrupted.throwIfAborted(); // Its reason says more than "The operation was aborted".
         throw error;
     });
-    if (code !== 0) throw new Error(`lockf could not wait for ${file}.`);
+    if (code !== 0 && code !== LOCK_FILE_IS_GONE) throw new Error(`lockf could not wait for ${file}.`);
+    return code === 0;
 }
 
+/** Opens a file that always stays, and waits until this process has its lock. */
+async function holdLock(file: string, interrupted: AbortSignal): Promise<number> {
+    const lock = openSync(file, 'a+');
+    while (!takeLock(lock)) {
+        if (!await waitForLock(file, interrupted)) throw new Error(`${file} was removed while commit checks use it.`);
+    }
+    return lock;
+}
+
+/** How a check names itself: its worktree, and its process, which ends everything that it started when it is ended. */
+const nameOfCheck = (repository: string): string => `${repository} (process ${process.pid}, since ${new Date().toLocaleTimeString('en-GB')})\n`;
+
 /**
- * Whom a check waits for. Only the holder writes its name, and it has the lock until it ends, so a name counts while its process runs. There
- * is none while the holder has not written it yet, or when another waiting check has only just tried the lock.
+ * The check that wrote its name to a file, for the message only. A name counts while its process runs. There is none while the check has not
+ * written it yet, or when its file is gone.
  */
-function readHolder(file: string): string | undefined {
-    const name = readFileSync(file, 'utf8').trim();
+function readName(file: string): string | undefined {
+    let name: string;
+    try { name = readFileSync(file, 'utf8').trim(); } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+        throw error;
+    }
     const id = /\(process (?<id>\d+),/u.exec(name)?.groups?.['id'];
     if (id === undefined) return undefined;
     try { process.kill(Number(id), 0); } catch { return undefined; } // It has ended.
     return name;
 }
 
+/** The files of the places before a check, the first in the line first, and its own, open and locked. */
+interface PlaceInLine { readonly before: readonly string[]; readonly own: string; readonly lock: number }
+
 /**
- * Waits until no other worktree of the repository has its commit checked: one check alone can keep the whole computer busy. lockf locks the
- * open file, which only this process keeps, so the system frees the lock when the check ends, in whatever way, and not before. A slow check
- * is no failed check, so the wait has no limit. The file names the holder: this process, which ends everything that it started when it is ended.
+ * Takes the place at the end of the line: a file with the next number for its name. Its check keeps it locked, so the place ends with the
+ * process, also when the computer restarts or another process gets the same process number. One check joins at a time, so two that arrive
+ * together get two numbers, and nobody sees a place before it is locked. So a place without a lock is one whose check has ended: it goes away.
+ */
+async function joinLine(folder: string, repository: string, interrupted: AbortSignal): Promise<PlaceInLine> {
+    const line = path.join(folder, 'commit-check-line');
+    mkdirSync(line, { recursive: true });
+    const door = await holdLock(path.join(folder, 'commit-check-line.lock'), interrupted);
+    try {
+        const numbers = readdirSync(line).map(Number).filter(number => Number.isInteger(number)).toSorted((one, other) => one - other);
+        const before: string[] = [];
+        for (const place of numbers.map(number => path.join(line, String(number)))) {
+            if (tryLock(['-k', '-n', place, '/usr/bin/true'], []) === LOCK_IS_TAKEN) before.push(place);
+            else rmSync(place, { force: true });
+        }
+        const own = path.join(line, String((numbers.at(-1) ?? 0) + 1));
+        const lock = openSync(own, 'wx');
+        if (!takeLock(lock)) throw new Error(`Another process has locked the new file ${own}.`);
+        writeSync(lock, nameOfCheck(repository));
+        return { before, own, lock };
+    } finally { closeSync(door); }
+}
+
+/**
+ * Waits until no other worktree of the repository has its commit checked: one check alone can keep the whole computer busy. First come, first
+ * served: a check waits for every place before its own, and only then for the lock that the running check holds. A slow check is no failed
+ * check, so the wait has no limit. It says its number in the line, and says it again when that or the running check changes.
  */
 async function takeTurn(repository: string, interrupted: AbortSignal): Promise<void> {
     const folder = execFileSync('git', ['-C', repository, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
     const file = path.join(folder, 'commit-check.lock');
-    const lock = openSync(file, 'a+');
+    const { before, own, lock } = await joinLine(folder, repository, interrupted);
     let said: string | undefined;
-    const sayHolder = (): void => {
-        const holder = readHolder(file);
-        if (holder === undefined || holder === said) return;
-        said = holder;
-        console.error(`This commit check waits for the one of ${holder}. One runs at a time.`);
+    const sayPlace = (): void => {
+        const ahead = before.map(place => readName(place)).filter(name => name !== undefined);
+        const holder = readName(file);
+        if (holder === undefined) return;
+        const now = `number ${ahead.length + 1} in the line. Checked now: ${holder}.${ahead.length > 0 ? ` Ahead of it: ${ahead.join('; ')}.` : ''}`;
+        if (now === said) return;
+        said = now;
+        console.error(`This commit check is ${now}`);
     };
-    // Of several that wait, one gets the lock. The others wait again, and say for whom as soon as the new holder has written its name.
-    while (!takeLock(lock)) {
-        sayHolder();
-        const look = setInterval(sayHolder, 1000);
-        try { await waitForLock(file, interrupted); } finally { clearInterval(look); }
-    }
-    process.on('exit', () => { ftruncateSync(lock); });
-    ftruncateSync(lock);
-    writeSync(lock, `${repository} (process ${process.pid}, since ${new Date().toLocaleTimeString('en-GB')})\n`);
+    sayPlace();
+    const look = setInterval(sayPlace, 1000);
+    let running: number;
+    try {
+        for (const place of before) await waitForLock(place, interrupted);
+        running = await holdLock(file, interrupted);
+    } finally { clearInterval(look); }
+    process.on('exit', () => { ftruncateSync(running); });
+    ftruncateSync(running);
+    // Everybody before this check has gone. Who was ended could not remove its own file, so whoever has the turn removes them all.
+    for (const place of [...before, own]) rmSync(place, { force: true });
+    closeSync(lock);
+    writeSync(running, nameOfCheck(repository));
 }
 
 /** Ends the check, also while it waits, soon after the process that commits has ended: nobody takes its result any more. */
