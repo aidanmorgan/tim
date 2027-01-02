@@ -275,7 +275,7 @@ The blind review gave four places where the law breaks. They were measured again
 
 **Tests.** The same 23 classes as in E11 with matching compiler logs: on 77a17530, 1,595 passed and one failed. `WireEnumMirrorTests` refuses `RopeWay` outside the file that declares it, as in E10, so `TurningInPlane` moved to `RopeGeometry.Route.cs`, unchanged. After that 1,596 passed, 0 failed, 0 skipped. The series ran before the move. Maintainability gate after the move: 0 violations.
 
-**Film.** The Pulley's set-up in `tools/e2e/playtest-films.ts` is now a Weight of 4 kg and one of 3 kg, .3 m nearer to the player, on a rope over the wheel. The first run, on a local Release build, failed at the mass: the player looked for it without opening Settings. Corrected, the set-up passed on the live game, which does not have this slice's groove yet: the 4 kg Weight sinks and draws up the other, and the wheel turns until it lands; after that the rope lies across the front of the wheel. On a Release build of 7a6055c0, with this slice's groove, the rope stays on the wheel for the whole clip. The clip is made again on the last merge of main.
+**Film.** The Pulley's set-up in `tools/e2e/playtest-films.ts` is now a Weight of 4 kg and one of 3 kg, .3 m nearer to the player, on a rope over the wheel. The first run, on a local Release build, failed at the mass: the player looked for it without opening Settings. Corrected, the set-up passed on the live game, which does not have this slice's groove yet: the 4 kg Weight sinks and draws up the other, and the wheel turns until it lands; after that the rope lies across the front of the wheel. On Release builds with this slice's groove, 7a6055c0 and then 3a4db660 (the merge of 74edcf9e, with the blue cheeks of E15), the rope stays in the groove for the whole clip, 6.9 s on 3a4db660.
 
 ## E14. The dotted brown lines on the Pulley (2 January 2027)
 
@@ -301,3 +301,5 @@ In Chrome the lines of E14 were gone, but the white ring could hardly be told fr
 **Chosen: slate blue `#334a73` cheeks with navy rings.** Both read as a pulley. The blue belongs to the part, sets the brown rope off better than the red, and does not look like a warning. It needs no light of its own: beside blue the disc's shaded edge does not show as dashes, so the light of E14 is gone from the ring and the disc, and the two tests are as they were before E14. Left over: a few single dark pixels at the lower right of the ring, when near.
 
 **Tests.** The seven classes of E14 on this state: 0 failed, 0 skipped.
+
+**In Chrome,** on the Release build of 3a4db660 in the angled view: disc, cheeks and rings show on the lit bench and before the sky. With the pointer on the rope on top of the wheel, from 8 pixels over its middle to 6 under it, the page marks the rope and says "Rope: Weight to Weight. Click to choose it."; a click there chooses the rope. A click low on the near cheek chooses the Pulley. The page's console stayed empty.
