@@ -231,20 +231,24 @@ public partial class Workshop
         {
             var previous = World.Construction;
             WorkshopConstruction proposed;
+            string? limit, inside;
             try
             {
                 if (!CanEdit || _selected is not { } part) return true;
                 if (part.Locked)
                     throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, WorkshopRejectionWords.FixedPart);
                 var snap = dock ? MoveSnap(part) : null;
-                var changed = World.CaptureInstance(part.PartId, part.AuthoredId,
-                    snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions);
-                proposed = previous.WithInstance(_bundle, StandAsBefore(previous.Instances.Single(placed => placed.Id == part.AuthoredId), changed));
+                var placed = (WorkshopGenericInstance)previous.Instances.Single(instance => instance.Id == part.AuthoredId);
+                (var changed, limit) = WithinTheBench(placed, World.CaptureInstance(part.PartId, part.AuthoredId,
+                    snap?.Position ?? part.Position, snap?.Rotation ?? part.Quaternion, part.Dimensions));
+                (proposed, inside) = (previous.WithInstance(_bundle, changed), InsideWords(placed, changed));
             }
             finally { restorePreview(); }
 
-            if (proposed != previous) return await SubmitUndoableConstruction(previous, proposed);
-            SayWhatCanBeDone();
+            if (proposed == previous) SayWhatCanBeDone();
+            else if (!await SubmitUndoableConstruction(previous, proposed, inside)) return false;
+            else if (_ropeGrew) return true; // The line tells of the rope instead.
+            if (limit is not null) SayTheLimit(limit, inside, row: null);
             return true;
         }
         catch (Exception error)

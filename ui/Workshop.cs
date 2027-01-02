@@ -448,6 +448,7 @@ public partial class Workshop : Node3D
         _optionsPanel.Visible = false;
         MakeSavesPanel();
         GetViewport().SizeChanged += ResizeInterface;
+        GetViewport().GuiFocusChanged += ShowWhereTheKeyboardIs;
         ResizeInterface();
     }
     private void ChooseTool(PartId id)
@@ -732,9 +733,10 @@ public partial class Workshop : Node3D
     {
         CancelPosePreview();
         if (_undo.Count == 0) { _status.Text = NothingToUndo; return true; }
-        Select(null);
         var (undone, step) = (World.Construction, _undo[^1]);
         var exchange = _exchanges.TryGetValue(step.Revision, out var exchanged) ? exchanged : (Exchange?)null;
+        var number = exchange is null ? NumberTakenBack(step) : null;
+        if (number is null) Select(null);
         var accepted = (await PutOnBench(step, RefusedRequest.Edit, exchange?.Bench ?? _keeper.Bench)).Applied;
         if (_workshopUiRemoved) return false;
         if (accepted)
@@ -746,6 +748,7 @@ public partial class Workshop : Node3D
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
         _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
+        ReturnTo(number);
         return true;
     }
     private async Task<bool> SendRunAsync()

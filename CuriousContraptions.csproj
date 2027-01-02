@@ -45,6 +45,7 @@
         <Compile Include="engine/SnapSockets.cs" />
         <Compile Include="engine/PlacementPose.cs" />
         <Compile Include="engine/PlacementPutDown.cs" />
+        <Compile Include="engine/PlacementRoom.cs" />
         <Compile Include="engine/Workbench.cs" />
         <Compile Include="engine/IResizablePart.cs" />
         <Compile Include="ui/Workshop.cs" />
@@ -66,6 +67,7 @@
         <Compile Include="ui/WorkshopMenu.cs" />
         <Compile Include="ui/WorkshopReasons.cs" />
         <Compile Include="ui/WorkshopStanding.cs" />
+        <Compile Include="ui/WorkshopRoom.cs" />
         <Compile Include="ui/WorkshopUndo.cs" />
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />

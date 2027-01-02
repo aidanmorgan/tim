@@ -1,6 +1,5 @@
 using CuriousContraptions.Abstractions;
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -55,7 +54,7 @@ public partial class Workshop
     }
 
     private string ScalarText(RunControlSite site) =>
-        site.Parameter.Label + ": " + RunControlCommitted(site).Scalar.ToString("R", CultureInfo.InvariantCulture) + ParameterUnitLabels.After(site.Parameter.Unit);
+        site.Parameter.Label + ": " + NumberRow.Words(RunControlCommitted(site).Scalar) + ParameterUnitLabels.After(site.Parameter.Unit);
 
     /// <summary>One declared run control on the panel: its compiled row (null while locked), owner, lane, exact slot identity and parameter.</summary>
     internal readonly record struct RunControlSite(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source,
@@ -212,7 +211,7 @@ public partial class Workshop
             var (range, name) = (RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum), NameOf(descriptor));
             var taken = values[key] = EditorValue(descriptor, value);
             if (!range.Takes(taken)) return (null, name.Between(range));
-            if (taken != value) limit = name.Taken(value, taken);
+            if (taken != value) limit = name.Taken(value > taken, taken);
         }
         return (new(values), limit);
     }
@@ -232,15 +231,18 @@ public partial class Workshop
                 SayOfANumber(OutOfRange(limit!, asked));
                 return false;
             }
-            if (!current.Parameters.Equals(taken))
+            var (changed, edge) = WithinTheBench(current, current with { Parameters = taken });
+            string? inside = null;
+            if (!current.Parameters.Equals(changed.Parameters))
             {
-                var (previous, changed) = (World.Construction, current with { Parameters = taken });
-                var proposed = previous.WithInstance(_bundle, StandAsBefore(current, changed));
+                inside = InsideWords(current, changed);
+                var previous = World.Construction;
+                var proposed = previous.WithInstance(_bundle, changed);
                 proposed.Validate(_core.Supply, _bundle);
-                if (!await SubmitUndoableConstruction(previous, proposed, "Settings changed.")) return false;
+                if (!await SubmitUndoableConstruction(previous, proposed, inside ?? "Settings changed.")) return false;
                 if (_ropeGrew) return true; // The line tells of the rope instead.
             }
-            if (limit is not null) SayOfANumber(new(limit, asked, UntilTyped: false));
+            if ((edge ?? limit) is { } said) SayTheLimit(said, inside, asked);
             return true;
         }
         catch (Exception error)

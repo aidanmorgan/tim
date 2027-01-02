@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -21,6 +24,29 @@ public partial class Workshop
     {
         _undo.Clear();
         _olderStepsGone = false;
+    }
+
+    /// <summary>The number of the chosen part that a step back changes. Null when it changes something else.</summary>
+    private ParameterId? NumberTakenBack(WorkshopConstruction step)
+    {
+        if (_selected is not { } part || step.Puzzle.Id != World.Construction.Puzzle.Id) return null;
+        if (Of(World.Construction) is not { } now || Of(step) is not { } then || now.PartId != then.PartId) return null;
+        foreach (var descriptor in part.Definition.Parameters)
+        {
+            var key = new ParameterId(descriptor.Key);
+            if (descriptor.Kind != ParameterKind.Choice && now.Parameters[key] != then.Parameters[key]) return key;
+        }
+        return null;
+
+        WorkshopGenericInstance? Of(WorkshopConstruction construction) =>
+            construction.Instances.FirstOrDefault(instance => instance.Id == part.AuthoredId) as WorkshopGenericInstance?;
+    }
+
+    /// <summary>The player changes a number again after Undo: what is typed next goes there. What is being typed already stays.</summary>
+    private void ReturnTo(ParameterId? number)
+    {
+        if (number is not { } key || !SettingsStay() || _settings is not { } open || TypesInAField) return;
+        open.Numbers.GetValueOrDefault(key)?.TakeKeyboard();
     }
 
     private string NothingToUndo => _olderStepsGone ? $"Undo goes back no further: it keeps the last {UndoSteps} changes." : "There is nothing to undo.";

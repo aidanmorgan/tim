@@ -21,7 +21,7 @@ public sealed partial class PalettePlacementTests
             {
                 ("1000000", 14400f, "Capacity can be at most 14400 J, so it is set to that."),
                 ("2000000", 14400f, "Capacity can be at most 14400 J, so it is set to that."), // It had the limit already.
-                ("-50", 60f, "Capacity can be at least 60 J, so it is set to that."),
+                ("-50", 60f, "Capacity can be no less than 60 J, so it is set to that."),
                 ("900", 900f, "Settings changed.") // control
             })
             {
@@ -681,7 +681,7 @@ public sealed partial class PalettePlacementTests
         NextKey(scene);
     }
 
-    private const string DepthAtItsLeast = "Depth can be at least -4 m, so it is set to that.", DepthLimits = "Depth must be between -4 and 4 m.";
+    private const string DepthAtItsLeast = "Depth can be no less than -4 m, so it is set to that.", DepthLimits = "Depth must be between -4 and 4 m.";
 
     /// <summary>The depth says its range before the player types, and when a number is beyond it. failure: 9 becomes 4 and nothing says
     /// so.</summary>
@@ -1127,7 +1127,8 @@ public sealed partial class PalettePlacementTests
         float Resized(float radius) => SnapSockets.Pose(Set(scene, "radius", radius)).Position.Y;
         Assert.Equal(3f, Resized(.5f), .01f);
         Assert.Equal(3f, Resized(.1f), .01f);
-        Assert.True(Resized(6f) > 5f, "a ball of 6 m does not reach into the bench");
+        // The bench is 8 m deep, so a ball of 3.9 m still has room on it. The top is at -0.46 m, so its middle must rise from 3 m to 3.44 m.
+        Assert.True(Resized(3.9f) > 3.25f, "a ball of 3.9 m does not reach into the bench");
     });
 
     /// <summary>The handle does the same as the number. failure: a wall that is pulled higher goes down through the bench.</summary>

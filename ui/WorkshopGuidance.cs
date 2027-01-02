@@ -466,7 +466,7 @@ public partial class Workshop
         _settingsList.Visible = _drawnPanelForm == PanelForm && _settingsList.GetChildCount() > 0;
         _removeButton.Visible = _preview is null && (_strand is not null || _selected is { Locked: false });
         _moveModeButton.Visible = _rotateModeButton.Visible = _strand is null;
-        _partTools.Visible = !_inRun && _removeButton.Visible && !_rotationGizmo.Dragging && !_optionsPanel.Visible && !_savesPanel.Visible;
+        _partTools.Visible = !_inRun && _removeButton.Visible && !_rotationGizmo.Dragging;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
         ShowPartWords();

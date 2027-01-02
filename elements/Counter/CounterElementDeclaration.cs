@@ -54,7 +54,7 @@ public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, 
         ScenePath: "res://elements/Counter/counter.tscn",
         Parameters:
         [
-            new("target_count", "Count to", ParameterUnit.None, ParameterKind.WholeNumber, Minimum: 1f, Maximum: 9f, Default: 3f, Options: [])
+            new("target_count", "Target count", ParameterUnit.None, ParameterKind.WholeNumber, Minimum: 1f, Maximum: 9f, Default: 3f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

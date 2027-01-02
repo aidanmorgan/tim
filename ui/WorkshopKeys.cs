@@ -54,6 +54,19 @@ public partial class Workshop
         return null;
     }
 
+    /// <summary>Scrolls the lists around a control that has got the keyboard until it is in sight, a number with its name. A press takes what it
+    /// lies on, which the player sees: the list stays still under the pointer.</summary>
+    private void ShowWhereTheKeyboardIs(Control control)
+    {
+        if (_workshopUiRemoved || _pressing) return;
+        for (var around = control.GetParent(); around is not null; around = around.GetParent())
+        {
+            if (around is not ScrollContainer list) continue;
+            if (control.GetParent() is NumberRow { Caption.Label: { } name } && list.IsAncestorOf(name)) list.EnsureControlVisible(name);
+            list.EnsureControlVisible(control);
+        }
+    }
+
     /// <summary>On the way back to building the player has pressed it already.</summary>
     private void SayBuildFirst()
     {

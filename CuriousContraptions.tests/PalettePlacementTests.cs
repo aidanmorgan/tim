@@ -281,7 +281,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 OpenSettings(scene);
                 var field = Assert.Single(Nodes<LineEdit>(choices));
                 Assert.Equal(parameter.Value, field.Name.ToString());
-                Assert.Contains(Nodes<Label>(choices), label => label.Text == "Count to (1 to 9)");
+                Assert.Contains(Nodes<Label>(choices), label => label.Text == "Target count (1 to 9)");
                 return field;
             }
             var input = Configure();

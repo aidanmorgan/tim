@@ -120,7 +120,7 @@ public partial class MachineWorld
         return result;
     }
 
-    public IWorkshopInstance CaptureInstance(PartId id, GpuBodyId bodyId, Vector3 position, Quaternion rotation, Vector3? dimensions = null)
+    public WorkshopGenericInstance CaptureInstance(PartId id, GpuBodyId bodyId, Vector3 position, Quaternion rotation, Vector3? dimensions = null)
     {
         var q = rotation.Normalized();
         return WorkshopInput.Generic(Bundle, id, bodyId, position.X, position.Y, position.Z, q.X, q.Y, q.Z, q.W,

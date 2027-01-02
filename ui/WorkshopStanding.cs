@@ -8,17 +8,16 @@ public partial class Workshop
 {
     /// <summary><paramref name="changed"/> at the height where it stands on what <paramref name="placed"/> stood on. A part that was held in
     /// the air keeps its height, unless it has grown down into what is below it.</summary>
-    private IWorkshopInstance StandAsBefore(IWorkshopInstance placed, IWorkshopInstance changed)
+    private WorkshopGenericInstance StandAsBefore(WorkshopGenericInstance placed, WorkshopGenericInstance changed)
     {
-        if (placed is not WorkshopGenericInstance before || changed is not WorkshopGenericInstance resized ||
-            before.Parameters.Equals(resized.Parameters)) return changed;
-        var (position, turn) = SnapSockets.Pose(before);
-        var deeper = World.Placement.Footing(MoverOf(resized), turn) - World.Placement.Footing(MoverOf(before), turn);
-        if (deeper == 0f) return resized;
-        var (_, raised) = World.Placement.Held(World.Construction.Instances, MoverOf(before), position, turn);
+        if (placed.Parameters.Equals(changed.Parameters)) return changed;
+        var (position, turn) = SnapSockets.Pose(placed);
+        var deeper = World.Placement.Footing(MoverOf(changed), turn) - World.Placement.Footing(MoverOf(placed), turn);
+        if (deeper == 0f) return changed;
+        var (_, raised) = World.Placement.Held(World.Construction.Instances, MoverOf(placed), position, turn);
         var stands = position.Y - raised + deeper;
         var (cell, local) = WorkshopInput.Position(raised > 0f ? MathF.Max(position.Y, stands) : stands);
-        return resized with { Cell = resized.Cell with { Y = cell }, Local = resized.Local with { Y = local } };
+        return changed with { Cell = changed.Cell with { Y = cell }, Local = changed.Local with { Y = local } };
     }
 
     private static SnapMover MoverOf(WorkshopGenericInstance part) => new(part.PartId, part.Id, part.Locked, part.Parameters);

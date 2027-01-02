@@ -1,4 +1,5 @@
 using Godot;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using System;
 using System.Collections.Generic;
@@ -27,10 +28,19 @@ internal static class NumberStep
     }
 }
 
-/// <summary>The numbers that a row can take, and its finest step.</summary>
-public readonly record struct NumberRange(float Minimum, float Maximum, float Finest, bool WholeOnly = false)
+/// <summary>The numbers that a row can take, its finest step, and what becomes of a number beyond the limits.</summary>
+public readonly record struct NumberRange(float Minimum, float Maximum, float Finest, bool WholeOnly = false,
+    ParameterEditorPolicy Beyond = ParameterEditorPolicy.Reject)
 {
     public bool Takes(float value) => value >= Minimum && value <= Maximum && (!WholeOnly || value == MathF.Truncate(value));
+
+    /// <summary>Whether the page has no use for this number. Where a limit takes the place of a number beyond it, that one is of use.</summary>
+    public bool Refuses(float value) => !Takes(Beyond switch
+    {
+        ParameterEditorPolicy.Clamp => Math.Clamp(value, Minimum, Maximum),
+        ParameterEditorPolicy.Reject => value,
+        _ => throw new ArgumentOutOfRangeException(nameof(value), Beyond, null)
+    });
 }
 
 /// <summary>What the page calls a number. The unit is empty for a plain number.</summary>
@@ -42,8 +52,13 @@ public readonly record struct NumberName(string Name, string Unit)
     public string Between(NumberRange range) =>
         $"{Name} must be {(range.WholeOnly ? "a whole number " : "")}between {Workshop.Limit(range.Minimum)} and {Workshop.Limit(range.Maximum)}{After}.";
 
-    /// <summary>Said of a typed number beyond a limit, for which the limit is taken.</summary>
-    public string Taken(float typed, float limit) => $"{Name} can be at {(typed > limit ? "most" : "least")} {Workshop.Limit(limit)}{After}, so it is set to that.";
+    /// <summary>Said where a limit is taken for a number beyond it, and where − or + goes no further.</summary>
+    public string Taken(bool most, float limit) => $"{Ends(most, limit)}, so it is set to that.";
+
+    /// <summary>Said where the bench ends the number before its own limit does.</summary>
+    public string Here(bool most, float limit) => $"{Ends(most, limit)} here, so that it stays on the bench.";
+
+    private string Ends(bool most, float limit) => $"{Name} can be {(most ? "at most" : "no less than")} {Workshop.Limit(limit)}{After}";
 
     private string After => Unit.Length > 0 ? " " + Unit : "";
 }
@@ -62,6 +77,8 @@ public partial class NumberRow : HBoxContainer
     private bool _doubleClicked;
     /// <summary>The left button is down. A field that becomes active meanwhile was clicked.</summary>
     private bool _pressed;
+    /// <summary>The last press came from a finger.</summary>
+    private bool _byFinger;
 
     /// <summary>The number that the machine has.</summary>
     private float Accepted
@@ -80,9 +97,11 @@ public partial class NumberRow : HBoxContainer
 
     /// <summary>A step has changed the number that is shown.</summary>
     public event Action? Stepped;
+    /// <summary>− or + was pressed at a limit, with true at the highest.</summary>
+    public event Action<bool>? AtLimit;
     /// <summary>The player has finished with a new number.</summary>
     public event Action? Ended;
-    /// <summary>What was typed is no number. The row shows its number again.</summary>
+    /// <summary>What was typed is no number, and the row shows its number again; or − or + was pressed on a text that is refused.</summary>
     public event Action? Unreadable;
     /// <summary>What was typed is a number, perhaps the one that the row had.</summary>
     public event Action? Read;
@@ -140,15 +159,65 @@ public partial class NumberRow : HBoxContainer
             (button.CustomMinimumSize, button.FocusMode) = (new(44, 44), FocusModeEnum.None);
             button.Stepped += () =>
             {
-                if (IsTyping) EndTyping();
-                Value = NumberStep.Next(Value, direction, Range.Minimum, Range.Maximum, Range.Finest);
-                _field.Text = Words(Value);
-                Stepped?.Invoke();
+                _step = StepBy(direction);
+                if (_step == StepOutcome.Refused) button.Drop();
             };
-            button.LetGo += End;
+            button.LetGo += () => EndStep(direction > 0);
             return button;
         }
     }
+
+    /// <summary>What a press of − or + has done.</summary>
+    private enum StepOutcome : byte
+    {
+        /// <summary>It has changed the number, or there was none yet.</summary>
+        Stepped,
+        /// <summary>The number stands at its limit.</summary>
+        AtLimit,
+        /// <summary>What was typed is refused and still stands there.</summary>
+        Refused
+    }
+
+    private StepOutcome _step;
+
+    private StepOutcome StepBy(int direction)
+    {
+        if (IsTyping)
+        {
+            if (!TryRead(_field.Text, out var typed) || Range.Refuses(typed))
+            {
+                TakeKeyboard();
+                Unreadable?.Invoke();
+                return StepOutcome.Refused;
+            }
+            EndTyping();
+        }
+        var from = Math.Clamp(Value, Range.Minimum, Range.Maximum);
+        Value = NumberStep.Next(from, direction, Range.Minimum, Range.Maximum, Range.Finest);
+        _field.Text = Words(Value);
+        Stepped?.Invoke();
+        return Value == from ? StepOutcome.AtLimit : StepOutcome.Stepped;
+    }
+
+    /// <summary>The press is over. A refused text goes on standing there, until the player types or leaves.</summary>
+    private void EndStep(bool up)
+    {
+        var step = _step;
+        if (step == StepOutcome.Refused) return;
+        _step = StepOutcome.Stepped;
+        End();
+        if (step == StepOutcome.AtLimit) AtLimit?.Invoke(up);
+    }
+
+    /// <summary>Makes the field ready for the next number, with all that stands there marked.</summary>
+    public void TakeKeyboard()
+    {
+        if (!Editable || _byFinger) return;
+        _field.FocusMode = FocusModeEnum.All;
+        if (!_field.HasFocus()) _field.GrabFocus();
+        MarkForTyping();
+    }
+    public bool HasKeyboard => _field.HasFocus();
 
     /// <summary>A double click marks the whole number. The field would take the point for the end of a word and mark only the digits on one
     /// side of it. It marks them at the press, so the rest follows at the lift.</summary>
@@ -208,8 +277,9 @@ public partial class NumberRow : HBoxContainer
         if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } press) return;
         _pressed = press.Pressed;
         if (!press.Pressed) return;
+        (_byFinger, _step) = (IsFinger(press), StepOutcome.Stepped);
         if (_field.HasFocus() && !HasNumberAt(press.Position)) return;
-        _field.FocusMode = IsFinger(press) || !Editable ? FocusModeEnum.None : FocusModeEnum.All;
+        _field.FocusMode = _byFinger || !Editable ? FocusModeEnum.None : FocusModeEnum.All;
     }
 
     /// <summary>Gives the keyboard back when the player presses elsewhere.</summary>
@@ -367,7 +437,14 @@ public partial class NumberRow : HBoxContainer
         Callable.From(() => { if (IsInsideTree()) End(); }).CallDeferred();
     }
 
-    private static string Words(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>A number as the player reads it: as it was given, or with two decimals where it has more than three.</summary>
+    internal static string Words(float value)
+    {
+        var words = value.ToString("R", CultureInfo.InvariantCulture);
+        var point = words.IndexOf('.');
+        if (point < 0 || words.Length - point <= 4 || words.Contains('E')) return words;
+        return value.ToString(MathF.Abs(value) >= .1f ? "0.##" : "G3", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>Reads a point and a comma alike.</summary>
     internal static bool TryRead(string text, out float value)
@@ -392,6 +469,7 @@ public partial class Workshop
     {
         var row = NumberRow.Of(name, value, range, (label, words.Words));
         row.Unreadable += () => { _numberRefused = true; SayOfATypedNumber(new(words.Between(range), row, UntilTyped: true)); };
+        row.AtLimit += up => SayOfATypedNumber(new(words.Taken(up, up ? range.Maximum : range.Minimum), row, UntilTyped: false));
         row.Read += () => { if (_numberWords is { UntilTyped: true }) TakeBackWordsOf(row); };
         row.Dropped += () => _status.Say("The typed number is not taken."); // It confirms what the player did, and holds no news back.
         row.Changed += () => TakeBackWordsOf(row);
@@ -480,7 +558,7 @@ public partial class Workshop
         {
             if (_workshopUiRemoved || !IsInstanceValid(left) || !left.IsInsideTree()) return;
             if (_numberPad.Row == left) _numberPad.Close();
-            else left.End();
+            else if (!left.HasKeyboard) left.End(); // − or + has given a refused text back to the player.
         }).CallDeferred();
     }
 }

@@ -33,7 +33,6 @@ public partial class Workshop
         var contents = new VBoxContainer();
         contents.AddThemeConstantOverride("separation", 8);
         _savesScroll = Scrolling("SavesScroll", contents);
-        _savesScroll.FollowFocus = true;
         _savesPanel = Panel("SavesPanel", _savesScroll);
         var title = Text("YOUR SAVES", 16, Navy);
         (title.Name, title.SizeFlagsHorizontal) = ("SavesTitle", Control.SizeFlags.ExpandFill);

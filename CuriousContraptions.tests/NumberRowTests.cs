@@ -762,12 +762,13 @@ public sealed partial class PalettePlacementTests
         NextKey(scene);
     }
 
-    /// <summary>Every field shows what the part has.</summary>
+    /// <summary>Every field shows what the part has, to the hundredth that a field shows. failure: a field keeps the number from before. The
+    /// values themselves are compared exactly where they are set.</summary>
     private static void ShowsTheMachine(Workshop scene)
     {
         var part = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
         Assert.All(Descendants<LineEdit>(Choices(scene)), field =>
-            Assert.Equal(part.Parameters[new(field.Name.ToString())].ToString("R", CultureInfo.InvariantCulture), field.Text));
+            Assert.Equal(part.Parameters[new(field.Name.ToString())], float.Parse(field.Text, CultureInfo.InvariantCulture), .0051f));
     }
 
     private static float Setting(Workshop scene, string key) =>

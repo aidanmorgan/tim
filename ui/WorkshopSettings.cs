@@ -158,7 +158,7 @@ public partial class Workshop
     private static Label Caption(string words) => Paragraph(words, 14, Cream, Vector2.Zero);
 
     private static NumberRange RangeOf(ParameterDescriptor descriptor, float minimum, float maximum) =>
-        descriptor.Kind == Abstractions.ParameterKind.WholeNumber ? new(minimum, maximum, 1, true) : new(minimum, maximum, 0);
+        descriptor.Kind == Abstractions.ParameterKind.WholeNumber ? new(minimum, maximum, 1, true, descriptor.EditorPolicy) : new(minimum, maximum, 0, Beyond: descriptor.EditorPolicy);
 
     /// <summary>A limit as a player reads it. What is refused is still the limit itself.</summary>
     internal static string Limit(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);

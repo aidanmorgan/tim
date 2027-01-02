@@ -50,7 +50,7 @@ public partial class Workshop
 
     private NumberRow MakeDepth(Control row)
     {
-        var (name, range) = (new NumberName("Depth", "m"), new NumberRange(-4, 4, .1f));
+        var (name, range) = (new NumberName("Depth", "m"), new NumberRange(-4, 4, .1f, Beyond: Abstractions.ParameterEditorPolicy.Clamp));
         var label = Text($"{name.Name} ({Limit(range.Minimum)} to {Limit(range.Maximum)} {name.Unit})", 14);
         row.AddChild(label);
         var depth = AddNumber("LayerDepth", 0, range, label, name);
@@ -66,7 +66,7 @@ public partial class Workshop
             depth.Show((float)_depth.Value);
             var limit = Math.Clamp(typed, range.Minimum, range.Maximum);
             if (typed == limit || depth.Value != limit) return; // In a Run the depth stays as it is.
-            SayOfATypedNumber(new(name.Taken(typed, limit), depth, UntilTyped: false));
+            SayOfATypedNumber(new(name.Taken(typed > limit, limit), depth, UntilTyped: false));
         }
     }
 }
