@@ -224,6 +224,8 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         public Workshop Scene => scene;
         public WorkshopActivationAnimationTests.NativeClient Transport => transport;
         public WorkshopSimulationPhase Phase => scene.World.WorkshopPhase;
+        /// <summary>How many of its 120 ticks a second the machine makes in one frame: 2 on a screen of 60 Hz, more on a slow page.</summary>
+        public int TicksPerFrame { get; set; } = 2;
         public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
 
         /// <summary>The height of a part's body in the picture's tick (m).</summary>
@@ -364,15 +366,15 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
             var guard = new StallGuard(transport);
             while (true)
             {
-                // One frame of a 60 Hz screen, while a machine that runs makes its two ticks.
+                // One frame of the screen, while a machine that runs makes its ticks.
                 if (transport.SimulationPhase == WorkshopSimulationPhase.Running)
                 {
                     // The worker's own loop ends a Run that has had all its ticks.
                     if (transport.Schedule.Settings.RunTickLimit - transport.Committed.Tick.Value is > 0 and var left)
-                        await transport.AdvanceWithoutDelivery((int)Math.Min(2, left));
+                        await transport.AdvanceWithoutDelivery((int)Math.Min((ulong)TicksPerFrame, left));
                     else await transport.CompleteRun();
                 }
-                transport.StallBrowser(1000 / 60d);
+                transport.StallBrowser(1000d * TicksPerFrame / 120);
                 godot.Engine.Iteration();
                 scene.World._Process(0); scene._Process(0);
                 if (shown()) return;
