@@ -24,8 +24,8 @@ public static partial class PhysicsGpuAbi
     public const int TensileGuideRadiusOffset = 80;
     public const int TensileGuideOffsetOffset = 84;
     public const int TensileGuideGrooveOffset = 104;
-    public const int TensileHoldAOffset = 124;
-    public const int TensileHoldBOffset = 128;
+    public const int TensileFrictionArmAOffset = 124;
+    public const int TensileFrictionArmBOffset = 128;
     // How the rope lies on the span's guide now (RouteGuideState): running state, zero on a span without a guide.
     public const int TensileGuideNormalOffset = 132;
     public const int TensileGuideWayOffset = 144;
@@ -54,8 +54,8 @@ public static partial class PhysicsGpuAbi
             F32Vector(row, TensileGuideGrooveOffset, value.GuideGroove.Axle.X, value.GuideGroove.Axle.Y, value.GuideGroove.Axle.Z);
             F32(row, TensileGuideGrooveOffset + 12, value.GuideGroove.HalfWidth);
             F32(row, TensileGuideGrooveOffset + 16, value.GuideGroove.Height);
-            F32(row, TensileHoldAOffset, value.HoldA);
-            F32(row, TensileHoldBOffset, value.HoldB);
+            F32(row, TensileFrictionArmAOffset, value.FrictionArmA);
+            F32(row, TensileFrictionArmBOffset, value.FrictionArmB);
         }
         foreach (var route in scene.TensileSpans.ToArray().Select((span, slot) => (Span: span, Slot: slot)).GroupBy(row => row.Span.Route))
             LayRoute(data, scene, [.. route.OrderBy(row => row.Span.Order)]);
@@ -136,8 +136,8 @@ public static partial class PhysicsGpuAbi
             new(R64(data, layout.BodyOffset((int)b))),
             new(RF(row, TensileLocalBOffset), RF(row, TensileLocalBOffset + 4), RF(row, TensileLocalBOffset + 8)),
             RF(row, TensileMaximumOffset), R32(row, TensileCompleteOffset) == 1,
-            guideRadius, guideOffset, new(R64(row, TensileGuideIdentityOffset)), guideGroove,
-            RF(row, TensileHoldAOffset), RF(row, TensileHoldBOffset));
+            RF(row, TensileFrictionArmAOffset), RF(row, TensileFrictionArmBOffset),
+            guideRadius, guideOffset, new(R64(row, TensileGuideIdentityOffset)), guideGroove);
         value.Validate();
         return value;
     }

@@ -1504,6 +1504,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
   - a ball held on a loose plate on a 2° ramp is turned across the ramp;
   - walls of thirty Dominoes stand 5 to 36 mm out of their plane a second after they land, and a wall of flat boxes 2.4 mm. Another 0.75 mm of the flat boxes came from the landing itself and stayed with the repair.
   - The tests for these came with `45f80d48` and left with it; the patch holds them. They are `ABoxPushedAlongXGetsNoSpeedAlongZ`, the 135° row of `AStackOnARampWithinItsFrictionAngleDoesNotCreep`, `ABallHeldByItsRollingResistanceOnALoosePlateIsNotTurnedAcrossTheRamp` and `AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands`.
+  - The friction rows of a taut strand's ends (`StrandFriction`, 2 January 2027) choose their two directions in the same way, so this touches them too.
 - **tried in the solver, all three dropped** (figures in R10 and R11):
   - *Attempt 1:* never drop such a part. Bridges: 3.4 stalls in 1,000, and seed 3 sleeps at tick 188.
   - *Attempt 2:* the same, and rank measured by the row's own norm. Bridges: none, and all 30 sleep.
@@ -1911,7 +1912,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 ### A guide on a moving body gets no force or torque from its rope (ROPE-LINED-UP, 1 January 2027)
 
 - **source:** the review of d45016b4, recorded as latent.
-- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it.
+- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it. Since 2 January 2027 such a wheel would get the force of the strand's friction, but still no tension.
 - **observable today:** nothing. The body of every part with a guide port stands still.
 - **design:** [Dynamic Guides](../../docs/design/constraints-drives-and-transmissions.md#rope-over-guides) asks for that pull.
 - **destination:** the slice that gives the first moving body a guide port.

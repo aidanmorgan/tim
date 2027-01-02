@@ -487,8 +487,8 @@ internal sealed partial class WorkshopPhysicsEngine
             route.B = _allBodies[(int)ReadU32(span, lastSpan.Offset + PhysicsGpuAbi.TensileBodyBOffset)];
             route.LocalA = span0.Declared.LocalA;
             route.LocalB = lastSpan.Declared.LocalB;
-            route.HoldA = span0.Declared.HoldA;
-            route.HoldB = lastSpan.Declared.HoldB;
+            route.FrictionArmA = span0.Declared.FrictionArmA;
+            route.FrictionArmB = lastSpan.Declared.FrictionArmB;
 
             route.Guides.Clear();
             route.States.Clear();
@@ -497,7 +497,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 route.States.Add(PhysicsGpuAbi.ReadTensileGuideState(span, list[i].Offset));
                 var body = _allBodies[(int)ReadU32(span, list[i].Offset + PhysicsGpuAbi.TensileBodyBOffset)];
                 route.Guides.Add(new(body, list[i].Declared.GuideRadius, list[i].Declared.GuideOffset, list[i].Declared.GuideGroove,
-                    list[i].Declared.HoldB));
+                    list[i].Declared.FrictionArmB));
             }
 
             route.Maximum = 0f;

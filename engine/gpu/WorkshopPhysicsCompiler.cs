@@ -645,8 +645,8 @@ public static partial class WorkshopPhysicsCompiler
                         bodyA, DeclaredPorts.Current.LocalPosition(instanceA, a.Socket),
                         bodyB, DeclaredPorts.Current.LocalPosition(instanceB, b.Socket),
                         lengths[order], route.Complete,
-                        guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default, guideGroove,
-                        StrandHold.Lever(portA.AttachmentRole, portA.GuideRadius), StrandHold.Lever(portB.AttachmentRole, portB.GuideRadius)));
+                        StrandHold.FrictionArm(portA.AttachmentRole, portA.GuideRadius), StrandHold.FrictionArm(portB.AttachmentRole, portB.GuideRadius),
+                        guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default, guideGroove));
                 }
             }
             var ropeGuides = new List<RopeGuideDeclaration>();

@@ -1159,9 +1159,10 @@ table TensileSpanRecord {
     guide_offset: Vec3f;
     guide: ulong;
     guide_groove: GuideGrooveRecord;
-    // The friction lever in metres of the place that holds the strand at each end of the span. 0 is a place without friction.
-    hold_a: float;
-    hold_b: float;
+    // The friction arm in metres of the place that holds the strand at each end of the span. 0 is a place without friction; a record
+    // without one of them is refused.
+    friction_arm_a: float = null;
+    friction_arm_b: float = null;
 }
 
 // One compliant membrane on a static frame body (Story 10.5, CAT-065): footprint half extents, rest height and stroke in the

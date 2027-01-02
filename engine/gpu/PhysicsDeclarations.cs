@@ -660,7 +660,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             foreach (var span in route.Values)
             {
                 if (span.Order != order++ || (previous is { } prior &&
-                    (prior.BodyB != span.BodyA || prior.LocalB != span.LocalA || prior.HoldB != span.HoldA || prior.GuideRadius <= 0f || !float.IsFinite(prior.GuideRadius))) ||
+                    (prior.BodyB != span.BodyA || prior.LocalB != span.LocalA || prior.FrictionArmB != span.FrictionArmA || prior.GuideRadius <= 0f || !float.IsFinite(prior.GuideRadius))) ||
                     !visited.Add(span.BodyA))
                     throw new ArgumentException("Tensile route must be one ordered acyclic chain.");
                 previous = span;
