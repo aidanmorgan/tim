@@ -192,11 +192,7 @@ public partial class Workshop
             .Instances.Equals(machine.Instances);
     }
 
-    private void StartAgain()
-    {
-        _tools.LetGo();
-        AskToBuild(StartAgainAsync);
-    }
+    private void StartAgain() => AskAfterStrand(ToBuild(new(nameof(StartAgain), _ => StartAgainAsync())));
 
     /// <summary>Puts the level back as it was at first, as one step of Undo.</summary>
     private async Task<bool> StartAgainAsync()

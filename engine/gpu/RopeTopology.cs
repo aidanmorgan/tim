@@ -53,11 +53,11 @@ public static class RopeTopology
             if ((Full(a) ?? Full(b)) is { } full) return full;
             if (!(span.RopeLength >= Shortest)) return new(WorkshopEditRejection.RopeTooShort, null, [], []);
             if (span.RopeLength > Longest) return new(WorkshopEditRejection.RopeTooLong, null, [], []);
-            var first = Rope(a);
-            if (first.Contains(b))
-                return new(WorkshopEditRejection.RopeClosesRing, null, [], [.. first.Select(end => end.Body).Distinct().OrderBy(part => part.Value)]);
+            var (first, second) = (Rope(a), Rope(b));
+            if (first.Contains(b) || second.Contains(a))
+                return new(WorkshopEditRejection.RopeClosesRing, null, [], [.. first.Concat(second).Select(end => end.Body).Distinct().OrderBy(part => part.Value)]);
             var met = new HashSet<(GpuBodyId, PackageBodyIndex)>();
-            foreach (var end in first.Concat(Rope(b)))
+            foreach (var end in first.Concat(second))
                 if (!met.Add((end.Body, attachment(end).Body))) return new(WorkshopEditRejection.RopeMeetsBodyTwice, null, [], [end.Body]);
             return null;
         }
@@ -77,20 +77,20 @@ public static class RopeTopology
             return spans;
         }
 
-        /// <summary>Why no further span fits this endpoint; null while it has room. An end holds one rope and a guide two.</summary>
-        public SpanRefusal? Full(Endpoint endpoint) => _adjacent.TryGetValue(endpoint, out var spans) &&
-            spans.Count >= (attachment(endpoint).Role == RopeAttachmentRole.Guide ? 2 : 1)
+        /// <summary>Why no further span fits this endpoint; null while it has room. A tie holds any number of ropes, and a guide the two sides
+        /// of one.</summary>
+        public SpanRefusal? Full(Endpoint endpoint) => IsGuide(endpoint, attachment) && _adjacent.TryGetValue(endpoint, out var spans) && spans.Count >= 2
             ? new(WorkshopEditRejection.RopeEndTaken, endpoint, [.. spans],
                 [.. spans.Select(span => Other(span, endpoint).Body).Distinct().OrderBy(part => part.Value)])
             : null;
 
-        /// <summary>The endpoints of the rope that <paramref name="end"/> is an end of, from that end to the other; itself alone where no
-        /// rope is.</summary>
+        /// <summary>The endpoints of the rope that a span at <paramref name="end"/> becomes part of, from that end to the other. At a tie a new
+        /// rope begins, so it is the tie alone; so is a guide where no rope is.</summary>
         private List<Endpoint> Rope(Endpoint end)
         {
             var points = new List<Endpoint> { end };
             WorkshopConnection? last = null;
-            while (_adjacent.TryGetValue(points[^1], out var spans) && spans.Exists(span => span != last))
+            while (IsGuide(points[^1], attachment) && _adjacent.TryGetValue(points[^1], out var spans) && spans.Exists(span => span != last))
             {
                 last = spans.Find(span => span != last);
                 points.Add(Other(last.Value, points[^1]));
@@ -102,6 +102,10 @@ public static class RopeTopology
     private static Endpoint Other(WorkshopConnection span, Endpoint end) =>
         span.Source == end.Body && span.Output == end.Socket ? new(span.Target, span.Input) : new(span.Source, span.Output);
 
+    private static bool IsGuide(Endpoint endpoint, Func<Endpoint, Attachment> attachment) => attachment(endpoint).Role == RopeAttachmentRole.Guide;
+
+    /// <summary>The ropes that these connections are. A rope goes from a tie over guides to the next tie, or ends open at a guide. The ends
+    /// decide the order of the ropes, and not the order in which they were laid.</summary>
     public static Route[] Compile(IEnumerable<WorkshopConnection> connections, Func<Endpoint, Attachment> attachment)
     {
         var admission = new Admission(attachment);
@@ -110,18 +114,29 @@ public static class RopeTopology
         var routes = new List<Route>();
         foreach (var (endpoint, links) in admission.Adjacent)
         {
-            if (links.Count != 1 || visited.Contains(links[0])) continue;
-            var points = new List<Endpoint> { endpoint };
-            var spans = new List<WorkshopConnection>();
-            while (admission.Adjacent[points[^1]].Where(span => !visited.Contains(span)).ToArray() is [var next, ..])
-            {
-                visited.Add(next);
-                spans.Add(next);
-                points.Add(Other(next, points[^1]));
-            }
-            var complete = attachment(points[0]).Role != RopeAttachmentRole.Guide && attachment(points[^1]).Role != RopeAttachmentRole.Guide;
-            routes.Add(new(points.ToArray(), spans.ToArray(), complete));
+            if (links.Count == 2 && IsGuide(endpoint, attachment)) continue; // A rope runs on here and begins elsewhere.
+            foreach (var first in links.OrderBy(span => Other(span, endpoint)))
+                if (!visited.Contains(first)) routes.Add(Follow(endpoint, first));
         }
         return routes.ToArray();
+
+        Route Follow(Endpoint start, WorkshopConnection first)
+        {
+            var points = new List<Endpoint> { start };
+            var spans = new List<WorkshopConnection>();
+            for (WorkshopConnection? next = first; next is { } span; next = IsGuide(points[^1], attachment) ? Unvisited(points[^1]) : null)
+            {
+                visited.Add(span);
+                spans.Add(span);
+                points.Add(Other(span, points[^1]));
+            }
+            return new(points.ToArray(), spans.ToArray(), !IsGuide(start, attachment) && !IsGuide(points[^1], attachment));
+        }
+
+        WorkshopConnection? Unvisited(Endpoint guide)
+        {
+            foreach (var span in admission.Adjacent[guide]) if (!visited.Contains(span)) return span;
+            return null;
+        }
     }
 }

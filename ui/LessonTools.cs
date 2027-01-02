@@ -32,10 +32,32 @@ internal static class LessonTools
         if (there.Count == 0) return null;
         var last = there.Max(socket => socket.End.Part.Value);
         var sockets = list.SelectMany((part, place) => SocketsAsPlaced(ports, part, new(last + (ulong)place + 1)));
-        var withThem = Pairs([.. there, .. sockets], domain).Where(pair => IsThere(pair.Gives) != IsThere(pair.Takes));
-        return Best(ports, domain, withThem) is var (gives, takes) ? (IsThere(gives) ? takes : gives).Part.PartId : null;
+        return BestWith(ports, domain, sockets, there)?.Part.PartId;
+    }
 
-        bool IsThere(ConnectionSocket socket) => socket.End.Part.Value <= last;
+    /// <summary>The part of these that shows most by itself with one of these points as soon as one of its settings is changed, and what it has to
+    /// be set to. A setting that would switch off a connected socket is no help.</summary>
+    public static (PartId Part, ChoicePredicate Needed)? BestSetting(ElementPortCatalogue ports, WorkshopConnectionDomain domain,
+        IEnumerable<WorkshopGenericInstance> parts, IReadOnlyCollection<WorkshopConnection> connections, IReadOnlyCollection<ConnectionSocket> there)
+    {
+        var switchedOn = from part in parts
+                         from port in ports.Of(part.PartId).ToArray()
+                         where port.Domain == domain && !port.IsAvailable(part)
+                         let set = SwitchedOn(part, port)
+                         where !CutsOff(set)
+                         select new ConnectionSocket(set, port);
+        return BestWith(ports, domain, switchedOn, there) is { Port.Availability: { } needed } best ? (best.Part.PartId, needed) : null;
+
+        bool CutsOff(WorkshopGenericInstance set) => ports.Of(set.PartId).ToArray().Any(port => !port.IsAvailable(set)
+            && connections.Any(link => (link.Source == set.Id && link.Output == port.Id) || (link.Target == set.Id && link.Input == port.Id)));
+    }
+
+    /// <summary>The one of these sockets that shows most by itself with one of those that are there.</summary>
+    private static ConnectionSocket? BestWith(ElementPortCatalogue ports, WorkshopConnectionDomain domain, IEnumerable<ConnectionSocket> sockets,
+        IReadOnlyCollection<ConnectionSocket> there)
+    {
+        var withThem = Pairs([.. there, .. sockets], domain).Where(pair => there.Contains(pair.Gives) != there.Contains(pair.Takes));
+        return Best(ports, domain, withThem) is var (gives, takes) ? there.Contains(gives) ? takes : gives : null;
     }
 
     /// <summary>A pair whose taking part shows something goes before one whose does not, then one whose giving part has energy of its own.
@@ -86,7 +108,8 @@ internal static class LessonTools
             for (var copy = 0; copy < (two ? 2 : 1); copy++)
             {
                 body++;
-                foreach (var port in ports.Of(part)) sockets.Add(new(SwitchedOn(part, new(body), port), port));
+                var placed = Placed(part, new(body), InstanceParameterCollection.Defaults(part));
+                foreach (var port in ports.Of(part)) sockets.Add(new(SwitchedOn(placed, port), port));
             }
         return sockets;
     }
@@ -98,13 +121,8 @@ internal static class LessonTools
     }
 
     /// <summary>The part with the setting that switches this socket on, whatever is set now: the player can set it.</summary>
-    private static WorkshopGenericInstance SwitchedOn(PartId part, GpuBodyId body, WorkshopPort port)
-    {
-        var values = InstanceParameterCollection.Defaults(part);
-        if (port.Availability is { } needed)
-            values = new(values.Select(value => value.Key == needed.Parameter ? new(value.Key, needed.Option) : value));
-        return Placed(part, body, values);
-    }
+    private static WorkshopGenericInstance SwitchedOn(WorkshopGenericInstance part, WorkshopPort port) => port.Availability is { } needed
+        ? part with { Parameters = new(part.Parameters.Select(value => value.Key == needed.Parameter ? new(value.Key, needed.Option) : value)) } : part;
 
     private static WorkshopGenericInstance Placed(PartId part, GpuBodyId body, InstanceParameterCollection values) =>
         new(part, body, default, default, CanonicalRotation.Identity) { Parameters = values };

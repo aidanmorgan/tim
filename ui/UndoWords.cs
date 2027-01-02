@@ -13,10 +13,10 @@ internal static class UndoWords
     /// <param name="back">The machine before the change, which is on the bench again.</param>
     /// <param name="title">The name of a part.</param>
     /// <param name="sockets">The names of the ends of a connection between two parts of that machine.</param>
-    /// <param name="whole">The ends of the whole strand with this connection, as it lies there again. A rope is taken away with all its legs.</param>
+    /// <param name="strandOf">The whole strand with this connection on one of these machines. A rope is laid and taken away with all its legs.</param>
     public static string Of(WorkshopConstruction undone, WorkshopConstruction back, Func<PartId, string> title, SocketWords sockets,
-        Func<WorkshopConnection, WorkshopConnection> whole) =>
-        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, sockets, whole)
+        Func<WorkshopConnection, WorkshopConstruction, Workshop.ChosenStrand> strandOf) =>
+        $"Undone: {OfParts(undone.Instances, back.Instances, title) ?? OfConnections(undone, back, sockets, strandOf)
             ?? (undone.Atmosphere != back.Atmosphere ? "atmosphere changed" : "the last change")}.";
 
     private static string? OfParts(WorkshopInstances undone, WorkshopInstances back, Func<PartId, string> title)
@@ -31,12 +31,17 @@ internal static class UndoWords
     }
 
     private static string? OfConnections(WorkshopConstruction undone, WorkshopConstruction back, SocketWords sockets,
-        Func<WorkshopConnection, WorkshopConnection> whole)
+        Func<WorkshopConnection, WorkshopConstruction, Workshop.ChosenStrand> strandOf)
     {
-        foreach (var made in undone.Connections)
-            if (!back.Connections.Any(made.Joins)) return sockets.WasConnected(made);
+        var made = undone.Connections.Where(link => !back.Connections.Any(link.Joins)).ToArray();
+        if (made.Length > 0)
+        {
+            var strands = made.Select(link => strandOf(link, undone)).Distinct().ToArray();
+            return strands is [var only] ? sockets.WasConnected(only.Whole)
+                : $"{strands.Length} {ConnectionKinds.Of(made[0].Domain).Strand}s connected"; // Only ropes are laid in a row.
+        }
         foreach (var dropped in back.Connections)
-            if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(whole(dropped));
+            if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(strandOf(dropped, back).Whole);
         return null;
     }
 }

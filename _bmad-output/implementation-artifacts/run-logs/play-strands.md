@@ -76,3 +76,84 @@ Case 4 failed: a belt clicked at once after Run was chosen, and then the start o
 - **The line itself asks** (closing repair after the review of `634b48fb`). Each place that told what was done had to ask for itself whether newer words stand, and a connection, Save, Load and Start again did not. Now `StatusLine.Tell` asks, and it is what setting `Text` does; `Say` is for the answer to the press of this moment and for news that must stand. The line also keeps the sentence under a long wait and forgets it at the next one said.
 - Where a strand can start is a kind of its own, so it is still known after the sentence is put back.
 - Tests, each red before: the connection in `ARunThatWaitedLeavesTheReasonOfALaterPress`, `ACoveredReasonDoesNotComeBackAfterTheNextAction`, `AToolTakenDuringASlowChangeSaysThatNothingCanBeJoined`, `ASaveThatWaitedLeavesTheReasonOfALaterPress`.
+
+## Entry 4: part 2, stages 1 to 3, and the repair after the reviews of d9512952 (2 January 2027, implementation owner)
+
+**Before the repair.** The whole project on d9512952: Failed 0, Passed 12109, Skipped 0 (run 20270102T042003.4921680Z-ba945d24). The blind review failed that commit with F1 to F5; the informed review passed it by reading, with seven points.
+
+**The repair (1e728371).**
+- **F1** The list of saves leaves the strand in hand. Only another machine on the bench empties it.
+- **F2** A click with a tool is a press in the page's one line. What it was on is noted at the click; what it does is decided in its turn. A click that waits is marked and the status line says so. It is refused when its point is gone, switched off, or not where the page showed it.
+- **F3** Each `Escape` with a tool taken is one step back in the same line, and drops clicks and commands but never another step back.
+- **F4** The hand is emptied by the machine's answer alone. Nothing is put back after a refusal any more, so `TakeBack`, `JustLaid` and the counting of presses are gone.
+- **F5** Tests for the other ways out of the hand, for commands pressed twice and for many legs refused. `TheOrderOfLayingDoesNotChangeTheRopes` compares ropes by their parts and no longer by route numbers and order.
+- **Added:** after a refusal the next `Escape` drops the strand. Otherwise each `Escape` would send the refused rope again, and the player could never get rid of it.
+- **Undo** names a loose rope that went on over more Pulleys by its two ends.
+
+**Deleted: shortening the strand when a laid leg no longer fits.** The page cannot reach it. Every change of parts or connections puts the strand in hand down first, nothing is selected while a tool is taken, and a change of the air touches neither parts nor connections. (Corrected in Entry 5: a refused putting down did not stop the command, and the difficulty did not put the strand down.) `StrandOffers` now throws if a leg does not fit.
+
+**No test for a click behind a drag that is still checked.** With a tool taken no part can be dragged, so that control cannot occur. Instead, a click on a part that did not move behind the same Undo begins its wire.
+
+**Red first.** The new and changed tests were run on the page code of b11c434d: 35 cases, 11 failed.
+- Red: `TheListOfSavesLeavesTheRopeInHand`, `QuickClicksLayTheSameRopeAsSlowOnes` (behind a change), `ALegThatDoesNotFitLeavesTheOnesBeforeInHand`, `EachEscapeGoesOneStepBack`, `EscapeDropsARopeThatTheMachineHasRefused`, `ASecondClickOnAPartThatWaitsChangesNothing`, `AClickThatWaitedIsRefusedWhenItsPartIsNotWhereItWas` (three cases), `UndoNamesARopeThatWentOnByItsTwoEnds`, `ARefusedConnectionStaysInHand` (another part clicked).
+- Green there too, so they guard behaviour and prove no repair: `ARopeOfManyLegsThatTheMachineRefusesStaysInHand`, `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked`, `RunPressedTwiceWithARopeInHand`, the new cases of `ARopeLeavesTheHandAtAPulley`, and `TheOrderOfLayingDoesNotChangeTheRopes`. `ARopeLessonLightsItsLampWithItsStoredAnswer` (S11) is such a control as well.
+
+**Changed tests.**
+- `ARefusedConnectionComesBackToAFreeHand` is now `ARefusedConnectionStaysInHand`. A click on another part behind the refused connection used to begin a new wire; now it is dropped, as everything behind a refusal.
+- `AConnectionToAPartThatHasGoneSaysWhy` has a second Motor that stays. Without it the Battery has nothing left to begin a wire for, and the page says that first.
+
+**The merge with 6d17d89f.** What a click or `Escape` answers is said; that a rope goes on over a Pulley and what is added about its loose end are told, so they leave a newer sentence. For Run, newer begins at the press, before the strand in hand is put down.
+
+**Open.** Chrome, the tool tests, the coupling gate and the full round come after the re-review.
+
+## Entry 5: the repair after the re-review of aab156e9 (2 January 2027, implementation owner)
+
+The informed review passed aab156e9. The blind review failed it on N1, and both named the gap between the putting down and the command behind it.
+
+- **N1** Opening a save and choosing another lesson put the strand in hand down first, so its legs are kept with the machine that is left. All callers of `PresentOtherMachine` are covered: a lesson, a loaded save, Start again and Undo. The start of the page opens the last machine before anything can be in hand.
+- **Putting down and the command.** `AskAfterStrand` is the one place for every command. It asks for both, and the command is done only if the putting down has succeeded. The order in which the answers come no longer matters. The page can be tested for this: the machine of the tests refuses a rope at once.
+- **Difficulty.** A change of the difficulty sends a new machine, so it puts the strand down too. It does that inside its own press, because a newer value of a number takes the place of the one right before it in the line.
+- **L1** A click that asks which point is meant drops the clicks behind it.
+- **L2** A click on the free bench says that it waits only when something can come of it.
+- **L3** A waiting `Escape` says what its own step puts away.
+- **L4** A click that is out of date ends a row of ropes too. This entry first said that the page cannot show the fault. That was wrong: an Undo that moves a part back can be under way while the player ties a rope and then clicks that part. `AnOutOfDateClickEndsTheRowOfRopes` shows it.
+- **L5** The comment in `StrandOffers` is true now. `JoinAsync(params …)` is deleted; its one caller, a test helper, uses the method that the page uses.
+
+**Red first.** The new and changed tests on the page code of aab156e9: 27 cases, 15 failed.
+- Red: `ARopeLeavesTheHandAtAPulley` (Load, Lesson), `NothingIsDoneBehindARopeThatIsRefusedAtOnce` (all seven), `AnotherDifficultyPutsTheStrandDown`, `AQuestionDropsTheClicksBehindIt` (both), `AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand` (nothing in hand), `EscapeSaysWhatItsNextStepPutsAway` (chosen rope, names).
+- Green there too: the other ways of `ARopeLeavesTheHandAtAPulley`, `EachEscapeGoesOneStepBack`, and the control cases of the last two tests above.
+
+**Recorded run** on the merge 7d1be919, page classes: Failed 0, Passed 1553, Skipped 0 (run 20270102T082935.2924140Z-aa7f1037). Both reviews passed that commit.
+
+**Two tests added after the reviews**, without a change of the page code, so they were green at once: `AnOutOfDateClickEndsTheRowOfRopes`, and the difficulty with a rope that has legs. `AnotherDifficultyLaysTheRopeInHandFirst` takes the place of `AnotherDifficultyPutsTheStrandDown`: it has the same control and shows a rope with legs. `ADifficultyBehindARefusedRopeIsNotSet` shows the refusal. No open lesson has a Pulley in its list, so these two open a lesson whose list the test gives one.
+
+## Entry 6: the look in Chrome and three sentences (2 January 2027, implementation owner)
+
+**Chrome, a Release build of 915c98c6, mouse and keyboard only.** Everything that was tried worked, with no fault on the status line and an empty console: a rope over two Pulleys (the 8 kg Weight sinks, the 4 kg one rises, one Undo), a second Weight under the first by a double click (both hang still, one Undo), one connection of each of the four kinds, a belt chosen and deleted, quick clicks with the processor slowed down 20 times, `Escape` in steps, a rope with a loose end through Run, Save and Load, another lesson, and the difficulty with a signal wire in hand. Not tried there: coming back to the Free workshop after a lesson with an unfinished rope, and the difficulty with a rope that has legs. Tests cover both.
+
+**What a player could not find out:**
+
+| | Finding | What becomes of it |
+| :--- | :--- | :--- |
+| 1 | Nothing said that a click on a tied part goes on from its knot | Said now |
+| 2 | With a Motor and a Fan on the bench, neither the advice nor the refusal named the setting that lets the Fan take a belt | Said now |
+| 3 | "Choose where it ends" kept it secret that a Pulley can come between | Said now |
+| 4 | Two parts of one kind cannot be told apart in the words: "Rope: Weight to Weight" | Stages 4 to 6 |
+| 5 | A loose rope is dashed while building, but looks unfinished in a Run and stretches there like elastic | Stages 4 to 6 |
+| 6 | "Saved." soon gives way to the hint of the Menu button when the pointer still rests there | Stages 4 to 6 |
+
+**The three sentences.** No press changes, and no new data was needed.
+- "Click Weight again to go on from there." The coordinator asked for the double click to be named. "Again" covers that and also a later single click, which does the same.
+- The sentence stands only where a click on the part begins at that knot. It is left out when nothing is left to tie to, and for a part with two free ties, where a click on the body asks which one is meant.
+- The setting is advised only when it is enough by itself. A Fan of the puzzle is not named, nor one whose wire the setting would cut off.
+- The Pulley is named with the first end in hand, and only when a free one stands on the bench. At first one of the list was named too. The review found the dead end: taking it from the list puts the new rope away.
+
+**Tests.** They were written before the page code, but first run together with it, so there is no recorded red run. The old page had none of these words. The changed sentence failed nine cases of seven older tests, which expect it now: `AnOutOfDateClickEndsTheRowOfRopes`, `ARopeIsDraggedOnFromAPulley`, `AFullPointIsFaintAndSaysWhy`, `ARopeGoesOnOverPulleysUntilAPartHoldsIt`, `FourClicksLayOneRopeOverTwoPulleys`, `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked` and `UndoNamesARopeThatWentOnByItsTwoEnds`. `APartThatIsSetOtherwiseSaysSo` is now `APartThatIsSetOtherwiseNamesTheSetting`.
+
+**Checks.** The ten page classes on 79604798: run `20270102T110646.0574860Z-597dc632`, Failed 0, Passed 1645, Skipped 0. In Chrome, a Release build of the same commit at 1280 × 720, the three sentences fit whole and the console stayed empty. The review passed it with two corrections: the Pulley of the list above, and two places of the player experience that still told of a strand coming back to a free hand. It stays in hand until the machine has answered.
+
+The corrections are 1de84d89: run `20270102T113233.8756810Z-ef5eedd4` of `PalettePlacementTests` and `WorkshopIntegrationHarnessTests`, Failed 0, Passed 1330, Skipped 0.
+
+**The merge with 4a412af6** (the C# rules) is on a branch of its own, `connect-easily-merged`. From there comes the line that keeps its tasks and answers every press whatever fails; from here come the presses that first put the strand down and hear whether they had to wait. So the command that stands behind a strand is kept like every other. The tests with a machine that answers late create and end it asynchronously.
+
+**The merge with 184ffe3e** (strand friction) came before this change, because the lane hook refuses edits in a clean lane that is behind. Only CAT-058 conflicted: any number of ropes at a tie is ours, the friction is main's.

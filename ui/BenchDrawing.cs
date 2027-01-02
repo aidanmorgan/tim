@@ -148,14 +148,18 @@ internal sealed class HandPicture
     public ImmutableArray<BenchPaint> Strands { get; private set; } = [];
     public ImmutableArray<BenchPaint> Words { get; private set; } = [];
 
-    /// <summary>The strand in hand, from its point to the finger or to the mark it has snapped to.</summary>
-    public void Strand(ConnectionKind kind, Vector2 from, Vector2 to)
+    /// <summary>The strand in hand, from its first point over those that it lies over to the finger or to the mark it has snapped to.</summary>
+    public void Strand(ConnectionKind kind, params ImmutableArray<Vector2> way)
     {
-        var aside = (to - from).Orthogonal().Normalized() * kind.StrandGap / 2;
-        ImmutableArray<Vector2> sides = kind.StrandGap > 0 ? [aside, -aside] : [Vector2.Zero];
-        BenchLine Side(Vector2 side, Color colour, float width) => new([from + side, to + side], colour, width);
-        Strands = [.. Strands, .. sides.Select(side => Side(side, BenchPicture.Edge, kind.StrandWidth + BenchPicture.EdgeWidth)),
-            .. sides.Select(side => Side(side, kind.Colour, kind.StrandWidth))];
+        var sides = way.Zip(way.Skip(1)).SelectMany(piece =>
+        {
+            var (from, to) = piece;
+            var aside = (to - from).Orthogonal().Normalized() * kind.StrandGap / 2;
+            ImmutableArray<Vector2> beside = kind.StrandGap > 0 ? [aside, -aside] : [Vector2.Zero];
+            return beside.Select(side => ImmutableArray.Create(from + side, to + side));
+        }).ToArray();
+        Strands = [.. Strands, .. sides.Select(side => new BenchLine(side, BenchPicture.Edge, kind.StrandWidth + BenchPicture.EdgeWidth)),
+            .. sides.Select(side => new BenchLine(side, kind.Colour, kind.StrandWidth))];
     }
 
     /// <summary>What would be taken, or why it does not fit, at the finger (<see cref="BenchPoints.AtFinger"/>).</summary>

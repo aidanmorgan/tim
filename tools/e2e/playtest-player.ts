@@ -479,8 +479,8 @@ export class Player implements Watched {
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
-        // Of a rope over a Pulley the line tells the last leg.
-        const [from, to] = stops.slice(-2);
+        // Of a rope over a Pulley the line names the two ends.
+        const from = stops[0], to = lastOf(stops);
         const fault = connectionFault(line, [from.part.name, to.part.name], stops.flatMap(stop => 'meant' in stop ? stop.meant : []));
         if (fault !== undefined) throw new Error(`After ${action} ${fault}`);
     }

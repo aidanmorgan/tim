@@ -142,6 +142,7 @@ public sealed partial class PalettePlacementTests
     {
         LayTwo(scene, "Power");
         var at = OnPage(scene, StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X)));
+        var below = OnPage(scene, StrandPlaces(scene, above: 0).Where(at => at.Y < 3.75f).MinBy(at => Math.Abs(at.X)));
 
         MoveTo(scene, at);
         var pointed = Assert.Single(Bands(scene));
@@ -159,6 +160,31 @@ public sealed partial class PalettePlacementTests
         Assert.True(taken.Chosen);
         Assert.Equal(pointed.Way, taken.Way);
         Assert.Null(WordsAtPointer(scene)); // The line says what the click has done.
+
+        // Newer words come while the pointer is on the strand: the strand from before the lower one was laid is still there after the Undo.
+        Strike(scene, Key.Escape, Key.Escape);
+        MoveTo(scene, EmptyBench(scene));
+        MoveTo(scene, at);
+        Assert.StartsWith("Power wire", WordsAtPointer(scene), StringComparison.Ordinal);
+        Ended(scene.UndoAsync());
+        Frame(scene);
+        Assert.StartsWith("Undone", Status(scene), StringComparison.Ordinal);
+        MoveTo(scene, at + Vector2.Right * 2);
+        Assert.Null(WordsAtPointer(scene)); // A hand that only trembles leaves the newer words to be read.
+        MoveTo(scene, at + Vector2.Right * 12);
+        Assert.Equal("Power wire: Battery to Electric motor. Click to choose it.", WordsAtPointer(scene));
+
+        // A wire that is laid under the resting pointer leaves the words of its own laying to be read.
+        MoveTo(scene, below);
+        Assert.Empty(Bands(scene));
+        Ended(scene.LayStrand(Link("Power", 3, 4)));
+        Frame(scene);
+        Frame(scene);
+        Assert.Single(Bands(scene));
+        Assert.Equal("Connected: Battery to Electric motor.", Status(scene));
+        Assert.Null(WordsAtPointer(scene));
+        MoveTo(scene, below + Vector2.Right * 12);
+        Assert.Equal("Power wire: Battery to Electric motor. Click to choose it.", WordsAtPointer(scene));
     });
 
     /// <summary>What lets go of a chosen strand.</summary>
@@ -283,6 +309,7 @@ public sealed partial class PalettePlacementTests
         Install(scene, scene.World.Construction with { Instances = new([.. scene.World.Construction.Instances.Take(2)]) });
         Frame(scene);
         Assert.Single(Bands(scene)); // The wall is gone from before the wire, and the pointer has not moved.
+        Assert.Null(WordsAtPointer(scene)); // The player has not come to the wire.
         Assert.All(TakenAbove(), taken => Assert.Equal("Battery to Electric motor", taken)); // Control: nothing hides the wire.
 
         // The places up to 18 units above the wire, all within the reach of a click and below the tools at the top of the page.
@@ -565,18 +592,40 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public Task AFullPointChoosesWhatTakesItsRoom() => OnTheRealMachine(scene =>
     {
-        LayRope(scene, RopeBench.AnchorToWeight);
+        LayRope(scene, RopeBench.OverAPulley);
         Strike(scene, Key.Escape, Key.Escape);
         Strike(scene, Key.Escape, Key.Escape);
         TakeTool(scene, "Rope");
 
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
+        Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
         Assert.Equal(("Rope anchor to Weight", "Rope"), (PanelWords(scene), ToolTaken(scene)));
         Action(scene, "Remove");
         Assert.Empty(scene.World.Construction.Connections);
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Rope: choose where it ends. Escape puts it away.", Status(scene)); // The point is free.
+        Assert.StartsWith("Rope: choose where it ends.", Status(scene), StringComparison.Ordinal); // The point is free.
+    });
+
+    /// <summary>S6. Of three ropes in a row the middle one, which runs over a pulley, goes with all its legs, and its neighbours stay. failure:
+    /// a click on one rope takes the row away, or leaves a loose leg at the pulley, or Undo brings it back in pieces.</summary>
+    [Fact]
+    public Task OneRopeOfARowIsTakenAwayAlone() => OnTheRealMachine(scene =>
+    {
+        Lay(scene, ("rope_anchor", -5, 3), ("rope_anchor", -2.5f, 3), ("pulley", 0, 5), ("rope_anchor", 2.5f, 3), ("weight", 5, 3));
+        for (ulong end = 2; end <= 5; end++) Ended(scene.LayStrand(Link("Rope", end - 1, end)));
+        Frame(scene);
+        var row = scene.World.Construction;
+        Assert.Equal(4, row.Connections.Count);
+
+        Press(scene, OnPage(scene, StrandPlaces(scene, above: 3.5f).MinBy(at => Math.Abs(at.X + 1.25f))));
+        Assert.Equal("Rope anchor to Rope anchor", PanelWords(scene));
+        Action(scene, "Remove");
+
+        Assert.Equal([(1ul, 2ul), (4ul, 5ul)], scene.World.Construction.Connections.Select(leg => (leg.Source.Value, leg.Target.Value)));
+        Assert.Equal("Disconnected: Rope anchor from Rope anchor.", Status(scene));
+        Assert.Empty(Undo(scene));
+        Assert.Equal("Undone: Rope anchor disconnected from Rope anchor.", Status(scene));
+        AssertBuiltAs(row, scene);
     });
 
     /// <summary>R10, a wire in a Run: it is named and offers no button, a key takes nothing away, and it is let go in Build. failure: the player

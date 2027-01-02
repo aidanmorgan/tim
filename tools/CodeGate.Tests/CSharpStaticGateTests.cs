@@ -59,7 +59,6 @@ public sealed partial class CSharpStaticGateTests
         ["ui/WorkshopPresses.cs:Workshop.ServeAsync"] = 1,
         ["ui/WorkshopRunCommands.cs:Workshop.ServeWishAsync"] = 1,
         ["ui/WorkshopConnections.cs:Workshop.SendCutAsync"] = 1,
-        ["ui/WorkshopConnections.cs:Workshop.ReconnectAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.SendPlaybackAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelectedAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.SubmitConstructionAsync"] = 1,
@@ -327,7 +326,7 @@ public sealed partial class CSharpStaticGateTests
         "[ui/WorkshopRunCommands.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishAsync(CuriousContraptions.RunWish)",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(System.Func{CuriousContraptions.Gpu.WorkshopConnections,System.Nullable{System.ValueTuple{CuriousContraptions.Gpu.WorkshopConnections,System.Func{System.String}}}})",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)",
         "[ui/WorkshopGpu.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction,CuriousContraptions.RefusedRequest)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
@@ -1203,9 +1202,9 @@ public sealed partial class CSharpStaticGateTests
     private static readonly (string Path, string Method)[] EditValidationPaths =
     [
         ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
-        ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
+        ("ui/Workshop.cs", "Workshop.SaveBenchAsync"),("ui/Workshop.cs", "Workshop.LoadSave"),
         ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
-        ("ui/WorkshopConnections.cs", "Workshop.ReconnectAsync"),
+        ("ui/StrandEdits.cs", "Workshop.EditStrandsAsync"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
         ("ui/WorkshopLevels.cs", "Workshop.ChooseLevel"),("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),

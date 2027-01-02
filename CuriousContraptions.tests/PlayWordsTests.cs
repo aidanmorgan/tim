@@ -297,6 +297,41 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Belt: choose where it starts. Escape leaves the tool.", Status(scene));
     });
 
+    /// <summary>W8, a part on the bench whose setting keeps it from a strand. failure: the player has a motor and a fan, and is sent for a further
+    /// part although the fan takes a belt as soon as it is set to. Controls: a fan that belongs to the puzzle, and one whose wire the setting
+    /// would cut off, cannot be set so, and the line names a part of the list.</summary>
+    [Fact]
+    public Task AToolWithNothingToDoNamesTheSettingThatHelps() => OnTheRealMachine(scene =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("motor", -3, 3), ("fan", 3, 3), ("battery", 0, 6));
+        TakeTool(scene, "Belt");
+        Assert.Equal("Nothing here can be joined by a belt yet. In the settings of Fan, set \"Runs on\" to \"Belt\" first.", Status(scene));
+        var apart = scene.World.Construction;
+        SetTheFan("Belt");
+        TakeAgain(scene, "Belt");
+        Assert.Equal("Belt: choose where it starts. Escape leaves the tool.", Status(scene));
+
+        Install(scene, apart);
+        FixInPlace(scene, 2);
+        TakeAgain(scene, "Belt");
+        Assert.Single(PutDownFirst(scene, "Belt"));
+
+        Install(scene, apart);
+        SetTheFan("Power");
+        Ended(scene.LayStrand(new(new(3), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical)));
+        TakeAgain(scene, "Belt");
+        Assert.Single(PutDownFirst(scene, "Belt"));
+
+        void SetTheFan(string option)
+        {
+            var fan = InstanceOf(scene, 2);
+            var setting = PartOf(scene, 2).Definition.Parameters.Single(row => row.Label == "Runs on");
+            var values = new Dictionary<ParameterId, float>(fan.Parameters.ToDictionary()) { [new(setting.Key)] = setting.Options.ToList().IndexOf(option) };
+            Install(scene, scene.World.Construction.WithInstance(RuntimeTestServices.Bundle, fan with { Parameters = new(values) }));
+        }
+    });
+
     /// <summary>W8, each part alone on the bench, and the empty bench, with each tool. failure: the player puts down what the line names, and
     /// the tool still has nothing to do.</summary>
     [Fact]
@@ -431,7 +466,8 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Every power wire that fits here is laid.", Status(scene));
     });
 
-    /// <summary>W9. failure: a Weight that has its rope looks as if another one could start there, and a press on it does nothing.</summary>
+    /// <summary>W9. failure: a Pulley with a rope over it looks as if another one could start there, and a press on it does nothing; or a Weight
+    /// takes no second rope.</summary>
     [Fact]
     public Task AFullPointIsFaintAndSaysWhy() => OnTheRealMachine(scene =>
     {
@@ -440,16 +476,16 @@ public sealed partial class PalettePlacementTests
         Rope(1, 2);
         Rope(2, 3);
         TakeTool(scene, "Rope");
-        Assert.Equal([true, true, true, false, false], new ulong[] { 1, 2, 3, 4, 5 }.Select(part => MarkAt(scene, "Rope", SocketAt(scene, part, "Tie")).Faint));
+        Assert.Equal([false, true, false, false, false], new ulong[] { 1, 2, 3, 4, 5 }.Select(part => MarkAt(scene, "Rope", SocketAt(scene, part, "Tie")).Faint));
 
-        Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 2, "Tie"));
         Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
         // Point 13: the rope in hand is refused with the name of the part that has no room.
         Press(scene, SocketAt(scene, 4, "Tie"));
-        Press(scene, SocketAt(scene, 3, "Tie"));
-        Assert.Equal("Weight already has a rope.", Status(scene));
+        Press(scene, SocketAt(scene, 2, "Tie"));
+        Assert.Equal("Pulley already has a rope running over it.", Status(scene));
+        Press(scene, SocketAt(scene, 3, "Tie")); // It is still in hand, and this Weight takes a second rope.
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
 
         void Rope(ulong from, ulong to) => Ended(scene.LayStrand(new(new(from), new("Tie"), new(to), new("Tie"), WorkshopConnectionDomain.Rope)));
     });
@@ -495,7 +531,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Assert.Equal("These are already connected. The rope is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
+        Assert.Equal("These are already connected. The rope is chosen now, and Remove takes it away.", Status(scene));
         Strike(scene, Key.Escape, Key.Escape);
         Strike(scene, Key.Escape, Key.Escape);
 
@@ -570,7 +606,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 3, "Tie"));
         Press(scene, SocketAt(scene, 4, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Pulley to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
         MoveTo(scene, EmptyBench(scene));
         Assert.Null(StrandEnd(scene, "Rope"));
     });
@@ -586,12 +622,12 @@ public sealed partial class PalettePlacementTests
         LayPulleys(scene);
         if (dragsFirst) Drag(scene, SocketAt(scene, 1, "Tie"), SocketAt(scene, 2, "Tie"));
         else { Press(scene, SocketAt(scene, 1, "Tie")); Press(scene, SocketAt(scene, 2, "Tie")); }
-        Assert.Equal([(1ul, 2ul)], Legs(scene));
+        Assert.Equal("The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.", Status(scene));
         for (var from = 2ul; from < 4; from++)
             if (dragsOn) Drag(scene, SocketAt(scene, from, "Tie"), SocketAt(scene, from + 1, "Tie"));
             else Press(scene, SocketAt(scene, from + 1, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Pulley to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
     });
 
     /// <summary>The same for a wire that a click has begun. failure: the player clicks a battery, then drags from it to the motor, and nothing
@@ -617,7 +653,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
         Strike(scene, Key.Escape, Key.Escape);
-        Assert.Equal("Both ends are still loose. Click Pulley to go on.", Status(scene));
+        Assert.Equal("Connected: Pulley to Pulley. Both ends are still loose. Click Pulley to go on.", Status(scene));
     });
 
     /// <summary>W11, a rope that is left at a Pulley. failure: nothing says that the end hangs loose, or the player cannot go on from there.</summary>
@@ -630,7 +666,7 @@ public sealed partial class PalettePlacementTests
         foreach (var part in new ulong[] { 1, 2, 3 }) Press(scene, SocketAt(scene, part, "Tie"));
         if (byEscape) Strike(scene, Key.Escape, Key.Escape);
         else Press(scene, EmptyBench(scene));
-        Assert.Equal("The rope ends loose at Pulley. Click Pulley to go on.", Status(scene));
+        Assert.Equal("Connected: Weight to Pulley. The rope ends loose at Pulley. Click Pulley to go on.", Status(scene));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
         MoveTo(scene, EmptyBench(scene));
         Assert.Null(StrandEnd(scene, "Rope"));
@@ -665,7 +701,7 @@ public sealed partial class PalettePlacementTests
         Assert.Null(StrandEnd(scene, "Signal"));
     });
 
-    /// <summary>W11, a slow answer. failure: the rope comes back into the hand of a player who has taken another tool meanwhile.</summary>
+    /// <summary>W11, a slow answer. failure: the rope stays in the hand of a player who has taken another tool meanwhile.</summary>
     [Fact]
     public async Task ARopeDoesNotTakeTheHandThatHoldsSomethingElse()
     {
@@ -677,12 +713,14 @@ public sealed partial class PalettePlacementTests
             TakeTool(scene, "Rope");
             Press(scene, SocketAt(scene, 1, "Tie"));
             machine.HoldNextAcknowledgement = true;
-            Press(scene, SocketAt(scene, 2, "Tie"));
+            Press(scene, SocketAt(scene, 3, "Tie"));
+            Press(scene, SocketAt(scene, 1, "Tie"));
+            Press(scene, SocketAt(scene, 2, "Tie")); // This rope would go on from here, but it waits for the one before it.
             Assert.Empty(scene.World.Construction.Connections);
             Strike(scene, Key.Key2, Key.Key2);
             machine.ReleaseAcknowledgement();
             Frame(scene);
-            Assert.Single(scene.World.Construction.Connections);
+            Assert.Equal([(1ul, 2ul), (1ul, 3ul)], Legs(scene));
             Assert.Equal("Power", ToolTaken(scene));
             MoveTo(scene, EmptyBench(scene));
             Assert.Null(StrandEnd(scene, "Rope"));
@@ -691,19 +729,25 @@ public sealed partial class PalettePlacementTests
             Press(scene, SocketAt(scene, 5, "PowerIn"));
             Frame(scene);
             Assert.Equal("Connected: Battery to Electric motor.", Status(scene));
-            Assert.Equal([WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical], scene.World.Construction.Connections.Select(link => link.Domain));
+            Assert.Equal([WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical], scene.World.Construction.Connections.Select(link => link.Domain));
         }));
     }
 
-    public enum WayOutOfTheHand { AnotherTool, APart, Undo, Save, Run, Escape }
+    public enum WayOutOfTheHand { AnotherTool, SameTool, APart, Undo, Remove, Save, StartAgain, Run, Escape, Load, Lesson }
 
-    /// <summary>W11, each thing that ends a rope at a Pulley. failure: the rope stays at the pointer while the player does something else, or
-    /// the leg that he has laid is lost with it.</summary>
+    /// <summary>S12, each thing that ends a rope at a Pulley. What is laid of it is the page's own until then. failure: the rope stays at the
+    /// pointer while the player does something else; the Run or the save knows nothing of its legs; Undo takes back the last part with them;
+    /// or they are lost when another machine comes on the bench, and the one that was left comes back without them.</summary>
     [Theory]
+    [InlineData(WayOutOfTheHand.Load)]
+    [InlineData(WayOutOfTheHand.Lesson)]
     [InlineData(WayOutOfTheHand.AnotherTool)]
+    [InlineData(WayOutOfTheHand.SameTool)]
     [InlineData(WayOutOfTheHand.APart)]
     [InlineData(WayOutOfTheHand.Undo)]
+    [InlineData(WayOutOfTheHand.Remove)]
     [InlineData(WayOutOfTheHand.Save)]
+    [InlineData(WayOutOfTheHand.StartAgain)]
     [InlineData(WayOutOfTheHand.Run)]
     [InlineData(WayOutOfTheHand.Escape)]
     public async Task ARopeLeavesTheHandAtAPulley(WayOutOfTheHand way)
@@ -715,27 +759,55 @@ public sealed partial class PalettePlacementTests
             scene.JudgingTime = TimeSpan.FromMinutes(1);
             PlaceAt(scene, new("weight"), new(-4, 3, 0));
             PlaceAt(scene, new("pulley"), new(-1.5f, 5, 0));
+            PlaceAt(scene, new("pulley"), new(1.5f, 5, 0));
+            if (way == WayOutOfTheHand.Load) Action(scene, "Save");
+            var before = scene.World.Construction;
             var parts = scene.World.Parts.Select(part => part.AuthoredId.Value).Order().ToArray();
             TakeTool(scene, "Rope");
             foreach (var part in parts) Press(scene, SocketAt(scene, part, "Tie"));
             MoveTo(scene, EmptyBench(scene));
             Assert.NotNull(StrandEnd(scene, "Rope")); // Control: until then it follows the pointer.
+            AssertBuiltAs(before, scene);
             switch (way)
             {
                 case WayOutOfTheHand.AnotherTool: TakeTool(scene, "Power"); break;
+                case WayOutOfTheHand.SameTool: Strike(scene, Key.Key1, Key.Key1); break;
                 case WayOutOfTheHand.APart: Choose(scene, new("ball")); break;
                 case WayOutOfTheHand.Undo: Assert.Empty(Undo(scene)); break;
+                case WayOutOfTheHand.Remove: Strike(scene, Key.Delete, Key.Delete); break;
+                case WayOutOfTheHand.StartAgain:
+                    Action(scene, "Start again");
+                    Assert.Empty(scene.World.Construction.Instances);
+                    Assert.Empty(Undo(scene)); // It brings back the machine with the rope that was laid before the change.
+                    break;
                 case WayOutOfTheHand.Save: Action(scene, "Save"); break;
                 case WayOutOfTheHand.Run: RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed); break;
                 case WayOutOfTheHand.Escape: Strike(scene, Key.Escape, Key.Escape); break;
+                case WayOutOfTheHand.Load:
+                    LoadFirst(scene);
+                    AssertBuiltAs(before, scene);
+                    Assert.Empty(Undo(scene)); // As after Start again.
+                    break;
+                case WayOutOfTheHand.Lesson:
+                    Open(scene, new("domino_effect"));
+                    Assert.Empty(Legs(scene));
+                    Open(scene, default); // The level that was left is kept with the rope.
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(way));
             }
             MoveTo(scene, EmptyBench(scene));
             Assert.Null(StrandEnd(scene, "Rope"));
-            (ulong, ulong)[] laid = way == WayOutOfTheHand.Undo ? [] : [(parts[0], parts[1])]; // Undo takes the leg back that was laid last.
+            (ulong, ulong)[] laid = way == WayOutOfTheHand.Undo ? [] : [(parts[0], parts[1]), (parts[1], parts[2])];
             Assert.Equal(laid, Legs(scene));
-            Assert.Equal(way == WayOutOfTheHand.Save, store.Bytes.Length > 0);
+            if (way == WayOutOfTheHand.Remove) Assert.Equal(before.Instances, scene.World.Construction.Instances);
+            if (way == WayOutOfTheHand.SameTool) Assert.Null(ToolTaken(scene));
+            if (way == WayOutOfTheHand.Undo) AssertBuiltAs(before, scene);
+            Assert.Equal(way == WayOutOfTheHand.Run ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            if (way == WayOutOfTheHand.Save) Assert.Equal(scene.World.Construction.Connections, SavedIn(store).Connections);
         });
+
+        static WorkshopConstruction SavedIn(MemoryStore store) => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
+            RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, store.Bytes).Construction;
     }
 
     /// <summary>A rope that had to grow while it was led over a Pulley. failure: the words for what comes next stand in the place of the news.</summary>
@@ -749,7 +821,8 @@ public sealed partial class PalettePlacementTests
         TakeTool(scene, "Rope");
         Press(scene, SocketAt(scene, 2, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
-        Assert.Equal("The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.", Status(scene));
+        Strike(scene, Key.Escape, Key.Escape);
+        Assert.Equal("The rope was too short for this and is longer now. Both ends are still loose. Click Pulley to go on.", Status(scene));
     });
 
     /// <summary>W12, point 15. failure: a floppy disk and a folder, and nobody younger than thirty knows which is which.</summary>
@@ -795,6 +868,7 @@ public sealed partial class PalettePlacementTests
         TakeTool(scene, "Rope");
     }
 
-    private static IEnumerable<(ulong, ulong)> Legs(Workshop scene) => scene.World.Construction.Connections
+    private static IEnumerable<(ulong, ulong)> Legs(Workshop scene) => LegsOf(scene.World.Construction);
+    private static IEnumerable<(ulong, ulong)> LegsOf(WorkshopConstruction machine) => machine.Connections
         .Select(link => (Math.Min(link.Source.Value, link.Target.Value), Math.Max(link.Source.Value, link.Target.Value))).Order();
 }

@@ -77,3 +77,24 @@ its own sentence over that of the change, and wrote it again when the answer cam
   number of a Run.
 - The crossing pipes, the press at a limit while another setting is on its way, and the limit in a Run were green from the start. They are controls.
 - Green (`PalettePlacementTests`, `WorkshopHintTests`, `WorkshopIntegrationStartupTests`): 1349 passed, 0 failed, 0 skipped.
+
+`6c3e5355` holds this repair and `d7a91e9c` merges main into it. On `d7a91e9c`:
+
+- Recorded run `20270102T123525.9037170Z-6990d21c`: 3499 passed, 0 failed, 0 skipped. Coupling: 0 violations.
+- Chrome, local Release build: 10 holds of 10 of + from 7 past 8 stay on "Width can be at most 8 m, so it is set to that. The Wall now reaches into the
+  Basketball."; one more + at 8 says only the limit. No page faults. The words of a rope that grew were not played: no control makes one grow yet.
+- The closing check passed it.
+
+## Entry 6 — merge with connect-easily (`0806d814`)
+
+- Two conflicts. An Undo says what connect-easily says of it and then gives the keyboard back to the number. A change of a part carries both its news
+  and the revision at which its row of ropes began.
+- Read where the two meet: a typed number goes in the line before a click on a strand or a tool, and a refused number stops that click. Escape, Enter
+  and digits belong to the field while it has the keyboard; the tool stays in the hand. A tool in the hand closes the settings of the part, so the only
+  number typed with one is the working depth. The design document has no number twice.
+- New tests: a depth typed with a rope in hand, a wire or a tool clicked while a number is typed (taken and refused), and a number changed after the
+  wire of its part was taken away. They show that the merge holds; the page needed no change for them. In the first round the first of them failed
+  because its scene swiped the list with a finger while a rope was in hand; it now uses the mouse and the keyboard.
+- `PalettePlacementTests`: 1374 passed, 0 failed, 0 skipped.
+- Engine directories: the two slices changed different files. Here it is the geometry of placing a part, there the admission and compiling of ropes.
+  Neither changed solver, collision, wire format or substep order, and neither uses what the other changed. So there is no full round.

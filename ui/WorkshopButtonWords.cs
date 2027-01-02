@@ -22,28 +22,37 @@ public partial class Workshop
 {
     /// <summary>Stands in the place of the status line, whose own words stay as they are.</summary>
     private Label _buttonWords = null!;
-    /// <summary>The button or the strand that the player has come to last.</summary>
-    private (WorkshopButton? Button, ChosenStrand? Strand) _spokenOf;
-    /// <summary>Where the pointer was when the page last spoke of a strand, until it moves away from it. A strand that goes and comes back under
-    /// a resting pointer, as when a part passes in front, is not one that the player has come to.</summary>
-    private Vector2? _strandSpokenAt;
+    /// <summary>The button that the player has come to last.</summary>
+    private WorkshopButton? _spokenOf;
     /// <summary>How much the status line had said when the player came there.</summary>
     private int _saidBefore;
+    /// <summary>Where the pointer was in the frame before the status line said its newest words, until it has moved away from there: they stay
+    /// while the hand rests or trembles.</summary>
+    private (Vector2? At, int Said) _readAt;
+    /// <summary>Where the pointer was in the last frame, and the strand that it came to with its last move. One that comes to lie under a resting
+    /// pointer, as a wire that has just been made, is not one that the player has come to.</summary>
+    private (Vector2 At, ChosenStrand? Strand) _cameTo;
 
     /// <summary>Words that the page says while the player rests on a button or a strand are newer than theirs, so they are shown.</summary>
     private void ShowButtonWords()
     {
         var button = ButtonAtHand();
-        var strand = button is null ? SpokenStrand : null;
-        var comesTo = button != _spokenOf.Button || (strand is not null && strand != _spokenOf.Strand && _strandSpokenAt != _pointer);
-        if (comesTo) (_spokenOf, _saidBefore) = ((button, strand), _status.Said);
-        if (strand is not null) _strandSpokenAt = _pointer;
-        else if (_strandSpokenAt != _pointer) (_strandSpokenAt, _spokenOf.Strand) = (null, null);
-        var words = _status.Said != _saidBefore || StatusIsNeeded ? null
-            : strand is not null ? $"{NameOf(strand)}. Click to choose it."
-            : button?.Words?.Say(button.Disabled ? WhyOff(button) : null);
+        if (button != _spokenOf) (_spokenOf, _saidBefore) = (button, _status.Said);
+        var strand = StrandComeTo();
+        var words = StatusIsNeeded ? null
+            : button is not null ? (_status.Said == _saidBefore ? button.Words?.Say(button.Disabled ? WhyOff(button) : null) : null)
+            : strand is not null ? $"{NameOf(strand)}. Click to choose it." : null;
         if (words is not null && words != _buttonWords.Text) _buttonWords.Text = words;
         (_buttonWords.Visible, _status.Visible) = (words is not null, words is null);
+    }
+
+    /// <summary>The strand that the player has come to since the status line said its newest words.</summary>
+    private ChosenStrand? StrandComeTo()
+    {
+        if (_status.Said != _readAt.Said) _readAt = (_cameTo.At, _status.Said);
+        if (_readAt.At is { } read && read.DistanceTo(_pointer) > PartDragThresholdPixels) _readAt.At = null;
+        if (_pointer != _cameTo.At) _cameTo = (_pointer, SpokenStrand);
+        return _readAt.At is null && SpokenStrand is { } strand && strand.Equals(_cameTo.Strand) ? strand : null;
     }
 
     /// <summary>The button under the mouse, or else the one that the player has reached with the keyboard. A click gives a button the keyboard

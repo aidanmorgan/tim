@@ -195,13 +195,14 @@ public partial class Workshop
     /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
     /// words for the edit; without any the line says what can be done now, so that no older words stand. A rope that had to grow is told
     /// instead, behind the <paramref name="news"/> of the edit if it has any.</summary>
+    /// <param name="rowBegan">The machine before a row of edits that this one goes on with. While that is where Undo leads, no step is added.</param>
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null,
-        string? news = null)
+        string? news = null, ConstructionRevision? rowBegan = null)
     {
         if (proposed == previous) return false;
         var (followed, grew) = RopeLengths.Follow(_core.Geometry, previous, proposed);
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
-        PushUndo(previous);
+        if (rowBegan is null || _undo.Count == 0 || _undo[^1].Revision != rowBegan) PushUndo(previous);
         FollowDepth(previous, undo: false);
         _ropeGrew = grew;
         if ((WithTheRope(news) ?? said) is { } words) _status.Text = words;
@@ -225,7 +226,7 @@ public partial class Workshop
     /// since, the part goes back and the page says why.</summary>
     private void CommitSelected(Action restorePreview, bool dock = false)
     {
-        if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
+        if (_line.IsEmpty) Join(new(nameof(CommitSelected), _ => CommitSelectedAsync(restorePreview, dock)));
         else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking, _pointer); }
     }
 

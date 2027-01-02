@@ -87,7 +87,7 @@ A colliding rope is a fifth dependency, outside this package: the delivered rope
 **Legacy** (no part; mechanisms only):
 1. Torch cone values range 8, cosine 0.9659258, intensity 24; lens colour curve 0.06 s linear — `parts/FlashlightPart.cs@a6c914e:L10-L19`. Carry forward as the emitter.
 2. Cone light law — `engine/LightNetwork.cs@a6c914e:L12-L52`. Carry forward the law; not the CPU solve.
-3. Rope domain and attachment roles are closed enums — `engine/MachineData.cs@a6c914e:L68-L68`, `engine/ConnectionPort.cs@a6c914e:L11-L12`; loads accept one rope end; ropes cannot branch — `engine/RopeNetwork.cs@a6c914e:L69-L78`. Carry forward.
+3. Rope domain and attachment roles are closed enums — `engine/MachineData.cs@a6c914e:L68-L68`, `engine/ConnectionPort.cs@a6c914e:L11-L12`; loads accept one rope end; ropes cannot branch — `engine/RopeNetwork.cs@a6c914e:L69-L78`. Carry forward, but not "one rope end": a tie holds any number of ropes ([player experience](../../design/player-experience.md#ropes)).
 4. Rope route, length-at-connect, tension-only and slack/taut facts — recorded as R1–R19 in [CAT-058-rope_anchor](CAT-058-rope_anchor.md). Carry forward via that spec.
 5. Lightest legacy weight 0.25 kg — `parts/WeightPart.cs@a6c914e:L22-L27` (recorded in [CAT-067-weight](CAT-067-weight.md)). Carry forward as the sizing basis for the spring.
 

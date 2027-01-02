@@ -77,12 +77,12 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(words, Status(scene));
     });
 
-    /// <summary>A connection that the machine refuses comes back into a free hand, and what the player has taken meanwhile stays.
-    /// failure: the strand is gone and has to be begun again, or it takes the place of the new one.</summary>
+    /// <summary>A connection that the machine refuses stays in hand, also when the player has clicked on another part meanwhile: that click is not
+    /// done, as everything behind a refusal. failure: the strand is gone and has to be begun again, or the next click connects the other part.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ARefusedConnectionComesBackToAFreeHand(bool anotherBegun) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    public void ARefusedConnectionStaysInHand(bool anotherClicked) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("battery", 4, 3));
         TakeTool(scene, "Power");
@@ -90,14 +90,14 @@ public sealed partial class PalettePlacementTests
         client.Answer = PlacementAnswer.Rejected;
         client.HoldNextCompletion = true;
         Press(scene, SocketAt(scene, 2, "PowerIn"));
-        if (anotherBegun) Press(scene, SocketAt(scene, 3, "Supply"));
+        if (anotherClicked) Press(scene, SocketAt(scene, 3, "Supply"));
         client.Complete();
         Frame(scene);
         Assert.Empty(scene.World.Construction.Connections);
         Assert.StartsWith(Refused, Status(scene), StringComparison.Ordinal);
         client.Answer = PlacementAnswer.Applied;
         Press(scene, SocketAt(scene, 2, "PowerIn"));
-        Assert.Equal(anotherBegun ? 3ul : 1ul, Assert.Single(scene.World.Construction.Connections).Source.Value);
+        Assert.Equal(1ul, Assert.Single(scene.World.Construction.Connections).Source.Value);
     }));
 
     /// <summary>A connection that is refused in its turn stops what was asked for behind it, and the page says both. failure: Undo behind it

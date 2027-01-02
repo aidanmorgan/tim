@@ -16,7 +16,7 @@ public partial class Workshop
     /// <summary>A strand that the player can choose.</summary>
     /// <param name="Whole">From end to end, as the page names it.</param>
     /// <param name="Legs">The connections that it is made of: several where a rope runs over guides.</param>
-    private sealed record ChosenStrand(WorkshopConnection Whole, ImmutableArray<WorkshopConnection> Legs)
+    internal sealed record ChosenStrand(WorkshopConnection Whole, ImmutableArray<WorkshopConnection> Legs)
     {
         public bool Has(WorkshopConnection link) => Legs.Any(link.Joins);
         /// <summary>A rope keeps its identity when it gets another length.</summary>
@@ -51,9 +51,12 @@ public partial class Workshop
     }
 
     /// <summary>The strand with this connection: while building a whole rope with all its legs, in a Run the leg alone.</summary>
-    private ChosenStrand StrandOf(WorkshopConnection link)
+    private ChosenStrand StrandOf(WorkshopConnection link) => _inRun ? new(link, [link]) : StrandOf(link, World.Construction);
+
+    /// <summary>The strand with this connection on this machine, a rope with all its legs.</summary>
+    private ChosenStrand StrandOf(WorkshopConnection link, WorkshopConstruction machine)
     {
-        if (_inRun || link.Domain != WorkshopConnectionDomain.Rope || RopeWith(link) is not { Spans.Length: > 1 } rope) return new(link, [link]);
+        if (link.Domain != WorkshopConnectionDomain.Rope || RopeWith(link, machine) is not { Spans.Length: > 1 } rope) return new(link, [link]);
         var (from, to) = (rope.Attachments[0], rope.Attachments[^1]);
         return new(new(from.Body, from.Socket, to.Body, to.Socket, link.Domain), [.. rope.Spans]);
     }
@@ -179,10 +182,9 @@ public partial class Workshop
     /// <summary>Takes away what is chosen once it is its turn: the one way for the button and the keys, for a part as for a connection.</summary>
     private void DeleteSelected()
     {
-        _tools.LetGo();
-        var atOnce = _line.IsEmpty;
+        var atOnce = _line.IsEmpty && _tools.Hand is not { Legs.IsEmpty: false };
         // Clicks wait in the same line, so what is chosen at its turn is what was clicked before the press and not what was clicked after it.
-        AskToBuild(() => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce), ofThisMachine: true);
+        AskAfterStrand(ToBuild(new(nameof(DeleteSelected), _ => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce), OfThisMachine: true)));
     }
 
     /// <summary>The strand stays chosen until the machine has taken the change.</summary>

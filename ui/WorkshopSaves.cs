@@ -188,7 +188,7 @@ public partial class Workshop
     private void LoadMachine(SavedRow row)
     {
         CloseSaves();
-        Keep(Ask(_ =>
+        AskAfterStrand(new Press(nameof(LoadMachine), _ =>
         {
             if (CanEdit) return LoadAsync(row);
             ShowBuildActionRefusal(LoadsInBuilding);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -27,13 +28,15 @@ public partial class Workshop
 
     private StrandStarts Starts => _starts?.IsFor(World.Construction) == true ? _starts : _starts = new(_core.Supply, World.Construction);
 
-    /// <summary>Goes on judging for this frame: the points that the strand in hand fits, or with none in hand those that can begin one.</summary>
+    /// <summary>Goes on judging for this frame: the points that the strand in hand fits, or with none in hand those that can begin one. A strand
+    /// that the machine checks fits nowhere else.</summary>
     private void JudgePoints(WorkshopConnectionDomain? taken)
     {
+        if (_tools.Sent is not null) return;
         var before = (_offers, _offers?.Count, _starts, _starts?.Count);
-        if (_tools.Held is { } held)
+        if (_tools.Hand is { } hand)
         {
-            if (_offers?.IsFor(World.Construction, held) != true) _offers = new(_core.Supply, World.Construction, held);
+            _offers = OffersFor(hand);
             _offers.Judge(JudgingTime);
         }
         else
@@ -48,19 +51,18 @@ public partial class Workshop
     private bool CannotBegin(ConnectionEnd end) => _starts?.Known(end) is { Begins: false };
 
     /// <summary>Whether a click may begin a strand at this point; null while that is not judged. While a change is under way each may begin,
-    /// because the change can make room for it.</summary>
+    /// because the change can make room for it, and the click is judged when that is done.</summary>
     private bool? MayBegin(ConnectionEnd end) => _line.IsEmpty ? Starts.Known(end)?.Begins : true;
 
     /// <summary>Begins a strand at the one of these points of a part that can begin one. The player chooses between several, and hears why
-    /// there is none.</summary>
-    private void BeginAt(IReadOnlyList<ToolPoint> points, Godot.Vector2 at, WorkshopConnectionDomain domain)
+    /// there is none. True when one has begun.</summary>
+    private bool BeginAt(IReadOnlyList<ToolPoint> points, ToolClick click, RopeKnot? knot)
     {
-        if (_line.IsEmpty)
-            foreach (var point in points) Starts.Answer(point.End);
-        var open = points.Where(point => MayBegin(point.End) == true).ToArray();
-        if (open.Length == 1) Begin(open[0].End, at, domain);
-        else if (open.Length > 1) ShowNames(open[0].Part);
-        else RefuseToBegin(points, at, domain);
+        var open = points.Where(point => Starts.Answer(point.End).Begins).ToArray();
+        if (open.Length == 1) Begin(open[0].End, click, knot);
+        else if (open.Length == 0) RefuseToBegin(points, click.Aim.At, click.Domain);
+        else ShowNames(open[0].Part);
+        return open.Length == 1;
     }
 
     /// <summary>Says why no strand can begin at these points. Where a connection takes the room, that one is chosen, so that the player can take
@@ -74,7 +76,7 @@ public partial class Workshop
             if (IsTaken(cause) && World.Construction.Connections.Where(link => link.Domain == domain && IsEndOf(link, point.End)).ToArray() is [var there, ..])
             {
                 ChooseStrand(StrandOf(there));
-                // The words for a full rope end speak of the rope already.
+                // The words for a full guide speak of the rope already.
                 var it = cause == WorkshopEditRejection.RopeEndTaken ? "It": $"The {ConnectionKinds.Of(domain).Strand}";
                 why += $" {it} is chosen now, and Remove takes it away.";
             }
@@ -95,9 +97,26 @@ public partial class Workshop
     /// <summary>The names of the ends of the connections on the bench.</summary>
     private SocketWords Sockets => new(World.Registry.Ports, TitleOf, World.Construction.Instances);
 
-    /// <summary>The words for a cause that lies with this end. A rope names the part that has no room.</summary>
-    private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause != WorkshopEditRejection.RopeEndTaken ? ConnectionCauses.Text(cause)
-        : TitleOf(end.Part) + (IsGuide(end) ? " already has a rope running over it." : " already has a rope.");
+    /// <summary>The words for a cause that lies with this end. A rope names the part that has no room, and a part that is set otherwise names the
+    /// setting.</summary>
+    private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end)
+    {
+        if (cause == WorkshopEditRejection.RopeEndTaken) return $"{TitleOf(end.Part)} already has a rope running over it.";
+        var why = ConnectionCauses.Text(cause);
+        return cause == WorkshopEditRejection.InactivePort && PartNow(end.Part) is { } part ? $"{why} {HowToSwitchOn(part, end.Socket)}" : why;
+    }
+
+    /// <summary>What the player can do about a point that is switched off. A part of the puzzle keeps its settings.</summary>
+    private string HowToSwitchOn(MachinePart part, PortId socket) => part.Locked ? WorkshopRejectionWords.FixedPart
+        : World.Registry.Ports.Of(part.PartId).ToArray().Single(port => port.Id == socket).Availability is { } needed
+            ? $"In its settings, {SettingWords(part.PartId, needed)}." : "";
+
+    /// <summary>The setting and its value as the player reads them in the part's settings.</summary>
+    private string SettingWords(PartId part, ChoicePredicate needed)
+    {
+        var setting = World.Registry.Definitions[part].Parameters.Single(row => new ParameterId(row.Key) == needed.Parameter);
+        return $"set \"{setting.Label}\" to \"{setting.Options[needed.Option]}\"";
+    }
 
     /// <summary>What a taken tool asks for, or that it has nothing to do here.</summary>
     private string StartWords(WorkshopConnectionDomain domain) => NothingToStart(domain) ?? AskForStart(domain);
@@ -124,14 +143,19 @@ public partial class Workshop
         return known.Words;
     }
 
-    /// <summary>The part of the list that goes best with a point which is there and has room, and two parts of the list only when there is none.</summary>
+    /// <summary>The setting of a part on the bench that lets it take a strand from a point which is there and has room, or else the part of the
+    /// list that goes best with such a point, and two parts of the list only when there is none.</summary>
     private string WorkOutWhatToPutDown(WorkshopConnectionDomain domain)
     {
         PartId[] list = [.. _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)];
-        ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point =>
-            new ConnectionSocket((WorkshopGenericInstance)World.Construction.Instances.Single(part => part.Id == point.End.Part), point.Port))];
+        ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point => new ConnectionSocket(InstanceOf(point.End.Part), point.Port))];
+        var settable = World.Parts.Where(part => !part.Locked && InChosenLayer(part)).Select(part => InstanceOf(part.AuthoredId));
+        if (LessonTools.BestSetting(World.Registry.Ports, domain, settable, World.Construction.Connections, there) is var (part, needed))
+            return $" In the settings of {TitleOf(part)}, {SettingWords(part, needed)} first.";
         return LessonTools.BestPartner(World.Registry.Ports, domain, list, there) is { } partner ? $" Put down {TitleOf(partner)} first."
             : LessonTools.BestPair(World.Registry.Ports, domain, list) is var (gives, takes) ? $" Put down {TitleOf(gives)} and {TitleOf(takes)} first." : "";
+
+        WorkshopGenericInstance InstanceOf(GpuBodyId id) => (WorkshopGenericInstance)World.Construction.Instances.Single(row => row.Id == id);
     }
 
     /// <summary>The line follows what is found out about the points, as long as it still says where a strand can start. When that is the same as
@@ -142,72 +166,51 @@ public partial class Workshop
     }
 
     /// <summary>What the player can do with the strand in hand.</summary>
-    private string HeldWords(ConnectionEnd held, WorkshopConnectionDomain domain) => RunsOver(held)
-        ? GoesOnWords(held) : $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
+    private string HeldWords(StrandHand hand, WorkshopConnectionDomain domain) => RunsOver(hand)
+        ? GoesOnWords(hand.End) : $"{ConnectionKinds.Of(domain).Word}: choose where it ends. {OnTheWayWords(hand.Start.Part, domain)}Escape puts it away.";
+
+    /// <summary>Names a part on the bench that the strand can run over on its way and that has no strand yet. One of the list is not named: taking it
+    /// from there puts the strand in hand away.</summary>
+    private string OnTheWayWords(GpuBodyId start, WorkshopConnectionDomain domain)
+    {
+        PartId[] guides = [.. World.Parts.Where(part => part.AuthoredId != start && InChosenLayer(part) && HasFreeGuide(part)).Select(part => part.PartId).Take(1)];
+        return guides is [var guide] ? $"It may run over {TitleOf(guide)} on the way. " : "";
+
+        bool HasFreeGuide(MachinePart part) => World.Registry.Ports.Of(part.PartId).ToArray().Any(port =>
+            port.Domain == domain && port.AttachmentRole == RopeAttachmentRole.Guide
+            && !World.Construction.Connections.Any(link => IsEndOf(link, new(part.AuthoredId, port.Id))));
+    }
 
     private string GoesOnWords(ConnectionEnd held) => $"The rope runs over {TitleOf(held.Part)}. Choose where it goes on. Escape leaves the end loose.";
 
     /// <summary>The answer to a press on the point, or the part, where the strand in hand begins.</summary>
-    private string WordsAtItsStart(ConnectionEnd held) => RunsOver(held) ? GoesOnWords(held)
+    private string WordsAtItsStart(StrandHand hand) => RunsOver(hand) ? GoesOnWords(hand.End)
         : "This is where it begins. Choose where it ends. Escape puts it away.";
 
-    /// <summary>What has become of the strand that the player has put away.</summary>
-    private string PutAwayWords(ConnectionEnd held, WorkshopConnectionDomain domain) => RunsOver(held)
-        ? $"{LooseWords(LooseEndsOf(World.Construction.Connections.First(link => IsEndOf(link, held))), held)} Click {TitleOf(held.Part)} to go on."
+    /// <summary>What has become of the strand without a leg that the player has put away.</summary>
+    private string PutAwayWords(ConnectionEnd start, WorkshopConnectionDomain domain) => IsOpenEnd(start)
+        ? LooseWords(LooseEndsOf(World.Construction.Connections.First(link => IsEndOf(link, start))), start) + ClickToGoOn(start)
         : $"The {ConnectionKinds.Of(domain).Strand} is put away. Choose where a new one starts.";
 
-    /// <summary>Puts the strand in hand and the names away. False when there was neither.</summary>
-    private bool PutStrandAway(WorkshopConnectionDomain domain)
-    {
-        if (_tools.Held is null && _tools.Named is null) return false;
-        var words = _tools.Held is { } held ? PutAwayWords(held, domain) : null;
-        _tools.LetGo();
-        _reason = null;
-        if (words is null) SayWhatCanBeDone();
-        else _status.Say(words);
-        return true;
-    }
-
-    /// <summary>Whether the strand in hand is a rope that already lies over the guide where it goes on.</summary>
-    private bool RunsOver(ConnectionEnd held) => World.Construction.Connections.Any(link => IsEndOf(link, held)) && IsGuide(held);
+    private string ClickToGoOn(ConnectionEnd end) => $" Click {TitleOf(end.Part)} to go on.";
 
     private bool IsGuide(ConnectionEnd end) => IsGuide(World.Construction.Instances.Single(part => part.Id == end.Part).PartId, end.Socket);
 
     private static bool IsEndOf(WorkshopConnection link, ConnectionEnd end) =>
         new ConnectionEnd(link.Source, link.Output) == end || new ConnectionEnd(link.Target, link.Input) == end;
 
-    /// <summary>Connects the two points. A rope that has reached a guide with a free side goes on from there in the hand that laid it, unless
-    /// the player has begun something else in the meantime.</summary>
-    /// <param name="handAsLeft">The state of the hand after the press that asked for this.</param>
-    private async Task<bool> LayAsync(ConnectionEnd held, WorkshopConnection link, int handAsLeft)
-    {
-        _ropeGrew = false;
-        if (!await ConnectAsync(link)) return false;
-        if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
-        ConnectionEnd source = new(link.Source, link.Output), target = new(link.Target, link.Input);
-        var reached = held == source ? target : source;
-        var loose = LooseEndsOf(link);
-        if (loose.Contains(reached) && _tools.Changes == handAsLeft && _line.Next is null && CanEdit)
-        {
-            _tools.Hold(reached);
-            _status.Text = _ropeGrew ? $"{RopeGrew} {BuildStatus}" : BuildStatus;
-        }
-        else if (loose.Length > 0) _status.Text += " " + LooseWords(loose, reached);
-        return true;
-    }
-
     /// <summary>The ends of the rope with this leg that lie at a guide, where nothing holds them.</summary>
     private ConnectionEnd[] LooseEndsOf(WorkshopConnection leg)
     {
-        var rope = RopeWith(leg) ?? throw new InvalidOperationException("The rope is not on the bench.");
+        var rope = RopeWith(leg, World.Construction) ?? throw new InvalidOperationException("The rope is not on the bench.");
         return [.. new[] { rope.Attachments[0], rope.Attachments[^1] }.Select(end => new ConnectionEnd(end.Body, end.Socket)).Where(IsGuide)];
     }
 
-    /// <summary>The rope with this leg, from end to end; null when the machine on the bench has no such leg.</summary>
-    private RopeTopology.Route? RopeWith(WorkshopConnection leg)
+    /// <summary>The rope with this leg, from end to end; null when this machine has no such leg.</summary>
+    private RopeTopology.Route? RopeWith(WorkshopConnection leg, WorkshopConstruction machine)
     {
-        var parts = World.Construction.Instances.ToDictionary(part => part.Id, part => part.PartId);
-        return RopeTopology.Compile(World.Construction.Connections, end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
+        var parts = machine.Instances.ToDictionary(part => part.Id, part => part.PartId);
+        return RopeTopology.Compile(machine.Connections,end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
             .SingleOrDefault(route => route.Spans.Any(span => span.Joins(leg)));
     }
 

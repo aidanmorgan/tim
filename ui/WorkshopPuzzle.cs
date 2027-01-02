@@ -108,6 +108,8 @@ public partial class Workshop
         if (!CanEdit) { ShowPrecision(); ShowBuildActionRefusal(ReturnToBuilding); return true; }
         try
         {
+            // Here and not as a press of its own: a newer value of a number takes the place of the one right before it in the line.
+            if (!await PutDownAsync()) return false;
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
             if (!await SubmitConstruction(candidate, RefusedRequest.Difficulty)) return false;
             // An Undo that was answered before this change has put the slider back.

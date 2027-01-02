@@ -89,6 +89,7 @@ for (const line of ['Connected: Battery to Lamp.', 'Connected: Lamp to Flipper, 
 // Defect: the click on the first Weight missed, the rope holds nothing there, and the film still passes.
 test('a rope from a Weight over a Pulley to another Weight is told by its last leg', () => {
     assert.equal(connectionFault('Connected: Pulley to Weight.', ['Pulley', 'Weight'], []), undefined);
+    assert.equal(connectionFault('Connected: Pulley to Weight. Click Weight again to go on from there.', ['Pulley', 'Weight'], []), undefined);
 });
 for (const line of ['Connected: Pulley to Weight. The other end is still loose at Pulley.', 'Connected: Weight to Pulley. The rope ends loose at Pulley.',
     'Connected: Pulley to Weight. Both ends are still loose.', 'The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.']) {
