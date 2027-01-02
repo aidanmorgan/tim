@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=19 format=3]
 
 
 [sub_resource type="StandardMaterial3D" id="Mat_Navy"]
@@ -12,6 +12,9 @@ albedo_color = Color(0.969, 0.796, 0.322, 1)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Wheel"]
 albedo_color = Color(0.84, 0.61, 0.28, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cheek"]
+albedo_color = Color(0.2, 0.29, 0.45, 1)
 
 [sub_resource type="BoxMesh" id="Mesh_Mount"]
 material = SubResource("Mat_Navy")
@@ -35,6 +38,20 @@ outer_radius = 0.35
 rings = 32
 ring_segments = 8
 
+[sub_resource type="TorusMesh" id="Mesh_Flank"]
+material = SubResource("Mat_Navy")
+inner_radius = 0.38
+outer_radius = 0.44
+rings = 32
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="Mesh_Cheek"]
+material = SubResource("Mat_Cheek")
+top_radius = 0.41
+bottom_radius = 0.41
+height = 0.028
+radial_segments = 32
+
 [sub_resource type="BoxMesh" id="Mesh_Spoke"]
 material = SubResource("Mat_Navy")
 size = Vector3(0.45, 0.065, 0.04)
@@ -53,6 +70,10 @@ size = Vector3(0.5, 0.15, 0.4)
 radius = 0.285
 height = 0.17
 
+[sub_resource type="CylinderShape3D" id="Shape_Cheek"]
+radius = 0.41
+height = 0.028
+
 [sub_resource type="BoxShape3D" id="Shape_Post"]
 size = Vector3(0.12, 0.55, 0.12)
 
@@ -67,13 +88,33 @@ quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
 shape = SubResource("Shape_Wheel")
 
 [node name="col_post" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.3, -0.13)
+position = Vector3(0, 0.3, -0.18)
 shape = SubResource("Shape_Post")
 
 [node name="col_visual_rim" type="MeshInstance3D" parent="."]
 visible = false
 transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
+
+[node name="col_visual_flank_front" type="MeshInstance3D" parent="."]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.08)
+mesh = SubResource("Mesh_Flank")
+
+[node name="col_visual_flank_back" type="MeshInstance3D" parent="."]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.08)
+mesh = SubResource("Mesh_Flank")
+
+[node name="col_cheek_front" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, 0.068)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Cheek")
+
+[node name="col_cheek_back" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.068)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+shape = SubResource("Shape_Cheek")
 
 [node name="Loc_Port_Tie" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
@@ -85,7 +126,7 @@ position = Vector3(0, 0.55, -0.1)
 mesh = SubResource("Mesh_Mount")
 
 [node name="Visual_Post" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0, 0.3, -0.13)
+position = Vector3(0, 0.3, -0.18)
 mesh = SubResource("Mesh_Post")
 
 [node name="Wheel" type="Node3D" parent="Visual"]
@@ -97,6 +138,24 @@ mesh = SubResource("Mesh_Wheel")
 [node name="Visual_Rim" type="MeshInstance3D" parent="Visual/Wheel"]
 transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
+
+[node name="Visual_FlankFront" type="MeshInstance3D" parent="Visual/Wheel"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0.08)
+mesh = SubResource("Mesh_Flank")
+
+[node name="Visual_FlankBack" type="MeshInstance3D" parent="Visual/Wheel"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.08)
+mesh = SubResource("Mesh_Flank")
+
+[node name="Visual_CheekFront" type="MeshInstance3D" parent="Visual/Wheel"]
+position = Vector3(0, 0, 0.068)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Cheek")
+
+[node name="Visual_CheekBack" type="MeshInstance3D" parent="Visual/Wheel"]
+position = Vector3(0, 0, -0.068)
+quaternion = Quaternion(0.7071068, 0, 0, 0.7071068)
+mesh = SubResource("Mesh_Cheek")
 
 [node name="Visual_Spoke" type="MeshInstance3D" parent="Visual/Wheel"]
 position = Vector3(-0.06, 0, 0.0655)

@@ -222,7 +222,7 @@
 <a id="pulley-lesson-weight-start"></a>
 - source_spec: `_bmad-output/implementation-artifacts/spec-elements-visible-solid-remainder.md` (part A, "Running beside other work")
   summary: The two planned lessons `counterweight` and `pulley_depth` place the 4 kg Weight with its eye through the Pulley's drawn rim (eye 0.423 m below the rim's centre, in one plane since 1 January 2027). With the rim solid (part A) that start is an initial overlap, which construction refuses for a dynamic body inside a hollow collider. No authored level in `content/puzzles.json` is affected today; the two lessons are planned only.
-  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027).
+  evidence: `engine/gpu/WorkshopPhysicsCompiler.cs:498–523` (refusal of a dynamic body that starts inside a hollow solid); the Pulley's `col_visual_rim` torus (centreline 0.315 m since 31 December 2026, 0.4 m when this was found; tube 0.035 m, centred in the Pulley's frame since 1 January 2027) and, since 1 January 2027, the two flanks of its groove (centreline 0.41 m, tube 0.03 m, 8 cm to each side). `pulley_depth` was measured once with the groove, its Switch in place and its Weight 0.2 m lower: its two Pulleys are 2 m apart in depth, so the rope leaves each wheel at about 27°, over the flank. It stays on both wheels for 30 s, and the load reaches the Switch's height after 0.8 s. Whether the lesson is then solved was not looked at. Without the Switch to stop the load, the rope comes off both wheels after 1.4 s, and it does so in one plane too.
   destination: the early level proof slice of `counterweight` and `pulley_depth` (after the engine programme), which lowers each solution's Weight by 0.2 m so that it clears the rim, and proves the lessons natively. Measured on 30 December 2026 with both machines rebuilt by hand: 0.1 m lower is still refused, 0.2 m lower the load reaches the switch ([SPEC-rope-creep](spec-rope-creep.md)).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-10-3a-lever-locators-revolute-wire.md`
@@ -1715,6 +1715,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - `ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist` (W11, three wheels) misses its limit by 1.7 mm: 10.75 cm, not 10.58 cm. The cause is not known. Find it before the limit is touched.
   - Rows whose wheels really stand at different depths have not been counted. Seen without depth, such a row may get a side that does not suit it.
 - **scratch files** (as above): `side-tree/engine/gpu/RopeGeometry.Route.cs` (`FlatStart`, on with `ROPE_FLAT=1`; with `ROPE_SIDE=0` it is this law alone), `blind-first/` with `out-side.txt` (the count of the rows; its section "laid without the depth, then main's rule" is this law), `blind.sh`, `side-run.sh`, `side-tests-main-flat.log` (the two failures). `Play` in `Scenes.cs` sets both parts itself, so it needs a small change to run this law alone.
+- **since the groove (1 January 2027):** the Pulley's groove also draws a rope that is laid a little askew back to its middle. The table above was not measured again with it.
 - **since ROPE-LINED-UP (1 January 2027):** parts put down at one depth have their ties and grooves at one depth, so the first row of the table no longer arises by itself. On a wheel next to an end that falls, the side is the one on which the rope will lie once that end hangs. The rest stands.
 - **likely home:** the slice ENGINE-ROPE-FIRST-LAY, with a fresh builder when a lane is free (coordinator, 31 December 2026).
 - **owner:** the rope lane.
@@ -1724,9 +1725,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 ### A Weight beside the groove takes the rope off the side (ROPE-LINED-UP, 1 January 2027)
 
-- **source:** the implementer's measurement, [E8](run-logs/spec-rope-lined-up.md).
-- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it: in all nine the rope comes off within .7 s, and the Weight falls. Main held four of them (.28 m aside and .3 m high, and the three .9 m high).
-- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, and the rope slides off over the side. Where main held it, the rope lay under the wheel and the same slant carried it round to the top, so those held by accident.
+- **source:** the implementer's measurement, [E8 and E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a Hook level with the wheel and a 1 kg Weight .1, .2 or .28 m beside the groove, level with the wheel, .3 or .9 m over it. With the groove three of the nine hold for 15 s: .1 m aside from level and .3 m high, and .2 m aside from level. In the other six the rope comes off and the Weight falls. Without a groove none held.
+- **cause:** the falling Weight pulls the rope taut at an angle to the wheel, over the flank of the groove, and the rope slides off over the side.
 - **accepted:** by the coordinator, 1 January 2027: a rope that is pulled sideways off a wheel is believable.
 - **status:** open, no cure planned.
 
@@ -1749,9 +1750,86 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   On main the rope lies on the wheel for 245, 39 and 46 of 1801 reads (2.0, .3 and .4 s) from -.6, -.3 and -.1 m, by the informed reviewer's measurement, so these three are better than before.
 - **cause, as seen:** not the first knock, in any of the six. Within 1.5 s the light Weight lies still against the wheel's upper left, its eye .44 to .47 m from the axis, and the heavy one swings below, from .6 m to the left of the wheel to 1.5 m to the right. Then the light one begins to slide, after 2.7 s from -.6 m and after 8.5 to 13.7 s from the others. From -.6 and +.3 m it goes forwards off the rim, from the other four out over the edge to the left. It falls past the wheel, and the rope goes with it. Until it slides the rope lies over the wheel.
 - **not known:** why it lets go when it does. From -.6 m it slides on the heavy one's first long swing to the right, as that one comes to the end of it; from the other heights it holds through several such swings first.
-- **likely cure:** a stop on the rope or on the Pulley against which a load comes to rest. Nothing in the game stops a load at a wheel.
-- **owner:** unassigned.
-- **status:** open, accepted by the coordinator for this slice.
+- **status:** closed by [the groove](spec-rope-lined-up.md): all nine hold for 15 s, and the 16 lifts of 1 and 3 kg of the live list for 30 s ([E10](run-logs/spec-rope-lined-up.md)).
+
+<a id="rope-off-after-a-hit"></a>
+
+### A Weight that swings in from far out can take the rope off the wheel (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's measurement, [E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 56 keep the rope for 30 s in line, 51 with the Weight 2 cm aside and 52 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 5 to 28 s.
+- **cause, as far as traced:** before the review's repair and with lower flanks it was 58, 53 and 55 ([E11](run-logs/spec-rope-lined-up.md)). In the two that were lost in line then the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
+- **status:** a known limit, decided by the coordinator, 1 January 2027. The flanks stay solid, because what is seen is solid. The push from the two flanks has [an entry of its own](#two-equal-contacts-push-aside).
+
+<a id="guide-on-a-moving-body-gets-no-pull"></a>
+
+### A guide on a moving body gets no force or torque from its rope (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the review of d45016b4, recorded as latent.
+- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it.
+- **observable today:** nothing. The body of every part with a guide port stands still.
+- **design:** [Dynamic Guides](../../docs/design/constraints-drives-and-transmissions.md#rope-over-guides) asks for that pull.
+- **destination:** the slice that gives the first moving body a guide port.
+- **status:** latent.
+
+<a id="two-equal-contacts-push-aside"></a>
+
+### Two equal contacts, taken in turn, push a symmetric Weight sideways (ROPE-LINED-UP, 1 January 2027)
+
+- **source:** the implementer's trace, [E10](run-logs/spec-rope-lined-up.md).
+- **summary:** a 1 kg Weight that hangs exactly in the wheel's plane touches both flanks of the Pulley's groove in the same tick. The two impulses are .908 and .911 N·s, and it leaves with .022 m/s sideways, where a symmetric machine should give none.
+- **cause:** suspected, not shown: the contact solver takes the two contacts one after the other.
+- **how to see it:** Hook at -2.4 m and a 1 kg Weight at 1.5 m, both level with the Pulley; tick 111.
+- **likely home:** the solver slice ENGINE-SOLVER-STALL, which the lane random-machines records.
+- **status:** open.
+
+<a id="rope-end-before-the-hub"></a>
+
+### The rope's law is rough for an end inside the wheel's circle, in front of the hub (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the blind review of 7dd37028, measured again in the game's code by the implementer, [E13](run-logs/spec-rope-lined-up.md). Places x, y, z in metres from the wheel's axis.
+- **summary:** the law holds while both ends stand more than .44 m from the wheel's middle: in 1,980,848 random steps of 2 mm the greatest pull is 2.6 times the tension, and the length grows at once 3 times, by at most 9 mm. With an end nearer:
+  - The length grows at once 122 times, in two of them by more than .3 m, at most .453 m.
+  - Held end (-1.034, .801, -.124), eye near (.052, -.036, -.105): the pull is up to 4.8 on eight ways to that place. Held end (-.578, -.093, -1.771), eye (.019, .009, .178): 12.9 if the rope is laid there, at most 1.8 on eight ways to it.
+  - Held end (.545, -.235, .067), eye led towards (.299, -.193, .045): on one of eight ways the rope is off the wheel, and there the pull differs from the change of the length by up to 2.1 and the length grows by 5.7 cm at once.
+  - Held end (-.477, 1.053, -.211), eye (.092, .118, .168): the length grows by 11 cm in a step of 2 mm.
+- **cause of the jumps:** the rope leaves the groove because the turning that is left does not reach round, without counting what the end inside the circle takes of it. Over the flank it is then laid on the circle of .44 m, where it does lie on, and is taken up again, longer. Two repairs were tried and dropped, because each made the random steps worse ([E13](run-logs/spec-rope-lined-up.md)).
+- **what a player sees:** 52 machines were played for 30 s each, with Weights before the hub, beside it and drawn up to it. No Weight is thrown and no swing grows. The game refuses a Weight whose eye stands right at the hub. One Weight is [moved at once](#weight-moved-at-once-in-a-jam); there the law is smooth.
+- **status:** a known limit, decided by the coordinator, 2 January 2027.
+
+<a id="rope-laid-over-the-flank"></a>
+
+### A rope laid askew and more than half round starts over the flank, where a led one lies in the groove (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the implementer, while repairing the blind review of 7dd37028, [E13](run-logs/spec-rope-lined-up.md).
+- **summary:** the same two ends give two answers. A rope that goes more than half round and whose ends' plane stands more than 11.5° off the wheel is laid over the flank. Led to the same place from in line, it stays in the groove. In nine placements the two differ from .1 to .3 m aside on. Example, the ends (-1.1, -.3, 0) and (1.1, -.3, .2) from the wheel's axis: laid 2.714 m, in the groove 2.653 m.
+- **what a player sees:** a Weight that hangs from the wheel's rim, its Rope anchor 2.2 m to the other side: up to .4 m in front of the wheel it hangs still. With the anchor .6 m in front the Weight swings 21 to 23 cm in depth, and 43 to 58 cm with it 2 m in front. The rope stays on the wheel for 30 s in all 20 machines played.
+- **tried and taken back:** starting such a rope in the groove. Then the Weights above hang still, within 3 mm and 1.1 cm, and laid and led agree, save for one end .3 m under the axle and 1 m or more aside. But of the 60 machines with a turned Pulley one is lost: Hook (-2.4, 0), 4 kg Weight at (.6, -1.5), the Pulley turned by 46°: the rope comes off after 22.7 s and holds for 30 s with the present start. Two accepted tests state the present start, `RopeStartTests.AWeightSwingsToOppositeAnAnchorInFrontOfTheWheel` and `RopeSectionTests.AnEndBeforeTheWheelDrawsTheRopeOverTheFlankOnlyFromFarOut`.
+- **decision:** the coordinator, 2 January 2027: start in the groove only if no series gets worse. One did, so the start stays as it was.
+- **status:** a known limit, open. Whoever takes it up finds out first why that one machine loses its rope.
+
+<a id="weight-moved-at-once-in-a-jam"></a>
+
+### A Weight that is jammed between its rope and the wheel can be moved 12 cm in one tick (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the implementer's play, [E13](run-logs/spec-rope-lined-up.md); 1 of 52 machines.
+- **summary:** the eye goes from y = .096 to .217 m in tick 10, while the Weight's speed stays under .1 m/s. That is 1.5 J of height. Then the Weight falls, comes off the wheel and swings below.
+- **how to see it:** Rope anchor at (-.8, -.3, .5), a 1 kg Weight with its eye at (.2, .1, .28), the places x, y, z measured from the Pulley's axis. The Pulley stands upright at (0, 0, 0), 6 m over the bench's surface. The rope runs anchor, Pulley, Weight and is as short as fits. The eye moves from (.2346, .0957, .2917) after tick 9 to (.2358, .2167, .2932) after tick 10.
+- **cause:** not the rope's length: worked out on these ticks it is smooth, and the rope is only 2 mm too long, 1.184 against 1.182 m. Without the rope the same Weight is not lifted. A reading, not shown: the rope pulls the Weight almost straight against the contact with the wheel, and the correction of the places for both together slides it far along them.
+- **before:** the same in 2afdb9f7. Not looked for on main.
+- **destination:** the solver slice ENGINE-ROPE-CONTACT-SNAP.
+- **status:** open.
+
+<a id="rope-through-the-rim-of-a-cheek"></a>
+
+### A rope that swings sideways passes through the rim of the Pulley's cheek (ROPE-LINED-UP, 2 January 2027)
+
+- **source:** the film of 7a6055c0, [E13](run-logs/spec-rope-lined-up.md): a 4 kg and a 3 kg Weight over one Pulley, the lighter .3 m nearer to the player.
+- **summary:** a span that leaves the wheel goes straight to its tie. When it swings sideways, it passes through the rim of a cheek instead of bending over it.
+- **what a player sees:** a notch of about 4 pixels in the rim, at 1440 by 900, 3.5 to 3.9 s into the clip, on the first swing towards the player after the heavier Weight lands. The smaller swings after it do not show it. The rope on the wheel stays in the groove.
+- **cause:** the groove's law places only the part of the rope that lies on the wheel. Nothing holds a free span off the rim.
+- **destination:** the solver slice ENGINE-ROPE-CONTACT-SNAP.
+- **status:** a known limit, decided by the coordinator, 2 January 2027.
 
 <a id="rope-way-jumps-above-the-wheel"></a>
 
@@ -1861,9 +1939,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
 - **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
 - **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
-- **next step:** Preview names the used port on its error stream and ends with an exit code of its own; the two tests stay as they are.
-- **owner:** the implementer of the quick commit check, in the next slice.
-- **status:** open.
+- **status:** closed by [commit-check-3](spec-commit-check-3.md): Preview names the used port on its error stream and ends with exit code 3; the two tests stay as they were.
 
 <a id="merge-hook-staged-files"></a>
 
@@ -1871,10 +1947,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
 - **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
-- **why it may wait:** the hook is short, and the push hook runs the same quick tools again on every pushed commit.
-- **next step:** the same comparison of `git write-tree` in `pre-merge-commit`, with a test.
-- **owner:** the implementer of the quick commit check, in the next slice.
-- **status:** open.
+- **status:** closed without a change: it does not happen. Tried with Git 2.98.0 in scratch repositories, with a hook that stages a new file: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`, the merge commit never held the file. Git writes the merge's files down before the hook. The late file stays staged, and the next commit checks it.
 
 <a id="godot-exporter-crash"></a>
 
@@ -1888,11 +1961,25 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **the import crashes too:** 2 January 2027, 02:34:09, in the commit check of a merge in `lane-random-machines`. Code 139 came from `TwoDogImportGodotProject` in the solution build: the same program on the same library, but it imports the files and exports nothing. Report: `dotnet-2027-01-02-023410.ips` (`+7437848`, called from `+70200836`). The three reports above are all exports.
 - **the import again:** 2 January 2027, 06:06:54, load about 27, in the commit check of the merge of `2390e466` into `play-strands`. Code 139 from `TwoDogImportGodotProject`, address 0x10 on Godot's "WorkerThread 6": `libgodot-editor.dylib+3191228`, called from `+70200896`, close to the caller of 02:34. Report: `dotnet-2027-01-02-060654.ips`. The same merge had been built without an error a few minutes before.
 - **cause:** not known. The offsets differ each time, and neither commit changed a scene, asset or C# of the game.
-- **what still can crash:** the commit check and the full round no longer run the export, and the maintainability gate runs neither ([record](spec-commit-check-2.md)). The import still runs in the commit check and the full round, so a crash there can still refuse a sound commit or end a sound round. Their tests need it: every class of `CuriousContraptions.tests`, the two gate classes included, first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
-- **what would take the import out of the commit check:** the two gate classes in a test project that does not start the Workshop. The compiler calls are the same without the import.
+- **what still can crash:** the commit check runs neither ([record](spec-commit-check-3.md)). The full round runs no export ([record](spec-commit-check-2.md)) but still imports, so a crash there can still end a sound round. Its tests need the import: every class of `CuriousContraptions.tests` first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
 - **if it comes again:** compare the offsets first.
 - **owner:** unassigned.
 - **status:** open for the cause.
+
+<a id="gate-test-host-abort"></a>
+
+### The host of `dotnet test` aborted after every gate test had passed (2 January 2027)
+
+- **source:** the commit check of `lane-random-machines`, 04:31:54. The same staged files passed at the second attempt.
+- **summary:** all 192 gate tests had passed and the result was printed. Then the run ended with "Test host process crashed" and exit code 1, so the hook refused the commit.
+- **evidence:** signal `SIGABRT`: a .NET exception that nothing caught, on a pool thread. Report: `dotnet-2027-01-02-043155.ips` in `~/Library/Logs/DiagnosticReports`. The exception's name is not known: `dotnet test` passes on only the beginning of the host's error output, and there an ordinary message of the Workshop's start fills it.
+- **which process:** the test runner's own host, not the one that runs the tests. `dotnet test` starts `testhost.dll` in a process named `dotnet`, and that starts the test program in a process with the name of its project, which alone holds the Workshop and Godot. Seen in the process list of a run of `tools/CodeGate.Tests`; the report names `dotnet`.
+- **what follows:** neither the Workshop's start nor Godot's shutdown ran in the process that aborted, so `tools/CodeGate.Tests` ([record](spec-commit-check-3.md)) alone did not remove this. The commit check now starts the test program itself, so that host no longer runs in it.
+- **not the same as** the [crashes of Godot](#godot-exporter-crash) or the two crashes of the full suite in October 2026: those ended with code 139.
+- **cause:** not known, and not looked for further: nothing in the repository starts `dotnet test` any more.
+- **if the program itself ever ends like this:** the check is refused, its report names the exception, and the raw file holds the whole output.
+- **owner:** unassigned.
+- **status:** closed for the commit check by [commit-check-3](spec-commit-check-3.md), without a known cause.
 
 <a id="arch-9a-row-count"></a>
 

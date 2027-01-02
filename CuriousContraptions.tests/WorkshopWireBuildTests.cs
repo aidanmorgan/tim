@@ -1306,7 +1306,7 @@ public sealed class WorkshopWireBuildTests
         public string[] CSharpFiles() => Directory.GetFiles(_directory.FullName, "*.cs", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(_directory.FullName, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
 
-        public HashSet<string> SchemaTypes() => CSharpStaticGateTests
+        public HashSet<string> SchemaTypes() => WireSchemaText
             .SchemaTypesIn(File.ReadAllText(PathOf(OneSchema))).Keys.ToHashSet(StringComparer.Ordinal);
 
         /// <summary>Every generated source (relative to the generation folder) with its last write time.</summary>

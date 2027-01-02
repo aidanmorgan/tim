@@ -128,7 +128,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         ValidateAttachment(element, index, port);
         ValidateMechanical(element, index, port);
         return new(port.Id, port.Role, port.Presentation, domain, direction, signal, port.LocalPosition, port.AttachmentRole, port.Body,
-            port.GuideRadius, port.GuideOffset, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
+            port.GuideRadius, port.GuideOffset, port.GuideGroove, port.Coordinate, port.CoordinatePerRadian, port.MechanicalRim, port.Availability);
     }
 
     /// <summary>A mechanical port declares its revolute coordinate, a finite nonzero ratio and optionally a rim; no other port does.</summary>
@@ -183,6 +183,9 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a non-positive or non-finite guide radius");
             if (!float.IsFinite(port.GuideOffset.X) || !float.IsFinite(port.GuideOffset.Y) || !float.IsFinite(port.GuideOffset.Z))
                 throw Refused(ElementPortRejection.NonFinitePosition, element, index, "declares a non-finite guide offset");
+            if (!port.GuideGroove.IsValid(port.GuideRadius))
+                throw Refused(ElementPortRejection.OutOfRange, element, index,
+                    "declares a guide groove without a unit axle, a positive finite height and a positive half width up to the guide radius");
         }
         else
         {
@@ -190,6 +193,8 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a guide radius on a non-guide port");
             if (port.GuideOffset != Vector3.Zero)
                 throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a guide offset on a non-guide port");
+            if (port.GuideGroove != default)
+                throw Refused(ElementPortRejection.OutOfRange, element, index, "declares a guide groove on a non-guide port");
         }
     }
 

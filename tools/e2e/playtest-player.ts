@@ -11,8 +11,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
-import { RunWords, changedShare, missingNames, mostChanged, nearly, plain, runWords, saysConnected, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
-import type { Fault, Watched } from '../runtime/playtest-judgement.ts';
+import { RunWords, changedShare, connectionFault, missingNames, mostChanged, nearly, plain, runWords, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
+import type { Fault, MeantEnd, Watched } from '../runtime/playtest-judgement.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
@@ -65,7 +65,17 @@ function offered(title: string): ReadonlySet<string> {
 export interface Region { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /** Text on the screen: its left edge, centre and right edge in page pixels. */
 export interface Seen { readonly text: string; readonly left: number; readonly x: number; readonly y: number; readonly right: number }
-export interface Placed { readonly part: ShippedPart; readonly at: Point }
+/** A part and its middle, as the player placed it. Only a Player makes one, and a copy with another place is none: a press beside the
+ *  middle is a PointOf, which says what it means. */
+class Placed {
+    readonly part: ShippedPart;
+    private readonly middle: Point;
+    constructor(part: ShippedPart, middle: Point) { this.part = part; this.middle = middle; }
+    get at(): Point { return this.middle; }
+}
+export type { Placed };
+/** The place of one of a part's points, and what the game must say when a connection reaches it. */
+export interface PointOf { readonly part: ShippedPart; readonly at: Point; readonly meant: MeantEnd }
 /** A clip and its still picture, by their names in the report's folder, and the largest fraction of the bench's picture that changed. */
 export interface Clip { readonly clip: string; readonly still: string; readonly seconds: number; readonly changed: number }
 
@@ -370,9 +380,9 @@ export class Player implements Watched {
         }
     }
 
-    /** Where the player sees a part's centre. */
-    spot(placed: Placed): ScreenPoint { return this.onScreen(placed.at); }
-    private async clickPart(placed: Placed): Promise<void> { await this.click(...this.spot(placed)); }
+    /** Where the player sees a part's centre, or one of its points. */
+    spot(placed: Placed | PointOf): ScreenPoint { return this.onScreen(placed.at); }
+    private async clickPart(placed: Placed | PointOf): Promise<void> { await this.click(...this.spot(placed)); }
 
     /** Turns the wheel over the bench to see its middle from nearer, and takes the pointer off the bench. Until Reset camera the player
      *  then knows no place on the bench, so build first. */
@@ -444,7 +454,7 @@ export class Player implements Watched {
 
     /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts, any Pulley that a rope runs
      *  over, and the part where it ends. */
-    async connect(tool: ConnectionTool, ...stops: readonly Placed[]): Promise<void> {
+    async connect(tool: ConnectionTool, ...stops: readonly (Placed | PointOf)[]): Promise<void> {
         const action = `connecting ${stops.map(stop => stop.part.id).join(' to ')}`;
         await this.key('Escape'); await this.key('Escape');
         await this.key(tool);
@@ -452,7 +462,8 @@ export class Player implements Watched {
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
-        if (!saysConnected(line)) throw new Error(`After ${action} the game said: ${line}`);
+        const fault = connectionFault(line, stops.flatMap(stop => 'meant' in stop ? stop.meant : []));
+        if (fault !== undefined) throw new Error(`After ${action} ${fault}`);
     }
 
     async remove(placed: Placed): Promise<void> {
@@ -469,7 +480,7 @@ export class Player implements Watched {
         await this.page.mouse.move(right, down, { steps: 3 }); await this.wait(120);
         await this.click(right, down);
         await this.settleEdit(`placing ${part.name}`);
-        return { part, at: await this.standing(part.name, x) };
+        return new Placed(part, await this.standing(part.name, x));
     }
     /** Places a part on the bench's middle line at a height: where a click puts it, and then up or down with the green arrow. */
     async place(id: string, x: number, y: number): Promise<Placed> {
@@ -531,7 +542,18 @@ export class Player implements Watched {
         await this.drag(this.onScreen(along(placed.at, axis, reach)), this.onScreen(along(placed.at, axis, reach + far)));
         await this.page.keyboard.up('Shift');
         await this.settleEdit(`pulling an arrow of ${placed.part.name}`);
-        return { ...placed, at: along(placed.at, axis, far) };
+        return new Placed(placed.part, along(placed.at, axis, far));
+    }
+    /** Opens a part's Settings and types a number into the field under its caption, such as "Mass (0.25 to 8 kg)". */
+    async setNumber(placed: Placed, caption: string, value: number): Promise<void> {
+        await this.select(placed);
+        await this.clickText('Settings'); await this.wait(300);
+        const words = plain(caption), { y } = await this.findText(caption, dock, line => plain(line.text).startsWith(words) && line.text.includes('('));
+        await this.click(dock.x + dock.width / 2, y + 36);
+        await this.key('ControlOrMeta+A');
+        await this.page.keyboard.type(String(value), { delay: 80 });
+        await this.key('Enter');
+        await this.settleEdit(`setting ${caption} of ${placed.part.name}`);
     }
     /** Drags one ring's ball round by this many degrees about a bench axis; Shift snaps when the angle is a multiple of 15. */
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
@@ -587,7 +609,7 @@ export class Player implements Watched {
         await this.measureView();
     }
     /** A part the lesson put on the bench itself, at the place the player sees it. */
-    existing(id: string, x: number, y: number): Placed { return { part: this.partNamed(id), at: [x, y, 0] }; }
+    existing(id: string, x: number, y: number): Placed { return new Placed(this.partNamed(id), [x, y, 0]); }
     /** Watches a running lesson until the game says it is solved. */
     async watchForSolved(seconds: number): Promise<boolean> {
         for (const end = Date.now() + seconds * 1000; Date.now() < end; await this.wait(300)) {

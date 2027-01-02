@@ -1447,7 +1447,7 @@ public sealed class SpatialQueryTests
     {
         var root = twodog.Engine.ResolveProjectDir();
         string Source(string path) => File.ReadAllText(Path.Combine(root, path));
-        var production = CSharpStaticGateTests.RepositoryFiles().Where(path => path.EndsWith(".cs", StringComparison.Ordinal) &&
+        var production = RepositoryFiles.All().Where(path => path.EndsWith(".cs", StringComparison.Ordinal) &&
             (path.StartsWith("CuriousContraptions.Simulation/", StringComparison.Ordinal) || path.StartsWith("engine/", StringComparison.Ordinal)))
             .ToList();
         Assert.Contains("CuriousContraptions.Simulation/SpatialIndex.cs", production);

@@ -13,6 +13,12 @@ internal sealed class CheckScene : IDisposable
         exit 1
         """;
 
+    /// <summary>The report of the gate tests in which the second of the two fails.</summary>
+    public const string FailedGateTest = """
+        echo "$clean" | sed -e 's/"test-passed","TestUniqueID":"2"/"test-failed","TestUniqueID":"2","Messages":["a catch-all"]/' -e 's/"TestsFailed":0/"TestsFailed":1/'
+
+        """;
+
     private static readonly string StandIn = Path.Combine(TestRepository.Fixtures, "check-tool.sh");
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("check-scene-");
     private readonly string commands;
@@ -98,6 +104,7 @@ internal sealed class CheckScene : IDisposable
     {
         var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
         start.Environment.Remove("CSHARP_STATIC_GATE_BINLOGS");
+        start.Environment.Remove("CSHARP_STATIC_GATE_REPOSITORY");
         start.Environment.Remove("CSHARP_GATE_STAGED_HOOK");
         // Nor may the project's real tools, which npm and some shells put on the path.
         var path = Environment.GetEnvironmentVariable("PATH")!.Split(':').Where(entry => !entry.EndsWith("node_modules/.bin", StringComparison.Ordinal));

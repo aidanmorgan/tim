@@ -287,7 +287,7 @@ public sealed partial class WireEnumMirrorTests
 
     private static SourceFile[] LoadProductionSources()
     {
-        var root = twodog.Engine.ResolveProjectDir();
+        var root = RepositoryFiles.Root;
         return [.. ProductionSourceRoots.Directories
             .SelectMany(directory => Directory.EnumerateFiles(Path.Combine(root, directory), "*.cs", SearchOption.AllDirectories))
             .Select(path => Path.GetRelativePath(root, path)).Where(path => !ProductionSourceRoots.IsBuildOutput(path))

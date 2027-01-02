@@ -156,3 +156,150 @@ A piece of rope runs at most .03, .09 and .09 m into a wheel, in the machines of
 The affected classes with compiler logs: 4,790 green, 0 red, 0 skipped.
 
 **Chrome, local Release build:** a Pulley turned by 180 degrees and an upright one with the Hook .3 m above it each keep their Weight over the wheel for a 30 s Run. Then a Weight above the wheel was pulled sideways over it. To the left of the middle the rope goes from the Hook under the wheel and up its right side to the Weight, and its piece to the Weight runs through the Pulley's mount; .15 m to the right of the middle it runs straight from the Hook to the Weight. The change is sudden and clean: no broken or doubled rope. No faults, nothing in the console.
+
+## E10. The live playtest lost the rope; the groove (1 January 2027)
+
+**The fault.** With the Hook about 1 m over the axis the rope came off sideways, parts at one depth. The law laid the rope in the plane through the wheel's centre and its two neighbours. In line no such plane is given, and the wheel held the rope sideways no better than a ball.
+
+**Sizes of groove**, 30 s each, half width 8 cm unless named:
+
+| Height | 102 machines, over the wheel at the end | live list of 60, hold | `steep` at 0 and 5 cm either side |
+| :--- | :--- | :--- | :--- |
+| 1.5 cm | 94 | 60 | 3 of 3 |
+| 2 cm | 98 | 60 | 3 of 3 |
+| 3 cm | 102 | 60 | 3 of 3 |
+| 4 cm, taken | 102 | 60 | 3 of 3 |
+| 6 and 8 cm | 102 each | 60 each | 3 of 3 each |
+| 6 cm, half width 12 cm | 102 | 60 | 0 of 3 |
+
+The 102 are the playtest's twelve machines, offsets up to 5 cm, and Hooks .3 to 1.5 m over. Among the 60 are 16 lifts of 1 and 3 kg.
+
+**With 8 and 4 cm:**
+
+- The Pulley turned in its own plane by 135 degrees either way, the rope laid before or after: all hold.
+- 18 lifts hold; 1 against 3 kg holds from all nine heights for 15 s. A Weight .1 to .28 m beside the groove: 3 of 9.
+- A wheel turned across its rope, four machines: all hold at 5 to 10 degrees. From 15 degrees some come off. A 4 kg Weight 1.5 m under the wheel holds at every angle.
+- `drawnUp` comes off after 1.12 to 1.15 s, `edgeSlide` comes off too; both are intended.
+- Where the rope comes off, the energy of the whole machine, the Weight's turning counted, does not rise by more than .004 J. Without the turning the count is wrong: one machine has up to 5.5 J in it.
+- The 81 sideways drags: 18 have a jump over .05 m, the largest 3.29 m, as before.
+
+**A Weight that starts far out, level with the wheel.** 60 machines: .5 to 8 kg at 1.2 to 1.8 m, the Hook level at -2.4 or -1.2 m, 30 s. Number that keep the rope:
+
+| Weight aside | Main 4e553d76 | With the groove |
+| :--- | :--- | :--- |
+| in line | 60 | 58 |
+| 2 cm | 0 | 53 |
+| 5 cm | 0 | 55 |
+
+Neither of the two lost in line gets its first sideways push from the law of the groove; until then the Weight hangs exactly in the plane.
+
+- 8 kg at 1.8 m, Hook at -1.2 m: at tick 139 it swings up against the Hook, touches it .22 m out of the middle and leaves with .914 m/s sideways. On main the same hit has the same figures, but the rope stays on. Here it is off at 8.1 s. Why the two differ after the hit was not traced.
+- 1 kg at 1.5 m, Hook at -2.4 m: at tick 111 it touches both flanks at once, with .908 and .911 N·s, and leaves with .022 m/s sideways. The rope is off at 20.7 s. On main, which has no flanks, it got no sideways speed in the 1,000 ticks traced.
+
+The wider classes on 9a794f55 (run `20270101T140053.7360390Z-9ef721ac`) had 4,813 passes and two failures. `RopeSectionTests` still expected the rope of an end 2 m before the wheel in the slanted plane through both ends; with the groove it is laid in the groove, 6 cm longer, and the test now says so. `WireEnumMirrorTests` refuses `RopeWay` outside the file that declares it and the Simulation worker, so `SlidOver` and `Turned` stand in `RopeGeometry.Route.cs`, unchanged.
+
+Picture in Chrome, local Release build of 9a794f55, two Weights over the Pulley, as close as a player can go. From the side it is a grooved wheel: two cream flanks with the rope between them. In the angled 3D view it is so only in part. The far flank is hardly seen, and the rope, half sunk in the groove, stands as a brown band outside the near one, as if it lay round the wheel's edge.
+
+The shared C# compiler wrote broken assemblies between 21:01 and 21:17. This series was measured again after that on a full rebuild without it; the other figures of E10 come from assemblies built before.
+
+## E11. The repair after the two reviews of d45016b4 (1 January 2027)
+
+Each finding was first looked for with a test on the code of d45016b4.
+
+| Finding | On d45016b4 | After the repair |
+| :--- | :--- | :--- |
+| 1. An end inside the rope's circle: the pull is not the change of the length | red: at (.39, 0, .04) the pull is -.264 and the length changes by -.466; at (.3, .05, .03) .254 and .051 | green |
+| 2. An end just outside the circle is pulled too hard | red: up to 5.37 times the tension in steps of 1 mm, where the test allows 4.7. The reviewer's 126, 41 and 24 were not met | green; by derivation at most 4.5 |
+| 3. The section test passes with the rope over the flank | its scene 2 m before the wheel does lie over the flank; the old test did not notice | two rows, .2 m and 2 m before the wheel, that tell groove and flank apart; both pass on the old law too |
+| 4. A groove wider than its wheel | red: accepted by the bundle's check | refused with its reason; one rule for all four checks |
+| 5. Two grooved wheels out of line | green | green, the test stays as a guard |
+| 6. The drawing test allows 4 cm of air in the plane | the limit was too wide | the old limit for that row |
+| 9. Over the edge of the groove and back | green: no jump but the intended one | green, the test stays as a guard |
+
+**The law.** An end nearer than the radius no longer holds the plane, and the angle that the askew piece takes off the turning is rounded near the circle. The first form of it softened that angle at every distance; it kept both lists, but lost a 1 kg Weight level with its Hook (`AMachineOutOfLineKeepsItsRopeOverTheWheels`, the turned Pulley). The second form rounds near the circle only, and is the one that stays.
+
+**The flanks** now end at .44 m, where the law lets the rope go over; before they ended at .39 m.
+
+**What holds for 30 s:**
+
+| Series | d45016b4, flanks .39 | The same law, flanks .44 | Repaired law, flanks .44 |
+| :--- | :--- | :--- | :--- |
+| Live list | 60 of 60 | 60 | 60 |
+| Longer list | 102 of 102 | 102 | 102 |
+| Level with the Hook: in line, 2 cm, 5 cm aside | 58, 53, 55 of 60 | 56, 50, 52 | 56, 51, 52 |
+| `steep` at 0 and 5 cm either side | 3 of 3 | not run | 3 of 3 |
+| The Pulley turned in its own plane, 6 machines | 6 | not run | 6 |
+| The wheel askew, four machines at 15 angles | 42 of 60 | not run | 42 |
+| of these at 5 to 10 degrees | 16 of 16 | not run | 15 |
+
+The one lost at 10 degrees is 1 kg level with its Hook, after 7.7 s. In line that same machine came off at 20.7 s before and holds now. `drawnUp` comes off after 1.13 to 1.17 s, as intended; `edgeSlide` was not run again.
+
+**Tests.** The rope, Pulley, bundle, wire and static-gate classes with matching compiler logs: 1,592 passed, 0 failed, 0 skipped (23 classes, one process). They ran on the working tree that was then committed as e1c349d4, before that commit existed.
+
+**Pictures in Chrome**, local Release build, no faults and nothing in the console. Two Weights over the Pulley: in the angled view the near ring now stands in front of the rope, where in E10 the rope looked laid round the wheel's edge; from the side the rope runs between the two rings. The rings no longer touch the rim: sky is seen through the 3 cm between them, so they look a little like hoops of their own. The Pulley turned by 30 degrees on the bench: the rope lies over the flanks and its top reaches .49 m, where the mount's underside is at .475 m. By these sizes it goes 1.5 cm into the mount; in the pictures it meets the mount's underside, and no gap or broken end is seen.
+
+**`pulley_depth`**, measured with its Switch and its Weight .2 m lower: the rope stays on both wheels for 30 s ([deferred](../deferred-work.md#pulley-lesson-weight-start)). A first run without the Switch lost it, in one plane too, and so said nothing about the lesson.
+
+## E12. Cheeks between the wheel and its rings (2 January 2027)
+
+The coordinator refused the loose look of the rings: a real pulley's cheeks are one piece with its wheel. Two cream discs, radius .41 m and 2.8 cm thick at z = ±.068, now run from the wheel into the rings. They lie 3 mm behind the wheel's faces, so the yellow face, the bar and the marker stay in front of them, and 4 mm outside the rope in the groove. The Pulley is drawn with 10 pieces, before 8.
+
+**Solid.** Each disc has a cylinder of its own size. The balls do not need it: the smallest, the Pool ball of .2 m, rests on the wheel's edge and the ring 2 mm clear of the disc. The corner of a box does reach it.
+
+**Checks.** 15 scene and rope classes with matching compiler logs and the bundle tool's 2: 1,213 passed, 0 failed, 0 skipped. The cylinders change no series: live list 60 of 60, longer list 102 of 102, level Hook 56, 51 and 52 of 60, turned wheel 42 of 60, the same as in E11. Pictures in Chrome, angled and from the side, no faults and nothing in the console: no sky between wheel and ring, and the rope runs between the cheeks.
+
+## E13. The closing repair after the two reviews of 7dd37028 (2 January 2027)
+
+The blind review gave four places where the law breaks. They were measured again in the game's code, with the two ends led there in steps of 2 mm.
+
+| Row | On 7dd37028 | Now |
+| :--- | :--- | :--- |
+| 1. Both ends pass the axle's height in front of the wheel | the rope gains a whole turn at once, 1.732 to 4.244 m and 1.543 to 4.037 m | no jump |
+| 2 and 3. An end inside the circle, in front of the hub | pull up to 12.9 times the tension if laid there, 4.8 if led there | as before, [recorded](../deferred-work.md#rope-end-before-the-hub) |
+| 4. The same | 11 cm longer in one step of 2 mm | as before, recorded with them |
+
+**Row 1.** The turning was read from the angle that the ends show in space. In the groove it is now the angle in the rope's own plane, with the full turns from the way round that it had. The new test of `RopeWheelPlaneTests` is red on the old code: two pulls of 2.05 times the tension where the gain begins.
+
+**Random steps,** 1,980,848 of 2 mm. Both ends outside .44 m: the length grows at once 2 times before and 3 times now, by at most 9 mm, and the greatest pull is 2.6 both times. With an end nearer: 140 times before, the worst 2.372 m, 27 over .3 m; now 122 times, the worst .453 m, 2 over .3 m.
+
+**Row 4, its cause and two dropped attempts.** The rope leaves the groove without counting what the end inside the circle takes off the turning. It is then laid on the circle of .44 m, where it does lie on: 1.304 m becomes 1.413 m.
+
+- Comparing the lengths before it goes over: row 4 is unchanged, and the jumps with both ends outside go from 3 to 10, the worst 12 cm.
+- Asking first whether the flank would hold it: row 4 is cured, but the worst random step becomes .870 m, and 9 are over .3 m.
+
+**The start in the groove, tried and taken back.** A rope laid more than half round with its ends' plane more than 11.5 degrees off starts over the flank; one led there stays in the groove. Starting it in the groove turned three accepted tests red, so the work stopped for a decision. The coordinator allowed the change if no series got worse. The turned wheel did, 41 against 42, so the start stays as it was ([recorded](../deferred-work.md#rope-laid-over-the-flank)).
+
+**Play.** 52 machines of 30 s with Weights before the hub, beside it, against it from above and below and drawn up to it: none is thrown, and none gains more than .08 J. The exception is one 1 kg Weight jammed between rope and wheel, which is moved 12 cm in one tick and so gains 1.49 J, the same as before the repair ([recorded](../deferred-work.md#weight-moved-at-once-in-a-jam)).
+
+**Series on the final law:** live list 60 of 60, longer list 102 of 102, level Hook 56, 51 and 52 of 60, turned wheel 42 of 60, the same as in E12.
+
+**Tests.** The same 23 classes as in E11 with matching compiler logs: on 77a17530, 1,595 passed and one failed. `WireEnumMirrorTests` refuses `RopeWay` outside the file that declares it, as in E10, so `TurningInPlane` moved to `RopeGeometry.Route.cs`, unchanged. After that 1,596 passed, 0 failed, 0 skipped. The series ran before the move. Maintainability gate after the move: 0 violations.
+
+**Film.** The Pulley's set-up in `tools/e2e/playtest-films.ts` is now a Weight of 4 kg and one of 3 kg, .3 m nearer to the player, on a rope over the wheel. The first run, on a local Release build, failed at the mass: the player looked for it without opening Settings. Corrected, the set-up passed on the live game, which does not have this slice's groove yet: the 4 kg Weight sinks and draws up the other, and the wheel turns until it lands; after that the rope lies across the front of the wheel. On Release builds with this slice's groove, 7a6055c0 and then 3a4db660 (the merge of 74edcf9e, with the blue cheeks of E15), the rope stays in the groove for the whole clip, 6.9 s on 3a4db660.
+
+## E14. The dotted brown lines on the Pulley (2 January 2027)
+
+The film of 7a6055c0 showed broken brown lines where the cheek meets its ring, and short dark dashes at the right edge of the yellow disc. The live wheel has the dashes too.
+
+**Cause.** Not a seam and not two faces at one depth: with every mesh in a flat colour of its own the surfaces are closed and the lines are gone, and they are there without a rope. They are real faces, narrower than a pixel and in shade: the ring's steep inner wall, and the wheel's side wall, which stands 3 mm out of the cheek. In the light the cream is drawn white and the wheel yellow; in shade both are brown. A brown face narrower than a pixel shows as dots.
+
+**First repair, 2a1216a3, replaced by E15.** The materials of the ring and of the wheel gave light of their own, just enough that a shaded face is drawn in the colour of a lit one. No mesh, place or collider changes, so what is seen is still what is solid. The price: the rings no longer show a shaded side. The cheeks keep their shade, and with it the inside of the groove, so the groove still reads as a hollow. The same light on the cheeks too, and a weaker one, were tried: with the first the groove was lost, and with the second the lines stayed.
+
+**Seen** in a small Godot scene with the game's camera and lights: angled, near, with the wheel turned, from the front, from the left and from low. On the front of the wheel the lines and the dashes are gone in all six. Inside the groove a thin dotted edge is left where only a sliver of the shaded cheek shows, in the view from the left.
+
+**Tests.** The seven classes that read the scene (`VisibleSolidColliderTests`, `PalettePlacementTests`, `DeclaredPresentationTests`, `PresentationRouteTests`, `RopeArtworkTests`, `ElementIsolationTests`, `CatalogueIntegrationTests`): 1,772 passed, 2 failed, 0 skipped. The two, in `PresentationRouteTests`, took the wheel's disc as their mesh whose material gives no light. They took the marker on the same wheel then, with every assertion as it was. That class again: 244 passed, 0 failed, 0 skipped.
+
+## E15. Blue cheeks (2 January 2027)
+
+In Chrome the lines of E14 were gone, but the white ring could hardly be told from the lit bench, and from the left not at all. The coordinator asked for another colour: slate blue or brick red.
+
+**Tried** in the same small scene, now with a rope over the wheel, before the sky and before the lit bench, in the six views:
+
+- One colour for cheek and ring: clear of the bench, but dots came back where the two meet, and the red was glaring in the light.
+- The ring darker than the cheek, as its edge: both colours read well. The navy ring has a contrast of 5.5 to 7.3 with the bench and 3.2 to 4.2 with the sky, the dark red one 7.1 to 9.3 and 4.1 to 5.4, at four places of the front ring in five views. From the left two of the four gave less, down to 2.2 and 1.3 for navy. Their colours are paler than the ring is anywhere in the picture, so they are read as pixels of its outer edge, mixed with the ground; the outline is clear there to the eye.
+
+**Chosen: slate blue `#334a73` cheeks with navy rings.** Both read as a pulley. The blue belongs to the part, sets the brown rope off better than the red, and does not look like a warning. It needs no light of its own: beside blue the disc's shaded edge does not show as dashes, so the light of E14 is gone from the ring and the disc, and the two tests are as they were before E14. Left over: a few single dark pixels at the lower right of the ring, when near.
+
+**Tests.** The seven classes of E14 on this state: 0 failed, 0 skipped.
+
+**In Chrome,** on the Release build of 3a4db660 in the angled view: disc, cheeks and rings show on the lit bench and before the sky. With the pointer on the rope on top of the wheel, from 8 pixels over its middle to 6 under it, the page marks the rope and says "Rope: Weight to Weight. Click to choose it."; a click there chooses the rope. A click low on the near cheek chooses the Pulley. The page's console stayed empty.

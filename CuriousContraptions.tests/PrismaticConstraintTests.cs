@@ -121,7 +121,7 @@ public sealed class PrismaticConstraintTests
             Joint with { BodyB = new(99) }, Joint with { BodyB = Joint.BodyA }, Joint with { Id = new(3) },
             Joint with { FrameA = new(Vector3.Zero, default) },
             Joint with { FrameB = new(new Vector3(float.NaN, 0, 0), Quaternion.Identity) },
-            Joint with { Stiffness = float.NaN }, Joint with { Damping = -1 },
+            Joint with { Stiffness = float.NaN }, Joint with { Stiffness = -1 }, Joint with { Damping = float.NaN }, Joint with { Damping = -1 },
             Joint with { Lower = .1f }, Joint with { Upper = -.5f },
             Joint with { Collision = (ConnectedCollision)256 }
         ];

@@ -559,6 +559,18 @@ public sealed class IdentityTests : IDisposable
         Assert.Contains("attempt 3", refusal.Message, StringComparison.Ordinal);
     }
 
+    // Defect: without an answer of its own the preview is aborted by .NET (exit code 134), and macOS writes a crash report each time.
+    [Fact]
+    public async Task APreviewOnAUsedPortNamesThePortAndEndsWithItsOwnCode()
+    {
+        using var foreign = new TcpListener(IPAddress.Loopback, 0);
+        foreign.Start();
+        var port = ((IPEndPoint)foreign.LocalEndpoint).Port;
+        var preview = await Processes.RunAsync("dotnet", [PreviewHost.RequireExecutable(AppContext.BaseDirectory), Bundle("used", "one"), $"{port}"], TestRepository.Root);
+        Assert.Equal(3, preview.ExitCode);
+        Assert.Contains($"Port {port} is in use", preview.Error, StringComparison.Ordinal);
+    }
+
     // A lost port is retried on a new port; each attempt appends to the one real preview log through its own sink, so the failed
     // attempt's stop line is kept and the started preview's stop line is the log's last line.
     [Fact]

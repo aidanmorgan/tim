@@ -83,7 +83,7 @@ public sealed partial class WireEnumMirrorTests
 
     private static readonly Lazy<SemanticFacts> ProductionFacts = new(() =>
     {
-        var root = twodog.Engine.ResolveProjectDir();
+        var root = RepositoryFiles.Root;
         var facts = new SemanticFacts();
         foreach (var compile in CSharpStaticGateTests.MatchingCompiles())
             Collect(facts, compile.Compilation, tree => ProductionPath(root, tree.FilePath), Watched);

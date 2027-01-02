@@ -40,7 +40,7 @@ public sealed class HalfPrecisionGuardTests(ITestOutputHelper output)
 
     /// <summary>The repository's own files, as git lists them (tracked plus untracked, not ignored), so another worktree nested under
     /// this checkout and every ignored build directory are never scanned.</summary>
-    private static IEnumerable<string> Sources() => CSharpStaticGateTests.RepositoryFiles()
+    private static IEnumerable<string> Sources() => RepositoryFiles.All()
         .Where(path => Extensions.Contains(Path.GetExtension(path), StringComparer.Ordinal) &&
             !ExcludedPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal)))
         .Order(StringComparer.Ordinal);

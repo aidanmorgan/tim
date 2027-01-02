@@ -78,9 +78,10 @@ public sealed partial class CommitHooksTests : IDisposable
     }
 
     /// <summary>A name from an ended check, or the short try of another waiting one, once named a process that had nothing to do with the wait,
-    /// and the rules say to end the named process when a check hangs.</summary>
+    /// and the rules say to end the named process when a check hangs. Saying each time that the holder is not known yet filled the output.
+    /// Here the holder writes its name only when the commit already waits for it: nothing else may be said before, and the name only once.</summary>
     [Fact]
-    public async Task ACommitNamesNoProcessWhenTheHolderHasNotWrittenItsName()
+    public async Task ACommitThatWaitsSaysNothingUntilItsHolderHasWrittenItsNameAndThenNamesItOnce()
     {
         await CreateRepositoryAsync();
         var file = Path.Combine(repository, ".git", "commit-check.lock");
@@ -92,9 +93,11 @@ public sealed partial class CommitHooksTests : IDisposable
         using var commit = StartCommit("repository");
         try
         {
-            var said = await ReadWaitAsync(commit);
-            Assert.Contains("whose process is not known yet", said, StringComparison.Ordinal);
-            Assert.DoesNotContain(ended, said, StringComparison.Ordinal);
+            // The commit sleeps in this program while it waits.
+            while ((await scene.RunAsync(repository, "pgrep", "-f", $"{file} /usr/bin/true")).ExitCode != 0) Assert.False(commit.HasExited);
+            // .NET refuses to write to a file that another process has locked.
+            Assert.Equal(0, (await scene.RunAsync(repository, "sh", "-c", "echo \"$1\" > \"$2\"", "sh", $"/other (process {holder.Id}, since 04:05:06)", file)).ExitCode);
+            Assert.Equal($"This commit check waits for the one of /other (process {holder.Id}, since 04:05:06). One runs at a time.", await ReadWaitAsync(commit));
             await ReleaseAsync();
             await AssertCommittedAsync(commit);
         }
@@ -113,12 +116,13 @@ public sealed partial class CommitHooksTests : IDisposable
         using var third = StartCommit("other-lane");
         try
         {
-            foreach (var waiting in new[] { second, third })
-                Assert.Matches(@"waits for the one of \S*/repository \(process \d+, since \d\d:\d\d:\d\d\)\. One runs at a time\.$", await ReadWaitAsync(waiting));
+            var said = new[] { await ReadWaitAsync(second), await ReadWaitAsync(third) };
+            Assert.All(said, line => Assert.Matches(@"waits for the one of \S*/repository \(process \d+, since \d\d:\d\d:\d\d\)\. One runs at a time\.$", line));
             await ReleaseAsync();
             await AssertCommittedAsync(first);
-            await AssertCommittedAsync(second);
-            await AssertCommittedAsync(third);
+            // Nobody reads the same line twice, however long the wait.
+            Assert.DoesNotContain(said[0], await AssertCommittedAsync(second), StringComparison.Ordinal);
+            Assert.DoesNotContain(said[1], await AssertCommittedAsync(third), StringComparison.Ordinal);
         }
         finally { EndAll(first, second, third); }
         // npm and Anvil's hook run outside the lock, before and after the check.
@@ -391,11 +395,13 @@ public sealed partial class CommitHooksTests : IDisposable
         return await commit.StandardError.ReadLineAsync(TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("The commit ended without a word.");
     }
 
-    private static async Task AssertCommittedAsync(Process commit)
+    /// <summary>Returns what the commit still said.</summary>
+    private static async Task<string> AssertCommittedAsync(Process commit)
     {
         var error = await commit.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
         await commit.WaitForExitAsync(TestContext.Current.CancellationToken);
         Assert.True(commit.ExitCode == 0, error);
+        return error;
     }
 
     private static void EndAll(params Process[] commits)

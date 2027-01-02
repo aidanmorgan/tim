@@ -29,7 +29,7 @@ paths:
 - `workshop-start.ts` is placed inside the page itself and may contain no backslash.
 
 **After a change**
-- C# tests read the text of these files or of the `.js` compiled from them, so even a new name can fail one. Before the hand-back, run each test class in the files that this lists: `rg -l '\.[jt]s\b' -g '*.cs' CuriousContraptions.tests tools/E2eRunner.Tests`.
+- C# tests read the text of these files or of the `.js` compiled from them, so even a new name can fail one. Before the hand-back, run each test class in the files that this lists: `rg -l '\.[jt]s\b' -g '*.cs' CuriousContraptions.tests tools/CodeGate.Tests tools/E2eRunner.Tests`.
 - If such a guard fails only because of the spelling, give it the new spelling and keep it as strict as it was.
 
 **Copy these**
