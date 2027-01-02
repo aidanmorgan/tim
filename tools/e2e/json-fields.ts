@@ -2,14 +2,24 @@
 // read, and not later as an undefined value.
 import { readFileSync } from 'node:fs';
 
-/** The content of a JSON file beside or above the suites. */
-export function readJson(path: string): unknown {
-    return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+/** The content of a JSON file, by its whole address or by its path from this folder. */
+export function readJson(file: string | URL): unknown {
+    return JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+}
+
+export function hasField(value: unknown, name: string): value is object {
+    return typeof value === 'object' && value !== null && name in value;
 }
 
 export function fieldIn(value: unknown, name: string): unknown {
-    if (typeof value !== 'object' || value === null || !(name in value)) throw new Error(`The file has no field '${name}' where one belongs.`);
+    if (!hasField(value, name)) throw new Error(`The file has no field '${name}' where one belongs.`);
     return Reflect.get(value, name);
+}
+
+/** The names of all fields, where a file uses them as a list of ids. */
+export function fieldNamesIn(value: unknown, what: string): string[] {
+    if (typeof value !== 'object' || value === null) throw new TypeError(`'${what}' has no fields.`);
+    return Object.keys(value);
 }
 
 export function listIn(value: unknown, name: string): unknown[] {

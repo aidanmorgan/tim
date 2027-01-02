@@ -5,20 +5,15 @@ import path from 'node:path';
 import { PNG } from 'playwright-core/lib/utilsBundle';
 import { WorkshopDriver } from './workshop-driver.ts';
 import { lastOf } from './last-of.ts';
-import { authoredState, bodyAt, bodyState, captureAt, componentsOf, decodeWorkshopResponse, instanceAt, instancesOf, parameter, positionOf, puzzleOf, rotationOf, savedConstruction } from './workshop-wire.ts';
+import { authoredState, bodyAt, captureAt, componentsOf, decodeWorkshopResponse, instanceAt, instancesOf, parameter, positionOf, puzzleOf, rotationOf, savedConstruction, stateWithCentre } from './workshop-wire.ts';
 import { CaptureLatchPhase } from './.wire/curious-contraptions/wire.ts';
 import type { BodyRead, WorkshopResponse } from './.wire/curious-contraptions/wire.ts';
-import type { BodyState } from './workshop-wire.ts';
 
 enum Lesson { SpringForward = 7, ReadyToRebound = 8 }
 enum Route { Passive = 0, Charged = 1, Zero = 2, Away = 3, Ready = 4, MissingReceiver = 5 }
 const evidence = process.env.PRELOAD_EVIDENCE_DIR ?? `.anvil/preload-ui-${Date.now()}`;
 assert.ok(path.resolve(evidence).startsWith(path.resolve('.anvil')+path.sep),'Evidence stays inside tim/.anvil');
 const evidenceReady=mkdir(evidence); // Exclusive once: a prior attempt directory is never overwritten.
-/** The committed state of one body with its centre of mass. */
-function stateWithCentre(b: BodyRead): BodyState & { com: ReturnType<typeof componentsOf> } {
-    return { ...bodyState(b), com: componentsOf(b.com()) };
-}
 const f = Math.fround;
 type V = [number, number, number];
 type Q = [number, number, number, number];
