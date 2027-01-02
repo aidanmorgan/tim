@@ -4828,7 +4828,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(5.4375f, incumbent.Dimensions.X);
             var requests = client.EditCount;
             client.Answer = PlacementAnswer.Rejected;
-            InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id);
+            Finished.Work(InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id));
             Assert.Equal(requests + 1, client.EditCount);
             Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(previous, scene.World.Construction);
@@ -4847,7 +4847,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Install(scene, previous);
             var beforeRetry = client.EditCount;
             incumbent = scene.World.Parts.Single(part => part.PartId == wall);
-            InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id);
+            Finished.Work(InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id));
             Assert.Equal(beforeRetry + 1, client.EditCount);
             var accepted = scene.World.Construction;
             Assert.Equal((refused.Instances, refused.Connections, refused.Atmosphere),
@@ -4864,7 +4864,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
-    private static void InvokeUndoableEdit(Workshop scene, CappedEditorAction action, MachinePart wall, GpuBodyId source, GpuBodyId receiver)
+    private static Task InvokeUndoableEdit(Workshop scene, CappedEditorAction action, MachinePart wall, GpuBodyId source, GpuBodyId receiver)
     {
         switch (action)
         {
@@ -4878,14 +4878,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Action(scene, "Remove");
                 break;
             case CappedEditorAction.Connect:
-                _ = scene.LayStrand(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical)); // The answer may come later.
-                break;
+                return scene.LayStrand(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical));
             case CappedEditorAction.Atmosphere:
                 SelectVacuum(scene);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(action));
         }
+        return Task.CompletedTask;
     }
 
     private static void SelectVacuum(Workshop scene)

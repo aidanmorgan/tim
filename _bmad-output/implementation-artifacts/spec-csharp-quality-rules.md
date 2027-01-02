@@ -27,6 +27,18 @@ The C# rules that were still off go on, and the code that they refuse is repaire
 - `EditorCompletion` in `PalettePlacementTests` keeps the continuation that it starts, and its owner awaits it.
 - `OwnedStart.RunAsync` starts something and ends what its caller owns if that fails. The web page starts its engine with it, and `NativeClient` its world. The start's failure is thrown as it was; if the end fails too, both are thrown, the start's first. It stands in the web host and the tests compile it from there, as they do its `RuntimeProviders.cs`: the Abstractions hold contracts only, and the coupling check lets the host use nothing else of the engine's. The disposal of `NativeClient` ends the client, the workers and the world, each whatever became of the one before.
 
+# Tasks that nobody keeps
+
+VSTHRD110 refuses a call whose task is dropped. The lint rule `no-dropped-task` refuses the same behind a discard, by name: a method that ends in `Async`, `Task.Run` and `Task.Factory.StartNew`. A task from a method with another name needs the type of the value and is not seen.
+
+- `Workshop.Keep` is the one owner of what a press begins and nothing else waits for: the two lines, the overdue Cancel, and what the browser is asked while the page goes on. `Workshop.Unfinished` ends when all of it has. A task that failed stays in it, so its failure reaches whoever awaits it.
+- The page is taken down by Godot in a method that cannot wait, so nothing awaits `Unfinished` there. The player sees a failure all the same: every one of these tasks catches its own, logs it and shows it on the status line (`HandlerFailed`).
+- A caller that only asks gets no task back: `AskToBuild`, `AskMachine`, `Wish` and `Join`. Whoever needs the answer has `Ask`, `AskToBuildAsync` or the `Answer` of the press or the wish. The order of the calls in `ToggleRun`, `CompletePointerEdit` and the lines is as it was.
+- The tasks that had a place already keep it: `Startup`, `Choosing`, `Ticking`, `FineScroll`, the saves.
+- `RootOnlyServer` in `IdentityTests` keeps its accept loop and awaits it when it is disposed.
+- Two discards of `ContinueWith` stay, in `BrowserWorkshopClient` and `ChildProcess`: the continuation is itself what reads the failure.
+- `CuriousContraptions.Simulation/Program.cs` drops `RunLoop` twice. The loop reports its own failure, and the repair changes the worker, so it is not part of this commit.
+
 # Members without a use
 
 `CSharpStaticGateTests.EveryMemberHasAUse` reads every recorded compile, so a use in any project, configuration or test counts. IDE0051 sees private members of one project only, and none of a type with unsafe code.
@@ -34,7 +46,7 @@ The C# rules that were still off go on, and the code that they refuse is repaire
 - Asked are methods, properties, fields and events. Not asked are constructors, indexers, operators, enum members and types.
 - No use: an assignment to a field or an automatic property, also as the whole body of something that returns nothing or inside a tuple; a member's use of itself; a name in a comment.
 - Not asked for a use: overrides, implementations of an interface, entry points, members that the page, native code, the runtime or xUnit calls by an attribute, the state of a record and of a type with a declared layout, and the names that the compiler calls by pattern (`GetEnumerator`, `Deconstruct` and the others in `CalledByTheCompiler`).
-- `Add`, `Dispose` and `DisposeAsync` are asked. A collection initialiser, a collection expression, a `using` and a `foreach` count as uses.
+- `Add`, `Dispose` and `DisposeAsync` are asked. A collection initialiser, a `using` and a `foreach` use the one that the compiler binds: `await using` uses `DisposeAsync`, any other `using` uses `Dispose`. A collection expression counts as a use of every `Add` of its type, because the compiler does not tell which one it binds.
 - It does not see two dead members that use each other, a type that only its own members use, or a member that only a test uses.
 - A use of an implementation is a use of the interface's member. A class may keep the promise with a member that it inherits.
 - A member is known by its assembly and its name, so two programs with a class of the same name do not hide each other's. A source that several projects compile needs a use in one of them.
@@ -79,4 +91,6 @@ Two that had no reader have one now. `Program.Running` of the web page holds the
 
 - 2 January 2027, measured before the repairs: VSTHRD002 12 findings, all in tests; VSTHRD110 30, of which 28 in `ui/` and 2 in `PalettePlacementTests`.
 - 2 January 2027, after the repairs of the first commit: the five strict builds have 0 warnings and 0 errors, `EveryMemberHasAUse` names nothing and its planted cases pass, `lint:check` is in order, and the coupling check has 0 violations.
-- 2 January 2027, reviews of f11b53df: the informed one passed, the blind one failed the check for unused members (an assignment as a whole body, a promise kept by a derived class, two programs with the same names). Repaired with the merge of 6d17d89f; the same checks pass, with 65 tests of the guards and 222 of the starts.
+- 2 January 2027, reviews of f11b53df: the informed one passed, the blind one failed the check for unused members (an assignment as a whole body, a promise kept by a derived class, two programs with the same names). Repaired with the merge of 6d17d89f; the same checks pass. They ran outside TestRound, so no saved run names their totals; the full round replaces them.
+- 2 January 2027, second commit: VSTHRD110 named the 28 calls in `ui/` before their repair, and `no-dropped-task` the 10 discards in `ui/` and `IdentityTests`. After it both name none. The second reviews of f622e8fc had two points on the check for unused members, `a?.Member = x` and the exact `Dispose`, which are repaired here.
+- Still to run: the full round, the strict web build, the Chrome check, and the live playtest after the push.

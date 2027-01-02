@@ -29,25 +29,24 @@ public partial class Workshop
 
     /// <summary>Asks something of the machine behind the numbers that this press ends. After a refused number it is not asked for, because
     /// the machine is another one than the player has just seen.</summary>
-    private Task<bool> AskMachine(RunWish wish)
+    private void AskMachine(RunWish wish)
     {
         EndNumbers();
-        return _numberRefused ? Task.FromResult(false) : WishAsync(wish);
+        if (!_numberRefused) Wish(wish);
     }
 
-    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. True when
-    /// the machine took it.</summary>
-    private Task<bool> WishAsync(RunWish wish)
+    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. False when
+    /// the machine takes no such wish now; then the wish gets no answer.</summary>
+    private bool Wish(RunWish wish)
     {
-        if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish))
-            return Task.FromResult(false);
+        if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish)) return false;
         _refusal = null; // The player asks for something else.
         _askedAt = _status.Said;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
         if (_runWishes.Sending is not null || _runWishes.IsHeld) TellWish(wish.Kind);
         ShowMachineControls();
-        _ = ServeWishesAsync();
-        return wish.Answer.Task;
+        Keep(ServeWishesAsync());
+        return true;
     }
 
     /// <summary>Sends what waits, one after the other. The next one goes here and nowhere else.</summary>
@@ -193,7 +192,7 @@ public partial class Workshop
         if (!CanEdit) { _runWishes.Close(); return true; }
         CancelTool();
         _runWishes.Settle();
-        _ = ServeWishesAsync();
+        Keep(ServeWishesAsync());
         return await run.Answer.Task;
     }
 
@@ -229,8 +228,8 @@ public partial class Workshop
         if (!overdue || (IsMachineShown && !_runWishes.IsHeld))
         {
             var dropped = GiveUpWaiting();
-            _ = WishAsync(new(WorkshopCommandKind.Reset, Afterwards: dropped ? WaitingDropped : null));
+            Wish(new(WorkshopCommandKind.Reset, Afterwards: dropped ? WaitingDropped : null));
         }
-        if (overdue) _ = CancelOverdueAsync();
+        if (overdue) Keep(CancelOverdueAsync());
     }
 }

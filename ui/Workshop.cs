@@ -189,7 +189,7 @@ public partial class Workshop : Node3D
             GpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
-            await AskToBuild(OpenLastAsync);
+            await AskToBuildAsync(OpenLastAsync);
             if (_workshopUiRemoved) return;
             Ticking = UnwaitedAsync(FetchTicksAsync);
             // Only a built interface is a started game: until here a failure still replaces the loading screen.
@@ -564,7 +564,7 @@ public partial class Workshop : Node3D
     private void Click(Vector2 screen)
     {
         var (aim, lifts, builds) = (AimAt(screen), _lifts, _tool is not null);
-        Ask(waited => ClickAsync(aim, lifts, builds, !waited)); // A drag that began before the answer moves no part.
+        Keep(Ask(waited => ClickAsync(aim, lifts, builds, !waited))); // A drag that began before the answer moves no part.
     }
     private async Task<bool> ClickAsync(BenchAim aim, int lifts, bool builds, bool atOnce)
     {
@@ -727,11 +727,11 @@ public partial class Workshop : Node3D
     private bool BuildsUnasked => Builds && !IsMachineShown;
     /// <summary>Whether Undo has something to take back, or may have it once what is under way is done.</summary>
     private bool TakesUndo => BuildsUnasked && (_undo.Count > 0 || !_line.IsEmpty);
-    private void Undo() => UndoAsync();
+    private void Undo() => Keep(UndoAsync());
     internal Task<bool> UndoAsync()
     {
         _tools.LetGo();
-        return AskToBuild(UndoLastAsync);
+        return AskToBuildAsync(UndoLastAsync);
     }
     private async Task<bool> UndoLastAsync()
     {
@@ -931,7 +931,7 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(press =>
+    private void Save() => Keep(Ask(press =>
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
@@ -945,7 +945,7 @@ public partial class Workshop : Node3D
             return NoteSaveAsync();
         }
         return Task.FromResult(true);
-    });
+    }));
 
     /// <summary>The last Save until its answer is given.</summary>
     private Task _storing = Task.CompletedTask;
@@ -986,12 +986,12 @@ public partial class Workshop : Node3D
         RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }
 
-    private void LoadSave() => Ask(press =>
+    private void LoadSave() => Keep(Ask(press =>
     {
         _tools.LetGo();
         if (!CanEdit) { ShowBuildActionRefusal(LoadsInBuilding); return Task.FromResult(true); }
         CancelPosePreview();
-        _ = UnwaitedAsync(ShowSavesAsync);
+        Keep(UnwaitedAsync(ShowSavesAsync));
         return Task.FromResult(true);
-    });
+    }));
 }

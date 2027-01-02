@@ -1,0 +1,17 @@
+id: no-dropped-task
+valid:
+  - 'class C { async Task M() { await StartAsync(); } }'
+  - 'class C { async Task M() { _ = await ReadAsync(); } }'
+  - 'class C { void M() { _started = StartAsync(); } }'
+  - 'class C { void M() { _ = Scratch(8); } }'
+  - 'class C { void M() { _ = AtmosphereBoundary.For(preset); } }'
+invalid:
+  - 'class C { void M() { _ = StartAsync(); } }'
+  - 'class C { void M() { _ = this.keeper.WriteAsync(1); } }'
+  - 'class C { void M() { _ = ReadAsync<int>(); } }'
+  - 'class C { void M() { _ = keeper?.WriteAsync(); } }'
+  - 'class C { void M() { if (late) _ = StartAsync(); } }'
+  - 'class C { void M() => _ = StartAsync(); }'
+  - 'class C { void M() { var _ = StartAsync(); } }'
+  - 'class C { void M() { _ = Task.Run(Work); } }'
+  - 'class C { void M() { _ = Task.Factory.StartNew(Work); } }'

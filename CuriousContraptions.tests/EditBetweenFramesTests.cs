@@ -38,6 +38,7 @@ public sealed partial class PalettePlacementTests
         {
             var before = scene.World.Construction;
             await AnswerBetweenFrames(scene, transport,() => Perform(scene, edit));
+            await _laid;
             var edited = scene.World.Construction;
             Assert.NotEqual((before.Instances, before.Connections, before.Atmosphere, before.Puzzle.Id),
                 (edited.Instances, edited.Connections, edited.Atmosphere, edited.Puzzle.Id));
@@ -390,8 +391,11 @@ public sealed partial class PalettePlacementTests
     private static OptionButton LevelPicker(Workshop scene) => Assert.Single(Descendants<OptionButton>(scene),
         node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
 
+    /// <summary>The strand that <see cref="Perform"/> laid last. Its answer may come later than the press.</summary>
+    private Task _laid = Task.CompletedTask;
+
     /// <summary>One edit through the control a player uses; its last input starts the command.</summary>
-    private static void Perform(Workshop scene, PlayerEdit edit)
+    private void Perform(Workshop scene, PlayerEdit edit)
     {
         var wall = scene.World.Parts.Single(part => part.PartId == new PartId("wall"));
         switch (edit)
@@ -412,7 +416,7 @@ public sealed partial class PalettePlacementTests
                 Assert.Empty(EndGesture(scene, false));
                 break;
             case PlayerEdit.Connect:
-                InvokeUndoableEdit(scene, CappedEditorAction.Connect, wall, Owner("battery"), Owner("cannon"));
+                _laid = InvokeUndoableEdit(scene, CappedEditorAction.Connect, wall, Owner("battery"), Owner("cannon"));
                 break;
             case PlayerEdit.Configure: EditParameter(scene, "width", "4")(); break;
             case PlayerEdit.Atmosphere: SelectVacuum(scene); break;

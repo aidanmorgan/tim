@@ -13,7 +13,8 @@ namespace CuriousContraptions.Tests;
 /// of itself. A use of an implementation is one of the interface's member. There is no list of exceptions.
 /// Asked are methods, properties, fields and events. Not asked are constructors, indexers, operators, enum members and types, nor a method
 /// that one of the patterns in <see cref="CalledByTheCompiler"/> can call. Add, Dispose and DisposeAsync are asked: a collection
-/// initialiser, a collection expression, a using and a foreach count as the uses that they are.
+/// initialiser, a using and a foreach use the one that the compiler binds. A collection expression counts as a use of every Add of its type,
+/// because the compiler does not tell which one it binds.
 /// </summary>
 public sealed partial class CSharpStaticGateTests
 {
@@ -136,17 +137,19 @@ public sealed partial class CSharpStaticGateTests
         InitializerExpressionSyntax { RawKind: (int)SyntaxKind.CollectionInitializerExpression } initialiser =>
             initialiser.Expressions.SelectMany(element => Named(model.GetCollectionInitializerSymbolInfo(element))),
         CollectionExpressionSyntax collection => Methods(model.GetTypeInfo(collection).ConvertedType, "Add"),
-        UsingStatementSyntax { Expression: { } owned } => Disposals(model.GetTypeInfo(owned).Type),
-        UsingStatementSyntax { Declaration: { } owned } => Disposals(model.GetTypeInfo(owned.Type).Type),
-        LocalDeclarationStatementSyntax { UsingKeyword.RawKind: (int)SyntaxKind.UsingKeyword } owned => Disposals(model.GetTypeInfo(owned.Declaration.Type).Type),
+        UsingStatementSyntax { Expression: { } owned } statement => Disposal(model.GetTypeInfo(owned).Type, statement.AwaitKeyword),
+        UsingStatementSyntax { Declaration: { } owned } statement => Disposal(model.GetTypeInfo(owned.Type).Type, statement.AwaitKeyword),
+        LocalDeclarationStatementSyntax { UsingKeyword.RawKind: (int)SyntaxKind.UsingKeyword } owned =>
+            Disposal(model.GetTypeInfo(owned.Declaration.Type).Type, owned.AwaitKeyword),
         CommonForEachStatementSyntax loop when model.GetForEachStatementInfo(loop).DisposeMethod is { } disposal => [disposal],
         _ => [],
     };
 
     private static ImmutableArray<ISymbol> Named(SymbolInfo found) => found.Symbol is { } one ? [one] : found.CandidateSymbols;
 
-    private static IEnumerable<ISymbol> Disposals(ITypeSymbol? owned) => Methods(owned, "Dispose").Concat(Methods(owned, "DisposeAsync"))
-        .Where(method => method is IMethodSymbol { Parameters.Length: 0 });
+    /// <summary>The one that a using calls: of the type itself before that of a class it inherits from.</summary>
+    private static IEnumerable<ISymbol> Disposal(ITypeSymbol? owned, SyntaxToken awaited) =>
+        Methods(owned, awaited.IsKind(SyntaxKind.AwaitKeyword) ? "DisposeAsync" : "Dispose").Where(method => method is IMethodSymbol { Parameters.Length: 0 }).Take(1);
 
     private static IEnumerable<ISymbol> Methods(ITypeSymbol? type, string name)
     {
@@ -181,7 +184,12 @@ public sealed partial class CSharpStaticGateTests
     private static bool OnlyAssigns(SemanticModel model, SimpleNameSyntax name, ISymbol member)
     {
         if (member is not (IFieldSymbol or IPropertySymbol) || (member is IPropertySymbol property && !IsAutomatic(property))) return false;
-        ExpressionSyntax target = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
+        var target = name.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == name => access,
+            MemberBindingExpressionSyntax binding => binding, // a?.Name
+            _ => (ExpressionSyntax)name,
+        };
         while (target.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax several }) target = several;
         return target.Parent switch
         {
@@ -199,6 +207,7 @@ public sealed partial class CSharpStaticGateTests
     {
         ExpressionStatementSyntax => true,
         ForStatementSyntax loop => loop.Condition != expression,
+        ConditionalAccessExpressionSyntax whole when whole.WhenNotNull == expression => IsStatement(model, whole),
         ArrowExpressionClauseSyntax { Parent: { } owner } => ReturnsNothing(model.GetDeclaredSymbol(owner)),
         LambdaExpressionSyntax lambda => ReturnsNothing(model.GetSymbolInfo(lambda).Symbol),
         _ => false,
@@ -232,6 +241,10 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("class A { public static event System.Action? Left; }", "A.Left")]
     [InlineData("class A { public void Add(int x) { } }", "A.Add(System.Int32)")]
     [InlineData("class A { public void Dispose() { } }", "A.Dispose")]
+    [InlineData("class A { public void Dispose() { } public System.Threading.Tasks.ValueTask DisposeAsync() => default; static async System.Threading.Tasks.Task Main() { await using var a = new A(); } }", "A.Dispose")]
+    [InlineData("ref struct A { public void Dispose() { } public System.Threading.Tasks.ValueTask DisposeAsync() => default; static void Main() { using var a = new A(); } }", "A.DisposeAsync")]
+    [InlineData("class A { public int Left; static void Main() { A? a = new(); a?.Left = 1; } }", "A.Left")]
+    [InlineData("class A { public int Left; A? next; static void Main() { A? a = new(); a?.next?.Left += 1; } }", "A.Left")]
     public void AMemberWithoutAUseIsNamed(string source, string expected) => Assert.Equal([expected], UnusedIn(source));
 
     [Theory]
@@ -239,6 +252,7 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("class A { int Kept; int Next() => ++Kept; static void Main() => new A().Next(); }")]
     [InlineData("class A { int Kept; int Set(int x) => Kept = x; static void Main() => new A().Set(1); }")]
     [InlineData("class A { int Kept; static void Main() { var a = new A(); System.Func<int> set = () => a.Kept = 1; set(); } }")]
+    [InlineData("class A { int Kept; static void Main() { A? a = new(); System.Console.WriteLine(a?.Kept = 1); } }")]
     [InlineData("class A { object? kept; object Get() { return kept ??= new(); } static void Main() => new A().Get(); }")]
     [InlineData("class A { int[] kept = []; void Grow() => System.Array.Resize(ref kept, 2); static void Main() => new A().Grow(); }")]
     [InlineData("class A { int Kept { set => System.Console.WriteLine(value); } static void Main() => new A().Kept = 1; }")]

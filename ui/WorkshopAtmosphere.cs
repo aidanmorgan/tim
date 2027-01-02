@@ -31,9 +31,9 @@ public partial class Workshop
         choices.Select(choices.GetItemIndex((int)World.Construction.Atmosphere));
     }
 
-    private void ApplyAtmosphere(AtmospherePreset selected) => ApplyAtmosphereAsync(selected);
+    private void ApplyAtmosphere(AtmospherePreset selected) => Keep(ApplyAtmosphereAsync(selected));
 
-    internal Task<bool> ApplyAtmosphereAsync(AtmospherePreset selected) => AskToBuild(() => SetAtmosphereAsync(selected), RefreshAtmosphere);
+    internal Task<bool> ApplyAtmosphereAsync(AtmospherePreset selected) => AskToBuildAsync(() => SetAtmosphereAsync(selected), RefreshAtmosphere);
 
     private async Task<bool> SetAtmosphereAsync(AtmospherePreset selected)
     {

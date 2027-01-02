@@ -1,0 +1,25 @@
+id: no-dropped-task
+language: csharp
+severity: error
+message: 'No task behind a discard. Put it where its owner can await it.'
+note: 'If nobody can await the task, its failure is lost (decision 24az). Keep it in a field, hand it to the owner that keeps such tasks, or await it. VSTHRD110 refuses a task that is not even discarded. A task from a method whose name does not end in Async needs the type of the value and is not read here.'
+utils:
+  starts-task:
+    any:
+      - kind: invocation_expression
+        has: { field: function, regex: '(Async(<.*>)?|(^|\.)Task\.Run(<.*>)?|(^|\.)Task\.Factory\.StartNew(<.*>)?)$' }
+      - kind: conditional_access_expression
+        has:
+          stopBy: end
+          kind: invocation_expression
+          has: { field: function, regex: 'Async(<.*>)?$' }
+rule:
+  any:
+    - kind: assignment_expression
+      all:
+        - has: { field: left, regex: '^_$' }
+        - has: { field: right, matches: starts-task }
+    - kind: variable_declarator
+      all:
+        - has: { field: name, regex: '^_$' }
+        - has: { matches: starts-task }

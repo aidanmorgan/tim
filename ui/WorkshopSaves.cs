@@ -130,7 +130,7 @@ public partial class Workshop
         button.GuiInput += input => { if (input is InputEventMouseButton { DoubleClick: true }) button.AcceptEvent(); };
         button.Pressed += () =>
         {
-            if (_asksToDelete == button) _ = UnwaitedAsync(() => DeleteAsync(entries()));
+            if (_asksToDelete == button) Keep(UnwaitedAsync(() => DeleteAsync(entries())));
             else (_asksToDelete, button.Text) = (button, DeleteForGood);
         };
         return button;
@@ -189,12 +189,12 @@ public partial class Workshop
     private void LoadMachine(SavedRow row)
     {
         CloseSaves();
-        Ask(_ =>
+        Keep(Ask(_ =>
         {
             if (CanEdit) return LoadAsync(row);
             ShowBuildActionRefusal(LoadsInBuilding);
             return Task.FromResult(true);
-        });
+        }));
     }
 
     /// <summary>Puts a machine of the list on the bench, also one of another level, as one step of Undo.</summary>

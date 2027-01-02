@@ -42,7 +42,7 @@ public partial class Workshop
     private void KeepLevel()
     {
         _keeper.Open(World.Construction.Puzzle.Id);
-        _ = UnwaitedAsync(_keeper.WriteAsync);
+        Keep(UnwaitedAsync(_keeper.WriteAsync));
     }
 
     /// <summary>Puts another machine on the bench, and with it where that one is kept.</summary>

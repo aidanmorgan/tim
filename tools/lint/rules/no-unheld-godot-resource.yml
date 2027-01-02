@@ -7,7 +7,7 @@ utils:
   # What hands the object on unchanged.
   hands-on:
     any:
-      - any: [{ kind: parenthesized_expression }, { kind: conditional_expression }, { kind: cast_expression }, { kind: postfix_unary_expression }]
+      - any: [{ kind: parenthesized_expression }, { kind: conditional_expression }, { kind: cast_expression }, { kind: postfix_unary_expression }, { kind: switch_expression_arm }, { kind: switch_expression }]
       - { kind: binary_expression, has: { field: operator, regex: '^\?\?$' } }
   made-here:
     any:
