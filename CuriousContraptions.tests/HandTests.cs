@@ -68,7 +68,7 @@ public sealed partial class PalettePlacementTests
                     new(new Dictionary<ParameterId, float>(battery.Parameters.ToDictionary()) { [new("capacity")] = 900f }))));
                 break;
             case Change.Atmosphere: Ended(scene.ApplyAtmosphereAsync(AtmospherePreset.Vacuum)); break;
-            case Change.Disconnected: Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections.Single(), false)); break;
+            case Change.Disconnected: Ended(scene.TakeStrandAway()); break;
         }
         Frame(scene);
         if (change is not (Change.Placed or Change.Connected)) Assert.NotEqual(before, scene.World.Construction);

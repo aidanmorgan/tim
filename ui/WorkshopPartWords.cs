@@ -4,7 +4,7 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions;
 
 /// <summary>The head of the part panel: the name of the part, and what it does in its own declared words (player-experience.md, "What a
-/// part does").</summary>
+/// part does"), or the kind of the chosen strand and its two ends.</summary>
 public partial class Workshop
 {
     private Label _detail = null!, _about = null!;
@@ -16,19 +16,21 @@ public partial class Workshop
     {
         _detail = Paragraph("", 14, Navy, Vector2.Zero);
         _about = Paragraph("", 13, Muted, Vector2.Zero);
-        _about.Name = "PartWords";
+        (_detail.Name, _about.Name) = ("PartName", "PartWords");
         _partDockContents.AddChild(_detail);
         _partDockContents.AddChild(_about);
+        MakeCut();
     }
 
-    /// <summary>With no part selected the name is that of the part in hand, over the button that puts it away.</summary>
-    private void SayPart(MachinePart? part)
+    /// <summary>Names the chosen part or strand. With neither the name is that of the part in hand, over the button that puts it away.</summary>
+    private void SayChosen() => (_detail.Text, _about.Text) =
+        _strand is { } strand ? (ConnectionKinds.Of(strand.Whole.Domain).Title, Sockets.Connected(strand.Whole))
+        : _selected is { } part ? (part.Definition.Title + (part.Locked ? " · fixed" : ""), part.Definition.Description)
+        : (_tool is { } tool ? TitleOf(tool) : "", "");
+
+    private void ShowPartWords()
     {
-        var inHand = _tool is { } tool ? TitleOf(tool) : "";
-        _detail.Text = part is null ? inHand : part.Definition.Title + (part.Locked ? " · fixed" : "");
-        _about.Text = part?.Definition.Description ?? "";
+        var chosen = _selected is not null || _strand is not null;
+        (_detail.Visible, _about.Visible) = (chosen || _preview is not null, chosen);
     }
-
-    private void ShowPartWords() =>
-        (_detail.Visible, _about.Visible) = (_preview is not null || _selected is not null, _selected is not null);
 }

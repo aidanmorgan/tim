@@ -6,9 +6,9 @@ note: Assert the decoded values. Only the integrity checks of files and build in
 files:
   - "**/*.{tests,Tests}/**"
 ignores:
-  - CuriousContraptions.tests/CSharpStaticGateTests.cs
-  - CuriousContraptions.tests/VendoredFlatBuffersIdentityTests.cs
   - CuriousContraptions.tests/WorkshopWireBuildTests.cs
+  - tools/CodeGate.Tests/CSharpStaticGateTests.cs
+  - tools/CodeGate.Tests/VendoredFlatBuffersIdentityTests.cs
 rule:
   any:
     - kind: invocation_expression

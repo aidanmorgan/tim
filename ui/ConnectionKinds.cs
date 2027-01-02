@@ -16,6 +16,9 @@ internal readonly record struct ConnectionKind(string Word, string Strand, Color
     /// <summary>In metres. About 50 units of the page show one metre in the opening view, so a finished strand is as thick there as it was in
     /// hand.</summary>
     public float StrandRadius => StrandWidth / 100;
+
+    /// <summary>What one connection of the kind is called at the head of a line.</summary>
+    public string Title => char.ToUpperInvariant(Strand[0]) + Strand[1..];
 }
 
 /// <summary>The one table of the kinds. It knows no part.</summary>
@@ -46,11 +49,9 @@ internal static class ConnectionKinds
         _ => throw new ArgumentOutOfRangeException(nameof(domain))
     };
 
-    /// <summary>What a row of a part's panel takes away. Every kind but a rope has a side that gives.</summary>
-    /// <param name="gives">Whether the part of the panel is the one that gives.</param>
-    /// <param name="other">The name of the part at the other end.</param>
-    public static string RemoveLabel(WorkshopConnectionDomain domain, bool gives, string other) =>
-        $"Remove {Of(domain).Word.ToLowerInvariant()} {(gives || domain == WorkshopConnectionDomain.Rope ? "to" : "from")} {other}";
+    /// <summary>Why a click with a tool does not choose a connection of another kind.</summary>
+    public static string OtherKind(WorkshopConnectionDomain there, WorkshopConnectionDomain tool) =>
+        $"This is a {Of(there).Strand}. Put the {Of(tool).Word} tool away to choose it.";
 
     private static ImmutableArray<Vector2> Polygon(int corners, float turned) =>
         [.. Enumerable.Range(0, corners).Select(i => Vector2.FromAngle(Mathf.DegToRad(turned + 360f * i / corners)) * Reach)];

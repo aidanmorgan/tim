@@ -2010,9 +2010,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
 - **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
 - **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
-- **next step:** Preview names the used port on its error stream and ends with an exit code of its own; the two tests stay as they are.
-- **owner:** the implementer of the quick commit check, in the next slice.
-- **status:** open.
+- **status:** closed by [commit-check-3](spec-commit-check-3.md): Preview names the used port on its error stream and ends with exit code 3; the two tests stay as they were.
 
 <a id="merge-hook-staged-files"></a>
 
@@ -2020,10 +2018,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
 - **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
-- **why it may wait:** the hook is short, and the push hook runs the same quick tools again on every pushed commit.
-- **next step:** the same comparison of `git write-tree` in `pre-merge-commit`, with a test.
-- **owner:** the implementer of the quick commit check, in the next slice.
-- **status:** open.
+- **status:** closed without a change: it does not happen. Tried with Git 2.98.0 in scratch repositories, with a hook that stages a new file: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`, the merge commit never held the file. Git writes the merge's files down before the hook. The late file stays staged, and the next commit checks it.
 
 <a id="godot-exporter-crash"></a>
 
@@ -2035,12 +2030,27 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **not the known crash:** that one was on .NET's finalizer thread, in `libgodot-debug.dylib`.
 - **again:** 2 January 2027, 00:32:36, load about 64, in the commit check of a change to documents only. Again code 139 and address 0x0, but at `libgodot-editor.dylib+70557628`, called from `+75743632` (`dotnet-2027-01-02-003242.ips`). The same files passed at the next attempt. A third report in the same library, `dotnet-2027-01-01-234553.ips` (`+14274932`, `+70280284`), is of an export in `lane-test-runner`.
 - **the import crashes too:** 2 January 2027, 02:34:09, in the commit check of a merge in `lane-random-machines`. Code 139 came from `TwoDogImportGodotProject` in the solution build: the same program on the same library, but it imports the files and exports nothing. Report: `dotnet-2027-01-02-023410.ips` (`+7437848`, called from `+70200836`). The three reports above are all exports.
+- **the import again:** 2 January 2027, 06:06:54, load about 27, in the commit check of the merge of `2390e466` into `play-strands`. Code 139 from `TwoDogImportGodotProject`, address 0x10 on Godot's "WorkerThread 6": `libgodot-editor.dylib+3191228`, called from `+70200896`, close to the caller of 02:34. Report: `dotnet-2027-01-02-060654.ips`. The same merge had been built without an error a few minutes before.
 - **cause:** not known. The offsets differ each time, and neither commit changed a scene, asset or C# of the game.
-- **what still can crash:** the commit check and the full round no longer run the export, and the maintainability gate runs neither ([record](spec-commit-check-2.md)). The import still runs in the commit check and the full round, so a crash there can still refuse a sound commit or end a sound round. Their tests need it: every class of `CuriousContraptions.tests`, the two gate classes included, first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
-- **what would take the import out of the commit check:** the two gate classes in a test project that does not start the Workshop. The compiler calls are the same without the import.
+- **what still can crash:** the commit check runs neither ([record](spec-commit-check-3.md)). The full round runs no export ([record](spec-commit-check-2.md)) but still imports, so a crash there can still end a sound round. Its tests need the import: every class of `CuriousContraptions.tests` first starts the Workshop, which loads imported icons. The pack check of `publish-slice` and GitHub run both.
 - **if it comes again:** compare the offsets first.
 - **owner:** unassigned.
 - **status:** open for the cause.
+
+<a id="gate-test-host-abort"></a>
+
+### The host of `dotnet test` aborted after every gate test had passed (2 January 2027)
+
+- **source:** the commit check of `lane-random-machines`, 04:31:54. The same staged files passed at the second attempt.
+- **summary:** all 192 gate tests had passed and the result was printed. Then the run ended with "Test host process crashed" and exit code 1, so the hook refused the commit.
+- **evidence:** signal `SIGABRT`: a .NET exception that nothing caught, on a pool thread. Report: `dotnet-2027-01-02-043155.ips` in `~/Library/Logs/DiagnosticReports`. The exception's name is not known: `dotnet test` passes on only the beginning of the host's error output, and there an ordinary message of the Workshop's start fills it.
+- **which process:** the test runner's own host, not the one that runs the tests. `dotnet test` starts `testhost.dll` in a process named `dotnet`, and that starts the test program in a process with the name of its project, which alone holds the Workshop and Godot. Seen in the process list of a run of `tools/CodeGate.Tests`; the report names `dotnet`.
+- **what follows:** neither the Workshop's start nor Godot's shutdown ran in the process that aborted, so `tools/CodeGate.Tests` ([record](spec-commit-check-3.md)) alone did not remove this. The commit check now starts the test program itself, so that host no longer runs in it.
+- **not the same as** the [crashes of Godot](#godot-exporter-crash) or the two crashes of the full suite in October 2026: those ended with code 139.
+- **cause:** not known, and not looked for further: nothing in the repository starts `dotnet test` any more.
+- **if the program itself ever ends like this:** the check is refused, its report names the exception, and the raw file holds the whole output.
+- **owner:** unassigned.
+- **status:** closed for the commit check by [commit-check-3](spec-commit-check-3.md), without a known cause.
 
 <a id="arch-9a-row-count"></a>
 
@@ -2061,6 +2071,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** no player can meet it. The two numbers that a Run offers, the speed of the Electric motor and of the Mixer, are refused beyond their limits.
 - **destination:** the slice that first declares a number for a Run that takes its limit.
 - **owner:** unassigned.
+- **status:** open.
+
+<a id="strand-not-named-again"></a>
+
+### A strand is not named again after newer words until the pointer has left it (PLAY-STRANDS part 1, 2 January 2027)
+
+- **source:** the Chrome check of `551f8903`.
+- **summary:** when the page says something newer while the pointer is on a strand, the line does not name that strand again, however far the pointer moves along it, until the pointer has left it once. A player meets it when he pulls a part, presses `Escape` and moves along its rope, or presses Undo with the pointer on a rope. The band is drawn and a click chooses the strand all that time.
+- **cause:** `ShowButtonWords` in `ui/WorkshopButtonWords.cs` takes a strand as newly reached only when it is another one than before.
+- **repair and test:** about 3 lines, written down in the [contract](spec-play-strands.md#strand-named-again).
+- **why not now:** the reviews of part 1 are at the hard stop (decision 24aq), and the mark and the click agree.
+- **destination:** PLAY-STRANDS part 2, its first item.
+- **owner:** the implementer of part 2.
 - **status:** open.
 
 <a id="break-it-not-tried"></a>

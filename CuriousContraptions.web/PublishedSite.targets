@@ -27,4 +27,9 @@
     <Copy SourceFiles="@(_BuildFile)" DestinationFiles="@(_BuildFile->'$(PublishedBuild)/%(RecursiveDir)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(PublishedSite)/index.html" Lines="$([MSBuild]::Escape($(_MarkedPage)))" Overwrite="true" />
   </Target>
+  <!-- A build with no-incremental cleans first, and checks compile this project so. The site therefore stays: somebody may be playing it, and
+       the next publish replaces it whole. -->
+  <Target Name="DeepClean" AfterTargets="Clean">
+    <RemoveDir Directories="$(WasmAppDir)" />
+  </Target>
 </Project>

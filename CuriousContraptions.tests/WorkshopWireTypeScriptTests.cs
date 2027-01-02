@@ -72,7 +72,7 @@ public sealed class WorkshopWireTypeScriptTests
                 path => path.EndsWith(".ts", StringComparison.Ordinal) ? File.ReadAllText(path) : "", StringComparer.Ordinal);
 
     /// <summary>The enum, struct and table names the one schema file in a directory, workshop_wire.fbs, declares.</summary>
-    internal static HashSet<string> SchemaTypes(string schemaDirectory) => CSharpStaticGateTests
+    internal static HashSet<string> SchemaTypes(string schemaDirectory) => WireSchemaText
         .SchemaTypesIn(File.ReadAllText(Path.Combine(schemaDirectory, "workshop_wire.fbs"))).Keys.ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The names the generated entry module re-exports, in the one export form T1 admits.</summary>

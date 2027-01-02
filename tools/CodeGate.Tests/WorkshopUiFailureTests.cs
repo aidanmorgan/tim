@@ -54,15 +54,11 @@ public sealed class WorkshopUiFailureTests
         Assert.Equal(words.Length, words.Distinct().Count());
     }
 
-    /// <summary>Everything that can refuse a machine of the list. A save that cannot be read is not in it.</summary>
-    public static IEnumerable<Exception> RefusedLoads() => Enum.GetValues<WorkshopEditRejection>().Where(reason => reason != WorkshopEditRejection.None)
-        .Select(reason => new WorkshopEditRejectedException(reason, Developers));
-
     // failure: a player who presses Load reads "There are no more of these parts to place.", or the message that is written for the log.
     [Fact]
     public void ARefusedLoadSpeaksOfTheSave()
     {
-        var words = RefusedLoads().Select(refusal => WorkshopUiFailure.Report(refusal, new WorkshopDiagnostics(), RefusedRequest.Load)).ToArray();
+        var words = RefusedLoads.All(Developers).Select(refusal => WorkshopUiFailure.Report(refusal, new WorkshopDiagnostics(), RefusedRequest.Load)).ToArray();
         Assert.All(words, text => Assert.Contains("this save", text, StringComparison.OrdinalIgnoreCase));
         Assert.All(words, text => Assert.DoesNotContain(Developers, text, StringComparison.Ordinal));
         PlainWords.AssertPlain(words, "a refused Load");
@@ -83,7 +79,7 @@ public sealed class WorkshopUiFailureTests
         // A missing source identity is invalid before port lookup; same-owner signal links are supported.
         var link = new WorkshopConnection(default, new PortId("ActivationOut"), new(1), new PortId("ActivationIn"),
             WorkshopConnectionDomain.Activation);
-        var error = Record.Exception(() => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, WorkshopInstances.Empty));
+        var error = Record.Exception(() => new WorkshopConnections(link).Validate(new CuriousContraptions.Runtime.CoreServices().Supply,WorkshopInstances.Empty));
         var rejection = Assert.IsType<WorkshopEditRejectedException>(error);
         Assert.Equal(WorkshopEditRejection.MalformedConnection, rejection.Reason);
         var (status, diagnostic) = Report(rejection);
@@ -149,13 +145,6 @@ public sealed class WorkshopUiFailureTests
 
     // ----- the UI handlers route every caught exception through the classification -------------------------------
 
-    private static string Root()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "CuriousContraptions.slnx"))) return directory.FullName;
-        throw new InvalidOperationException("The repository root (CuriousContraptions.slnx) is not above the test output.");
-    }
-
     private static bool Invokes(SyntaxNode node, string receiver, string method) =>
         node.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
             invocation.Expression is MemberAccessExpressionSyntax access &&
@@ -165,7 +154,7 @@ public sealed class WorkshopUiFailureTests
     public void EveryUiCatchReportsThroughTheClassificationOrIsAFaultOrRethrows()
     {
         var violations = new List<string>();
-        var ui = Path.Combine(Root(), "ui");
+        var ui = Path.Combine(RepositoryFiles.Root, "ui");
         foreach (var path in Directory.EnumerateFiles(ui, "*.cs").Where(path => Path.GetFileName(path) != "WorkshopUiFailure.cs").Order(StringComparer.Ordinal))
         {
             var cancellation = TestContext.Current.CancellationToken;

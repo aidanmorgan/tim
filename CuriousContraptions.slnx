@@ -117,6 +117,9 @@
   <Project Path="tools/Coverage/Coverage.csproj">
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>
+  <Project Path="tools/CodeGate.Tests/CodeGate.Tests.csproj">
+    <BuildType Solution="Editor|*" Project="Debug" />
+  </Project>
   <Project Path="tools/Coverage.Tests/Coverage.Tests.csproj">
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>

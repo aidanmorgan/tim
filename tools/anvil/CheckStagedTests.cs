@@ -76,7 +76,7 @@ internal static class StagedSourceRule
           "are not.";
 }
 
-/// <summary>The rule's own decision, checked on every invocation before the real check (as the maintainability gate
+/// <summary>The rule's own decision, checked on every invocation before the real check (as the coupling gate
 /// checks its canaries). Each case gives git's answers; the fake answers only the exact queries, held here as
 /// independent literals. What git itself answers is proven against real git by VerifyPolicy.cs.</summary>
 internal static class StagedSourceSelfCheck

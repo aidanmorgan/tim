@@ -6,8 +6,8 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>Where a strand can begin and what the page says about it, how a rope goes on over a pulley, and which strand a row of the panel
-/// means (player-experience.md, "Connections").</summary>
+/// <summary>Where a strand can begin and what the page says about it, and how a rope goes on over a pulley
+/// (player-experience.md, "Connections").</summary>
 public partial class Workshop
 {
     private const string NothingFitsYet = "Nothing on the bench fits here yet.";
@@ -63,24 +63,40 @@ public partial class Workshop
         var open = points.Where(point => MayBegin(point.End) == true).ToArray();
         if (open.Length == 1) Begin(open[0].End, at, domain);
         else if (open.Length > 1) ShowNames(open[0].Part);
-        else Refuse(points.Select(WhyItCannotBegin).FirstOrDefault(why => why is not null) ?? NothingFitsYet, at);
+        else RefuseToBegin(points, at, domain);
     }
 
-    private string? WhyItCannotBegin(ToolPoint point) => Starts.Answer(point.End).Why is { } why ? WhyNot(why, point.End) : null;
+    /// <summary>Says why no strand can begin at these points. Where a connection takes the room, that one is chosen, so that the player can take
+    /// it away.</summary>
+    private void RefuseToBegin(IReadOnlyList<ToolPoint> points, Godot.Vector2 at, WorkshopConnectionDomain domain)
+    {
+        foreach (var point in points)
+        {
+            if (Starts.Answer(point.End).Why is not { } cause) continue;
+            var why = WhyNot(cause, point.End);
+            if (IsTaken(cause) && World.Construction.Connections.Where(link => link.Domain == domain && IsEndOf(link, point.End)).ToArray() is [var there, ..])
+            {
+                ChooseStrand(StrandOf(there));
+                // The words for a full rope end speak of the rope already.
+                var it = cause == WorkshopEditRejection.RopeEndTaken ? "It": $"The {ConnectionKinds.Of(domain).Strand}";
+                why += $" {it} is chosen now, and Remove takes it away.";
+            }
+            Refuse(why, at);
+            return;
+        }
+        Refuse(NothingFitsYet, at);
+    }
+
+    /// <summary>Whether a point is refused because of the connection that it has already.</summary>
+    private static bool IsTaken(WorkshopEditRejection cause) => cause is WorkshopEditRejection.AlreadyConnected or WorkshopEditRejection.RopeEndTaken or WorkshopEditRejection.PowerInputSupplied
+        or WorkshopEditRejection.DriveInputTaken or WorkshopEditRejection.DriveOutputTaken or WorkshopEditRejection.LevelInputFollowsOneLevel
+        or WorkshopEditRejection.LevelIntoPulsedInput;
 
     /// <summary>Why two points are not connected.</summary>
     private string WhyRefused(ConnectionRefusal refusal) => WhyNot(refusal.Cause, refusal.Fault == ConnectionFault.First ? refusal.First : refusal.Second);
 
     /// <summary>The names of the ends of the connections on the bench.</summary>
     private SocketWords Sockets => new(World.Registry.Ports, TitleOf, World.Construction.Instances);
-
-    /// <summary>The row of a part's panel that takes this connection away. Long names go on in a second line.</summary>
-    private WorkshopButton RemoveButton(WorkshopConnection link, MachinePart part)
-    {
-        var button = SignalButton(Sockets.Remove(link, part.AuthoredId), () => ChangeConnection(link, false));
-        button.AutowrapMode = Godot.TextServer.AutowrapMode.WordSmart;
-        return button;
-    }
 
     /// <summary>The words for a cause that lies with this end. A rope names the part that has no room.</summary>
     private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause != WorkshopEditRejection.RopeEndTaken ? ConnectionCauses.Text(cause)
@@ -169,7 +185,7 @@ public partial class Workshop
     private async Task<bool> LayAsync(ConnectionEnd held, WorkshopConnection link, int handAsLeft)
     {
         _ropeGrew = false;
-        if (!await ReconnectAsync(link, true)) return false;
+        if (!await ConnectAsync(link)) return false;
         if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
         ConnectionEnd source = new(link.Source, link.Output), target = new(link.Target, link.Input);
         var reached = held == source ? target : source;
@@ -186,29 +202,27 @@ public partial class Workshop
     /// <summary>The ends of the rope with this leg that lie at a guide, where nothing holds them.</summary>
     private ConnectionEnd[] LooseEndsOf(WorkshopConnection leg)
     {
-        var parts = World.Construction.Instances.ToDictionary(part => part.Id, part => part.PartId);
-        var rope = RopeTopology.Compile(World.Construction.Connections, end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
-            .Single(route => route.Spans.Any(span => span.Joins(leg)));
+        var rope = RopeWith(leg) ?? throw new InvalidOperationException("The rope is not on the bench.");
         return [.. new[] { rope.Attachments[0], rope.Attachments[^1] }.Select(end => new ConnectionEnd(end.Body, end.Socket)).Where(IsGuide)];
+    }
+
+    /// <summary>The rope with this leg, from end to end; null when the machine on the bench has no such leg.</summary>
+    private RopeTopology.Route? RopeWith(WorkshopConnection leg)
+    {
+        var parts = World.Construction.Instances.ToDictionary(part => part.Id, part => part.PartId);
+        return RopeTopology.Compile(World.Construction.Connections, end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
+            .SingleOrDefault(route => route.Spans.Any(span => span.Joins(leg)));
     }
 
     /// <summary>The words for a rope with one loose end or two, told from the end that the player has just <paramref name="reached"/>.</summary>
     private string LooseWords(ConnectionEnd[] loose, ConnectionEnd reached) => loose is not [var only] ? "Both ends are still loose."
         : only == reached ? $"The rope ends loose at {TitleOf(only.Part)}." : $"The other end is still loose at {TitleOf(only.Part)}.";
 
-    /// <summary>The connection that the row at hand takes away: the row under the pointer or the one that the keyboard has reached.</summary>
-    private WorkshopConnection? ConnectionAtHand()
+    /// <summary>How a strand is drawn: while a tool is taken those of its kind stand in front of the parts, as its points do, and the others are
+    /// pale.</summary>
+    private StrandLook StrandLookOf(WorkshopConnectionDomain domain)
     {
-        if (!Builds || _partButtons.Count == 0 || ButtonAtHand() is not { } button) return null;
-        foreach (var (use, row) in _partButtons) if (row == button) return use.Connection;
-        return null;
-    }
-
-    /// <summary>How a strand is drawn.</summary>
-    /// <param name="meant">Whether a row of the panel means this strand, which then alone has its strength. Null while no row is at hand.</param>
-    private StrandLook StrandLookOf(WorkshopConnectionDomain domain, bool? meant)
-    {
-        var kind = ConnectionKinds.Of(domain);
-        return new(kind.Colour with { A = meant is { } it ? it ? 1f : UnusedOpacity : StrandOpacity(domain) }, kind.StrandRadius);
+        var (kind, tool) = (ConnectionKinds.Of(domain), ToolInUse);
+        return new(kind.Colour with { A = tool is null || tool == domain ? 1f : UnusedOpacity }, kind.StrandRadius, tool == domain);
     }
 }

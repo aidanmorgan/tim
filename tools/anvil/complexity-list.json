@@ -67,7 +67,6 @@
   {"file":"engine/gpu/MaterialSweepQuery.cs","member":"MaterialSweepQuery.Boundary","metric":"COG","score":27},
   {"file":"engine/gpu/PhysicsContactWorkRead.cs","member":"ContactWorkLedger.ValidateReleasedWork","metric":"CC","score":21},
   {"file":"engine/gpu/PhysicsContactWorkRead.cs","member":"ContactWorkLedger.ValidateReleasedWork","metric":"COG","score":38},
-  {"file":"engine/gpu/PhysicsDeclarationValidation.cs","member":"PhysicsDeclarationValidation.Validate","metric":"CC","score":22},
   {"file":"engine/gpu/PhysicsDeclarations.cs","member":"PhysicsSceneDeclaration.PhysicsSceneDeclaration","metric":"MI","score":20},
   {"file":"engine/gpu/PhysicsDeclarations.cs","member":"PhysicsSceneDeclaration.ValidateContactPolicies","metric":"COG","score":27},
   {"file":"engine/gpu/PhysicsDeclarations.cs","member":"PhysicsSceneDeclaration.ValidateObservations","metric":"COG","score":29},

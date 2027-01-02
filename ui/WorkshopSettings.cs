@@ -28,37 +28,37 @@ public partial class Workshop
 
     private SettingsPanel? _settings;
 
-    /// <summary>What a button of the selected part does: it opens the settings, or takes a connection away.</summary>
-    private readonly record struct PartButton(PartId Kind, GpuBodyId Part, WorkshopConnection? Connection);
+    /// <summary>Holds the button that opens the settings, or the open settings, or the controls of a run.</summary>
+    private VBoxContainer _settingsList = null!;
+    /// <summary>The button that opens the settings of a part, and for which part it was made.</summary>
+    private (PartId Kind, GpuBodyId Part, WorkshopButton Button)? _settingsButton;
 
-    private Dictionary<PartButton, WorkshopButton> _partButtons = new(8), _oldPartButtons = new(8);
-
-    /// <summary>Shows the button as the last one of the list. One that does the same already stays, so a finger on it keeps its tap when
-    /// an answer comes.</summary>
-    private WorkshopButton ShowPartButton(PartButton use, Func<WorkshopButton> make)
+    private void RefreshSettingsList()
     {
-        if (!_oldPartButtons.Remove(use, out var button)) _connectionChoices.AddChild(button = make());
-        _connectionChoices.MoveChild(button, -1);
-        _partButtons.Add(use, button);
-        return button;
+        _drawnPanelForm = PanelForm;
+        if (_settingsList is null) return;
+        if (!SettingsStay()) ClosePanel();
+        WorkshopButton? offer = null;
+        if (_settings is { } open)
+        {
+            foreach (var refresh in open.Refreshes) refresh();
+            RefreshRunControlObservation();
+        }
+        else if (_selected is { } part) offer = OfferSettings(part);
+        if (offer is null) _settingsButton = null;
+        foreach (var child in _settingsList.GetChildren())
+        {
+            if (child == offer || child == _settings?.Box) continue;
+            _settingsList.RemoveChild(child); child.QueueFree();
+        }
     }
 
     private void ClosePanel() { DropSettings(); _runControlViews.Clear(); }
 
-    /// <summary>Takes away everything but the open panel and the buttons of the selected part.</summary>
-    private void RemoveOtherChoices()
-    {
-        foreach (var child in _connectionChoices.GetChildren())
-        {
-            if (child == _settings?.Box || child is WorkshopButton button && _partButtons.ContainsValue(button)) continue;
-            _connectionChoices.RemoveChild(child); child.QueueFree();
-        }
-    }
-
     private SettingsPanel OpenPanel(WorkshopGenericInstance part, bool ofRun)
     {
         _settings = new(part, ofRun);
-        _connectionChoices.AddChild(_settings.Box);
+        _settingsList.AddChild(_settings.Box);
         return _settings;
     }
 
@@ -91,15 +91,23 @@ public partial class Workshop
         _settings = null;
     }
 
-    private void AddConfigurationChoices(MachinePart part)
+    /// <summary>Offers the settings of the part while building. During a Run a part offers only what its package declares run-editable.</summary>
+    /// <returns>The button that opens the settings; null when the part has none to open.</returns>
+    private WorkshopButton? OfferSettings(MachinePart part)
     {
         if (World.Construction.Instances.FirstOrDefault(instance => instance.Id == part.AuthoredId) is not WorkshopGenericInstance instance ||
-            part.Definition.Parameters.Count == 0) return;
-        // While the machine runs, a part offers only what its package declares run-editable.
-        if (PanelForm == PartPanelForm.Machine && DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
-        { AddRunControls(part, instance, runControls); return; }
-        ShowPartButton(new(instance.PartId, instance.Id, null),
-            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true))).Disabled = !Builds;
+            part.Definition.Parameters.Count == 0) return null;
+        if (!Builds)
+        {
+            if (MachineTakesCommands && DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } controls) AddRunControls(part, instance, controls);
+            return null;
+        }
+        // The same button stays, so a finger on it keeps its tap when an answer comes.
+        if (_settingsButton is { } kept && kept.Kind == instance.PartId && kept.Part == instance.Id) return kept.Button;
+        var button = SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true));
+        _settingsList.AddChild(button);
+        _settingsButton = (instance.PartId, instance.Id, button);
+        return button;
     }
 
     private void OpenSettings(GpuBodyId id)
@@ -117,7 +125,7 @@ public partial class Workshop
 
             void Set(float value) => AskNumber(new(open, key), () => SendSettingAsync(open, key, value), () => ShowAnswer(open, key, value));
         }
-        RefreshConnectionChoices();
+        RefreshSettingsList();
     }
 
     /// <summary>A Choice is picked from its declared options, by index, and counts when it is picked.</summary>

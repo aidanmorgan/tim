@@ -19,6 +19,7 @@ internal static class WorkshopRejectionWords
     public const string MachineFull = "This machine cannot take any more parts.";
     public const string NothingToSet = "This part has nothing to set.";
     public const string ChooseMovable = "Choose a part that can be moved first.";
+    public const string ChooseToRemove = "Choose a part or a connection first.";
 
     // Said of the machine that the browser keeps by itself.
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";

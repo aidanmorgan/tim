@@ -29,7 +29,7 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 - A page that fills the window, a larger parts list, words on Goal, Menu, Run and Undo.
 - Four tools, and any two points connected with a key or button and two clicks.
 
-Not in this slice: going on by itself over a pulley, knots, editing a strand ([PLAY-STRANDS](spec-play-strands.md)); lengths. Until PLAY-STRANDS each rope leg is laid by itself, as today, a strand takes no press, and "Disconnect" and "Cut rope" stay in the parts panel: put the tool away and choose the part.
+Not in this slice: going on by itself over a pulley, knots, editing a strand ([PLAY-STRANDS](spec-play-strands.md)); lengths. Until part 2 of PLAY-STRANDS each rope leg is laid by itself. A laid strand is chosen, removed and cut by a click on it, as part 1 of PLAY-STRANDS says.
 
 ## Engine work
 

@@ -147,6 +147,35 @@ public sealed partial class FallenPartTests
         else Assert.Empty(page.Named);
     });
 
+    /// <summary>N1 with PLAY-STRANDS R10: the reason marks one of two Basketballs, and the player clicks a rope. failure: the name and the ring of
+    /// the ball stay beside the words about the rope, or the rope's name goes at once. Let go, the reason comes back with both, before any
+    /// reading time is over.</summary>
+    [Fact]
+    public Task AStrandChosenBesideTheReasonGoesFirst() => PlayLesson("first_principles", static lesson => Allow(lesson, "rope_anchor", "weight", "ball"),
+        static lesson => With(Unbuilt(lesson), [PlayRun.Part("rope_anchor", 201, new(0, 4, 0)), PlayRun.Part("weight", 202, new(0, 2, 0)),
+            PlayRun.Part("ball", 203, new(6, 0, 0))], Rope(201, 202, 2)), async page =>
+    {
+        const string reason = NotSolved + "the marked Basketball lies on the bench, not in Basket" + ToBuilding;
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        await page.Run();
+        await page.Until(() => page.Status == reason && page.Named.Any());
+        page.NamedOnlyAndClear(goal.Body, "Basketball", "at rest");
+        page.Scene.KeepingClock = new StoppedClock();
+
+        page.PressAt(new(0, 3, 0));
+        var began = page.Scene.World.DisplaySimulationTime;
+        await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 2);
+
+        Assert.StartsWith("Rope: Rope anchor to Weight.", page.Status, StringComparison.Ordinal);
+        Assert.Empty(page.Named);
+        Assert.DoesNotContain(goal.Body, page.Ringed); // A Rope anchor has a ring in its own shape.
+
+        page.PressAt(new(-1.5f, 3, 0));
+        await page.Until(() => page.Status == reason && page.Named.Any());
+        Assert.Contains(goal.Body, page.Ringed);
+        page.NamedOnlyAndClear(goal.Body, "Basketball", "after the rope is let go");
+    });
+
     /// <summary>N1: the ball has fallen off, and then the player cuts a rope. failure: the reason takes the place of "Rope cut." at once, because
     /// the ball is gone. Control: after the reading time it comes.</summary>
     [Fact]
@@ -164,8 +193,9 @@ public sealed partial class FallenPartTests
         await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
         var clock = new StoppedClock();
         page.Scene.KeepingClock = clock;
-        var asked = page.Scene.ChangeConnectionAsync(Rope(201, 202, 2), false);
-        await page.Until(() => asked.IsCompleted && page.Status == cut);
+        page.PressAt(new(-4, 3, 0));
+        page.Press("Cut rope");
+        await page.Until(() => page.Status == cut);
         var began = page.Scene.World.DisplaySimulationTime;
         await page.Until(() => page.Scene.World.DisplaySimulationTime.SecondsSince(began) > 5);
         Assert.Equal(cut, page.Status);
