@@ -42,15 +42,18 @@ All in `CommitHooksTests`:
 
 **Review of `d66e1aae`.** Both reviews found the line itself sound: one check at a time, the order, that it always goes on, and that no number is used twice at once. The blind review gave a Fail, because the tests proved the order only by chance: a check that says the right numbers but waits only for the lock can go in the right order. The informed review gave an Incomplete. The next commit repairs what they found:
 
-- **The order test** suspends the first commit in the line before the lock becomes free, and asserts that nobody behind it starts a tool. It reads nothing from the message. The words have a test of their own.
+- **The order test** suspends the first commit in the line before the lock becomes free, and asserts that those behind it then wait for a place and start no tool. It reads nothing from the message. The words have a test of their own.
 - **A place whose check has ended** was announced as ahead when another program had its process number. Whoever joins the line now removes such places first.
 - **The protocol** says when a commit arrives, and the two limits above.
 
-**The new tests on the old check** of `1b39ec13`, run once: all four cases fail.
+**Second review, of `29a8dd3f`.** The blind review gave a Pass. The informed review found everything resolved and held its approval back for two things, which the next commit repairs: the order test waited two seconds by the clock, and the gate run had no usable logs of the two file-based tools, because the run passed them an option that `dotnet build` does not take for them. The order test now waits for one of two events: a check behind the suspended one sleeps on a place, or it starts a tool.
+
+**The new tests on the old check** of `1b39ec13`: all four cases fail.
 
 - **Both cases of the order** fail on the order: a commit behind the suspended one starts its tools.
 - **The left-behind place** fails because its file is still there. The old check knows no line, so it neither announces nor removes a place.
 - **The test of the words** fails because the old message has no number.
+- **Two tests from before this slice,** which read the message as well, fail on its new words alone. The other 24 tests of `CommitHooksTests` pass on both checks.
 
 In `d66e1aae` the two order cases failed on the old check only because of its words, which proved nothing about the order.
 

@@ -160,14 +160,21 @@ public sealed partial class CommitHooksTests : IDisposable
         try
         {
             await ReadWaitAsync(fourth);
+            string[] behind = [await FindCheckAsync("b"), await FindCheckAsync("c")];
             await SignalAsync("-STOP", suspended);
-            if (theMiddleOneIsKilled) await SignalAsync("-KILL", await FindCheckAsync("b"));
+            if (theMiddleOneIsKilled)
+            {
+                await SignalAsync("-KILL", behind[0]);
+                behind = behind[1..];
+            }
             await ReleaseAsync();
             await AssertCommittedAsync(first);
-            var started = scene.Started;
-            // Nothing can announce that a tool does not start. A slow computer can only hide a fault here, and never report one.
-            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
-            Assert.Equal(started, scene.Started);
+            // The lock is free now. Whoever is behind either waits for a place, or starts its tools: then the order is broken.
+            foreach (var check in behind)
+            {
+                while (CheckedSnapshots() == 1 && !await WaitsForAPlaceAsync(check)) Assert.False(fourth.HasExited);
+            }
+            Assert.True(CheckedSnapshots() == 1, "A commit behind the suspended one was checked before it.");
             await SignalAsync("-CONT", suspended);
             await AssertCommittedAsync(second);
             if (!theMiddleOneIsKilled) await AssertCommittedAsync(third);
@@ -175,8 +182,8 @@ public sealed partial class CommitHooksTests : IDisposable
         }
         finally
         {
-            await scene.RunAsync(repository, "kill", "-CONT", suspended);
-            EndAll(first, second, third, fourth);
+            try { await scene.RunAsync(repository, "kill", "-CONT", suspended); }
+            finally { EndAll(first, second, third, fourth); }
         }
         Assert.Equal(theMiddleOneIsKilled ? ["repository", "lane", "c"] : ["repository", "lane", "b", "c"], LanesInTheOrderOfTheirChecks());
         Assert.Empty(Directory.GetFiles(Path.Combine(repository, ".git", "commit-check-line")));
@@ -507,6 +514,15 @@ public sealed partial class CommitHooksTests : IDisposable
         Assert.Matches(@"^\d+$", found);
         return found;
     }
+
+    /// <summary>A waiting check sleeps in lockf, which names the file that it waits for.</summary>
+    private async Task<bool> WaitsForAPlaceAsync(string check) =>
+        (await scene.RunAsync(repository, "pgrep", "-P", check, "-f", "/commit-check-line/[0-9]+ /usr/bin/true")).ExitCode == 0;
+
+    /// <summary>How many commits had a tool of their check started: each has its own snapshot. npm runs there before the commit has the turn.</summary>
+    private int CheckedSnapshots() =>
+        scene.Started.Where(start => start.StartsWith("csharp-gate.", StringComparison.Ordinal) && !start.Contains("|npm ", StringComparison.Ordinal))
+            .Select(start => start.Split('|')[0]).Distinct().Count();
 
     private async Task SignalAsync(string signal, string process) =>
         Assert.Equal(0, (await scene.RunAsync(repository, "kill", signal, process)).ExitCode);
