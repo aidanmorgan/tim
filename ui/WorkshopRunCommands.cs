@@ -42,6 +42,7 @@ public partial class Workshop
         if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish))
             return Task.FromResult(false);
         _refusal = null; // The player asks for something else.
+        _askedAt = _status.Said;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
         if (_runWishes.Sending is not null || _runWishes.IsHeld) TellWish(wish.Kind);
         ShowMachineControls();
@@ -131,9 +132,23 @@ public partial class Workshop
     private void TellWish(WorkshopCommandKind kind)
     {
         if (WishWords(kind) is not { } words) return;
-        _status.Text = words;
+        if (kind == WorkshopCommandKind.Reset) _status.Say(words);
+        else if (!_status.Tell(words)) return;
         _wishTold = (kind, _status.Said);
     }
+
+    /// <summary>The state of the status line when the player last asked something of the machine. For Run that is the press, not its turn.</summary>
+    private int _askedAt;
+
+    /// <summary>Whether the sentence answers something that the player did after that. From the press on Run until he builds again the status
+    /// line leaves such a sentence.</summary>
+    private bool IsNewerThanAsked(LineSentence sentence) => _runWishes.IsOpen && sentence.Kind switch
+    {
+        LineKind.ChosenStrand => _strand is not null && _strandChosenAt > _askedAt,
+        LineKind.NotDone => sentence.Said > _askedAt,
+        LineKind.Told or LineKind.StrandStart or LineKind.Waiting => false,
+        _ => throw new System.ArgumentOutOfRangeException(nameof(sentence), sentence.Kind, null)
+    };
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on
     /// every frame. A button whose wish has no answer yet looks pressed. The selected part's panel is drawn anew only when it changes
@@ -167,9 +182,11 @@ public partial class Workshop
         if (IsMachineShown) { ResetRun(); return; }
         EndNumbers();
         if (_workshopUiRemoved || _numberRefused) return;
+        var saidBefore = _status.Said; // What comes of the strand in hand is newer than this press.
         PutStrandDown();
         var run = new RunWish(WorkshopCommandKind.Run);
         if (!_runWishes.Add(run)) return;
+        _askedAt = saidBefore;
         Join(new(nameof(ToggleRun), _ => RunAsync(run), _runWishes.Close, OfRun: true));
         ShowMachineControls();
     }

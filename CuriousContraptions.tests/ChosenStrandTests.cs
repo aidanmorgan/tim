@@ -679,7 +679,8 @@ public sealed partial class PalettePlacementTests
 
         Ended(scene.World.PlaybackWorkshop(WorkshopCommandKind.Step));
         Frame(scene);
-        Assert.Equal(("Rope cut.", "Rope cut"), (Status(scene), Cut()));
+        // The leg was chosen after the cut was asked for, so the line goes on telling of it.
+        Assert.Equal((Second + "It is cut. Press Back to building to bring it back.", "Rope cut"), (Status(scene), Cut()));
         Press(scene, EmptyBench(scene));
         ChooseLeg(1);
         Assert.Equal((Second + "It is cut. Press Back to building to bring it back.", "Rope cut"), (Status(scene), Cut()));

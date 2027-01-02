@@ -22,9 +22,6 @@ public partial class Workshop
     private StrandStarts? _starts;
     /// <summary>Rises whenever a point has been judged, so that the marks are drawn again.</summary>
     private int _judgements;
-    /// <summary>The state of the status line when it last said where a strand can start; null when it last said something else that can be
-    /// done.</summary>
-    private int? _startSaid;
     /// <summary>Whether the last accepted change made a rope longer.</summary>
     private bool _ropeGrew;
 
@@ -146,7 +143,7 @@ public partial class Workshop
     /// before, nothing is said.</summary>
     private void SayWhereItStarts()
     {
-        if (_tools.Held is null && _tools.Named is null && _startSaid == _status.Said && BuildStatus != _status.Text) SayWhatCanBeDone();
+        if (_tools.Held is null && _tools.Named is null && _status.Kind == LineKind.StrandStart && BuildStatus != _status.Text) SayWhatCanBeDone();
     }
 
     /// <summary>What the player can do with the strand in hand.</summary>

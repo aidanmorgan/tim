@@ -1182,6 +1182,33 @@ public sealed partial class PalettePlacementTests
         }, client, clock);
     });
 
+    /// <summary>Save and Run wait behind a slow change, and then the player presses Undo, which a Run refuses. failure: "Saving your machine" or
+    /// "Saved" takes the place of the reason, and he never learns why Undo did nothing.</summary>
+    [Fact]
+    public void ASaveThatWaitedLeavesTheReasonOfALaterPress() => InTurn(() =>
+    {
+        var (store, clock, client) = (new MemoryStore(), new HandClock(), new PlacementClient(PlacementAnswer.Applied));
+        Visit(store, scene =>
+        {
+            const string Reason = "Press Back to building first.";
+            PlaceAt(scene, new("ball"), new(-3, 4, 0));
+            Choose(scene, new("lamp"));
+            client.HoldNextCompletion = true;
+            Assert.Empty(Click(scene, BenchPlace(scene)));
+            Assert.True(client.HasHeldCompletion);
+            Action(scene, "Save");
+            RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(Reason, Status(scene));
+            client.Complete();
+            for (var frame = 0; frame < 3; frame++)
+            {
+                Frame(scene);
+                Assert.Equal(Reason, Status(scene));
+            }
+        }, client, clock);
+    });
+
     /// <summary>Load waits ten seconds for all the saves that are under way together, and then shows what is stored. failure: after three Saves that the
     /// browser does not answer the player looks at an empty list for half a minute.</summary>
     [Fact]

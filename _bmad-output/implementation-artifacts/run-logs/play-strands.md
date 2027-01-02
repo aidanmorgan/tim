@@ -63,11 +63,25 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.
 
-## Entry 3: part 2, stages 1 to 3, and the repair after the reviews of d9512952 (2 January 2027, implementation owner)
+## Entry 3: the repair after the live playtest of 74edcf9e (2 January 2027, implementation owner)
+
+Case 4 failed: a belt clicked at once after Run was chosen, and then the start of the machine wrote its own words over the belt's.
+
+- **One rule for late answers.** What the machine says of a start, Pause, Resume, Step, a changed number or a cut stays off the line when the line already answers something that the player did after the last press: the words of a strand chosen since, or the reason why something is not done. The line knows of each sentence what it is and which one it is ([the kinds](../spec-play-clear.md#play-next), under N19), so the words that a long wait covers come back with the answer.
+- **Not under the rule:** refusals by the machine, the end of a Run, a machine that stopped, and "Going back to building." These are always said.
+- Choosing a part writes nothing on the line in a Run, so nothing of it was lost.
+- Added tests in `RunCommandOrderTests`: `TheStartOfTheMachineLeavesNewerWords`, `ARefusedStartIsSaidOverNewerWords`, `ALateAnswerLeavesTheWordsOfAStrandChosenSince`. The cases with a strand or a refused key failed before the repair, each on the words that covered it; the controls passed. The refused start was said before as well.
+- `ARopeIsOfferedItsCutOnce` now expects the chosen leg's own words, "It is cut. Press Back to building to bring it back.", and no longer "Rope cut.", because that leg was chosen after the cut was asked for. `RopeArtworkTests` still holds "Rope cut." where nothing was chosen since.
+- Added with the kinds, all in `RunCommandOrderTests`: `AfterALongStartTheLineTellsOfTheLastPressAgain`, `APressDuringALongWaitGetsItsAnswer`, `ARunThatWaitedLeavesTheReasonOfALaterPress`.
+- **The line itself asks** (closing repair after the review of `634b48fb`). Each place that told what was done had to ask for itself whether newer words stand, and a connection, Save, Load and Start again did not. Now `StatusLine.Tell` asks, and it is what setting `Text` does; `Say` is for the answer to the press of this moment and for news that must stand. The line also keeps the sentence under a long wait and forgets it at the next one said.
+- Where a strand can start is a kind of its own, so it is still known after the sentence is put back.
+- Tests, each red before: the connection in `ARunThatWaitedLeavesTheReasonOfALaterPress`, `ACoveredReasonDoesNotComeBackAfterTheNextAction`, `AToolTakenDuringASlowChangeSaysThatNothingCanBeJoined`, `ASaveThatWaitedLeavesTheReasonOfALaterPress`.
+
+## Entry 4: part 2, stages 1 to 3, and the repair after the reviews of d9512952 (2 January 2027, implementation owner)
 
 **Before the repair.** The whole project on d9512952: Failed 0, Passed 12109, Skipped 0 (run 20270102T042003.4921680Z-ba945d24). The blind review failed that commit with F1 to F5; the informed review passed it by reading, with seven points.
 
-**The repair.**
+**The repair (1e728371).**
 - **F1** The list of saves leaves the strand in hand. Only another machine on the bench empties it.
 - **F2** A click with a tool is a press in the page's one line. What it was on is noted at the click; what it does is decided in its turn. A click that waits is marked and the status line says so. It is refused when its point is gone, switched off, or not where the page showed it.
 - **F3** Each `Escape` with a tool taken is one step back in the same line, and drops clicks and commands but never another step back.
@@ -88,4 +102,6 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 - `ARefusedConnectionComesBackToAFreeHand` is now `ARefusedConnectionStaysInHand`. A click on another part behind the refused connection used to begin a new wire; now it is dropped, as everything behind a refusal.
 - `AConnectionToAPartThatHasGoneSaysWhy` has a second Motor that stays. Without it the Battery has nothing left to begin a wire for, and the page says that first.
 
-**Checks.** On the repaired code, run directly and not recorded: the 35 cases, then `PalettePlacementTests`, `KnotTests` and `WorkshopIntegrationHarnessTests` whole: Failed 0, Passed 1266, Skipped 0. Chrome, the tool tests, the coupling gate and the full round come after the re-review.
+**The merge with 6d17d89f.** What a click or `Escape` answers is said; that a rope goes on over a Pulley and what is added about its loose end are told, so they leave a newer sentence. For Run, newer begins at the press, before the strand in hand is put down.
+
+**Open.** Chrome, the tool tests, the coupling gate and the full round come after the re-review.

@@ -106,8 +106,8 @@ public partial class Workshop
             }
             if (Observed(span, ropes) is not { } committed)
             {
-                _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
-                    "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics);
+                _status.Say(WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
+                    "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics));
                 continue;
             }
             if (committed.Integrity == RopeIntegrity.Cut && committed.CutSpan == committed.Id) continue;

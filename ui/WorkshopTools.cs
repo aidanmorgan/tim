@@ -46,7 +46,7 @@ public partial class Workshop
     {
         var what = _tools is { Hand: not null, Sent: null } && !_line.Waits(press => press.StepsBack) ? ConnectionKinds.Of(domain).Strand : "tool";
         AskToBuild(new Press(nameof(AskToStepBack), _ => StepBackAsync(), OfThisMachine: true, StepsBack: true));
-        if (_line.Waits(press => press.StepsBack)) _status.Text = $"The {what} is put away as soon as the last change is done.";
+        if (_line.Waits(press => press.StepsBack)) _status.Say($"The {what} is put away as soon as the last change is done.");
     }
 
     /// <summary>Goes one step back: from the chosen strand, from the strand in hand or the names, and then from the tool.</summary>
@@ -106,8 +106,8 @@ public partial class Workshop
         });
     }
 
-    /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>
-    private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit focused && focused.IsEditing();
+    /// <summary>Whether a field shows that it is active. The keys that write then belong to it.</summary>
+    private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit;
 
     /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)

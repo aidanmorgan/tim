@@ -79,8 +79,8 @@ public partial class Workshop
         AskToBuild(new Press(nameof(AskToClick), _ => ClickWithToolAsync(click), OfThisMachine: true, Click: click));
         if (!_line.Waits(press => press.Click == click)) return;
         var strand = ConnectionKinds.Of(click.Domain).Strand;
-        _status.Text = click.Target == BenchTarget.Bench ? "This click counts as soon as the last change is done."
-            : $"The {strand} goes on as soon as the last change is done.";
+        _status.Say(click.Target == BenchTarget.Bench ? "This click counts as soon as the last change is done."
+            : $"The {strand} goes on as soon as the last change is done.");
     }
 
     /// <summary>Does what a click is for, in its turn. False when it is refused.</summary>
@@ -154,7 +154,7 @@ public partial class Workshop
         var hand = new StrandHand(start, [], knot is { } tied && tied.At == start ? tied.Before : null);
         _tools.Hold(hand);
         _strandBegan = click;
-        _status.Text = HeldWords(hand, click.Domain);
+        _status.Say(HeldWords(hand, click.Domain));
     }
 
     /// <summary>What this strand fits on the machine on the bench.</summary>
@@ -167,7 +167,7 @@ public partial class Workshop
         if (IsWhereItBegins(hand, click))
         {
             if (click.From is null) _strandBegan = click; // From here it can be dragged as well as clicked on.
-            _status.Text = WordsAtItsStart(hand);
+            _status.Say(WordsAtItsStart(hand));
             return Task.FromResult(true);
         }
         var offers = OffersFor(hand);
@@ -200,7 +200,7 @@ public partial class Workshop
         var isRope = link.Domain == WorkshopConnectionDomain.Rope;
         if (!isRope || !IsGuide(reached) || machine.Connections.Any(other => IsEndOf(other, reached))) return LayAsync(laid, isRope ? reached : null);
         _tools.Hold(laid);
-        _status.Text = GoesOnWords(reached);
+        _status.Tell(GoesOnWords(reached));
         return Task.FromResult(true);
     }
 
@@ -217,7 +217,7 @@ public partial class Workshop
         var last = laid.Legs[^1];
         var leg = World.Construction.Connections.First(link => IsEndOf(link, last.One) && IsEndOf(link, last.Other));
         if (leg.Domain != WorkshopConnectionDomain.Rope || LooseEndsOf(leg) is not { Length: > 0 } loose) return true;
-        _status.Text += " " + LooseWords(loose, laid.End) + (loose.Contains(laid.End) ? ClickToGoOn(laid.End) : "");
+        _status.Tell($"{_status.Text} {LooseWords(loose, laid.End)}{(loose.Contains(laid.End) ? ClickToGoOn(laid.End) : "")}");
         return true;
     }
 
@@ -248,7 +248,7 @@ public partial class Workshop
         var words = hand.Legs.IsEmpty ? PutAwayWords(hand.Start, domain)
             : $"The {ConnectionKinds.Of(domain).Strand} is put away and nothing of it is laid. Choose where a new one starts.";
         _tools.LetGo();
-        _status.Text = words;
+        _status.Say(words);
         return Task.FromResult(true);
     }
 

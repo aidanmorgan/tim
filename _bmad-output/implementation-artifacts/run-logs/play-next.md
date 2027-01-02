@@ -16,7 +16,7 @@ Code: `210df8e2`, `37dad6a2`, `8e05c05b` and `a0aac02a`, with main merged up to 
 | N10 | `ForgivingAndPreciseStandAtTheEndsOfTheSlider` | Both words at their ends |
 | N11 | none: only a player can show it | Open. The implementer knows the game, so this needs someone who does not |
 | N18 | Cases of `PageTests` at 853 × 533 and 720 × 450 | The same two sizes and 1280 × 720 |
-| N19 | `ANumberBeyondALimitSaysWhichLimitItTook`, `TheDepthSaysHowFarItGoes`, `ARefusedNumberIsForgottenOnceOneIsTyped`, `TheWordsAboutANumberGoWithItsRow`, `ARefusedSettingIsNamedAgainOnlyUntilANumberIsTyped`, `TheKeysOnThePageTakeTheNumberThatItHad`, `ARefusedNumberIsForgottenWithWhatWaitedBehindIt`, `TheLimitsOfANumberTakeNoPlaceOnTheBench`, `NumberRowTests` | A Wall's height, a Cage's gate, a motor's speed in a Run and the depth: beyond the limits, letters, then the same number |
+| N19 | `ANumberBeyondALimitSaysWhichLimitItTook`, `TheDepthSaysHowFarItGoes`, `ARefusedNumberIsForgottenOnceOneIsTyped`, `TheWordsAboutANumberGoWithItsRow`, `ARefusedSettingIsNamedAgainOnlyUntilANumberIsTyped`, `TheKeysOnThePageTakeTheNumberThatItHad`, `ARefusedNumberIsForgottenWithWhatWaitedBehindIt`, `TheLimitsOfANumberTakeNoPlaceOnTheBench`, `ANumberThatIsTypedOverAMarkedOneTakesItsPlace`, `ANumberOfARunCountsBeforeTheClickThatLeavesIt`, `TheWritingKeysBelongToTheFieldWithTheRing`, `SpaceInANumberRunsTheMachine`, `TabMarksTheNumberThatItLeadsTo`, `EscapeDropsWhatWasTypedInANumber`, `EscapeDropsWhatWasTypedInARun`, `AClickThatLeavesANumberDoesNotAskForAnother`, `TheKeysWorkAgainAfterANumberIsLeft`, `NumberRowTests` | A Wall's height, a Cage's gate, a motor's speed in a Run and the depth: beyond the limits, letters, then the same number |
 | N20 | `FineRotateOpensInSight` | Fine rotate at 1440 × 900 |
 | N21 | `UndoSaysWhenItGoesBackNoFurther` | none |
 | N22 | `AKeyThatBuildsSaysWhyItRestsInARun` | One key in a Run |
@@ -71,3 +71,20 @@ Code: `52ad2835`, with main merged up to `ea4a1035` in `ae1c227f`. All rows belo
 - Seen in Chrome on the Release build of `d65c3f2a`: the name is plain to see beside the Domino and beside the Basketball, after a turn of the view and at 853 by 480 and 720 by 450, and it goes with Back to building.
 - After the review: the test also moves the view until the part has left the page and back.
 - Main merged up to `4e553d76`.
+
+## Entry 5: the words about a number, N19 (2 January 2027, implementation owner)
+
+- Checks on `8eb0eeaa`: 21 affected, guard and source-reading classes, 2,208 passed, 0 failed, 0 skipped; the maintainability gate found nothing; the cases of N19 were right in Chrome on the local Release build.
+- Live playtest of `c94fa205`: cases 1, 2, 3, 5 and 6 passed, case 4 failed. 50 and then 2.5 in the Height of a Wall left the limits on the line: 3 of 3 at 60 ms between keys and 200 ms after Enter, never at 90 and 300 ms.
+- Cause, shown natively with real clicks and keys: a double click on 2.5 marked only the 5, and the refusal of 50 between the clicks and the first digit took the mark away. The order of the words was right.
+- Repair in `NumberRow`. `ANumberThatIsTypedOverAMarkedOneTakesItsPlace`: 7 of its 8 cases failed before it, and the eighth is the plain triple click. `ANumberThatIsOnlyMarkedStays`.
+- Checks on the repair before its commit: `PalettePlacementTests`, `RunCommandOrderTests` and `PlayerWordsTests`, 1,474 passed, 0 failed, 0 skipped.
+- Found in the review of `d465eb35`, older than this repair: in a Run a click on the bench chose before the typed number was sent, so the number was lost and the line said nothing. `ANumberOfARunCountsBeforeTheClickThatLeavesIt`, on the real machine: all 6 cases failed before the repair in `Workshop.ClickInARun`.
+- In the run before that repair `TheMachineOnTheBenchCannotBeDeleted` failed too, with "Handle is not initialized", the fault of the Godot test host in `deferred-work.md`. With the repair `PalettePlacementTests` had 1,228 passed, 0 failed, 0 skipped.
+- Found by the break-it agent for words and controls, older than this slice: after Enter the field kept its ring but heard no key, so a digit took a tool and Backspace removed the part. One rule now: a field with the ring has the keys that write. 11 of the 13 new cases failed before the repair.
+- `TheKeysWorkAgainAfterANumberIsEntered` held the old rule and is now `TheKeysWorkAgainAfterANumberIsLeft`: the tools and the camera have their keys back after Escape, no longer after Enter.
+- The sentences on the line have a kind. Before, a sentence said during a long wait was put back as a refusal, so "Pausing." stood for good; 7 cases of `RunCommandOrderTests` failed. `ASlowAnswerStaysToBeRead` now expects that in a Run the reason of a refused press comes back after a further wait; before, the words of a running machine took its place.
+- Closing repair after the reviews of `634b48fb`. Undo, Redo, `Page Up` and `Page Down` never belong to a number field, and a field that is switched off has no keyboard. New tests: `UndoAfterEnterTakesTheNumberBack`, `UndoDropsWhatIsTypedInANumber`, `TheDepthKeysWorkInANumber`, `ADepthKeyLeavesTheLimitsOfARefusedNumber`, `TheKeysThatBuildSayWhyTheyRestInANumber`, `ANumberThatIsOffLeavesThePageItsKeys`. All failed before the repair, except the two cases that this Mac does not swallow: `Ctrl+Z` after Enter, and the `Z` of the keys that build.
+- "The typed number is not taken." only confirms what the player did, so it is Told and holds no news back: `ADroppedNumberDoesNotHoldTheSentenceBack`, red before.
+- The first repair returned before the letter of `Ctrl+Z` was taken out of the key, so the field wrote a "z". The new tests showed it, which call the keys by the way of the game.
+- Open: the same paces, the number of a Run and the keys of a field in Chrome.
