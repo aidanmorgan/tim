@@ -132,40 +132,23 @@ public partial class Workshop
     private void TellWish(WorkshopCommandKind kind)
     {
         if (WishWords(kind) is not { } words) return;
-        if (kind == WorkshopCommandKind.Reset) _status.Text = words;
-        else if (!SayDone(words)) return;
+        if (kind == WorkshopCommandKind.Reset) _status.Say(words);
+        else if (!_status.Tell(words)) return;
         _wishTold = (kind, _status.Said);
     }
 
     /// <summary>The state of the status line when the player last asked something of the machine. For Run that is the press, not its turn.</summary>
     private int _askedAt;
-    /// <summary>The sentence that the words about a long wait cover.</summary>
-    private LineSentence? _covered;
 
-    /// <summary>Whether the sentence answers something that the player did after that.</summary>
-    private bool IsNewer(LineSentence sentence) => sentence.Kind switch
+    /// <summary>Whether the sentence answers something that the player did after that. From the press on Run until he builds again the status
+    /// line leaves such a sentence.</summary>
+    private bool IsNewerThanAsked(LineSentence sentence) => _runWishes.IsOpen && sentence.Kind switch
     {
         LineKind.ChosenStrand => _strand is not null && _strandChosenAt > _askedAt,
         LineKind.NotDone => sentence.Said > _askedAt,
-        LineKind.Told or LineKind.Waiting => false,
+        LineKind.Told or LineKind.StrandStart or LineKind.Waiting => false,
         _ => throw new System.ArgumentOutOfRangeException(nameof(sentence), sentence.Kind, null)
     };
-
-    /// <summary>Says what the machine does or has done of what it was asked. The answer can come late, so it leaves newer words, and brings back
-    /// those that the words about a long wait cover. A refusal is not said here: it is always said. True when it is said.</summary>
-    private bool SayDone(string words)
-    {
-        if (IsNewer(_status.Sentence)) return false;
-        if (_covered is { } covered && IsNewer(covered))
-        {
-            _covered = null;
-            if (covered.Kind == LineKind.ChosenStrand) TellOfStrandInRun(_strand!); // Its cut can have gone on since.
-            else _status.PutBack(covered);
-            return false;
-        }
-        _status.Text = words;
-        return true;
-    }
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on
     /// every frame. A button whose wish has no answer yet looks pressed. The selected part's panel is drawn anew only when it changes

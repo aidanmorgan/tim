@@ -133,8 +133,8 @@ public partial class Workshop
             }
             if (Observed(span, ropes) is not { } committed)
             {
-                _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
-                    "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics);
+                _status.Say(WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
+                    "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics));
                 continue;
             }
             if (committed.Integrity == RopeIntegrity.Cut && committed.CutSpan == committed.Id) continue;
@@ -204,7 +204,7 @@ public partial class Workshop
             var cutSpans = committed.Presentation.Ropes.ToArray().Where(row => row.Integrity == RopeIntegrity.Cut)
                 .Select(row => row.Id).ToHashSet();
             if (_queuedCuts.RemoveWhere(pending => pending.Epoch == committed.Epoch && cutSpans.Contains(pending.Span)) != 0)
-                SayDone("Rope cut.");
+                _status.Text = "Rope cut.";
             _queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch);
         }
     }

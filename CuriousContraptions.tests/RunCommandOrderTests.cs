@@ -326,22 +326,64 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         Assert.Equal(answer, bench.Status);
     });
 
-    /// <summary>A key that is refused after the press on Run says why, also while that Run still waits behind a change. failure: the words of
-    /// the start cover the reason.</summary>
-    [Fact]
-    public Task ARunThatWaitedLeavesTheReasonOfALaterPress() => Play(async bench =>
+    public enum BeforeRun { MovesAPart, Connects, Undoes }
+
+    /// <summary>A key that is refused after the press on Run says why, also while that Run still waits behind a change, whatever that change
+    /// has to say of itself and however long it takes. failure: "Connected: …" or the words of the start cover the reason.</summary>
+    [Theory]
+    [InlineData(BeforeRun.MovesAPart, false)]
+    [InlineData(BeforeRun.MovesAPart, true)]
+    [InlineData(BeforeRun.Connects, false)]
+    [InlineData(BeforeRun.Connects, true)]
+    [InlineData(BeforeRun.Undoes, false)]
+    public Task ARunThatWaitedLeavesTheReasonOfALaterPress(BeforeRun change, bool takesLong) => Play(async bench =>
     {
+        if (change == BeforeRun.Connects)
+        {
+            bench.Strike(Key.Z, command: true);
+            await bench.Until(() => bench.Scene.World.Construction.Connections.Count == 1);
+        }
         bench.Select(Motor);
         bench.Transport.HoldNextAcknowledgement = true;
-        bench.Strike(Key.Pageup);
+        var laid = Task.CompletedTask;
+        switch (change)
+        {
+            case BeforeRun.MovesAPart: bench.Strike(Key.Pageup); break;
+            case BeforeRun.Connects: laid = bench.Scene.LayStrand(new(Lever, TieA, OtherLever, TieA, WorkshopConnectionDomain.Rope)); break;
+            case BeforeRun.Undoes: bench.Strike(Key.Z, command: true); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
+        }
         bench.Do(Press.Space);
         bench.Strike(Key.Z, command: true);
         Assert.Equal("Press Back to building first.", bench.Status);
+        if (takesLong) bench.WaitLong();
 
+        bench.Transport.AnswerOverdue = false;
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.State == "MACHINE RUNNING" && !bench.IsOff("Pause"));
+        await laid;
+        bench.Frame();
+        Assert.Equal("Press Back to building first.", bench.Status);
+    });
+
+    /// <summary>A reason that "This takes longer than usual." covers is over when the player goes on to something else. failure: after the start
+    /// "Press Back to building first." stands there again, for a key that he pressed before he looked at a rope and let it go.</summary>
+    [Fact]
+    public Task ACoveredReasonDoesNotComeBackAfterTheNextAction() => Play(async bench =>
+    {
+        await bench.HoldAnswerTo(Press.Space, Moment.AtOnce);
+        bench.Strike(Key.Z, command: true);
+        Assert.Equal("Press Back to building first.", bench.Status);
+        bench.WaitLong();
+        bench.Choose(1);
+        Assert.Equal(RopeWords, bench.Status);
+        bench.ClickBesideTheParts();
+
+        bench.Transport.AnswerOverdue = false;
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.State == "MACHINE RUNNING" && !bench.IsOff("Pause"));
         bench.Frame();
-        Assert.Equal("Press Back to building first.", bench.Status);
+        Assert.Equal(StartWords, bench.Status);
     });
 
     /// <summary>A click on a strand gives the speed that is being typed to the machine, and the line tells of the strand and not of the speed.
@@ -780,10 +822,14 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             Click(Named(Label(press)));
         }
 
+        /// <summary>A key as the game gets it: the page sees it only if nothing that has the keyboard takes it first.</summary>
         public void Strike(Key key, bool command = false)
         {
-            using var press = new InputEventKey { Keycode = key, CtrlPressed = command, Pressed = true };
-            scene._UnhandledInput(press);
+            foreach (var pressed in new[] { true, false })
+            {
+                using var press = new InputEventKey { Keycode = key, CtrlPressed = command, Pressed = pressed };
+                scene.GetViewport().PushInput(press);
+            }
         }
 
         /// <summary>The answer stays out so long that the page says so.</summary>
@@ -837,6 +883,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         private Button Named(string label) => Assert.Single(All<Button>(), button => button.Text == label || button.Name == label ||
             (button.HasMeta("action_label") && button.GetMeta("action_label").AsString() == label));
 
+        public void ClickBesideTheParts() => ClickAt(new(-4, 4.5f, 0));
         public void Select(GpuBodyId part) => ClickAt(scene.World.Parts.Single(item => item.AuthoredId == part).GlobalPosition);
 
         private void ClickAt(Vector3 place)

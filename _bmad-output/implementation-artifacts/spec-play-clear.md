@@ -415,16 +415,22 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
       Typing --> Typing: a digit, Backspace, Delete or an answer
       Typing --> Given: Enter, Tab, Space or a press elsewhere
       Typing --> Idle: Escape. The number that holds is back, and the line says that the typed one is not taken
-      Given --> Marked: after Enter
+      Typing --> Marked: Undo. The same, and the field stays active
+      Typing --> Given: Page Up or Page Down, and then the page does what the key says
+      Marked --> Marked: Undo, Page Up or Page Down. The page does it, or says why not
+      Caret --> Marked: the same
+      Given --> Marked: after Enter, Page Up or Page Down
       Given --> Idle: after Tab, which marks the next number, after a press elsewhere, and after Space, which runs the machine
       Given --> Refused
-      Refused --> Marked: after Enter or Space, and Space does not run
+      Refused --> Marked: after Enter, Space, Page Up or Page Down, and the last three do nothing more
       Refused --> Idle: after Tab or a press elsewhere
       Caret --> Idle: Escape, Tab or a press elsewhere, and nothing is sent
       Marked --> Idle: Escape, Tab or a press elsewhere, and nothing is sent
   ```
 
   Space writes nothing and is Run, as everywhere. In a Run it goes back to building, which drops an open number. Escape takes one step: it leaves the field, and the next Escape does what it does without a field.
+
+  Undo, Redo, Page Up and Page Down never belong to the field. Until 2 January 2027 the field swallowed them: after Enter, Ctrl+Z did not take the number back and nothing said so. A field that is switched off, in a Run or for a part that the lesson has fixed, gives up the keyboard and does not take it at a click, so the page keeps its keys.
 
   A click on a part while a number is being typed gives the number and chooses the part. Only a drag can't begin while the machine still works on the number, and the line says so once the pointer really drags. Until 2 January 2027 it said so at the click too.
 
@@ -444,14 +450,21 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
   **The sentences on the status line.** The line knows of each sentence what it is, and which one it is. That alone decides who may replace whom; no words are compared.
 
-  | Kind | Sentences | A late answer of the machine to a press in a Run, or to Run itself |
+  | Kind | Sentences | What a change or the machine has done, said late |
   |---|---|---|
-  | Told | what can be done next, "Pausing." and what else is on its way, an answer, news such as a solved lesson | replaces it |
+  | Told | what can be done next, "Pausing." and what else is on its way, an answer, a typed number that was dropped, news such as a solved lesson | replaces it |
+  | Where a strand starts | "Rope: choose where it starts.", or what to put down first | replaces it; until then it follows what is found out about the points, also after a wait |
   | Waiting | "This takes longer than usual.", "The last change is still being checked." | replaces it, but if it covers a sentence that the next two rows leave standing, that one comes back instead |
   | Chosen strand | the words of the strand that is chosen | leaves it if the strand was chosen after the press |
-  | Not done | a refusal, the limits of a number, a typed number that was dropped, what waited and is not done | leaves it if it was said after the press |
+  | Not done | a refusal, the limits of a number, what waited and is not done | leaves it if it was said after the press |
 
-  "The press" is the last one that asked the machine for something. For Run it is the press itself, not the later moment at which its turn comes. A new sentence of any other source replaces every kind, with two exceptions: the goal and fallen parts wait behind "Not done", and a waiting sentence is said once and then leaves every newer one. When the words about a number stop holding, they don't come back from under a waiting sentence either.
+  "The press" is the last one that asked the machine for something. For Run it is the press itself, not the later moment at which its turn comes. Who says a sentence decides how it is said:
+
+  - **What a change or the machine has done** asks the line first. That is the answer to Run or to a press in a Run, and the words of a change that was asked for before Run: a connection, an Undo, a new difficulty, "Started again.", "Loaded." The last column says when it is not said. This is the ordinary way: whatever does not say otherwise asks.
+  - **The answer to the press of this moment, and news that must stand,** is always said: a refusal, the words of a clicked strand, "Going back to building.", the end of a Run, a machine that stopped. News can wait before it is said: the goal and fallen parts wait behind "Not done".
+  - **A waiting sentence** is said once and then leaves every newer one.
+
+  The sentence under a waiting one is forgotten as soon as the player's next action is answered on the line, so it does not come back after he has moved on. A change that ends while Run still waits is no action of his and leaves it there. When the words about a number stop holding, they don't come back from under a waiting sentence either. What the browser says of a Save takes the place of the words under which it was asked for, but not of a reason that is newer than Run.
 
   ```mermaid
   stateDiagram-v2
@@ -460,15 +473,17 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
       Newer: Chosen strand or Not done, newer than the press
       Waits: Waiting
       Answered: Told. What the machine has done
+      Asked --> Asked: a change from before Run is done and says so
       Asked --> Waits: the answer is late
-      Newer --> Waits: the answer is late
+      Newer --> Waits: the answer is late, and the newer sentence is covered
       Asked --> Newer: the player chooses a strand, or asks for what can't be done
-      Waits --> Newer: the same
+      Waits --> Newer: the same, and what was covered is forgotten
+      Newer --> Asked: the strand is let go
       Waits --> Asked: the next press
       Asked --> Answered: the answer
       Waits --> Answered: the answer, and nothing newer is covered
       Waits --> Newer: the answer, and a newer sentence is covered
-      Newer --> Newer: the answer
+      Newer --> Newer: the answer, or a change from before Run
       Newer --> Asked: the next press
   ```
 

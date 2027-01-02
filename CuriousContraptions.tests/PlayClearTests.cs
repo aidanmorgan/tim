@@ -455,6 +455,152 @@ public sealed partial class PalettePlacementTests
         void ChooseMotor() => Press(scene, OnPage(scene, scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(2)).Position));
     });
 
+    /// <summary>A key as the browser sends it, with its letter also where Ctrl or Command is held, to whatever has the keyboard.</summary>
+    private void StrikeKey(Workshop scene, Key code, bool control = false, bool command = false, bool held = false)
+    {
+        foreach (var pressed in new[] { true, false })
+        {
+            using var key = new InputEventKey
+            {
+                Keycode = code, PhysicalKeycode = code, Unicode = code is >= Key.A and <= Key.Z ? (long)code + 32 : 0, Pressed = pressed,
+                CtrlPressed = control, MetaPressed = command
+            };
+            Send(key);
+            for (var frame = 0; held && pressed && frame < 30; frame++) scene._Process(.016);
+        }
+        Frame(scene);
+    }
+
+    /// <summary>After Enter Undo takes the number back, with Ctrl and with Command. failure: the field swallows the key, the Battery keeps 1250
+    /// and nothing says so.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UndoAfterEnterTakesTheNumberBack(bool control) => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1250\n");
+        Assert.Equal((1250f, true), (CapacityOf(scene), field.HasFocus()));
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal(3600f, CapacityOf(scene));
+    });
+
+    /// <summary>Undo drops a number that is typed and not given, and the field waits for another. failure: 1280 stays, or the page takes back
+    /// the change before it. Control: the next Undo is the page's.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UndoDropsWhatIsTypedInANumber(bool control) => WithABattery((scene, client, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1280");
+        var edits = client.EditCount;
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal(("3600", "3600", true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+        Assert.Equal("The typed number is not taken.", Status(scene));
+        Assert.Equal((3600f, edits), (CapacityOf(scene), client.EditCount));
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal("There is nothing to undo.", Status(scene));
+    });
+
+    /// <summary>Page Up and Page Down change the depth also while its field has the keyboard, and give what is typed first. failure: they only
+    /// move the caret.</summary>
+    [Theory]
+    [InlineData("1\n", Key.Pageup, "1.5")]
+    [InlineData("1\n", Key.Pagedown, "0.5")]
+    [InlineData("1", Key.Pageup, "1.5")]
+    [InlineData("1", Key.Pagedown, "0.5")]
+    public void TheDepthKeysWorkInANumber(string typed, Key key, string depth) => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var field = DepthFieldByMouse(scene);
+        TypeLetters(scene, typed);
+        StrikeKey(scene, key);
+        Assert.Equal((depth, depth, true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+    });
+
+    /// <summary>Opens the menu and double-clicks the number of the depth.</summary>
+    private LineEdit DepthFieldByMouse(Workshop scene)
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        Godot.Input.EmulateTouchFromMouse = false;
+        ClickOnce(scene, Middle(field), true);
+        return field;
+    }
+
+    /// <summary>A depth key after a number that is refused does nothing more, so the line goes on saying why. failure: the Battery moves, and the
+    /// limits are gone before they are read.</summary>
+    [Fact]
+    public void ADepthKeyLeavesTheLimitsOfARefusedNumber() => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "abc\n");
+        var (limits, built) = (Status(scene), scene.World.Construction);
+        TypeLetters(scene, "abc");
+        StrikeKey(scene, Key.Pageup);
+        Assert.Equal((limits, built), (Status(scene), scene.World.Construction));
+        Assert.Equal(("3600", "3600", true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+    });
+
+    /// <summary>In a Run the keys that build give a typed speed and then say why they rest. failure: nothing is said, or the speed is
+    /// lost.</summary>
+    [Theory]
+    [InlineData("9\n", Key.Z)]
+    [InlineData("9\n", Key.Pageup)]
+    [InlineData("9", Key.Pagedown)]
+    public Task TheKeysThatBuildSayWhyTheyRestInANumber(string typed, Key key) => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, "Power");
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        Press(scene, OnPage(scene, scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(2)).Position));
+        var field = Assert.Single(Descendants<LineEdit>(RowOf(scene, "speed")));
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed);
+        StrikeKey(scene, key, control: key == Key.Z);
+        Assert.Equal(("9", "9", "Press Back to building first."), (field.Text, field.GetSelectedText(), Status(scene)));
+    });
+
+    /// <summary>A number that cannot be set leaves the page its keys: in a Run that Space began in its field, and for a part that the lesson has
+    /// fixed. failure: W does not move the view and a digit takes no tool, because a field that takes nothing still has the keyboard.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANumberThatIsOffLeavesThePageItsKeys(bool runs) => InTurn(() => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
+        LineEdit field;
+        if (runs)
+        {
+            field = DepthFieldByMouse(scene);
+            TypeLetters(scene, "1 ");
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+        }
+        else
+        {
+            Godot.Input.EmulateTouchFromMouse = false;
+            var built = scene.World.Construction;
+            Install(scene, built with { Instances = new([.. built.Instances.OfType<WorkshopGenericInstance>().Select(part => part with { Locked = true })]) });
+            Frame(scene);
+            Press(scene, BodyAt(scene, 1));
+            OpenSettings(scene);
+            Frame(scene);
+            field = Descendants<LineEdit>(Choices(scene)).First();
+            ClickOnce(scene, Middle(field), false);
+        }
+        Assert.Equal((false, false), (field.Editable, field.HasFocus()));
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var stood = camera.UnprojectPosition(BenchMiddle);
+        StrikeKey(scene, Key.W, held: true);
+        Assert.True(camera.UnprojectPosition(BenchMiddle).DistanceTo(stood) > 5, "W does not move the view");
+        Strike(scene, Key.Key2, Key.Key2);
+        if (runs) Assert.Equal("Press Back to building first.", Status(scene));
+        else Assert.Equal("Power", ToolTaken(scene));
+    }));
+
     /// <summary>A click on another part gives the typed number and chooses that part, and the line doesn't say to choose again, also when the
     /// button is still down as the machine answers. failure: "Choose again in a moment." under the chosen Motor. Control: a drag that could not
     /// begin says so and moves nothing.</summary>

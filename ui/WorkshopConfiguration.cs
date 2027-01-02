@@ -192,7 +192,7 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                if (accepted) SayDone(StandsStill ? $"{subject} changes when the machine goes on." : $"{subject} changed.");
+                if (accepted) _status.Text = StandsStill ? $"{subject} changes when the machine goes on." : $"{subject} changed.";
                 else TellRefusal(result.Result);
             }
         }

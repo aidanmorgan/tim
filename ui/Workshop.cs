@@ -395,7 +395,7 @@ public partial class Workshop : Node3D
         _mainActions = new HBoxContainer();
         _mainActions.AddThemeConstantOverride("separation", 8);
         _canvas.AddChild(_mainActions);
-        KeepSpaceForRun();
+        KeepKeysForThePage();
         _run = WordButton("▶  Run machine", ToggleRun, true);
         _run.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run);
         _run.CustomMinimumSize = new(56, 48);
@@ -410,6 +410,7 @@ public partial class Workshop : Node3D
         _statusBox = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         _statusBox.AddThemeStyleboxOverride("panel", HintGround());
         (_status, _buttonWords) = (HintLine<StatusLine>("WorkshopStatus"), HintLine<Label>("ButtonWords"));
+        _status.IsNewer = IsNewerThanAsked;
         _buttonWords.Visible = false;
         _canvas.AddChild(_statusBox);
         _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 13, Muted, Vector2.Zero);
@@ -552,15 +553,6 @@ public partial class Workshop : Node3D
     private bool AllowsBenchInput(InputEvent input) => _rotationGizmo is not { Dragging: true } ||
         input is InputEventKey key && (IsUndoShortcut(key) || EditOf(key) is not null);
 
-    /// <summary>Space runs the machine and ends the run. Godot lets it also press the button that has the keyboard, which would choose a part or
-    /// press Run a second time. Enter presses that button.</summary>
-    private static void KeepSpaceForRun()
-    {
-        const string PressesButton = "ui_accept";
-        foreach (var press in InputMap.ActionGetEvents(PressesButton).OfType<InputEventKey>().Where(key => key.Keycode == Key.Space))
-            InputMap.ActionEraseEvent(PressesButton, press);
-    }
-
     /// <summary>The point under the pointer on the front view's upright plane at one depth.</summary>
     private Vector3? WorkPoint(Vector2 screen, float z) =>
         new Plane(Vector3.Back, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
@@ -620,13 +612,13 @@ public partial class Workshop : Node3D
     {
         if (!_rotationGizmo.Begin(_camera, screen, _selected is { } held ? Lowest(held) : 0f)) return false;
         _dragging = _lifting = _orbiting = false;
-        _status.Text = _rotationGizmo.Shown switch
+        _status.Say(_rotationGizmo.Shown switch
         {
             PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
             PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
             PartHandles.Turn => "Drag to turn. Shift snaps; Escape cancels.",
             PartHandles.None or _ => throw new System.Diagnostics.UnreachableException($"Handles of the kind {_rotationGizmo.Shown} cannot be dragged.")
-        };
+        });
         return true;
     }
     /// <summary>The part, chosen by a press at this place, now goes along with the pointer.</summary>
@@ -680,7 +672,7 @@ public partial class Workshop : Node3D
             _dragging = false;
             try { ClearPreview(); RefreshPalette(); RefreshLayers(); }
             catch (Exception recovery) { EngineLog.Error($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
-            _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
+            _status.Say("The part was placed, but it could not be shown. Choose a part to continue.");
         }
         return true;
     }
@@ -753,7 +745,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        if (!HasWordsSinceRun) _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
+        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -768,7 +760,7 @@ public partial class Workshop : Node3D
             if (!result.Applicable) return true;
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false;
-            SayDone(RunningWords);
+            _status.Text = RunningWords;
             return true;
         }
         catch (Exception error)
@@ -802,7 +794,7 @@ public partial class Workshop : Node3D
         try
         {
             var cancelled = await World.CancelPendingWorkshop();
-            if (StillWaits() && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
+            if (StillWaits() && cancelled.Applicable) _status.Say(WorkshopRejectionWords.OfCancel(cancelled.Result));
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (StillWaits()) SayNotDone(failure); }
         finally { _cancelPending = false; }
@@ -858,8 +850,8 @@ public partial class Workshop : Node3D
                 WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
         };
         // It runs or stands because the player asked for that. The end of a Run and a stopped machine are news.
-        if (phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused) SayDone(RunWords(phase));
-        else _status.Text = RunWords(phase);
+        if (phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused) _status.Text = RunWords(phase);
+        else _status.Say(RunWords(phase));
     }
 
     private const string NoMachineRuns = "No machine runs in this phase.";
@@ -897,7 +889,7 @@ public partial class Workshop : Node3D
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
-            _status.Text = WorkshopRejectionWords.Disconnected(LostByReload);
+            _status.Say(WorkshopRejectionWords.Disconnected(LostByReload));
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)
@@ -959,7 +951,7 @@ public partial class Workshop : Node3D
     {
         var storing = _keeper.SaveAsync(machine);
         if (!storing.IsCompleted) _status.Text = "Saving your machine. One moment.";
-        _askedBrowser = _status.Said;
+        _askedBrowser = _status.HasNewerWords ? -1 : _status.Said; // Words that are newer than this Save do not give way to its answer.
         _untoldSaves.Enqueue(machine.Construction);
         var answer = await storing;
         await before;

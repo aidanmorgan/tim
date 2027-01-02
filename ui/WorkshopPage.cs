@@ -11,6 +11,8 @@ internal enum LineKind
 {
     /// <summary>What can be done, what is on its way, an answer or news.</summary>
     Told,
+    /// <summary>Where the strand of the taken tool can start. It follows what is found out about the points.</summary>
+    StrandStart,
     /// <summary>That something takes long.</summary>
     Waiting,
     /// <summary>What the chosen strand is and what can be done with it.</summary>
@@ -23,28 +25,64 @@ internal enum LineKind
 /// answer something new.</param>
 internal readonly record struct LineSentence(string Text, LineKind Kind, int Said);
 
-/// <summary>The status line. It knows of each sentence what it is and which one it is, so that the page never has to read the words.</summary>
+/// <summary>The status line. It knows of each sentence what it is and which one it is, so that the page never has to read the words. What a
+/// change or the machine has done is told, and the line itself leaves a newer sentence then. What answers the press of this moment is
+/// said.</summary>
 public partial class StatusLine : Label
 {
     private int _count;
+    /// <summary>The sentence under the words about a long wait. It is forgotten as soon as anything else stands here.</summary>
+    private LineSentence? _covered;
 
     internal LineSentence Sentence { get; private set; } = new("", LineKind.Told, 0);
     internal int Said => Sentence.Said;
     internal LineKind Kind => Sentence.Kind;
 
+    /// <summary>Whether a sentence answers something that the player has done since he last asked the machine for something.</summary>
+    internal Func<LineSentence, bool> IsNewer { get; set; } = static _ => false;
+    internal bool HasNewerWords => IsNewer(Sentence);
+
+    /// <summary>Tells these words, as <see cref="Tell"/> does.</summary>
     public new string Text
     {
         get => base.Text;
-        set => Say(value, LineKind.Told);
+        set => Tell(value);
     }
 
-    internal void Say(string words, LineKind kind) => PutBack(new(words, kind, ++_count));
+    /// <summary>Tells what a change or the machine does or has done. That can come late, so it leaves a newer sentence, and brings back one that
+    /// the words about a long wait cover. True when it is told.</summary>
+    internal bool Tell(string words, LineKind kind = LineKind.Told)
+    {
+        if (HasNewerWords) return false;
+        if (_covered is { } covered && IsNewer(covered))
+        {
+            PutBack(covered);
+            return false;
+        }
+        Say(words, kind);
+        return true;
+    }
+
+    /// <summary>Says what answers the press of this moment, or news that must stand, whatever stands here.</summary>
+    internal void Say(string words, LineKind kind = LineKind.Told)
+    {
+        var covered = kind != LineKind.Waiting ? null : Kind == LineKind.Waiting ? _covered : Sentence;
+        PutBack(new(words, kind, ++_count));
+        _covered = covered;
+    }
 
     /// <summary>Shows a sentence that stood here before. It is still the same one.</summary>
     internal void PutBack(LineSentence sentence)
     {
+        _covered = null;
         base.Text = sentence.Text;
         Sentence = sentence;
+    }
+
+    /// <summary>This sentence holds no more, so it does not come back from under the words about a long wait.</summary>
+    internal void Forget(LineSentence? sentence)
+    {
+        if (_covered == sentence) _covered = null;
     }
 }
 

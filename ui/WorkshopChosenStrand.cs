@@ -262,6 +262,7 @@ public partial class Workshop
         if (_cutState.Text != words) _cutState.Text = words;
         (_cutButton.Visible, _cutState.Visible) = (state == RopeCut.Offered, words.Length > 0);
         var cut = (state, StandsStill);
+        if (_status.Kind == LineKind.Waiting) return; // The words of the strand can come back from under it.
         if (cut != _cutTold && _inRun && _strand is { } strand && _status.Kind == LineKind.ChosenStrand) TellOfStrandInRun(strand);
         _cutTold = cut;
     }
