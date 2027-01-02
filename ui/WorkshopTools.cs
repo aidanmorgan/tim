@@ -35,7 +35,6 @@ public partial class Workshop
             if (!StepBack()) CancelTool();
             return;
         }
-        _tools.LetGo();
         _reason = null;
         SayNotDone(WaitingDropped);
     }
@@ -87,16 +86,20 @@ public partial class Workshop
     }
 
     /// <summary>Takes a tool, or puts it away when it is taken already.</summary>
-    private void ChooseConnectionTool(WorkshopConnectionDomain domain) => AskToBuild(() =>
+    private void ChooseConnectionTool(WorkshopConnectionDomain domain)
     {
-        if (!_tools.Shown.Contains(domain)) return;
-        var again = _tools.Taken == domain;
-        CancelTool();
-        if (again) return;
-        _openingWords = null;
-        _tools.Take(domain);
-        SayWhatCanBeDone();
-    });
+        PutStrandDown();
+        AskToBuild(() =>
+        {
+            if (!_tools.Shown.Contains(domain)) return;
+            var again = _tools.Taken == domain;
+            CancelTool();
+            if (again) return;
+            _openingWords = null;
+            _tools.Take(domain);
+            SayWhatCanBeDone();
+        });
+    }
 
     /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>
     private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit focused && focused.IsEditing();

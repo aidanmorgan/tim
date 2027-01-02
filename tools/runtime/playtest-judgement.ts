@@ -32,7 +32,7 @@ const preparing = plain('The machine is still being prepared');
  *  of the page too, and is no fault. */
 export const saysNoRun = (line: string): boolean => saysFault(line) && !plain(line).includes(preparing);
 
-/** Whether the game says that it made the connection (ui/WorkshopConnections.cs). A refusal can end in "nothing was connected". */
+/** Whether the game says that it made the connection (ui/StrandEdits.cs). A refusal can end in "nothing was connected". */
 export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(line);
 
 /** The two ends of a connection, in the order in which the line names them. */

@@ -95,6 +95,40 @@ public sealed class KnotTests
         Assert.InRange(Place(shared.Committed, 3).Y - light, heavy - Place(shared.Committed, 1).Y - Still, heavy - Place(shared.Committed, 1).Y + Still);
     }
 
+    /// <summary>S11. The stored answers of "A helping weight" and "The long way round" in content/puzzles.json. Both are planned lessons, which
+    /// the catalogue does not open yet, so the machine is built here. They give the middle of a Weight, and its place is now that of its
+    /// base: 0.16 m lower at 1 kg and 0.28 m at 4 kg. failure: the sections over the two
+    /// pulleys are ropes of their own, the heavy weight hangs still, and the small load never reaches the switch above it. Control: the
+    /// same machine without the middle leg, where nothing pulls the load up.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(2f)]
+    public async Task ARopeLessonLightsItsLampWithItsStoredAnswer(float heavyDepth)
+    {
+        const ulong load = 1, left = 2, right = 3, heavy = 4, lamp = 6;
+        var upsideDown = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("switch"), new(5), -2, 3.2f, 0, 0, 0, 1, 0);
+        var machine = Joined(Machine(WeightTests.Placed(load, -2, .84, 0, 1),Part("pulley", left, -2, 6), Part("pulley", right, 2, 6, heavyDepth),
+            WeightTests.Placed(heavy, 2, 4.72, heavyDepth, 4), upsideDown, Part("lamp", lamp, 5, 1)),
+            Rope(load, left), Rope(left, right), Rope(right, heavy), (At(5, "ActivationOut"), At(lamp, "ActivationIn")));
+        var middle = Assert.Single(machine.Connections, link => link.Source.Value == left && link.Target.Value == right);
+
+        Assert.True(await Lights(machine));
+        Assert.False(await Lights(machine with { Connections = machine.Connections.Without(middle) }));
+
+        static async Task<bool> Lights(WorkshopConstruction machine)
+        {
+            var signal = machine.Instances.Identities[new(lamp)].Signals[new("signal")].Node;
+            await using var world = await WorkshopIntegrationHarness.Running(machine);
+            for (var tick = 0; tick < 1200; tick++) // 10 s.
+            {
+                await world.Advance(1);
+                for (var i = 0; i < world.Committed.Activations.Count; i++)
+                    if (world.Committed.Activations[i] is { Phase: ActivationPhase.Latched } row && row.Node == signal) return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>S10. failure: a machine behaves otherwise after it is laid again in another order, because its ropes are worked out in the
     /// order in which they were laid.</summary>
     [Fact]

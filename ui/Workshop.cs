@@ -450,7 +450,11 @@ public partial class Workshop : Node3D
     }
     private void ChooseTool(PartId id)
     {
-        if (!CanEdit) return;
+        PutStrandDown();
+        AskToBuild(() => TakePart(id));
+    }
+    private void TakePart(PartId id)
+    {
         _tools.PutAway();
         CancelPosePreview();
         ClearPreview();
@@ -703,11 +707,11 @@ public partial class Workshop : Node3D
     /// <summary>Whether the player is building and has not asked for a Run either.</summary>
     private bool BuildsUnasked => Builds && !IsMachineShown;
     /// <summary>Whether Undo has something to take back, or may have it once what is under way is done.</summary>
-    private bool TakesUndo => BuildsUnasked && (_undo.Count > 0 || !_line.IsEmpty);
+    private bool TakesUndo => BuildsUnasked && (_undo.Count > 0 || !_line.IsEmpty || _tools.Hand is { Legs.IsEmpty: false });
     private void Undo() => UndoAsync();
     internal Task<bool> UndoAsync()
     {
-        _tools.LetGo();
+        PutStrandDown();
         return AskToBuild(UndoLastAsync);
     }
     private async Task<bool> UndoLastAsync()
@@ -727,7 +731,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
+        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, StrandOf);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -905,9 +909,14 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save() => Ask(press =>
+    private void Save()
     {
-        _tools.LetGo();
+        PutStrandDown();
+        Ask(_ => SaveBenchAsync());
+    }
+
+    private Task<bool> SaveBenchAsync()
+    {
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         else if (World.Construction.Instances.Count == 0) SayNotDone("The bench is empty, so nothing was saved.");
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
@@ -919,7 +928,7 @@ public partial class Workshop : Node3D
             return NoteSaveAsync();
         }
         return Task.FromResult(true);
-    });
+    }
 
     /// <summary>The last Save until its answer is given.</summary>
     private Task _storing = Task.CompletedTask;

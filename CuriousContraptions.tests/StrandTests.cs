@@ -41,9 +41,9 @@ public sealed partial class PalettePlacementTests
         return Assert.Single(Marks(scene, tool), mark => mark.At.DistanceTo(stands) < 1);
     }
     private static string[] Names(Workshop scene) => [.. Drawing(scene).Paints.OfType<BenchWords>().Select(words => words.Words)];
-    /// <summary>Where the strand in hand reaches to, or nothing.</summary>
+    /// <summary>Where the strand in hand reaches to, or nothing. Its last piece is drawn last.</summary>
     private static Vector2? StrandEnd(Workshop scene, string tool) => Drawing(scene).Paints.OfType<BenchLine>()
-        .Where(line => line.Colour == ColourOf(tool) && line.Line.Length == 2).Select(line => (Vector2?)line.Line[1]).SingleOrDefault();
+        .Where(line => line.Colour == ColourOf(tool) && line.Line.Length == 2).Select(line => (Vector2?)line.Line[1]).LastOrDefault();
 
     /// <summary>Puts these parts on the bench, with the identities 1, 2 and so on.</summary>
     private void Lay(Workshop scene, params (string Part, float X, float Y)[] parts)

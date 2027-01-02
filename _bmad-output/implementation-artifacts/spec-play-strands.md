@@ -329,10 +329,23 @@ Native, real page and real engine.
 - **S8** A pulley is added to a rope and taken out: the rope has its two ends each time. A weight tied into it makes two sections; "Take out" joins them; at a knot of three sections it is not offered.
 - **S9** A Motor and a Rack drive alone: with the belt in hand neither is lit as fitting, and a press says that both give.
 - **S10** The same machine laid in another order gives the same routes. Save, load and Reset give it back.
-- **S11** "A helping weight" and "The long way round" are solved by their stored answers as before.
+- **S11** "A helping weight" and "The long way round" are solved by their stored answers. Both lessons are planned, so the game does not open them yet, and their content still has the earlier form. The test builds their machines from it, with each Weight's stored middle turned into the place of its base.
 - **S12** Undo pressed with two legs laid over pulleys and the strand still in hand leaves the machine as it was before the rope. Run pressed there starts with the open rope laid. Save pressed there holds the open rope.
 
-In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8, and both rope lessons.
+| Row | Test | Stage |
+| :--- | :--- | :--- |
+| S1 | `FourClicksLayOneRopeOverTwoPulleys`, `ARopeGoesOnOverPulleysUntilAPartHoldsIt` | 3 |
+| S2 | `AWeightIsHungUnderAWeightWithoutABreak`, `AQuickDoubleClickGoesOnFromTheKnot`; the two cuts in `KnotTests.AWeightUnderAWeightHangsByASectionOfItsOwn` | 1, 3 |
+| S3 | `KnotTests.ManyRopesHoldOneWeightBetweenThem`, `KnotTests.OneAnchorHoldsThreeWeights` | 1 |
+| S4 | `KnotTests.AWeightUnderAWeightHangsByASectionOfItsOwn` | 1 |
+| S5 | `ARopePutAwayAtAPulleyHoldsNothingUntilItGoesOn`; that the open rope is dashed comes with stage 6 | 3 |
+| S6 | `OneRopeOfARowIsTakenAwayAlone` | 2 |
+| S7, S8, S9 | Not built yet | 4, 5 |
+| S10 | `KnotTests.TheOrderOfLayingDoesNotChangeTheRopes` | 1 |
+| S11 | `KnotTests.ARopeLessonLightsItsLampWithItsStoredAnswer` | 3 |
+| S12 | `ARopeLeavesTheHandAtAPulley` | 3 |
+
+In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8. Both rope lessons join them once the game opens those lessons.
 
 `RopeTopology` is shared by all, so one full local round runs at the end.
 

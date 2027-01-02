@@ -34,9 +34,17 @@ public partial class Workshop
     private void JudgePoints(WorkshopConnectionDomain? taken)
     {
         var before = (_offers, _offers?.Count, _starts, _starts?.Count);
-        if (_tools.Held is { } held)
+        if (_tools.Hand is { } hand)
         {
-            if (_offers?.IsFor(World.Construction, held) != true) _offers = new(_core.Supply, World.Construction, held);
+            _offers = OffersFor(hand);
+            if (_offers.Refusal is { } refusal)
+            {
+                // Another change has taken the room of a leg that the page alone knows. The strand goes back to the last one that fits.
+                SayNotDone(WhyRefused(refusal));
+                hand = hand with { Legs = _offers.Legs };
+                _tools.Hold(hand);
+                _offers = OffersFor(hand);
+            }
             _offers.Judge(JudgingTime);
         }
         else
@@ -145,72 +153,39 @@ public partial class Workshop
     }
 
     /// <summary>What the player can do with the strand in hand.</summary>
-    private string HeldWords(ConnectionEnd held, WorkshopConnectionDomain domain) => RunsOver(held)
-        ? GoesOnWords(held) : $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
+    private string HeldWords(StrandHand hand, WorkshopConnectionDomain domain) => RunsOver(hand)
+        ? GoesOnWords(hand.End) : $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
 
     private string GoesOnWords(ConnectionEnd held) => $"The rope runs over {TitleOf(held.Part)}. Choose where it goes on. Escape leaves the end loose.";
 
     /// <summary>The answer to a press on the point, or the part, where the strand in hand begins.</summary>
-    private string WordsAtItsStart(ConnectionEnd held) => RunsOver(held) ? GoesOnWords(held)
+    private string WordsAtItsStart(StrandHand hand) => RunsOver(hand) ? GoesOnWords(hand.End)
         : "This is where it begins. Choose where it ends. Escape puts it away.";
 
-    /// <summary>What has become of the strand that the player has put away.</summary>
-    private string PutAwayWords(ConnectionEnd held, WorkshopConnectionDomain domain) => RunsOver(held)
-        ? $"{LooseWords(LooseEndsOf(World.Construction.Connections.First(link => IsEndOf(link, held))), held)} Click {TitleOf(held.Part)} to go on."
+    /// <summary>What has become of the strand without a leg that the player has put away.</summary>
+    private string PutAwayWords(ConnectionEnd start, WorkshopConnectionDomain domain) => IsOpenEnd(start)
+        ? LooseWords(LooseEndsOf(World.Construction.Connections.First(link => IsEndOf(link, start))), start) + ClickToGoOn(start)
         : $"The {ConnectionKinds.Of(domain).Strand} is put away. Choose where a new one starts.";
 
-    /// <summary>Puts the strand in hand and the names away. False when there was neither.</summary>
-    private bool PutStrandAway(WorkshopConnectionDomain domain)
-    {
-        if (_tools.Held is null && _tools.Named is null) return false;
-        var words = _tools.Held is { } held ? PutAwayWords(held, domain) : null;
-        _tools.LetGo();
-        _reason = null;
-        if (words is null) SayWhatCanBeDone();
-        else _status.Text = words;
-        return true;
-    }
-
-    /// <summary>Whether the strand in hand is a rope that already lies over the guide where it goes on.</summary>
-    private bool RunsOver(ConnectionEnd held) => World.Construction.Connections.Any(link => IsEndOf(link, held)) && IsGuide(held);
+    private string ClickToGoOn(ConnectionEnd end) => $" Click {TitleOf(end.Part)} to go on.";
 
     private bool IsGuide(ConnectionEnd end) => IsGuide(World.Construction.Instances.Single(part => part.Id == end.Part).PartId, end.Socket);
 
     private static bool IsEndOf(WorkshopConnection link, ConnectionEnd end) =>
         new ConnectionEnd(link.Source, link.Output) == end || new ConnectionEnd(link.Target, link.Input) == end;
 
-    /// <summary>Connects the two points. A rope that has reached a guide with a free side goes on from there in the hand that laid it, unless
-    /// the player has begun something else in the meantime.</summary>
-    /// <param name="handAsLeft">The state of the hand after the press that asked for this.</param>
-    private async Task<bool> LayAsync(ConnectionEnd held, WorkshopConnection link, int handAsLeft)
-    {
-        _ropeGrew = false;
-        ConnectionEnd source = new(link.Source, link.Output), target = new(link.Target, link.Input);
-        if (!await JoinAsync(new ConnectionPair(source, target))) return false;
-        if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
-        var reached = held == source ? target : source;
-        var loose = LooseEndsOf(link);
-        if (loose.Contains(reached) && _tools.Changes == handAsLeft && _line.Next is null && CanEdit)
-        {
-            _tools.Hold(reached);
-            _status.Text = _ropeGrew ? $"{RopeGrew} {BuildStatus}" : BuildStatus;
-        }
-        else if (loose.Length > 0) _status.Text += " " + LooseWords(loose, reached);
-        return true;
-    }
-
     /// <summary>The ends of the rope with this leg that lie at a guide, where nothing holds them.</summary>
     private ConnectionEnd[] LooseEndsOf(WorkshopConnection leg)
     {
-        var rope = RopeWith(leg) ?? throw new InvalidOperationException("The rope is not on the bench.");
+        var rope = RopeWith(leg, World.Construction) ?? throw new InvalidOperationException("The rope is not on the bench.");
         return [.. new[] { rope.Attachments[0], rope.Attachments[^1] }.Select(end => new ConnectionEnd(end.Body, end.Socket)).Where(IsGuide)];
     }
 
-    /// <summary>The rope with this leg, from end to end; null when the machine on the bench has no such leg.</summary>
-    private RopeTopology.Route? RopeWith(WorkshopConnection leg)
+    /// <summary>The rope with this leg, from end to end; null when this machine has no such leg.</summary>
+    private RopeTopology.Route? RopeWith(WorkshopConnection leg, WorkshopConstruction machine)
     {
-        var parts = World.Construction.Instances.ToDictionary(part => part.Id, part => part.PartId);
-        return RopeTopology.Compile(World.Construction.Connections, end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
+        var parts = machine.Instances.ToDictionary(part => part.Id, part => part.PartId);
+        return RopeTopology.Compile(machine.Connections,end => World.Registry.Ports.Attachment(parts[end.Body], end.Socket))
             .SingleOrDefault(route => route.Spans.Any(span => span.Joins(leg)));
     }
 

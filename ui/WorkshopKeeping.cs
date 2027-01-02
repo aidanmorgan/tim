@@ -192,7 +192,7 @@ public partial class Workshop
 
     private void StartAgain()
     {
-        _tools.LetGo();
+        PutStrandDown();
         AskToBuild(StartAgainAsync);
     }
 

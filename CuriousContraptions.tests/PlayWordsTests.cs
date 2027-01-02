@@ -548,7 +548,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 3, "Tie"));
         Press(scene, SocketAt(scene, 4, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Pulley to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight.", Status(scene));
         MoveTo(scene, EmptyBench(scene));
         Assert.Null(StrandEnd(scene, "Rope"));
     });
@@ -564,12 +564,12 @@ public sealed partial class PalettePlacementTests
         LayPulleys(scene);
         if (dragsFirst) Drag(scene, SocketAt(scene, 1, "Tie"), SocketAt(scene, 2, "Tie"));
         else { Press(scene, SocketAt(scene, 1, "Tie")); Press(scene, SocketAt(scene, 2, "Tie")); }
-        Assert.Equal([(1ul, 2ul)], Legs(scene));
+        Assert.Equal("The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.", Status(scene));
         for (var from = 2ul; from < 4; from++)
             if (dragsOn) Drag(scene, SocketAt(scene, from, "Tie"), SocketAt(scene, from + 1, "Tie"));
             else Press(scene, SocketAt(scene, from + 1, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Pulley to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight.", Status(scene));
     });
 
     /// <summary>The same for a wire that a click has begun. failure: the player clicks a battery, then drags from it to the motor, and nothing
@@ -595,7 +595,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
         Strike(scene, Key.Escape, Key.Escape);
-        Assert.Equal("Both ends are still loose. Click Pulley to go on.", Status(scene));
+        Assert.Equal("Connected: Pulley to Pulley. Both ends are still loose. Click Pulley to go on.", Status(scene));
     });
 
     /// <summary>W11, a rope that is left at a Pulley. failure: nothing says that the end hangs loose, or the player cannot go on from there.</summary>
@@ -608,7 +608,7 @@ public sealed partial class PalettePlacementTests
         foreach (var part in new ulong[] { 1, 2, 3 }) Press(scene, SocketAt(scene, part, "Tie"));
         if (byEscape) Strike(scene, Key.Escape, Key.Escape);
         else Press(scene, EmptyBench(scene));
-        Assert.Equal("The rope ends loose at Pulley. Click Pulley to go on.", Status(scene));
+        Assert.Equal("Connected: Weight to Pulley. The rope ends loose at Pulley. Click Pulley to go on.", Status(scene));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
         MoveTo(scene, EmptyBench(scene));
         Assert.Null(StrandEnd(scene, "Rope"));
@@ -655,12 +655,14 @@ public sealed partial class PalettePlacementTests
             TakeTool(scene, "Rope");
             Press(scene, SocketAt(scene, 1, "Tie"));
             machine.HoldNextAcknowledgement = true;
-            Press(scene, SocketAt(scene, 2, "Tie"));
+            Press(scene, SocketAt(scene, 3, "Tie"));
+            Press(scene, SocketAt(scene, 1, "Tie"));
+            Press(scene, SocketAt(scene, 2, "Tie")); // This rope would go on from here, but it waits for the one before it.
             Assert.Empty(scene.World.Construction.Connections);
             Strike(scene, Key.Key2, Key.Key2);
             machine.ReleaseAcknowledgement();
             Frame(scene);
-            Assert.Single(scene.World.Construction.Connections);
+            Assert.Equal([(1ul, 2ul), (1ul, 3ul)], Legs(scene));
             Assert.Equal("Power", ToolTaken(scene));
             MoveTo(scene, EmptyBench(scene));
             Assert.Null(StrandEnd(scene, "Rope"));
@@ -669,15 +671,18 @@ public sealed partial class PalettePlacementTests
             Press(scene, SocketAt(scene, 5, "PowerIn"));
             Frame(scene);
             Assert.Equal("Connected: Battery to Electric motor.", Status(scene));
-            Assert.Equal([WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical], scene.World.Construction.Connections.Select(link => link.Domain));
+            Assert.Equal([WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical],scene.World.Construction.Connections.Select(link => link.Domain));
         });
     });
 
-    public enum WayOutOfTheHand { AnotherTool, APart, Undo, Save, Run, Escape }
+    public enum WayOutOfTheHand { AnotherTool, APart, Undo, Save, Run, Escape, Load, Lesson }
 
-    /// <summary>W11, each thing that ends a rope at a Pulley. failure: the rope stays at the pointer while the player does something else, or
-    /// the leg that he has laid is lost with it.</summary>
+    /// <summary>S12, each thing that ends a rope at a Pulley. What is laid of it is the page's own until then. failure: the rope stays at the
+    /// pointer while the player does something else; the Run or the save knows nothing of its legs; Undo takes back the last part with them;
+    /// or they follow the player to another machine.</summary>
     [Theory]
+    [InlineData(WayOutOfTheHand.Load)]
+    [InlineData(WayOutOfTheHand.Lesson)]
     [InlineData(WayOutOfTheHand.AnotherTool)]
     [InlineData(WayOutOfTheHand.APart)]
     [InlineData(WayOutOfTheHand.Undo)]
@@ -693,11 +698,15 @@ public sealed partial class PalettePlacementTests
             scene.JudgingTime = TimeSpan.FromMinutes(1);
             PlaceAt(scene, new("weight"), new(-4, 3, 0));
             PlaceAt(scene, new("pulley"), new(-1.5f, 5, 0));
+            PlaceAt(scene, new("pulley"), new(1.5f, 5, 0));
+            if (way == WayOutOfTheHand.Load) Action(scene, "Save");
+            var before = scene.World.Construction;
             var parts = scene.World.Parts.Select(part => part.AuthoredId.Value).Order().ToArray();
             TakeTool(scene, "Rope");
             foreach (var part in parts) Press(scene, SocketAt(scene, part, "Tie"));
             MoveTo(scene, EmptyBench(scene));
             Assert.NotNull(StrandEnd(scene, "Rope")); // Control: until then it follows the pointer.
+            AssertBuiltAs(before, scene);
             switch (way)
             {
                 case WayOutOfTheHand.AnotherTool: TakeTool(scene, "Power"); break;
@@ -706,14 +715,21 @@ public sealed partial class PalettePlacementTests
                 case WayOutOfTheHand.Save: Action(scene, "Save"); break;
                 case WayOutOfTheHand.Run: RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed); break;
                 case WayOutOfTheHand.Escape: Strike(scene, Key.Escape, Key.Escape); break;
+                case WayOutOfTheHand.Load: LoadFirst(scene); break;
+                case WayOutOfTheHand.Lesson: Open(scene, new("domino_effect")); break;
                 default: throw new ArgumentOutOfRangeException(nameof(way));
             }
             MoveTo(scene, EmptyBench(scene));
             Assert.Null(StrandEnd(scene, "Rope"));
-            (ulong, ulong)[] laid = way == WayOutOfTheHand.Undo ? [] : [(parts[0], parts[1])]; // Undo takes the leg back that was laid last.
+            (ulong, ulong)[] laid = way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load or WayOutOfTheHand.Lesson ? [] : [(parts[0], parts[1]), (parts[1], parts[2])];
             Assert.Equal(laid, Legs(scene));
-            Assert.Equal(way == WayOutOfTheHand.Save, store.Bytes.Length > 0);
+            if (way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load) AssertBuiltAs(before, scene);
+            Assert.Equal(way == WayOutOfTheHand.Run ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            if (way == WayOutOfTheHand.Save) Assert.Equal(scene.World.Construction.Connections, SavedIn(store).Connections);
         });
+
+        static WorkshopConstruction SavedIn(MemoryStore store) => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
+            RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, store.Bytes).Construction;
     }
 
     /// <summary>A rope that had to grow while it was led over a Pulley. failure: the words for what comes next stand in the place of the news.</summary>
@@ -727,7 +743,8 @@ public sealed partial class PalettePlacementTests
         TakeTool(scene, "Rope");
         Press(scene, SocketAt(scene, 2, "Tie"));
         Press(scene, SocketAt(scene, 3, "Tie"));
-        Assert.Equal("The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.", Status(scene));
+        Strike(scene, Key.Escape, Key.Escape);
+        Assert.Equal("The rope was too short for this and is longer now. Both ends are still loose. Click Pulley to go on.", Status(scene));
     });
 
     /// <summary>W12, point 15. failure: a floppy disk and a folder, and nobody younger than thirty knows which is which.</summary>

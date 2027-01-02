@@ -195,12 +195,14 @@ public partial class Workshop
     /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
     /// words for the edit; without any the line says what can be done now, so that no older words stand. A rope that had to grow is told
     /// instead.</summary>
-    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null)
+    /// <param name="rowBegan">The machine before a row of edits that this one goes on with. While that is where Undo leads, no step is added.</param>
+    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null,
+        ConstructionRevision? rowBegan = null)
     {
         if (proposed == previous) return false;
         var (followed, grew) = RopeLengths.Follow(_core.Geometry, previous, proposed);
         if (!await SubmitConstruction(followed) || _workshopUiRemoved) return false;
-        PushUndo(previous);
+        if (rowBegan is null || _undo.Count == 0 || _undo[^1].Revision != rowBegan) PushUndo(previous);
         FollowDepth(previous, undo: false);
         _ropeGrew = grew;
         if ((grew ? RopeGrew : said) is { } words) _status.Text = words;

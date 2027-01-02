@@ -88,6 +88,7 @@
         <Compile Include="ui/WorkshopPartWords.cs" />
         <Compile Include="ui/StrandOffers.cs" />
         <Compile Include="ui/StrandEdits.cs" />
+        <Compile Include="ui/WorkshopHand.cs" />
         <Compile Include="ui/StrandPicking.cs" />
         <Compile Include="ui/WorkshopChosenStrand.cs" />
         <Compile Include="ui/StrandStarts.cs" />

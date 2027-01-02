@@ -74,15 +74,17 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(laid, Length(scene.World.Construction), ReadLength);
     });
 
-    /// <summary>The second leg measures the first one again. failure: Undo names the leg that stays, or a leg is laid a second time or cannot be
-    /// taken off because its length is another one now.</summary>
+    /// <summary>The second leg measures the first one again. failure: a leg is laid a second time or cannot be taken off because its length is
+    /// another one now, or Undo names a leg and not the rope.</summary>
     [Fact]
     public Task TheLegsOfARopeAreToldApartByTheirEnds() => OnTheRealMachine(scene =>
     {
         LayRope(scene, RopeBench.OverAPulley);
         var legs = scene.World.Construction.Connections.ToArray();
         Assert.Empty(Undo(scene));
-        Assert.Equal("Undone: Pulley connected to Weight.", Status(scene));
+        Assert.Equal("Undone: Rope anchor connected to Weight.", Status(scene));
+        Assert.Empty(scene.World.Construction.Connections);
+        Ended(scene.LayStrand(legs[0]));
         var alone = Assert.Single(scene.World.Construction.Connections);
         Assert.NotEqual(legs[0], alone);
 
@@ -175,7 +177,9 @@ public sealed partial class PalettePlacementTests
     public Task AStoredRopeThatIsTooShortChangesOnlyWithItsOwnWay() => OnTheRealMachine(scene =>
     {
         LayRope(scene, RopeBench.OverTwoPulleys);
-        Assert.Empty(Undo(scene)); // The Weight, part 4, is free now.
+        var legs = scene.World.Construction.Connections.ToArray();
+        Assert.Empty(Undo(scene));
+        foreach (var leg in legs[..2]) Ended(scene.LayStrand(leg)); // Without the Weight, part 4.
         var tight = scene.World.Construction;
         var stored = Install(scene, tight with { Connections = new([.. tight.Connections.Select(leg => leg with { RopeLength = leg.RopeLength - .3f })]) });
 
@@ -343,14 +347,10 @@ public sealed partial class PalettePlacementTests
         };
         Lay(scene, parts);
         TakeTool(scene, "Rope");
-        for (ulong end = 2; end <= (ulong)parts.Length; end++)
-        {
-            Press(scene, SocketAt(scene, end - 1, "Tie"));
-            Press(scene, SocketAt(scene, end, "Tie"));
-        }
+        for (ulong part = 1; part <= (ulong)parts.Length; part++) Press(scene, SocketAt(scene, part, "Tie"));
+        Strike(scene, Key.Escape, Key.Escape);
+        Strike(scene, Key.Escape, Key.Escape);
         Assert.Equal(parts.Length - 1, scene.World.Construction.Connections.Count);
-        Strike(scene, Key.Escape, Key.Escape);
-        Strike(scene, Key.Escape, Key.Escape);
         return parts.Length;
     }
 

@@ -12,7 +12,7 @@ public partial class Workshop
     /// <summary>What the player can do next while building: with a part in hand, with a strand or a part chosen, with a tool, or with none.</summary>
     private string BuildStatus => _tool is not null ? "Choose a place on the bench."
         : _strand is { } strand ? ChosenWords(strand)
-        : _tools.Taken is { } domain ? _tools.Held is { } held ? HeldWords(held, domain) : StartWords(domain)
+        : _tools.Taken is { } domain ? _tools.Hand is { } hand ? HeldWords(hand, domain) : StartWords(domain)
         : _selected is { } part ? part.Locked ? WorkshopRejectionWords.FixedPart : "Drag the part to slide it, or choose Move or Turn."
         : _openingWords ?? RestingWords;
 

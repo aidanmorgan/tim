@@ -45,7 +45,7 @@ public partial class Workshop
     private PaletteRow CreateRow(PartId part)
     {
         var definition = World.Registry.Definitions[part];
-        var button = Button(definition.Title, () => AskToBuild(() => ChooseTool(part)), icon: WorkshopIcons.Element(definition.IconPath));
+        var button = Button(definition.Title, () => ChooseTool(part), icon: WorkshopIcons.Element(definition.IconPath));
         button.Words = new(definition.Title, "", definition.Description);
         button.SetMeta("part_kind", definition.Id);
         button.CustomMinimumSize = new(0, 42);

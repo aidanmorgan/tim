@@ -122,6 +122,7 @@ internal sealed class ImpactRules
         ["ui/WorkshopGuidance.cs"] = WorkshopArea.Guidance,
         ["ui/WorkshopConnections.cs"] = WorkshopArea.Connections,
         ["ui/StrandEdits.cs"] = WorkshopArea.Connections,
+        ["ui/WorkshopHand.cs"] = WorkshopArea.Connections,
         ["ui/WorkshopConfiguration.cs"] = WorkshopArea.Configuration,
         ["ui/WorkshopAtmosphere.cs"] = WorkshopArea.Configuration,
         ["ui/WorkshopPuzzle.cs"] = WorkshopArea.LevelPicker,

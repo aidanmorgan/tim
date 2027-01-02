@@ -1201,7 +1201,7 @@ public sealed partial class CSharpStaticGateTests
     private static readonly (string Path, string Method)[] EditValidationPaths =
     [
         ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
-        ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
+        ("ui/Workshop.cs", "Workshop.SaveBenchAsync"),("ui/Workshop.cs", "Workshop.LoadSave"),
         ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
         ("ui/StrandEdits.cs", "Workshop.EditStrandsAsync"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),

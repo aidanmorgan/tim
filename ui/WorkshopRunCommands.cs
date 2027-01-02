@@ -166,8 +166,10 @@ public partial class Workshop
         if (_runWishes.IsHeld) { GiveUpRun(); return; }
         if (IsMachineShown) { ResetRun(); return; }
         EndNumbers();
+        if (_workshopUiRemoved || _numberRefused) return;
+        PutStrandDown();
         var run = new RunWish(WorkshopCommandKind.Run);
-        if (_workshopUiRemoved || _numberRefused || !_runWishes.Add(run)) return;
+        if (!_runWishes.Add(run)) return;
         Join(new(nameof(ToggleRun), () => RunAsync(run), _runWishes.Close, OfRun: true));
         ShowMachineControls();
     }

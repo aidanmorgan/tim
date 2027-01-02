@@ -11,8 +11,12 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     /// <summary>Joins these ends, each pair on the machine with those before it.</summary>
-    internal Task<bool> JoinAsync(params ImmutableArray<ConnectionPair> joins) =>
-        EditStrandsAsync([], joins, made => $"Connected: {Sockets.Connected(made.Connections[^1])}.");
+    internal Task<bool> JoinAsync(params ImmutableArray<ConnectionPair> joins) => JoinAsync(joins, null);
+
+    /// <summary>Lays one strand, and names it from end to end.</summary>
+    /// <param name="rowBegan">The machine before the row of ropes that this one goes on with.</param>
+    private Task<bool> JoinAsync(ImmutableArray<ConnectionPair> joins, ConstructionRevision? rowBegan) =>
+        EditStrandsAsync([], joins, made => $"Connected: {Sockets.Connected(StrandOf(made.Connections[^1], made).Whole)}.", rowBegan);
 
     /// <summary>Takes the strand away, a rope with all its legs. One that is gone already is left at that.</summary>
     private async Task<bool> DisconnectAsync(ChosenStrand strand) =>
@@ -22,7 +26,7 @@ public partial class Workshop
     /// <summary>Takes connections away and joins ends, as one change. If one pair does not fit, the page says why and nothing has changed.</summary>
     /// <param name="said">The words for the machine with the change.</param>
     private async Task<bool> EditStrandsAsync(IReadOnlyCollection<WorkshopConnection> without, ImmutableArray<ConnectionPair> joins,
-        Func<WorkshopConstruction, string> said)
+        Func<WorkshopConstruction, string> said, ConstructionRevision? rowBegan = null)
     {
         var previous = World.Construction;
         var answer = ConnectionAdmission.Prepare(_core.Supply, previous, [.. without]).Ask(joins.AsSpan());
@@ -32,7 +36,7 @@ public partial class Workshop
             return false;
         }
         var next = previous with { Connections = new([.. previous.Connections.Except(without), .. answer.Connections]) };
-        if (!await SubmitUndoableConstruction(previous, next, said(next))) return false;
+        if (!await SubmitUndoableConstruction(previous, next, said(next), rowBegan)) return false;
         RefreshSettingsList(); RefreshConnectionArtwork(World.ShownRopes);
         return true;
     }

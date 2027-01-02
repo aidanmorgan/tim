@@ -1996,7 +1996,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **why not now:** the reviews of part 1 are at the hard stop (decision 24aq), and the mark and the click agree.
 - **destination:** PLAY-STRANDS part 2, its first item.
 - **owner:** the implementer of part 2.
-- **status:** open.
+- **status:** repaired in `7a877de1` and `dd82f9ec` on `connect-easily`, not published yet.
 
 <a id="break-it-not-tried"></a>
 
