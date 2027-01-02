@@ -24,4 +24,18 @@ Follows [commit-check-3](spec-commit-check-3.md). Only tools, tests and the comm
 | The round knows every event of the library | `TestRoundTests.TheRoundKnowsEveryEventThatTheLibraryCanWrite` |
 | A file staged while a merge is checked is not in the merge | `CommitHooksTests.AFileStagedWhileAMergeIsCheckedIsNotInTheMerge` |
 
-Before the repair the first two tests failed with `Unknown report line error`.
+Before the repair the first two tests failed with `Unknown report line error`. The case `ErrorMessage` passed before and after, because the stand-in had the same wrong name as the round.
+
+# Checks, 2 January 2027
+
+The merge of commit-check-3, `e3e7204f`, had no conflict. It was ended with `git commit`, so the commit check scored it. On the merged commit `b2363172d74a9a00da633c012b59481be1fb4cbc`, with 0 failed and 0 skipped in each:
+
+| Checks on `b2363172` | Passed |
+|---|---|
+| All six classes of `tools/CodeGate.Tests`, on new logs, run `20270101T235444.2349200Z-c8a6bbdf` | 396 |
+| `TestRoundTests`, `CommitHooksTests`, `RecordOfPassesTests`, `SelectionTests` and `FastSelectionTests`, run `20270101T235706.4697280Z-d1a866b9` | 239 |
+| `PalettePlacementTests`, run `20270102T000138.6083100Z-c47b1346` | 1212 |
+
+The coupling run on the same commit ended with 0 and its canary passed: contract 6823, model 9, intrusive 0, no violation. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/four-1/coupling.txt`.
+
+The commit after it changes only this record and the one of commit-check-3.

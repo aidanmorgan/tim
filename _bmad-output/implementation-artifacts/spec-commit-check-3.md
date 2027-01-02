@@ -86,15 +86,27 @@ Follows [commit-check-2](spec-commit-check-2.md), which removed the export from 
 
 The commit after it, `534deb05`, changes only this record. On that commit 42 classes of five test projects passed, among them the registration and scan classes: 3081 passed, 0 failed, 0 skipped, run `20270101T231805.1634910Z-f54d8cd6`.
 
+**The published commit** is `e3e7204f1271ada8bb5c98b564500f6ba79014f8`: this change, main `74edcf9e` and the film set-ups. Its builds gave no warning.
+
+| Checks on `e3e7204f` | Result |
+|---|---|
+| 49 classes of six test projects, run `20270101T234709.0822210Z-739d566f` | 3545 passed, 0 failed, 0 skipped; 5 deferred browser tests left out |
+| Coupling | contract 6823, model 9, intrusive 0; no violation |
+| Exported pack | holds every file its catalogue names and nothing from outside the game's folders |
+
+The raw output is in `~/.claude/plans/tim-evidence/commit-check-3-2027-01-02/`.
+
+**Approval and push.** The blind and the informed review both gave a Pass, with the SnapshotApproval on exactly `e3e7204f`. It was pushed to main as a fast-forward on `74edcf9e`. GitHub built and deployed that commit to Pages in run 53221295531, build mark 639344467861828513. Status: published, live playtest pending.
+
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 
 **GitHub's build job.** Since `49272c4d` no build uses a shared compiler server, so each compile there starts the compiler anew.
 
-| Step | `e0e4c549`, run 53175727518 | `49272c4d`, run 53178830418 |
-|---|---|---|
-| C# static gate | 462 s | 737 s |
-| Publish production browser bundle | 705 s | 865 s |
-| Other steps | 67 s | 86 s |
-| Whole job | 20 min 36 s | 28 min 12 s |
+| Step | `e0e4c549`, run 53175727518 | `49272c4d`, run 53178830418 | `e3e7204f`, with this change, run 53221295531 |
+|---|---|---|---|
+| C# static gate | 462 s | 737 s | 386 s |
+| Publish production browser bundle | 705 s | 865 s | 761 s |
+| Other steps | 67 s | 86 s | 77 s |
+| Whole job | 20 min 36 s | 28 min 12 s | 20 min 24 s |
 
-One run each, so the missing server fits the numbers but is not proven as the cause. On the development machine the builds took 240 s with a server of their own and 408 s without. Nothing else runs on GitHub's machine, so one server for the job disturbs nobody. **The first run on GitHub decides:** the change has failed if those two steps do not get shorter, or if the publish step is killed.
+One run each, so the missing server fits the numbers but is not proven as the cause. On the development machine the builds took 240 s with a server of their own and 408 s without. Nothing else runs on GitHub's machine, so one server for the job disturbs nobody. **The first run on GitHub was to decide:** the change would have failed if those two steps had not got shorter than in run 53178830418, or if the publish step had been killed. Both got shorter and neither was killed, so the change met its condition.
