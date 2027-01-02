@@ -163,7 +163,8 @@ public partial class Workshop
             throw new WorkshopEditRejectedException(WorkshopEditRejection.IdentityExhausted, WorkshopRejectionWords.MachineFull);
         return (level.IsAuthored
             ? PuzzleCatalogue.Create(_core.Supply, _bundle, level, now.Revision, now.Settings, _nextId, precision)
-            : new(now.Revision, now.Settings with { RunLength = RunLength.Default }, WorkshopInstances.Empty), new(_nextId.Value + count));
+            : new(now.Revision, now.Settings with { RunLength = RunLength.Default }, WorkshopInstances.Empty,
+                Atmosphere: PuzzleCatalogue.AtmosphereAtFirst(level)), new(_nextId.Value + count));
     }
 
     /// <summary>Whether the level stands on the bench as it was at first. The difficulty is the player's choice and no change.</summary>
@@ -181,8 +182,8 @@ public partial class Workshop
 
     private bool IsAsAtFirst(WorkshopConstruction machine)
     {
-        if (machine.Connections.Count > 0 || machine.Atmosphere != AtmospherePreset.Standard) return false;
         var level = machine.Puzzle.Id;
+        if (machine.Connections.Count > 0 || machine.Atmosphere != PuzzleCatalogue.AtmosphereAtFirst(level)) return false;
         var count = level.IsAuthored ? PuzzleCatalogue.Definition(level).Placements.Length : 0;
         if (machine.Instances.Count != count || count == 0) return machine.Instances.Count == count;
         // The parts of a level have identities in a row, so the machine's first one gives those that they would have.
@@ -242,6 +243,7 @@ public partial class Workshop
     {
         if (!ShowsRefusal) TellFallenParts();
         NoteWhatStands();
+        NoteRest();
         if (!ShowsRefusal) TellGoal();
         if (_ringed != Marked) ShowRing();
         NoteWhatStands();

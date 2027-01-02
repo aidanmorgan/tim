@@ -56,7 +56,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
     ImmutableArray<AuthoredPlacement> Placements, ImmutableArray<AuthoredPlacement> Solution,
     ImmutableArray<AuthoredConnection> SolutionConnections, ImmutableArray<AuthoredInventory> Inventory,
     AuthoredGoal Goal, AuthoredGoalTarget GoalTarget, bool ConnectionsAllowed, PuzzlePresentation Presentation, AssistanceProfile Primary,
-    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary, RunLength RunLength,
+    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary, RunLength RunLength, AtmospherePreset Atmosphere,
     AuthoredSlot? InteractionTarget = null)
 {
     internal ImmutableArray<IWorkshopInstance> CreateInstances(IBundleServices bundle, GpuBodyId first, PuzzlePrecision precision)
@@ -92,7 +92,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
             InteractionTarget: interactionBody);
         var connections = new WorkshopConnections(SolutionConnections.Select(row =>
             new WorkshopConnection(ids[row.Source], row.Output, ids[row.Target], row.Input, row.Domain)).ToArray());
-        return new(revision, settings with { RunLength = RunLength }, new(instances), puzzle, connections);
+        return new(revision, settings with { RunLength = RunLength }, new(instances), puzzle, connections, Atmosphere: Atmosphere);
     }
 
     internal PartInventoryDictionary InventoryRows() =>
@@ -145,7 +145,7 @@ internal static class PuzzleDefinitionReader
         var fields = PuzzleContentReader.Fields(entry.Declaration, where);
         var runLength = ParseRunLength(fields, where);
         string[] optional = ["interaction_target"];
-        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "subtitle",
+        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "atmosphere", "subtitle",
             "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation",
             .. optional.Where(fields.ContainsKey)]);
         AuthoredSlot? interactionTarget = fields.ContainsKey("interaction_target")
@@ -201,7 +201,7 @@ internal static class PuzzleDefinitionReader
             AuthoredInstanceReader.Profile(profiles["target"], where),
             AuthoredInstanceReader.Profile(profiles["placement"], where),
             AuthoredInstanceReader.Profile(profiles["secondary"], where),
-            runLength, interactionTarget);
+            runLength, AuthoredInstanceReader.Closed<AtmospherePreset>(PuzzleContentReader.Text(fields, "atmosphere", where), where + ".atmosphere"), interactionTarget);
         var complete = definition.CreateSolution(bundle, new(1), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         complete.Instances.Validate(bundle);
         complete.Connections.Validate(core.Supply, complete.Instances);

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
@@ -223,6 +224,45 @@ public sealed class LaunchLessonSolveTests
         Assert.True(red > .9f, "The captured receiver halo / activated lamp must visibly brighten.");
         // Defect: a goal nobody sees met. The workshop's light draws a pale resting colour as bright as the lit one.
         Assert.True(red > 2f * resting, $"The lit cue ({red}) is too close to the resting one ({resting}) to be seen.");
+    }
+
+    /// <summary>A1. Every lesson has the air that it declares, and refuses the other; here as shipped and with the other air declared. failure: in a
+    /// vacuum the Balloon of "A change of lift" falls on the bench and bursts, and the lesson is solved with nothing placed. Control: the Free
+    /// workshop admits both.</summary>
+    [Theory]
+    [InlineData(AtmospherePreset.Standard, AtmospherePreset.Vacuum)]
+    [InlineData(AtmospherePreset.Vacuum, AtmospherePreset.Standard)]
+    public void ALessonHasTheAirThatItDeclares(AtmospherePreset declared, AtmospherePreset other)
+    {
+        var (core, bundle) = (RuntimeTestServices.Core, RuntimeTestServices.Bundle);
+        var content = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray();
+        if (declared == AtmospherePreset.Vacuum)
+            foreach (var level in content.Where(level => Lessons.Contains(new(level!["id"]!.GetValue<string>())))) level!["atmosphere"] = nameof(AtmospherePreset.Vacuum);
+        using var catalogue = PuzzleCatalogue.Scoped(PuzzleCatalogue.ReadDefinitions(core, bundle, content.ToJsonString()));
+        Assert.All(Lessons, id =>
+        {
+            var lesson = PuzzleCatalogue.Create(core.Supply, bundle, id, new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
+            Assert.Equal(declared, lesson.Atmosphere);
+            EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Atmosphere = other }).Validate(core.Supply, bundle));
+        });
+        (PlayRun.Scene(PlayRun.Part("balloon", 1, new(0, 1, 0))) with { Atmosphere = other }).Validate(core.Supply, bundle);
+    }
+
+    /// <summary>A4. A lesson that declares no air, or one that the game does not know, is refused with its name and the field's. failure: it is given the
+    /// standard air, and a lesson that was proven in a vacuum ships in another.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Fog")]
+    public void ALessonWithoutAKnownAirIsRefused(string? air)
+    {
+        var content = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray();
+        var lesson = content.Single(level => level!["id"]!.GetValue<string>() == "first_principles")!.AsObject();
+        if (air is null) lesson.Remove("atmosphere");
+        else lesson["atmosphere"] = air;
+        var refusal = Assert.Throws<InvalidDataException>(() =>
+            PuzzleCatalogue.ReadDefinitions(RuntimeTestServices.Core, RuntimeTestServices.Bundle, content.ToJsonString()));
+        Assert.Contains("first_principles", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("atmosphere", refusal.Message, StringComparison.Ordinal);
     }
 
     private static string DescribeLaunch(List<WorkshopRead> run) => string.Join("; ",

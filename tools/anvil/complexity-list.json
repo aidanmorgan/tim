@@ -72,7 +72,6 @@
   {"file":"engine/gpu/PhysicsDeclarations.cs","member":"PhysicsSceneDeclaration.ValidateObservations","metric":"COG","score":29},
   {"file":"engine/gpu/PhysicsGpuAbi.Constraints.cs","member":"PhysicsGpuAbi.ValidateMechanicalTransmissionState","metric":"CC","score":22},
   {"file":"engine/gpu/PhysicsPresentationRead.cs","member":"PhysicsGpuAbi.ReadPresentation","metric":"COG","score":34},
-  {"file":"engine/gpu/PuzzleCatalogue.cs","member":"PuzzleCatalogue.Validate","metric":"CC","score":21},
   {"file":"engine/gpu/RopeGeometry.Route.cs","member":"RopeGeometry.Measure","metric":"COG","score":34},
   {"file":"engine/gpu/SupplyRoute.cs","member":"CompiledSupplyGraph.Payers","metric":"COG","score":43},
   {"file":"engine/gpu/WorkshopAuthoringFlatBuffers.cs","member":"WorkshopAuthoringFlatBuffers.EncodeConstructionRecord","metric":"COG","score":32},
