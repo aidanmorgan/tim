@@ -65,10 +65,8 @@ public partial class Workshop
     private Vector2? _strandBegan;
     private Reason? _reason;
     private AskedFrom _askedFrom;
-    /// <summary>How much the status line had said with the last refusal.</summary>
-    private int? _refusedSaid;
-    /// <summary>Whether the status line still says the last refusal.</summary>
-    private bool ShowsRefusal => _status.Said == _refusedSaid;
+    /// <summary>Whether the status line says why something is not done.</summary>
+    private bool ShowsRefusal => _status.Kind == LineKind.NotDone;
 
     /// <summary>For how long of each frame the points are judged.</summary>
     internal TimeSpan JudgingTime { get; set; } = TimeSpan.FromMilliseconds(8);

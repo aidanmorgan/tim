@@ -279,6 +279,90 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         if (meanwhile == Meanwhile.ChoosesAPart) Assert.True(bench.SpeedCanBeSet, "the part is no longer chosen");
     });
 
+    /// <summary>When a start takes long, the page says so over what the player has just done, and after the start that stands there again.
+    /// failure: the start's own words stand there, and the player no longer reads how the chosen rope is cut or why Delete did nothing.</summary>
+    [Theory]
+    [InlineData(Meanwhile.Nothing, StartWords)] // control
+    [InlineData(Meanwhile.ChoosesARope, RopeWords)]
+    [InlineData(Meanwhile.PressesDelete, "Press Back to building first.")]
+    public Task AfterALongStartTheLineTellsOfTheLastPressAgain(Meanwhile meanwhile, string told) => Play(async bench =>
+    {
+        await bench.HoldAnswerTo(Press.Space, Moment.AtOnce);
+        if (meanwhile == Meanwhile.ChoosesARope) bench.Choose(1);
+        else if (meanwhile == Meanwhile.PressesDelete) bench.Strike(Key.Delete);
+        bench.WaitLong();
+
+        bench.Transport.AnswerOverdue = false;
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.State == "MACHINE RUNNING" && !bench.IsOff("Pause"));
+        bench.Frame();
+        Assert.Equal(told, bench.Status);
+    });
+
+    /// <summary>A press during a long wait says what is on its way, and its own answer replaces that. failure: "Pausing." stands for good over a
+    /// machine that is paused.</summary>
+    [Theory]
+    [InlineData(Press.Space, Press.Pause, PausedWords)]
+    [InlineData(Press.Speed, Press.Pause, PausedWords)]
+    [InlineData(Press.Cut, Press.Pause, PausedWords)]
+    [InlineData(Press.Step, Press.Resume, StartWords)]
+    public Task APressDuringALongWaitGetsItsAnswer(Press slow, Press second, string answer) => Play(async bench =>
+    {
+        if (slow != Press.Space) await bench.Start(paused: slow == Press.Step);
+        if (slow == Press.Speed) bench.Select(Motor);
+        await bench.HoldAnswerTo(slow, Moment.AtOnce);
+        bench.WaitLong();
+        bench.Do(second);
+
+        bench.Transport.AnswerOverdue = false;
+        bench.Transport.HoldNextDispatch = true; // The second press is on its way for a frame, and the machine does not have it yet.
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => !bench.Transport.HoldNextDispatch);
+        bench.Frame();
+        Assert.Equal(second == Press.Pause ? "Pausing." : "Resuming.", bench.Status);
+        bench.Transport.ReleaseDispatch();
+        await bench.Until(() => !bench.AnyLooksPressed);
+        bench.Frame();
+        Assert.Equal(answer, bench.Status);
+    });
+
+    /// <summary>A key that is refused after the press on Run says why, also while that Run still waits behind a change. failure: the words of
+    /// the start cover the reason.</summary>
+    [Fact]
+    public Task ARunThatWaitedLeavesTheReasonOfALaterPress() => Play(async bench =>
+    {
+        bench.Select(Motor);
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Strike(Key.Pageup);
+        bench.Do(Press.Space);
+        bench.Strike(Key.Z, command: true);
+        Assert.Equal("Press Back to building first.", bench.Status);
+
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.State == "MACHINE RUNNING" && !bench.IsOff("Pause"));
+        bench.Frame();
+        Assert.Equal("Press Back to building first.", bench.Status);
+    });
+
+    /// <summary>A click on a strand gives the speed that is being typed to the machine, and the line tells of the strand and not of the speed.
+    /// failure: "Speed changed." covers how the strand is cut.</summary>
+    [Fact]
+    public Task TheClickThatEndsTheTypingIsTheNewerPress() => Play(async bench =>
+    {
+        await bench.Start();
+        bench.Select(Motor);
+        bench.TypeSpeed("7");
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Choose(1);
+        var answers = bench.Transport.CompletedAcknowledgements.Count;
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.Transport.CompletedAcknowledgements.Count > answers);
+        bench.Frame();
+        Assert.Equal(RopeWords, bench.Status);
+        bench.Select(Motor);
+        await bench.Until(() => bench.Speed == "Speed: 7 rad/s", runsOn: true);
+    });
+
     /// <summary>A refused start is said, whatever the player chose since the press. failure: the line offers the cut of a rope in a Run that
     /// never began, and nothing says why.</summary>
     [Fact]
@@ -300,7 +384,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     /// just clicked is cut or removed.</summary>
     [Theory]
     [InlineData(Press.Speed, "Speed changed.")]
-    [InlineData(Press.Pause, "Paused. Resume goes on. Step goes on by a moment.")]
+    [InlineData(Press.Pause, PausedWords)]
     [InlineData(Press.Resume, StartWords)]
     [InlineData(Press.Cut, null)]
     public Task ALateAnswerLeavesTheWordsOfAStrandChosenSince(Press first, string? answer) => Play(async bench =>
@@ -325,6 +409,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     });
 
     private const string StartWords = "Back to building restores the starting arrangement.",
+        PausedWords = "Paused. Resume goes on. Step goes on by a moment.",
         RopeWords = "Rope: Impact lever, First rope, to Impact lever, First rope. Press Cut rope to cut it.";
 
     /// <summary>Defect excluded: the words of a refused Cut are gone before the player can read them, because the next press in the line
@@ -695,18 +780,30 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             Click(Named(Label(press)));
         }
 
-        public void Strike(Key key)
+        public void Strike(Key key, bool command = false)
         {
-            using var press = new InputEventKey { Keycode = key, Pressed = true };
+            using var press = new InputEventKey { Keycode = key, CtrlPressed = command, Pressed = true };
             scene._UnhandledInput(press);
+        }
+
+        /// <summary>The answer stays out so long that the page says so.</summary>
+        public void WaitLong()
+        {
+            transport.AnswerOverdue = true;
+            Frame();
+            Assert.StartsWith("This takes longer than usual.", Status, StringComparison.Ordinal);
         }
 
         public void AskSpeed(string value)
         {
-            var field = SpeedField;
-            Assert.True(field.Editable, "the speed takes no number");
-            field.Text = value;
-            field.EmitSignal(LineEdit.SignalName.TextSubmitted, value);
+            TypeSpeed(value);
+            SpeedField.EmitSignal(LineEdit.SignalName.TextSubmitted, value);
+        }
+
+        public void TypeSpeed(string value)
+        {
+            Assert.True(SpeedCanBeSet, "the speed takes no number");
+            SpeedField.Text = value;
         }
 
         /// <summary>Clicks this rope and then the button that cuts it.</summary>

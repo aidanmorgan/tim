@@ -131,22 +131,40 @@ public partial class Workshop
     private (WorkshopCommandKind Kind, int Said)? _wishTold;
     private void TellWish(WorkshopCommandKind kind)
     {
-        if (WishWords(kind) is not { } words || (kind != WorkshopCommandKind.Reset && HasNewerWords)) return;
-        _status.Text = words;
+        if (WishWords(kind) is not { } words) return;
+        if (kind == WorkshopCommandKind.Reset) _status.Text = words;
+        else if (!SayDone(words)) return;
         _wishTold = (kind, _status.Said);
     }
 
-    /// <summary>The state of the status line when the player last asked something of the machine.</summary>
+    /// <summary>The state of the status line when the player last asked something of the machine. For Run that is the press, not its turn.</summary>
     private int _askedAt;
-    /// <summary>Whether the line answers something that the player did after that: it tells of a strand chosen since, or says why something is
-    /// not done.</summary>
-    private bool HasNewerWords => (_toldOfStrand == _status.Said && _strandChosenAt > _askedAt) || (ShowsRefusal && _status.Said > _askedAt);
+    /// <summary>The sentence that the words about a long wait cover.</summary>
+    private LineSentence? _covered;
 
-    /// <summary>Says what the machine has done of what it was asked. The answer can come late, so it leaves newer words. A refusal is not
-    /// said here: it is always said.</summary>
-    private void SayDone(string words)
+    /// <summary>Whether the sentence answers something that the player did after that.</summary>
+    private bool IsNewer(LineSentence sentence) => sentence.Kind switch
     {
-        if (!HasNewerWords) _status.Text = words;
+        LineKind.ChosenStrand => _strand is not null && _strandChosenAt > _askedAt,
+        LineKind.NotDone => sentence.Said > _askedAt,
+        LineKind.Told or LineKind.Waiting => false,
+        _ => throw new System.ArgumentOutOfRangeException(nameof(sentence), sentence.Kind, null)
+    };
+
+    /// <summary>Says what the machine does or has done of what it was asked. The answer can come late, so it leaves newer words, and brings back
+    /// those that the words about a long wait cover. A refusal is not said here: it is always said. True when it is said.</summary>
+    private bool SayDone(string words)
+    {
+        if (IsNewer(_status.Sentence)) return false;
+        if (_covered is { } covered && IsNewer(covered))
+        {
+            _covered = null;
+            if (covered.Kind == LineKind.ChosenStrand) TellOfStrandInRun(_strand!); // Its cut can have gone on since.
+            else _status.PutBack(covered);
+            return false;
+        }
+        _status.Text = words;
+        return true;
     }
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on
@@ -182,6 +200,7 @@ public partial class Workshop
         EndNumbers();
         var run = new RunWish(WorkshopCommandKind.Run);
         if (_workshopUiRemoved || _numberRefused || !_runWishes.Add(run)) return;
+        _askedAt = _status.Said;
         Join(new(nameof(ToggleRun), () => RunAsync(run), _runWishes.Close, OfRun: true));
         ShowMachineControls();
     }
@@ -190,7 +209,6 @@ public partial class Workshop
     {
         if (!CanEdit) { _runWishes.Close(); return true; }
         CancelTool();
-        _askedAt = _status.Said; // What was asked while building has its answer now.
         _runWishes.Settle();
         _ = ServeWishesAsync();
         return await run.Answer.Task;

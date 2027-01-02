@@ -43,7 +43,8 @@ public partial class Workshop : Node3D
     private PartId? _tool;
     private bool _dragging, _dragMoved, _orbiting, _inRun;
     private WorkshopSimulationPhase _displayedWorkshopPhase;
-    private (WorkshopTransportState Transport, int Said)? _waiting;
+    /// <summary>The state of the transport for which the line last said that something takes long.</summary>
+    private WorkshopTransportState? _waiting;
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
@@ -522,6 +523,7 @@ public partial class Workshop : Node3D
 
     private void HandleMouseMotion(InputEventMouseMotion motion)
     {
+        SayOfALateDrag();
         if (_lifting) return; // Lift motion is handled globally, including over UI.
         if (_orbiting)
         {
@@ -594,7 +596,24 @@ public partial class Workshop : Node3D
         if (hadChosen || _selected is not null) SayWhatCanBeDone(); // A press on the empty bench with nothing chosen says nothing new.
         if (_selected is not { Locked: false }) return;
         if (atOnce) TakeHold(_selected, aim.At);
-        else if (lifts == _lifts) SayNotDone(WorkshopRejectionWords.StillWorking);
+        else
+        {
+            _latePress = (aim.At, lifts);
+            SayOfALateDrag();
+        }
+    }
+    /// <summary>A press that chose its part only after a wait, and the lifts before it.</summary>
+    private (Vector2 At, int Lifts)? _latePress;
+    /// <summary>Such a press holds no part. That is said only when the player drags with it: a click has done all it was for.</summary>
+    private void SayOfALateDrag()
+    {
+        if (_latePress is not { } late) return;
+        if (late.Lifts != _lifts) _latePress = null;
+        else if (_pointer.DistanceTo(late.At) >= PartDragThresholdPixels)
+        {
+            _latePress = null;
+            SayNotDone(WorkshopRejectionWords.StillWorking);
+        }
     }
     /// <summary>Whether a handle of the chosen part is there; it then goes along with the pointer.</summary>
     private bool TakesHandle(Vector2 screen)
@@ -734,7 +753,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
+        if (!HasWordsSinceRun) _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
         return true;
     }
     private async Task<bool> SendRunAsync()
@@ -766,7 +785,7 @@ public partial class Workshop : Node3D
     private void ShowCommittedUi(string? refusal)
     {
         ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
-        if (refusal is not null && refusal != _status.Text) ShowBuildActionRefusal(refusal);
+        if (refusal is not null) ShowBuildActionRefusal(refusal);
     }
 
     private bool _cancelPending;
@@ -901,9 +920,10 @@ public partial class Workshop : Node3D
         var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
         if (!GpuPending && (settled || _waiting is not null))
         {
-            var answer = settled || _status.Said == _waiting?.Said ? null : _status.Text;
+            LineSentence? stands = settled || _status.Kind == LineKind.Waiting ? null : _status.Sentence;
             _waiting = null;
-            ShowCommittedUi(answer);
+            ShowCommittedUi(null);
+            if (stands is { } said && phase != WorkshopSimulationPhase.Faulted) _status.PutBack(said);
         }
         // A phase on the way, such as Starting, is shown once and not in every frame until it ends.
         else if (!GpuPending && phase != _listedPhase) { RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); }

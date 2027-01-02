@@ -6,20 +6,45 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>The status line. It counts what is said, so that the page knows whether its last words still stand without reading them.</summary>
+/// <summary>What a sentence on the status line is. It decides what may replace the sentence.</summary>
+internal enum LineKind
+{
+    /// <summary>What can be done, what is on its way, an answer or news.</summary>
+    Told,
+    /// <summary>That something takes long.</summary>
+    Waiting,
+    /// <summary>What the chosen strand is and what can be done with it.</summary>
+    ChosenStrand,
+    /// <summary>Why something is not done.</summary>
+    NotDone
+}
+
+/// <param name="Said">Which sentence it is: a later one has a higher number. The same words said again are another sentence, because they
+/// answer something new.</param>
+internal readonly record struct LineSentence(string Text, LineKind Kind, int Said);
+
+/// <summary>The status line. It knows of each sentence what it is and which one it is, so that the page never has to read the words.</summary>
 public partial class StatusLine : Label
 {
-    /// <summary>How many times something was said. The same words said again count again: they answer something new.</summary>
-    public int Said { get; private set; }
+    private int _count;
+
+    internal LineSentence Sentence { get; private set; } = new("", LineKind.Told, 0);
+    internal int Said => Sentence.Said;
+    internal LineKind Kind => Sentence.Kind;
 
     public new string Text
     {
         get => base.Text;
-        set
-        {
-            base.Text = value;
-            Said++;
-        }
+        set => Say(value, LineKind.Told);
+    }
+
+    internal void Say(string words, LineKind kind) => PutBack(new(words, kind, ++_count));
+
+    /// <summary>Shows a sentence that stood here before. It is still the same one.</summary>
+    internal void PutBack(LineSentence sentence)
+    {
+        base.Text = sentence.Text;
+        Sentence = sentence;
     }
 }
 

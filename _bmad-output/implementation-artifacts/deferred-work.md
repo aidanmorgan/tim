@@ -1991,14 +1991,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
-<a id="digits-after-enter-take-a-tool"></a>
+<a id="two-small-words-of-the-line"></a>
 
-### Digits typed at once after Enter and a click open a tool (the words about a number, 2 January 2027)
+### Two small faults of the status line (the break-it report on words and controls, 2 January 2027)
 
-- **source:** the live playtest of `c94fa205`.
-- **summary:** when a number field is clicked with no time at all after Enter, the next digit goes to the tools' shortcuts: 2 opens Power, 3 opens Signal, and the number is not set. Not seen with 100 ms between them.
-- **evidence:** the same clicks and keys without a browser type into the field. So it is not the marking of the number, repaired on the same day. A guess from reading the engine's `library_godot_input.js`, not checked: its text element takes the keyboard by a timer of 100 ms and gives it back when it is hidden.
-- **destination:** the next slice that changes how the page hears the keyboard. First find the cause in Chrome.
+- **source:** the break-it agents of 2 January 2027.
+- **summary:** with a part from the list in hand, `Delete` says "Choose a part or a connection first.", although a part is in hand. And the line that tells of the Menu stays after `Tab`.
+- **evidence:** both seen in Chrome, the first twice, the second through 12 presses of `Tab`.
+- **destination:** the next slice that changes the words of the line.
 - **owner:** unassigned.
 - **status:** open.
 
@@ -2030,12 +2030,26 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 ### Break-it agents: not tried yet
 
-A lasting entry, not a fault. The [agents that try to break the live game](../../docs/delivery-workflow.md#break-it) read it first and replace the list at the end. Last replaced: 1 January 2027, by the coordinator after the first two agents.
+A lasting entry, not a fault. The [agents that try to break the live game](../../docs/delivery-workflow.md#break-it) read it first and replace the list at the end. Last replaced: the part on machines on 1 January 2027, by the coordinator; the part on words and controls on 2 January 2027, from section 4 of that agent's report.
 
+Machines:
 - a running power loop;
 - an endless stream of balls;
 - a fast clock on the cue and the latch;
-- ropes cut during a Run;
 - extreme settings after Save and Load;
 - solving a lesson;
 - blocked storage.
+
+Words and controls:
+- Pause, Resume and Step, also in quick turns;
+- the Difficulty slider and the Atmosphere list;
+- View left and right, Zoom in and out, `Shift+Tab`;
+- `Page Up`, `Page Down`, `W`, `A`, `S` and `D` while a number is typed;
+- Save, Load or another lesson pressed while a number is typed;
+- − held down to the lower limit;
+- a Fan that runs on a belt, and its Width;
+- whether the Battery's Supply, Capacity and Charge at start change what a powered part does;
+- the settings of the Goals group (Basket, Pool pocket) and the Structure group (Wall, Ramp, Size grate);
+- the settings of the Trampoline, Tennis ball, Balloon, Conveyor belt, Impact switch, Weight and Electric mixer in a Run;
+- long part names (Alternating diverter, Exactly one gate) in the panel and the line at 1280 × 720;
+- the words of ropes and belts with real ropes and belts, and Cut rope during a Run.

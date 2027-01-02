@@ -106,9 +106,10 @@ public partial class Workshop
     private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
         _state.Text = state;
-        if (_waiting is { } wait && (wait.Transport == transport || wait.Said != _status.Said)) return;
-        _status.Text = words;
-        _waiting = (transport, _status.Said);
+        if (_waiting is { } shown && (shown == transport || _status.Kind != LineKind.Waiting)) return;
+        if (_status.Kind != LineKind.Waiting) _covered = _status.Sentence;
+        _status.Say(words, LineKind.Waiting);
+        _waiting = transport;
     }
 
     /// <summary>What became of a machine that was submitted.</summary>

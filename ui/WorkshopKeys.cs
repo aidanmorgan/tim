@@ -29,7 +29,7 @@ public partial class Workshop
     /// <summary>What a key changes on the bench; null for a key that changes nothing there.</summary>
     private Action? EditOf(InputEventKey key)
     {
-        if (key.Keycode is Key.Delete or Key.Backspace) return DeleteSelected;
+        if (key.Keycode is Key.Delete or Key.Backspace) return TypesInAField ? null : DeleteSelected;
         if (key.Keycode == Key.Pageup) return () => AskToBuild(() => ChangeDepth(.5f));
         if (key.Keycode == Key.Pagedown) return () => AskToBuild(() => ChangeDepth(-.5f));
         return null;

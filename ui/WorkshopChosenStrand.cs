@@ -158,15 +158,13 @@ public partial class Workshop
     private bool _chosenInRun;
     /// <summary>The state of the status line when a strand was last chosen in a Run. The line can tell of it again later.</summary>
     private int _strandChosenAt;
-    /// <summary>The state of the status line when it last told of the chosen strand.</summary>
-    private int? _toldOfStrand;
 
     /// <summary>Lets go of a strand that is there no more, or that was chosen before the Run began or ended.</summary>
     private void LetLostStrandGo()
     {
         if (_strand is not { } strand || (_chosenInRun == _inRun && strand.Legs.All(IsThere))) return;
         Select(null);
-        if (!_inRun && _toldOfStrand == _status.Said) SayWhatCanBeDone();
+        if (!_inRun && _status.Kind == LineKind.ChosenStrand) SayWhatCanBeDone();
 
         bool IsThere(WorkshopConnection leg) => World.Construction.Connections.Any(leg.Joins) &&
             (!_inRun || _drawnStrands.Exists(drawn => drawn.Link.Joins(leg))); // A rope that is cut is not drawn.
@@ -175,7 +173,7 @@ public partial class Workshop
     /// <summary>The line tells of the Run again once the strand that it told of is let go.</summary>
     private void TellOfRunAgain()
     {
-        if (_inRun && _strand is null && _toldOfStrand == _status.Said) _status.Text = RunWords(World.WorkshopPhase);
+        if (_inRun && _strand is null && _status.Kind == LineKind.ChosenStrand) _status.Text = RunWords(World.WorkshopPhase);
     }
 
     /// <summary>Takes away what is chosen once it is its turn: the one way for the button and the keys, for a part as for a connection.</summary>
@@ -264,18 +262,14 @@ public partial class Workshop
         if (_cutState.Text != words) _cutState.Text = words;
         (_cutButton.Visible, _cutState.Visible) = (state == RopeCut.Offered, words.Length > 0);
         var cut = (state, StandsStill);
-        if (cut != _cutTold && _inRun && _strand is { } strand && _toldOfStrand == _status.Said) TellOfStrandInRun(strand);
+        if (cut != _cutTold && _inRun && _strand is { } strand && _status.Kind == LineKind.ChosenStrand) TellOfStrandInRun(strand);
         _cutTold = cut;
     }
 
     /// <summary>The state of the cut that the panel and the line last told of.</summary>
     private (RopeCut State, bool StandsStill) _cutTold;
 
-    private void TellOfStrandInRun(ChosenStrand strand)
-    {
-        _status.Text = ChosenWords(strand);
-        _toldOfStrand = _status.Said;
-    }
+    private void TellOfStrandInRun(ChosenStrand strand) => _status.Say(ChosenWords(strand), LineKind.ChosenStrand);
 
     /// <summary>Follows in each frame the strand under the pointer and the chosen one, before the hint line speaks of them.</summary>
     private void RefreshChosenStrand()
