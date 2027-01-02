@@ -14,11 +14,14 @@ public static class PhysicsDeclarationValidation
         if (Id.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
             !ClosedSet.IsDefined(Collision) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
             Lower < -16 || Upper > 16 || Lower >= Upper || Lower > 0 || Upper < 0 ||
-            !float.IsFinite(Stiffness) || Stiffness < 0f || !float.IsFinite(Damping) || Damping < 0f)
+            !IsStrength(Stiffness) || !IsStrength(Damping))
             throw new ArgumentException("Invalid prismatic declaration.");
         FrameA.Validate(); FrameB.Validate();
         RequireCompliance(Stiffness, Damping, 1f / WorkshopCadenceSettings.PhysicalFrequency);
     }
+
+    /// <summary>A spring, damper or friction may have any finite strength from zero, which declares none of it.</summary>
+    private static bool IsStrength(float value) => float.IsFinite(value) && value >= 0f;
 
     /// <summary>The kernel's admission of a declared spring or damper (Physics Core §5.5, <c>Declared(k, c, vTarget)</c>): the compliant
     /// row's own mass h·(h·k + c), 1/γ, must be finite and positive, refused with
@@ -37,9 +40,7 @@ public static class PhysicsDeclarationValidation
         if (Id.Value == 0 || BodyA.Value == 0 || BodyB.Value == 0 || BodyA == BodyB ||
             !ClosedSet.IsDefined(Collision) || !ClosedSet.IsDefined(Travel) || !float.IsFinite(Lower) || !float.IsFinite(Upper) ||
             Lower < -MathF.PI || Upper > MathF.PI || Lower >= Upper ||
-            !float.IsFinite(Stiffness) || Stiffness < 0f ||
-            !float.IsFinite(Damping) || Damping < 0f ||
-            !float.IsFinite(FrictionTorque) || FrictionTorque < 0f ||
+            !IsStrength(Stiffness) || !IsStrength(Damping) || !IsStrength(FrictionTorque) ||
             (Travel == RevoluteTravel.Continuous && (Lower != -MathF.PI || Upper != MathF.PI || Stiffness != 0f)))
             throw new ArgumentException("Invalid revolute declaration.");
         FrameA.Validate(); FrameB.Validate();

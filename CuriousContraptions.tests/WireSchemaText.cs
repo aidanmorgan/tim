@@ -73,6 +73,10 @@ internal sealed class WireSchemaText
 
     public static WireSchemaText Read(string path) => Parse(File.ReadAllText(path));
 
+    /// <summary>The declarations of one complete schema text, by name and kind.</summary>
+    public static Dictionary<string, WireDeclarationKind> SchemaTypesIn(string schema) => Parse(schema).Declarations
+        .ToDictionary(declaration => declaration.Name, declaration => declaration.Kind, StringComparer.Ordinal);
+
     public static WireSchemaText Parse(string text)
     {
         var parser = new Parser(Tokens(text), text.Count(character => character == '\n') + 1);
@@ -296,7 +300,7 @@ internal sealed class WireSchemaText
 internal static class WireSchemaLayout
 {
     private static readonly Lazy<WireSchemaText> Current = new(() => WireSchemaText.Read(
-        Path.Combine(twodog.Engine.ResolveProjectDir(), "schemas", "workshop_wire.fbs")));
+        Path.Combine(RepositoryFiles.Root, "schemas", "workshop_wire.fbs")));
 
     public static int FieldCount<T>() => FieldCount(Current.Value, typeof(T).Name);
     public static int Slot<T>(string field) => Slot(Current.Value, typeof(T).Name, field);

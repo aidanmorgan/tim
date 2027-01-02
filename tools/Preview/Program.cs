@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.FileProviders;
 
@@ -47,4 +48,11 @@ void Serve(IApplicationBuilder branch)
 if (prefix == "/") Serve(app);
 else app.Map(prefix.TrimEnd('/'), Serve);
 Console.WriteLine($"Workshop preview: root={directory}, origin=http://127.0.0.1:{port}, basePath={prefix}");
-app.Run();
+const int PortInUse = 3;
+try { app.Run(); }
+catch (IOException failure) when (failure.InnerException is AddressInUseException)
+{
+    Console.Error.WriteLine($"Port {port} is in use, so there is no preview. Choose another port, or end the program that uses it.");
+    return PortInUse;
+}
+return 0;

@@ -31,7 +31,7 @@ public sealed class VendoredFlatBuffersIdentityTests
     };
 
     private static string Directory() =>
-        Path.Combine(twodog.Engine.ResolveProjectDir(), "CuriousContraptions.FlatBuffers");
+        Path.Combine(RepositoryFiles.Root, "CuriousContraptions.FlatBuffers");
 
     [Fact]
     public void EveryVendoredFileMatchesItsPinnedHash()

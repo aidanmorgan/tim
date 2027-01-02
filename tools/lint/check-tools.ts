@@ -48,7 +48,8 @@ enum Tool {
 
 enum ExitCode { Clean = 0, Findings = 1, NotRunProperly = 2 }
 
-interface Run { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
+/** A program that a signal ended has no exit code. */
+interface Run { readonly exitCode: number | null; readonly signal: NodeJS.Signals | null; readonly stdout: string; readonly stderr: string }
 interface Finding { readonly rule: string; readonly at: string; readonly message: string }
 interface Check {
     readonly tool: Tool;
@@ -108,6 +109,61 @@ function buildErrors(run: Run, log: string): Finding[] {
         throw new Error(`The compiler wrote a broken program. No source is at fault. Log: ${log}`);
     }
     return compilerErrors(run);
+}
+
+const GATE_CLASSES = ['CuriousContraptions.Tests.CSharpStaticGateTests', 'CuriousContraptions.Tests.WorkshopUiFailureTests'];
+
+enum TestEvent { ClassStarting = 1, TestStarting = 2, TestPassed = 3, TestFailed = 4, OtherFailure = 5, AssemblyFinished = 6 }
+
+/** The lines of xUnit's JSON report that are read here. The other failures are of the program itself, and of the cleaning up after tests. */
+const TEST_EVENTS: ReadonlyMap<string, TestEvent> = new Map([
+    ['test-class-starting', TestEvent.ClassStarting],
+    ['test-starting', TestEvent.TestStarting],
+    ['test-passed', TestEvent.TestPassed],
+    ['test-failed', TestEvent.TestFailed],
+    ['error', TestEvent.OtherFailure],
+    ...['test', 'test-case', 'test-method', 'test-class', 'test-collection', 'test-assembly'].map((cleaned): [string, TestEvent] =>
+        [`${cleaned}-cleanup-failure`, TestEvent.OtherFailure]),
+    ['test-assembly-finished', TestEvent.AssemblyFinished],
+]);
+interface ReportLine { readonly name: string; readonly event: TestEvent | undefined; readonly content: unknown }
+
+const contentsOf = (lines: readonly ReportLine[], event: TestEvent): unknown[] => lines.filter(line => line.event === event).map(({ content }) => content);
+
+/** Throws unless every gate test ran and was counted. The exit code does not say so: it is 0 for an empty run and for a skipped test. */
+function requireCompleteRun(lines: readonly ReportLine[]): void {
+    const having = (event: TestEvent): unknown[] => contentsOf(lines, event);
+    const [result, ...others] = having(TestEvent.AssemblyFinished);
+    if (result === undefined || others.length > 0) throw new Error('It did not finish its tests.');
+    const counted = (name: string): number => count(field(result, name));
+    const total = counted('TestsTotal'), failed = counted('TestsFailed'), skipped = counted('TestsSkipped'), notRun = counted('TestsNotRun');
+    if (total === 0) throw new Error('It ran no test.');
+    if (skipped > 0 || notRun > 0) throw new Error(`It skipped ${skipped} of its tests, and did not run ${notRun}.`);
+    const classes = new Set(having(TestEvent.ClassStarting).map(started => text(field(started, 'TestClassName'))));
+    const missing = GATE_CLASSES.filter(name => !classes.has(name));
+    if (missing.length > 0) throw new Error(`It ran no test of ${missing.join(' and ')}.`);
+    const seenFailed = having(TestEvent.TestFailed).length, seen = having(TestEvent.TestPassed).length + seenFailed;
+    if (total !== seen || failed !== seenFailed) throw new Error(`It counted ${total} tests with ${failed} failed, and reported ${seen} with ${seenFailed} failed.`);
+}
+
+/** A failed test is one finding. A gate test that lists its violations, one in each line, gives a finding for each. */
+function failureFindings(rule: string, message: string): Finding[] {
+    const violations = /^\s*\d+ C# static gate violation\(s\):\n(?<lines>[^]+)$/u.exec(message)?.groups?.['lines'];
+    return violations === undefined ? [{ rule, at: '', message }]
+        : matches(violations, /^\s*(?:(?<place>[^\s:]+\.\w+(?::\d+)?):? )?(?<message>\S.*)$/gmu, rule);
+}
+
+function gateTestFindings(run: Run): Finding[] {
+    const lines = [...run.stdout.matchAll(/^\{"\$type":"(?<name>[\w-]+)".*$/gmu)].map(({ 0: line, groups: { name = '' } = {} }): ReportLine =>
+        ({ name, event: TEST_EVENTS.get(name), content: JSON.parse(line) }));
+    requireCompleteRun(lines);
+    const tests = new Map(contentsOf(lines, TestEvent.TestStarting).map(test => [field(test, 'TestUniqueID'), text(field(test, 'TestDisplayName'))]));
+    return lines.flatMap(({ name, event, content }) => {
+        const failed = event === TestEvent.TestFailed;
+        if (!failed && event !== TestEvent.OtherFailure) return [];
+        const test = failed ? tests.get(field(content, 'TestUniqueID')) : undefined;
+        return failureFindings(test ?? name, list(field(content, 'Messages')).map(message => text(message)).join('\n'));
+    });
 }
 
 /** Without the TypeScript that the builds write, half of the types are unknown, and the findings say nothing about the code. */
@@ -226,7 +282,7 @@ const TYPED_NAMES = TYPED.map(({ tool }) => tool).join(', ');
  * hides a warning, without response files, so none adds a switch, and with a binary log. The gate tests read from those logs what each
  * compiler run received.
  */
-function csharpChecks(snapshot: string, logs: string): Check[] {
+function csharpChecks(snapshot: string, repository: string, logs: string): Check[] {
     const solution = path.join(snapshot, 'CuriousContraptions.slnx');
     const web = path.join(snapshot, 'CuriousContraptions.web/CuriousContraptions.web.csproj');
     // One project at a time: a fresh tree restored in parallel races on shared obj/ files.
@@ -239,9 +295,8 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         command: ['dotnet', 'build', path.join(snapshot, 'tools/anvil', file), '-nologo', '-v', 'q', `-bl:${logs}/${log}.binlog`] });
     return [
         restore(Tool.SolutionRestore, solution),
-        // It also lets Godot import the game's files. The gate tests need that: every class of their project first starts the Workshop, which
-        // loads imported icons.
-        build(Tool.SolutionBuild, 'solution', solution),
+        // Godot's import makes the files that the Workshop's tests load. The gate tests start no Workshop, and Godot can crash on sound code.
+        build(Tool.SolutionBuild, 'solution', solution, '-p:TwoDogAutoImport=false'),
         // The projects that the browser preview compiles with other switches, against the references that the solution build has just made.
         build(Tool.PlaytestBuild, 'playtest', path.join(snapshot, 'CuriousContraptions.Playtest.slnf'), '--no-dependencies', '-p:PlaytestDiagnostics=true'),
         // The solution leaves the web host's browser build to the publish. This compiles its sources, without an app bundle, an import or the
@@ -252,12 +307,12 @@ function csharpChecks(snapshot: string, logs: string): Check[] {
         app(Tool.PolicyBuild, 'verify-policy', 'VerifyPolicy.cs'),
         // It reads the index of the repository, the folder that it runs in.
         { tool: Tool.StagedTests, command: ['dotnet', 'run', '--file', path.join(snapshot, 'tools/anvil/CheckStagedTests.cs')], findings: stagedTestFindings },
-        // TreatNoTestsAsError: a guard that is missing or has another name must fail, not pass as an empty run.
-        { tool: Tool.GateTests, environment: { CSHARP_STATIC_GATE_BINLOGS: logs },
-            command: ['dotnet', 'test', path.join(snapshot, 'CuriousContraptions.tests/CuriousContraptions.tests.csproj'), '-nologo', '--no-build', '--filter',
-                'FullyQualifiedName~CuriousContraptions.Tests.CSharpStaticGateTests|FullyQualifiedName~CuriousContraptions.Tests.WorkshopUiFailureTests',
-                '-noAutoResponse', '--', 'RunConfiguration.TreatNoTestsAsError=true'],
-            findings: run => matches(run.stdout, /^\s*Failed (?<rule>\S.*?) \[[^\]\n]+\]\n\s*Error Message:\n(?<message>[^]*?)(?=^\s*Stack Trace:|^\s*Failed |$(?![^]))/gmu, 'gate-tests') },
+        // The test program itself. `dotnet test` puts a host around it, which can abort after every test has passed, and which cuts off the reason.
+        // They score the C# from the logs, and compare the list of the listed members with main's, which the snapshot does not hold.
+        { tool: Tool.GateTests, environment: { CSHARP_STATIC_GATE_BINLOGS: logs, CSHARP_STATIC_GATE_REPOSITORY: repository },
+            command: ['dotnet', path.join(snapshot, 'tools/CodeGate.Tests/bin/Debug/net10.0/CodeGate.Tests.dll'), '-reporter', 'json', '-noColor',
+                ...GATE_CLASSES.flatMap(name => ['-class', name])],
+            findings: gateTestFindings },
     ];
 }
 
@@ -282,10 +337,9 @@ function execute({ command: [program = '', ...rest], environment }: Check, place
     place.interrupted.addEventListener('abort', end);
     const { promise, resolve: fulfil, reject } = Promise.withResolvers<Run>();
     child.on('error', reject);
-    child.on('exit', (code, signal) => {
+    child.on('exit', (exitCode, signal) => {
         place.interrupted.removeEventListener('abort', end);
-        if (code === null) reject(new Error(`It was ended by ${signal}. Its output: ${raw}.out and .err`));
-        else fulfil({ exitCode: code, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
+        fulfil({ exitCode, signal, stdout: takeText(files.stdout), stderr: takeText(files.stderr) });
     });
     return promise;
 }
@@ -307,6 +361,12 @@ function tidy(findings: readonly Finding[], root: string): Finding[] {
     return [...distinct.values()];
 }
 
+/** How a run that failed ended, and what it said. .NET names an exception that nothing caught at the end, after everything else. */
+function ending({ exitCode, stdout, stderr }: Run): string {
+    const said = stderr.slice(Math.max(0, stderr.lastIndexOf('Unhandled exception'))).trim() || stdout;
+    return exitCode === null ? said : `Exit code ${exitCode}. ${said}`;
+}
+
 /** Runs one tool. One that cannot start, fails without a finding or writes something else than its findings did not run properly: it never counts as clean. */
 async function runCheck(step: Check, place: Place): Promise<Result> {
     const { tool } = step;
@@ -314,12 +374,13 @@ async function runCheck(step: Check, place: Place): Promise<Result> {
     let run: Run | undefined;
     try {
         run = await execute(step, place, raw);
+        if (run.signal !== null) throw new Error(`It was ended by ${run.signal}.`);
         const findings = tidy(step.findings(run), process.cwd());
         if (run.exitCode !== 0 && findings.length === 0) throw new Error('It failed without a finding.');
         writeFileSync(raw, step.json? run.stdout : JSON.stringify(run));
         return { tool, raw, findings };
     } catch (error) {
-        const fault = shorten(`${String(error)} ${run ? `Exit code ${run.exitCode}. ${run.stderr.trim() || run.stdout}` : ''}`);
+        const fault = shorten(`${String(error)} ${run ? ending(run) : ''}`);
         writeFileSync(raw, JSON.stringify({ fault, ...run }));
         return { tool, raw, findings: [], fault };
     }
@@ -365,13 +426,12 @@ async function waitForLock(file: string, interrupted: AbortSignal): Promise<void
  * Whom a check waits for. Only the holder writes its name, and it has the lock until it ends, so a name counts while its process runs. There
  * is none while the holder has not written it yet, or when another waiting check has only just tried the lock.
  */
-function readHolder(file: string): string {
+function readHolder(file: string): string | undefined {
     const name = readFileSync(file, 'utf8').trim();
-    const unknown = `another one, whose process is not known yet; ${file} names it as soon as it is`;
     const id = /\(process (?<id>\d+),/u.exec(name)?.groups?.['id'];
-    if (id === undefined) return unknown;
-    try { process.kill(Number(id), 0); } catch { return unknown; } // It has ended.
-    return `the one of ${name}`;
+    if (id === undefined) return undefined;
+    try { process.kill(Number(id), 0); } catch { return undefined; } // It has ended.
+    return name;
 }
 
 /**
@@ -383,10 +443,18 @@ async function takeTurn(repository: string, interrupted: AbortSignal): Promise<v
     const folder = execFileSync('git', ['-C', repository, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
     const file = path.join(folder, 'commit-check.lock');
     const lock = openSync(file, 'a+');
-    // Of several that wait, one gets the lock. The others say for whom they wait now, and wait again.
+    let said: string | undefined;
+    const sayHolder = (): void => {
+        const holder = readHolder(file);
+        if (holder === undefined || holder === said) return;
+        said = holder;
+        console.error(`This commit check waits for the one of ${holder}. One runs at a time.`);
+    };
+    // Of several that wait, one gets the lock. The others wait again, and say for whom as soon as the new holder has written its name.
     while (!takeLock(lock)) {
-        console.error(`This commit check waits for ${readHolder(file)}. One runs at a time.`);
-        await waitForLock(file, interrupted);
+        sayHolder();
+        const look = setInterval(sayHolder, 1000);
+        try { await waitForLock(file, interrupted); } finally { clearInterval(look); }
     }
     process.on('exit', () => { ftruncateSync(lock); });
     ftruncateSync(lock);
@@ -422,7 +490,7 @@ async function runCSharp(checks: readonly Check[], repository: string, reports: 
 
 /** The C# steps, and after them the typed steps. */
 async function runBuilds(repository: string, reports: string, interrupted: AbortSignal): Promise<Outcome> {
-    const checks = csharpChecks(process.cwd(), mkdtempSync(path.join(reports, 'binlogs-')));
+    const checks = csharpChecks(process.cwd(), path.resolve(repository), mkdtempSync(path.join(reports, 'binlogs-')));
     const results = await runCSharp(checks, repository, reports, interrupted);
     if (allClean(results)) results.push(...await runTyped(reports, interrupted));
     return { results, notRun: stepsLeft([...checks, ...TYPED], results) };

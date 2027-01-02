@@ -30,11 +30,11 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 - Make no Anvil validation calls: a hook checks each write. Fix what it reports before the next step.
 - `npm run -s lint:check` is the [one code check](bmad-loop-protocol.md#one-code-check). Open a raw file that it names only for the finding you are fixing.
 - Send independent reads and searches together in one response. For a search across more than three files, use the `haiku-discovery` agent and keep only its conclusion.
-- Keep each new or changed member within cyclomatic complexity 20, cognitive complexity 25 and maintainability index 25 as you write it. A member on the [shrinking list](project-engineering-contract.md#e9--maintainability-gate) may not get worse; when it improves, lower or remove its entry in the same commit. Run the [maintainability gate](bmad-loop-protocol.md#maintainability-gate) as soon as the candidate compiles, not only at handoff.
+- Keep each new or changed member within cyclomatic complexity 20, cognitive complexity 25 and maintainability index 25 as you write it. A member on the [shrinking list](project-engineering-contract.md#e9--maintainability-gate) may not get worse; when it improves, lower or remove its entry in the same commit. `pre-commit` scores them, so commit early; a commit that Git makes without that hook [needs a recorded run](bmad-loop-protocol.md#proof-of-the-limits).
 
 **Before handoff, in this order**
 
-1. Maintainability gate passes. It builds in its own temporary folder, so the matching compiler-log builds made from the same sources stay current and are not repeated after it.
+1. The [maintainability gate](bmad-loop-protocol.md#maintainability-gate) passes: the [proof of the limits](bmad-loop-protocol.md#proof-of-the-limits), and the coupling command, recorded. That command builds in its own temporary folder, so the matching compiler-log builds made from the same sources stay current and are not repeated after it.
 2. Policy-tool harness passes whenever a file under `tools/anvil/` changes ([rule](../../docs/delivery-workflow.md#policy-tool-harness)).
 3. [New-package registration check](../../docs/delivery-workflow.md#new-package-registration-check) passes, whenever the slice adds or renames a package, port, parameter, wire field, production enum, test file or tool. A slice that adds a slider or payload package, gives an existing package a slider declaration, or makes an existing package a capture-target payload follows the [registration paragraph's](../../docs/delivery-workflow.md#new-package-registration-check) slider and payload obligations, which the registration checks do not cover.
 4. Affected tests pass, and the acceptance-to-test table names a test that ran for every row.
