@@ -2,7 +2,7 @@
 title: 'Delete the C# members that nothing uses'
 type: 'chore'
 created: '2027-01-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: '2808879a'
 review_tier: 'engine'
 ---
@@ -51,9 +51,9 @@ The check must cover private members too. IDE0051 is on as a warning, but it rep
 
 Until then no check holds the rest clean: a new unused member is not refused.
 
-# Still to do in this slice
+# Publication
 
-- A full round without a failure. The first one failed (see the run log); the coordinator starts the next, for this slice and `csharp-rules-2` together.
+The slice is on main as part of `2390e466`, together with `csharp-rules-2`. The full round on that commit had no failure: 13,660 passed, 0 failed, 0 skipped. Its review passed, and so did the live playtest of 2 January 2027. The details are in [the other record](spec-csharp-async-rules.md#approval-and-publication).
 
 # CA1812
 

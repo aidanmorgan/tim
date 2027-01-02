@@ -14,7 +14,7 @@ One lane publishes at a time. Work in the slice's own worktree.
    **The pack.** The commit check does not export the game's files. Check them here when the slice changes scenes, art, export settings, packages or the tools that write and check the parts list, that is, when this names a file, or when the slice adds a file or folder to the repository's root:
 
    ```sh
-   git diff --name-only origin/main HEAD -- project.godot export_presets.cfg '*.gdignore' Directory.Build.props CuriousContraptions.csproj 'CuriousContraptions.web/*.csproj' assets content elements scenes schemas engine ui tools/BundleElements CuriousContraptions.Bundle ':!engine/*.cs' ':!engine/*.cs.uid' ':!ui/*.cs' ':!ui/*.cs.uid'
+   git diff --name-only origin/main HEAD -- project.godot export_presets.cfg '*.gdignore' Directory.Build.props Directory.Packages.props nuget.config global.json CuriousContraptions.csproj 'CuriousContraptions.web/*.csproj' assets content elements scenes schemas engine ui tools/BundleElements CuriousContraptions.Bundle ':!engine/*.cs' ':!engine/*.cs.uid' ':!ui/*.cs' ':!ui/*.cs.uid'
    ```
 
    Then run this with `run_in_background`, about 3 minutes, with the toolchain of `global.json`:

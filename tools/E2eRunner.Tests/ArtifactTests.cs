@@ -24,7 +24,7 @@ public sealed class ArtifactTests : IAsyncLifetime
         await Processes.GitAsync(_root, "add", ".");
         await Processes.GitAsync(_root, "commit", "-qm", "source");
         _revision = (await Processes.GitAsync(_root, "rev-parse", "HEAD")).Trim();
-        foreach (var name in new[] { "404.html", "workshop-isolation-worker.js", "build-1/godot.wasm", "build-1/godot.pck", "build-1/_framework/dotnet.js", ".nojekyll" })
+        foreach (var name in new[] { "404.html", "workshop-isolation-worker.js", "build-1/godot.wasm", "build-1/godot.pck", "build-1/_framework/dotnet.js" })
             Publish(name, name);
         Publish("index.html", "<base href=\"build-1/\">");
         await PublishedArtifact.RecordAsync(_root, _artifact, _revision, "123", "1");

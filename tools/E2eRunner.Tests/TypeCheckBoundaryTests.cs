@@ -337,7 +337,8 @@ public sealed class TypeCheckBoundaryTests
         public const string Entry = "tools/e2e/.wire/curious-contraptions/wire.ts";
         public static readonly string[] GenerationInputs =
             ["schemas/workshop_wire.fbs", "tools/runtime/RuntimeTypeScript.targets", "tools/runtime/FlatcCompiler.targets"];
-        private static readonly string[] Shared = ["Directory.Build.props", "Directory.Build.targets", "global.json", "package.json", "package-lock.json", Project];
+        private static readonly string[] Shared =
+            ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "nuget.config", "global.json", "package.json", "package-lock.json", Project];
         private readonly DirectoryInfo _copy = Directory.CreateTempSubdirectory("e2e-admission-");
         public string Root => _copy.FullName;
         public string Home => PathOf("home");

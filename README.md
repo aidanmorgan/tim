@@ -22,9 +22,9 @@ Deployment uses [GitHub Actions](https://github.com/aidanmorgan/tim/actions/work
 
 ## Toolchain
 
-- .NET 10 SDK, selected by [global.json](global.json).
+- .NET SDK 10.0.403, the only one that [global.json](global.json) accepts.
 - Godot .NET API and 2dog desktop/test/browser hosts, pinned in [Directory.Build.props](Directory.Build.props).
-- WebAssembly tools: `dotnet workload install wasm-tools`.
+- WebAssembly tools: `dotnet workload install wasm-tools --version 10.0.403`.
 - Chrome with WebAssembly SIMD128 and `SharedArrayBuffer` for the f32 physics worker; no WebGPU `shader-f16` feature is required.
 
 C# implements gameplay orchestration, authoring, UI, tooling and the worker hosts where viable; the dedicated physics Web Worker implements authoritative numerical physics (the C# f32 solver compiled to WebAssembly; `worker.js` only hosts it — see [precision status](docs/design/physics-core-and-soa.md#precision-status)). Godot scenes/resources and puzzle data are declarative. The browser host includes the JavaScript/HTML needed to start WebAssembly and bridge external APIs. The desktop host and a non-.NET Godot editor cannot run this browser-only physical target.

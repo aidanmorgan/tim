@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -1431,11 +1432,69 @@ public sealed partial class CSharpStaticGateTests
                 (Path.GetFileName(path) == ".editorconfig" && path != ".editorconfig") ||
                 path.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase) ||
                 path.EndsWith(".ruleset", StringComparison.OrdinalIgnoreCase) ||
-                // A package feed (and its sources) or central package management could bring in other analyzers.
-                Path.GetFileName(path).Equals("nuget.config", StringComparison.OrdinalIgnoreCase) ||
-                Path.GetFileName(path).Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase))
-            .Select(path => $"{path}: response files, package configuration and analyzer configuration other than the root .editorconfig are not allowed");
+                // Another SDK, package source or package version could bring in other analyzers.
+                (OnlyInTheRoot.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase) && !OnlyInTheRoot.Contains(path)))
+            .Select(path => $"{path}: response files are not allowed, and SDK, package and analyzer configuration only in the root");
         AssertNone(violations);
+    }
+
+    private static readonly string[] OnlyInTheRoot = ["global.json", "nuget.config", "Directory.Packages.props"];
+
+    /// <summary>The whole content without comments: a second package source, or a version that a project chooses, decides what is compiled.</summary>
+    [Theory]
+    [InlineData("nuget.config", """
+        <?xml version="1.0" encoding="utf-8"?>
+        <configuration>
+        <packageSources>
+        <clear />
+        <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+        </packageSources>
+        </configuration>
+        """)]
+    [InlineData("Directory.Packages.props", """
+        <Project>
+        <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+        <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+        </PropertyGroup>
+        <ItemGroup>
+        <PackageVersion Include="2dog.browser-wasm" Version="[$(TwoDogNativesVersion)]" />
+        <PackageVersion Include="2dog.engine" Version="$(TwoDogVersion)" />
+        <PackageVersion Include="2dog.godotsharp" Version="$(TwoDogVersion)" />
+        <PackageVersion Include="2dog.godotsharp.editor" Version="$(TwoDogVersion)" />
+        <PackageVersion Include="2dog.xunit" Version="$(TwoDogVersion)" />
+        <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+        <PackageVersion Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.23" />
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+        <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="[18.13.4]" />
+        <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+        <PackageVersion Include="xunit.v3" Version="3.2.2" />
+        </ItemGroup>
+        </Project>
+        """)]
+    public void ThePackageSourceAndVersionsEqualTheirPinnedCopy(string file, string expected)
+    {
+        var entries = Regex.Replace(Read(file), "<!--.*?-->", "", RegexOptions.Singleline).Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0);
+        Assert.Equal(expected.Split('\n'), entries);
+    }
+
+    /// <summary>Each of these lets one project leave the versions or the source that the two files above name.</summary>
+    [Fact]
+    public void NoProjectChoosesAPackageVersionOrSourceOfItsOwn()
+    {
+        var choice = new Regex(@"<\s*PackageVersion\b|\b(ManagePackageVersionsCentrally|CentralPackageVersionOverrideEnabled|VersionOverride|" +
+            @"DirectoryPackagesPropsPath|ImportDirectoryPackagesProps|Restore\w*(Sources|ConfigFile|Folders))\b", RegexOptions.IgnoreCase);
+        AssertNone(Files.Where(path => path != "Directory.Packages.props" && Path.GetExtension(path) is ".csproj" or ".props" or ".targets")
+            .SelectMany(path => choice.Matches(Regex.Replace(Read(path), "<!--.*?-->", "", RegexOptions.Singleline)).Select(match => $"{path}: {match.Value}")));
+    }
+
+    /// <summary>A looser choice builds with whatever newer SDK a computer has, and so with other analyzers.</summary>
+    [Fact]
+    public void OneSdkBuildsAndNoOther()
+    {
+        var choice = JsonNode.Parse(Read("global.json"))!.AsObject();
+        choice.Remove("$comment");
+        Assert.Equal("""{"sdk":{"version":"10.0.403","rollForward":"disable"}}""", choice.ToJsonString());
     }
 
     // The vendored directory skips the compiler-input pins and the source scan, so every file in it is pinned by hash:
@@ -1803,6 +1862,19 @@ public sealed partial class CSharpStaticGateTests
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
         Assert.Contains(fragment, Read(".github/workflows/pages.yml"), StringComparison.Ordinal);
 
+    private const string UploadPage = "- uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0";
+
+    // A tag of an action can be moved to other code, which would then build or deploy the page. A commit cannot.
+    [Fact]
+    public void EveryActionIsNamedByItsCommitWithItsVersionBeside()
+    {
+        var uses = Files.Where(path => path.StartsWith(".github/", StringComparison.Ordinal)).SelectMany(path => Read(path).Split('\n'))
+            // Anywhere in a line, so that a step written as - { uses: … } is refused below too.
+            .Where(line => Regex.IsMatch(line, @"^[^#]*\buses[""']?\s*:")).ToArray();
+        Assert.NotEmpty(uses);
+        Assert.All(uses, line => Assert.Matches(@"^ +(- )?uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line));
+    }
+
     // A pack without a file its catalogue names cannot start for any player, so it is refused between its publish and its upload.
     [Fact]
     public void ThePublishedPackIsCheckedBeforeItIsUploaded()
@@ -1811,8 +1883,21 @@ public sealed partial class CSharpStaticGateTests
         int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
         var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
         var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack \"$build/godot.pck\"");
-        var upload = At("- uses: actions/upload-pages-artifact@v3");
+        var upload = At(UploadPage);
         Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
+
+    // The audit only reports. Its registries can be slow or away, and that may not stop a page that is ready, nor delay it by more than ten minutes.
+    // Its two steps are the only ones there, because a real check in that place could fail unseen.
+    [Fact]
+    public void TheAuditComesAfterThePageIsUploadedAndCannotStopIt()
+    {
+        var build = Read(".github/workflows/pages.yml").Split("\n  deploy:\n")[0];
+        var later = build[build.IndexOf(UploadPage, StringComparison.Ordinal)..].Split("\n      - ").Skip(1).ToArray();
+        Assert.Collection(later,
+            audit => Assert.Contains("\n        run: node tools/lint/audit.ts ", audit, StringComparison.Ordinal),
+            report => Assert.Contains("\n          name: package-audit-${{ github.sha }}\n", report, StringComparison.Ordinal));
+        Assert.All(later, step => Assert.Matches(@"\n        timeout-minutes: [1-5]\n        continue-on-error: true\n", step));
     }
 
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.
@@ -1821,7 +1906,7 @@ public sealed partial class CSharpStaticGateTests
     {
         var workflow = Read(".github/workflows/pages.yml");
         Assert.Equal(2, Regex.Count(workflow, @"^\s+if: github\.ref == 'refs/heads/main'$", RegexOptions.Multiline));
-        Assert.Contains("      - uses: actions/upload-pages-artifact@v3\n        if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
+        Assert.Contains($"      {UploadPage}\n        if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
         Assert.Contains("  deploy:\n    needs: build\n    if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
     }
 
