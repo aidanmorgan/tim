@@ -189,6 +189,24 @@ public sealed partial class CommitHooksTests : IDisposable
         Assert.Equal(head, await GitAsync("rev-parse", "HEAD"));
     }
 
+    /// <summary>The merge hook does not look for late files, because Git has written the merge's files down before it runs the hook. The late
+    /// file stays staged, so the next commit checks it.</summary>
+    [Fact]
+    public async Task AFileStagedWhileAMergeIsCheckedIsNotInTheMerge()
+    {
+        await CreateRepositoryAsync();
+        await GitAsync("switch", "-q", "-c", "good-branch");
+        await File.WriteAllTextAsync(Path.Combine(repository, "good.ts"), "", TestContext.Current.CancellationToken);
+        await GitAsync("add", "good.ts");
+        await GitAsync("commit", "--no-verify", "-m", "good");
+        await GitAsync("switch", "-q", "main");
+        await GitAsync("commit", "--no-verify", "--allow-empty", "-m", "main goes on");
+        scene.Answer("oxlint", $"cd '{repository}'; touch late.ts; git add late.ts; echo \"$clean\"");
+        await GitAsync("merge", "--no-edit", "good-branch");
+        Assert.Equal("good.ts\n", await GitAsync("ls-tree", "--name-only", "HEAD", "good.ts", "late.ts"));
+        Assert.Equal("late.ts\n", await GitAsync("diff", "--cached", "--name-only"));
+    }
+
     /// <summary>Git runs no hook for a cherry-pick, so the push is where it is caught. The working tree does not matter, nor the branch.</summary>
     [Theory]
     [InlineData("main")]

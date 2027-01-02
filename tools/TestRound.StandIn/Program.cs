@@ -137,7 +137,7 @@ internal static class Program
             case StandInClass.BrokenLine: Console.WriteLine("{\"$type\":\"test-pas"); break;
             case StandInClass.UnknownLine: Console.WriteLine("{\"$type\":\"test-forgotten\"}"); break;
             case StandInClass.CleanupFailure: Write("test-class-cleanup-failure", ("Messages", Failure)); break;
-            case StandInClass.ErrorMessage: Write("error-message", ("Messages", Failure)); break;
+            case StandInClass.ErrorMessage: Write("error", ("Messages", Failure)); break;
             case StandInClass.First or StandInClass.Second or StandInClass.NeverRun or StandInClass.RunsAnotherClass or StandInClass.ResultTwice or
                 StandInClass.Skipped or StandInClass.NotRun or StandInClass.Failed or StandInClass.FailedButEndsWithZero or
                 StandInClass.UnfinishedTheory or StandInClass.RowLost or StandInClass.Unlisted or StandInClass.EndsWithOne or
