@@ -230,25 +230,86 @@ public sealed partial class PalettePlacementTests
         Assert.True(IsRopeInHand(scene));
     }));
 
-    /// <summary>The difficulty puts the strand in hand down, as every command does that changes the machine. failure: a strand begun on the easier
-    /// puzzle goes on over the harder one. Control: the same difficulty again changes nothing.</summary>
+    /// <summary>The difficulty lays the rope in hand first, as every command does that changes the machine. failure: the legs are lost, or a rope begun
+    /// on the easier puzzle goes on over the harder one. Control: the same difficulty again leaves the rope in hand.</summary>
     [Fact]
-    public void AnotherDifficultyPutsTheStrandDown() => InTurn(() => OnPage(1366, 650, 1, (scene, _) =>
+    public void AnotherDifficultyLaysTheRopeInHandFirst() => OnTheSlowMachine((scene, _) =>
     {
-        scene.JudgingTime = TimeSpan.FromMinutes(1);
-        Open(scene, new("delayed_signal"));
-        TakeTool(scene, "Signal");
-        Press(scene, SocketAt(scene, 2, "ActivationOut"));
+        using var lesson = OpenALessonWithARopeInHand(scene, out var legs);
         var slider = Assert.Single(Descendants<HSlider>(scene));
         slider.EmitSignal(Godot.Range.SignalName.ValueChanged, slider.Value);
-        MoveTo(scene, EmptyBench(scene));
-        Assert.NotNull(StrandEnd(scene, "Signal"));
+        Assert.True(IsRopeInHand(scene));
+        Assert.Empty(Legs(scene));
         slider.Value = 80;
-        MoveTo(scene, EmptyBench(scene));
+        Assert.Equal(legs, Legs(scene));
         Assert.Equal(.8f, scene.World.Construction.Puzzle.Precision.Value, .005f);
-        Assert.Null(StrandEnd(scene, "Signal"));
-        Assert.Equal("Signal", ToolTaken(scene));
+        Assert.False(IsRopeInHand(scene));
+    });
+
+    /// <summary>The machine refuses the rope that the difficulty lays first. failure: the puzzle gets harder without the rope, the rope is lost, or the
+    /// slider shows a difficulty that the machine does not have.</summary>
+    [Fact]
+    public void ADifficultyBehindARefusedRopeIsNotSet() => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        using var lesson = OpenALessonWithARopeInHand(scene, out _);
+        var slider = Assert.Single(Descendants<HSlider>(scene));
+        var (before, shown) = (scene.World.Construction, slider.Value);
+        client.RefusesNextFor = WorkshopRejection.InvalidConstruction;
+        slider.Value = 80;
+        AssertBuiltAs(before, scene);
+        Assert.Equal((before.Puzzle.Precision, shown), (scene.World.Construction.Puzzle.Precision, slider.Value));
+        Assert.Equal(Refused, Status(scene));
+        Assert.True(IsRopeInHand(scene));
     }));
+
+    /// <summary>No open lesson has a Pulley in its list, so this one gets it: a Weight and two Pulleys put down, and the rope in hand over both. The
+    /// page installs the shipped lessons when it starts, so the lesson takes their place until the result is disposed.</summary>
+    private IDisposable OpenALessonWithARopeInHand(Workshop scene, out (ulong, ulong)[] legs)
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        var id = new PuzzleId("delayed_signal");
+        var shipped = PuzzleCatalogue.Definition(id);
+        var row = shipped.Inventory[0];
+        var catalogue = PuzzleCatalogue.Scoped(new Dictionary<PuzzleId, PuzzleDefinition>
+        {
+            [id] = shipped with { Inventory = [row with { Part = new("weight") }, row with { Part = new("pulley"), Count = 2 }] }
+        });
+        Open(scene, id);
+        PlaceAt(scene, new("weight"), new(-4, 7, 0));
+        PlaceAt(scene, new("pulley"), new(-1.5f, 8, 0));
+        PlaceAt(scene, new("pulley"), new(1.5f, 8, 0));
+        Frame(scene);
+        ulong[] placed = [.. scene.World.Construction.Instances.Where(part => !part.Locked).Select(part => part.Id.Value).Order()];
+        TakeTool(scene, "Rope");
+        ClickTies(scene, placed);
+        legs = [(placed[0], placed[1]), (placed[1], placed[2])];
+        return catalogue;
+    }
+
+    /// <summary>An Undo that is under way takes back where a Weight was moved, and the player has clicked that Weight between two ropes. failure: the
+    /// refused click leaves the row of ropes open, so that one Undo takes back both ropes. Control: without that click the two are one step.</summary>
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public void AnOutOfDateClickEndsTheRowOfRopes(bool clicked) => OnTheSlowMachine((scene, machine) =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("weight", -4, 2), ("weight", -1, 2), ("weight", 2, 2), ("weight", 0, 5));
+        var stood = PartOf(scene, 4).GlobalPosition;
+        Drag(scene, BodyAt(scene, 4), BodyAt(scene, 4) + new Vector2(90, 0));
+        Assert.NotEqual(stood, PartOf(scene, 4).GlobalPosition);
+        TakeTool(scene, "Rope");
+        machine.HoldNextAcknowledgement = true;
+        Strike(scene, Key.Z, Key.Z, control: true);
+        ClickTies(scene, clicked ? [1, 2, 4] : [1, 2]);
+        machine.ReleaseAcknowledgement();
+        Frame(scene);
+        Assert.Equal(stood, PartOf(scene, 4).GlobalPosition);
+        Assert.Equal(clicked ? "Weight is not where it was at the click, so nothing was connected." : "Connected: Weight to Weight.", Status(scene));
+        ClickTies(scene, 2, 3);
+        Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
+        Assert.Empty(Undo(scene));
+        Assert.Equal(clicked ? [(1ul, 2ul)] : [], Legs(scene));
+    });
 
     public enum PressedNext { Nothing, Run, Undo, Save }
 

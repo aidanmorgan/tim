@@ -312,7 +312,7 @@ stateDiagram-v2
 | `Escape`, and nothing waits but earlier steps back | The next step back joins the line, and the page says what this step puts away. No `Escape` drops the step of another |
 | A save or another lesson is opened | It stands in the line as every command does, behind the putting down |
 
-- **A click that waited** counts only if its point is still there, switched on, and at the place where the page showed it. Otherwise it is refused with the reason. The same holds when the tool has changed.
+- **A click that waited** counts only if its point is still there, switched on, and at the place where the page showed it. Otherwise it is refused with the reason, and the row of ropes that one Undo takes back ends there. The same holds when the tool has changed.
 - **The hand is emptied by the answer alone.** While the machine checks the strand, the strand lies still up to the point that was clicked. A refusal leaves it in hand, so nothing is ever put back.
 - **If the laying is refused,** what waits behind it is not done, as for every press that waits. The page says both, and nothing in the machine has changed. This holds too when the refusal comes at once, before the command stands in the line.
 - **If a click asks which point is meant,** the clicks behind it are dropped and the page says so. They were made before the player could see the question, which stays.
@@ -367,7 +367,8 @@ The [states of the strand in hand](#strand-in-hand):
 | A refusal leaves the strand in hand, and what waits is not done | `ARopeOfManyLegsThatTheMachineRefusesStaysInHand`, `ARefusedConnectionStaysInHand` |
 | A command behind a strand that is refused at once is not done | `NothingIsDoneBehindARopeThatIsRefusedAtOnce` |
 | A save or another lesson keeps the legs with the machine that is left | `ARopeLeavesTheHandAtAPulley` (Load, Lesson) |
-| Another difficulty puts the strand down | `AnotherDifficultyPutsTheStrandDown` |
+| Another difficulty lays the rope in hand first, and is not set if that is refused | `AnotherDifficultyLaysTheRopeInHandFirst`, `ADifficultyBehindARefusedRopeIsNotSet` |
+| A click that is out of date ends the row of ropes | `AnOutOfDateClickEndsTheRowOfRopes` |
 | A click that asks which point drops the clicks behind it | `AQuestionDropsTheClicksBehindIt` |
 | A click on the free bench waits only when something comes of it | `AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand` |
 | `Escape`, step by step and after a refusal | `EachEscapeGoesOneStepBack`, `EscapeSaysWhatItsNextStepPutsAway`, `EscapeDropsARopeThatTheMachineHasRefused` |

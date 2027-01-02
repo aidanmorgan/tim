@@ -116,9 +116,13 @@ The informed review passed aab156e9. The blind review failed it on N1, and both 
 - **L1** A click that asks which point is meant drops the clicks behind it.
 - **L2** A click on the free bench says that it waits only when something can come of it.
 - **L3** A waiting `Escape` says what its own step puts away.
-- **L4** A click that is out of date ends a row of ropes too. No test: each change that can make a click out of date goes through a command, and that command has already emptied the hand and ended the row. So the page cannot show the fault.
+- **L4** A click that is out of date ends a row of ropes too. This entry first said that the page cannot show the fault. That was wrong: an Undo that moves a part back can be under way while the player ties a rope and then clicks that part. `AnOutOfDateClickEndsTheRowOfRopes` shows it.
 - **L5** The comment in `StrandOffers` is true now. `JoinAsync(params …)` is deleted; its one caller, a test helper, uses the method that the page uses.
 
 **Red first.** The new and changed tests on the page code of aab156e9: 27 cases, 15 failed.
 - Red: `ARopeLeavesTheHandAtAPulley` (Load, Lesson), `NothingIsDoneBehindARopeThatIsRefusedAtOnce` (all seven), `AnotherDifficultyPutsTheStrandDown`, `AQuestionDropsTheClicksBehindIt` (both), `AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand` (nothing in hand), `EscapeSaysWhatItsNextStepPutsAway` (chosen rope, names).
 - Green there too: the other ways of `ARopeLeavesTheHandAtAPulley`, `EachEscapeGoesOneStepBack`, and the control cases of the last two tests above.
+
+**Recorded run** on the merge 7d1be919, page classes: Failed 0, Passed 1553, Skipped 0 (run 20270102T082935.2924140Z-aa7f1037). Both reviews passed that commit.
+
+**Two tests added after the reviews**, without a change of the page code, so they were green at once: `AnOutOfDateClickEndsTheRowOfRopes`, and the difficulty with a rope that has legs. `AnotherDifficultyLaysTheRopeInHandFirst` takes the place of `AnotherDifficultyPutsTheStrandDown`: it has the same control and shows a rope with legs. `ADifficultyBehindARefusedRopeIsNotSet` shows the refusal. No open lesson has a Pulley in its list, so these two open a lesson whose list the test gives one.
