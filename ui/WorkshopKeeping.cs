@@ -102,7 +102,7 @@ public partial class Workshop
     {
         if (await Task.WhenAny(kept, Task.Delay(SlowFetch, KeepingClock)) != kept && !_workshopUiRemoved)
         {
-            _status.Text = FetchingMachine;
+            _status.Say(FetchingMachine);
             if (OperatingSystem.IsBrowser()) await BrowserWorkshopStartup.FetchingMachine();
         }
         return await kept;
@@ -278,7 +278,7 @@ public partial class Workshop
         while (_lateAnswers.TryDequeue(out var answer))
         {
             if (answer.Words() is not { } words) continue;
-            if (answer.IsDone) _status.Text = words;
+            if (answer.IsDone) _status.Say(words);
             else SayNotDone(words);
             return true;
         }
@@ -324,7 +324,7 @@ public partial class Workshop
         var givesWay = (_status.Text == BuildStatus && _status.Text != _openingWords) || (_lateAnswers.Count > 0 && _status.Said == _askedBrowser);
         if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (TellLateAnswer() || lost is not { } level) return;
-        _status.Text = WordsOfLoss(level);
+        _status.Say(WordsOfLoss(level));
         _keeper.Told(level);
     }
 

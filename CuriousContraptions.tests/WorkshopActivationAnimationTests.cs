@@ -847,23 +847,26 @@ public sealed class WorkshopActivationAnimationTests
         {
             var native = new NativeClient(failure, beforeReady, configureTransport, initialOperation);
             var journal = diagnostics ?? new WorkshopDiagnostics();
-            try
-            {
-                native.Client = await BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
-                    observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), native, journal);
-            }
-            catch
-            {
-                await native._workersRetired; // The page that could not start has given up its client.
-                throw;
-            }
+            // A page that could not start has given up its client, so only the workers and the world are left to end.
+            await Web.OwnedStart.RunAsync(async () => native.Client = await BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), native, journal),
+                native.DisposeAsync);
             return native;
         }
+        /// <summary>Ends the client, the workers and the world, each whatever became of the one before. One failure is thrown as it was,
+        /// several are thrown together. After a failed start there may be no client and no world.</summary>
         public async ValueTask DisposeAsync()
         {
-            await Client.DisposeAsync();
-            await _workersRetired;
-            await _world.DisposeAsync();
+            var ends = new List<Task>();
+            if (Client is not null) ends.Add(Client.DisposeAsync().AsTask());
+            await Task.WhenAny(Task.WhenAll(ends));
+            ends.Add(_workersRetired); // The end of the client has started it.
+            await Task.WhenAny(Task.WhenAll(ends));
+            if (_world is not null) ends.Add(_world.DisposeAsync().AsTask());
+            await Task.WhenAny(Task.WhenAll(ends));
+            var failures = ends.Where(end => end.IsFaulted).SelectMany(end => end.Exception!.InnerExceptions).ToArray();
+            if (failures.Length > 1) throw new AggregateException(failures);
+            await Task.WhenAll(ends);
         }
         public async Task<WorkshopDelivery> Construct(WorkshopConstruction construction)
         {

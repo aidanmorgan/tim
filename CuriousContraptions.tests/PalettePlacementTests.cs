@@ -5004,13 +5004,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Slow(() => Press("↶ Reset"), CancelReply.NotAsked);
                 Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, Status(scene)));
             }
-            // After a wait without a new answer the page says again what can be done now.
+            // After a wait without a new answer the page says again what can be done now. In a Run the reason why the last press is not done
+            // comes back: the machine still runs because of it.
             client.TransportState = WorkshopTransportState.TimedOut;
             scene._Process(0);
             Assert.NotEqual(Refused, Status(scene));
             client.TransportState = WorkshopTransportState.Ready;
             scene._Process(0);
-            Assert.Equal(refused ? "Choose a part to place it, or a tool at the top to connect parts." : "Back to building restores the starting arrangement.", Status(scene));
+            Assert.Equal(refused ? "Choose a part to place it, or a tool at the top to connect parts." : Refused, Status(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

@@ -389,7 +389,105 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 - **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
 - **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
 - **N18** At 853 and 720 units every tool, Goal, Menu and the picker are clear of each other and on the page, and each click takes what it points at. Control: at 1440 the tools have their words and key numbers.
-- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits, and takes what the line said of them away, also when it is the number that the row had. So do a change of the number by anything else and the going of its row. What was added to these words about presses that waited goes with them, and none of them stand on the bench. Control: newer words of something else stay. The same for every number: the settings, the numbers of a Run and the depth.
+- **N19** Text that is no number names the limits and changes nothing; a number beyond each limit takes it and the line says which, or is refused with the limits, as the setting declares; a number within them says nothing of limits, and takes what the line said of them away, also when it is the number that the row had. So do a change of the number by anything else and the going of its row. What was added to these words about presses that waited goes with them, and none of them stand on the bench. Control: newer words of something else stay. The same for every number: the settings, the numbers of a Run and the depth. A double click marks the whole number, and an answer that changes a marked number leaves the new one marked, so what is typed takes its place. A number that is only marked stays as it is.
+
+  What was wrong until 2 January 2027: a double click marked only the digits on one side of the point, and an answer that came after the clicks took the mark away. 2.5 typed over 2.5 then gave "2.2.5" or "2.52.5", which is no number, and the line named the limits for the right number. The browser counts quick clicks across two numbers as a double click, so a quick typist met it with three clicks too.
+
+  One rule for a number field: as long as it shows the ring, the keys that write belong to it. Digits, Backspace and Delete never take a tool or remove a part then. Until 2 January 2027 the field kept its ring after Enter and after Escape but heard no key: Backspace removed the chosen part without a word, and a digit took a tool.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> Idle
+      Idle: No ring. The keys belong to the page
+      Caret: Ring. The caret stands in the number, nothing is marked
+      Marked: Ring. The whole number is marked
+      Typing: Ring. What the player has typed or emptied so far
+      Given: The typing ends and the number goes to the machine
+      Refused: It is no number, or the machine refuses it. The number that holds is back, and the line names the limits
+      Idle --> Caret: a click
+      Idle --> Marked: a double click at its lift, Tab or Shift+Tab
+      Caret --> Marked: a double click
+      Marked --> Caret: a single click
+      Caret --> Typing: a digit, Backspace or Delete where the caret stands
+      Marked --> Typing: a digit takes the number's place, Backspace or Delete empties the field
+      Marked --> Marked: Enter, or an answer changes the number
+      Caret --> Marked: Enter
+      Typing --> Typing: a digit, Backspace, Delete or an answer
+      Typing --> Given: Enter, Tab, Space or a press elsewhere
+      Typing --> Idle: Escape. The number that holds is back, and the line says that the typed one is not taken
+      Typing --> Marked: Undo. The same, and the field stays active
+      Typing --> Given: Page Up or Page Down, and then the page does what the key says
+      Marked --> Marked: Undo, Page Up or Page Down. The page does it, or says why not
+      Caret --> Marked: the same
+      Given --> Marked: after Enter, Page Up or Page Down
+      Given --> Idle: after Tab, which marks the next number, after a press elsewhere, and after Space, which runs the machine
+      Given --> Refused
+      Refused --> Marked: after Enter, Space, Page Up or Page Down, and the last three do nothing more
+      Refused --> Idle: after Tab or a press elsewhere
+      Caret --> Idle: Escape, Tab or a press elsewhere, and nothing is sent
+      Marked --> Idle: Escape, Tab or a press elsewhere, and nothing is sent
+  ```
+
+  Space writes nothing and is Run, as everywhere. In a Run it goes back to building, which drops an open number. Escape takes one step: it leaves the field, and the next Escape does what it does without a field.
+
+  Undo, Redo, Page Up and Page Down never belong to the field. Until 2 January 2027 the field swallowed them: after Enter, Ctrl+Z did not take the number back and nothing said so. A field that is switched off, in a Run or for a part that the lesson has fixed, gives up the keyboard and does not take it at a click, so the page keeps its keys.
+
+  A click on a part while a number is being typed gives the number and chooses the part. Only a drag can't begin while the machine still works on the number, and the line says so once the pointer really drags. Until 2 January 2027 it said so at the click too.
+
+  A click on the bench during a Run ends the typing before it chooses anything, whether it meets a part, a strand or nothing. Until 2 January 2027 it chose first, and the typed number was lost without a word.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> TypingInARun
+      TypingInARun: The number of the chosen part is being typed
+      TypingInARun --> Asked: a click on the bench, and the number can be taken
+      TypingInARun --> Refused: a click on the bench, and it cannot
+      Asked: The machine is asked for the number, then the click chooses
+      Refused: The part stays chosen, its number is the old one, the line names the limits
+      Refused --> Chosen: the next click
+      Asked --> Chosen
+  ```
+
+  **The sentences on the status line.** The line knows of each sentence what it is, and which one it is. That alone decides who may replace whom; no words are compared.
+
+  | Kind | Sentences | What a change or the machine has done, said late |
+  |---|---|---|
+  | Told | what can be done next, "Pausing." and what else is on its way, an answer, a typed number that was dropped, news such as a solved lesson | replaces it |
+  | Where a strand starts | "Rope: choose where it starts.", or what to put down first | replaces it; until then it follows what is found out about the points, also after a wait |
+  | Waiting | "This takes longer than usual.", "The last change is still being checked." | replaces it, but if it covers a sentence that the next two rows leave standing, that one comes back instead |
+  | Chosen strand | the words of the strand that is chosen | leaves it if the strand was chosen after the press |
+  | Not done | a refusal, the limits of a number, what waited and is not done | leaves it if it was said after the press |
+
+  "The press" is the last one that asked the machine for something. For Run it is the press itself, not the later moment at which its turn comes. Who says a sentence decides how it is said:
+
+  - **What a change or the machine has done** asks the line first. That is the answer to Run or to a press in a Run, and the words of a change that was asked for before Run: a connection, an Undo, a new difficulty, "Started again.", "Loaded." The last column says when it is not said. This is the ordinary way: whatever does not say otherwise asks.
+  - **The answer to the press of this moment, and news that must stand,** is always said: a refusal, the words of a clicked strand, "Going back to building.", the end of a Run, a machine that stopped. News can wait before it is said: the goal and fallen parts wait behind "Not done".
+  - **A waiting sentence** is said once and then leaves every newer one.
+
+  The sentence under a waiting one is forgotten as soon as the player's next action is answered on the line, so it does not come back after he has moved on. A change that ends while Run still waits is no action of his and leaves it there. When the words about a number stop holding, they don't come back from under a waiting sentence either. What the browser says of a Save takes the place of the words under which it was asked for, but not of a reason that is newer than Run.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> Asked: Run, Pause, Resume, Step, a number or a cut
+      Asked: Told. What is on its way
+      Newer: Chosen strand or Not done, newer than the press
+      Waits: Waiting
+      Answered: Told. What the machine has done
+      Asked --> Asked: a change from before Run is done and says so
+      Asked --> Waits: the answer is late
+      Newer --> Waits: the answer is late, and the newer sentence is covered
+      Asked --> Newer: the player chooses a strand, or asks for what can't be done
+      Waits --> Newer: the same, and what was covered is forgotten
+      Newer --> Asked: the strand is let go
+      Waits --> Asked: the next press
+      Asked --> Answered: the answer
+      Waits --> Answered: the answer, and nothing newer is covered
+      Waits --> Newer: the answer, and a newer sentence is covered
+      Newer --> Newer: the answer, or a change from before Run
+      Newer --> Asked: the next press
+  ```
+
+  At the end of a wait the page is brought up to date. A sentence that was said during the wait then stays what it was: "Pausing." is still on its way, and the answer to Pause replaces it. Until 2 January 2027 it was put back as a refusal, and "Pausing." stood for good.
 - **N20** At 1440 × 900 and on a smaller page the controls of Fine rotate are in sight after one press.
 - **N21** After more than 40 changes the last Undo and the switched-off button say that older ones are not kept. Control: with fewer, there is nothing to undo.
 - **N22** In a Run each key that only builds says "Press Back to building first."; while building it does its work.

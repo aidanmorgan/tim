@@ -377,6 +377,29 @@ public sealed partial class PalettePlacementTests
         }
     });
 
+    /// <summary>A tool that is taken while a slow change is checked says afterwards that nothing here can be joined. failure: "Belt: choose
+    /// where it starts." stays over a bench where nothing takes a belt.</summary>
+    [Fact]
+    public void AToolTakenDuringASlowChangeSaysThatNothingCanBeJoined() => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        var checks = new SearchClock();
+        scene.SearchClock = checks;
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("battery", -2, 3));
+        var edit = AskForCapacity(scene, client);
+        Frame(scene);
+        checks.Wait(2);
+        Frame(scene);
+        Assert.Equal("The last change is still being checked.", Status(scene));
+        // The press waits for its turn behind the change.
+        ActionButton(scene, "Belt").EmitSignal(Button.SignalName.Pressed);
+        client.Complete();
+        Ended(edit);
+        for (var frame = 0; frame < 3; frame++) Frame(scene);
+        Assert.Equal("Belt", ToolTaken(scene));
+        Assert.StartsWith("Nothing here can be joined by a belt yet. Put down ", Status(scene), StringComparison.Ordinal);
+    }));
+
     /// <summary>Puts the tool that is in hand away and takes it again, so that the line speaks of the bench as it is now.</summary>
     private void TakeAgain(Workshop scene, string tool)
     {

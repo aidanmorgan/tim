@@ -201,6 +201,438 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
+    /// <summary>When the answer to the change before comes: with the refusal of 50 before the clicks on the field or between them and the first
+    /// digit, or there without any refusal.</summary>
+    public enum AnswerComes { RefusedBeforeTheClicks, RefusedBeforeTheDigits, TakenBeforeTheDigits }
+
+    /// <summary>A double click marks the whole number, and an answer that comes then leaves it marked, so what is typed takes its place.
+    /// failure: a double click on 2.5 marks the 5, or the refusal of 50 puts 2.5 back with nothing marked. 3.5 makes 2.3.5 or 3.52.5 of it,
+    /// which is no number, and the line names the limits for the right number. Control: until it is typed the line names them for 50.</summary>
+    /// <param name="clicks">d is the second click of a double one for the browser, which counts quick clicks across numbers; s is any other.</param>
+    [Theory]
+    [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "3.5")]
+    [InlineData("sd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("dsd", AnswerComes.RefusedBeforeTheClicks, "2.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheClicks, "2.5")] // control
+    [InlineData("sd", AnswerComes.RefusedBeforeTheDigits, "3.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "3.5")]
+    [InlineData("sds", AnswerComes.RefusedBeforeTheDigits, "2.5")]
+    [InlineData("sds", AnswerComes.TakenBeforeTheDigits, "3.5")]
+    public void ANumberThatIsTypedOverAMarkedOneTakesItsPlace(string clicks, AnswerComes comes, string typed) =>
+        InTurn(() => InWindow(new(1440, 900), new("wall"), (scene, client) =>
+    {
+        Godot.Input.EmulateTouchFromMouse = false;
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Enter(scene, "height", "2.5");
+        Frame(scene);
+        var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "height");
+        client.HoldNextCompletion = true;
+        Click(Middle(StepOf(scene, "width", 1)), false);
+        Assert.True(client.HasHeldCompletion);
+        if (comes != AnswerComes.TakenBeforeTheDigits)
+        {
+            Mark("sd");
+            Type("50\n");
+        }
+
+        if (comes == AnswerComes.RefusedBeforeTheClicks) Answer();
+        Mark(clicks);
+        if (comes != AnswerComes.RefusedBeforeTheClicks) Answer();
+        Assert.Equal(comes != AnswerComes.TakenBeforeTheDigits, Status(scene) == "Height must be between 0.4 and 6 m."); // control
+        Type(typed + "\n");
+        Assert.Equal((typed, typed), (field.Text, Limit(Setting(scene, "height"))));
+        Assert.DoesNotContain("must be between", Status(scene), StringComparison.Ordinal);
+
+        void Answer() { client.Complete(); Frame(scene); }
+        void Mark(string with) { foreach (var click in with) Click(Middle(field), click == 'd'); }
+        void Click(Vector2 at, bool twice) => ClickOnce(scene, at, twice);
+        void Type(string letters) => TypeLetters(scene, letters);
+        static string Limit(float value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }));
+
+    /// <summary>What the player clicks while the number of a Run is still being typed.</summary>
+    public enum ClickedInARun { OtherPart, Wire, FreeBench }
+
+    /// <summary>A click on the bench in a Run first gives the machine the number that is being typed; one that the machine cannot take keeps
+    /// its part chosen, and the next click counts again. failure: the speed is still 6, or the line says nothing and the number is gone.</summary>
+    [Theory]
+    [InlineData(ClickedInARun.OtherPart, "9")]
+    [InlineData(ClickedInARun.Wire, "9")]
+    [InlineData(ClickedInARun.FreeBench, "9")]
+    [InlineData(ClickedInARun.OtherPart, "-")]
+    [InlineData(ClickedInARun.Wire, "99")]
+    [InlineData(ClickedInARun.FreeBench, "99")]
+    public Task ANumberOfARunCountsBeforeTheClickThatLeavesIt(ClickedInARun clicked, string typed) => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, "Power");
+        var wire = OnPage(scene, StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X)));
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        ChooseMotor();
+        var motor = PanelWords(scene);
+        Assert.Equal("Speed: 6 rad/s", Speed());
+
+        var field = Assert.Single(Descendants<LineEdit>(RowOf(scene, "speed")));
+        ClickOnce(scene, Middle(field), false);
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed);
+        Assert.Equal(typed, field.Text);
+        Leave();
+        var taken = typed == "9";
+        Assert.Equal((!taken, !taken), (PanelWords(scene) == motor, Status(scene) == "Speed must be between 0 and 20 rad/s."));
+        if (!taken)
+        {
+            Leave();
+            Assert.NotEqual(motor, PanelWords(scene));
+        }
+        if (clicked == ClickedInARun.Wire) Assert.StartsWith("Power wire: ", Status(scene), StringComparison.Ordinal);
+
+        Ended(scene.World.PlaybackWorkshop(WorkshopCommandKind.Step));
+        Frame(scene);
+        ChooseMotor();
+        Assert.Equal(taken ? "Speed: 9 rad/s" : "Speed: 6 rad/s", Speed());
+
+        void ChooseMotor() => Press(scene, PlaceOf(2));
+        void Leave() => Press(scene, clicked switch
+        {
+            ClickedInARun.OtherPart => PlaceOf(1),
+            ClickedInARun.Wire => wire,
+            ClickedInARun.FreeBench => EmptyBench(scene),
+            _ => throw new ArgumentOutOfRangeException(nameof(clicked), clicked, null)
+        });
+        Vector2 PlaceOf(ulong part) => OnPage(scene, scene.World.Parts.Single(standing => standing.AuthoredId == new GpuBodyId(part)).Position);
+        string Speed() => Assert.Single(Descendants<Label>(Choices(scene)), label => label.Text.StartsWith("Speed:", StringComparison.Ordinal)).Text;
+    });
+
+    private void TypeLetters(Workshop scene, string letters)
+    {
+        foreach (var letter in letters)
+        {
+            var code = letter switch
+            {
+                '.' => Key.Period, '-' => Key.Minus, '\n' => Key.Enter, '\t' => Key.Tab, '\b' => Key.Backspace, '\u007f' => Key.Delete, '\u001b' => Key.Escape,
+                _ => (Key)letter
+            };
+            using var key = new InputEventKey { Keycode = code, PhysicalKeycode = code, Unicode = char.IsControl(letter) ? 0 : letter, Pressed = true };
+            Send(key);
+            Frame(scene);
+        }
+    }
+
+    private void ClickOnce(Workshop scene, Vector2 at, bool twice)
+    {
+        Mouse(at, MouseButton.Left, true, twice);
+        Mouse(at, MouseButton.Left, false);
+        Frame(scene);
+    }
+
+    /// <summary>A number that is only marked stays as it is when the player leaves it with Escape or for another number. failure: the double
+    /// click alone empties the number or sends a change.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANumberThatIsOnlyMarkedStays(bool escape) => InWindow(new(1440, 900), new("wall"), (scene, client) =>
+    {
+        Godot.Input.EmulateTouchFromMouse = false;
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Enter(scene, "height", "2.5");
+        Frame(scene);
+        var (row, width) = (RowOf(scene, "height"), RowOf(scene, "width"));
+        var (field, edits) = (Assert.Single(Descendants<LineEdit>(row)), client.EditCount);
+        ClickOnce(scene, Middle(field), false);
+        ClickOnce(scene, Middle(field), true);
+        Assert.Equal("2.5", field.GetSelectedText());
+        if (escape)
+        {
+            using var key = new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true };
+            Send(key);
+        }
+        else ClickOnce(scene, width.NumberRect.GetCenter(), false);
+        godot.Engine.Iteration();
+        Assert.Equal((2.5f, "2.5", edits), (Setting(scene, "height"), field.Text, client.EditCount));
+        Assert.False(field.IsEditing());
+    });
+
+    /// <summary>The open settings of a Battery beside a Motor: its Capacity (3600 J) and its Most power.</summary>
+    private void WithABattery(Action<Workshop, PlacementClient, LineEdit, LineEdit> play) => InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+    {
+        Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
+        Press(scene, BodyAt(scene, 1));
+        OpenSettings(scene);
+        Frame(scene);
+        var fields = Descendants<LineEdit>(Choices(scene)).ToArray();
+        play(scene, client, fields[0], fields[1]);
+    }));
+
+    /// <summary>As long as a number field shows the ring, the keys that write belong to it, also after Enter. failure: Backspace removes the
+    /// Battery, and the 2 of 250 takes the Power tool. Control: without the ring a 2 takes that tool.</summary>
+    [Theory]
+    [InlineData("1250\n", "1250", '\b')]
+    [InlineData("1250\n", "1250", '\u007f')]
+    [InlineData("abc\n", "3600", '\b')]
+    public void TheWritingKeysBelongToTheFieldWithTheRing(string first, string holds, char empties) => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, first);
+        Assert.Equal((holds, holds), (field.Text, field.GetSelectedText()));
+        TypeLetters(scene, $"{empties}{empties}");
+        Assert.Equal(("", 2), (field.Text, scene.World.Construction.Instances.Count));
+        TypeLetters(scene, "250\n");
+        Assert.Equal(250, CapacityOf(scene));
+        TypeLetters(scene, "300\n");
+        Assert.Equal((300f, null), (CapacityOf(scene), ToolTaken(scene)));
+        TypeLetters(scene, "\u001b2");
+        Assert.NotNull(ToolTaken(scene));
+    });
+
+    /// <summary>Space is Run in a number field too, behind the number that is typed there. failure: a space stands in the number, or the
+    /// machine runs with 3600. Control: with a number that is refused it does not run.</summary>
+    [Theory]
+    [InlineData("1250", 1250f, WorkshopSimulationPhase.Running)]
+    [InlineData("abc", 3600f, WorkshopSimulationPhase.Building)]
+    public void SpaceInANumberRunsTheMachine(string typed, float capacity, WorkshopSimulationPhase then) => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed + " ");
+        Assert.Equal((capacity, then), (CapacityOf(scene), scene.World.WorkshopPhase));
+    });
+
+    /// <summary>Tab and Shift+Tab mark the number that they lead to. failure: 77 typed after Tab makes 77120 of 120. Control: a single click
+    /// marks nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TabMarksTheNumberThatItLeadsTo(bool back) => WithABattery((scene, _, capacity, power) =>
+    {
+        var (from, to) = back ? (power, capacity) : (capacity, power);
+        ClickOnce(scene, Middle(from), false);
+        Assert.False(from.HasSelection());
+        using (var tab = new InputEventKey { Keycode = Key.Tab, PhysicalKeycode = Key.Tab, ShiftPressed = back, Pressed = true }) Send(tab);
+        Frame(scene);
+        Assert.Equal(to.Text, to.GetSelectedText());
+        TypeLetters(scene, "77\n");
+        Assert.Equal("77", to.Text);
+    });
+
+    /// <summary>The first Escape in a field drops what was typed there and says so, and leaves the field; the next one goes a step back.
+    /// failure: 1280 stays in the field and counts when the panel closes. Control: where nothing was typed the line says nothing new.</summary>
+    [Theory]
+    [InlineData("1280", true)]
+    [InlineData("\b", true)]
+    [InlineData("", false)]
+    public void EscapeDropsWhatWasTypedInANumber(string typed, bool dropped) => WithABattery((scene, client, field, _) =>
+    {
+        var (line, edits) = (Status(scene), client.EditCount);
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed + "\u001b");
+        Assert.Equal(("3600", false, true), (field.Text, field.HasFocus(), field.IsVisibleInTree()));
+        Assert.Equal(dropped ? "The typed number is not taken." : line, Status(scene));
+        TypeLetters(scene, "\u001b");
+        Assert.Empty(Descendants<LineEdit>(Choices(scene)));
+        Assert.Equal((3600f, edits), (CapacityOf(scene), client.EditCount));
+    });
+
+    /// <summary>In a Run Escape drops a typed number as while building. failure: the speed becomes 9 when the motor is left.</summary>
+    [Fact]
+    public Task EscapeDropsWhatWasTypedInARun() => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, "Power");
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        ChooseMotor();
+        var field = Assert.Single(Descendants<LineEdit>(RowOf(scene, "speed")));
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "9\u001b");
+        Assert.Equal(("6", false, "The typed number is not taken."), (field.Text, field.HasFocus(), Status(scene)));
+        Press(scene, EmptyBench(scene));
+        Ended(scene.World.PlaybackWorkshop(WorkshopCommandKind.Step));
+        Frame(scene);
+        ChooseMotor();
+        Assert.Contains(Descendants<Label>(Choices(scene)), label => label.Text == "Speed: 6 rad/s");
+
+        void ChooseMotor() => Press(scene, OnPage(scene, scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(2)).Position));
+    });
+
+    /// <summary>A key as the browser sends it, with its letter also where Ctrl or Command is held, to whatever has the keyboard.</summary>
+    private void StrikeKey(Workshop scene, Key code, bool control = false, bool command = false, bool held = false)
+    {
+        foreach (var pressed in new[] { true, false })
+        {
+            using var key = new InputEventKey
+            {
+                Keycode = code, PhysicalKeycode = code, Unicode = code is >= Key.A and <= Key.Z ? (long)code + 32 : 0, Pressed = pressed,
+                CtrlPressed = control, MetaPressed = command
+            };
+            Send(key);
+            for (var frame = 0; held && pressed && frame < 30; frame++) scene._Process(.016);
+        }
+        Frame(scene);
+    }
+
+    /// <summary>After Enter Undo takes the number back, with Ctrl and with Command. failure: the field swallows the key, the Battery keeps 1250
+    /// and nothing says so.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UndoAfterEnterTakesTheNumberBack(bool control) => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1250\n");
+        Assert.Equal((1250f, true), (CapacityOf(scene), field.HasFocus()));
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal(3600f, CapacityOf(scene));
+    });
+
+    /// <summary>Undo drops a number that is typed and not given, and the field waits for another. failure: 1280 stays, or the page takes back
+    /// the change before it. Control: the next Undo is the page's.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UndoDropsWhatIsTypedInANumber(bool control) => WithABattery((scene, client, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1280");
+        var edits = client.EditCount;
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal(("3600", "3600", true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+        Assert.Equal("The typed number is not taken.", Status(scene));
+        Assert.Equal((3600f, edits), (CapacityOf(scene), client.EditCount));
+        StrikeKey(scene, Key.Z, control, !control);
+        Assert.Equal("There is nothing to undo.", Status(scene));
+    });
+
+    /// <summary>Page Up and Page Down change the depth also while its field has the keyboard, and give what is typed first. failure: they only
+    /// move the caret.</summary>
+    [Theory]
+    [InlineData("1\n", Key.Pageup, "1.5")]
+    [InlineData("1\n", Key.Pagedown, "0.5")]
+    [InlineData("1", Key.Pageup, "1.5")]
+    [InlineData("1", Key.Pagedown, "0.5")]
+    public void TheDepthKeysWorkInANumber(string typed, Key key, string depth) => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var field = DepthFieldByMouse(scene);
+        TypeLetters(scene, typed);
+        StrikeKey(scene, key);
+        Assert.Equal((depth, depth, true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+    });
+
+    /// <summary>Opens the menu and double-clicks the number of the depth.</summary>
+    private LineEdit DepthFieldByMouse(Workshop scene)
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        Godot.Input.EmulateTouchFromMouse = false;
+        ClickOnce(scene, Middle(field), true);
+        return field;
+    }
+
+    /// <summary>A depth key after a number that is refused does nothing more, so the line goes on saying why. failure: the Battery moves, and the
+    /// limits are gone before they are read.</summary>
+    [Fact]
+    public void ADepthKeyLeavesTheLimitsOfARefusedNumber() => WithABattery((scene, _, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "abc\n");
+        var (limits, built) = (Status(scene), scene.World.Construction);
+        TypeLetters(scene, "abc");
+        StrikeKey(scene, Key.Pageup);
+        Assert.Equal((limits, built), (Status(scene), scene.World.Construction));
+        Assert.Equal(("3600", "3600", true), (field.Text, field.GetSelectedText(), field.HasFocus()));
+    });
+
+    /// <summary>In a Run the keys that build give a typed speed and then say why they rest. failure: nothing is said, or the speed is
+    /// lost.</summary>
+    [Theory]
+    [InlineData("9\n", Key.Z)]
+    [InlineData("9\n", Key.Pageup)]
+    [InlineData("9", Key.Pagedown)]
+    public Task TheKeysThatBuildSayWhyTheyRestInANumber(string typed, Key key) => OnTheRealMachine(scene =>
+    {
+        LayTwo(scene, "Power");
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Phase(scene, WorkshopSimulationPhase.Paused);
+        Press(scene, OnPage(scene, scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(2)).Position));
+        var field = Assert.Single(Descendants<LineEdit>(RowOf(scene, "speed")));
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, typed);
+        StrikeKey(scene, key, control: key == Key.Z);
+        Assert.Equal(("9", "9", "Press Back to building first."), (field.Text, field.GetSelectedText(), Status(scene)));
+    });
+
+    /// <summary>A number that cannot be set leaves the page its keys: in a Run that Space began in its field, and for a part that the lesson has
+    /// fixed. failure: W does not move the view and a digit takes no tool, because a field that takes nothing still has the keyboard.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANumberThatIsOffLeavesThePageItsKeys(bool runs) => InTurn(() => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
+        LineEdit field;
+        if (runs)
+        {
+            field = DepthFieldByMouse(scene);
+            TypeLetters(scene, "1 ");
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+        }
+        else
+        {
+            Godot.Input.EmulateTouchFromMouse = false;
+            var built = scene.World.Construction;
+            Install(scene, built with { Instances = new([.. built.Instances.OfType<WorkshopGenericInstance>().Select(part => part with { Locked = true })]) });
+            Frame(scene);
+            Press(scene, BodyAt(scene, 1));
+            OpenSettings(scene);
+            Frame(scene);
+            field = Descendants<LineEdit>(Choices(scene)).First();
+            ClickOnce(scene, Middle(field), false);
+        }
+        Assert.Equal((false, false), (field.Editable, field.HasFocus()));
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var stood = camera.UnprojectPosition(BenchMiddle);
+        StrikeKey(scene, Key.W, held: true);
+        Assert.True(camera.UnprojectPosition(BenchMiddle).DistanceTo(stood) > 5, "W does not move the view");
+        Strike(scene, Key.Key2, Key.Key2);
+        if (runs) Assert.Equal("Press Back to building first.", Status(scene));
+        else Assert.Equal("Power", ToolTaken(scene));
+    }));
+
+    /// <summary>A click on another part gives the typed number and chooses that part, and the line doesn't say to choose again, also when the
+    /// button is still down as the machine answers. failure: "Choose again in a moment." under the chosen Motor. Control: a drag that could not
+    /// begin says so and moves nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClickThatLeavesANumberDoesNotAskForAnother(bool drags) => WithABattery((scene, client, field, _) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1700");
+        client.HoldNextCompletion = true;
+        var (battery, at, place) = (PanelWords(scene), BodyAt(scene, 2), PartOf(scene, 2).Position);
+        Mouse(at, MouseButton.Left, true);
+        Assert.True(client.HasHeldCompletion);
+        client.Complete();
+        Frame(scene);
+        Move(at + new Vector2(1, 0));
+        if (drags) Move(at + new Vector2(60, 0));
+        var said = Status(scene);
+        Mouse(at, MouseButton.Left, false);
+        Frame(scene);
+        Assert.Equal((1700f, place, drags), (CapacityOf(scene), PartOf(scene, 2).Position, said == WorkshopRejectionWords.StillWorking));
+        Assert.NotEqual(battery, PanelWords(scene));
+
+        void Move(Vector2 to)
+        {
+            var screen = godot.Tree.Root.GetFinalTransform() * to;
+            using var motion = new InputEventMouseMotion { Position = screen, GlobalPosition = screen, ButtonMask = MouseButtonMask.Left };
+            Send(motion);
+        }
+    });
+
     /// <summary>What a number must be stands on the line alone, also while a press on the bench is under way. failure: the limits of the
     /// depth appear on the part where the connection was made.</summary>
     [Fact]

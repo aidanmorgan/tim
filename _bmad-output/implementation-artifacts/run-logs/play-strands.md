@@ -62,3 +62,17 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 - **Left for part 2, as its first item:** a strand is not named again after newer words until the pointer has left it once (`strand-not-named-again` in the deferred work).
 
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.
+
+## Entry 3: the repair after the live playtest of 74edcf9e (2 January 2027, implementation owner)
+
+Case 4 failed: a belt clicked at once after Run was chosen, and then the start of the machine wrote its own words over the belt's.
+
+- **One rule for late answers.** What the machine says of a start, Pause, Resume, Step, a changed number or a cut stays off the line when the line already answers something that the player did after the last press: the words of a strand chosen since, or the reason why something is not done. The line knows of each sentence what it is and which one it is ([the kinds](../spec-play-clear.md#play-next), under N19), so the words that a long wait covers come back with the answer.
+- **Not under the rule:** refusals by the machine, the end of a Run, a machine that stopped, and "Going back to building." These are always said.
+- Choosing a part writes nothing on the line in a Run, so nothing of it was lost.
+- Added tests in `RunCommandOrderTests`: `TheStartOfTheMachineLeavesNewerWords`, `ARefusedStartIsSaidOverNewerWords`, `ALateAnswerLeavesTheWordsOfAStrandChosenSince`. The cases with a strand or a refused key failed before the repair, each on the words that covered it; the controls passed. The refused start was said before as well.
+- `ARopeIsOfferedItsCutOnce` now expects the chosen leg's own words, "It is cut. Press Back to building to bring it back.", and no longer "Rope cut.", because that leg was chosen after the cut was asked for. `RopeArtworkTests` still holds "Rope cut." where nothing was chosen since.
+- Added with the kinds, all in `RunCommandOrderTests`: `AfterALongStartTheLineTellsOfTheLastPressAgain`, `APressDuringALongWaitGetsItsAnswer`, `ARunThatWaitedLeavesTheReasonOfALaterPress`.
+- **The line itself asks** (closing repair after the review of `634b48fb`). Each place that told what was done had to ask for itself whether newer words stand, and a connection, Save, Load and Start again did not. Now `StatusLine.Tell` asks, and it is what setting `Text` does; `Say` is for the answer to the press of this moment and for news that must stand. The line also keeps the sentence under a long wait and forgets it at the next one said.
+- Where a strand can start is a kind of its own, so it is still known after the sentence is put back.
+- Tests, each red before: the connection in `ARunThatWaitedLeavesTheReasonOfALaterPress`, `ACoveredReasonDoesNotComeBackAfterTheNextAction`, `AToolTakenDuringASlowChangeSaysThatNothingCanBeJoined`, `ASaveThatWaitedLeavesTheReasonOfALaterPress`.

@@ -121,10 +121,11 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(Refused + " What was still waiting is not done.", Status(scene));
     }));
 
-    /// <summary>After a number is ended with Enter, the keys of the tools and of the view work. failure: they do nothing until the player
-    /// presses somewhere else, or a digit that is being typed takes a tool.</summary>
+    /// <summary>The keys of the tools and of the view belong to a number field until Escape leaves it, also after Enter. failure: a digit
+    /// that is being typed takes a tool or a letter moves the view, or after Escape they do nothing until the player presses somewhere
+    /// else.</summary>
     [Fact]
-    public void TheKeysWorkAgainAfterANumberIsEntered() => OnPage(1366, 650, 1, (scene, _) =>
+    public void TheKeysWorkAgainAfterANumberIsLeft() => OnPage(1366, 650, 1, (scene, _) =>
     {
         Lay(scene, ("battery", -2, 3), ("motor", 2, 3));
         Press(scene, BodyAt(scene, 1));
@@ -138,12 +139,21 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var camera = Assert.Single(Descendants<Camera3D>(scene));
         var stood = camera.Position;
-        using (var hold = new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = true }) Send(hold);
-        scene._Process(.1);
-        using (var free = new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = false }) Send(free);
+        HoldD();
+        Assert.Equal(stood, camera.Position);
+        Strike(scene, Key.Escape, Key.Escape);
+        HoldD();
         Assert.NotEqual(stood, camera.Position);
         Strike(scene, Key.Key2, Key.Key2);
         Assert.Equal("Power", ToolTaken(scene));
+
+        void HoldD()
+        {
+            using (var hold = new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = true }) Send(hold);
+            scene._Process(.1);
+            using var free = new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = false };
+            Send(free);
+        }
     });
 
     /// <summary>A strand that is let go over a panel stays in hand and connects nothing. failure: it is connected to a part under the panel

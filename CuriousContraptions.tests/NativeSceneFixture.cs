@@ -138,11 +138,8 @@ internal sealed class NativeTestEnvironment
 
 public sealed class NativeSceneFixture : FixtureBase, IAsyncLifetime
 {
-    internal NativeTestEnvironment Environment { get; }
     private WorkshopIntegrationHarness? _startupHarness;
-    public NativeSceneFixture() : this(NativeTestEnvironment.Prepare()) { }
-    private NativeSceneFixture(NativeTestEnvironment environment) : base(environment.Arguments)
-        => Environment = environment;
+    public NativeSceneFixture() : base(NativeTestEnvironment.Prepare().Arguments) { }
 
     public async ValueTask InitializeAsync()
     {
