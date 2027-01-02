@@ -159,6 +159,19 @@ public sealed partial class PalettePlacementTests
         Assert.True(taken.Chosen);
         Assert.Equal(pointed.Way, taken.Way);
         Assert.Null(WordsAtPointer(scene)); // The line says what the click has done.
+
+        // Newer words come while the pointer is on the strand: the strand from before the lower one was laid is still there after the Undo.
+        Strike(scene, Key.Escape, Key.Escape);
+        MoveTo(scene, EmptyBench(scene));
+        MoveTo(scene, at);
+        Assert.StartsWith("Power wire", WordsAtPointer(scene), StringComparison.Ordinal);
+        Ended(scene.UndoAsync());
+        Frame(scene);
+        Assert.StartsWith("Undone", Status(scene), StringComparison.Ordinal);
+        MoveTo(scene, at + Vector2.Right * 2);
+        Assert.Null(WordsAtPointer(scene)); // A hand that only trembles leaves the newer words to be read.
+        MoveTo(scene, at + Vector2.Right * 12);
+        Assert.Equal("Power wire: Battery to Electric motor. Click to choose it.", WordsAtPointer(scene));
     });
 
     /// <summary>What lets go of a chosen strand.</summary>

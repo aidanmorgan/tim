@@ -22,10 +22,11 @@ public partial class Workshop
 {
     /// <summary>Stands in the place of the status line, whose own words stay as they are.</summary>
     private Label _buttonWords = null!;
-    /// <summary>The button or the strand that the player has come to last.</summary>
-    private (WorkshopButton? Button, ChosenStrand? Strand) _spokenOf;
-    /// <summary>Where the pointer was when the page last spoke of a strand, until it moves away from it. A strand that goes and comes back under
-    /// a resting pointer, as when a part passes in front, is not one that the player has come to.</summary>
+    /// <summary>The button that the player has come to last.</summary>
+    private WorkshopButton? _spokenOf;
+    /// <summary>Where the pointer was when a strand last had the line, until it moves away from there. Newer words stay while the hand rests or
+    /// trembles, and a strand that goes and comes back under a resting pointer, as when a part passes in front, is not one that the player has
+    /// come to.</summary>
     private Vector2? _strandSpokenAt;
     /// <summary>How much the status line had said when the player came there.</summary>
     private int _saidBefore;
@@ -35,10 +36,13 @@ public partial class Workshop
     {
         var button = ButtonAtHand();
         var strand = button is null ? SpokenStrand : null;
-        var comesTo = button != _spokenOf.Button || (strand is not null && strand != _spokenOf.Strand && _strandSpokenAt != _pointer);
-        if (comesTo) (_spokenOf, _saidBefore) = ((button, strand), _status.Said);
-        if (strand is not null) _strandSpokenAt = _pointer;
-        else if (_strandSpokenAt != _pointer) (_strandSpokenAt, _spokenOf.Strand) = (null, null);
+        var moved = _strandSpokenAt is not { } spoke || spoke.DistanceTo(_pointer) > PartDragThresholdPixels;
+        if (button != _spokenOf || (strand is not null && moved)) (_spokenOf, _saidBefore) = (button, _status.Said);
+        if (strand is null)
+        {
+            if (moved) _strandSpokenAt = null;
+        }
+        else if (_status.Said == _saidBefore) _strandSpokenAt = _pointer;
         var words = _status.Said != _saidBefore || StatusIsNeeded ? null
             : strand is not null ? $"{NameOf(strand)}. Click to choose it."
             : button?.Words?.Say(button.Disabled ? WhyOff(button) : null);
