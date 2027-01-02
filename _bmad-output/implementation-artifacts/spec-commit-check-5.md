@@ -57,6 +57,12 @@ All in `CommitHooksTests`:
 
 In `d66e1aae` the two order cases failed on the old check only because of its words, which proved nothing about the order.
 
-**Totals** of the hook classes, the gate classes and the coupling belong to the commit that holds this repair. They are added here, with their run IDs, by the next change of this record.
+**Totals** on `bcda0d99bed54aceca93e920953676cf444d8c30`, which holds both repairs, all with 0 failed and 0 skipped:
+
+- **The gate classes:** 396 passed, run `20270102T030439.1359350Z-b800c670`, with new compiler logs of all builds.
+- **`CommitHooksTests` and `CheckCommandTests`:** 108 passed, run `20270102T030747.9298910Z-4e9dd691`.
+- **Coupling:** contract 6881, model 9, intrusive 0, no violation; its canary passed.
+
+**The merge of main `0a523e17`,** the typed lint rules for the browser suites, had a conflict only in the protocol, in two bullets that stand next to each other. Each side had changed one of them, and both changes stay. Main changed no C#, no hook and not `check-tools.ts`, so these totals are not repeated. The commit check of the merge runs every lint step, the C# builds and the two gate classes of the hook on the merged files.
 
 **Live playtest:** not needed. Only the commit check, its tests and documents change.

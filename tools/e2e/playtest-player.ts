@@ -5,21 +5,26 @@
 // macOS text recognition reads the canvas text, so the player finds buttons by their label and reads the status line after every
 // action. The game logs a stopped tick to the console too, but only the status line says that a Run goes on.
 import { execFile } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
 import { RunWords, changedShare, connectionFault, missingNames, mostChanged, nearly, plain, runWords, saysFault, saysNoRun } from '../runtime/playtest-judgement.ts';
 import type { Fault, MeantEnd, Watched } from '../runtime/playtest-judgement.ts';
+import { fieldIn, fieldNamesIn, hasField, listIn, listOf, numberIn, readJson, textIn } from './json-fields.ts';
 import { lastOf } from './last-of.ts';
 import { Axis, viewOf } from './playtest-camera.ts';
 import type { Edges, Point, ScreenPoint, View } from './playtest-camera.ts';
 import { clipOf, wholeFrames } from './playtest-clip.ts';
 import type { Frame } from './playtest-clip.ts';
 
-const execute = promisify(execFile);
+/** What a program writes, once it has ended well. */
+function outputOf(program: string, args: readonly string[], timeout: number): Promise<string> {
+    const { promise, resolve, reject } = Promise.withResolvers<string>();
+    execFile(program, args, { timeout }, (error, stdout) => { if (error === null) resolve(stdout); else reject(error); });
+    return promise;
+}
 
 /** The groups of the parts list, in its order, by the names the bundle writes. */
 enum Category { Motion = 'Motion', Goals = 'Goals', Power = 'Power', Control = 'Control', Structure = 'Structure' }
@@ -33,33 +38,36 @@ function member<T extends string>(set: readonly T[], text: string, owner: string
     return found;
 }
 
-interface BundledPart { readonly Metadata: { readonly Id: string; readonly Category: string; readonly DisplayName: string; readonly PaletteOrder: number } }
 export interface ShippedPart { readonly id: string; readonly name: string; readonly category: Category; readonly order: number }
 
+function shippedPart(element: unknown): ShippedPart {
+    const part = fieldIn(element, 'Metadata'), id = textIn(part, 'Id');
+    return { id, name: textIn(part, 'DisplayName'), category: member(categories, textIn(part, 'Category'), id), order: numberIn(part, 'PaletteOrder') };
+}
 /** Every shipped part in palette order, from the element bundle the build writes. */
 export function shippedParts(repository: URL): readonly ShippedPart[] {
-    const bundle = JSON.parse(readFileSync(new URL('./elements/elements.bundle.json', repository), 'utf8')) as { Elements: BundledPart[] };
-    return bundle.Elements.map(({ Metadata: { Id, Category: group, DisplayName, PaletteOrder } }) => ({ id: Id, name: DisplayName, category: member(categories, group, Id), order: PaletteOrder }))
+    return listIn(readJson(new URL('./elements/elements.bundle.json', repository)), 'Elements').map(element => shippedPart(element))
         .toSorted((a, b) => categories.indexOf(a.category) - categories.indexOf(b.category) || a.order - b.order);
 }
 
-/** A lesson as the shipped list writes it: some name themselves and count their parts by id, others do both in entries of their own. */
-interface ShippedLesson {
-    readonly availability: string; readonly title?: string; readonly presentation?: { readonly title: string };
-    readonly inventory: readonly { readonly part: string }[] | Readonly<Record<string, number>>;
+/** A lesson of the shipped list. Some name themselves and count their parts by id, others do both in entries of their own. */
+interface ShippedLesson { readonly title: string; readonly availability: Availability; readonly offers: readonly string[] }
+function shippedLesson(lesson: unknown): ShippedLesson {
+    const title = textIn(hasField(lesson, 'title') ? lesson : fieldIn(lesson, 'presentation'), 'title'), inventory = fieldIn(lesson, 'inventory');
+    return {
+        title, availability: member(Object.values(Availability), textIn(lesson, 'availability'), title),
+        offers: Array.isArray(inventory) ? listOf(inventory, 'inventory').map(entry => textIn(entry, 'part')) : fieldNamesIn(inventory, 'inventory'),
+    };
 }
-const shippedLessons = JSON.parse(readFileSync(new URL('../../content/puzzles.json', import.meta.url), 'utf8')) as readonly ShippedLesson[];
-const titleOf = (lesson: ShippedLesson): string => lesson.title ?? lesson.presentation?.title ?? '';
+const shippedLessons = listOf(readJson('../../content/puzzles.json'), 'puzzles.json').map(lesson => shippedLesson(lesson));
 /** The names of the lessons that can be played; the page's list leaves out the planned ones. */
-export const lessonTitles: readonly string[] = shippedLessons
-    .filter(lesson => member(Object.values(Availability), lesson.availability, titleOf(lesson)) === Availability.Playable).map(lesson => titleOf(lesson));
+export const lessonTitles: readonly string[] = shippedLessons.filter(lesson => lesson.availability === Availability.Playable).map(lesson => lesson.title);
 
 /** The part ids the named lesson's palette offers, from the shipped lesson list. */
 function offered(title: string): ReadonlySet<string> {
-    const inventory = shippedLessons.find(lesson => titleOf(lesson) === title)?.inventory;
-    if (inventory === undefined) throw new Error(`No shipped lesson is called ${title}.`);
-    const entries: readonly (readonly [string, number | { readonly part: string }])[] = Object.entries(inventory);
-    return new Set(entries.map(([id, entry]) => typeof entry === 'number' ? id : entry.part));
+    const lesson = shippedLessons.find(one => one.title === title);
+    if (lesson === undefined) throw new Error(`No shipped lesson is called ${title}.`);
+    return new Set(lesson.offers);
 }
 
 export interface Region { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
@@ -224,18 +232,20 @@ export class Player implements Watched {
         await this.page.screenshot({ path: picture });
         return picture;
     }
-    async look(region: Region = bench): Promise<Buffer> { return await this.page.screenshot({ clip: region }); }
+    look(region: Region = bench): Promise<Buffer> { return this.page.screenshot({ clip: region }); }
 
     /** The text a player can read in a region of the screen. */
     async read(region: Region): Promise<readonly Seen[]> {
         const picture = path.join(this.scratch, 'seen.png');
         writeFileSync(picture, await this.look(region));
-        const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', recognise, picture], { timeout: 60_000 });
-        const lines = JSON.parse(stdout) as { text: string; left: number; bottom: number; width: number; height: number }[];
-        return lines.map(line => ({
-            text: line.text, left: region.x + line.left * region.width, x: region.x + (line.left + line.width / 2) * region.width,
-            y: region.y + (1 - line.bottom - line.height / 2) * region.height, right: region.x + (line.left + line.width) * region.width,
-        }));
+        const lines = await outputOf('/usr/bin/osascript', ['-l', 'JavaScript', '-e', recognise, picture], 60_000);
+        return listOf(JSON.parse(lines), 'the text that was recognised').map(line => {
+            const left = numberIn(line, 'left'), width = numberIn(line, 'width');
+            return {
+                text: textIn(line, 'text'), left: region.x + left * region.width, x: region.x + (left + width / 2) * region.width,
+                y: region.y + (1 - numberIn(line, 'bottom') - numberIn(line, 'height') / 2) * region.height, right: region.x + (left + width) * region.width,
+            };
+        });
     }
     private async findText(label: string, region: Region, admits: (line: Seen) => boolean = () => true): Promise<Seen> {
         const wanted = plain(label);
@@ -297,7 +307,11 @@ export class Player implements Watched {
             const bytes = new Blob([context.getImageData(0, 0, across, down).data]);
             const read = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader(); reader.onerror = () => { reject(new Error('The picture could not be read.')); };
-                reader.onload = () => { resolve(String(reader.result)); }; reader.readAsDataURL(bytes);
+                reader.onload = () => {
+                    if (typeof reader.result === 'string') resolve(reader.result);
+                    else reject(new Error('The picture was not read as text.'));
+                };
+                reader.readAsDataURL(bytes);
             });
             return { width: across, data: read.slice(read.indexOf(',') + 1) };
         }, { source: picture.toString('base64'), part: region });
@@ -617,17 +631,19 @@ export class Player implements Watched {
     existing(id: string, x: number, y: number): Placed { return new Placed(this.partNamed(id), [x, y, 0]); }
     /** Watches a running lesson until the game says it is solved. */
     async watchForSolved(seconds: number): Promise<boolean> {
-        for (const end = Date.now() + seconds * 1000; Date.now() < end; await this.wait(300)) {
+        const end = Date.now() + seconds * 1000;
+        while (Date.now() < end) {
             if ((await this.read({ x: 490, y: 5, width: 740, height: 56 })).some(line => /solved/iu.test(line.text))) return true;
+            await this.wait(300);
         }
         return false;
     }
 
     /** Frames the page draws a second, counted for two seconds. tsx gives a named function in this script a helper that the page lacks, so it has none. */
-    async framesPerSecond(): Promise<number> {
-        return await this.page.evaluate(async duration => {
+    framesPerSecond(): Promise<number> {
+        return this.page.evaluate(async duration => {
             const start = performance.now(); let frames = 0, now = start;
-            for (; now - start < duration; frames++) now = await new Promise<number>(requestAnimationFrame);
+            for (; now - start < duration; frames++) now = await new Promise<number>(resolve => { requestAnimationFrame(resolve); });
             return frames * 1000 / (now - start);
         }, 2000);
     }

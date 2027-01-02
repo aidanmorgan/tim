@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
-import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
+import { PartMode, ToolKind, WorkshopDriver, poseOf } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 
 const BENCH_Y = -0.46;
@@ -64,8 +64,9 @@ async function recordStates(driver: WorkshopDriver, windowMs: number): Promise<M
     while (Date.now() - start < windowMs) {
         const pose = await driver.readLatestPose(5, 1);
         for (const b of pose?.bodies ?? []) {
-            if (!states.has(b.id)) states.set(b.id, []);
-            states.get(b.id)!.push(b);
+            const seen = states.get(b.id);
+            if (seen) seen.push(b);
+            else states.set(b.id, [b]);
         }
     }
     return states;
@@ -129,8 +130,8 @@ async function watchLanes(driver: WorkshopDriver, windowMs: number): Promise<{ m
     const start = Date.now();
     while (Date.now() - start < windowMs) {
         const all = await bodies(driver);
-        maxA = Math.max(maxA, tiltDegrees(all.get(TILE_A)!));
-        maxB = Math.max(maxB, tiltDegrees(all.get(TILE_B)!));
+        maxA = Math.max(maxA, tiltDegrees(poseOf(all, TILE_A)));
+        maxB = Math.max(maxB, tiltDegrees(poseOf(all, TILE_B)));
         if (maxB > 60) toppledB = true;
         await driver.page.waitForTimeout(40);
     }
@@ -139,7 +140,7 @@ async function watchLanes(driver: WorkshopDriver, windowMs: number): Promise<{ m
 function assertLaneOutcome(result: { maxA: number; maxB: number; toppledB: boolean }, all: Map<string, WorkshopBodyPose>, label: string): void {
     assert.ok(result.toppledB, `${label}: the Bowling lane tile passes 60 deg (max ${result.maxB.toFixed(1)} deg)`);
     assert.ok(result.maxA < 20, `${label}: the Basketball lane tile stays below 20 deg (max ${result.maxA.toFixed(1)} deg)`);
-    const tileA = all.get(TILE_A)!, tileB = all.get(TILE_B)!, basketball = all.get(BASKETBALL)!, bowling = all.get(BOWLING)!;
+    const tileA = poseOf(all, TILE_A), tileB = poseOf(all, TILE_B), basketball = poseOf(all, BASKETBALL), bowling = poseOf(all, BOWLING);
     assert.ok(tiltDegrees(tileA) < 2, `${label}: the Basketball lane tile stands again (${tiltDegrees(tileA).toFixed(2)} deg)`);
     assert.ok(Math.abs(tiltDegrees(tileB) - 90) < 5, `${label}: the Bowling lane tile lies flat (${tiltDegrees(tileB).toFixed(1)} deg)`);
     assert.ok(Math.abs(tileA.pz - LANE_Z.basketball) < 0.05 && Math.abs(tileB.pz - LANE_Z.bowling) < 0.05, `${label}: tiles stay in their lanes`);
@@ -181,7 +182,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Two lanes in one Run: the Bowling ball topples its Domino past 60 deg, the identically released Basketball leaves its Domino below 20 deg, and both balls come to rest', { timeout: 150000 }, async () => {
@@ -191,11 +192,11 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         const runStarted = Date.now();
         const first = await bodies(driver);
         assert.deepEqual([...first.keys()].toSorted((one, other) => Number(one) - Number(other)), [TILE_A, TILE_B, BASKETBALL, BOWLING], 'Two tiles and two balls are published');
-        assertTileInLane(first.get(TILE_A)!, LANE_Z.basketball, 'Basketball lane tile');
-        assertTileInLane(first.get(TILE_B)!, LANE_Z.bowling, 'Bowling lane tile');
-        assertReleasedBall(first.get(BASKETBALL)!, LANE_Z.basketball, !unstruck(first.get(TILE_A)!), 'Basketball');
-        assertReleasedBall(first.get(BOWLING)!, LANE_Z.bowling, !unstruck(first.get(TILE_B)!), 'Bowling ball');
-        assert.ok(Math.abs(first.get(BASKETBALL)!.py - first.get(BOWLING)!.py) < 0.06, 'Both balls are released from the same height');
+        assertTileInLane(poseOf(first, TILE_A), LANE_Z.basketball, 'Basketball lane tile');
+        assertTileInLane(poseOf(first, TILE_B), LANE_Z.bowling, 'Bowling lane tile');
+        assertReleasedBall(poseOf(first, BASKETBALL), LANE_Z.basketball, !unstruck(poseOf(first, TILE_A)), 'Basketball');
+        assertReleasedBall(poseOf(first, BOWLING), LANE_Z.bowling, !unstruck(poseOf(first, TILE_B)), 'Bowling ball');
+        assert.ok(Math.abs(poseOf(first, BASKETBALL).py - poseOf(first, BOWLING).py) < 0.06, 'Both balls are released from the same height');
 
         const outcome = await watchLanes(driver, 4000);
         assertLaneOutcome(outcome, await bodies(driver), 'first Run');
@@ -215,14 +216,14 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         await driver.run();
         const first = await bodies(driver);
         assert.deepEqual([...first.keys()].toSorted((one, other) => Number(one) - Number(other)), ['1', '2'], 'Both balls are published');
-        assert.ok(first.get('1')!.py > 2 && first.get('2')!.py > 2, 'Both balls start high above the bench');
+        assert.ok(poseOf(first, '1').py > 2 && poseOf(first, '2').py > 2, 'Both balls start high above the bench');
         const originalFall = await recordStates(driver, FREE_FALL_MS);
         const track = { 1: { landed: false, rebounded: false, apex: -Infinity }, 2: { landed: false, rebounded: false, apex: -Infinity } } as Record<string, { landed: boolean; rebounded: boolean; apex: number }>;
         const start = Date.now();
         while (Date.now() - start < 5000) {
             const all = await bodies(driver);
             for (const id of ['1', '2']) {
-                const ball = all.get(id)!, t = track[id];
+                const ball = poseOf(all, id), t = track[id];
                 if (ball.vy < -1) t.landed = true;
                 if (t.landed && ball.vy > 0.05) t.rebounded = true;
                 if (t.rebounded) t.apex = Math.max(t.apex, ball.py);
@@ -234,7 +235,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         assert.ok(track[2].landed, 'The Bowling ball reaches the bench');
         assert.ok(!track[2].rebounded || bowlingApex < 0.15, `The Bowling ball rebounds low (apex ${bowlingApex.toFixed(3)} m above rest)`);
         assert.ok(track[1].rebounded && basketballApex > 0.5, `The Basketball rebounds high (apex ${basketballApex.toFixed(3)} m above rest)`);
-        const bowling = final.get('2')!, basketball = final.get('1')!;
+        const bowling = poseOf(final, '2'), basketball = poseOf(final, '1');
         assert.ok(Math.abs(bowling.py - (BENCH_Y + BOWLING_R)) < 0.005, `The Bowling ball rests at its radius height (py ${bowling.py.toFixed(4)})`);
         assert.ok(speed(bowling) < 0.02, `The Bowling ball is at rest (speed ${speed(bowling).toFixed(4)})`);
         assert.ok(Math.abs(bowling.px) < 0.01 && Math.abs(bowling.pz - LANE_Z.bowling) < 0.01, 'The Bowling ball rests where it fell');
@@ -247,13 +248,13 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         const restored = await bodies(driver);
         const restoredFall = await recordStates(driver, FREE_FALL_MS);
         for (const [id, label] of [['1', 'reset Basketball'], ['2', 'reset Bowling ball']] as const) {
-            const ball = restored.get(id)!, original = first.get(id)!;
+            const ball = poseOf(restored, id), original = poseOf(first, id);
             assert.deepEqual([ball.qx, ball.qy, ball.qz, ball.qw], [0, 0, 0, 1], `${label}: identity orientation bit-for-bit`);
             assert.deepEqual([ball.px, ball.pz], [original.px, original.pz], `${label}: placed x/z exactly as the first Run`);
             assert.ok(ball.py > 2.5 && ball.vy <= 0, `${label}: falls again from the placement plane (py=${ball.py.toFixed(3)})`);
             assertReplaysExactly(originalFall.get(id) ?? [], restoredFall.get(id) ?? [], label);
         }
-        assert.ok(await waitFor(async () => Math.abs((await bodies(driver)).get('2')!.py - (BENCH_Y + BOWLING_R)) < 0.005, 6000), 'The restored Bowling ball lands and rests again');
+        assert.ok(await waitFor(async () => Math.abs(poseOf(await bodies(driver), '2').py - (BENCH_Y + BOWLING_R)) < 0.005, 6000), 'The restored Bowling ball lands and rests again');
         await driver.reset(500);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -268,7 +269,7 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         await driver.run();
         const captured = await waitFor(async () => (await driver.readLastAnimationSample(RECEIVER_HALO_TARGET))?.value === 1, 12000);
         assert.ok(captured, 'The Receiver capture target ramps to 1 once the Bowling ball settles in it');
-        const ball = (await bodies(driver)).get('1')!;
+        const ball = poseOf(await bodies(driver), '1');
         assert.ok(speed(ball) <= 1.5, `Captured below the 1.5 m/s capture speed (speed ${speed(ball).toFixed(3)})`);
         assert.ok(Math.abs(ball.px) < 0.7 && Math.abs(ball.pz) < 0.7 && ball.py > 2.5 && ball.py < 4, `The ball sits inside the Receiver (${ball.px.toFixed(2)}, ${ball.py.toFixed(2)}, ${ball.pz.toFixed(2)})`);
         const halo = await driver.readAnimationSamplesForTarget(RECEIVER_HALO_TARGET);
@@ -289,10 +290,10 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         const loadedRunStarted = Date.now();
         const loaded = await bodies(driver);
         assert.deepEqual([...loaded.keys()].toSorted((one, other) => Number(one) - Number(other)), [TILE_A, TILE_B, BASKETBALL, BOWLING], 'Load restores two tiles and two balls');
-        assertTileInLane(loaded.get(TILE_A)!, LANE_Z.basketball, 'loaded Basketball lane tile');
-        assertTileInLane(loaded.get(TILE_B)!, LANE_Z.bowling, 'loaded Bowling lane tile');
-        assertReleasedBall(loaded.get(BASKETBALL)!, LANE_Z.basketball, !unstruck(loaded.get(TILE_A)!), 'loaded Basketball');
-        assertReleasedBall(loaded.get(BOWLING)!, LANE_Z.bowling, !unstruck(loaded.get(TILE_B)!), 'loaded Bowling ball');
+        assertTileInLane(poseOf(loaded, TILE_A), LANE_Z.basketball, 'loaded Basketball lane tile');
+        assertTileInLane(poseOf(loaded, TILE_B), LANE_Z.bowling, 'loaded Bowling lane tile');
+        assertReleasedBall(poseOf(loaded, BASKETBALL), LANE_Z.basketball, !unstruck(poseOf(loaded, TILE_A)), 'loaded Basketball');
+        assertReleasedBall(poseOf(loaded, BOWLING), LANE_Z.bowling, !unstruck(poseOf(loaded, TILE_B)), 'loaded Bowling ball');
         assertLaneOutcome(await watchLanes(driver, 4000), await bodies(driver), 'loaded Run');   // the kinds restored: rest heights 0.34 / 0.28
         await assertBallsRest(driver, loadedRunStarted, 'loaded Run');                     // the loaded kinds carry their declared rolling resistance
 
@@ -300,10 +301,10 @@ describe('CAT-014: Bowling ball dynamic sphere by material declaration', () => {
         await driver.run();                                                       // Run the restored construction
         const restored = await bodies(driver);
         // The toppled tile stands again and both balls are back beside their tiles (the strike may already have begun by this read, as above).
-        assertTileInLane(restored.get(TILE_A)!, LANE_Z.basketball, 'reset Basketball lane tile');
-        assertTileInLane(restored.get(TILE_B)!, LANE_Z.bowling, 'reset Bowling lane tile');
-        assertReleasedBall(restored.get(BASKETBALL)!, LANE_Z.basketball, !unstruck(restored.get(TILE_A)!), 'reset Basketball');
-        assertReleasedBall(restored.get(BOWLING)!, LANE_Z.bowling, !unstruck(restored.get(TILE_B)!), 'reset Bowling ball');
+        assertTileInLane(poseOf(restored, TILE_A), LANE_Z.basketball, 'reset Basketball lane tile');
+        assertTileInLane(poseOf(restored, TILE_B), LANE_Z.bowling, 'reset Bowling lane tile');
+        assertReleasedBall(poseOf(restored, BASKETBALL), LANE_Z.basketball, !unstruck(poseOf(restored, TILE_A)), 'reset Basketball');
+        assertReleasedBall(poseOf(restored, BOWLING), LANE_Z.bowling, !unstruck(poseOf(restored, TILE_B)), 'reset Bowling ball');
         assertLaneOutcome(await watchLanes(driver, 4000), await bodies(driver), 'second Run');
         await driver.reset(500);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);

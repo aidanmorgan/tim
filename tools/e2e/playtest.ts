@@ -13,7 +13,6 @@ import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,10 +61,11 @@ async function freePort(): Promise<number> {
     const probe = createServer();
     probe.listen(0, '127.0.0.1');
     await once(probe, 'listening');
-    const { port } = probe.address() as AddressInfo;
+    const address = probe.address();
     probe.close();
     await once(probe, 'close');
-    return port;
+    if (address === null || typeof address === 'string') throw new Error('The system gave the preview server no port.');
+    return address.port;
 }
 async function serve(bundle: string): Promise<{ readonly url: string; readonly server: ChildProcess }> {
     const port = await freePort();
