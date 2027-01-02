@@ -30,21 +30,15 @@ public partial class Workshop
 
     private StrandStarts Starts => _starts?.IsFor(World.Construction) == true ? _starts : _starts = new(_core.Supply, World.Construction);
 
-    /// <summary>Goes on judging for this frame: the points that the strand in hand fits, or with none in hand those that can begin one.</summary>
+    /// <summary>Goes on judging for this frame: the points that the strand in hand fits, or with none in hand those that can begin one. A strand
+    /// that the machine checks fits nowhere else.</summary>
     private void JudgePoints(WorkshopConnectionDomain? taken)
     {
+        if (_tools.Sent is not null) return;
         var before = (_offers, _offers?.Count, _starts, _starts?.Count);
         if (_tools.Hand is { } hand)
         {
             _offers = OffersFor(hand);
-            if (_offers.Refusal is { } refusal)
-            {
-                // Another change has taken the room of a leg that the page alone knows. The strand goes back to the last one that fits.
-                SayNotDone(WhyRefused(refusal));
-                hand = hand with { Legs = _offers.Legs };
-                _tools.Hold(hand);
-                _offers = OffersFor(hand);
-            }
             _offers.Judge(JudgingTime);
         }
         else
@@ -59,19 +53,22 @@ public partial class Workshop
     private bool CannotBegin(ConnectionEnd end) => _starts?.Known(end) is { Begins: false };
 
     /// <summary>Whether a click may begin a strand at this point; null while that is not judged. While a change is under way each may begin,
-    /// because the change can make room for it.</summary>
+    /// because the change can make room for it, and the click is judged when that is done.</summary>
     private bool? MayBegin(ConnectionEnd end) => _line.IsEmpty ? Starts.Known(end)?.Begins : true;
 
     /// <summary>Begins a strand at the one of these points of a part that can begin one. The player chooses between several, and hears why
-    /// there is none.</summary>
-    private void BeginAt(IReadOnlyList<ToolPoint> points, Godot.Vector2 at, WorkshopConnectionDomain domain)
+    /// there is none. False when there is none.</summary>
+    private bool BeginAt(IReadOnlyList<ToolPoint> points, ToolClick click, RopeKnot? knot)
     {
-        if (_line.IsEmpty)
-            foreach (var point in points) Starts.Answer(point.End);
-        var open = points.Where(point => MayBegin(point.End) == true).ToArray();
-        if (open.Length == 1) Begin(open[0].End, at, domain);
-        else if (open.Length > 1) ShowNames(open[0].Part);
-        else RefuseToBegin(points, at, domain);
+        var open = points.Where(point => Starts.Answer(point.End).Begins).ToArray();
+        if (open.Length == 0)
+        {
+            RefuseToBegin(points, click.Aim.At, click.Domain);
+            return false;
+        }
+        if (open.Length == 1) Begin(open[0].End, click, knot);
+        else ShowNames(open[0].Part);
+        return true;
     }
 
     /// <summary>Says why no strand can begin at these points. Where a connection takes the room, that one is chosen, so that the player can take

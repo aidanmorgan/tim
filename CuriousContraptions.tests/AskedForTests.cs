@@ -113,18 +113,19 @@ public sealed partial class PalettePlacementTests
     [InlineData(false)]
     public void AConnectionToAPartThatHasGoneSaysWhy(bool onItsPoint) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
     {
-        PlaceAt(scene, new("battery"), new(-2, 3, 0));
-        PlaceAt(scene, new("motor"), new(2, 3, 0));
+        PlaceAt(scene, new("battery"), new(-3, 3, 0));
+        PlaceAt(scene, new("motor"), new(0, 3, 0)); // It stays, so the Battery still has something to begin a wire for.
+        PlaceAt(scene, new("motor"), new(3, 3, 0));
         Frame(scene);
         TakeTool(scene, "Power");
-        var (from, to) = (SocketAt(scene, 1, "Supply"), onItsPoint ? SocketAt(scene, 2, "PowerIn") : BetweenMarks(scene, "Power", 2));
+        var (from, to) = (SocketAt(scene, 1, "Supply"), onItsPoint ? SocketAt(scene, 3, "PowerIn") : BetweenMarks(scene, "Power", 3));
         client.HoldNextCompletion = true;
         Strike(scene, Key.Z, Key.Z, control: true);
         Press(scene, from);
         Press(scene, to);
         client.Complete();
         Frame(scene);
-        Assert.Equal((1, 0), (scene.World.Construction.Instances.Count, scene.World.Construction.Connections.Count));
+        Assert.Equal((2, 0), (scene.World.Construction.Instances.Count, scene.World.Construction.Connections.Count));
         Assert.Equal("This part is no longer there, so nothing was connected.", Status(scene));
     }));
 

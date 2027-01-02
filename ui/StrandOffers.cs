@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using CuriousContraptions.Gpu;
@@ -18,25 +17,17 @@ internal sealed class StrandOffers
 
     public StrandOffers(ISupplyQueries supply, WorkshopConstruction bench, StrandHand hand)
     {
-        (_bench, _hand, Legs) = (bench, hand, hand.Legs);
+        (_bench, _hand) = (bench, hand);
         var empty = ConnectionAdmission.Prepare(supply, bench);
-        var laid = empty.Ask(Legs.AsSpan());
-        Refusal = laid.Refusal;
-        while (!laid.Fits)
-        {
-            Legs = Legs.RemoveAt(Legs.Length - 1);
-            laid = empty.Ask(Legs.AsSpan());
-        }
+        var laid = empty.Ask(hand.Legs.AsSpan());
+        // Whatever changes the parts or the connections lays the strand in hand first.
+        if (laid.Refusal is { } refusal) throw new InvalidOperationException($"A leg of the strand in hand does not fit the machine any more: {refusal.Cause}.");
         Machine = laid.Connections.IsEmpty ? bench : bench with { Connections = new([.. bench.Connections, .. laid.Connections]) };
         Admission = laid.Connections.IsEmpty ? empty : ConnectionAdmission.Prepare(supply, Machine);
         _waiting = Admission.Offers(hand.End).GetEnumerator();
     }
 
-    /// <summary>The legs of the hand, up to the first that does not fit this machine.</summary>
-    public ImmutableArray<ConnectionPair> Legs { get; }
-    /// <summary>Why not all legs of the hand fit; null when they do.</summary>
-    public ConnectionRefusal? Refusal { get; }
-    /// <summary>The machine with <see cref="Legs"/>, which the page alone knows.</summary>
+    /// <summary>The machine with the legs of the hand, which the page alone knows.</summary>
     public WorkshopConstruction Machine { get; }
     public ConnectionAdmission Admission { get; }
 

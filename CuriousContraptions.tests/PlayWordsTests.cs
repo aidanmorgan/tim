@@ -643,7 +643,7 @@ public sealed partial class PalettePlacementTests
         Assert.Null(StrandEnd(scene, "Signal"));
     });
 
-    /// <summary>W11, a slow answer. failure: the rope comes back into the hand of a player who has taken another tool meanwhile.</summary>
+    /// <summary>W11, a slow answer. failure: the rope stays in the hand of a player who has taken another tool meanwhile.</summary>
     [Fact]
     public void ARopeDoesNotTakeTheHandThatHoldsSomethingElse() => InTurn(() =>
     {
@@ -675,7 +675,7 @@ public sealed partial class PalettePlacementTests
         });
     });
 
-    public enum WayOutOfTheHand { AnotherTool, APart, Undo, Save, Run, Escape, Load, Lesson }
+    public enum WayOutOfTheHand { AnotherTool, SameTool, APart, Undo, Remove, Save, StartAgain, Run, Escape, Load, Lesson }
 
     /// <summary>S12, each thing that ends a rope at a Pulley. What is laid of it is the page's own until then. failure: the rope stays at the
     /// pointer while the player does something else; the Run or the save knows nothing of its legs; Undo takes back the last part with them;
@@ -684,9 +684,12 @@ public sealed partial class PalettePlacementTests
     [InlineData(WayOutOfTheHand.Load)]
     [InlineData(WayOutOfTheHand.Lesson)]
     [InlineData(WayOutOfTheHand.AnotherTool)]
+    [InlineData(WayOutOfTheHand.SameTool)]
     [InlineData(WayOutOfTheHand.APart)]
     [InlineData(WayOutOfTheHand.Undo)]
+    [InlineData(WayOutOfTheHand.Remove)]
     [InlineData(WayOutOfTheHand.Save)]
+    [InlineData(WayOutOfTheHand.StartAgain)]
     [InlineData(WayOutOfTheHand.Run)]
     [InlineData(WayOutOfTheHand.Escape)]
     public async Task ARopeLeavesTheHandAtAPulley(WayOutOfTheHand way)
@@ -710,8 +713,15 @@ public sealed partial class PalettePlacementTests
             switch (way)
             {
                 case WayOutOfTheHand.AnotherTool: TakeTool(scene, "Power"); break;
+                case WayOutOfTheHand.SameTool: Strike(scene, Key.Key1, Key.Key1); break;
                 case WayOutOfTheHand.APart: Choose(scene, new("ball")); break;
                 case WayOutOfTheHand.Undo: Assert.Empty(Undo(scene)); break;
+                case WayOutOfTheHand.Remove: Strike(scene, Key.Delete, Key.Delete); break;
+                case WayOutOfTheHand.StartAgain:
+                    Action(scene, "Start again");
+                    Assert.Empty(scene.World.Construction.Instances);
+                    Assert.Empty(Undo(scene)); // It brings back the machine with the rope that was laid before the change.
+                    break;
                 case WayOutOfTheHand.Save: Action(scene, "Save"); break;
                 case WayOutOfTheHand.Run: RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed); break;
                 case WayOutOfTheHand.Escape: Strike(scene, Key.Escape, Key.Escape); break;
@@ -723,6 +733,8 @@ public sealed partial class PalettePlacementTests
             Assert.Null(StrandEnd(scene, "Rope"));
             (ulong, ulong)[] laid = way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load or WayOutOfTheHand.Lesson ? [] : [(parts[0], parts[1]), (parts[1], parts[2])];
             Assert.Equal(laid, Legs(scene));
+            if (way == WayOutOfTheHand.Remove) Assert.Equal(before.Instances, scene.World.Construction.Instances);
+            if (way == WayOutOfTheHand.SameTool) Assert.Null(ToolTaken(scene));
             if (way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load) AssertBuiltAs(before, scene);
             Assert.Equal(way == WayOutOfTheHand.Run ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             if (way == WayOutOfTheHand.Save) Assert.Equal(scene.World.Construction.Connections, SavedIn(store).Connections);
@@ -790,6 +802,7 @@ public sealed partial class PalettePlacementTests
         TakeTool(scene, "Rope");
     }
 
-    private static IEnumerable<(ulong, ulong)> Legs(Workshop scene) => scene.World.Construction.Connections
+    private static IEnumerable<(ulong, ulong)> Legs(Workshop scene) => LegsOf(scene.World.Construction);
+    private static IEnumerable<(ulong, ulong)> LegsOf(WorkshopConstruction machine) => machine.Connections
         .Select(link => (Math.Min(link.Source.Value, link.Target.Value), Math.Max(link.Source.Value, link.Target.Value))).Order();
 }

@@ -137,29 +137,33 @@ public sealed class KnotTests
         var parts = Machine(WheelRopes.Anchor(1, default), WheelRopes.Weight(2, new(-3, -2, 0), Mass), WheelRopes.Weight(3, new(-3, -5, 0), Mass),
             WheelRopes.Pulley(4, new(3, 0, 0)), WheelRopes.Anchor(5, new(6, -2, 0)));
         (ConnectionEnd, ConnectionEnd)[] laid = [Rope(1, 2), Rope(1, 3), Rope(1, 4), Rope(4, 5), Rope(2, 3)];
-        ulong[][] expected = [[1, 2], [1, 3], [1, 4, 5], [2, 3]];
+        string[] expected = ["1-2", "1-3", "1-4-5", "2-3"];
         for (var first = 0; first < laid.Length; first++)
         {
             (ConnectionEnd, ConnectionEnd)[] turned = [.. laid[first..], .. laid[..first]];
-            Assert.Equal(expected, Parts(Joined(parts, turned)));
-            Assert.Equal(expected, Parts(Joined(parts, [.. turned.Reverse().Select(pair => (pair.Item2, pair.Item1))])));
+            Assert.Equal(expected, Ropes(Joined(parts, turned)));
+            Assert.Equal(expected, Ropes(Joined(parts, [.. turned.Reverse().Select(pair => (pair.Item2, pair.Item1))])));
         }
 
         var machine = Joined(parts, [.. laid.Reverse()]);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(machine, new(49)))).Construction;
-        Assert.Equal(expected, Parts(saved));
+        Assert.Equal(expected, Ropes(saved));
         await using var world = await WorkshopIntegrationHarness.Running(saved);
-        static (ulong, ulong, ulong, RopeIntegrity)[] Spans(WorkshopRead read) =>
-            [.. read.Presentation.Ropes.ToArray().Select(rope => (rope.Route.Value, rope.BodyA.Value, rope.BodyB.Value, rope.Integrity))];
-        (ulong, ulong, ulong, RopeIntegrity)[] whole = [(1, 1, 2, RopeIntegrity.Intact), (2, 1, 3, RopeIntegrity.Intact), (3, 1, 4, RopeIntegrity.Intact),
-            (3, 4, 5, RopeIntegrity.Intact), (4, 2, 3, RopeIntegrity.Intact)];
-        Assert.Equal(whole, Spans(world.Committed));
-        await world.Require(WorkshopCommandKind.CutRope, cut: world.Committed.Presentation.Ropes[0].Id);
+        Assert.Equal(expected, WholeRopes(world.Committed));
+        await world.Require(WorkshopCommandKind.CutRope, cut: Assert.Single(world.Committed.Presentation.Ropes.ToArray(),
+            span => Named(span.BodyA.Value, span.BodyB.Value) == "1-2").Id);
         await world.Advance(Fall);
-        Assert.NotEqual(whole, Spans(world.Committed));
+        Assert.Equal(["1-3", "1-4-5", "2-3"], WholeRopes(world.Committed));
         await world.Reset();
-        Assert.Equal(whole, Spans(world.Committed));
+        Assert.Equal(expected, WholeRopes(world.Committed));
+
+        // A rope is the parts that it goes over, told from the end with the lower number. Which rope comes first, and its own number, mean nothing.
+        static string Named(params ulong[] parts) => string.Join('-', parts[0] < parts[^1] ? parts : parts.Reverse());
+        static string[] Ropes(WorkshopConstruction machine) => [.. Parts(machine).Select(Named).Order(StringComparer.Ordinal)];
+        static string[] WholeRopes(WorkshopRead read) => [.. read.Presentation.Ropes.ToArray().GroupBy(span => span.Route)
+            .Where(rope => rope.All(span => span.Integrity == RopeIntegrity.Intact))
+            .Select(rope => Named([rope.First().BodyA.Value, .. rope.Select(span => span.BodyB.Value)])).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>The same two ties are joined once. A second rope between them that runs over a pulley is another rope.</summary>

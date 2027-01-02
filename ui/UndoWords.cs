@@ -37,9 +37,8 @@ internal static class UndoWords
         if (made.Length > 0)
         {
             var strands = made.Select(link => strandOf(link, undone)).Distinct().ToArray();
-            if (strands.Length > 1) return $"{strands.Length} {ConnectionKinds.Of(made[0].Domain).Strand}s connected"; // Only ropes are laid in a row.
-            // A rope that was there already and only went on is named by what it got.
-            return sockets.WasConnected(strands[0].Legs.Length == made.Length ? strands[0].Whole : made[0]);
+            return strands is [var only] ? sockets.WasConnected(only.Whole)
+                : $"{strands.Length} {ConnectionKinds.Of(made[0].Domain).Strand}s connected"; // Only ropes are laid in a row.
         }
         foreach (var dropped in back.Connections)
             if (!undone.Connections.Any(dropped.Joins)) return sockets.WasDisconnected(strandOf(dropped, back).Whole);

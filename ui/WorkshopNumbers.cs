@@ -355,7 +355,7 @@ public partial class Workshop
     {
         SayOfANumber(words);
         if (_workshopUiRemoved || _line.IsEmpty) return;
-        Join(new(nameof(SayOfATypedNumber), () =>
+        Join(new(nameof(SayOfATypedNumber), _ =>
         {
             if (ReferenceEquals(words, _numberWords)) SayOfANumber(words);
             return Task.FromResult(true);

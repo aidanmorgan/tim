@@ -170,7 +170,7 @@ public partial class Workshop
         PutStrandDown();
         var run = new RunWish(WorkshopCommandKind.Run);
         if (!_runWishes.Add(run)) return;
-        Join(new(nameof(ToggleRun), () => RunAsync(run), _runWishes.Close, OfRun: true));
+        Join(new(nameof(ToggleRun), _ => RunAsync(run), _runWishes.Close, OfRun: true));
         ShowMachineControls();
     }
 
@@ -187,7 +187,7 @@ public partial class Workshop
     /// place is given up, and then nothing that waits is done.</summary>
     private void GiveUpRun()
     {
-        if (_finishing is not null) GiveUpWaiting();
+        if (_finishing is not null) GiveUpWaiting(_ => true);
         else
         {
             var behind = _line.Unanswered.SkipWhile(press => !press.OfRun).ToHashSet();
@@ -197,10 +197,11 @@ public partial class Workshop
         ShowMachineControls();
     }
 
-    /// <summary>Drops what waits, and gives up at once a part that still looks for its place. True when something is now not done.</summary>
-    private bool GiveUpWaiting()
+    /// <summary>Drops of what waits the presses asked about, and gives up at once a part that still looks for its place. True when something is
+    /// now not done.</summary>
+    private bool GiveUpWaiting(Predicate<Press> which)
     {
-        var dropped = DropWaiting(_ => true);
+        var dropped = DropWaiting(which);
         if (_finishing is not null) CancelTool();
         return dropped;
     }
@@ -214,7 +215,7 @@ public partial class Workshop
         var overdue = (GpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
         if (!overdue || (IsMachineShown && !_runWishes.IsHeld))
         {
-            var dropped = GiveUpWaiting();
+            var dropped = GiveUpWaiting(_ => true);
             _ = WishAsync(new(WorkshopCommandKind.Reset, Afterwards: dropped ? WaitingDropped : null));
         }
         if (overdue) _ = CancelOverdueAsync();

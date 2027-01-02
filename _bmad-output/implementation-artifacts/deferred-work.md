@@ -2142,6 +2142,17 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - **owner:** the implementer of part 2.
 - **status:** repaired in `7a877de1` and `dd82f9ec` on `connect-easily`, not published yet.
 
+<a id="rope-lessons-earlier-form"></a>
+
+### Two rope lessons are still stored in the earlier form (PLAY-STRANDS part 2, 2 January 2027)
+
+- **source:** acceptance row S11 of the [contract](spec-play-strands.md).
+- **summary:** "A helping weight" (`counterweight`) and "The long way round" (`pulley_depth`) store the middle of each Weight, where a machine now has the place of its base. So the game cannot open them yet. `KnotTests.ARopeLessonLightsItsLampWithItsStoredAnswer` builds both machines itself, with the middles turned into bases.
+- **what it takes:** write both again in the present form in `content/puzzles.json`, solve each through the player's own placement, and open them in the list. The test then reads the stored answers.
+- **destination:** the slice that opens these lessons.
+- **owner:** unassigned.
+- **status:** open.
+
 <a id="break-it-not-tried"></a>
 
 ### Break-it agents: not tried yet

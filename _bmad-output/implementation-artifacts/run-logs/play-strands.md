@@ -62,3 +62,30 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 - **Left for part 2, as its first item:** a strand is not named again after newer words until the pointer has left it once (`strand-not-named-again` in the deferred work).
 
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.
+
+## Entry 3: part 2, stages 1 to 3, and the repair after the reviews of d9512952 (2 January 2027, implementation owner)
+
+**Before the repair.** The whole project on d9512952: Failed 0, Passed 12109, Skipped 0 (run 20270102T042003.4921680Z-ba945d24). The blind review failed that commit with F1 to F5; the informed review passed it by reading, with seven points.
+
+**The repair.**
+- **F1** The list of saves leaves the strand in hand. Only another machine on the bench empties it.
+- **F2** A click with a tool is a press in the page's one line. What it was on is noted at the click; what it does is decided in its turn. A click that waits is marked and the status line says so. It is refused when its point is gone, switched off, or not where the page showed it.
+- **F3** Each `Escape` with a tool taken is one step back in the same line, and drops clicks and commands but never another step back.
+- **F4** The hand is emptied by the machine's answer alone. Nothing is put back after a refusal any more, so `TakeBack`, `JustLaid` and the counting of presses are gone.
+- **F5** Tests for the other ways out of the hand, for commands pressed twice and for many legs refused. `TheOrderOfLayingDoesNotChangeTheRopes` compares ropes by their parts and no longer by route numbers and order.
+- **Added:** after a refusal the next `Escape` drops the strand. Otherwise each `Escape` would send the refused rope again, and the player could never get rid of it.
+- **Undo** names a loose rope that went on over more Pulleys by its two ends.
+
+**Deleted: shortening the strand when a laid leg no longer fits.** The page cannot reach it. Every change of parts or connections lays the strand in hand or drops it first, nothing is selected while a tool is taken, and a change of the air or the difficulty touches neither parts nor connections. `StrandOffers` now throws if a leg does not fit.
+
+**No test for a click behind a drag that is still checked.** With a tool taken no part can be dragged, so that control cannot occur. Instead, a click on a part that did not move behind the same Undo begins its wire.
+
+**Red first.** The new and changed tests were run on the page code of b11c434d: 35 cases, 11 failed.
+- Red: `TheListOfSavesLeavesTheRopeInHand`, `QuickClicksLayTheSameRopeAsSlowOnes` (behind a change), `ALegThatDoesNotFitLeavesTheOnesBeforeInHand`, `EachEscapeGoesOneStepBack`, `EscapeDropsARopeThatTheMachineHasRefused`, `ASecondClickOnAPartThatWaitsChangesNothing`, `AClickThatWaitedIsRefusedWhenItsPartIsNotWhereItWas` (three cases), `UndoNamesARopeThatWentOnByItsTwoEnds`, `ARefusedConnectionStaysInHand` (another part clicked).
+- Green there too, so they guard behaviour and prove no repair: `ARopeOfManyLegsThatTheMachineRefusesStaysInHand`, `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked`, `RunPressedTwiceWithARopeInHand`, the new cases of `ARopeLeavesTheHandAtAPulley`, and `TheOrderOfLayingDoesNotChangeTheRopes`. `ARopeLessonLightsItsLampWithItsStoredAnswer` (S11) is such a control as well.
+
+**Changed tests.**
+- `ARefusedConnectionComesBackToAFreeHand` is now `ARefusedConnectionStaysInHand`. A click on another part behind the refused connection used to begin a new wire; now it is dropped, as everything behind a refusal.
+- `AConnectionToAPartThatHasGoneSaysWhy` has a second Motor that stays. Without it the Battery has nothing left to begin a wire for, and the page says that first.
+
+**Checks.** On the repaired code, run directly and not recorded: the 35 cases, then `PalettePlacementTests`, `KnotTests` and `WorkshopIntegrationHarnessTests` whole: Failed 0, Passed 1266, Skipped 0. Chrome, the tool tests, the coupling gate and the full round come after the re-review.

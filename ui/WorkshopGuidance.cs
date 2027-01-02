@@ -681,7 +681,7 @@ public partial class Workshop
             if (_search.Open)
             {
                 _judgedDrag = _pointerStart;
-                if (_line.IsEmpty) { Join(new(nameof(CompletePointerEdit), () => FinishDragAsync(dragged))); return; }
+                if (_line.IsEmpty) { Join(new(nameof(CompletePointerEdit), _ => FinishDragAsync(dragged))); return; }
                 StopSearch();
             }
         }

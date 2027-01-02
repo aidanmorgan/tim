@@ -257,7 +257,7 @@ Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NE
 ### Decisions of part 2
 
 1. Nothing about sections is saved. A section is worked out from the connections by `RopeTopology`, the one place that knows it.
-2. **Laying over guides.** The legs stay on the page until the rope reaches a tie or is put away; then they go to the machine as one change. Until then the offers judge the machine with these legs added. Run, Undo, Remove and Save put the strand away first, so they wait behind that change, and Undo takes these legs back. Load and another lesson drop them.
+2. **Laying over guides.** The legs stay on the page until the rope reaches a tie or is put away; then they go to the machine as one change. Until then the offers judge the machine with these legs added. Run, Undo, Remove, Save and Start again put the strand down first, so they wait behind that change, and Undo takes these legs back. Another machine drops them; the list of saves alone does not.
 3. Every edit is one construction, minus some connections and plus others, judged by `ConnectionAdmission` and sent once through `SubmitUndoableConstruction`: laying on, moving an end, adding a part, taking one out, joining, removing. If it is refused, nothing has changed. The removal of part 1 goes through it too.
 4. Laying on from a knot without a break replaces the last step of Undo by one that holds all of it. A press elsewhere, another command or putting the tool away ends the row.
 5. A guide laid into a rope keeps the rope's two ends. A tie laid into it makes two sections. From then on a click chooses the section, which until part 2 is always the whole rope.
@@ -267,45 +267,55 @@ Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NE
 <a id="strand-in-hand"></a>
 ### The strand in hand, state by state
 
-Drawn before stage 3, as decision 24be asks. "Legs" are the legs laid over guides that are still on the page only.
+Drawn before stage 3, as decision 24be asks, and drawn again before the repair of the first review. "Legs" are the legs laid over guides that are still on the page only.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Empty: a tool is taken
-    Empty --> InHand: press on a point
-    InHand --> Legs: press on a guide with room
-    Legs --> Legs: press on a further guide
-    InHand --> Sent: press on a tie, a wire or a belt point
-    Legs --> Sent: press on a tie
-    InHand --> InHand: press on what does not fit, the reason shows
-    Legs --> Legs: press on what does not fit, the reason shows
-    InHand --> Empty: put away, nothing is sent
-    Legs --> Sent: put away, the legs go as one change
-    InHand --> Gone: Load, another lesson
-    Legs --> Gone: Load, another lesson
-    Sent --> Done: accepted, one step of Undo
-    Sent --> InHand: refused or given up, hand free, no legs
-    Sent --> Legs: refused or given up, hand free, with legs
-    Sent --> Lost: refused or given up, hand busy or tool gone, the page says so
-    Done --> InHand: press on the knot, goes on in the same step of Undo
-    Done --> Empty: any other press, command or tool
-    Lost --> Empty
+    Empty --> InHand: click on a point
+    InHand --> InHand: click on a guide with room, one leg more
+    InHand --> InHand: click on what does not fit, the reason shows
+    InHand --> Sending: click on a tie, a wire or a belt point
+    InHand --> Sending: put down with legs
+    InHand --> Empty: put down without legs
+    Sending --> Empty: accepted, one step of Undo
+    Sending --> Refused: refused, the same strand, the page says why
+    Refused --> InHand: click on a guide, or on what does not fit
+    Refused --> Sending: click on a tie, or a command
+    Refused --> Empty: Escape or the free bench, nothing is laid
+    InHand --> Gone: another machine is on the bench
+    Refused --> Gone: another machine is on the bench
+    Empty --> InHand: click on the knot, goes on in the same step of Undo
+    Empty --> [*]: Escape leaves the tool
     Gone --> [*]
 ```
 
-"Put away" is `Escape`, a press on the empty bench, a second press on the tool, another tool, and each command of this table.
+**Waiting is no state of the hand.** Each click with the tool, each putting down and each command is one press in the page's one line. What the click was on is noted at the click; what it does is decided in its turn, when the presses before it are done. With an empty line that is at once. So quick clicks do what slow ones do.
 
-| Pressed | Nothing in hand | In hand, no legs | In hand with legs | Sent, no answer yet |
-| :--- | :--- | :--- | :--- | :--- |
-| Run | Run | Put away, then Run | The open rope is laid, then Run starts with it | Run waits behind it |
-| Undo | Takes back the last step | Put away, then takes back the last step | The legs are laid and taken back: the machine is as before the rope | Waits, then takes this rope back |
-| Remove | Removes what is chosen | Put away; nothing is chosen | The open rope is laid; nothing is chosen | Waits behind it |
-| Save | Saves | Put away, then saves | The open rope is laid, then saved | Waits, then holds this rope |
-| Load, another lesson | Loads | The strand is dropped | The strand and its legs are dropped | What waits is dropped |
-| `Escape` | Lets go of the tool | Put away | The open rope is laid, its end is loose | Gives up what waits; the strand comes back to a free hand |
+"Put down" is `Escape`, a click on the free bench, a second press on the tool, another tool, a part of the list, and each command of this table. It looks at the hand in its turn too.
 
-- **If the laying is refused,** Run, Undo, Remove or Save behind it is not done, as for every press that waits. The page says both, and nothing in the machine has changed.
-- **No dead end:** each state has a way out by `Escape`, and no state waits for anything but the answer to a change that was sent. A reload of the page loses a strand in hand, as it loses every change that is not saved.
+| Pressed | Nothing in hand | In hand, no legs | In hand with legs |
+| :--- | :--- | :--- | :--- |
+| Run | Run | Put down, then Run | The open rope is laid, then Run starts with it |
+| Undo | Takes back the last step | Put down, then takes back the last step | The legs are laid and taken back: the machine is as before the rope |
+| Remove | Removes what is chosen | Put down; nothing is chosen | The open rope is laid; nothing is chosen |
+| Save, Start again | Done | Put down, then done | The open rope is laid, then done |
+| Load | The list of saves opens | The same; the strand stays in hand | The same; the strand stays in hand |
+| A save or another lesson is opened | It opens | The strand is dropped | The strand and its legs are dropped |
+| `Escape` | Lets go of the tool | Put down | The open rope is laid, its end is loose |
+
+| Pressed while a change is checked | What happens |
+| :--- | :--- |
+| A click with the tool | What was clicked is marked, and the line says that it goes on once the last change is done. It is done in its turn |
+| A command, another tool, a part | The putting down and then the command stand behind the clicks. The hand is empty by then if a click has finished the strand, so nothing is laid twice |
+| `Escape`, and clicks or commands wait | They are dropped and the line says so. The strand stays as it is |
+| `Escape`, and nothing waits but earlier steps back | The next step back joins the line: the strand down, then the tool away. No `Escape` drops the step of another |
+| A save or another lesson is opened | What waits is dropped, and the strand with it |
+
+- **A click that waited** counts only if its point is still there, switched on, and at the place where the page showed it. Otherwise it is refused with the reason. The same holds when the tool has changed.
+- **The hand is emptied by the answer alone.** While the machine checks the strand, the strand lies still up to the point that was clicked. A refusal leaves it in hand, so nothing is ever put back.
+- **If the laying is refused,** what waits behind it is not done, as for every press that waits. The page says both, and nothing in the machine has changed.
+- **No dead end:** each state has a way out by `Escape`, and no state waits for anything but the answer to a change that was sent. The next `Escape` after a refusal drops the strand without sending it again. A reload of the page loses a strand in hand, as it loses every change that is not saved.
 - **The legs are kept as pairs of points** and measured when they are sent. So a change that was still under way when they were laid cannot leave them with a wrong length.
 
 ### What goes with part 2
@@ -342,8 +352,21 @@ Native, real page and real engine.
 | S6 | `OneRopeOfARowIsTakenAwayAlone` | 2 |
 | S7, S8, S9 | Not built yet | 4, 5 |
 | S10 | `KnotTests.TheOrderOfLayingDoesNotChangeTheRopes` | 1 |
-| S11 | `KnotTests.ARopeLessonLightsItsLampWithItsStoredAnswer` | 3 |
-| S12 | `ARopeLeavesTheHandAtAPulley` | 3 |
+| S11 | `KnotTests.ARopeLessonLightsItsLampWithItsStoredAnswer`. A control: it passes without this slice too, and shows only that the lessons still work | 3 |
+| S12 | `ARopeLeavesTheHandAtAPulley`, `RunPressedTwiceWithARopeInHand` | 3 |
+
+The [states of the strand in hand](#strand-in-hand):
+
+| What happens | Test |
+| :--- | :--- |
+| Clicks while a change is checked are done in their turn | `QuickClicksLayTheSameRopeAsSlowOnes`, `ALegThatDoesNotFitLeavesTheOnesBeforeInHand` |
+| A click that waits shows at once, and a second one there does nothing more | `ASecondClickOnAPartThatWaitsChangesNothing` |
+| A click that waited is refused when its part is elsewhere, turned or gone | `AClickThatWaitedIsRefusedWhenItsPartIsNotWhereItWas`, `AConnectionToAPartThatHasGoneSaysWhy` |
+| A command pressed twice while the rope is checked | `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked` |
+| A refusal leaves the strand in hand, and what waits is not done | `ARopeOfManyLegsThatTheMachineRefusesStaysInHand`, `ARefusedConnectionStaysInHand` |
+| `Escape`, step by step and after a refusal | `EachEscapeGoesOneStepBack`, `EscapeDropsARopeThatTheMachineHasRefused` |
+| The list of saves | `TheListOfSavesLeavesTheRopeInHand` |
+| Undo names a rope that went on by its two ends | `UndoNamesARopeThatWentOnByItsTwoEnds` |
 
 In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8. Both rope lessons join them once the game opens those lessons.
 

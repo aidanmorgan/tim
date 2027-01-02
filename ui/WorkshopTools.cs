@@ -1,6 +1,7 @@
 using Godot;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
@@ -28,34 +29,38 @@ public partial class Workshop
         if (_savesPanel.Visible) { CloseSaves(); return; }
         _optionsPanel.Visible = false;
         var looked = _finishing is not null;
-        var dropped = GiveUpWaiting();
+        var dropped = GiveUpWaiting(press => !press.StepsBack);
         EndNumbers();
-        if (!dropped && !looked)
+        if (dropped || looked)
         {
-            if (!StepBack()) CancelTool();
-            return;
+            _reason = null;
+            SayNotDone(WaitingDropped);
         }
-        _reason = null;
-        SayNotDone(WaitingDropped);
+        else if (_openPress is not null) _openPress = null;
+        else if (_tools.Taken is { } domain) AskToStepBack(domain);
+        else CancelTool();
     }
 
-    /// <summary>Goes one step back: a press that is still open, or with a tool taken the chosen strand, the strand in hand or the names, then the
-    /// tool. False when there is none of them.</summary>
-    private bool StepBack()
+    /// <summary>With a tool taken each press on Escape is one step back, which stands in the line as every other press does.</summary>
+    private void AskToStepBack(WorkshopConnectionDomain domain)
     {
-        if (_openPress is not null)
-        {
-            _openPress = null;
-            return true;
-        }
-        if (_tools.Taken is not { } domain) return false;
-        if (_strand is not null)
+        var what = _tools is { Hand: not null, Sent: null } && !_line.Waits(press => press.StepsBack) ? ConnectionKinds.Of(domain).Strand : "tool";
+        AskToBuild(new Press(nameof(AskToStepBack), _ => StepBackAsync(), OfThisMachine: true, StepsBack: true));
+        if (_line.Waits(press => press.StepsBack)) _status.Text = $"The {what} is put away as soon as the last change is done.";
+    }
+
+    /// <summary>Goes one step back: from the chosen strand, from the strand in hand or the names, and then from the tool.</summary>
+    private Task<bool> StepBackAsync()
+    {
+        if (_tools.Taken is not { } domain) CancelTool();
+        else if (_strand is not null)
         {
             Select(null);
             SayWhatCanBeDone();
         }
-        else if (!PutStrandAway(domain)) CancelTool();
-        return true;
+        else if (_tools.Hand is not null || _tools.Named is not null) return PutAwayAsync(domain);
+        else CancelTool();
+        return Task.FromResult(true);
     }
 
     internal void CancelTool()

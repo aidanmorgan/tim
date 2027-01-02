@@ -971,7 +971,6 @@ public partial class Workshop : Node3D
 
     private void LoadSave() => Ask(press =>
     {
-        _tools.LetGo();
         if (!CanEdit) { ShowBuildActionRefusal(LoadsInBuilding); return Task.FromResult(true); }
         CancelPosePreview();
         _ = UnwaitedAsync(ShowSavesAsync);

@@ -149,7 +149,7 @@ No legacy implementation. Shared rope facts (route completeness, slack carries n
 
 | # | Fact | Citation | Disposition | Reason |
 | --- | --- | --- | --- | --- |
-| 1 | Loads and anchors accept one rope end; guides two; branching rejected. | `engine/RopeNetwork.cs@a6c914e:L69-L78` | carry forward; extend with a two-end carriage role | A ferry needs a rope at each end. |
+| 1 | Loads and anchors accept one rope end; guides two; branching rejected. | `engine/RopeNetwork.cs@a6c914e:L69-L78` | carry forward for guides and branching; do not carry forward "one rope end"; extend with a two-end carriage role | A ferry needs a rope at each end. A tie holds any number of ropes ([player experience](../../design/player-experience.md#ropes)). |
 | 2 | Rope supplies tension only; inactive while slack. | `engine/physics/PhysicsRopeJoint.cs@a6c914e:L114-L122` | carry forward (law) | Slack rope cannot push the ferry. |
 
 **Files harvested:** `engine/RopeNetwork.cs`, `engine/physics/PhysicsRopeJoint.cs`, `parts/WeightPart.cs`. Searched with no hit: `parts/`, `content/puzzles.json`, `tools/Campaign`, `reference/` (terms: ferry, dock, carriage, shuttle).

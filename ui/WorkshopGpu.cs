@@ -223,7 +223,7 @@ public partial class Workshop
     /// since, the part goes back and the page says why.</summary>
     private void CommitSelected(Action restorePreview, bool dock = false)
     {
-        if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
+        if (_line.IsEmpty) Join(new(nameof(CommitSelected), _ => CommitSelectedAsync(restorePreview, dock)));
         else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking, _pointer); }
     }
 
