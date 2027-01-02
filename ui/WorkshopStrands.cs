@@ -308,7 +308,8 @@ public partial class Workshop
     private string WhyNone(MachinePart part, WorkshopConnectionDomain domain)
     {
         var ports = World.Registry.Ports.Of(part.PartId).ToArray();
-        return ConnectionCauses.Text(ports.Length == 0 ? WorkshopEditRejection.PartHasNoSocket
-            : ports.Any(port => port.Domain == domain) ? WorkshopEditRejection.InactivePort : WorkshopEditRejection.SocketKindDiffers);
+        if (ports.Where(port => port.Domain == domain).ToArray() is [var switchedOff, ..])
+            return WhyNot(WorkshopEditRejection.InactivePort, new(part.AuthoredId, switchedOff.Id));
+        return ConnectionCauses.Text(ports.Length == 0 ? WorkshopEditRejection.PartHasNoSocket : WorkshopEditRejection.SocketKindDiffers);
     }
 }

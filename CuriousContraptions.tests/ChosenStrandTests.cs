@@ -603,7 +603,7 @@ public sealed partial class PalettePlacementTests
         Action(scene, "Remove");
         Assert.Empty(scene.World.Construction.Connections);
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Rope: choose where it ends. Escape puts it away.", Status(scene)); // The point is free.
+        Assert.StartsWith("Rope: choose where it ends.", Status(scene), StringComparison.Ordinal); // The point is free.
     });
 
     /// <summary>S6. Of three ropes in a row the middle one, which runs over a pulley, goes with all its legs, and its neighbours stay. failure:

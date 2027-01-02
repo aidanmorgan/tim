@@ -126,3 +126,28 @@ The informed review passed aab156e9. The blind review failed it on N1, and both 
 **Recorded run** on the merge 7d1be919, page classes: Failed 0, Passed 1553, Skipped 0 (run 20270102T082935.2924140Z-aa7f1037). Both reviews passed that commit.
 
 **Two tests added after the reviews**, without a change of the page code, so they were green at once: `AnOutOfDateClickEndsTheRowOfRopes`, and the difficulty with a rope that has legs. `AnotherDifficultyLaysTheRopeInHandFirst` takes the place of `AnotherDifficultyPutsTheStrandDown`: it has the same control and shows a rope with legs. `ADifficultyBehindARefusedRopeIsNotSet` shows the refusal. No open lesson has a Pulley in its list, so these two open a lesson whose list the test gives one.
+
+## Entry 6: the look in Chrome and three sentences (2 January 2027, implementation owner)
+
+**Chrome, a Release build of 915c98c6, mouse and keyboard only.** Everything that was tried worked, with no fault on the status line and an empty console: a rope over two Pulleys (the 8 kg Weight sinks, the 4 kg one rises, one Undo), a second Weight under the first by a double click (both hang still, one Undo), one connection of each of the four kinds, a belt chosen and deleted, quick clicks with the processor slowed down 20 times, `Escape` in steps, a rope with a loose end through Run, Save and Load, another lesson, and the difficulty with a signal wire in hand. Not tried there: coming back to the Free workshop after a lesson with an unfinished rope, and the difficulty with a rope that has legs. Tests cover both.
+
+**What a player could not find out:**
+
+| | Finding | What becomes of it |
+| :--- | :--- | :--- |
+| 1 | Nothing said that a click on a tied part goes on from its knot | Said now |
+| 2 | With a Motor and a Fan on the bench, neither the advice nor the refusal named the setting that lets the Fan take a belt | Said now |
+| 3 | "Choose where it ends" kept it secret that a Pulley can come between | Said now |
+| 4 | Two parts of one kind cannot be told apart in the words: "Rope: Weight to Weight" | Stages 4 to 6 |
+| 5 | A loose rope is dashed while building, but looks unfinished in a Run and stretches there like elastic | Stages 4 to 6 |
+| 6 | "Saved." soon gives way to the hint of the Menu button when the pointer still rests there | Stages 4 to 6 |
+
+**The three sentences.** No press changes, and no new data was needed.
+- "Click Weight again to go on from there." The coordinator asked for the double click to be named. "Again" covers that and also a later single click, which does the same.
+- The sentence stands only where a click on the part begins at that knot. It is left out when nothing is left to tie to, and for a part with two free ties, where a click on the body asks which one is meant.
+- The setting is advised only when it is enough by itself. A Fan of the puzzle is not named, nor one whose wire the setting would cut off.
+- The Pulley is named with the first end in hand. The Free workshop always has one in its list, so the words always stand there for a rope.
+
+**Tests.** They were written before the page code, but first run together with it, so there is no recorded red run. The old page had none of these words. The changed sentence failed nine cases of seven older tests, which expect it now: `AnOutOfDateClickEndsTheRowOfRopes`, `ARopeIsDraggedOnFromAPulley`, `AFullPointIsFaintAndSaysWhy`, `ARopeGoesOnOverPulleysUntilAPartHoldsIt`, `FourClicksLayOneRopeOverTwoPulleys`, `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked` and `UndoNamesARopeThatWentOnByItsTwoEnds`. `APartThatIsSetOtherwiseSaysSo` is now `APartThatIsSetOtherwiseNamesTheSetting`.
+
+**The merge with 184ffe3e** (strand friction) came before this change, because the lane hook refuses edits in a clean lane that is behind. Only CAT-058 conflicted: any number of ropes at a tie is ours, the friction is main's.

@@ -115,7 +115,7 @@ internal static class ConnectionCauses
         (WorkshopEditRejection.PartHasNoSocket, "This part has nothing to connect."),
         (WorkshopEditRejection.SocketKindDiffers, "This part takes something else."),
         (WorkshopEditRejection.SocketDirectionSame, "Both of these give, or both take. One has to do the other."),
-        (WorkshopEditRejection.InactivePort, "This part is not set to use that. Look in its settings."),
+        (WorkshopEditRejection.InactivePort, "This part is not set to use that."),
         (WorkshopEditRejection.SamePart, "A rope or a belt joins two different parts."),
         (WorkshopEditRejection.LevelDrivesLevelInputOnly, "This needs a short signal. That one stays on."),
         (WorkshopEditRejection.PulseIntoLevelInput, "This needs a signal that stays on."),

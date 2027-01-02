@@ -263,6 +263,10 @@ Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NE
 5. A guide laid into a rope keeps the rope's two ends. A tie laid into it makes two sections. From then on a click chooses the section, which until part 2 is always the whole rope.
 6. A new or changed leg is measured, as a new rope is today. Setting a length is the next slice.
 7. The end of the chosen strand is taken before a lit point (rule 5), so pulling an end never begins a new strand. A click on a knot without a strand in hand goes on from it; if a section is chosen there, a drag moves its end and a click goes on. At a tie this replaces "the full point chooses its rope" of part 1, because no tie is full any more; for a guide, a power input and a turning socket that stays.
+8. **Three lines say what the player could not find out** in Chrome; no press changes. The words are in the player experience, [rules 2.3, 3.1 and 3.3](../../docs/design/player-experience.md#drawing). The setting comes from the part's declared parameter and the port's `Availability`, the guide from the ports' `AttachmentRole`, so no part is named in the code.
+   - After a rope is tied: "Click Weight again to go on from there." "Again" is true for a double click and for a later single click.
+   - A switched-off point names its setting, in the refusal and in the advice.
+   - The first line with a rope in hand names a guide that it can run over.
 
 <a id="strand-in-hand"></a>
 ### The strand in hand, state by state
@@ -374,6 +378,10 @@ The [states of the strand in hand](#strand-in-hand):
 | `Escape`, step by step and after a refusal | `EachEscapeGoesOneStepBack`, `EscapeSaysWhatItsNextStepPutsAway`, `EscapeDropsARopeThatTheMachineHasRefused` |
 | The list of saves | `TheListOfSavesLeavesTheRopeInHand` |
 | Undo names a rope that went on by its two ends | `UndoNamesARopeThatWentOnByItsTwoEnds` |
+| The line offers a further click only where it goes on | `AWeightIsHungUnderAWeightWithoutABreak`, `TheLineOffersNoFurtherClickWhereItBeginsNoRope` |
+| The line names a Pulley only where there is one for this rope | `TheLineNamesAPulleyOnlyWhereThereIsOne`, `AStrandThatIsPutAwayIsSpokenOf` |
+| The refusal and the advice name the setting | `APartThatIsSetOtherwiseNamesTheSetting`, `AToolWithNothingToDoNamesTheSettingThatHelps` |
+| Each of these lines fits at 1280 × 720 | `EveryRefusalStandsWholeOnTheHintLine` |
 
 In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8. Both rope lessons join them once the game opens those lessons.
 

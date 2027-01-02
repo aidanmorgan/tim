@@ -304,7 +304,7 @@ public sealed partial class PalettePlacementTests
         machine.ReleaseAcknowledgement();
         Frame(scene);
         Assert.Equal(stood, PartOf(scene, 4).GlobalPosition);
-        Assert.Equal(clicked ? "Weight is not where it was at the click, so nothing was connected." : "Connected: Weight to Weight.", Status(scene));
+        Assert.Equal(clicked ? "Weight is not where it was at the click, so nothing was connected." : "Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
         ClickTies(scene, 2, 3);
         Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
         Assert.Empty(Undo(scene));
@@ -459,7 +459,7 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
         Assert.Equal(pressed switch
         {
-            PressedNext.Run => "Connected: Weight to Weight.", // The second press takes the Run back, and then the machine answers for the rope.
+            PressedNext.Run => "Connected: Weight to Weight. Click Weight again to go on from there.", // The second press takes the Run back, and then the machine answers for the rope.
             PressedNext.Undo => "Undone: Weight placed.", // The second Undo finds nothing of the rope any more.
             PressedNext.Save => "This machine is saved already.", // The second Save.
             PressedNext.Nothing or _ => throw new ArgumentOutOfRangeException(nameof(pressed))
@@ -477,7 +477,7 @@ public sealed partial class PalettePlacementTests
         ClickTies(scene, 1, 2);
         Strike(scene, Key.Escape, Key.Escape);
         ClickTies(scene, 2, 3, 4);
-        Assert.Equal("Connected: Weight to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
         Assert.Empty(Undo(scene));
         Assert.Equal([(1ul, 2ul)], Legs(scene));
         Assert.Equal("Undone: Weight connected to Weight.", Status(scene));

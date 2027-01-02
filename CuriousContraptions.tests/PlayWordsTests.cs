@@ -297,6 +297,41 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Belt: choose where it starts. Escape leaves the tool.", Status(scene));
     });
 
+    /// <summary>W8, a part on the bench whose setting keeps it from a strand. failure: the player has a motor and a fan, and is sent for a further
+    /// part although the fan takes a belt as soon as it is set to. Controls: a fan that belongs to the puzzle, and one whose wire the setting
+    /// would cut off, cannot be set so, and the line names a part of the list.</summary>
+    [Fact]
+    public Task AToolWithNothingToDoNamesTheSettingThatHelps() => OnTheRealMachine(scene =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("motor", -3, 3), ("fan", 3, 3), ("battery", 0, 6));
+        TakeTool(scene, "Belt");
+        Assert.Equal("Nothing here can be joined by a belt yet. In the settings of Fan, set \"Runs on\" to \"Belt\" first.", Status(scene));
+        var apart = scene.World.Construction;
+        SetTheFan("Belt");
+        TakeAgain(scene, "Belt");
+        Assert.Equal("Belt: choose where it starts. Escape leaves the tool.", Status(scene));
+
+        Install(scene, apart);
+        FixInPlace(scene, 2);
+        TakeAgain(scene, "Belt");
+        Assert.Single(PutDownFirst(scene, "Belt"));
+
+        Install(scene, apart);
+        SetTheFan("Power");
+        Ended(scene.LayStrand(new(new(3), new("Supply"), new(2), new("PowerIn"), WorkshopConnectionDomain.Electrical)));
+        TakeAgain(scene, "Belt");
+        Assert.Single(PutDownFirst(scene, "Belt"));
+
+        void SetTheFan(string option)
+        {
+            var fan = InstanceOf(scene, 2);
+            var setting = PartOf(scene, 2).Definition.Parameters.Single(row => row.Label == "Runs on");
+            var values = new Dictionary<ParameterId, float>(fan.Parameters.ToDictionary()) { [new(setting.Key)] = setting.Options.ToList().IndexOf(option) };
+            Install(scene, scene.World.Construction.WithInstance(RuntimeTestServices.Bundle, fan with { Parameters = new(values) }));
+        }
+    });
+
     /// <summary>W8, each part alone on the bench, and the empty bench, with each tool. failure: the player puts down what the line names, and
     /// the tool still has nothing to do.</summary>
     [Fact]
@@ -450,7 +485,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Assert.Equal("Pulley already has a rope running over it.", Status(scene));
         Press(scene, SocketAt(scene, 3, "Tie")); // It is still in hand, and this Weight takes a second rope.
-        Assert.Equal("Connected: Weight to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
 
         void Rope(ulong from, ulong to) => Ended(scene.LayStrand(new(new(from), new("Tie"), new(to), new("Tie"), WorkshopConnectionDomain.Rope)));
     });
@@ -549,7 +584,8 @@ public sealed partial class PalettePlacementTests
             foreach (var end in EndingKeys)
             {
                 Press(scene, SocketAt(scene, part, socket));
-                Assert.Equal($"{tool}: choose where it ends. Escape puts it away.", Status(scene));
+                // Of these strands only a rope has a part that it can run over, and the workshop's list has it.
+                Assert.Equal($"{tool}: choose where it ends. {(tool == "Rope" ? "It may run over Pulley on the way. " : "")}Escape puts it away.", Status(scene));
                 if (end == "press") Press(scene, EmptyBench(scene));
                 else Strike(scene, Key.Escape, Key.Escape);
                 Assert.Equal($"The {strand} is put away. Choose where a new one starts.", Status(scene));
@@ -571,7 +607,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 3, "Tie"));
         Press(scene, SocketAt(scene, 4, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Weight to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
         MoveTo(scene, EmptyBench(scene));
         Assert.Null(StrandEnd(scene, "Rope"));
     });
@@ -592,7 +628,7 @@ public sealed partial class PalettePlacementTests
             if (dragsOn) Drag(scene, SocketAt(scene, from, "Tie"), SocketAt(scene, from + 1, "Tie"));
             else Press(scene, SocketAt(scene, from + 1, "Tie"));
         Assert.Equal([(1ul, 2ul), (2ul, 3ul), (3ul, 4ul)], Legs(scene));
-        Assert.Equal("Connected: Weight to Weight.", Status(scene));
+        Assert.Equal("Connected: Weight to Weight. Click Weight again to go on from there.", Status(scene));
     });
 
     /// <summary>The same for a wire that a click has begun. failure: the player clicks a battery, then drags from it to the motor, and nothing

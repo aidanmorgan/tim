@@ -124,7 +124,7 @@ public partial class Workshop
         {
             if (PartNow(point.End.Part) is not { } part) return PartHasGone;
             if (PointsOf(part, click.Domain, click.Aim.View).Where(there => there.End == point.End).ToArray() is not [var now])
-                return ConnectionCauses.Text(WorkshopEditRejection.InactivePort);
+                return WhyNot(WorkshopEditRejection.InactivePort, point.End);
             if (now.Place.DistanceTo(point.Place) > SamePlace) return HasMoved(part);
         }
         return null;
@@ -220,10 +220,16 @@ public partial class Workshop
         if (!accepted || _workshopUiRemoved) return accepted;
         var last = laid.Legs[^1];
         var leg = World.Construction.Connections.First(link => IsEndOf(link, last.One) && IsEndOf(link, last.Other));
-        if (leg.Domain != WorkshopConnectionDomain.Rope || LooseEndsOf(leg) is not { Length: > 0 } loose) return true;
-        _status.Tell($"{_status.Text} {LooseWords(loose, laid.End)}{(loose.Contains(laid.End) ? ClickToGoOn(laid.End) : "")}");
+        if (leg.Domain == WorkshopConnectionDomain.Rope && LooseEndsOf(leg) is { Length: > 0 } loose)
+            _status.Tell($"{_status.Text} {LooseWords(loose, laid.End)}{(loose.Contains(laid.End) ? ClickToGoOn(laid.End) : "")}");
+        else if (knot is { } end && NextClickBeginsAt(end))
+            _status.Tell($"{_status.Text} Click {TitleOf(end.Part)} again to go on from there.");
         return true;
     }
+
+    /// <summary>Whether a click on the part begins a strand at this end, and does not ask the player which point he means.</summary>
+    private bool NextClickBeginsAt(ConnectionEnd end) => PartNow(end.Part) is { } part && _tools.Taken is { } domain
+        && PointsOf(part, domain, BenchView.Of(_camera)).Where(point => Starts.Answer(point.End).Begins).ToArray() is [var only] && only.End == end;
 
     /// <summary>What is laid of the strand goes to the machine, as a rope with a loose end. It is a step of Undo for itself, so that Undo takes back
     /// this rope and not a row before it.</summary>

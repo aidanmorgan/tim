@@ -527,17 +527,44 @@ public sealed partial class PalettePlacementTests
         Assert.False(Handles());
     });
 
-    /// <summary>T2. A part whose only socket of the kind is switched off shows no mark, and a press on it says where to switch it on. failure:
-    /// the player presses a fan again and again and never learns that it runs on its own power.</summary>
-    [Fact]
-    public void APartThatIsSetOtherwiseSaysSo() => OnPage(1366, 650, 1, (scene, _) =>
+    /// <summary>T2. A part whose only socket of the kind is switched off shows no mark, and a press on it names the setting that switches it on,
+    /// with nothing in hand and with a strand in hand. failure: the player presses a fan again and again and never learns that it runs on its
+    /// own power, or looks for the setting in vain. Control: a part that belongs to the puzzle cannot be set, so no setting is named.</summary>
+    [Theory]
+    [InlineData("Power", "battery", "Supply", "motor", "PowerIn")]
+    [InlineData("Belt", "motor", "Drive", "conveyor", "DriveIn")]
+    public void APartThatIsSetOtherwiseNamesTheSetting(string tool, string giver, string output, string taker, string switchedOff) => OnPage(1366, 650, 1, (scene, _) =>
     {
-        Lay(scene, ("battery", -3, 3), ("fan", 2, 3));
-        TakeTool(scene, "Power");
-        Assert.Single(Marks(scene, "Power"));
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, (giver, -3, 3), ("fan", 2, 3), (taker, -1, 6));
+        TakeTool(scene, tool);
+        Assert.Contains(Marks(scene, tool), mark => mark.At.DistanceTo(SocketAt(scene, 1, output)) < 1);
+        Assert.DoesNotContain(Marks(scene, tool), mark => mark.At.DistanceTo(SocketAt(scene, 2, switchedOff)) < 1);
         Press(scene, BodyAt(scene, 2));
-        Assert.Equal("This part is not set to use that. Look in its settings.", Status(scene));
-        Assert.Contains(Status(scene), Names(scene));
+        AssertRefused($"This part is not set to use that. In its settings, set \"Runs on\" to \"{tool}\".");
+        Press(scene, SocketAt(scene, 1, output));
+        Press(scene, BodyAt(scene, 2));
+        AssertRefused($"This part is not set to use that. In its settings, set \"Runs on\" to \"{tool}\".");
+
+        Strike(scene, Key.Escape, Key.Escape);
+        FixInPlace(scene, 2);
+        Press(scene, BodyAt(scene, 2));
+        AssertRefused("This part is not set to use that. This part belongs to the puzzle and stays as it is.");
+
+        void AssertRefused(string words)
+        {
+            Assert.Equal(words, Status(scene));
+            Assert.Contains(words, Names(scene));
+        }
+    });
+
+    private static WorkshopGenericInstance InstanceOf(Workshop scene, ulong id) =>
+        Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances.Single(part => part.Id.Value == id));
+
+    /// <summary>Makes the part one of the puzzle's own.</summary>
+    private static void FixInPlace(Workshop scene, ulong id) => Install(scene, scene.World.Construction with
+    {
+        Instances = new([.. scene.World.Construction.Instances.Select(part => part.Id.Value == id ? InstanceOf(scene, id) with { Locked = true } : part)])
     });
 
     /// <summary>What the tool has no use for fades and comes back, and so do strands of another kind. failure: on a full bench the player cannot
