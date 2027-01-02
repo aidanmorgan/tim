@@ -3,6 +3,7 @@
     "id": "first_principles",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "01 / Gravity & direction",
     "inventory": [
       {
@@ -973,6 +974,7 @@
     "id": "spring_forward",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "02 / Stored energy",
     "inventory": [
       {
@@ -1654,6 +1656,7 @@
     "id": "domino_effect",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "04 / Chain reactions",
     "inventory": [
       {
@@ -3001,6 +3004,7 @@
     "id": "bumper_sidekick",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "fixture_1",
     "subtitle": "05 / Round rebounds",
     "inventory": [
@@ -3456,6 +3460,7 @@
     "id": "bumper_depth",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "fixture_1",
     "subtitle": "06 / Round rebounds",
     "inventory": [
@@ -3915,6 +3920,7 @@
     "id": "wall_and_bumper",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "fixture_1",
     "subtitle": "07 / Build a barrier",
     "inventory": [
@@ -7630,6 +7636,7 @@
     "id": "delayed_signal",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "fixture_1",
     "subtitle": "23a / Delayed commands",
     "inventory": [
@@ -8590,6 +8597,7 @@
     "id": "clear_pipe",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "21 / Hollow routes",
     "inventory": [
       {
@@ -9057,6 +9065,7 @@
     "id": "gentle_bend",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "21a / Hollow routes",
     "inventory": [
       {
@@ -9522,6 +9531,7 @@
     "id": "quarter_bend",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "22 / Hollow routes",
     "inventory": [
       {
@@ -9987,6 +9997,7 @@
     "id": "joined_pipe",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "22a / Joined routes",
     "inventory": [
       {
@@ -13145,6 +13156,7 @@
     "id": "wind_then_release",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "payload",
     "subtitle": "41 / Stored energy",
     "inventory": [
@@ -13991,6 +14003,7 @@
     "id": "saved_for_later",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "interaction_target": "payload",
     "subtitle": "41a / Stored energy",
     "inventory": [
@@ -15206,6 +15219,7 @@
     "id": "ready_to_rebound",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "03a / Energy already stored",
     "inventory": [
       {
@@ -15765,6 +15779,7 @@
     "id": "burst_of_motion",
     "availability": "Playable",
     "run_seconds": 30,
+    "atmosphere": "Standard",
     "subtitle": "09a / Impact & gas",
     "inventory": [
       {

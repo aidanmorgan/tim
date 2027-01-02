@@ -304,7 +304,7 @@ The slice is delivered in two parts (1 January 2027). **Part A is what stops a p
 
 ### What changes
 
-1. **A Run that did not solve the lesson says so and why.** When everything has come to rest and nothing is still timed, or when the Run is over, the line says what is missing, for example "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." The reason comes from the declared goal and from what the Run showed, with the titles of the parts. One function has a row for every value of `WorkshopGoalKind`:
+1. **A Run that did not solve the lesson says so and why.** When everything has come to rest and [nothing more can happen](spec-lesson-verdict.md#rules), or when the Run is over, the line says what is missing, for example "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." The reason comes from the declared goal and from what the Run showed, with the titles of the parts. One function has a row for every value of `WorkshopGoalKind`:
 
    | Goal | Reasons |
    | :--- | :--- |
