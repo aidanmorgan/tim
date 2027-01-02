@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CuriousContraptions.TestRound;
@@ -6,6 +7,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
+using Xunit.Sdk;
+using ErrorMessage = Xunit.v3.ErrorMessage;
 
 namespace CuriousContraptions.E2eRunner.Tests;
 
@@ -103,6 +106,28 @@ public sealed partial class TestRoundTests : IDisposable
         Assert.Contains("FAILED", output.ToString(), StringComparison.Ordinal);
         Assert.Contains($"{kind}: {subject}", output.ToString(), StringComparison.Ordinal);
         Assert.False(File.Exists(Times), "a failed round saved its times");
+    }
+
+    /// <summary>The stand-in repeats names that we wrote. Here the library writes the line itself, for an error that belongs to no test.</summary>
+    [Fact]
+    public void AnErrorOutsideEveryTestIsReportedWithItsText()
+    {
+        var error = new ErrorMessage { ExceptionParentIndices = [-1], ExceptionTypes = ["System.IO.IOException"], Messages = ["the disk is full"], StackTraces = [null] };
+        var report = new ProcessReport("Program");
+        report.Read(error.ToJson() ?? throw new InvalidOperationException("The library writes no line for an error."));
+        Assert.Equal(["ErrorReported: Program: error: the disk is full"], report.Faults.Select(fault => fault.ToString()));
+    }
+
+    /// <summary>An event under a name that the round does not know ends it as an unreadable line, which hides what the event said.</summary>
+    [Fact]
+    public void TheRoundKnowsEveryEventThatTheLibraryCanWrite()
+    {
+        var names = typeof(Xunit.v3.MessageSinkMessage).Assembly.GetTypes().Where(type => type.IsAssignableTo(typeof(IMessageSinkMessage)))
+            .Select(type => type.GetCustomAttribute<JsonTypeIDAttribute>()?.ID).OfType<string>().ToArray();
+        Assert.Contains("test-passed", names);
+        var report = new ProcessReport("Program");
+        foreach (var name in names) report.Read($$"""{"$type":"{{name}}"}""");
+        Assert.DoesNotContain(report.Faults, fault => fault.Detail.Contains("Unknown report line", StringComparison.Ordinal));
     }
 
     /// <summary>Slow is busy for six seconds, twice the idle limit. Each class has two tests with one row and one with three; each row reports 0.25 s.</summary>

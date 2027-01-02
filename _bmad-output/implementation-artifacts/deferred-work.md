@@ -1932,23 +1932,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner:** unassigned.
 - **status:** open.
 
-<a id="preview-crashes-on-a-used-port"></a>
-
-### Preview crashes when its port is in use (the quick commit check, 1 January 2027)
-
-- **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
-- **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
-- **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
-- **status:** closed by [commit-check-3](spec-commit-check-3.md): Preview names the used port on its error stream and ends with exit code 3; the two tests stay as they were.
-
-<a id="merge-hook-staged-files"></a>
-
-### A file staged during the merge hook goes into the merge unchecked (the quick commit check, 2 January 2027)
-
-- **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
-- **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
-- **status:** closed without a change: it does not happen. Tried with Git 2.98.0 in scratch repositories, with a hook that stages a new file: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`, the merge commit never held the file. Git writes the merge's files down before the hook. The late file stays staged, and the next commit checks it.
-
 <a id="godot-exporter-crash"></a>
 
 ### Godot's exporter and importer sometimes crash (first seen in the commit hook's web build, 1 January 2027)
