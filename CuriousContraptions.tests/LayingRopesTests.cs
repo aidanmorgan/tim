@@ -109,45 +109,26 @@ public sealed partial class PalettePlacementTests
         Vector2 BesideTheMarks() => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(PartOf(scene, 2).ToGlobal(new(0, .7f, 0)));
     });
 
-    /// <summary>The line names a part that can lead the rope on its way only when there is one: on the bench with no rope over it, or left in the list.
-    /// failure: the player ties each leg for itself because nothing says what a Pulley does for a rope; or he looks for a part that this lesson does
-    /// not have, or for one that has a rope already.</summary>
+    /// <summary>The line names a part that can lead the rope on its way only when it stands on the bench with no rope over it.
+    /// failure: the player ties each leg for itself because nothing says what a Pulley does for a rope; or he fetches one from the list, which puts
+    /// his rope away; or he tries one that has a rope already.</summary>
     [Fact]
     public Task TheLineNamesAPulleyOnlyWhereThereIsOne() => OnTheRealMachine((scene, _) =>
     {
         const string plain = "Rope: choose where it ends. Escape puts it away.", over = "Rope: choose where it ends. It may run over Pulley on the way. Escape puts it away.";
         scene.JudgingTime = TimeSpan.FromMinutes(1);
-        using (Offering(("weight", 3)))
-        {
-            PlaceAt(scene, new("weight"), new(-4, 7, 0));
-            PlaceAt(scene, new("weight"), new(-2, 7, 0));
-            Assert.Equal(plain, Begun());
-        }
-        using var lesson = Offering(("weight", 3), ("pulley", 1));
         PlaceAt(scene, new("weight"), new(-4, 7, 0));
         PlaceAt(scene, new("weight"), new(-2, 7, 0));
-        Assert.Equal(over, Begun());
+        Assert.Equal(plain, Begun()); // The workshop's list has a Pulley.
         Strike(scene, Key.Escape, Key.Escape);
 
-        PlaceAt(scene, new("pulley"), new(0, 8, 0)); // The only one of the list.
+        PlaceAt(scene, new("pulley"), new(0, 8, 0));
         Assert.Equal(over, Begun());
         Strike(scene, Key.Escape, Key.Escape);
         ulong[] weights = Placed("weight");
         Ended(scene.LayStrand(new(new(weights[1]), new("Tie"), new(Placed("pulley").Single()), new("Tie"), WorkshopConnectionDomain.Rope)));
         Assert.Single(scene.World.Construction.Connections, link => link.Domain == WorkshopConnectionDomain.Rope);
         Assert.Equal(plain, Begun());
-
-        IDisposable Offering(params (string Part, int Count)[] parts)
-        {
-            var id = new PuzzleId("delayed_signal");
-            var shipped = PuzzleCatalogue.Definition(id);
-            var catalogue = PuzzleCatalogue.Scoped(new Dictionary<PuzzleId, PuzzleDefinition>
-            {
-                [id] = shipped with { Inventory = [.. parts.Select(row => shipped.Inventory[0] with { Part = new(row.Part), Count = row.Count })] }
-            });
-            Open(scene, id);
-            return catalogue;
-        }
 
         string Begun()
         {

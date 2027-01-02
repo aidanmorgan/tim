@@ -143,14 +143,11 @@ public partial class Workshop
         return known.Words;
     }
 
-    /// <summary>The parts that the player can still take from the list.</summary>
-    private IEnumerable<PartId> LeftInTheList => _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted);
-
     /// <summary>The setting of a part on the bench that lets it take a strand from a point which is there and has room, or else the part of the
     /// list that goes best with such a point, and two parts of the list only when there is none.</summary>
     private string WorkOutWhatToPutDown(WorkshopConnectionDomain domain)
     {
-        PartId[] list = [.. LeftInTheList];
+        PartId[] list = [.. _paletteRows.Select(row => row.Part).Where(part => !Remaining(part).Exhausted)];
         ConnectionSocket[] there = [.. _points.Where(point => Starts.Answer(point.End).Why is null).Select(point => new ConnectionSocket(InstanceOf(point.End.Part), point.Port))];
         var settable = World.Parts.Where(part => !part.Locked && InChosenLayer(part)).Select(part => InstanceOf(part.AuthoredId));
         if (LessonTools.BestSetting(World.Registry.Ports, domain, settable, World.Construction.Connections, there) is var (part, needed))
@@ -172,16 +169,16 @@ public partial class Workshop
     private string HeldWords(StrandHand hand, WorkshopConnectionDomain domain) => RunsOver(hand)
         ? GoesOnWords(hand.End) : $"{ConnectionKinds.Of(domain).Word}: choose where it ends. {OnTheWayWords(hand.Start.Part, domain)}Escape puts it away.";
 
-    /// <summary>Names a part that the strand can run over on its way: one on the bench that has no strand yet, or else one of the list.</summary>
+    /// <summary>Names a part on the bench that the strand can run over on its way and that has no strand yet. One of the list is not named: taking it
+    /// from there puts the strand in hand away.</summary>
     private string OnTheWayWords(GpuBodyId start, WorkshopConnectionDomain domain)
     {
-        var here = World.Parts.Where(part => part.AuthoredId != start && InChosenLayer(part) && GuidesOf(part.PartId)
-            .Any(guide => !World.Construction.Connections.Any(link => IsEndOf(link, new(part.AuthoredId, guide.Id))))).Select(part => part.PartId);
-        PartId[] guides = [.. here.Concat(LeftInTheList.Where(part => GuidesOf(part).Any())).Take(1)];
+        PartId[] guides = [.. World.Parts.Where(part => part.AuthoredId != start && InChosenLayer(part) && HasFreeGuide(part)).Select(part => part.PartId).Take(1)];
         return guides is [var guide] ? $"It may run over {TitleOf(guide)} on the way. " : "";
 
-        IEnumerable<WorkshopPort> GuidesOf(PartId part) =>
-            World.Registry.Ports.Of(part).ToArray().Where(port => port.Domain == domain && port.AttachmentRole == RopeAttachmentRole.Guide);
+        bool HasFreeGuide(MachinePart part) => World.Registry.Ports.Of(part.PartId).ToArray().Any(port =>
+            port.Domain == domain && port.AttachmentRole == RopeAttachmentRole.Guide
+            && !World.Construction.Connections.Any(link => IsEndOf(link, new(part.AuthoredId, port.Id))));
     }
 
     private string GoesOnWords(ConnectionEnd held) => $"The rope runs over {TitleOf(held.Part)}. Choose where it goes on. Escape leaves the end loose.";

@@ -146,8 +146,10 @@ The informed review passed aab156e9. The blind review failed it on N1, and both 
 - "Click Weight again to go on from there." The coordinator asked for the double click to be named. "Again" covers that and also a later single click, which does the same.
 - The sentence stands only where a click on the part begins at that knot. It is left out when nothing is left to tie to, and for a part with two free ties, where a click on the body asks which one is meant.
 - The setting is advised only when it is enough by itself. A Fan of the puzzle is not named, nor one whose wire the setting would cut off.
-- The Pulley is named with the first end in hand. The Free workshop always has one in its list, so the words always stand there for a rope.
+- The Pulley is named with the first end in hand, and only when a free one stands on the bench. At first one of the list was named too. The review found the dead end: taking it from the list puts the new rope away.
 
 **Tests.** They were written before the page code, but first run together with it, so there is no recorded red run. The old page had none of these words. The changed sentence failed nine cases of seven older tests, which expect it now: `AnOutOfDateClickEndsTheRowOfRopes`, `ARopeIsDraggedOnFromAPulley`, `AFullPointIsFaintAndSaysWhy`, `ARopeGoesOnOverPulleysUntilAPartHoldsIt`, `FourClicksLayOneRopeOverTwoPulleys`, `ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked` and `UndoNamesARopeThatWentOnByItsTwoEnds`. `APartThatIsSetOtherwiseSaysSo` is now `APartThatIsSetOtherwiseNamesTheSetting`.
+
+**Checks.** The ten page classes on 79604798: run `20270102T110646.0574860Z-597dc632`, Failed 0, Passed 1645, Skipped 0. In Chrome, a Release build of the same commit at 1280 × 720, the three sentences fit whole and the console stayed empty. The review passed it with two corrections: the Pulley of the list above, and two places of the player experience that still told of a strand coming back to a free hand. It stays in hand until the machine has answered.
 
 **The merge with 184ffe3e** (strand friction) came before this change, because the lane hook refuses edits in a clean lane that is behind. Only CAT-058 conflicted: any number of ropes at a tie is ours, the friction is main's.

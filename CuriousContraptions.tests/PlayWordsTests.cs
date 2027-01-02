@@ -584,8 +584,7 @@ public sealed partial class PalettePlacementTests
             foreach (var end in EndingKeys)
             {
                 Press(scene, SocketAt(scene, part, socket));
-                // Of these strands only a rope has a part that it can run over, and the workshop's list has it.
-                Assert.Equal($"{tool}: choose where it ends. {(tool == "Rope" ? "It may run over Pulley on the way. " : "")}Escape puts it away.", Status(scene));
+                Assert.Equal($"{tool}: choose where it ends. Escape puts it away.", Status(scene));
                 if (end == "press") Press(scene, EmptyBench(scene));
                 else Strike(scene, Key.Escape, Key.Escape);
                 Assert.Equal($"The {strand} is put away. Choose where a new one starts.", Status(scene));

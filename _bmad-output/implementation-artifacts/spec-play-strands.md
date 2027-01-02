@@ -266,7 +266,7 @@ Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NE
 8. **Three lines say what the player could not find out** in Chrome; no press changes. The words are in the player experience, [rules 2.3, 3.1 and 3.3](../../docs/design/player-experience.md#drawing). The setting comes from the part's declared parameter and the port's `Availability`, the guide from the ports' `AttachmentRole`, so no part is named in the code.
    - After a rope is tied: "Click Weight again to go on from there." "Again" is true for a double click and for a later single click.
    - A switched-off point names its setting, in the refusal and in the advice.
-   - The first line with a rope in hand names a guide that it can run over.
+   - The first line with a rope in hand names a guide that it can run over, if a free one stands on the bench. One of the list is not named: taking it from there puts the rope away.
 
 <a id="strand-in-hand"></a>
 ### The strand in hand, state by state
@@ -379,7 +379,7 @@ The [states of the strand in hand](#strand-in-hand):
 | The list of saves | `TheListOfSavesLeavesTheRopeInHand` |
 | Undo names a rope that went on by its two ends | `UndoNamesARopeThatWentOnByItsTwoEnds` |
 | The line offers a further click only where it goes on | `AWeightIsHungUnderAWeightWithoutABreak`, `TheLineOffersNoFurtherClickWhereItBeginsNoRope` |
-| The line names a Pulley only where there is one for this rope | `TheLineNamesAPulleyOnlyWhereThereIsOne`, `AStrandThatIsPutAwayIsSpokenOf` |
+| The line names a Pulley only where a free one stands on the bench | `TheLineNamesAPulleyOnlyWhereThereIsOne`, `AStrandThatIsPutAwayIsSpokenOf` |
 | The refusal and the advice name the setting | `APartThatIsSetOtherwiseNamesTheSetting`, `AToolWithNothingToDoNamesTheSettingThatHelps` |
 | Each of these lines fits at 1280 × 720 | `EveryRefusalStandsWholeOnTheHintLine` |
 
