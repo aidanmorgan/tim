@@ -68,6 +68,8 @@ internal sealed class ImpactRules
         ["ui/WorkshopMenu.cs"] = WorkshopArea.Guidance,
         ["ui/WorkshopReasons.cs"] = WorkshopArea.Guidance,
         ["ui/WorkshopStanding.cs"] = WorkshopArea.Configuration,
+        ["ui/WorkshopRoom.cs"] = WorkshopArea.AllInteraction,
+        ["engine/PlacementRoom.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopUndo.cs"] = WorkshopArea.AllInteraction,
         ["ui/StepButton.cs"] = WorkshopArea.Configuration,
         ["ui/SwitchedOff.cs"] = WorkshopArea.AllInteraction,

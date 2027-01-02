@@ -24,4 +24,12 @@ Each was a test that had to follow the new rules, or a fault of the new test:
 - `ThePageSaysWhenOnePartReachesIntoAnother` changed the depth of the work layer, which moves no part. It now moves the Wall with the keys.
 
 Second round (`PalettePlacementTests`, `WorkshopHintTests`, `WorkshopIntegrationStartupTests`): 1322 passed, 0 failed, 0 skipped. `lint:check` passes.
-The rounds on the commit are in the hand-back.
+
+## Entry 3 — on the commits
+
+- `1f22f1d1` holds the slice; `56b793ce` merges main (`184ffe3e`, strand friction). Both passed the commit checks.
+- Five compiler logs of `56b793ce` were built without an error or a warning. Coupling: violations=0, canary PASS.
+- Registration check, page classes and guards on `56b793ce`, run `20270102T094256.3576060Z-efcf83f1`: 3363 tests, 3362 passed, 1 failed, 0 skipped.
+  `AreaTableMatchesEngineUiAndScenes` had no area for `engine/PlacementRoom.cs` and `ui/WorkshopRoom.cs`. Both now have one: all interaction, because
+  sizes, moves and turns use them.
+- The repair touches only that table of the browser runner, so only the tests of `tools/E2eRunner` ran again.
