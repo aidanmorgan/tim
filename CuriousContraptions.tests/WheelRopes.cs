@@ -74,6 +74,21 @@ internal static class WheelRopes
     public static float Energy(WorkshopRead read, params (WorkshopGenericInstance Weight, float Mass)[] weights) =>
         weights.Sum(item => item.Mass * Gravity * Worth(read, item.Weight));
 
+    /// <summary>What the turning of these Weights is worth, in joules. A Weight that a rope swings about turns too, and gives that back.</summary>
+    public static Func<WorkshopRead, float> Spin(WorkshopConstruction machine, params WorkshopGenericInstance[] weights)
+    {
+        var bodies = CompiledSceneFixture.Compile(machine).Physics.Bodies.ToArray();
+        var turned = weights.Select(weight => (Weight: weight, Mass: bodies.Single(body => body.Id == weight.Id).MassProperties)).ToArray();
+        return read => turned.Sum(item =>
+        {
+            var (mass, body) = (item.Mass, Body(read, item.Weight));
+            var frame = new Quaternion(body.Rotation.X, body.Rotation.Y, body.Rotation.Z, body.Rotation.W) *
+                new Quaternion(mass.PrincipalFrame.X, mass.PrincipalFrame.Y, mass.PrincipalFrame.Z, mass.PrincipalFrame.W);
+            var turning = Vector3.Transform(new Vector3(body.AngularVelocity.X, body.AngularVelocity.Y, body.AngularVelocity.Z), Quaternion.Conjugate(frame));
+            return (mass.X.Moment * turning.X * turning.X + mass.Y.Moment * turning.Y * turning.Y + mass.Z.Moment * turning.Z * turning.Z) / 2f;
+        });
+    }
+
     /// <summary>Where the middle of the rope's arc on a wheel lies, as a direction from the wheel's centre.</summary>
     public static Vector3 Side(RopeLay lay) => Vector3.Normalize(
         Vector3.Transform(lay.End - lay.Centre, Quaternion.CreateFromAxisAngle(lay.Axis, lay.Sweep / 2f)));
