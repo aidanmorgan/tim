@@ -21,6 +21,25 @@ public sealed class RestitutionRunTests(ITestOutputHelper output)
         Enumerable.Range(0, 4).Select(k => (centre + Vector3.Transform(new Vector3((k & 1) == 0 ? -half.X : half.X, -half.Y,
             (k & 2) == 0 ? -half.Z : half.Z), rotation)).Y).ToArray();
 
+    // A ball between a floor and a fixed box above it that leaves 5 mm and leans by 0.0002 rad, driven down at 15 m/s as by a kick. The
+    // floor asks it to bounce up and the box holds it down, so the bounce cannot be met. A bounce gives no energy: 112.5 J before, at most
+    // 2 % more after, the tick's limit of Physics Core §7. Failure excluded: a ball that leaves such a gap with 163 J, 18 m/s.
+    [Fact]
+    public void ABallDrivenAgainstTheFloorOfANarrowGapGainsNoEnergy()
+    {
+        const float radius = .25f, speed = 15f, clear = .005f;
+        var material = new LawMaterial(.3f, .1f, .3f, 0f);
+        var scene = new LawScene(bench: false);
+        scene.StaticBox(new(0f, -.5f, 0f), new(3f, .5f, 3f), material: material);
+        var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, .0002f);
+        var centre = new Vector3(0f, radius + clear, 0f);
+        scene.StaticBox(centre + Vector3.Transform(new(0f, radius + .1001f, 0f), lean), new(.3f, .1f, .3f), lean, material);
+        var ball = scene.Sphere(centre, radius, 1f, material, new(0f, -speed, 0f), Vector3.Zero, 0f, -9.81f);
+        var after = scene.Admit().Step(1)[ball];
+        var energy = .5 * (after.Speed * after.Speed + .4 * radius * radius * after.Angular.LengthSquared());
+        Assert.True(energy <= 1.02 * .5 * speed * speed, $"{energy:F1} J after the hit, {.5 * speed * speed:F1} J before");
+    }
+
     // The tile drop. A flat box (0.4 × 0.1 × 0.4 m, 1 kg, pair restitution e = 0.5 with the tiles, the tiles' own 1 times the box's 0.5)
     // dropped flat from h₀ = 0.5 m onto a floor of 3 × 3 separate static tiles of 0.3 × 0.3 m, edge to edge, whose tops are y = 1 m; the
     // box overlaps all nine. Precondition: the bounce's touching contacts lie on at least two tiles, so the box lands across tile

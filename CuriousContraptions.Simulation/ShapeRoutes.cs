@@ -154,7 +154,7 @@ internal static class ShapeRoutes
         (min, max) = (c.Position - extent, c.Position + extent);
     }
 
-    /// <summary>The cylinder: its exact rotated extents h |a_i| + r √(1 − a_i²).</summary>
+    /// <summary>The cylinder: its rotated extents h |a_i| + r |a × e_i|.</summary>
     private static void CylinderBounds(SimCollider c, out Vector3 min, out Vector3 max)
     {
         var extent = new Vector3(WorkshopCollisionKernels.CylinderProjection(c, Vector3.UnitX),

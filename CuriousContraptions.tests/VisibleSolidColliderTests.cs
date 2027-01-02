@@ -207,8 +207,8 @@ public sealed class VisibleSolidColliderTests
         [new PartId("tipsy_platform")] = new(["Visual/Ridge", "Visual/Cap", "Visual/Deck/Plank"], null, [], ["Visual/Deck/CentreMark"], ["Visual/Deck"]),
         // The casting seam is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
-        // The pips are solid, each its own sphere collider on the domino's dynamic body.
-        [new PartId("domino")] = new(["Visual/Visual_Body", "Visual/Visual_Pip1", "Visual/Visual_Pip2"], null, [], [], []),
+        // The pips are printed on one broad face (DominoArtTests).
+        [new PartId("domino")] = new(["Visual/Visual_Body"], null, [], ["Visual/Visual_Pip1", "Visual/Visual_Pip2"], []),
         // The stripes are flush with the faces. The body is drawn at 0.998 of the thickness so the stripes do not z-fight with it; the
         // collider takes the full thickness, 0.001·t thicker per face, at most 2 mm at the 2 m maximum thickness.
         [new PartId("wall")] = new(["Visual/Visual_Body"], null, [], ["Visual/Visual_StripeLeft", "Visual/Visual_StripeRight"], [], Fit: .002f),

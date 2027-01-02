@@ -60,6 +60,9 @@ internal sealed partial class ExactRowSolver
     public BoxSide[] RowState = [];
     /// <summary>A row's cap on a fitted target (its push cap in Push, +∞ otherwise; Solver Annex, redundant rows).</summary>
     public float[] RowCap = [];
+    /// <summary>The friction patch whose bound reads the row's load, by any number of the caller's; negative when no single one does (Solver Annex,
+    /// Rank, shared loads).</summary>
+    public int[] RowPatch = [];
 
     // ---- output -------------------------------------------------------------------------------------------------------------
     public float[] Velocity = [], Lambda = [];
@@ -72,11 +75,12 @@ internal sealed partial class ExactRowSolver
         Grow(ref BodyMass, bodies * Dof); Grow(ref Momentum, bodies * Dof); Grow(ref Velocity, bodies * Dof);
         Grow(ref RowStart, rows + 1); Grow(ref RowTarget, rows); Grow(ref RowKind, rows); Grow(ref RowActive, rows);
         Grow(ref Lambda, rows); Grow(ref RowLo, rows); Grow(ref RowHi, rows); Grow(ref RowState, rows);
-        Grow(ref RowCap, rows); Grow(ref RowFitted, rows);
+        Grow(ref RowCap, rows); Grow(ref RowFitted, rows); Grow(ref RowPatch, rows);
         EntryCount = 0;
         Array.Clear(RowKind, 0, rows); Array.Clear(RowState, 0, rows);
         Array.Clear(RowActive, 0, rows); Array.Clear(RowFitted, 0, rows);
         Array.Fill(RowCap, float.PositiveInfinity, 0, rows);
+        Array.Fill(RowPatch, -1, 0, rows);
     }
 
     public void BeginRow(int r) => RowStart[r] = EntryCount;
@@ -926,7 +930,7 @@ internal sealed partial class ExactRowSolver
     }
 
     /// <summary>Solves the view's exact rows: the returned velocity is the final face's, the returned λ the certified face
-    /// minimiser's (or, after the stop rule, the sweep's multipliers with the velocity they give).</summary>
+    /// minimiser's with redundant loads shared (or, after the stop rule, the sweep's multipliers with the velocity they give).</summary>
     public ExactSolveEnd Solve()
     {
         _capped = false; _stalled = false;
@@ -947,7 +951,8 @@ internal sealed partial class ExactRowSolver
         // wrongly, and ends by the stop rule like a stall or a cap stop.
         var end = _capped ? ExactSolveEnd.WorkCapStop : _stalled ? ExactSolveEnd.Stall
             : Certified() ? ExactSolveEnd.Converged : ExactSolveEnd.CertificateStop;
-        if (end != ExactSolveEnd.Converged) StopRule();
+        if (end == ExactSolveEnd.Converged) ShareLoads();
+        else StopRule();
         WriteOutput(set);
         return end;
     }

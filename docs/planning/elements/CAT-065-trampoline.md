@@ -86,8 +86,8 @@ The corner posts stand at the rail corners, outside the stroke volume, so a corn
   - Equivalently, ω·h < 2(√(1 + ζ_eff²) − ζ_eff), with ω = √((k/4)·λ) and ζ_eff = ζ·√(m·λ/4). For n coincident samples at a point of effective mass m_eff = 1/(1/m + (r×n)·I⁻¹·(r×n)), λ = n/m_eff and ζ_eff = ζ·√(n·m/(4·m_eff)). Because the damper is sized from the body's mass, an off-centre mode is damped harder than ζ, and that tightens the bound.
   - Figures below are at k = 1200 N/m, ζ = 0.8 and h = 1/480 s.
   - A centred load bears on four near-coincident samples: λ = 4/m and ζ_eff = ζ. It is stable above about 5.6 g.
-  - Off-centre rocking modes reach λ ≈ 11.4/m for a flat box with the Domino's proportions (corners at 0.55 m and 0.325 m, 0.125 m thick), stable above about 34 g. They reach λ = 12/m for a slender square rod (four end corners, length dominant), stable above about 37 g.
-  - The Weight (0.25 kg minimum), the Domino (0.4 kg) and the Balloon (0.125 kg minimum) clear these bounds. The Tennis ball does not: its `mass` parameter admits 1/1024 kg, about 0.98 g (`elements/TennisBall/TennisBallElementDeclaration.cs:16`), below the 5.6 g bound derived above. Its behaviour on a stiff, heavily damped bed is unproven; residual row T-R3.
+  - Off-centre rocking modes reach λ ≈ 11.8/m for a flat box with the Domino's proportions (corners at 0.55 m and 0.325 m, 0.16 m thick), stable above about 36 g. They reach λ = 12/m for a slender square rod (four end corners, length dominant), stable above about 37 g.
+  - The Weight (0.25 kg minimum), the Domino (0.3 kg) and the Balloon (0.125 kg minimum) clear these bounds. The Tennis ball does not: its `mass` parameter admits 1/1024 kg, about 0.98 g (`elements/TennisBall/TennisBallElementDeclaration.cs:16`), below the 5.6 g bound derived above. Its behaviour on a stiff, heavily damped bed is unproven; residual row T-R3.
 - **Binding.** Every dynamic body owned by another part is a potential load. A surface frame may be declared only once. The surface starts unloaded.
 
 ### Parameters

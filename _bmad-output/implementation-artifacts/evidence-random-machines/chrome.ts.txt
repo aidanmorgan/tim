@@ -1,0 +1,55 @@
+// How many seconds of a Run Chrome plays in a second of real time, for saves that are put straight into the page's storage.
+// To repeat: copy this file to .tools/chrome-pace/chrome.ts, serve a Release bundle with tools/Preview, then
+//   npx --yes --package=tsx@4.23.15 tsx .tools/chrome-pace/chrome.ts http://127.0.0.1:<port>/ <seconds> <out folder> <save>...
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { MenuButton, Player, shippedParts } from '../../tools/e2e/playtest-player.ts';
+
+const [url, secondsText, out, ...saves] = process.argv.slice(2);
+if (url === undefined || secondsText === undefined || out === undefined) throw new Error('usage: chrome.ts <url> <seconds> <out> <save>...');
+const seconds = Number(secondsText), parts = shippedParts(new URL('../../', import.meta.url));
+mkdirSync(out, { recursive: true });
+
+for (const save of saves) {
+    const name = path.basename(save, '.save'), folder = path.join(out, name);
+    mkdirSync(folder, { recursive: true });
+    const player = await Player.open(url, path.join(folder, `profile-${Date.now()}`), parts, folder);
+    try {
+        const page = player.page;
+        await page.evaluate('globalThis.__name = f => f'); // tsx wraps named functions in this helper, which the page lacks.
+        const bytes = [...readFileSync(save)];
+        await page.evaluate(async data => {
+            const client = await import(new URL('workshop-client.js', document.baseURI).href) as { saveConstruction: (place: string, bytes: Uint8Array, replaces: null, room: number) => Promise<number> };
+            await client.saveConstruction('saved', Uint8Array.from(data), null, 1000);
+        }, bytes);
+        await player.menuTop(MenuButton.Load);
+        await player.key('Enter'); // The list opens with its first row chosen.
+        await player.wait(800);
+        await player.shot('loaded');
+        // Each tick's number against the page's clock, every 100 ms.
+        await page.evaluate(async () => {
+            const client = await import(new URL('workshop-client.js', document.baseURI).href) as { newestTick: (id: number, world: number) => number };
+            const seen: { at: number; tick: number; world: number }[] = [];
+            setInterval(() => {
+                for (let world = 20; world >= 0; world--) {
+                    let tick = -1;
+                    try { tick = client.newestTick(1, world); } catch { /* not this client */ }
+                    if (tick >= 0) { seen.push({ at: performance.now(), tick, world }); break; }
+                }
+            }, 100);
+            (globalThis as unknown as { seen: unknown }).seen = seen;
+        });
+        await player.run();
+        for (let i = 0; i < seconds; i += 5) { await player.wait(5000); await player.shot(`run-${i + 5}`); }
+        const seen = await page.evaluate(() => (globalThis as unknown as { seen: { at: number; tick: number; world: number }[] }).seen);
+        writeFileSync(path.join(folder, 'ticks.json'), JSON.stringify(seen));
+        const world = Math.max(...seen.map(one => one.world)), run = seen.filter(one => one.world === world && one.tick > 0);
+        const first = run[0], last = run.at(-1);
+        if (first === undefined || last === undefined) { console.log(`${name}: no tick seen`); continue; }
+        console.log(`${name}: ${((last.tick - first.tick) / 120).toFixed(2)} s of the Run in ${((last.at - first.at) / 1000).toFixed(2)} s`);
+        for (let from = first.at; from < last.at; from += 1000) {
+            const inside = run.filter(one => one.at >= from && one.at <= from + 1050), a = inside[0], b = inside.at(-1);
+            if (a !== undefined && b !== undefined && b.at > a.at) console.log(`  second ${((from - first.at) / 1000).toFixed(0)}: tick ${a.tick}, speed ${((b.tick - a.tick) / 120 / ((b.at - a.at) / 1000)).toFixed(2)}`);
+        }
+    } finally { await player.close(); }
+}

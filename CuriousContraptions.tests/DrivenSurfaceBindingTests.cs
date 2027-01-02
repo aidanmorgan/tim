@@ -281,15 +281,26 @@ public sealed class DrivenSurfaceBindingTests
     }
 
     [Theory]
-    [InlineData(-1f, true)]
-    [InlineData(1f, false)]
-    // Equal support on the ordinary half can hold a spanning load through static friction.
-    [InlineData(0f, false)]
-    public async Task AdjacentOrdinaryFaceDoesNotAcquireItsNeighboursDrive(float x, bool transported)
+    [InlineData(-1f, true, true)]
+    [InlineData(1f, false, true)]
+    // The ordinary half carries 2.8 N of a box whose middle is 5 cm over it, the driven half 2.1 N, so static friction holds it there,
+    // whichever half is declared first. With its middle on the edge both carry the same: there is no answer a player could expect, so
+    // none is asked for.
+    [InlineData(.05f, false, true)]
+    [InlineData(.05f, false, false)]
+    public async Task AdjacentOrdinaryFaceDoesNotAcquireItsNeighboursDrive(float x, bool transported, bool drivenFirst)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var bed = BedEntry(-6f); var cargo = CargoEntry();
-        bed = bed with { Colliders = [Box(new(1, .15f, .5f), new(-1, 0, 0)), Box(new(1, .15f, .5f), new(1, 0, 0))] };
+        var driven = Box(new(1, .15f, .5f), new(-1, 0, 0)); var ordinary = Box(new(1, .15f, .5f), new(1, 0, 0));
+        bed = bed with
+        {
+            Colliders = drivenFirst ? [driven, ordinary] : [ordinary, driven],
+            Mechanical = bed.Mechanical! with
+            {
+                DrivenSurfaces = [bed.Mechanical.DrivenSurfaces[0] with { Collider = new(drivenFirst ? 0 : 1) }]
+            }
+        };
         using var physics = DeclaredPhysics.Scoped([bed, cargo]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(Bed, bed.Ports), (Cargo, cargo.Ports)]));
         var initial = Construction(false);
