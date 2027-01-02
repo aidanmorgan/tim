@@ -142,6 +142,7 @@ public sealed partial class PalettePlacementTests
     {
         LayTwo(scene, "Power");
         var at = OnPage(scene, StrandPlaces(scene, above: 3.75f).MinBy(at => Math.Abs(at.X)));
+        var below = OnPage(scene, StrandPlaces(scene, above: 0).Where(at => at.Y < 3.75f).MinBy(at => Math.Abs(at.X)));
 
         MoveTo(scene, at);
         var pointed = Assert.Single(Bands(scene));
@@ -171,6 +172,18 @@ public sealed partial class PalettePlacementTests
         MoveTo(scene, at + Vector2.Right * 2);
         Assert.Null(WordsAtPointer(scene)); // A hand that only trembles leaves the newer words to be read.
         MoveTo(scene, at + Vector2.Right * 12);
+        Assert.Equal("Power wire: Battery to Electric motor. Click to choose it.", WordsAtPointer(scene));
+
+        // A wire that is laid under the resting pointer leaves the words of its own laying to be read.
+        MoveTo(scene, below);
+        Assert.Empty(Bands(scene));
+        Ended(scene.LayStrand(Link("Power", 3, 4)));
+        Frame(scene);
+        Frame(scene);
+        Assert.Single(Bands(scene));
+        Assert.Equal("Connected: Battery to Electric motor.", Status(scene));
+        Assert.Null(WordsAtPointer(scene));
+        MoveTo(scene, below + Vector2.Right * 12);
         Assert.Equal("Power wire: Battery to Electric motor. Click to choose it.", WordsAtPointer(scene));
     });
 
@@ -296,6 +309,7 @@ public sealed partial class PalettePlacementTests
         Install(scene, scene.World.Construction with { Instances = new([.. scene.World.Construction.Instances.Take(2)]) });
         Frame(scene);
         Assert.Single(Bands(scene)); // The wall is gone from before the wire, and the pointer has not moved.
+        Assert.Null(WordsAtPointer(scene)); // The player has not come to the wire.
         Assert.All(TakenAbove(), taken => Assert.Equal("Battery to Electric motor", taken)); // Control: nothing hides the wire.
 
         // The places up to 18 units above the wire, all within the reach of a click and below the tools at the top of the page.
