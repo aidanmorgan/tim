@@ -97,7 +97,7 @@ public sealed partial class CommitHooksTests : IDisposable
             while ((await scene.RunAsync(repository, "pgrep", "-f", $"{file} /usr/bin/true")).ExitCode != 0) Assert.False(commit.HasExited);
             // .NET refuses to write to a file that another process has locked.
             Assert.Equal(0, (await scene.RunAsync(repository, "sh", "-c", "echo \"$1\" > \"$2\"", "sh", $"/other (process {holder.Id}, since 04:05:06)", file)).ExitCode);
-            Assert.Equal($"This commit check waits for the one of /other (process {holder.Id}, since 04:05:06). One runs at a time.", await ReadWaitAsync(commit));
+            Assert.Equal($"This commit check is number 1 in the line. Checked now: /other (process {holder.Id}, since 04:05:06).", await ReadWaitAsync(commit));
             await ReleaseAsync();
             await AssertCommittedAsync(commit);
         }
@@ -105,8 +105,9 @@ public sealed partial class CommitHooksTests : IDisposable
     }
 
     /// <summary>Four checks at once took the computer to a load of 72. When the second commit has said that it waits, the check of the first
-    /// goes on for two more seconds and then has steps left. A check that did not wait would start its tools in that time. Two wait, so they
-    /// also compete for the lock when it is free. The file must stay, without a name: a later check would otherwise lock a new file of the same name.</summary>
+    /// goes on for two more seconds and then has steps left. A check that did not wait would start its tools in that time. Two arrive at once:
+    /// they get different numbers, which decide who goes first. The file must stay, without a name: a later check would otherwise lock a new
+    /// file of the same name.</summary>
     [Fact]
     public async Task ACommitStartsNoToolBeforeTheCheckOfAnotherWorktreeHasEnded()
     {
@@ -114,10 +115,11 @@ public sealed partial class CommitHooksTests : IDisposable
         await GitAsync("worktree", "add", "-q", Path.Combine(scene.Answers, "other-lane"));
         using var second = StartCommit("lane");
         using var third = StartCommit("other-lane");
+        string[] said;
         try
         {
-            var said = new[] { await ReadWaitAsync(second), await ReadWaitAsync(third) };
-            Assert.All(said, line => Assert.Matches(@"waits for the one of \S*/repository \(process \d+, since \d\d:\d\d:\d\d\)\. One runs at a time\.$", line));
+            said = [await ReadWaitAsync(second), await ReadWaitAsync(third)];
+            Assert.All(said, line => Assert.Matches(@"^This commit check is number [12] in the line\. Checked now: \S*/repository \(process \d+, since \d\d:\d\d:\d\d\)\.", line));
             await ReleaseAsync();
             await AssertCommittedAsync(first);
             // Nobody reads the same line twice, however long the wait.
@@ -132,27 +134,80 @@ public sealed partial class CommitHooksTests : IDisposable
         var turns = folders.Where((folder, index) => index == 0 || folder != folders[index - 1]).ToArray();
         Assert.True(turns.Length == 9, string.Join('\n', turns));
         Assert.Equal("repository", turns[1]);
-        Assert.Equal(["lane", "other-lane"], new[] { turns[4], turns[7] }.Order(StringComparer.Ordinal));
+        Assert.Equal(said[0].Contains("number 1 ", StringComparison.Ordinal) ? ["lane", "other-lane"] : ["other-lane", "lane"], new[] { turns[4], turns[7] });
+        Assert.Single(said, line => line.Contains("number 1 ", StringComparison.Ordinal));
         Assert.Equal(3, new[] { turns[0], turns[3], turns[6] }.Distinct().Count());
         Assert.Equal([turns[0], turns[3], turns[6]], [turns[2], turns[5], turns[8]]);
         Assert.Equal("", await File.ReadAllTextAsync(Path.Combine(repository, ".git", "commit-check.lock"), TestContext.Current.CancellationToken));
     }
 
-    /// <summary>The message names a process that is safe to end: its tools end with it. They also end when the commit itself is ended.</summary>
+    /// <summary>On 2 January 2027 a commit that waited was overtaken for 31 minutes. Here three wait in a known order, each of them already in
+    /// the line when the next one comes. In the second case the one in the middle is killed: the last one says so, and nobody waits for it.</summary>
     [Theory]
-    [InlineData(true)]
     [InlineData(false)]
-    public async Task ACommitGoesOnWhenTheCheckThatItWaitsForIsEnded(bool byTheNamedProcess)
+    [InlineData(true)]
+    public async Task CommitsThatWaitAreCheckedInTheOrderInWhichTheyCame(bool theMiddleOneIsKilled)
+    {
+        using var first = await StartCommitThatStopsInItsCheckAsync();
+        foreach (var name in new[] { "b", "c" }) await GitAsync("worktree", "add", "-q", Path.Combine(scene.Answers, name));
+        using var second = StartCommit("lane");
+        var behindOne = await ReadWaitAsync(second);
+        using var third = StartCommit("b");
+        var behindTwo = await ReadWaitAsync(third);
+        using var fourth = StartCommit("c");
+        try
+        {
+            var behindThree = await ReadWaitAsync(fourth);
+            Assert.Matches(@"number 1 in the line\. Checked now: \S*/repository \([^)]+\)\.$", behindOne);
+            Assert.Matches(@"number 2 in the line\. Checked now: \S*/repository \([^)]+\)\. Ahead of it: \S*/lane \([^)]+\)\.$", behindTwo);
+            Assert.Matches(@"number 3 in the line\. Checked now: \S*/repository \([^)]+\)\. Ahead of it: \S*/lane \([^)]+\); \S*/b \([^)]+\)\.$", behindThree);
+            if (theMiddleOneIsKilled)
+            {
+                var killed = NamedProcess().Matches(behindThree)[^1].Value;
+                Assert.Equal(0, (await scene.RunAsync(repository, "kill", "-KILL", killed)).ExitCode);
+                Assert.Equal(behindTwo, await fourth.StandardError.ReadLineAsync(TestContext.Current.CancellationToken));
+            }
+            await ReleaseAsync();
+            await AssertCommittedAsync(first);
+            await AssertCommittedAsync(second);
+            if (!theMiddleOneIsKilled) await AssertCommittedAsync(third);
+            await AssertCommittedAsync(fourth);
+        }
+        finally { EndAll(first, second, third, fourth); }
+        Assert.Equal(theMiddleOneIsKilled ? ["repository", "lane", "c"] : ["repository", "lane", "b", "c"], LanesInTheOrderOfTheirChecks());
+        Assert.Empty(Directory.GetFiles(Path.Combine(repository, ".git", "commit-check-line")));
+    }
+
+    /// <summary>After a restart the files of the line are still there, and the number of an ended process can belong to another one: here to
+    /// this test. Such a place keeps nobody waiting, and goes away.</summary>
+    [Fact]
+    public async Task APlaceThatItsCommitLeftBehindKeepsNobodyWaiting()
+    {
+        await CreateRepositoryAsync();
+        var line = Directory.CreateDirectory(Path.Combine(repository, ".git", "commit-check-line")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(line, "7"), $"/old (process {Environment.ProcessId}, since 01:02:03)\n", TestContext.Current.CancellationToken);
+        await GitAsync("commit", "--allow-empty", "-m", "good");
+        Assert.Empty(Directory.GetFiles(line));
+    }
+
+    /// <summary>The message names a process that is safe to end: its tools end with it. They also end when the commit itself is ended.
+    /// A process that is killed outright can end nothing and tidy nothing, and the next commit goes on all the same.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ACommitGoesOnWhenTheCheckThatItWaitsForIsEnded(bool byTheNamedProcess, bool outright)
     {
         using var first = await StartCommitThatStopsInItsCheckAsync();
         using var second = StartCommit("lane");
         try
         {
             var named = NamedProcess().Match(await ReadWaitAsync(second)).Value;
-            Assert.Equal(0, (await scene.RunAsync(repository, "kill", byTheNamedProcess ? named : $"{first.Id}")).ExitCode);
+            Assert.Equal(0, (await scene.RunAsync(repository, "kill", outright ? "-KILL" : "-TERM", byTheNamedProcess ? named : $"{first.Id}")).ExitCode);
             await first.WaitForExitAsync(TestContext.Current.CancellationToken);
             Assert.NotEqual(0, first.ExitCode);
             await AssertCommittedAsync(second);
+            if (outright) await scene.RunAsync(repository, "sh", "-c", "kill -KILL \"$(cat \"$STAND_IN/stopped\")\"");
             await scene.AssertEndedAsync("stopped");
         }
         finally { EndAll(first, second); }
@@ -402,6 +457,10 @@ public sealed partial class CommitHooksTests : IDisposable
 
     private Process StartCommit(string worktree) =>
         scene.Start(worktree == "repository" ? repository : Path.Combine(scene.Answers, worktree), "git", "commit", "--allow-empty", "-m", "good");
+
+    /// <summary>A check runs its C# steps in its worktree, and everything else in a snapshot or outside its turn.</summary>
+    private string[] LanesInTheOrderOfTheirChecks() =>
+        [.. scene.Started.Where(start => start.Contains("|dotnet ", StringComparison.Ordinal)).Select(start => start.Split('|')[0]).Distinct()];
 
     private async Task ReleaseAsync() =>
         Assert.Equal(0, (await scene.RunAsync(repository, "sh", "-c", "echo > \"$STAND_IN/release\"")).ExitCode);
