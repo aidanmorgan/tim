@@ -96,7 +96,9 @@ The commit after it, `534deb05`, changes only this record. On that commit 42 cla
 
 The raw output is in `~/.claude/plans/tim-evidence/commit-check-3-2027-01-02/`.
 
-**Approval and push.** The blind and the informed review both gave a Pass, with the SnapshotApproval on exactly `e3e7204f`. It was pushed to main as a fast-forward on `74edcf9e`. GitHub built and deployed that commit to Pages in run 53221295531, build mark 639344467861828513. Status: published, live playtest pending.
+**Approval and push.** The blind and the informed review both gave a Pass, with the SnapshotApproval on exactly `e3e7204f`. It was pushed to main as a fast-forward on `74edcf9e`. GitHub built and deployed that commit to Pages in run 53221295531, build mark 639344467861828513.
+
+**Live playtest** on that build mark: 28 of 28 checks passed, at about 61 frames a second. The films of Pool cue and Airlift show what they should. The six films with a Hold timer failed in the film tool and not in the game. They are repeated with the repaired tool, in the slice `e2e-typed-lint-2`.
 
 **Planted faults,** in a scratch copy, each reported: a new member over a limit, a listed member that got worse, one that got better in two metrics, an entry whose file is gone, and a file in no log. The offered list lowered exactly the improved entries.
 

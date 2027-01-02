@@ -20,8 +20,9 @@ public enum MaterialQueryResult : byte { Clear, Intersecting, Unresolved }
 public enum HollowContactSupport : byte { Material, Axis, Witness }
 public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float Gap, int Feature, HollowContactSupport Support);
 
-/// <summary>A wheel that a rope runs over: its centre in the world and the radius at which the rope lies.</summary>
-public readonly record struct RouteGuide(Vector3 Centre, float Radius);
+/// <summary>A wheel that a rope runs over: its centre in the world, the radius at which the rope lies, and the groove round it if it has
+/// one.</summary>
+public readonly record struct RouteGuide(Vector3 Centre, float Radius, GuideGroove Groove = default);
 
 /// <summary>For each end of a rope, whether it is tied to something that falls when the machine starts.</summary>
 public readonly record struct FallingEnds(bool First, bool Last)

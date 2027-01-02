@@ -114,7 +114,8 @@ public static partial class PhysicsGpuAbi
                         : 0f;
                     guideMap[ordered[i].raw.Span.Guide] = (travel, angle);
                 }
-                routeGuides[i] = new(ordered[i].raw.FrameBPos + Vector3.Transform(offset, ordered[i].raw.FrameBRot), radius);
+                routeGuides[i] = new(ordered[i].raw.FrameBPos + Vector3.Transform(offset, ordered[i].raw.FrameBRot), radius,
+                    ordered[i].raw.Span.GuideGroove.Turned(ordered[i].raw.FrameBRot));
                 states[i] = ReadTensileGuideState(bytes, layout.TensileSpanOffset(ordered[i].index));
             }
 

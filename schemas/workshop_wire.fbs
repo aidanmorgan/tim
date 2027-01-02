@@ -1137,6 +1137,14 @@ table MechanicalTransmissionReadRecord {
     phase: uint;
 }
 
+// The groove of a wheel that a rope runs over: its unit axis in the body's frame, half its width and its flanks' height in metres. All
+// zero on a guide without a groove and on a span without a guide.
+struct GuideGrooveRecord {
+    axle: Vec3f;
+    half_width: float;
+    height: float;
+}
+
 table TensileSpanRecord {
     id: ulong;
     route: ulong;
@@ -1150,6 +1158,7 @@ table TensileSpanRecord {
     guide_radius: float;
     guide_offset: Vec3f;
     guide: ulong;
+    guide_groove: GuideGrooveRecord;
 }
 
 // One compliant membrane on a static frame body (Story 10.5, CAT-065): footprint half extents, rest height and stroke in the
@@ -1172,6 +1181,7 @@ table CapabilityRopeGuideRecord {
     body: ulong;
     radius: float;
     offset: Vec3f;
+    groove: GuideGrooveRecord;
 }
 
 // A typed generalized-coordinate relation (untimed or timed by electrical supply).

@@ -24,6 +24,7 @@ public static partial class RopeGeometry
     {
         var arcs = route.Arcs.Span;
         var states = workspace.States.Span;
+        guides = workspace.AsLaid.AsSpan(0, guides.Length);
         var start = terminalA;
         for (var from = 0; from < lays.Length;)
         {

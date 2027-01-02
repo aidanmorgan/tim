@@ -339,6 +339,46 @@ public sealed class RopeGuideTests
                 ropeGuides: [new(new(1), p1, 0.4f, Vector3.Zero), new(new(1), p1, 0.4f, Vector3.Zero)]));
     }
 
+    /// <summary>A part of a groove, and numbers that no wheel can have.</summary>
+    public static TheoryData<GuideGroove> Ungrooved() => [.. new GuideGroove[]
+    {
+        new(Vector3.UnitZ, .08f, 0f), new(Vector3.UnitZ, 0f, .04f), new(Vector3.Zero, .08f, .04f), new(new(0f, 0f, .9f), .08f, .04f),
+        new(Vector3.UnitZ, -.08f, .04f), new(Vector3.UnitZ, .08f, -.04f), new(Vector3.UnitZ, float.NaN, .04f),
+        new(Vector3.UnitZ, .08f, float.PositiveInfinity), new(new(float.NaN, 0f, 1f), .08f, .04f),
+        // .41 m to each side on a wheel of .4 m: a rope across the wheel would still lie in it.
+        new(Vector3.UnitZ, .41f, .04f)
+    }];
+
+    /// <summary>A groove is declared whole or not at all, and only for a guide. With half the data accepted, the Run divides by a width of 0
+    /// or the rope has no side to slide to; a groove wider than its wheel was accepted, and the Run then stopped.</summary>
+    [Theory]
+    [MemberData(nameof(Ungrooved))]
+    public void AGrooveThatIsNotWholeIsRefusedWhereverItIsDeclared(GuideGroove groove)
+    {
+        var pulley = TestBundle.Entries.Single(entry => entry.Metadata.Id == "pulley");
+        Assert.NotEmpty(BundleValidator.Validate([new("pulley", pulley with { Ports = [pulley.Ports[0] with { GuideGroove = groove }] })]));
+        Assert.Equal(ElementPortRejection.OutOfRange, Assert.Throws<ElementPortRejectedException>(() =>
+            ElementPortCatalogue.Declare([(new PartId("fixture"), [pulley.Ports[0] with { GuideGroove = groove }])])).Reason);
+        Assert.Throws<ArgumentException>(() => new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero, groove).Validate());
+        Assert.Throws<ArgumentException>(() => new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true,
+            GuideRadius: .4f, Guide: new(1), GuideGroove: groove).Validate());
+    }
+
+    [Fact]
+    public void OnlyAGuideHasAGroove()
+    {
+        var groove = new GuideGroove(Vector3.UnitZ, .08f, .04f);
+        var weight = TestBundle.Entries.Single(entry => entry.Metadata.Id == "weight");
+        var tie = weight.Ports[0] with { GuideGroove = groove };
+        Assert.NotEmpty(BundleValidator.Validate([new("weight", weight with { Ports = [tie] })]));
+        Assert.Equal(ElementPortRejection.OutOfRange, Assert.Throws<ElementPortRejectedException>(() =>
+            ElementPortCatalogue.Declare([(new PartId("fixture"), [tie])])).Reason);
+        Assert.Throws<ArgumentException>(() =>
+            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, GuideGroove: groove).Validate());
+        new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero, groove).Validate();
+        new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero).Validate();
+    }
+
     [Fact]
     public async Task ResetRestoresInitialRouteStateAndZeroGuideObservations()
     {

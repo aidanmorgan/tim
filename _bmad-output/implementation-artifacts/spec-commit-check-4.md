@@ -39,3 +39,8 @@ The merge of commit-check-3, `e3e7204f`, had no conflict. It was ended with `git
 The coupling run on the same commit ended with 0 and its canary passed: contract 6823, model 9, intrusive 0, no violation. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/four-1/coupling.txt`.
 
 The commit after it changes only this record and the one of commit-check-3.
+
+**The merge of main `539f6b3a`,** the rope in its groove, had no conflict either and was also ended with `git commit`. That commit check scored all C# and ran the gate tests. These results are not repeated:
+
+- **The five classes of `tools/E2eRunner.Tests`:** main changed no C# tool, no test of one and no hook.
+- **`PalettePlacementTests`:** this slice changes no file of the game, so the merged game is exactly the one of main.
