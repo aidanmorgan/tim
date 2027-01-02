@@ -122,9 +122,9 @@ internal sealed class SimMechanicalTransmission
     }
 }
 
-internal readonly record struct SimTensileGuide(SimBody Body, float Radius, Vector3 Offset, GuideGroove Groove);
+internal readonly record struct SimTensileGuide(SimBody Body, float Radius, Vector3 Offset, GuideGroove Groove, float FrictionArm);
 
-/// <summary>L1's span route: its end bodies and anchors, guides, length bound, integrity, committed impulse and travel.</summary>
+/// <summary>L1's span route: its end bodies and anchors, guides, the friction arm (m) of each place that holds it, length bound, integrity, committed impulse and travel.</summary>
 internal sealed class SimTensileRoute
 {
     public SimBody A = null!;
@@ -133,7 +133,7 @@ internal sealed class SimTensileRoute
     public List<SimTensileGuide> Guides { get; } = new(4);
     /// <summary>How the rope lies on each guide, as the last substep left it.</summary>
     public List<RouteGuideState> States { get; } = new(4);
-    public float Maximum, Impulse, Travel;
+    public float FrictionArmA, FrictionArmB, Maximum, Impulse, Travel;
     public bool Complete, Cut;
     public List<int> Offsets { get; } = new(4);
     private readonly RopeRouteWorkspace _geometry = new();

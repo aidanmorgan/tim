@@ -206,7 +206,7 @@ public sealed partial class MotorTests
     /// <summary>One complete single-span route with fresh span and route identities.</summary>
     private static TensileSpanDeclaration Span(IPhysicsSceneDeclaration physics, GpuBodyId a, Vector3 localA, GpuBodyId b, Vector3 localB,
         float length) =>
-        new(new(physics.NextIdentity), new(physics.NextIdentity + 1), 0, a, localA, b, localB, length, true);
+        new(new(physics.NextIdentity), new(physics.NextIdentity + 1), 0, a, localA, b, localB, length, true, 0f, 0f);
 
     private static void AssertEnergy(IEnumerable<Tick> ticks, float speed, float torque) => Assert.All(ticks, tick =>
     {

@@ -103,6 +103,7 @@ internal enum RowFamily : byte
     BladeCutting,
     RatioRow,
     TensileSpan,
+    StrandFriction,
     DeclaredRow,
 }
 

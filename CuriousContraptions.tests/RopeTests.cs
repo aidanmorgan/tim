@@ -117,7 +117,7 @@ public sealed class RopeTests
         declared.Drive(joint, 1.2f, 1.6f, 8f, 16f, 24f);
         var s = declared.Admit().Scene;
         var span = new TensileSpanDeclaration(new(s.NextIdentity), new(s.NextIdentity + 1), 0, frame, Vector3.Zero, moving, Vector3.Zero,
-            rope, true);
+            rope, true, 0f, 0f);
         var scene = new PhysicsSceneDeclaration(s.Document, s.NextIdentity + 2, s.Bodies, s.Colliders, s.Materials, [], [],
             prismatics: s.Prismatics, electricalSources: s.Electrical.Sources, supplyNodes: s.SupplyGraph.Nodes.ToArray(),
             supplyEdges: s.SupplyGraph.Edges.ToArray(),
@@ -1193,8 +1193,8 @@ public sealed class RopeTests
         var compiled = declared.Admit().Scene;
         var localB = coincident ? new Vector3(-3, 0, 0) : Vector3.Zero;
         var row = reversed
-            ? new TensileSpanDeclaration(new(1), new(1), 0, b, localB, a, Vector3.Zero, 3f, complete)
-            : new TensileSpanDeclaration(new(1), new(1), 0, a, Vector3.Zero, b, localB, 3f, complete);
+            ? new TensileSpanDeclaration(new(1), new(1), 0, b, localB, a, Vector3.Zero, 3f, complete, 0f, 0f)
+            : new TensileSpanDeclaration(new(1), new(1), 0, a, Vector3.Zero, b, localB, 3f, complete, 0f, 0f);
         var scene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity, compiled.Bodies,
             compiled.Colliders, compiled.Materials, [], [], tensileSpans: [row]);
         return (new(scene, PhysicsGpuAbi.Admission(scene, new(1),
@@ -1483,9 +1483,9 @@ public sealed class RopeTests
         var span0 = (totalLength - 4f) * .5f;
         var spans = new TensileSpanDeclaration[]
         {
-            new(new(1), new(1), 0, a, new(0, .2f, 0), p1, new(0, .4f, .12f), span0, true, 0.4f, new(0f, 0f, 0.12f), new(1)),
-            new(new(2), new(1), 1, p1, new(0, .4f, .12f), p2, new(0, .4f, .12f), 4f, true, 0.4f, new(0f, 0f, 0.12f), new(2)),
-            new(new(3), new(1), 2, p2, new(0, .4f, .12f), b, new(0, .2f, 0), span0, true),
+            new(new(1), new(1), 0, a, new(0, .2f, 0), p1, new(0, .4f, .12f), span0, true, 0f, 0f, 0.4f, new(0f, 0f, 0.12f), new(1)),
+            new(new(2), new(1), 1, p1, new(0, .4f, .12f), p2, new(0, .4f, .12f), 4f, true, 0f, 0f, 0.4f, new(0f, 0f, 0.12f), new(2)),
+            new(new(3), new(1), 2, p2, new(0, .4f, .12f), b, new(0, .2f, 0), span0, true, 0f, 0f),
         };
         var physicsScene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,
             compiled.Bodies, compiled.Colliders, compiled.Materials, [], [], tensileSpans: spans,

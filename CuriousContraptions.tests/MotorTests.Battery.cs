@@ -339,7 +339,7 @@ public sealed partial class MotorTests
             await using var _ = harness;
             var command = harness.Command(WorkshopCommandKind.Construct, construction);
             var spans = WithSpans(physics => [.. motorIds.Select((motor, k) => new TensileSpanDeclaration(new(physics.NextIdentity + 2UL * (ulong)k),
-                new(physics.NextIdentity + 2UL * (ulong)k + 1UL), 0, Rotor(construction, motor), Rim, weights[k], tie, HangLength, true))]);
+                new(physics.NextIdentity + 2UL * (ulong)k + 1UL), 0, Rotor(construction, motor), Rim, weights[k], tie, HangLength, true, 0f, 0f))]);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await harness.Dispatch(command with { Scene = spans(command.Scene!) })).Result.Outcome);
             await harness.Run();
             var initial = BatteryRead(harness).Balance.Available;

@@ -122,9 +122,9 @@ public sealed class RopeGuideTests
         var span0 = (totalLength - 4f) * .5f;
         var spans = new TensileSpanDeclaration[]
         {
-            new(new(1), new(1), 0, a, new(0, .2f, 0), g1, new(0, .2f, .05f), span0, true, 0.2f, new(0f, 0f, 0.05f), new(1)),
-            new(new(2), new(1), 1, g1, new(0, .2f, .05f), g2, new(0, .6f, .15f), 4f, true, 0.6f, new(0f, 0f, 0.15f), new(2)),
-            new(new(3), new(1), 2, g2, new(0, .6f, .15f), b, new(0, .2f, 0), span0, true),
+            new(new(1), new(1), 0, a, new(0, .2f, 0), g1, new(0, .2f, .05f), span0, true, 0f, 0f, 0.2f, new(0f, 0f, 0.05f), new(1)),
+            new(new(2), new(1), 1, g1, new(0, .2f, .05f), g2, new(0, .6f, .15f), 4f, true, 0f, 0f, 0.6f, new(0f, 0f, 0.15f), new(2)),
+            new(new(3), new(1), 2, g2, new(0, .6f, .15f), b, new(0, .2f, 0), span0, true, 0f, 0f),
         };
         var physicsScene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,
             compiled.Bodies, compiled.Colliders, compiled.Materials, [], [], tensileSpans: spans,
@@ -184,8 +184,8 @@ public sealed class RopeGuideTests
 
         var spans = new TensileSpanDeclaration[]
         {
-            new(new(1), new(1), 0, a, new(0, .2f, 0), g, new(0, .4f, .12f), spanLen, true, 0.4f, new(0f, 0f, 0.12f), new(1)),
-            new(new(2), new(1), 1, g, new(0, .4f, .12f), b, new(0, .2f, 0), spanLen, true),
+            new(new(1), new(1), 0, a, new(0, .2f, 0), g, new(0, .4f, .12f), spanLen, true, 0f, 0f, 0.4f, new(0f, 0f, 0.12f), new(1)),
+            new(new(2), new(1), 1, g, new(0, .4f, .12f), b, new(0, .2f, 0), spanLen, true, 0f, 0f),
         };
         var compiled = scene.Admit().Scene;
         var physicsScene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,
@@ -297,11 +297,11 @@ public sealed class RopeGuideTests
 
         // 4. TensileSpanDeclaration.Validate rejects invalid GuideRadius or GuideOffset
         Assert.Throws<ArgumentException>(() =>
-            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, GuideRadius: -0.5f).Validate());
+            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, 0f, 0f, GuideRadius: -0.5f).Validate());
         Assert.Throws<ArgumentException>(() =>
-            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, GuideRadius: float.NaN).Validate());
+            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, 0f, 0f, GuideRadius: float.NaN).Validate());
         Assert.Throws<ArgumentException>(() =>
-            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, GuideOffset: new(float.NaN, 0, 0)).Validate());
+            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, 0f, 0f, GuideOffset: new(float.NaN, 0, 0)).Validate());
 
         // 5. RopeGuideDeclaration.Validate rejects invalid identity, body, radius or offset
         Assert.Throws<ArgumentException>(() => new RopeGuideDeclaration(new(0), new(1), 0.4f, Vector3.Zero).Validate());
@@ -319,8 +319,8 @@ public sealed class RopeGuideTests
         var compiled = scene.Admit().Scene;
         var intermediateZeroRadius = new TensileSpanDeclaration[]
         {
-            new(new(1), new(1), 0, a, Vector3.Zero, p1, Vector3.Zero, 4f, true, GuideRadius: 0f),
-            new(new(2), new(1), 1, p1, Vector3.Zero, b, Vector3.Zero, 4f, true),
+            new(new(1), new(1), 0, a, Vector3.Zero, p1, Vector3.Zero, 4f, true, 0f, 0f, GuideRadius: 0f),
+            new(new(2), new(1), 1, p1, Vector3.Zero, b, Vector3.Zero, 4f, true, 0f, 0f),
         };
         Assert.Throws<ArgumentException>(() =>
             new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,
@@ -360,7 +360,7 @@ public sealed class RopeGuideTests
         Assert.Equal(ElementPortRejection.OutOfRange, Assert.Throws<ElementPortRejectedException>(() =>
             ElementPortCatalogue.Declare([(new PartId("fixture"), [pulley.Ports[0] with { GuideGroove = groove }])])).Reason);
         Assert.Throws<ArgumentException>(() => new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero, groove).Validate());
-        Assert.Throws<ArgumentException>(() => new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true,
+        Assert.Throws<ArgumentException>(() => new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, 0f, 0f,
             GuideRadius: .4f, Guide: new(1), GuideGroove: groove).Validate());
     }
 
@@ -374,7 +374,7 @@ public sealed class RopeGuideTests
         Assert.Equal(ElementPortRejection.OutOfRange, Assert.Throws<ElementPortRejectedException>(() =>
             ElementPortCatalogue.Declare([(new PartId("fixture"), [tie])])).Reason);
         Assert.Throws<ArgumentException>(() =>
-            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, GuideGroove: groove).Validate());
+            new TensileSpanDeclaration(new(1), new(1), 0, new(1), Vector3.Zero, new(2), Vector3.Zero, 1f, true, 0f, 0f, GuideGroove: groove).Validate());
         new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero, groove).Validate();
         new RopeGuideDeclaration(new(1), new(1), .4f, Vector3.Zero).Validate();
     }
@@ -451,11 +451,11 @@ public sealed class RopeGuideTests
         // Two distinct routes through distinct guide ports on the same body
         var spans = new TensileSpanDeclaration[]
         {
-            new(new(1), new(1), 0, a, new(0, .2f, 0), body, new(-0.3f, .2f, .05f), 3.5f, true, 0.2f, new(-0.3f, 0f, 0.05f), guideId1),
-            new(new(2), new(1), 1, body, new(-0.3f, .2f, .05f), anchor1, Vector3.Zero, 3.5f, true),
+            new(new(1), new(1), 0, a, new(0, .2f, 0), body, new(-0.3f, .2f, .05f), 3.5f, true, 0f, 0f, 0.2f, new(-0.3f, 0f, 0.05f), guideId1),
+            new(new(2), new(1), 1, body, new(-0.3f, .2f, .05f), anchor1, Vector3.Zero, 3.5f, true, 0f, 0f),
 
-            new(new(3), new(2), 0, b, new(0, .2f, 0), body, new(0.3f, .4f, .05f), 3.5f, true, 0.4f, new(0.3f, 0f, 0.05f), guideId2),
-            new(new(4), new(2), 1, body, new(0.3f, .4f, .05f), anchor2, Vector3.Zero, 3.5f, true)
+            new(new(3), new(2), 0, b, new(0, .2f, 0), body, new(0.3f, .4f, .05f), 3.5f, true, 0f, 0f, 0.4f, new(0.3f, 0f, 0.05f), guideId2),
+            new(new(4), new(2), 1, body, new(0.3f, .4f, .05f), anchor2, Vector3.Zero, 3.5f, true, 0f, 0f)
         };
 
         var physicsScene = new PhysicsSceneDeclaration(compiled.Document, compiled.NextIdentity,

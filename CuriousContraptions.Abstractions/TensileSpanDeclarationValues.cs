@@ -23,10 +23,33 @@ public readonly record struct RopeGuideDeclaration(RopeGuideId Id, GpuBodyId Bod
     }
 }
 
-/// <summary>One ordered straight span.</summary>
+/// <summary>How much friction the place that holds a strand puts up when it is turned against the strand (Constraints §4, strand
+/// friction). Both figures are general knowledge of ropes, not looked up.</summary>
+public static class StrandHold
+{
+    /// <summary>A knot: friction of .3 on an eye bent to a radius of 1 cm, in metres.</summary>
+    private const float Knot = .003f;
+
+    /// <summary>A wheel: the share of its tension that a fibre rope loses by being bent round one, a few per cent, per metre of radius.</summary>
+    private const float WheelShare = .05f;
+
+    /// <summary>The friction arm in metres of a declared attachment: the friction's moment is at most this times the tension. A strand
+    /// tips in an Anchor's eye without friction, so that what swings from it keeps its swing.</summary>
+    public static float FrictionArm(RopeAttachmentRole role, float guideRadius) => role switch
+    {
+        RopeAttachmentRole.Anchor => 0f,
+        RopeAttachmentRole.Load => Knot,
+        RopeAttachmentRole.Guide => WheelShare * guideRadius,
+        RopeAttachmentRole.None => throw new ArgumentOutOfRangeException(nameof(role), role, "This socket holds no strand."),
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Undefined rope attachment.")
+    };
+}
+
+/// <summary>One ordered straight span. <see cref="FrictionArmA"/> and <see cref="FrictionArmB"/> are the friction arms (m) of the places
+/// that hold the strand at its ends, 0 for one without friction.</summary>
 public readonly record struct TensileSpanDeclaration(RopeSpanId Id, RopeRouteId Route, uint Order,
     GpuBodyId BodyA, Vector3 LocalA, GpuBodyId BodyB, Vector3 LocalB, float MaximumLength, bool Complete,
-    float GuideRadius = 0f, Vector3 GuideOffset = default, RopeGuideId Guide = default,
+    float FrictionArmA, float FrictionArmB, float GuideRadius = 0f, Vector3 GuideOffset = default, RopeGuideId Guide = default,
     GuideGroove GuideGroove = default)
 {
     public void Validate()
@@ -40,6 +63,8 @@ public readonly record struct TensileSpanDeclaration(RopeSpanId Id, RopeRouteId 
         if (!GuideGroove.IsValid(GuideRadius)) throw new ArgumentException("Invalid guide groove.");
         if ((Guide.Value == 0) != (GuideRadius == 0f) || (Guide.Value == 0 && (GuideOffset != Vector3.Zero || GuideGroove != default)))
             throw new ArgumentException("Guide identity and geometry must be declared together.");
+        if (!float.IsFinite(FrictionArmA) || FrictionArmA < 0f || !float.IsFinite(FrictionArmB) || FrictionArmB < 0f)
+            throw new ArgumentException("A strand's friction arm must be finite and not negative.");
     }
     private static bool Finite(Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 }

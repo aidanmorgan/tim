@@ -1211,9 +1211,9 @@ public sealed class WeightTests(ITestOutputHelper output)
             Assert.True(totalEnergy <= initialEnergy * 1.005f,
                 $"Tick {i}: energy {totalEnergy:F3}J exceeded initial energy {initialEnergy:F3}J.");
 
-            // Track peaks (where Vx changes sign)
+            // A turning point is where Vx changes sign. How fast the Weight still goes in the tick before is chance.
             var vx = v.X;
-            if (MathF.Sign(prevVx) != MathF.Sign(vx) && MathF.Abs(prevVx) > 0.005f)
+            if ((prevVx < 0f) != (vx < 0f))
             {
                 peakExcursions.Add(MathF.Abs(Origin(body).X));
             }
@@ -1225,6 +1225,8 @@ public sealed class WeightTests(ITestOutputHelper output)
         var firstPeak = peakExcursions[0];
         var lastPeak = peakExcursions[^1];
         Assert.True(lastPeak < firstPeak, $"Oscillation must damp: initial peak {firstPeak:F3}m, final peak {lastPeak:F3}m");
+        // A Weight that only trembles where it hangs turns often too, and its reach is next to nothing.
+        Assert.True(lastPeak > .5f * firstPeak, $"The Weight must go on swinging: initial peak {firstPeak:F3}m, final peak {lastPeak:F3}m");
     }
 
     [Fact]
