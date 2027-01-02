@@ -25,10 +25,12 @@ import { PNG } from 'playwright-core/lib/utilsBundle';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, declaredPorts } from './workshop-wire.ts';
+import { authoredState, connectionAt, declaredPorts, instancesOf, member, savedConstruction } from './workshop-wire.ts';
+import { ActivationPhaseNames } from './.enums/schema-tables.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
 import { lastOf } from './last-of.ts';
+import { present } from '../present.ts';
 
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
 const LEVEL_REFUSAL = 'This needs a short signal. That one stays on.';
@@ -72,10 +74,10 @@ interface TickRead { tick: bigint; plate: boolean; lamp: boolean; qualifying: bo
 /** The saved links as `domain:source.fromRole→target.toRole` (instance ids), sorted. Each saved socket is the endpoint part's
  *  declared-port index; it is read here as the PortRole that part declares at that index. */
 function savedLinks(bytes: Uint8Array): string[] {
-    const construction = decodeSavedConstruction(bytes).construction()!;
+    const construction = savedConstruction(bytes);
     const links: string[] = [];
     for (let i = 0; i < construction.connectionsLength(); i++) {
-        const edge = construction.connections(i)!;
+        const edge = connectionAt(construction, i);
         const fromRole = declaredPorts(construction, edge.source())[edge.fromSocket()];
         const toRole = declaredPorts(construction, edge.target())[edge.toSocket()];
         links.push(`${edge.domain()}:${edge.source()}.${fromRole}→${edge.target()}.${toRole}`);
@@ -87,10 +89,10 @@ const BENCH_LINKS = [ACTIVATION_OUT_WIRE, `${WorkshopConnectionDomain.Electrical
     `${WorkshopConnectionDomain.Electrical}:4.${PortRole.Supply}→3.${PortRole.PowerIn}`].toSorted();
 
 /** The committed activation phase of one node in a snapshot's read. */
-function phase(snapshot: RunResetSnapshot, node: bigint): number {
+function phase(snapshot: RunResetSnapshot, node: bigint): ActivationPhase {
     const activation = snapshot.activations.find(row => row.node === node);
     if (activation === undefined) throw new Error(`no committed activation for node ${node}`);
-    return activation.phase;
+    return member(ActivationPhaseNames, activation.phase, 'activation phase');
 }
 /** The boundary the plate's held level is due to clear; 0 while its load qualifies and while it is released. */
 function holdDue(snapshot: RunResetSnapshot): bigint {
@@ -143,7 +145,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     async function connect(source: Point, row: number, target: Point, choice: Point, beforeEscape?: () => Promise<void>): Promise<void> {
@@ -216,7 +218,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         await driver.run();
         const trace = [tickRead(await driver.expectRunAdvanced(s0))];
         while (!done(trace)) {
-            assert.ok(trace.length <= maxSteps, `the trace ended within ${maxSteps} steps: ${JSON.stringify(trace.slice(-5), (_, v) => typeof v === 'bigint' ? Number(v) : v)}`);
+            assert.ok(trace.length <= maxSteps, `the trace ended within ${maxSteps} steps: ${JSON.stringify(trace.slice(-5), (_, v: unknown) => typeof v === 'bigint' ? Number(v) : v)}`);
             const next = tickRead(await driver.stepSimulation());
             assert.equal(next.tick, lastOf(trace).tick + 1n, 'each Step commits exactly the next tick');
             trace.push(next);
@@ -243,7 +245,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         }
         const paused = await driver.expectRunAdvanced(s0);
         const read = tickRead(paused);
-        assert.ok(read.plate && read.lamp && read.qualifying, `the resting ball keeps the plate Loaded and the lamp lit: ${JSON.stringify(read, (_, v) => typeof v === 'bigint' ? Number(v) : v)}`);
+        assert.ok(read.plate && read.lamp && read.qualifying, `the resting ball keeps the plate Loaded and the lamp lit: ${JSON.stringify(read, (_, v: unknown) => typeof v === 'bigint' ? Number(v) : v)}`);
         const blend = await driver.readLastAnimationSample(LAMP_TARGET);
         assert.ok(blend && blend.value > 0.99, `the lamp's Memory cosmetic reached lit, got ${blend?.value}`);
         assert.ok(isBulbLit(await bulbColour(driver, 'rest')), 'the bulb renders lit');
@@ -264,7 +266,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
             const latest = lastQualifying(t);
             return latest !== undefined && lastOf(t).tick >= latest + HOLD_TICKS + 2n;
         });
-        const last = lastQualifying(trace)!;
+        const last = present(lastQualifying(trace), 'a qualifying tick');
         let held = 0;
         for (const t of trace) {
             assert.equal(t.lamp, t.plate, `tick ${t.tick}: the lamp follows the plate's one level`);
@@ -274,7 +276,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
             assert.equal(t.plate, n <= 11n, `tick ${t.tick}: n = ${n} after the last qualifying tick`);
             if (n > 0n && n <= 11n) held++;
         }
-        const at = (n: bigint): TickRead => trace.find(t => t.tick === last + n)!;
+        const at = (n: bigint): TickRead => present(trace.find(t => t.tick === last + n), `tick ${last + n}`);
         assert.deepEqual([at(11n).lamp, at(12n).lamp, at(13n).lamp], [true, false, false], 'boundary: lit at n = 11, dark at 12 and 13');
         assert.ok(held >= 11, `the level was held after the ball left (${held} ticks)`);
         await resetMatches(s0);
@@ -298,7 +300,8 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         const s0 = await buildLampBench(PlateLoad.Bounce);
         const first = (reads: TickRead[]): bigint | undefined => reads.find(t => t.qualifying)?.tick;
         const trace = await stepTrace(s0, 1200, t => { const f = first(t); return f !== undefined && lastOf(t).tick >= f + 60n; });
-        const landed = trace.filter(t => t.tick >= first(trace)!);
+        const contact = present(first(trace), 'a qualifying tick');
+        const landed = trace.filter(t => t.tick >= contact);
         assert.ok(landed.some(t => !t.qualifying), 'control: the ball leaves the face between contacts (it bounces)');
         for (const t of landed) assert.ok(t.lamp && t.plate, `tick ${t.tick}: lit through the bounce`);
         await resetMatches(s0);
@@ -334,9 +337,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         // Control: the plate's ActivationOut to the lamp is admitted and stored.
         await connect(PLATE, ROW_SECOND_LAST, LAMP, TEXT_CHOICE);
         const { slot } = await driver.save();
-        const construction = decodeSavedConstruction(slot).construction()!;
-        const ids = new Map<string, bigint>();
-        for (let i = 0; i < construction.instancesLength(); i++) ids.set(construction.instances(i)!.partId()!, construction.instances(i)!.id());
+        const ids = new Map(instancesOf(savedConstruction(slot)).map(saved => [saved.partId(), saved.id()]));
         assert.deepEqual(savedLinks(slot),
             [`${WorkshopConnectionDomain.Activation}:${ids.get('pressure_plate')}.${PortRole.ActivationOut}→${ids.get('lamp')}.${PortRole.ActivationIn}`]);
         assert.equal(rejections.length, attempts.length, 'the admitted link raised no refusal');

@@ -157,6 +157,11 @@ export function bodyState(body: BodyRead): BodyState {
     };
 }
 
+/** The committed state of one body with its centre of mass. */
+export function stateWithCentre(body: BodyRead): BodyState & { com: Components } {
+    return { ...bodyState(body), com: componentsOf(body.com()) };
+}
+
 /** What a save says about the bench, without the revision. */
 interface AuthoredState extends Omit<SavedConstructionT, 'construction' | 'pack'> {
     construction: Omit<ConstructionRecordT, 'revision' | 'pack'>;

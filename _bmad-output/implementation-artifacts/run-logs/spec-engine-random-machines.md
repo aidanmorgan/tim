@@ -310,3 +310,14 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 
 - **The wall of 30 is slow for longer than was thought.** The page says "Running slowly" meanwhile. It is a known limit and the first acceptance figure of the next solver slice; the saves and the script are [kept](../evidence-random-machines/chrome.ts.txt), and [the entry](../deferred-work.md#thin-wall-cost) says how to repeat it.
 - **The hit wall stays awake** because its ball turns on its place (ENGINE-SPIN-REST). The coordinator took its speed as about real time.
+
+## R17 The typed lint merged (`0a523e17`, 2 January 2027)
+
+**What the merge changes against `8341a526`:** `.oxlintrc.typed.json`, two records, 12 files of `tools/e2e` and `tools/workshop-close-findings.test.ts`. No C# file, project file, engine file or shipped script is among them (`git diff --name-only 8341a526`).
+
+**Four conflicts,** three in `cat-014.test.ts` and one in `cat-023b.test.ts`. Each keeps what this slice expects of the thin Domino (both tiles fall, the tile starts 5° off upright) and reads the pose through the lint's `poseOf`.
+
+**So both proofs on `8341a526` still hold:**
+
+- **Full round:** 13,876 passed, 0 failed, 0 skipped, nothing reused (run 20270102T022831.3630460Z-4328832a). The game and every test project have the same source. Only tests that read the changed files as text, or run tools on them, can come out differently. Those classes run once more on the merge commit.
+- **Coupling:** 0 violations (contract 6881, model 9, intrusive 0), canary passed. It reads the compiler logs of C# projects, and none of their sources changed.
