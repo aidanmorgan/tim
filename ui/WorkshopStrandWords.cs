@@ -77,7 +77,7 @@ public partial class Workshop
             if (IsTaken(cause) && World.Construction.Connections.Where(link => link.Domain == domain && IsEndOf(link, point.End)).ToArray() is [var there, ..])
             {
                 ChooseStrand(StrandOf(there));
-                // The words for a full rope end speak of the rope already.
+                // The words for a full guide speak of the rope already.
                 var it = cause == WorkshopEditRejection.RopeEndTaken ? "It": $"The {ConnectionKinds.Of(domain).Strand}";
                 why += $" {it} is chosen now, and Remove takes it away.";
             }
@@ -99,8 +99,8 @@ public partial class Workshop
     private SocketWords Sockets => new(World.Registry.Ports, TitleOf, World.Construction.Instances);
 
     /// <summary>The words for a cause that lies with this end. A rope names the part that has no room.</summary>
-    private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause != WorkshopEditRejection.RopeEndTaken ? ConnectionCauses.Text(cause)
-        : TitleOf(end.Part) + (IsGuide(end) ? " already has a rope running over it." : " already has a rope.");
+    private string WhyNot(WorkshopEditRejection cause, ConnectionEnd end) => cause == WorkshopEditRejection.RopeEndTaken
+        ? $"{TitleOf(end.Part)} already has a rope running over it." : ConnectionCauses.Text(cause);
 
     /// <summary>What a taken tool asks for, or that it has nothing to do here.</summary>
     private string StartWords(WorkshopConnectionDomain domain) => NothingToStart(domain) ?? AskForStart(domain);

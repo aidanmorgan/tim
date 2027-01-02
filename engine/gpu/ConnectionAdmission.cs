@@ -123,7 +123,7 @@ internal static class ConnectionCauses
         (WorkshopEditRejection.PowerInputSupplied, "This part already gets power."),
         (WorkshopEditRejection.DriveInputTaken, "Something already turns this part."),
         (WorkshopEditRejection.DriveOutputTaken, "This part already turns another."),
-        (WorkshopEditRejection.RopeEndTaken, "A rope is already tied here."),
+        (WorkshopEditRejection.RopeEndTaken, "A rope already runs over this."),
         (WorkshopEditRejection.LevelInputFollowsOneLevel, "This already follows a signal that stays on."),
         (WorkshopEditRejection.LevelIntoPulsedInput, "This already gets short signals. One that stays on needs it alone."),
         (WorkshopEditRejection.RopeTooShort, "These are too close for a rope."),

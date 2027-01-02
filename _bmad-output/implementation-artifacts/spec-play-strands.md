@@ -264,6 +264,50 @@ Refusals that name the part and the tool stay with `PLAY-CONNECT-3` and `PLAY-NE
 6. A new or changed leg is measured, as a new rope is today. Setting a length is the next slice.
 7. The end of the chosen strand is taken before a lit point (rule 5), so pulling an end never begins a new strand. A click on a knot without a strand in hand goes on from it; if a section is chosen there, a drag moves its end and a click goes on. At a tie this replaces "the full point chooses its rope" of part 1, because no tie is full any more; for a guide, a power input and a turning socket that stays.
 
+<a id="strand-in-hand"></a>
+### The strand in hand, state by state
+
+Drawn before stage 3, as decision 24be asks. "Legs" are the legs laid over guides that are still on the page only.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Empty: a tool is taken
+    Empty --> InHand: press on a point
+    InHand --> Legs: press on a guide with room
+    Legs --> Legs: press on a further guide
+    InHand --> Sent: press on a tie, a wire or a belt point
+    Legs --> Sent: press on a tie
+    InHand --> InHand: press on what does not fit, the reason shows
+    Legs --> Legs: press on what does not fit, the reason shows
+    InHand --> Empty: put away, nothing is sent
+    Legs --> Sent: put away, the legs go as one change
+    InHand --> Gone: Load, another lesson
+    Legs --> Gone: Load, another lesson
+    Sent --> Done: accepted, one step of Undo
+    Sent --> InHand: refused or given up, hand free, no legs
+    Sent --> Legs: refused or given up, hand free, with legs
+    Sent --> Lost: refused or given up, hand busy or tool gone, the page says so
+    Done --> InHand: press on the knot, goes on in the same step of Undo
+    Done --> Empty: any other press, command or tool
+    Lost --> Empty
+    Gone --> [*]
+```
+
+"Put away" is `Escape`, a press on the empty bench, a second press on the tool, another tool, and each command of this table.
+
+| Pressed | Nothing in hand | In hand, no legs | In hand with legs | Sent, no answer yet |
+| :--- | :--- | :--- | :--- | :--- |
+| Run | Run | Put away, then Run | The open rope is laid, then Run starts with it | Run waits behind it |
+| Undo | Takes back the last step | Put away, then takes back the last step | The legs are laid and taken back: the machine is as before the rope | Waits, then takes this rope back |
+| Remove | Removes what is chosen | Put away; nothing is chosen | The open rope is laid; nothing is chosen | Waits behind it |
+| Save | Saves | Put away, then saves | The open rope is laid, then saved | Waits, then holds this rope |
+| Load, another lesson | Loads | The strand is dropped | The strand and its legs are dropped | What waits is dropped |
+| `Escape` | Lets go of the tool | Put away | The open rope is laid, its end is loose | Gives up what waits; the strand comes back to a free hand |
+
+- **If the laying is refused,** Run, Undo, Remove or Save behind it is not done, as for every press that waits. The page says both, and nothing in the machine has changed.
+- **No dead end:** each state has a way out by `Escape`, and no state waits for anything but the answer to a change that was sent. A reload of the page loses a strand in hand, as it loses every change that is not saved.
+- **The legs are kept as pairs of points** and measured when they are sent. So a change that was still under way when they were laid cannot leave them with a wrong length.
+
 ### What goes with part 2
 
 - The rule that a tie holds one rope, in `RopeTopology`, in its tests, and in the pages [CAT-058](../../docs/planning/elements/CAT-058-rope_anchor.md) and [EL-205](../../docs/planning/elements/EL-205-rope.md). "Pulley already has a rope running over it." stays for a pulley that has its rope; "Weight already has a rope." goes.

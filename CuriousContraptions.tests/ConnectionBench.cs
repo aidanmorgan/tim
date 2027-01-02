@@ -18,8 +18,9 @@ internal static class ConnectionBench
     public static WorkshopGenericInstance[] Parts(params string[] parts) =>
         [.. parts.Select((part, index) => Part(part, (ulong)index + 1, index % 15 * 8 - 56, index / 15 % 10 * 6 + 3, index / 150 * 8))];
 
+    /// <summary>A machine that a fresh engine takes: its own empty bench is revision 1.</summary>
     public static WorkshopConstruction Machine(params WorkshopGenericInstance[] parts) =>
-        new(new(1), WorkshopCadenceSettings.Default(), new([.. parts.Cast<IWorkshopInstance>()]));
+        new(new(2), WorkshopCadenceSettings.Default(), new([.. parts.Cast<IWorkshopInstance>()]));
 
     public static ConnectionEnd At(ulong part, string socket) => new(new(part), new(socket));
 

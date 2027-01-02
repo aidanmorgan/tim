@@ -592,13 +592,13 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public Task AFullPointChoosesWhatTakesItsRoom() => OnTheRealMachine(scene =>
     {
-        LayRope(scene, RopeBench.AnchorToWeight);
+        LayRope(scene, RopeBench.OverAPulley);
         Strike(scene, Key.Escape, Key.Escape);
         Strike(scene, Key.Escape, Key.Escape);
         TakeTool(scene, "Rope");
 
         Press(scene, SocketAt(scene, 2, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
+        Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
         Assert.Equal(("Rope anchor to Weight", "Rope"), (PanelWords(scene), ToolTaken(scene)));
         Action(scene, "Remove");
         Assert.Empty(scene.World.Construction.Connections);

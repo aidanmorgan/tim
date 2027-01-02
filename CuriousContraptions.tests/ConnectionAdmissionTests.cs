@@ -245,7 +245,7 @@ public sealed class ConnectionAdmissionTests
     [Fact]
     public void ARopeGoesOverAGuideInOneChange()
     {
-        var parts = Row("weight", "pulley", "weight", "rope_anchor");
+        var parts = Row("weight", "pulley", "weight", "rope_anchor", "pulley");
         ConnectionPair before = new(At(1, "Tie"), At(2, "Tie")), after = new(At(2, "Tie"), At(3, "Tie"));
         Assert.Equal(2, Question(parts).Ask(before, after).Connections.Length);
 
@@ -256,7 +256,7 @@ public sealed class ConnectionAdmissionTests
         Assert.True(route.Complete);
         Assert.Equal([1UL, 2UL, 3UL], route.Attachments.Select(end => end.Body.Value));
 
-        var taken = Question(Joined(parts, (At(3, "Tie"), At(4, "Tie"))));
+        var taken = Question(Joined(parts, (At(2, "Tie"), At(5, "Tie"))));
         Assert.Equal(WorkshopEditRejection.RopeEndTaken, taken.Ask(before, after).Refusal?.Cause);
         Assert.False(taken.Ask(after, before).Fits);
     }

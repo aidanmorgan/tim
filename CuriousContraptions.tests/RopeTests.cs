@@ -932,8 +932,9 @@ public sealed class RopeTests
         Assert.Equal(3, completeRoute.Attachments.Length);
         Assert.Equal(2, completeRoute.Spans.Length);
         Refused(WorkshopEditRejection.RopeClosesRing, Edge(2, 3), Edge(3, 4), Edge(4, 2));
-        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(1, 3));
-        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(2, 1));
+        Refused(WorkshopEditRejection.RopeClosesRing, Edge(1, 2), Edge(2, 3), Edge(3, 1)); // From the tie over two guides and back to it.
+        Refused(WorkshopEditRejection.RopeClosesRing, Edge(1, 2), Edge(2, 1));
+        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(2, 3), Edge(2, 4));
     }
 
     [Theory]

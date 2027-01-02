@@ -96,7 +96,7 @@ Requirement row: [element-064](../requirements.md#element-064).
 
 - **Chrome UI recipe (pending, post-catalogue).** Place the anchor high on a Wall and a Weight below; connect anchor `Tie` → Weight `Tie`. Verify placement and the typed link, Run, cut, Reset. It is the CAT-058 recipe; no second recipe is owed.
 
-**The exact closure check.** The identity closes when each row below is an executed, passing test through `rope_anchor`, and the ledger entry cites the part and the tests. Rows C1 to C5 exist today; C6 to C8 are the only tests the closure-review slice adds.
+**The exact closure check.** The identity closes when each row below is an executed, passing test through `rope_anchor`, and the ledger entry cites the part and the tests. Rows C1 to C6 exist today; C7 and C8 are the only tests the closure-review slice adds.
 
 | Row | Given / when / then | Test | Control | Boundary | Tolerance and its gameplay reason |
 | --- | --- | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ Requirement row: [element-064](../requirements.md#element-064).
 | C3 the same, for a route left open at a guide | A Weight tied only to a Pulley falls to the shelf | existing `WeightTests.Counterweight_OpenRouteFallsFreelyToBench` (`WeightTests.cs:1232`) | `WeightTests.Counterweight_LiftsLighterLoadOverPulley` (`:1153`) | none | Rest height within 0.06 m of the shelf |
 | C4 the same, after a cut; Reset restores | Cut the span during Run: the Weight falls; Reset restores the link, pose and intact rope, and a new Run holds again | existing `RopeTests.CutWaitsForCommittedStepAndSurvivesDiscardThenResetRestoresTheRope` (`RopeTests.cs:151`) | Before the cut commits the rope is intact | A second cut is refused `RopeAlreadyCut` | Authored cell, local and rotation exactly; height band as C1 |
 | C5 save and load | A saved anchored pendulum loads and keeps swinging | existing `WeightTests.SuspendedPendulum_SaveLoadRoundtripPreservesSwingingState` (`WeightTests.cs:1309`) | none | none | That test's own bounds |
-| C6 one end per anchor | A second rope to the same anchor `Tie` is refused with `WorkshopEditRejection.RopeEndTaken` and the construction is unchanged | planned `MetalLoopAnchorClosureTests.ASecondRopeOnTheAnchorIsRefusedAndChangesNothing` | The first rope alone is admitted | none | Typed refusal |
+| C6 many ropes on one anchor | Three Weights hang from the same anchor `Tie`, each by its own rope; after one rope is cut only its Weight falls | existing `KnotTests.OneAnchorHoldsThreeWeights` | The two Weights whose ropes are whole hang still | none | A held Weight moves less than 0.05 m; a free one falls 1.2 m in the same time |
 | C7 wrong-kind link | An electrical or activation link to the anchor's `Tie` is refused | S4 row R5 once delivered, else planned `MetalLoopAnchorClosureTests.AWireToTheTieIsRefused` | The rope link is admitted | none | Typed refusal |
 | C8 the anchor does not move and holds when turned | The anchor rotated 90° onto a wall holds an 8 kg Weight for 3 s and its own committed pose equals its built pose | planned `MetalLoopAnchorClosureTests.ATurnedAnchorHoldsTheHeaviestWeightAndStaysPut` | The Weight unconnected falls | 0.25 kg Weight | Height band as C1; anchor pose exactly (a static body) |
 

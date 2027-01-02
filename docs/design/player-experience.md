@@ -109,7 +109,7 @@ The first of these that lies under the press. With a tool: a panel or button; an
 | The power input is supplied | "Electric motor already gets power from Battery." |
 | The turning input is driven | "Conveyor is already turned by Electric motor." |
 | The turning output drives something | "Electric motor already turns Conveyor." |
-| A rope end is taken, or a guide is full | "Weight already has a rope." / "Pulley already has a rope running over it." |
+| A rope runs over the guide already | "Pulley already has a rope running over it." |
 | A second signal beside a lasting one | "This already follows a signal that stays on." |
 | A lasting signal where short ones arrive | "This already gets short signals. One that stays on needs it alone." |
 | A rope too short or too long | "These are too close for a rope." / "These are too far apart for a rope." |
@@ -246,7 +246,7 @@ The slices of the tools give a player the most. The table lists all slices of co
 | `PLAY-CONNECT-1a` A sound phone page with plain names ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md)) | The words of a part's tools in 1.6, plain names | Identifiers as names and in prompts; "click" in the page's and the lessons' words; the engine's own popup lists; the second scaling of the page |
 | `PLAY-NUMBERS` Numbers by touch ([spec](../../_bmad-output/implementation-artifacts/spec-play-numbers.md)) | 10 | The engine's number field; "Apply parameters", "Set" and the settings' "Cancel" |
 | `PLAY-TOOLS` The tool bar ([spec](../../_bmad-output/implementation-artifacts/spec-play-tools.md)) | 1, 2, 5, the kinds' marks and colours, a page that fills the window | "Connect", "A to B" and the connecting "Cancel" in the parts panel with their code; rings on selection; the pictures of single sockets; one colour for power and belts; the black bars |
-| `PLAY-STRANDS` part 1, Choose and remove ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md#part-1)) | 4.1 and 4.6 to 4.9 and 4.11, 5; a rope is one section, because a tie still holds one rope | The rows "Remove …" and "Cut rope" in a part's panel; the rule that a strand is not taken without its tool |
+| `PLAY-STRANDS` part 1, Choose and remove ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md#part-1)) | 4.1 and 4.6 to 4.9 and 4.11, 5 | The rows "Remove …" and "Cut rope" in a part's panel; the rule that a strand is not taken without its tool |
 | `PLAY-STRANDS` part 2, Connect easily ([spec](../../_bmad-output/implementation-artifacts/spec-play-strands.md#part-2)) | 3, 4.2 to 4.5, the kinds' strands | The rule that a tie holds one rope; a change and a step of Undo for each leg |
 | `PLAY-LENGTHS` Lengths of ropes, then of cords ([spec](../../_bmad-output/implementation-artifacts/spec-play-lengths.md)) | How long a strand is. Built with the [rope repair](../../_bmad-output/implementation-artifacts/spec-play-move-pulley.md): the way of a rope, and a rope that follows every edit | The names `RopeLength` and `has_rope_length` |
 | `PLAY-CHAIN` A hanging chain ([spec](../../_bmad-output/implementation-artifacts/spec-play-chain.md)) | A fifth tool, Chain `5` | The rope without a material |

@@ -408,7 +408,8 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Every power wire that fits here is laid.", Status(scene));
     });
 
-    /// <summary>W9. failure: a Weight that has its rope looks as if another one could start there, and a press on it does nothing.</summary>
+    /// <summary>W9. failure: a Pulley with a rope over it looks as if another one could start there, and a press on it does nothing; or a Weight
+    /// takes no second rope.</summary>
     [Fact]
     public Task AFullPointIsFaintAndSaysWhy() => OnTheRealMachine(scene =>
     {
@@ -417,16 +418,16 @@ public sealed partial class PalettePlacementTests
         Rope(1, 2);
         Rope(2, 3);
         TakeTool(scene, "Rope");
-        Assert.Equal([true, true, true, false, false], new ulong[] { 1, 2, 3, 4, 5 }.Select(part => MarkAt(scene, "Rope", SocketAt(scene, part, "Tie")).Faint));
+        Assert.Equal([false, true, false, false, false], new ulong[] { 1, 2, 3, 4, 5 }.Select(part => MarkAt(scene, "Rope", SocketAt(scene, part, "Tie")).Faint));
 
-        Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 2, "Tie"));
         Assert.Equal("Pulley already has a rope running over it. It is chosen now, and Remove takes it away.", Status(scene));
         // Point 13: the rope in hand is refused with the name of the part that has no room.
         Press(scene, SocketAt(scene, 4, "Tie"));
-        Press(scene, SocketAt(scene, 3, "Tie"));
-        Assert.Equal("Weight already has a rope.", Status(scene));
+        Press(scene, SocketAt(scene, 2, "Tie"));
+        Assert.Equal("Pulley already has a rope running over it.", Status(scene));
+        Press(scene, SocketAt(scene, 3, "Tie")); // It is still in hand, and this Weight takes a second rope.
+        Assert.Equal("Connected: Weight to Weight.", Status(scene));
 
         void Rope(ulong from, ulong to) => Ended(scene.LayStrand(new(new(from), new("Tie"), new(to), new("Tie"), WorkshopConnectionDomain.Rope)));
     });
@@ -472,7 +473,7 @@ public sealed partial class PalettePlacementTests
         Press(scene, SocketAt(scene, 2, "Tie"));
         Assert.Equal("These are already connected. The rope is chosen now, and Remove takes it away.", Status(scene));
         Press(scene, SocketAt(scene, 1, "Tie"));
-        Assert.Equal("Weight already has a rope. It is chosen now, and Remove takes it away.", Status(scene));
+        Assert.Equal("These are already connected. The rope is chosen now, and Remove takes it away.", Status(scene));
         Strike(scene, Key.Escape, Key.Escape);
         Strike(scene, Key.Escape, Key.Escape);
 

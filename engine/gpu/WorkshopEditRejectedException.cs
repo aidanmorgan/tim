@@ -38,7 +38,7 @@ public enum WorkshopEditRejection : uint
     DriveInputTaken,
     /// <summary>The turning output already drives a part.</summary>
     DriveOutputTaken,
-    /// <summary>A rope end has its one rope, or a guide its two.</summary>
+    /// <summary>A rope runs over this guide already.</summary>
     RopeEndTaken,
     /// <summary>A level would drive an input that already receives pulses.</summary>
     LevelIntoPulsedInput,
