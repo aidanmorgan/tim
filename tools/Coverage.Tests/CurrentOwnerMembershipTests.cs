@@ -5,14 +5,15 @@ using Xunit;
 
 namespace CuriousContraptions.CoverageTests;
 
-/// <summary>A lettered campaign level (LEVEL-069c) is a declared current owner, and no other spelling is. The document-reading tests
-/// read the committed fixture tree (<see cref="CurrentInputsFixture"/>), never the repository's own invest documents.</summary>
+/// <summary>The current owners are exactly those that the invest documents declare in a heading or in a table, and a malformed
+/// declaration is refused. The test that reads documents reads the committed fixture tree (<see cref="CurrentInputsFixture"/>), never the
+/// repository's own invest documents.</summary>
 public class CurrentOwnerMembershipTests
 {
     private const string InvestPath = "docs/planning/invest";
     private const string NextSlot = "<a id=\"level-070\"></a>";
 
-    // Minimal valid engine and consumers documents, shaped like the ownership oracle's fixtures; no numbered LEVEL- heading.
+    // Minimal valid engine and consumers documents; no numbered LEVEL- heading.
     private const string Engine = """
         ## ENGINE-CORE-1
         ## Disposition of every P0 ID
@@ -29,7 +30,42 @@ public class CurrentOwnerMembershipTests
         """;
     private static readonly string[] FixtureOwners = ["CAT-001-I", "CAT-001-V", "ENGINE-CORE-1", "FIX-001-001", "P0-001"];
 
-    private const string ClauseLink = "**Exact source clauses:** [sequence-task-265](../requirements.md#sequence-task-265).";
+    // Valid documents with every form of declaration, and with identities in prose that declare nothing.
+    private const string EveryFormEngine = """
+        ## ENGINE-CORE-1
+        ### ENGINE-CORE-2d · sub-slice owner
+        ## LEGACY-0 · roadmap owner
+        ## Disposition of every P0 ID
+        | ID | Staged at | Current disposition |
+        | --- | --- | --- |
+        | P0-001–003 | Current | Current |
+        | P0-022 / P0-023 | Current | Current |
+        """;
+    private const string EveryFormConsumers = """
+        ## CAT-001-I Ball
+        ## CAT-002-I Other
+        Source criteria CAT-001-D, S010-D and S999-I are prose, not owner declarations.
+        ## Exact fixture proof children
+        | Canonical owner | Current level/instance | Kind / locked | Consumer proof | Source criteria |
+        | --- | --- | --- | --- | --- |
+        | <a id="fix-001-001"></a>FIX-001-001 | first/ball | ball / True | CAT-001-V | FIX-001-001 |
+        """;
+    private const string EveryFormScope = """
+        ## S269 Current owner
+        ### LAW-FIELD-I Grouped owner
+        Grouped LAW-FIELD-F criterion only.
+        ## ANIM-1
+        ## MOBILE-02
+        ## MOBILE-03
+        ## MOBILE-05
+        ## MOBILE-06
+        ## OPT-SLEEP
+        ## LEVEL-001
+        ## LEVEL-069c
+        ## ELEMENT-n Generic placeholder
+        """;
+
+    private const string ClauseLink ="**Exact source clauses:** [sequence-task-265](../requirements.md#sequence-task-265).";
     private static readonly SourceKey ClauseKey = new(RequirementOrigin.Task, new("sequence-task-265"));
 
     [Fact]
@@ -53,30 +89,59 @@ public class CurrentOwnerMembershipTests
     }
 
     [Fact]
-    public void TheInvestHeadingCensusCountsEachDeclaredHeadingAndRefusesAnUndeclaredOne()
+    public void TheOwnersAreExactlyThoseThatHeadingsAndTablesDeclare()
     {
-        // The fixture's seven documents declare twelve owner headings: ENGINE-CORE-1; OPT-GPU-BATCHING; S269 and S270; S257;
-        // S636 and S638; CAT-001-I and CAT-036-I; LEVEL-069, LEVEL-069c and LEVEL-070. The table rows (P0-, FIX-, CAT-…-V
-        // owners) and the prose headings are not counted. One more declared heading counts exactly one more.
-        var root = CurrentInputsFixture.Copy();
-        try
-        {
-            Assert.Equal(12, CurrentOwnerMembership.CountDeclaredHeadings(root.FullName));
-            InsertLevel069z(root);
-            Assert.Equal(13, CurrentOwnerMembership.CountDeclaredHeadings(root.FullName));
-        }
-        finally { root.Delete(true); }
+        // Two scope documents declare the same owners: each counts once.
+        var owners = CurrentOwnerMembership.Parse(EveryFormEngine, EveryFormConsumers, [EveryFormScope, EveryFormScope]);
 
-        // A heading the census pattern counts but no owner prefix declares is refused by name, never skipped.
-        var undeclared = CurrentInputsFixture.Copy();
-        try
-        {
-            var campaign = Path.Combine(undeclared.FullName, InvestPath, "campaign.md");
-            File.WriteAllText(campaign, File.ReadAllText(campaign) + "\n### GAP-18 Not a declared owner\n");
-            var error = Assert.Throws<InvalidOperationException>(() => CurrentOwnerMembership.CountDeclaredHeadings(undeclared.FullName));
-            Assert.Contains("GAP-18", error.Message, StringComparison.Ordinal);
-        }
-        finally { undeclared.Delete(true); }
+        // Whole-set equality: an owner taken from prose (CAT-001-D, S010-D, S999-I, LAW-FIELD-F), from the placeholder ELEMENT-n or from
+        // outside a P0 range fails it, and so does a lost one. A fixture row declares its fixture and its proof.
+        string[] declared = ["ENGINE-CORE-1", "ENGINE-CORE-2d", "LEGACY-0", "P0-001", "P0-002", "P0-003", "P0-022", "P0-023",
+            "CAT-001-I", "CAT-002-I", "CAT-001-V", "FIX-001-001",
+            "S269", "LAW-FIELD-I", "ANIM-1", "MOBILE-02", "MOBILE-03", "MOBILE-05", "MOBILE-06", "OPT-SLEEP", "LEVEL-001", "LEVEL-069c"];
+        Assert.Equal(Sorted(declared), Sorted(owners.Select(id => id.Value)));
+    }
+
+    /// <summary>Each row changes one thing in the valid engine document. Accepted, it would lose or invent P0 owners without a word.</summary>
+    [Theory]
+    [InlineData("001–003", "003–001", "Invalid current P0 range.")]
+    [InlineData("001–003", "001–1000", "Unknown current P0 ID syntax.")]
+    [InlineData("001–003", "001..003", "Unknown current P0 ID syntax.")]
+    [InlineData("## Disposition of every P0 ID", "## Another table", "Missing or duplicate current P0 disposition table.")]
+    public void AMalformedP0TableIsRefused(string valid, string malformed, string refusal)
+    {
+        var engine = EveryFormEngine.Replace(valid, malformed, StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidDataException>(() => CurrentOwnerMembership.Parse(engine, EveryFormConsumers, [EveryFormScope]));
+        Assert.Equal(refusal, error.Message);
+    }
+
+    /// <summary>Each row changes one thing in the valid consumers document: a proof whose catalogue owner no heading declares, an anchor
+    /// that names another fixture, no anchor, a second table, the same row again, and the same fixture with another declared owner's proof.</summary>
+    [Theory]
+    [InlineData("## CAT-001-I Ball", "## CAT-003-I Ball", "Fixture proof criterion has no declared catalogue owner.")]
+    [InlineData("id=\"fix-001-001\"", "id=\"fix-001-002\"", "Malformed current fixture owner declaration.")]
+    [InlineData("<a id=\"fix-001-001\"></a>", "", "Malformed current fixture owner declaration.")]
+    [InlineData("## Exact fixture proof children", "## Exact fixture proof children\n## Exact fixture proof children",
+        "Current fixture owner table is missing or duplicated.")]
+    [InlineData("| FIX-001-001 |",
+        "| FIX-001-001 |\n| <a id=\"fix-001-001\"></a>FIX-001-001 | first/ball | ball / True | CAT-001-V | FIX-001-001 |",
+        "Duplicate current fixture identity.")]
+    [InlineData("CAT-001-V | FIX-001-001 |",
+        "CAT-001-V | FIX-001-001 |\n| <a id=\"fix-001-001\"></a>FIX-001-001 | first/ball | ball / True | CAT-002-V | FIX-001-001 |",
+        "Duplicate current fixture identity.")]
+    public void AMalformedFixtureTableIsRefused(string valid, string malformed, string refusal)
+    {
+        var consumers = EveryFormConsumers.Replace(valid, malformed, StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidDataException>(() => CurrentOwnerMembership.Parse(EveryFormEngine, consumers, [EveryFormScope]));
+        Assert.Equal(refusal, error.Message);
+    }
+
+    /// <summary>A document that lost its text would otherwise take its owners away unnoticed.</summary>
+    [Fact]
+    public void ADocumentThatDeclaresNoOwnerIsRefused()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => CurrentOwnerMembership.Parse(EveryFormEngine, EveryFormConsumers, [EveryFormScope, ""]));
+        Assert.Equal("Current authority document has no declared owner headings.", error.Message);
     }
 
     [Theory]
@@ -95,7 +160,12 @@ public class CurrentOwnerMembershipTests
     [InlineData("LEVEL-069a1")]
     [InlineData("LEVEL-69a")]
     [InlineData("LEVEL-0069a")]
-    public void AMalformedLetteredLevelIdentityIsRefusedNamingIt(string identity)
+    [InlineData("S269-?")]
+    [InlineData("LEGACY-0aa")]
+    [InlineData("LEGACY-0A")]
+    // A sub-slice letter follows a numbered slice only.
+    [InlineData("ENGINE-COREa")]
+    public void AMalformedOwnerIdentityIsRefusedNamingIt(string identity)
     {
         var error = Assert.Throws<InvalidDataException>(() => CurrentOwnerMembership.Parse(Engine, Consumers, ["## " + identity]));
         Assert.Equal($"Invalid current owner identity '{identity}'.", error.Message);

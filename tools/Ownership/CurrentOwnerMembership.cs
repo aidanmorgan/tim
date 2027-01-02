@@ -6,37 +6,15 @@ namespace Ownership;
 /// <summary>Current declared ID membership only; never source-owner selection or evidence approval.</summary>
 public static class CurrentOwnerMembership
 {
-    // The seven invest documents, read by both the membership and the census: the engine and consumers documents
-    // each have their own role in Parse, and the five scope documents share one.
-    private const string EngineDocument = "engine";
-    private const string ConsumersDocument = "current-consumers";
+    // The engine and consumers documents each have their own role in Parse; these five share one.
     private static readonly string[] ScopeDocuments = ["gpu-physics", "refinements", "decisions", "scope-corrections", "campaign"];
 
     public static IReadOnlySet<WorkId> Read(string root) => Parse(
-        ReadDocument(root, EngineDocument), ReadDocument(root, ConsumersDocument),
+        ReadDocument(root, "engine"), ReadDocument(root, "current-consumers"),
         ScopeDocuments.Select(name => ReadDocument(root, name)).ToArray());
 
     private static string ReadDocument(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs/planning/invest", name + ".md"));
-
-    /// <summary>Counts the owner headings of the seven invest documents under <paramref name="root"/>: a level-2 or level-3
-    /// heading whose identity contains a digit or a hyphen. Each counted heading must be a declared current owner.</summary>
-    public static int CountDeclaredHeadings(string root)
-    {
-        var owners = Read(root);
-        var count = 0;
-        foreach (var name in new[] { EngineDocument, ConsumersDocument }.Concat(ScopeDocuments))
-        {
-            foreach (Match match in Regex.Matches(ReadDocument(root, name), @"(?m)^#{2,3} ([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*(?:[a-z][0-9]*)?)(?=\s|$)"))
-            {
-                var heading = match.Groups[1].Value;
-                if (!heading.Any(char.IsDigit) && !heading.Contains('-')) continue;
-                if (!owners.Contains(new(heading))) throw new InvalidOperationException("Actual declared heading owner omitted: " + heading);
-                count++;
-            }
-        }
-        return count;
-    }
 
     public static IReadOnlySet<WorkId> Parse(string engine, string consumers, IReadOnlyList<string> scopes)
     {
