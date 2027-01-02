@@ -17,7 +17,7 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
     };
-    private static readonly string[] SiteFiles = ["index.html", "404.html", "workshop-isolation-worker.js", ".nojekyll"];
+    private static readonly string[] SiteFiles = ["index.html", "404.html", "workshop-isolation-worker.js"];
     private static readonly string[] BuildFiles = ["godot.wasm", "godot.pck", "_framework/dotnet.js"];
 
     public static async Task<PublishedArtifact> AdmitAsync(string root, string directory)
@@ -78,7 +78,7 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
         foreach (var relative in SiteFiles.Concat(BuildFiles.Select(file => $"{build}/{file}")))
         {
             var file = new FileInfo(Path.Combine(BundleDirectory, relative));
-            if (!file.Exists || (relative != ".nojekyll" && file.Length == 0))
+            if (!file.Exists || file.Length == 0)
                 throw Invalid($"Missing or empty required bundle file: {relative}.");
         }
         if (!File.ReadAllText(Path.Combine(BundleDirectory, "index.html")).Contains($"<base href=\"{build}/\">", StringComparison.Ordinal))
