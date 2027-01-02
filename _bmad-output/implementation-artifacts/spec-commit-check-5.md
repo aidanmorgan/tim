@@ -11,11 +11,16 @@ review_tier: 'set by the coordinator'
 
 Follows [commit-check-4](spec-commit-check-4.md). One commit check runs at a time on a computer, and the turn had no order. On 2 January 2027 at 08:53 five lanes waited; one commit had been overtaken for 31 minutes and another for 18.
 
-- **First come, first served.** A commit that arrives takes the next number: a file in `commit-check-line`, in the Git folder that all worktrees share. It waits for every place before its own, and then for `commit-check.lock`, as before.
+- **First come, first served.** A commit arrives when it reaches the line, after its snapshot and its `npm ci`. It takes the next number: a file in `commit-check-line`, in the Git folder that all worktrees share. It waits for every place before its own, and then for `commit-check.lock`, as before.
 - **Two that arrive together get two numbers.** One check joins the line at a time.
-- **A place ends with its process.** The check keeps its file locked, and the system frees that lock when the process ends in any way. So a commit that was killed, or a restart, keeps nobody waiting, also when another process has the same process number by then. The one that gets the turn removes its own file and those before it.
+- **A place ends with its process.** The check keeps its file locked, and the system frees that lock when the process ends in any way. So a commit that was killed, or a restart, keeps nobody waiting, also when another process has the same process number by then. Whoever joins the line removes the places that nobody holds any more, and whoever gets the turn removes its own file and those before it.
 - **A commit says its number,** which check runs now and which ones are ahead, and says it again only when that changes.
 - **The lock is the same file.** So a lane with the old hook and one with the new hook never check at the same time. The old hook takes no number: it waits for the lock itself and can go before everybody in the line. Those in the line keep their order among themselves. This ends when every lane has merged this change.
+
+Two limits stay:
+
+- **A running check that is killed with `kill -9`** frees the turn while its tools run on. It is the one way in which two checks can work at once.
+- **A commit that is suspended while it waits** (Ctrl-Z) keeps its place and holds up everybody behind it.
 
 **Documents keep the whole check.** The hook has no list of documents, and a commit of documents has no steps of its own, so it could only go without the turn if it left out the C# and typed steps. It would then prove less, and that the check can never be skipped is the owner's rule.
 
@@ -25,16 +30,30 @@ All in `CommitHooksTests`:
 
 | Row | Proof |
 |---|---|
-| Three that wait are checked in the order in which they came, and each says its number and who is ahead | `CommitsThatWaitAreCheckedInTheOrderInWhichTheyCame` |
-| One that is killed in the middle of the line keeps nobody waiting, and the next one says its new number | The same test, second case |
+| Three that wait are checked in the order in which they came, also when the first of them is suspended while the lock becomes free | `CommitsThatWaitAreCheckedInTheOrderInWhichTheyCame` |
+| One that is killed in the middle of the line keeps nobody waiting | The same test, second case |
+| Each says its number, which check runs and who is ahead, and says it again when that changes | `ACommitThatWaitsSaysItsNumberAndWhoIsAheadAndSaysItAgainWhenThatChanges` |
 | The line goes on when the check that runs is ended, also when it is killed outright | `ACommitGoesOnWhenTheCheckThatItWaitsForIsEnded` |
-| A place that is left from before a restart keeps nobody waiting, also with a process number that is in use | `APlaceThatItsCommitLeftBehindKeepsNobodyWaiting` |
+| A place that is left from before a restart is not announced, keeps nobody waiting and goes away, also with a process number that is in use | `APlaceThatItsCommitLeftBehindKeepsNobodyWaiting` |
 | Two that arrive at once get different numbers and go in that order, one at a time | `ACommitStartsNoToolBeforeTheCheckOfAnotherWorktreeHasEnded` |
 | A check waits for a holder of the lock that is not in the line, as the old hook is | `ACommitThatWaitsSaysNothingUntilItsHolderHasWrittenItsNameAndThenNamesItOnce` |
 
 # Checks
 
-- **The new tests on the old check:** all three cases fail. The two of the order already fail at the words of the message, so they do not show by themselves that the old check had no order.
-- **`CommitHooksTests` and `CheckCommandTests`:** 107 passed, 0 failed, 0 skipped.
-- **`lint:check`:** no finding.
-- **Live playtest:** not needed. Only the commit check, its tests and documents change.
+**Review of `d66e1aae`.** Both reviews found the line itself sound: one check at a time, the order, that it always goes on, and that no number is used twice at once. The blind review gave a Fail, because the tests proved the order only by chance: a check that says the right numbers but waits only for the lock can go in the right order. The informed review gave an Incomplete. The next commit repairs what they found:
+
+- **The order test** suspends the first commit in the line before the lock becomes free, and asserts that nobody behind it starts a tool. It reads nothing from the message. The words have a test of their own.
+- **A place whose check has ended** was announced as ahead when another program had its process number. Whoever joins the line now removes such places first.
+- **The protocol** says when a commit arrives, and the two limits above.
+
+**The new tests on the old check** of `1b39ec13`, run once: all four cases fail.
+
+- **Both cases of the order** fail on the order: a commit behind the suspended one starts its tools.
+- **The left-behind place** fails because its file is still there. The old check knows no line, so it neither announces nor removes a place.
+- **The test of the words** fails because the old message has no number.
+
+In `d66e1aae` the two order cases failed on the old check only because of its words, which proved nothing about the order.
+
+**Totals** of the hook classes, the gate classes and the coupling belong to the commit that holds this repair. They are added here, with their run IDs, by the next change of this record.
+
+**Live playtest:** not needed. Only the commit check, its tests and documents change.

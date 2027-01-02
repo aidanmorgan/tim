@@ -406,16 +406,19 @@ function stepsLeft(steps: readonly Check[], results: readonly Result[]): string 
     return left.length > 0 ? `${left.join(', ')}: an earlier step did not pass` : undefined;
 }
 
+/** Tries a lock without waiting, and returns the exit code: 0, LOCK_IS_TAKEN, or LOCK_FILE_IS_GONE when lockf gets a name. */
+function tryLock(target: readonly string[], open: readonly number[]): number {
+    const { status, error } = spawnSync(LOCKF, ['-s', '-t', '0', ...target], { stdio: ['ignore', 'ignore', 'inherit', ...open] });
+    if (error) throw new Error(`The commit check needs ${LOCKF}, a program of macOS, to run one at a time.`, { cause: error });
+    if (status !== 0 && status !== LOCK_IS_TAKEN && status !== LOCK_FILE_IS_GONE) throw new Error(`lockf ended with code ${status}.`);
+    return status;
+}
+
 /**
  * Locks an open file, unless another process has it. Only this process keeps the file open, so the system frees the lock when this process
  * ends, in whatever way, and not before.
  */
-function takeLock(lock: number): boolean {
-    const { status, error } = spawnSync(LOCKF, ['-s', '-t', '0', '3'], { stdio: ['ignore', 'ignore', 'inherit', lock] });
-    if (error) throw new Error(`The commit check needs ${LOCKF}, a program of macOS, to run one at a time.`, { cause: error });
-    if (status !== 0 && status !== LOCK_IS_TAKEN) throw new Error(`lockf ended with code ${status}.`);
-    return status === 0;
-}
+const takeLock = (lock: number): boolean => tryLock(['3'], [lock]) === 0;
 
 /**
  * Waits by the name of the file: then lockf sleeps in the system. Given an open file, it asks without a pause and keeps a processor busy.
@@ -465,7 +468,7 @@ interface PlaceInLine { readonly before: readonly string[]; readonly own: string
 /**
  * Takes the place at the end of the line: a file with the next number for its name. Its check keeps it locked, so the place ends with the
  * process, also when the computer restarts or another process gets the same process number. One check joins at a time, so two that arrive
- * together get two numbers, and nobody sees a place before it is locked.
+ * together get two numbers, and nobody sees a place before it is locked. So a place without a lock is one whose check has ended: it goes away.
  */
 async function joinLine(folder: string, repository: string, interrupted: AbortSignal): Promise<PlaceInLine> {
     const line = path.join(folder, 'commit-check-line');
@@ -473,11 +476,16 @@ async function joinLine(folder: string, repository: string, interrupted: AbortSi
     const door = await holdLock(path.join(folder, 'commit-check-line.lock'), interrupted);
     try {
         const numbers = readdirSync(line).map(Number).filter(number => Number.isInteger(number)).toSorted((one, other) => one - other);
+        const before: string[] = [];
+        for (const place of numbers.map(number => path.join(line, String(number)))) {
+            if (tryLock(['-k', '-n', place, '/usr/bin/true'], []) === LOCK_IS_TAKEN) before.push(place);
+            else rmSync(place, { force: true });
+        }
         const own = path.join(line, String((numbers.at(-1) ?? 0) + 1));
         const lock = openSync(own, 'wx');
         if (!takeLock(lock)) throw new Error(`Another process has locked the new file ${own}.`);
         writeSync(lock, nameOfCheck(repository));
-        return { before: numbers.map(number => path.join(line, String(number))), own, lock };
+        return { before, own, lock };
     } finally { closeSync(door); }
 }
 
