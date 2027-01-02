@@ -83,10 +83,10 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     /// <summary>The page and both workers on one clock. The production run loop drives the simulation, and a tick costs the time that the
     /// test gives it. The real Animation worker looks for its next pulse soon after the pulse is due, and frames come every 1/60 s, a
     /// fixed part of a period after that look.</summary>
-    private sealed class Page(Func<ulong, long> tickCost, long frameAfterLook = 5 * Millisecond) : ITickLoopHost, IDisposable
+    private sealed class Page(Func<ulong, long> tickCost, long frameAfterLook, int everyFrame)
+        : ITickLoopHost, IAsyncDisposable
     {
         private const long LookAfterPulse = Millisecond;
-        private readonly WorkshopActivationAnimationTests.NativeClient _session = new();
         private readonly WorkshopSpeedWatch _speed = new();
         private ulong _pulse, _end;
         private bool _evaluated;
@@ -95,35 +95,43 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         private WorkshopPresentationSample _shown;
         private PhysicalTime _belt;
 
+        /// <param name="tickCost">How long each tick takes.</param>
+        /// <param name="frameAfterLook">How long after the worker's look the frame is drawn.</param>
+        /// <param name="everyFrame">The page draws one frame in so many.</param>
+        public static async Task<Page> OpenAsync(Func<ulong, long> tickCost, long frameAfterLook = 5 * Millisecond, int everyFrame = 1)
+        {
+            var page = new Page(tickCost, frameAfterLook, everyFrame);
+            page.Session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+            return page;
+        }
+
         public List<Drawn> Frames { get; } = [];
-        /// <summary>The page draws one frame in so many.</summary>
-        public int EveryFrame { get; init; } = 1;
-        public WorkshopActivationAnimationTests.NativeClient Session => _session;
-        public long Now => _session.WorkerNow().Value;
+        public WorkshopActivationAnimationTests.NativeClient Session { get; private set; } = null!;
+        public long Now => Session.WorkerNow().Value;
         /// <summary>The ticks that the run has given up: so many fewer are due than its time since the start would make.</summary>
         public ulong LostTicks
         {
             get
             {
-                var due = _session.Committed.Tick;
-                while (!_session.Installation.CaughtUp(due)) due = new(due.Value + 1);
-                var schedule = _session.Schedule;
+                var due = Session.Committed.Tick;
+                while (!Session.Installation.CaughtUp(due)) due = new(due.Value + 1);
+                var schedule = Session.Schedule;
                 return schedule.World.AnchorTick.Value +
-                    WorkshopPulse.Due(schedule.Settings.SimulationRate, new(Now - _session.RunStarted)).Value - due.Value;
+                    WorkshopPulse.Due(schedule.Settings.SimulationRate, new(Now - Session.RunStarted)).Value - due.Value;
             }
         }
 
         public async Task Run()
         {
-            await _session.Construct(Bench());
+            await Session.Construct(Bench());
             await RunAgain();
-            _pulse = WorkshopPulse.Due(_session.Schedule.Settings.AnimationRate, new(Now)).Value + 1;
+            _pulse = WorkshopPulse.Due(Session.Schedule.Settings.AnimationRate, new(Now)).Value + 1;
         }
 
         public async Task RunAgain()
         {
-            Assert.Equal(WorkshopCommandOutcome.Applied, (await _session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
-            _blades = new(_session.InstalledScene, _session.Presentation.Endpoint);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await Session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+            _blades = new(Session.InstalledScene, Session.Presentation.Endpoint);
             _declared = 0;
         }
 
@@ -135,62 +143,62 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         /// <summary>Commits the next tick now.</summary>
         public async Task Commit()
         {
-            if (_blades.Projection != _session.Presentation.Endpoint.Projection) _blades.Rebind(_session.Presentation.Endpoint);
-            await _session.CommitNow();
-            _blades.Mark(_session.LatestWorkerRead);
+            if (_blades.Projection != Session.Presentation.Endpoint.Projection) _blades.Rebind(Session.Presentation.Endpoint);
+            await Session.CommitNow();
+            _blades.Mark(Session.LatestWorkerRead);
         }
 
-        public bool Owns => _session.Committed.Tick.Value < _end;
+        public bool Owns => Session.Committed.Tick.Value < _end;
         public bool Blocked => false;
-        public bool AtRunLimit => _session.Committed.Tick.Value == _session.Schedule.Settings.RunTickLimit;
+        public bool AtRunLimit => Session.Committed.Tick.Value == Session.Schedule.Settings.RunTickLimit;
         MonotonicNanoseconds ITickLoopHost.Now => new(Now);
         public void Beat() { }
-        public bool CaughtUp => _session.Installation.CaughtUp(_session.Committed.Tick);
-        public void DropLateTime() => _session.Installation.DropLateTime(_session.Committed.Tick);
+        public bool CaughtUp => Session.Installation.CaughtUp(Session.Committed.Tick);
+        public void DropLateTime() => Session.Installation.DropLateTime(Session.Committed.Tick);
         public async ValueTask<TickAttempt> Advance()
         {
-            PassTo(Now + tickCost(_session.Committed.Tick.Value));
+            PassTo(Now + tickCost(Session.Committed.Tick.Value));
             await Commit();
             return TickAttempt.Committed;
         }
-        public async ValueTask CompleteRun() => await _session.CompleteRun();
+        public async ValueTask CompleteRun() => await Session.CompleteRun();
         public ValueTask YieldTurn() => ValueTask.CompletedTask;
         public ValueTask AwaitWork() { PassTo(Now + Millisecond); return ValueTask.CompletedTask; }
 
         /// <summary>Time passes, and the page draws the frames that fall in it.</summary>
         public void PassTo(long moment)
         {
-            var rate = _session.Schedule.Settings.AnimationRate;
+            var rate = Session.Schedule.Settings.AnimationRate;
             while (true)
             {
                 var pulseAt = WorkshopPulse.Deadline(rate, new(_pulse)).Value;
                 var next = pulseAt + LookAfterPulse + (_evaluated ? frameAfterLook : 0);
                 if (next > moment) break;
-                _session.AdvanceWorkerClock(next - Now);
-                _session.AdvanceBrowserClockTo(new(next));
-                if (_evaluated) { if (_pulse++ % (ulong)EveryFrame == 0) Draw(); }
-                else _session.ServiceAnimation();
+                Session.AdvanceWorkerClock(next - Now);
+                Session.AdvanceBrowserClockTo(new(next));
+                if (_evaluated) { if (_pulse++ % (ulong)everyFrame == 0) Draw(); }
+                else Session.ServiceAnimation();
                 _evaluated = !_evaluated;
             }
-            _session.AdvanceWorkerClock(moment - Now);
+            Session.AdvanceWorkerClock(moment - Now);
         }
 
         private void Draw()
         {
             // The page takes the belts with each sample that it draws, and keeps them until the next one.
-            if (_session.FrameNow(out var sample)) (_shown, _belt) = (sample, Assert.Single(_session.Client.MechanicalFrames(sample)).Moment);
+            if (Session.FrameNow(out var sample)) (_shown, _belt) = (sample, Assert.Single(Session.Client.MechanicalFrames(sample)).Moment);
             // Until a run has its first sample, the page keeps the machine as it was built.
             if (_shown.Bodies.Count == 0) return;
-            if (_session.Client.TryDeclaredFrame(_shown, Fan, out var declared))
+            if (Session.Client.TryDeclaredFrame(_shown, Fan, out var declared))
                 _declared = _blades.Moment(BladeClock.Angle(declared), Ticks(_shown.Moment));
-            var tick = _session.Committed.Tick;
-            var slow = _speed.Observe(_session.SimulationPhase, tick, _session.Schedule.Settings.SimulationRate, new(Now));
+            var tick = Session.Committed.Tick;
+            var slow = _speed.Observe(Session.SimulationPhase, tick, Session.Schedule.Settings.SimulationRate, new(Now));
             var weight = Enumerable.Range(0, _shown.Bodies.Count).Select(index => _shown.Bodies[index]).Single(body => body.Id == Load);
             var middle = new Vector3(weight.Cell.X + weight.Local.X, weight.Cell.Y + weight.Local.Y, weight.Cell.Z + weight.Local.Z) / 16f;
             // The rope's drawn end lies between the two ticks as far as the Weight does.
             var end = Vector3.Lerp(EndAt(_shown.Presentation), EndAt(_shown.Following ?? _shown.Presentation), _shown.Part);
-            Frames.Add(new(Now - _session.RunStarted, tick, _shown.Moment, _belt, _declared, middle, Vector3.Distance(middle, end), slow,
-                _session.Installation.CaughtUp(new(tick.Value + 1))));
+            Frames.Add(new(Now - Session.RunStarted, tick, _shown.Moment, _belt, _declared, middle, Vector3.Distance(middle, end), slow,
+                Session.Installation.CaughtUp(new(tick.Value + 1))));
         }
 
         private static Vector3 EndAt(PhysicsPresentationRead tick)
@@ -199,10 +207,10 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             return rope.BodyA == Load ? rope.AttachmentA : rope.AttachmentB;
         }
 
-        public long Deadline(ulong tick) => _session.RunStarted +
-            WorkshopPulse.Deadline(_session.Schedule.Settings.SimulationRate, new(tick)).Value;
+        public long Deadline(ulong tick) => Session.RunStarted +
+            WorkshopPulse.Deadline(Session.Schedule.Settings.SimulationRate, new(tick)).Value;
 
-        public void Dispose() => _session.Dispose();
+        public ValueTask DisposeAsync() => Session.DisposeAsync();
     }
 
     private static float Ticks(PhysicalTime time) => time.SecondsSince(default) * 120f;
@@ -257,7 +265,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [InlineData(90)]
     public async Task APictureOfALateSimulationMovesWithEveryNewTick(int lateMilliseconds)
     {
-        using var page = new Page(_ => 0);
+        await using var page = await Page.OpenAsync(_ => 0);
         await page.Run();
         for (var tick = 1UL; tick <= 120; tick++)
         {
@@ -281,7 +289,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task ADeviceThatReachesPartOfTheSpeedRunsSteadilyAtThatSpeed(int percent)
     {
         const int seconds = 4;
-        using var page = new Page(_ => TickPeriod * 100 / percent);
+        await using var page = await Page.OpenAsync(_ => TickPeriod * 100 / percent);
         await page.Run();
         var ticks = (ulong)(120 * seconds * percent / 100);
         await page.RunTo(ticks);
@@ -300,7 +308,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [InlineData(1 / 3f, 65, 1, 45, 1, 1, 37)]
     public async Task TicksInUnevenGroupsAreDrawnEvenly(float speed, params int[] milliseconds)
     {
-        using var page = new Page(tick => milliseconds[tick % (ulong)milliseconds.Length] * Millisecond);
+        await using var page = await Page.OpenAsync(tick => milliseconds[tick % (ulong)milliseconds.Length] * Millisecond);
         await page.Run();
         await page.RunTo((ulong)(4 * 120 * speed));
         var frames = page.Frames.Where(frame => frame.Since > Second).ToArray();
@@ -315,10 +323,10 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task AVerySlowDeviceReachesTheSameResultAndSaysThatItIsSlow()
     {
         const ulong ticks = 360;
-        using var slow = new Page(_ => 10 * TickPeriod);
+        await using var slow = await Page.OpenAsync(_ => 10 * TickPeriod);
         await slow.Run();
         await slow.RunTo(ticks);
-        using var full = new Page(_ => Millisecond);
+        await using var full = await Page.OpenAsync(_ => Millisecond);
         await full.Run();
         await full.RunTo(ticks);
 
@@ -351,7 +359,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [InlineData(400, 400)]
     public async Task ALongPauseIsFollowedByACalmRunAtFullSpeed(int first, int second)
     {
-        using var page = new Page(tick => tick switch { 60 => first, 61 => second, _ => 1 } * Millisecond);
+        await using var page = await Page.OpenAsync(tick => tick switch { 60 => first, 61 => second, _ => 1 } * Millisecond);
         await page.Run();
         await page.RunTo(240);
         Assert.Equal(WorkshopSimulationPhase.Running, page.Session.SimulationPhase);
@@ -373,7 +381,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             // Up to 16 ms after the pulse: a frame nearer to the next pulse than the clock is exact may still show the one before.
             foreach (var frameAfterLook in new[] { 0, 1, 5, 10, 15 })
             {
-                using var page = new Page(tick => (tick == 60 ? pause : tickMilliseconds) * Millisecond, frameAfterLook * Millisecond);
+                await using var page = await Page.OpenAsync(tick => (tick == 60 ? pause : tickMilliseconds) * Millisecond, frameAfterLook * Millisecond);
                 await page.Run();
                 await page.RunTo(180);
                 output.WriteLine($"pause {pause} ms, tick {tickMilliseconds} ms, frame {frameAfterLook} ms after the worker's look: " +
@@ -398,7 +406,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task ShortPausesAgainAndAgainStayCalmAndLoseNothing()
     {
         long[] pauses = [20, 90, 45, 60, 75, 30];
-        using var page = new Page(tick => tick % 30 == 29 ? pauses[tick / 30 % (ulong)pauses.Length] * Millisecond : Millisecond);
+        await using var page = await Page.OpenAsync(tick => tick % 30 == 29 ? pauses[tick / 30 % (ulong)pauses.Length] * Millisecond : Millisecond);
         await page.Run();
         await page.RunTo(480);
         AssertCalm(page.Frames, steady: false);
@@ -410,7 +418,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [Fact]
     public async Task PauseAndResumeAfterLostTimeKeepTheMoment()
     {
-        using var page = new Page(tick => tick < 45 ? 10 * TickPeriod : tick == 50 ? 300 * Millisecond : Millisecond);
+        await using var page = await Page.OpenAsync(tick => tick < 45 ? 10 * TickPeriod : tick == 50 ? 300 * Millisecond : Millisecond);
         await page.Run();
         await page.RunTo(45);
         Assert.True(page.Frames[^1].SlowLine, "precondition: the page says that the run is slow");
@@ -443,7 +451,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [Fact]
     public async Task AResetWhileTheRunIsLatePutsThePictureBackAndTheNextRunIsCalm()
     {
-        using var page = new Page(tick => tick == 50 ? 300 * Millisecond : Millisecond);
+        await using var page = await Page.OpenAsync(tick => tick == 50 ? 300 * Millisecond : Millisecond);
         await page.Run();
         await page.RunTo(50);
         var built = page.Frames[0];
@@ -475,7 +483,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task ARunThatEndsLateShowsItsLastMoment()
     {
         var last = WorkshopCadenceSettings.Default().RunTickLimit;
-        using var page = new Page(tick => tick == last - 3 ? 300 * Millisecond : Millisecond);
+        await using var page = await Page.OpenAsync(tick => tick == last - 3 ? 300 * Millisecond : Millisecond);
         await page.Run();
         await page.RunToEnd();
         Assert.Equal(WorkshopSimulationPhase.Completed, page.Session.SimulationPhase);
@@ -498,7 +506,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     [InlineData(3)]
     public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(int everyFrame)
     {
-        using var page = new Page(_ => Millisecond) { EveryFrame = everyFrame };
+        await using var page = await Page.OpenAsync(_ => Millisecond, everyFrame: everyFrame);
         await page.Run();
         await page.RunTo(361);
         if (everyFrame == 1) AssertCalm(page.Frames);

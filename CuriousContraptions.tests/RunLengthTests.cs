@@ -138,7 +138,7 @@ public sealed class RunLengthTests(NativeSceneFixture godot)
     [Fact]
     public async Task AResetThatMeetsTheRunsOwnEndStillReturnsToTheBench()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var world = RuntimeTestServices.CreateWorld();
         world.Registry.Load();
         godot.Tree.Root.AddChild(world);
@@ -169,7 +169,7 @@ public sealed class RunLengthTests(NativeSceneFixture godot)
     [Fact]
     public async Task TheWorldKeepsALevelsLengthThroughResetSaveAndLoad()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var world = RuntimeTestServices.CreateWorld();
         world.Registry.Load();
         godot.Tree.Root.AddChild(world);

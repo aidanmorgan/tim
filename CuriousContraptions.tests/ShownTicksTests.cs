@@ -13,7 +13,7 @@ public sealed class ShownTicksTests
 
     private static async Task<WorkshopActivationAnimationTests.NativeClient> Swinging()
     {
-        var session = new WorkshopActivationAnimationTests.NativeClient();
+        var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var rope = new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         await session.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, WeightTests.Placed(2, 2, 5f, 0, 4f)), Connections: new(rope)));
@@ -56,7 +56,7 @@ public sealed class ShownTicksTests
 
         public static async Task<Page> Of(int ticks)
         {
-            using var session = await Swinging();
+            await using var session = await Swinging();
             var made = new List<WorkshopResponse>();
             for (var tick = 0; tick < ticks; tick++) { await session.AdvanceWithoutDelivery(); made.Add(session.LatestWorkerRead); }
             return new(session.Schedule, made);
@@ -177,7 +177,7 @@ public sealed class ShownTicksTests
     [Fact]
     public async Task ATickThatMovesThePageIsReadWholeAndAnOlderOneIsNot()
     {
-        using var session = await Swinging();
+        await using var session = await Swinging();
         await session.AdvanceWithoutDelivery(8);
         var ticks = (ITickSource)session.Client;
         var world = session.Client.Epoch;
@@ -203,7 +203,7 @@ public sealed class ShownTicksTests
     [InlineData(ForeignTick.Revision)]
     public async Task AnOlderTickOfAnotherRunIsRefused(ForeignTick foreign)
     {
-        using var session = await Swinging();
+        await using var session = await Swinging();
         await session.AdvanceWithoutDelivery(8);
         var ticks = (ITickSource)session.Client;
         Assert.NotNull(ticks.Read(session.Client.Epoch, new(6), TickContent.States));
@@ -226,7 +226,7 @@ public sealed class ShownTicksTests
     [Fact]
     public async Task TheStatesOfATickAreThoseOfTheWholeTick()
     {
-        using var session = await Swinging();
+        await using var session = await Swinging();
         await session.AdvanceWithoutDelivery(8);
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead);
         var whole = WorkshopWireFlatBuffers.DecodeResponse(bytes);
@@ -246,7 +246,7 @@ public sealed class ShownTicksTests
     [Fact]
     public async Task TheRoomOfAnInstallationHoldsTheTicksOfItsRun()
     {
-        using var session = await Swinging();
+        await using var session = await Swinging();
         var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead, session.InstalledScene.Settings);
         for (var tick = 0; tick < TicksPerSecond; tick++)
         {
@@ -317,7 +317,7 @@ public sealed class ShownTicksTests
     [InlineData(TickContent.States)]
     public async Task ATickWithTheTimesOfAnotherIsRefused(TickContent content)
     {
-        using var session = await Swinging();
+        await using var session = await Swinging();
         await session.AdvanceWithoutDelivery(8);
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead);
         var motion = bytes.AsSpan().IndexOf(session.LatestWorkerRead.Read.Motion!.Bytes);

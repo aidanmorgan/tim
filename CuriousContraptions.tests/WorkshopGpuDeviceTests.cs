@@ -400,10 +400,9 @@ public sealed class WorkshopGpuDeviceTests
         public int Initializations, Stages, Reads, Commits, Disposals, Discards;
         public Task Initialize()
         { Initializations++; return holdInitialization ? Held.Task : Task.CompletedTask; }
-        public PhysicsTickInputs? LastInputs { get; private set; }
         public Task Stage(ReadOnlyMemory<byte> input, WorkshopGpuOperation operation, PhysicsTickInputs inputs)
         {
-            Stages++; LastInputs = inputs;
+            Stages++;
             if (operation == WorkshopGpuOperation.Admit) Record = input.ToArray();
             else
             {

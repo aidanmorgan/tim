@@ -60,7 +60,12 @@ public partial class Workshop
     }, SelectLevel);
 
     /// <summary>Ends the Run, or waits for the way back that the player has asked for already.</summary>
-    private Task<bool> LeaveRunAsync() => _runWishes.Back is { } back ? back.Answer.Task : WishAsync(new(WorkshopCommandKind.Reset));
+    private Task<bool> LeaveRunAsync()
+    {
+        if (_runWishes.Back is { } asked) return asked.Answer.Task;
+        var back = new RunWish(WorkshopCommandKind.Reset);
+        return Wish(back) ? back.Answer.Task : Task.FromResult(false);
+    }
 
     /// <summary>The sign of a solved lesson, with the way to the next one beside it.</summary>
     private void MakeSolved()

@@ -157,7 +157,7 @@ public sealed class RopeTests
     [Fact]
     public async Task BrowserRequiresAnExactDeclaredSpanForAppliedCut()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await transport.Construct(Hanging());
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -215,7 +215,7 @@ public sealed class RopeTests
     [InlineData(true, true)]
     public async Task PendingCutOwnsItsRouteAtArrivalAndSurvivesPauseAndResume(bool anotherSpan, bool beforeFirstTake)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -286,7 +286,7 @@ public sealed class RopeTests
     [InlineData(true, true)]
     public async Task CutDuringAnotherPauseKeepsItsRealBusyOutcome(bool relabel, bool beforePrepare)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -361,7 +361,7 @@ public sealed class RopeTests
     public async Task CommandsDuringAnotherGpuDrainKeepTheirRealBusyOutcome(WorkshopCommandKind earlierKind,
         WorkshopCommandKind neighborKind, bool relabel)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var battery = PlacedParts.Battery(new(18), 3, 7, 0, enabled: ElectricalEnable.Disabled);
         var scene = TwoIndependentCutRoutes();
@@ -444,7 +444,7 @@ public sealed class RopeTests
     [Fact]
     public async Task ArrivedPauseDoesNotBlockAPausedCutWhileItsTakeIsHeld()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Hanging())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -498,7 +498,7 @@ public sealed class RopeTests
     [InlineData(CutProgress.Step, CutEndpointAlteration.ExtraRoute)]
     public async Task NextPhysicalEndpointMustCommitTheExactAdmittedCut(CutProgress channel, CutEndpointAlteration alteration)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -591,7 +591,7 @@ public sealed class RopeTests
     [Fact]
     public async Task CutsAcrossLostTicksReachThePageWithTheNextMessage()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -658,7 +658,7 @@ public sealed class RopeTests
     [Fact]
     public async Task ResetBeforePhysicalProgressAllowsTheSameRouteToCutAgain()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Hanging())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -679,7 +679,7 @@ public sealed class RopeTests
     [Fact]
     public async Task APreviouslyAdmittedCutKeepsItsHeldReceiptAfterPhysicalProgress()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Hanging())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -717,7 +717,7 @@ public sealed class RopeTests
     [Fact]
     public async Task AnOlderAppliedCutCannotAcquireAnIntactRouteAtArrival()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Hanging())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -772,7 +772,7 @@ public sealed class RopeTests
     [Fact]
     public async Task AnEarlierIntactReplyCannotOverrideTheOrderedCutRoute()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Hanging())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -811,7 +811,7 @@ public sealed class RopeTests
     [InlineData(true)]
     public async Task BrowserRefusesAnAppliedCutOnTheAlreadyCommittedRoute(bool anotherSpan)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);

@@ -736,20 +736,15 @@ public sealed class EventRingProducerTests
 
     // ---------- round trip through the shipped worker's writeEventRing ----------
 
-
-    private static (int Rings, byte[] Ring) RunWorker(IReadOnlyList<byte[]> batches)
+    private static async Task<(int Rings, byte[] Ring)> RunWorkerAsync(IReadOnlyList<byte[]> batches)
     {
-        var path = Path.Combine(twodog.Engine.ResolveProjectDir(), ".runtime-build/tools/runtime/event-roundtrip.js");
-        var start = new ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = twodog.Engine.ResolveProjectDir() };
-        start.ArgumentList.Add("--experimental-vm-modules"); start.ArgumentList.Add("--no-warnings");
-        start.ArgumentList.Add(path);
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node could not be started; the event ring round trip needs it.");
-        node.StandardInput.Write(JsonSerializer.Serialize(new { batches = batches.Select(Convert.ToHexString) }));
-        node.StandardInput.Close();
-        var stdout = node.StandardOutput.ReadToEndAsync(); var stderr = node.StandardError.ReadToEndAsync();
-        Assert.True(node.WaitForExit(30_000), "The worker script did not finish within 30 s.");
-        Assert.True(node.ExitCode == 0, $"The worker script failed ({node.ExitCode}): {stderr.Result}");
-        var result = JsonDocument.Parse(stdout.Result).RootElement;
+        var project = twodog.Engine.ResolveProjectDir();
+        var start = new ProcessStartInfo("node", ["--experimental-vm-modules", "--no-warnings",
+            Path.Combine(project, ".runtime-build/tools/runtime/event-roundtrip.js")]) { WorkingDirectory = project };
+        var worker = await FinishedProcess.RunAsync(start, JsonSerializer.Serialize(new { batches = batches.Select(Convert.ToHexString) }),
+            TimeSpan.FromSeconds(30));
+        Assert.True(worker.ExitCode == 0, $"The worker script failed ({worker.ExitCode}): {worker.Errors}");
+        var result = JsonDocument.Parse(worker.Output).RootElement;
         return (result.GetProperty("rings").GetInt32(), Convert.FromHexString(result.GetProperty("ring").GetString()!));
     }
 
@@ -777,7 +772,7 @@ public sealed class EventRingProducerTests
             if (!ReferenceEquals(next, reference)) fresh++;
             reference = next;
         }
-        var (rings, written) = RunWorker(batches);
+        var (rings, written) = await RunWorkerAsync(batches);
         Assert.Equal(fresh, rings);
         Assert.Equal(reference!.Header, EventRingHeader.Read(written));
         Assert.Equal(new EventRingHeader(64, 64, 99, 25), EventRingHeader.Read(written));

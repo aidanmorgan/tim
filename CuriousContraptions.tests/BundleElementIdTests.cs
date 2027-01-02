@@ -166,7 +166,7 @@ public sealed class BundleElementIdTests
     [Fact]
     public async Task MainClientRefusesAnUnknownElementBeforeDispatch()
     {
-        using var host = new WorkshopActivationAnimationTests.NativeClient();
+        await using var host = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = host.Client.Observation;
         var before = port.Receipts(port.Session, default).Value!.Length;
         var fault = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() =>

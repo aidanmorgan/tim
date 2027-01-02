@@ -13,28 +13,13 @@ public sealed class CoreAnimationCodec : IAnimationCodec
         WorkshopAnimationWire.Control(session, cadence, control);
     public WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence) =>
         WorkshopAnimationWire.ReadControl(bytes, session, cadence);
-    public void Validate(WorkshopAnimationControl value) => WorkshopAnimationWire.Validate(value);
     public WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence,
         out AnimationOutputKind kind) => WorkshopAnimationWire.Read(bytes, session, cadence, out kind);
-    public bool IsChannel(AnimationProperty channel) => WorkshopAnimationWire.IsChannel(channel);
     public AnimationValue Value(AnimationProperty channel, float value) => WorkshopAnimationWire.Value(channel, value);
     public int ControlBytes => WorkshopAnimationWire.ControlBytes;
     public int OutputBytes => WorkshopAnimationWire.OutputBytes;
     public int SessionOffset => WorkshopAnimationWire.SessionOffset;
     public int CadenceOffset => WorkshopAnimationWire.CadenceOffset;
-    public int ControlSequenceOffset => WorkshopAnimationWire.ControlSequenceOffset;
-    public int ControlGenerationOffset => WorkshopAnimationWire.ControlGenerationOffset;
-    public int ControlKindOffset => WorkshopAnimationWire.ControlKindOffset;
-    public int ControlVisibleOffset => WorkshopAnimationWire.ControlVisibleOffset;
-    public int ControlTargetOffset => WorkshopAnimationWire.ControlTargetOffset;
-    public int ControlWorldOffset => WorkshopAnimationWire.ControlWorldOffset;
-    public int ControlFromOffset => WorkshopAnimationWire.ControlFromOffset;
-    public int ControlToOffset => WorkshopAnimationWire.ControlToOffset;
-    public int ControlCurveOffset => WorkshopAnimationWire.ControlCurveOffset;
-    public int ControlEventOrdinalOffset => WorkshopAnimationWire.ControlEventOrdinalOffset;
-    public int ControlEventPhaseOffset => WorkshopAnimationWire.ControlEventPhaseOffset;
-    public int ControlDurationOffset => WorkshopAnimationWire.ControlDurationOffset;
-    public int ControlPropertyOffset => WorkshopAnimationWire.ControlPropertyOffset;
     public int OutputGenerationOffset => WorkshopAnimationWire.OutputGenerationOffset;
     public int OutputSequenceOffset => WorkshopAnimationWire.OutputSequenceOffset;
     public int OutputValueOffset => WorkshopAnimationWire.OutputValueOffset;

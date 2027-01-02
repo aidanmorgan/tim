@@ -149,7 +149,7 @@ public partial class Workshop
         if (_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
         {
             if (value != number.Value) number.Show(value);
-            _ = WishAsync(new(WorkshopCommandKind.ConfigureRunControl, new(site.Owner, row.Id, RunControlValue.Of(value)), parameter.Label));
+            Wish(new(WorkshopCommandKind.ConfigureRunControl, new(site.Owner, row.Id, RunControlValue.Of(value)), parameter.Label));
             return;
         }
         _numberRefused = true;

@@ -7,8 +7,6 @@ namespace CuriousContraptions.Runtime;
 public sealed class CoreRunControlServices : IRunControlServices
 {
     public RunControlValueKind ValueKind(RunControlLane lane) => RunControlLanes.ValueKind(lane);
-    public bool Resolves(RunControlRow row, IPhysicsSceneDeclaration physics) => RunControlLanes.Resolves(row, physics);
-    public bool BoundsAdmitted(RunControlRow row) => RunControlLanes.BoundsAdmitted(row);
     public bool WithinBounds(RunControlRow row, RunControlValue value) => RunControlLanes.WithinBounds(row, value);
     public bool TakesCoordinate(RunControlLane lane) => RunControlLanes.TakesCoordinate(lane);
     public int Slot(IPhysicsSceneDeclaration physics, RunControlLane lane, GpuBodyId owner, ElectricalSourceId source = default, RevoluteConstraintId joint = default) => RunControlLanes.Slot(physics, lane, owner, source, joint);

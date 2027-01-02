@@ -333,7 +333,7 @@ public sealed class RunControlTableTests
     [InlineData(WorkshopRejection.RunControlOutOfRange, ControlReplyBoundary.Take)]
     public async Task BrowserRefusesAppliedRelabelsOfAuthenticDeclarationRefusals(WorkshopRejection reason, ControlReplyBoundary boundary)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(DriveBench())).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);

@@ -29,56 +29,62 @@ public partial class Workshop
 
     /// <summary>Asks something of the machine behind the numbers that this press ends. After a refused number it is not asked for, because
     /// the machine is another one than the player has just seen.</summary>
-    private Task<bool> AskMachine(RunWish wish)
+    private void AskMachine(RunWish wish)
     {
         EndNumbers();
-        return _numberRefused ? Task.FromResult(false) : WishAsync(wish);
+        if (!_numberRefused) Wish(wish);
     }
 
-    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. True when
-    /// the machine took it.</summary>
-    private Task<bool> WishAsync(RunWish wish)
+    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. False when
+    /// the machine takes no such wish now; then the wish gets no answer.</summary>
+    private bool Wish(RunWish wish)
     {
-        if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish))
-            return Task.FromResult(false);
+        if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish)) return false;
         _refusal = null; // The player asks for something else.
         _askedAt = _status.Said;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
         if (_runWishes.Sending is not null || _runWishes.IsHeld) TellWish(wish.Kind);
         ShowMachineControls();
-        _ = ServeWishesAsync();
-        return wish.Answer.Task;
+        Keep(ServeWishesAsync());
+        return true;
     }
 
-    /// <summary>Sends what waits, one after the other. The next one goes here and nowhere else.</summary>
+    /// <summary>Sends what waits, one after the other. The next one goes here and nowhere else. What fails outside the sending itself is
+    /// reported too, and the next one is still sent.</summary>
     private async Task ServeWishesAsync()
     {
-        while (_runWishes.TryTakeNext(out var next))
+        while (_runWishes.TryTakeNext(out var next)) await UnwaitedAsync(() => ServeWishAsync(next));
+    }
+
+    /// <summary>Sends one wish. Whatever fails, its turn is over and it has an answer.</summary>
+    private async Task ServeWishAsync(RunWish wish)
+    {
+        var taken = false;
+        if (wish.Kind == WorkshopCommandKind.Reset) _refusal = null;
+        try
         {
-            var taken = false;
-            if (next.Kind == WorkshopCommandKind.Reset) _refusal = null;
             try
             {
-                if (IsWorthSending(next))
+                if (IsWorthSending(wish))
                 {
-                    TellWish(next.Kind);
-                    var answer = SendAsync(next);
+                    TellWish(wish.Kind);
+                    var answer = SendAsync(wish);
                     ShowMachineControls();
                     taken = await answer;
                 }
                 // Its own words still stand there when no answer has replaced them.
-                else if (_wishTold == (next.Kind, _status.Said)) ReconcileCommittedUi();
+                else if (_wishTold == (wish.Kind, _status.Said)) ReconcileCommittedUi();
             }
-            catch (Exception error) { HandlerFailed(nameof(ServeWishesAsync), error); }
-            _runWishes.Answered(taken);
+            catch (Exception error) { HandlerFailed(nameof(ServeWishAsync), error); }
+            finally { _runWishes.Answered(taken); }
             if (_workshopUiRemoved) _runWishes.Close();
             else
             {
-                if (next.Control is { } control) AnswerRunControl(control);
+                if (wish.Control is { } control) AnswerRunControl(control);
                 ShowMachineControls();
             }
-            next.Answer.SetResult(taken);
         }
+        finally { wish.Answer.SetResult(taken); }
     }
 
     /// <summary>Every wish goes to the machine, which alone knows whether it runs: what the page last drew can be older. Only a rope that the
@@ -193,7 +199,7 @@ public partial class Workshop
         if (!CanEdit) { _runWishes.Close(); return true; }
         CancelTool();
         _runWishes.Settle();
-        _ = ServeWishesAsync();
+        Keep(ServeWishesAsync());
         return await run.Answer.Task;
     }
 
@@ -229,8 +235,8 @@ public partial class Workshop
         if (!overdue || (IsMachineShown && !_runWishes.IsHeld))
         {
             var dropped = GiveUpWaiting();
-            _ = WishAsync(new(WorkshopCommandKind.Reset, Afterwards: dropped ? WaitingDropped : null));
+            Wish(new(WorkshopCommandKind.Reset, Afterwards: dropped ? WaitingDropped : null));
         }
-        if (overdue) _ = CancelOverdueAsync();
+        if (overdue) Keep(CancelOverdueAsync());
     }
 }

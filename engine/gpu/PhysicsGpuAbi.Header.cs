@@ -118,7 +118,7 @@ public static partial class PhysicsGpuAbi
     public const int TriggerPaddingOffset = 56;
 
     // Every record identity is a U64 at 0. Every scalar game value is one f32 (4 bytes), every vector three consecutive f32 and every
-    // rotation four (x, y, z, w); a pose is a vector then a rotation (PoseBytes). Story 9A.44: no record holds a half-precision lane.
+    // rotation four (x, y, z, w); a pose is a vector then a rotation. Story 9A.44: no record holds a half-precision lane.
     public const int RecordIdentityOffset = 0;
     public const int VectorBytes = 12;
     public const int RotationBytes = 16;
@@ -127,7 +127,6 @@ public static partial class PhysicsGpuAbi
     public const int RotationZOffset = 8;
     public const int RotationWOffset = VectorBytes;
     public const int PoseRotationOffset = VectorBytes;
-    public const int PoseBytes = VectorBytes + RotationBytes;
 
     // Body record (BodyBytes): motion, cell, f32 local remainder, f32 rotation and velocities, then the immutable declared lanes
     // from BodyMassOffset: mass, drag, gravity, centre of mass, principal frame and moments, four bytes of zero padding, then L5's

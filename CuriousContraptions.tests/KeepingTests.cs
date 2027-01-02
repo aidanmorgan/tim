@@ -982,6 +982,41 @@ public sealed partial class PalettePlacementTests
         });
     });
 
+    /// <summary>What the browser is asked while the player goes on stays where the page's owner can await it, and building waits for none of it.
+    /// failure: the page drops the list or the delete that the browser still owes it, so nothing can tell that it has not ended.</summary>
+    [Fact]
+    public void WhatTheBrowserStillOwesCanBeAwaited() => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        Visit(store, scene =>
+        {
+            PlaceAt(scene, new("ball"), new(0, 4, 0));
+            Action(scene, "Save");
+            Ended(scene.Unfinished);
+
+            var (list, delete) = (new TaskCompletionSource(), new TaskCompletionSource());
+            store.LoadReady = list.Task;
+            Action(scene, "Load");
+            var listing = scene.Unfinished;
+            Assert.False(listing.IsCompleted);
+            list.SetResult();
+            Ended(listing);
+            Frame(scene);
+
+            store.DeleteReady = delete.Task;
+            var button = Middle(Assert.Single(Deletes(scene)));
+            Press(scene, button);
+            Press(scene, button);
+            var deleting = scene.Unfinished;
+            PlaceAt(scene, new("ball"), new(3, 4, 0));
+            Assert.Equal(2, scene.World.Construction.Instances.Count);
+            Assert.False(deleting.IsCompleted);
+            delete.SetResult();
+            Ended(deleting);
+            Assert.Empty(RowsShown(scene, kept: false));
+        });
+    });
+
     /// <summary>A list that was closed and asked for again shows the answer to the newer request only. failure: the older answer fills the list, the
     /// player deletes a save, and the newer answer, fetched before that, shows it again; or the older request, which the browser never answers,
     /// empties the good list after ten seconds.</summary>
@@ -1326,7 +1361,7 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene =>
         {
             PlaceAt(scene, new("ball"), new(-3, 4, 0));
-            store.Largest = Convert.FromBase64String(Ended(store.Load(StoredPlace.MachineOf(default), 1))[0].Bytes).Length;
+            store.Largest = Convert.FromBase64String(Finished.Value(store.Load(StoredPlace.MachineOf(default), 1))[0].Bytes).Length;
             PlaceAt(scene, new("ball"), new(0, 4, 0));
             PlaceAt(scene, new("ball"), new(3, 4, 0));
             large = scene.World.Construction;
@@ -1364,16 +1399,10 @@ public sealed partial class PalettePlacementTests
         keeper.Bench = default;
         keeper.Keep(two);
         Ended(keeper.WriteAsync());
-        Assert.Equal([2], Convert.FromBase64String(Assert.Single(Ended(store.Load(StoredPlace.MachineOf(default), 9))).Bytes));
+        Assert.Equal([2], Convert.FromBase64String(Assert.Single(Finished.Value(store.Load(StoredPlace.MachineOf(default), 9))).Bytes));
         Assert.Null(keeper.NotKept(default, untold: true));
         godot.Errors.Expect(Unkept);
     }));
-
-    private static T Ended<T>(Task<T> work)
-    {
-        Ended((Task)work);
-        return work.Result;
-    }
 
     /// <summary>Every row can be read and pressed in the smallest window, and the keyboard goes through the list. failure: "Delete" stands outside the
     /// panel, a player without a mouse cannot load, or the row where the keyboard is has pale words on the pale panel.</summary>

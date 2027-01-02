@@ -25,7 +25,7 @@ public partial class NumberPad : PanelContainer
     public NumberPad()
     {
         (Name, Visible) = ("NumberPad", false);
-        var style = Workshop.Style(new("#fff8e9"), new("#c5bca8"));
+        using var style = Workshop.Style(new("#fff8e9"), new("#c5bca8"));
         style.ContentMarginLeft = style.ContentMarginRight = style.ContentMarginTop = style.ContentMarginBottom = Edge;
         AddThemeStyleboxOverride("panel", style);
         var rows = new VBoxContainer();

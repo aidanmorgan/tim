@@ -248,7 +248,7 @@ public sealed class WorkshopIntegrationHarnessTests
     [Fact]
     public async Task RunCommitRebindsTheNativeEvaluatorBeforeItsHeldTerminal()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Bench(SimulationCadence.Hz120))).Applicable);
         var evaluator = transport.Presentation;
@@ -320,7 +320,7 @@ public sealed class WorkshopIntegrationHarnessTests
     [InlineData(false)]
     public async Task ResetCommitReachesEachActualRecipientIndependently(bool browserFirst)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var bench = Bench(SimulationCadence.Hz120);
         Assert.True((await transport.Construct(bench)).Applicable);
@@ -428,7 +428,7 @@ public sealed class WorkshopIntegrationHarnessTests
     [Fact]
     public async Task PreparedResetAbortPreservesTheNativeAnimationEndpoint()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await transport.Construct(Bench(SimulationCadence.Hz120))).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -599,7 +599,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
     [Fact]
     public async Task PresentedResetFrameUsesCompiledPoseBeforeAcknowledgementRestoresAuthoredOffset()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var scene = Scene();
         scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(transport.Client);
         godot.Tree.Root.AddChild(scene);

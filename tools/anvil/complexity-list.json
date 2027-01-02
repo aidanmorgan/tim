@@ -112,6 +112,6 @@
   {"file":"tools/anvil/VerifyPolicy.cs","member":"CustomizationCheck.MatchSegment","metric":"COG","score":37},
   {"file":"tools/anvil/VerifyPolicy.cs","member":"CustomizationCheck.SelfTest","metric":"CC","score":23},
   {"file":"tools/anvil/VerifyPolicy.cs","member":"CustomizationCheck.SelfTest","metric":"COG","score":34},
-  {"file":"ui/RotationGizmo.cs","member":"RotationGizmo.Follow","metric":"CC","score":25},
+  {"file":"ui/RotationGizmo.cs","member":"RotationGizmo.Follow","metric":"CC","score":23},
   {"file":"ui/SocketMarks.cs","member":"SocketMarks.Place","metric":"COG","score":27}
 ]

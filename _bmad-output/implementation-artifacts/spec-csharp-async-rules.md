@@ -22,6 +22,8 @@ The package is Microsoft.VisualStudio.Threading.Analyzers 18.13.4, for the analy
 
 These parts are slices of their own. None of them has started:
 
+The slice "Blocking waits and unkept tasks, whole" is [spec-csharp-quality-rules.md](spec-csharp-quality-rules.md): VSTHRD002 is on there, and VSTHRD110 follows in its second commit.
+
 | Later slice | What it holds | Waits for |
 |---|---|---|
 | Blocking waits and unkept tasks, whole (owner: the implementer of this record) | VSTHRD002 and VSTHRD110 go on. VSTHRD110: 30 findings, 28 in `ui/` and 2 in `PalettePlacementTests`; the owner of a press keeps its task. VSTHRD002, held: `PalettePlacementTests` 840, 899, 912; `PressOrderTests` 461; `WorkshopHintTests` 44; `EventRingProducerTests` 751, 752. Free, but done together with them because they share their callers: `KeepingTests.Ended` 1269 and `WorkshopActivationAnimationTests.NativeClient` 842, 846, 847, 1126, which becomes `CreateAsync` and `await using` | `play-next` for the first three files, `random-machines` for `EventRingProducerTests` |
@@ -55,7 +57,7 @@ Two changes of behaviour, neither in the game:
 - `ProcessSampler` of the E2eRunner. Disposal now waits for a sample that is still being read; the table read's own limit bounds that wait. A failure of a tick's sample other than a refused table read used to end the process. It now ends the sampling. The run's `sampler` header names it and says that `peakRssBytes` may be too low. A run that fails writes it to the error output instead, and the run's own error stays the one that is thrown.
 - `FinishedProcess` of the game tests. A child is stopped whenever the wait for it ends early, by a cancelled test or a failed write as well as by the limit. Its output is read from the start, and its input counts towards the limit. A child that outlived the program cannot be stopped, but no longer holds the wait past the limit or the cancellation.
 
-These waits remain, so VSTHRD002 stays off. The search, from the top of the tree:
+These waits remained after this slice; spec-csharp-quality-rules.md repairs them. The search, from the top of the tree:
 
 ```
 rg -n 'GetAwaiter\(\)\.GetResult\(|\.Wait\(|WaitForExit\(|\bWaitAll\(|\bWaitAny\(|\bWaitOne\(|\.ReadToEnd\(|SpinUntil|SpinWait|\b(?!string|Path)\w+\.Join\(' -P tools CuriousContraptions.tests -g '*.cs'

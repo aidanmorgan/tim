@@ -118,7 +118,6 @@ public sealed class CorePresentationServices : IPresentationServices
             links.Add(MechanicalLinkPresentation.Evaluate(link, drawn, construction.Physics));
         return links;
     }
-    public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);
     public AnimationProperty PropertyFor(PresentationProperty channel) => WorkshopDeclaredPresentation.Property(channel);
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);
     public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopShownTicks.MatchesPlayback(phase, playback);

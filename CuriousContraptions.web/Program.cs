@@ -19,21 +19,16 @@ internal static class Program
 
         // args come from the page's GODOT_CONFIG.args plus the
         // '--main-pack godot.pck' the engine loader prepends.
-        var engine = new Engine("CuriousContraptions", args: args);
-        try
+        Running = new Engine("CuriousContraptions", args: args);
+        await OwnedStart.RunAsync(() =>
         {
-            engine.Start();
+            Running.Start();
             GD.Print("2dog is running in the browser!");
-            GD.Print("Scene Root: ", engine.Tree.CurrentScene.Name);
+            GD.Print("Scene Root: ", Running.Tree.CurrentScene.Name);
             // The browser loop owns the lifetime after Run() returns.
-            engine.Run();
-            Running = engine;
-        }
-        catch
-        {
-            await engine.DisposeAsync();
-            throw;
-        }
+            Running.Run();
+            return Task.CompletedTask;
+        }, Running.DisposeAsync);
 
         return 0;
     }

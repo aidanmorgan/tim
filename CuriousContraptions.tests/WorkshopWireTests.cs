@@ -1454,9 +1454,9 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void ScheduleAbortAttemptsBothRecipientsAndPreservesTheirFailures()
+    public async Task ScheduleAbortAttemptsBothRecipientsAndPreservesTheirFailures()
     {
-        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        await using var browser = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
         var browserFailure = new InvalidOperationException("Browser Abort send failed.");
@@ -1481,9 +1481,9 @@ public sealed class WorkshopWireTests
     // One-way installation: retirement aborts an uncommitted candidate at each recipient its Prepare reached and never retires a
     // committed installation; a newer candidate is prepared at once, with no earlier stage left to drain.
     [Fact]
-    public void RetirementAbortsOnlyAnUncommittedCandidateAndNeverDelaysTheNext()
+    public async Task RetirementAbortsOnlyAnUncommittedCandidateAndNeverDelaysTheNext()
     {
-        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        await using var browser = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
         var controls = new List<ScheduleControlHeader>();
@@ -1513,9 +1513,9 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void ACommitWithoutItsPreparedCandidateTellsNobodyAnything()
+    public async Task ACommitWithoutItsPreparedCandidateTellsNobodyAnything()
     {
-        using var browser = new WorkshopActivationAnimationTests.NativeClient();
+        await using var browser = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
         var commits = 0;

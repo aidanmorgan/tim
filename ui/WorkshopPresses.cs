@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using CuriousContraptions.Abstractions;
@@ -41,17 +42,22 @@ public partial class Workshop
         if (_workshopUiRemoved) return Task.FromResult(false);
         if (_numberRefused) { putBack?.Invoke(); return Task.FromResult(false); }
         var waits = !_line.IsEmpty;
-        return Join(new(handler, () => work(waits), putBack, OfThisMachine: ofThisMachine));
+        var press = new Press(handler, () => work(waits), putBack, OfThisMachine: ofThisMachine);
+        Join(press);
+        return press.Answer.Task;
     }
 
     /// <summary>Asks for something that changes the machine or prepares it. One that has waited behind a Run says why it is not done.</summary>
-    private Task<bool> AskToBuild(Func<Task<bool>> work, Action? putBack = null, bool ofThisMachine = false, [CallerMemberName] string handler = "") => Ask(waited =>
+    private Task<bool> AskToBuildAsync(Func<Task<bool>> work, Action? putBack = null, bool ofThisMachine = false, [CallerMemberName] string handler = "") => Ask(waited =>
     {
         if (CanEdit) return work();
         if (waited) ShowBuildActionRefusal(ReturnToBuilding);
         putBack?.Invoke();
         return Task.FromResult(true);
     }, putBack, ofThisMachine, handler);
+
+    private void AskToBuild(Func<Task<bool>> work, Action? putBack = null, bool ofThisMachine = false, [CallerMemberName] string handler = "") =>
+        Keep(AskToBuildAsync(work, putBack, ofThisMachine, handler));
 
     private void AskToBuild(Action work, bool ofThisMachine = false) =>
         AskToBuild(() => { work(); return Task.FromResult(true); }, ofThisMachine: ofThisMachine);
@@ -67,35 +73,56 @@ public partial class Workshop
 
     private bool IsSetAgain(SetNumber number) => _line.Waits(press => press.Number == number);
 
-    private Task<bool> Join(Press press)
+    /// <summary>What a press began and nothing else waits for: the line, the wishes, and what the browser is asked while the page goes on. Each
+    /// tells its own failure: through <see cref="HandlerFailed"/>, except <see cref="CancelOverdueAsync"/>, which logs it and shows it only as
+    /// long as the player still waits for the overdue change.</summary>
+    private readonly List<Task> _unfinished = [];
+
+    /// <summary>Ends when all of that has. One that failed stays in it, so its failure reaches whoever awaits this.</summary>
+    internal Task Unfinished => Task.WhenAll(_unfinished);
+
+    private void Keep(Task begun)
+    {
+        _unfinished.RemoveAll(task => task.IsCompletedSuccessfully);
+        if (!begun.IsCompletedSuccessfully) _unfinished.Add(begun);
+    }
+
+    private void Join(Press press)
     {
         _refusal = null;
-        press = press with { Asked = (_askedFrom, _pointer) };
-        _line.Add(press);
-        _ = ServeAsync();
-        return press.Answer.Task;
+        _line.Add(press with { Asked = (_askedFrom, _pointer) }); // The copy has the same answer.
+        Keep(ServeLineAsync());
     }
 
     /// <summary>Does what waits, one after the other. The next one begins here and nowhere else, so the order never hangs on who hears an
-    /// answer first.</summary>
-    private async Task ServeAsync()
+    /// answer first. What fails outside a press itself is reported too, and the next one is still done.</summary>
+    private async Task ServeLineAsync()
     {
-        while (_line.TryTakeNext(out var press))
+        while (_line.TryTakeNext(out var press)) await UnwaitedAsync(() => ServeAsync(press));
+    }
+
+    /// <summary>Does one press. Whatever fails, its turn is over and it has an answer.</summary>
+    private async Task ServeAsync(Press press)
+    {
+        var (done, dropped) = (false, false);
+        try
         {
-            var (done, dropped) = (false, false);
-            try
+            try { done = await press.Work(); }
+            finally { dropped = !done && Refuse(press); }
+        }
+        catch (Exception error)
+        {
+            HandlerFailed(press.Handler, error);
+            if (dropped && !_workshopUiRemoved) SayNotDone($"{_status.Text} {WaitingDropped}"); // The words of the failure have replaced it.
+        }
+        finally
+        {
+            try { if (_workshopUiRemoved) DropWaiting(_ => true); }
+            finally
             {
-                try { done = await press.Work(); }
-                finally { dropped = !done && Refuse(press); }
+                _line.Over();
+                press.Answer.SetResult(done);
             }
-            catch (Exception error)
-            {
-                HandlerFailed(press.Handler, error);
-                if (dropped && !_workshopUiRemoved) SayNotDone($"{_status.Text} {WaitingDropped}"); // The words of the failure have replaced it.
-            }
-            if (_workshopUiRemoved) DropWaiting(_ => true);
-            _line.Over();
-            press.Answer.SetResult(done);
         }
     }
 
