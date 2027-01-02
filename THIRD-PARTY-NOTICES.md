@@ -11,7 +11,7 @@ upstream version and location, the license, and where the full license text is k
 - **Upstream:** https://github.com/google/flatbuffers, tag `v25.2.10`.
 - **Location here:** `CuriousContraptions.FlatBuffers/`, built as the trim-annotated `CuriousContraptions.FlatBuffers`
   assembly (Story 9.4b). Each file's SHA-256 is pinned by
-  `CuriousContraptions.tests/VendoredFlatBuffersIdentityTests.cs`. Seven sources remain byte-identical.
+  `tools/CodeGate.Tests/VendoredFlatBuffersIdentityTests.cs`. Seven sources remain byte-identical.
   `FlatBufferVerify.cs` originally omitted the upstream BOM/trailing whitespace. Story 9A.45 records bounded correctness
   patches in that verifier and `Table.cs`: absolute vtable positions use checked 32-bit arithmetic, while vtable lengths/relative offsets are unsigned
   16-bit values in both verification and generated-accessor lookup. The former Int16 absolute-position conversion rejected valid buffers beyond 32KiB and its catch

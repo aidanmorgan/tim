@@ -69,8 +69,10 @@ from scratch:
 - both `tools/anvil` apps.
 
 It then runs `CheckStagedTests.cs` from that snapshot against the real index
-(the staged-source rule, then the skip check), then `CSharpStaticGateTests`
-in the snapshot. The first step that fails ends it. The normal Anvil hook comes
+(the staged-source rule, then the skip check), then `CSharpStaticGateTests` and
+`WorkshopUiFailureTests` in the snapshot. It starts their program itself, without
+`dotnet test`, and refuses a run that failed, that broke off, or that did not run
+and count every test. The first step that fails ends it. The normal Anvil hook comes
 last. `Directory.Build.props` builds every
 C# project and file-based app with the .NET analyzers and warnings as errors
 (Story 9R.0). Any C# warning, suppression, widened exemption or swallowed

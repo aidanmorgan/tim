@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -691,26 +690,7 @@ public sealed class WireConformanceTests
 
     // ----- Helpers & Fixtures ---------------------------------------------------------------------------------------------
 
-    private static Task<JsonElement[]> RunConformanceAsync(object[] ops) => RunWireToolAsync("wire-conformance.js", ops);
-
-    internal static async Task<IEnumerable<string>> RunWireSourceGuardAsync(IEnumerable<(string Path, string Text)> sources, string frameAdapter) =>
-        (await RunWireToolAsync("wire-source-guard.js", sources.Select(source => new
-        {
-            path = source.Path,
-            text = source.Text,
-            frameAdapter = source.Path == frameAdapter
-        }).ToArray())).Select(result =>
-            $"{result.GetProperty("path").GetString()}:{result.GetProperty("line").GetInt32()}: {result.GetProperty("reason").GetString()}");
-
-    private static async Task<JsonElement[]> RunWireToolAsync(string script, object[] request)
-    {
-        var path = Path.Combine(Root, ".runtime-build/tools/runtime", script);
-        var node = await FinishedProcess.RunAsync(new ProcessStartInfo("node", [path]) { WorkingDirectory = Root }, JsonSerializer.Serialize(request),
-            TimeSpan.FromSeconds(30));
-        Assert.True(node.ExitCode == 0, $"{script} failed ({node.ExitCode}): {node.Errors}");
-        using var response = JsonDocument.Parse(node.Output);
-        return response.RootElement.EnumerateArray().Select(value => value.Clone()).ToArray();
-    }
+    private static Task<JsonElement[]> RunConformanceAsync(object[] ops) => WireTool.RunAsync("wire-conformance.js", ops);
 
     private static object DecodeRequest(W.WireRootIdentifier root, byte[] bytes) =>
         new { op = "decode", root = root.ToString(), hex = Convert.ToHexString(bytes) };

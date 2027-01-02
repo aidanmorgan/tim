@@ -136,7 +136,4 @@
     </PropertyGroup>
     <Import Project="PublishedSite.targets" />
     <Import Project="WorkerAot.targets" />
-    <Target Name="DeepClean" AfterTargets="Clean">
-        <RemoveDir Directories="AppBundle;$(WasmAppDir)"/>
-    </Target>
 </Project>
