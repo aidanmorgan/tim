@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -128,7 +127,7 @@ public sealed partial class CSharpStaticGateTests
     private static readonly string[] XunitProjects =
         ["CuriousContraptions.tests/CuriousContraptions.tests.csproj", "tools/Coverage.Tests/Coverage.Tests.csproj",
          "tools/E2eRunner.Tests/E2eRunner.Tests.csproj", "tools/WorkerAotGuard.Tests/WorkerAotGuard.Tests.csproj",
-         "tools/BundleElements.Tests/BundleElements.Tests.csproj"];
+         "tools/BundleElements.Tests/BundleElements.Tests.csproj", "tools/CodeGate.Tests/CodeGate.Tests.csproj"];
 
     /// <summary>The root .editorconfig, key by key (comments and blank lines excluded).</summary>
     private static readonly string[] EditorConfig =
@@ -327,7 +326,7 @@ public sealed partial class CSharpStaticGateTests
         "[ui/WorkshopRunCommands.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(System.Func{CuriousContraptions.Gpu.WorkshopConnections,System.Nullable{System.ValueTuple{CuriousContraptions.Gpu.WorkshopConnections,System.Func{System.String}}}})",
         "[ui/WorkshopGpu.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction,CuriousContraptions.RefusedRequest)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
@@ -348,52 +347,9 @@ public sealed partial class CSharpStaticGateTests
 
     // ----- repository and compile inputs -------------------------------------------------------------------------
 
-    private static readonly string Root = FindRoot();
+    private static readonly string Root = RepositoryFiles.Root;
 
-    private static string FindRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "CuriousContraptions.slnx"))) return directory.FullName;
-        throw new InvalidOperationException("The repository root (CuriousContraptions.slnx) is not above the test output.");
-    }
-
-    // Build outputs, never repository inputs.
-    private static readonly string[] OutputDirectoryNames = ["bin", "obj", ".godot", "node_modules", "AppBundle", "TestResults"];
-
-    /// <summary>Every repository file: in a git checkout, tracked plus untracked-but-not-ignored files; in the hook's
-    /// index snapshot (no .git), every file except build outputs and nested repositories.</summary>
-    private static readonly IReadOnlyList<string> Files = RepositoryFiles();
-
-    internal static string[] RepositoryFiles()
-    {
-        if (!File.Exists(Path.Combine(Root, ".git")) && !Directory.Exists(Path.Combine(Root, ".git"))) return Walk(Root).ToArray();
-        var listed = Run("git", ["-C", Root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-        return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(path => File.Exists(Path.Combine(Root, path))).Distinct().ToArray();
-    }
-
-    private static IEnumerable<string> Walk(string directory)
-    {
-        foreach (var file in Directory.EnumerateFiles(directory))
-            yield return Path.GetRelativePath(Root, file).Replace('\\', '/');
-        foreach (var child in Directory.EnumerateDirectories(directory))
-        {
-            if (OutputDirectoryNames.Contains(Path.GetFileName(child), StringComparer.Ordinal) || Path.GetFileName(child) == ".git") continue;
-            if (File.Exists(Path.Combine(child, ".git")) || Directory.Exists(Path.Combine(child, ".git"))) continue;
-            foreach (var file in Walk(child)) yield return file;
-        }
-    }
-
-    private static string Run(string program, string[] arguments)
-    {
-        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {program}.");
-        var output = process.StandardOutput.ReadToEnd();
-        var errors = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0) throw new InvalidOperationException($"{program} {string.Join(' ', arguments)} failed: {errors}");
-        return output;
-    }
+    private static readonly IReadOnlyList<string> Files = RepositoryFiles.All();
 
     private static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
     private static string Relative(string fullPath) => Path.GetRelativePath(Root, fullPath).Replace('\\', '/');
@@ -531,8 +487,8 @@ public sealed partial class CSharpStaticGateTests
     }
 
     /// <summary>One Csc task run in a gate build's binary log: the project, the compiler command line (as tokens) and
-    /// the Sources items the task received.</summary>
-    private sealed record CscRun(string Binlog, string Project, string[] Arguments, string[] Sources)
+    /// the Sources items the task received. IsTest: the project was evaluated with IsTestProject=true.</summary>
+    private sealed record CscRun(string Binlog, string Project, bool IsTest, string[] Arguments, string[] Sources)
     {
         public string ProjectDirectory => Path.GetDirectoryName(Project) ?? "";
         public string ProjectName => Path.GetFileNameWithoutExtension(Project);
@@ -566,16 +522,18 @@ public sealed partial class CSharpStaticGateTests
     // Shared semantic seam: use the same real Csc sources, references, defines and options as the static gate.
     internal static IEnumerable<MatchingCompile> MatchingCompiles()
     {
-        foreach (var run in CscRuns.Value)
-        {
-            var arguments = CSharpCommandLineParser.Default.Parse(run.Arguments, run.ProjectDirectory, sdkDirectory: null);
-            var trees = run.Sources.Select(path => run.Resolve(path)).Distinct(StringComparer.Ordinal)
-                .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), arguments.ParseOptions, path));
-            var references = arguments.MetadataReferences.Select(reference =>
-                MetadataReference.CreateFromFile(run.Resolve(reference.Reference), reference.Properties));
-            yield return new(run.ProjectName, run.ProjectDirectory, arguments,
-                CSharpCompilation.Create(run.ProjectName, trees, references, arguments.CompilationOptions));
-        }
+        foreach (var run in CscRuns.Value) yield return Replay(run);
+    }
+
+    private static MatchingCompile Replay(CscRun run)
+    {
+        var arguments = CSharpCommandLineParser.Default.Parse(run.Arguments, run.ProjectDirectory, sdkDirectory: null);
+        var trees = run.Sources.Select(path => run.Resolve(path)).Distinct(StringComparer.Ordinal)
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), arguments.ParseOptions, path));
+        var references = arguments.MetadataReferences.Select(reference =>
+            MetadataReference.CreateFromFile(run.Resolve(reference.Reference), reference.Properties));
+        return new(run.ProjectName, run.ProjectDirectory, arguments,
+            CSharpCompilation.Create(run.ProjectName, trees, references, arguments.CompilationOptions));
     }
 
     private static string[] CommandLineTokens(string commandLine)
@@ -602,8 +560,11 @@ public sealed partial class CSharpStaticGateTests
         var runs = new List<CscRun>();
         var commandLines = new Dictionary<(int, int, int), (string Project, string CommandLine)>();
         var sources = new Dictionary<(int, int, int), string[]>();
+        var tests = new HashSet<string>(StringComparer.Ordinal);
         ReplayBuildLog(binlog, raised =>
         {
+            if (raised is Microsoft.Build.Framework.ProjectEvaluationFinishedEventArgs { ProjectFile: { } file, Properties: { } properties } && IsTestProject(properties))
+                tests.Add(file);
             if (raised.BuildEventContext is not { } context) return;
             var key = (context.NodeId, context.ProjectContextId, context.TaskId);
             if (raised is Microsoft.Build.Framework.TaskCommandLineEventArgs { TaskName: "Csc" } command)
@@ -616,10 +577,15 @@ public sealed partial class CSharpStaticGateTests
         {
             var directory = Path.GetDirectoryName(project) ?? "";
             var compiled = sources.GetValueOrDefault(key, []).Select(spec => Path.GetFullPath(Path.Combine(directory, spec))).ToArray();
-            runs.Add(new(binlog, project, CommandLineTokens(commandLine), compiled));
+            runs.Add(new(binlog, project, tests.Contains(project), CommandLineTokens(commandLine), compiled));
         }
         return runs;
     }
+
+    /// <summary>A binary log gives the evaluated properties as pairs of a name and a value.</summary>
+    private static bool IsTestProject(System.Collections.IEnumerable properties) =>
+        properties.Cast<System.Collections.DictionaryEntry>().Any(property => property is { Key: "IsTestProject", Value: string value } &&
+            value.Equals("true", StringComparison.OrdinalIgnoreCase));
 
     internal static void ReplayBuildLog(string binlog, Action<Microsoft.Build.Framework.BuildEventArgs> visit)
     {
@@ -702,11 +668,7 @@ public sealed partial class CSharpStaticGateTests
     /// <summary>Every type the schema declares, by name, read by the one schema reader from the one file the vendored project
     /// generates from.</summary>
     private static readonly Lazy<Dictionary<string, WireDeclarationKind>> SchemaTypes = new(() =>
-        SchemaTypesIn(File.ReadAllText(Path.Combine(Root, "schemas", "workshop_wire.fbs"))));
-
-    /// <summary>The declarations of one complete schema text, read by <see cref="WireSchemaText"/>, by name and kind.</summary>
-    internal static Dictionary<string, WireDeclarationKind> SchemaTypesIn(string schema) => WireSchemaText.Parse(schema).Declarations
-        .ToDictionary(declaration => declaration.Name, declaration => declaration.Kind, StringComparer.Ordinal);
+        WireSchemaText.SchemaTypesIn(File.ReadAllText(Path.Combine(Root, "schemas", "workshop_wire.fbs"))));
 
     /// <summary>S5 (M6): the rule for the sources one compile receives from a build output directory other than the SDK's and
     /// xUnit's own files. Only the vendored project may receive any, only from its own generation folder, each with the
@@ -858,7 +820,9 @@ public sealed partial class CSharpStaticGateTests
     ];
     private static bool IsPinnedRefPackAnalyzer(string analyzer, string project) =>
         File.Exists(analyzer) && IsPinnedRefPackIdentity(Path.GetRelativePath(NuGetRoot, analyzer).Replace('\\', '/'),
-            project, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(analyzer))));
+            project, PackageFileIdentity(analyzer));
+
+    private static string PackageFileIdentity(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
     private static bool IsPinnedRefPackIdentity(string path, string project, string sha256) =>
         RefPackCompiles.Contains(project, StringComparer.Ordinal) &&
@@ -1226,7 +1190,7 @@ public sealed partial class CSharpStaticGateTests
             case GeneratedWireCase.EnumVerify: sources[0] = (sources[0].Path, header + "namespace W { public enum Kind : uint { A, B } static public class KindVerify { } }"); break;
             case GeneratedWireCase.UnknownVerify: sources.Add((folder + "/CuriousContraptions/Wire/GhostVerify.cs", header + "namespace W { static public class GhostVerify { } }")); break;
         }
-        var violations = GeneratedWireViolations(project, folder, defines, sources, SchemaTypesIn(schemaText)).ToArray();
+        var violations = GeneratedWireViolations(project, folder, defines, sources, WireSchemaText.SchemaTypesIn(schemaText)).ToArray();
         if (expected is null) Assert.Empty(violations);
         else Assert.Contains(violations, violation => violation.Contains(expected, StringComparison.Ordinal));
     }
@@ -1240,11 +1204,11 @@ public sealed partial class CSharpStaticGateTests
         ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
         ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
         ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
-        ("ui/WorkshopConnections.cs", "Workshop.ChangeConnection"),
+        ("ui/WorkshopConnections.cs", "Workshop.ReconnectAsync"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
         ("ui/WorkshopLevels.cs", "Workshop.ChooseLevel"),("ui/WorkshopPuzzle.cs", "Workshop.ChangePrecisionAsync"),
-        ("ui/Workshop.cs", "Workshop.Click"), ("ui/Workshop.cs", "Workshop.DeleteSelected"), ("ui/Workshop.cs", "Workshop.UndoLastAsync"),
+        ("ui/Workshop.cs", "Workshop.Click"), ("ui/WorkshopChosenStrand.cs", "Workshop.DeleteSelected"), ("ui/Workshop.cs", "Workshop.UndoLastAsync"),
         // The bench placement proposal refuses with the typed rejection only (a plain ArgumentException is a defect there).
         // CaptureInstance is not listed: its ball capture's registry guards are defects, not refusals.
         ("ui/WorkshopBenchPlacement.cs", "WorkshopBenchPlacement.Propose"),
@@ -1610,7 +1574,7 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
         ["CuriousContraptions.web/PublishedSite.targets:AssemblePublishedSite"] = "e066845e262aa593d3e6df38c00784d59db972e41830fd2169207c44ecaf000a",
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "276f66bf5560614d5e15d04fe05109ef5da6ab42292edb76d682952ee705f9f7",
+        ["CuriousContraptions.web/PublishedSite.targets:DeepClean"] = "d15220998334748ed102c452981aad77f6510ec9e6aaaa53b89d0f458760662b",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
         // elements/elements.bundle.json, the only catalogue the game loads.
@@ -1872,6 +1836,8 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("CuriousContraptions.web/CuriousContraptions.web.csproj --nologo --no-restore --no-incremental -p:WasmBuildOnlyAfterPublish=true -p:TwoDogAutoImport=false $GATE -bl:$GATE_LOGS/web.binlog")]
     [InlineData("dotnet build tools/anvil/CheckStagedTests.cs --nologo -bl:$GATE_LOGS/check-staged-tests.binlog")]
     [InlineData("dotnet build tools/anvil/VerifyPolicy.cs --nologo -bl:$GATE_LOGS/verify-policy.binlog")]
+    // Directory.Build.props gives a build a compiler server only when it names one. Without the name each of some 200 compiler calls starts anew.
+    [InlineData("    timeout-minutes: 50\n    env:\n      SharedCompilationId: github-build\n      UseSharedCompilation: 'true'\n    steps:\n")]
     // CI compiles on every branch push and every pull request, not only on main.
     [InlineData("on:\n  push:\n    branches: ['**']\n  pull_request:\n")]
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>

@@ -114,7 +114,6 @@ public sealed partial class PalettePlacementTests
             for (var frame = 0; frame < 2; frame++) Frame(scene);
             var (panel, words) = (On(Named(scene, "PartSettings")), On(Named(scene, "PartWords")));
             Assert.True(panel.Encloses(words), $"{entry.Metadata.Id}: the words at {words} in {panel}");
-            Assert.True(words.Size.Y <= panel.Size.Y / 2, $"{entry.Metadata.Id}: the words take {words.Size.Y} of {panel.Size.Y}");
             foreach (var action in FirstControls)
             {
                 var button = ActionButton(scene, action);

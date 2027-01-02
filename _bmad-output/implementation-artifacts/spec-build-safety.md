@@ -44,6 +44,11 @@ This is the row "Tests, tools or build order only" of AGENTS.md. No compiled inp
 - In two scratch trees: with the network refused, the restore failed only on NuGet's audit (NU1900), and passed with the audit off. `npm ci` with `.npmrc` passed with and without the network.
 - `tools/lint/audit.ts` ran on a scratch tree: no known fault in either list. With the network refused it gave one warning with both reasons and ended with 0. The answers for a package with a known fault were taken from real ones: Newtonsoft.Json 12.0.1 and minimist 1.2.0.
 - On the changed tree, before the merge of `74edcf9e`: the strict builds without a warning, `tools/LifecycleContract` with 474 checks and 0 failures, and the maintainability gate passed.
+- On the tree merged with `e3e7204f`:
+  - With every web address refused, `npm ci --offline` and both restores with `--force` passed.
+  - The strict builds gave no warning, and `tools/LifecycleContract` made 474 checks with 0 failures.
+  - `VerifyPolicy.cs --coupling`: 6,832 dependencies, 0 violations, canary passed. Its fixtures: 78 passed.
+  - The chosen test classes, 75 in six test programs: Passed 2,494, Failed 0, Skipped 0. Chosen were all classes of the five tool test programs, and those of the game's tests that read a changed file, a build file or a `.ts` or `.js` file.
 
 # Later
 

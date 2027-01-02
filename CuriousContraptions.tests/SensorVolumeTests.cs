@@ -1376,7 +1376,7 @@ public sealed class SensorVolumeTests
     public void SensorsRunInsideTheTick()
     {
         var root = twodog.Engine.ResolveProjectDir();
-        var production = CSharpStaticGateTests.RepositoryFiles().Where(path => path.EndsWith(".cs", StringComparison.Ordinal) &&
+        var production = RepositoryFiles.All().Where(path => path.EndsWith(".cs", StringComparison.Ordinal) &&
             (path.StartsWith("CuriousContraptions.Simulation/", StringComparison.Ordinal) || path.StartsWith("engine/", StringComparison.Ordinal) ||
              path.StartsWith("CuriousContraptions.Abstractions/", StringComparison.Ordinal) ||
              path.StartsWith("CuriousContraptions.Bundle/", StringComparison.Ordinal))).ToList();

@@ -1,6 +1,6 @@
 <Project>
     <!-- The one version of every package that the C# projects use. A project names the package only; a version written there fails the
-         restore. The versions of 2dog stand in Directory.Build.props, because `2dog update` rewrites them there.
+         restore. A PackageDownload alone has its version in its project, as NuGet asks. The versions of 2dog stand in Directory.Build.props, because `2dog update` rewrites them there.
          All test programs use one version of the test framework, so tools/TestRound reads the same listing and report from each. -->
     <PropertyGroup>
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>

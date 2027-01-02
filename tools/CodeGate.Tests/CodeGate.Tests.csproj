@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests that read the compiler logs and the sources. They start no Workshop, so the check of a commit needs none of Godot's imported
+       files. 2dog.xunit therefore stays out of this project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>CuriousContraptions.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Scores the cognitive complexity of the recorded compiles (CSharpStaticGateTests.Complexity.cs). Downloaded only: nothing compiles with it.
+         NuGet takes the version of a download from here and not from Directory.Packages.props. -->
+    <PackageDownload Include="SonarAnalyzer.CSharp" Version="[10.38.0.16364]" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="CuriousContraptions.Abstractions.PortId" Alias="PortId" />
+    <Using Include="CuriousContraptions.Abstractions.PortRole" Alias="PortRole" />
+    <Using Include="CuriousContraptions.Abstractions.ColliderShapeKind" Alias="ColliderShapeKind" />
+  </ItemGroup>
+  <!-- The SDK's own Roslyn parses the sources, and the SDK's own MSBuild reads the format of the binary logs. -->
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Build"><HintPath>$(MSBuildSDKsPath)/../Microsoft.Build.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Build.Framework"><HintPath>$(MSBuildSDKsPath)/../Microsoft.Build.Framework.dll</HintPath></Reference>
+    <Reference Include="Microsoft.NET.StringTools"><HintPath>$(MSBuildSDKsPath)/../Microsoft.NET.StringTools.dll</HintPath></Reference>
+  </ItemGroup>
+  <!-- Used by the tests of both projects. -->
+  <ItemGroup>
+    <Compile Include="../../CuriousContraptions.tests/FinishedProcess.cs" Link="FinishedProcess.cs" />
+    <Compile Include="../../CuriousContraptions.tests/OutsideGitHooks.cs" Link="OutsideGitHooks.cs" />
+    <Compile Include="../../CuriousContraptions.tests/PlainWords.cs" Link="PlainWords.cs" />
+    <Compile Include="../../CuriousContraptions.tests/ProductionSourceRoots.cs" Link="ProductionSourceRoots.cs" />
+    <Compile Include="../../CuriousContraptions.tests/RefusedLoads.cs" Link="RefusedLoads.cs" />
+    <Compile Include="../../CuriousContraptions.tests/RepositoryFiles.cs" Link="RepositoryFiles.cs" />
+    <Compile Include="../../CuriousContraptions.tests/WireSchemaText.cs" Link="WireSchemaText.cs" />
+    <Compile Include="../../CuriousContraptions.tests/WireTool.cs" Link="WireTool.cs" />
+    <Content Include="../../CuriousContraptions.tests/xunit.runner.json" Link="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../CuriousContraptions.csproj" />
+    <ProjectReference Include="../../CuriousContraptions.Abstractions/CuriousContraptions.Abstractions.csproj" />
+    <ProjectReference Include="../../CuriousContraptions.FlatBuffers/CuriousContraptions.FlatBuffers.csproj" />
+  </ItemGroup>
+</Project>

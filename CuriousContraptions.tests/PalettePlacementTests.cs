@@ -859,7 +859,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     private static VBoxContainer Choices(Workshop scene) =>
-        Assert.Single(Descendants<VBoxContainer>(scene), panel => panel.Name == "ConnectionChoices");
+        Assert.Single(Descendants<VBoxContainer>(scene), panel => panel.Name == "SettingsList");
     private static Button PaletteButton(Workshop scene, PartId part) =>
         Assert.Single(Descendants<Button>(scene), button =>
             button.HasMeta("part_kind") && button.GetMeta("part_kind").AsString() == part.Value);
@@ -889,10 +889,28 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         using var input = new InputEventKey { Keycode = Key.Escape, Pressed = true };
         return Input(scene, input);
     }
+    /// <summary>Chooses a part as the player does: where a strand lies in front of its middle, a further click there goes on to the part.</summary>
     private static List<Exception> Select(Workshop scene, MachinePart part)
     {
         Assert.Empty(Cancel(scene));
-        return Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(part.GlobalPosition));
+        var middle = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(part.GlobalPosition);
+        var escaped = Click(scene, middle);
+        if (!scene.World.Construction.Connections.Any(link => link.Source == part.AuthoredId || link.Target == part.AuthoredId)) return escaped;
+        LetGo();
+        escaped.AddRange(Click(scene, middle));
+        for (var strands = 0; strands < 4 && SaysStrand(); strands++)
+        {
+            LetGo();
+            escaped.AddRange(Click(scene, middle));
+        }
+        return escaped; // The part is held, as after one press.
+
+        bool SaysStrand() => Status(scene).EndsWith("Delete or Remove takes it away.", StringComparison.Ordinal);
+        void LetGo()
+        {
+            using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = middle };
+            scene._Input(release);
+        }
     }
     private static List<Exception> Apply(Workshop scene, GpuBodyId owner, InstanceParameterCollection parameters)
     {
@@ -2853,17 +2871,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
-        // Control: a part whose package declares no run-time control (the Bumper) offers no supply toggle while Running, only its
-        // disabled build editor.
+        // Control: a part whose package declares no run-time control (the Bumper) offers no button for its settings while Running.
         var (bumper, _) = BenchScene(new PartId("bumper"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(bumper));
             Phase(bumper, WorkshopSimulationPhase.Running);
             Refresh(bumper);
-            var buttons = Descendants<Button>(Choices(bumper)).ToArray();
-            Assert.True(Assert.Single(buttons, button => button.Text == "Settings").Disabled);
-            Assert.DoesNotContain(buttons, button => button.Text.Contains("supply", StringComparison.Ordinal));
+            Assert.Empty(Descendants<Button>(Choices(bumper)));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(bumper); }
@@ -4882,7 +4897,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Action(scene, "Remove");
                 break;
             case CappedEditorAction.Connect:
-                _ = scene.ChangeConnectionAsync(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical), true); // The answer may come later.
+                _ = scene.LayStrand(new(source, new("Supply"), receiver, new("PowerIn"), WorkshopConnectionDomain.Electrical)); // The answer may come later.
                 break;
             case CappedEditorAction.Atmosphere:
                 SelectVacuum(scene);

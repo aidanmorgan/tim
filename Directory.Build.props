@@ -9,7 +9,7 @@
 
     <!-- No build uses the compiler server that all builds of a computer share by default: on 1 January 2027 a broken one wrote programs
          for five worktrees that could not start. A build may have a server when it names one of its own and ends it, as
-         tools/lint/check-tools.ts does. -->
+         tools/lint/check-tools.ts does, or when the server ends with its machine, as in .github/workflows/pages.yml. -->
     <PropertyGroup Label="No shared compiler" Condition="'$(SharedCompilationId)' == ''">
         <UseSharedCompilation>false</UseSharedCompilation>
     </PropertyGroup>

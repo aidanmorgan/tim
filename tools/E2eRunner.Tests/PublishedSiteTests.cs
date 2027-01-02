@@ -20,6 +20,7 @@ public sealed partial class PublishedSiteTests : IDisposable
         File.WriteAllText(Path.Combine(_directory, "site.proj"), $"""
             <Project>
               <PropertyGroup><WasmAppDir>{_directory}/bundle</WasmAppDir><PublishedSite>{Site}</PublishedSite></PropertyGroup>
+              <Target Name="Clean" />
               <Import Project="{TestRepository.Root}/CuriousContraptions.web/PublishedSite.targets" />
             </Project>
             """);
@@ -27,11 +28,16 @@ public sealed partial class PublishedSiteTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
+    private async Task RunTargetAsync(string target)
+    {
+        var run = await Processes.RunAsync("dotnet", ["msbuild", Path.Combine(_directory, "site.proj"), "-t:" + target, "-nologo", "-nodeReuse:false"]);
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+    }
+
     /// <summary>Publishes and returns the site's files, with the build's own folder named "build".</summary>
     private async Task<string[]> PublishAsync()
     {
-        var run = await Processes.RunAsync("dotnet", ["msbuild", Path.Combine(_directory, "site.proj"), "-t:AssemblePublishedSite", "-nologo", "-nodeReuse:false"]);
-        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        await RunTargetAsync("AssemblePublishedSite");
         return [.. Directory.EnumerateFiles(Site, "*", SearchOption.AllDirectories)
             .Select(file => BuildFolder().Replace(Path.GetRelativePath(Site, file).Replace('\\', '/'), "build/")).Order(StringComparer.Ordinal)];
     }
@@ -72,5 +78,17 @@ public sealed partial class PublishedSiteTests : IDisposable
 
         Assert.Equal(["404.html", "build/_framework/dotnet.js", "build/godot.wasm", "index.html", "workshop-isolation-worker.js"], await PublishAsync());
         Assert.NotEqual(first, Assert.Single(Directory.GetDirectories(Site)));
+    }
+
+    // Defect: a check that compiles the web project from scratch (--no-incremental cleans first) deletes the site that is being played.
+    [Fact]
+    public async Task ACleanKeepsThePublishedSiteAndRemovesTheBundleItWasMadeFrom()
+    {
+        await PublishAsync();
+
+        await RunTargetAsync("Clean");
+
+        Assert.True(File.Exists(Path.Combine(Site, "index.html")), "The published site is gone.");
+        Assert.False(Directory.Exists(Path.Combine(_directory, "bundle")), "The bundle is still there.");
     }
 }

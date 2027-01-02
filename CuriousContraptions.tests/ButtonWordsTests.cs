@@ -242,10 +242,10 @@ public sealed partial class PalettePlacementTests
             .Concat(Enum.GetValues<PlacementRefusal>().Where(refusal => refusal != PlacementRefusal.None).Select(WorkshopBenchPlacement.RefusalMessage))
             .Concat(ConnectionAdmissionTests.Causes.Select(cause => ConnectionCauses.Text(cause.Data)))
             .Concat(PuzzleCatalogue.Playable.Select(lesson => PuzzleCatalogue.Presentation(lesson).Task))
-            .Concat(WorkshopUiFailureTests.RefusedLoads().Select(refusal => WorkshopRejectionWords.OfThrown(refusal, RefusedRequest.Load) + " Your machine stays as it is."))
+            .Concat(RefusedLoads.All("Compiled identity storage is exhausted.").Select(refusal => WorkshopRejectionWords.OfThrown(refusal, RefusedRequest.Load) + " Your machine stays as it is."))
             .Concat([
                 WorkshopRejectionWords.FixedPart, WorkshopRejectionWords.NoMoreOfThese, WorkshopRejectionWords.MachineFull,
-                WorkshopRejectionWords.NothingToSet, WorkshopRejectionWords.ChooseMovable,
+                WorkshopRejectionWords.NothingToSet, WorkshopRejectionWords.ChooseMovable, WorkshopRejectionWords.ChooseToRemove,
                 "Nothing at this depth can be joined by a power wire yet. Put down Exactly one gate and Repeating clock first.",
                 "The rope was too short for this and is longer now. The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.",
                 "The rope ends loose at Pulley. Click Pulley to go on.",

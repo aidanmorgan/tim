@@ -359,7 +359,7 @@ public partial class Workshop : Node3D
         (_paletteScroll, _detailScroll) = (Scrolling("PartsScroll", _palette), Scrolling("PartSettings", _partDockContents));
         _partsPanel = Panel("PartsPanel", _paletteScroll, _detailScroll);
         MakePartWords();
-        _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; _partDockContents.AddChild(_connectionChoices);
+        _settingsList = new VBoxContainer { Name = "SettingsList" }; _partDockContents.AddChild(_settingsList);
         _cancelButton = WordButton("Cancel / deselect", HearEscape);
         _cancelButton.Visible = false;
         _partDockContents.AddChild(_cancelButton);
@@ -467,10 +467,10 @@ public partial class Workshop : Node3D
     {
         EndGizmo(false);
         if (part?.AuthoredId != _selected?.AuthoredId) _rotationGizmo.Show(PartHandles.None); // The handles belong to the part they were chosen for.
-        _selected = part;
+        (_selected, _strand, _lastClick) = (part, null, null);
         ShowRing();
-        RefreshConnectionChoices();
-        SayPart(part);
+        RefreshSettingsList();
+        SayChosen();
         if (part == null) return;
         _openingWords = null;
         if (!_inRun) SetLayer(part.Position.Z);
@@ -507,8 +507,8 @@ public partial class Workshop : Node3D
         if (mouse.ButtonIndex == MouseButton.Left)
         {
             if (!mouse.Pressed) { _dragging = _lifting = false; ReleaseWithTool(mouse.Position); }
-            else if (Builds && _tools.Taken is { } domain) PressWithTool(mouse.Position, domain);
-            else if (_inRun) Select(PartAt(AimAt(mouse.Position)));
+            else if (ToolInUse is { } domain) PressWithTool(mouse.Position, domain);
+            else if (_inRun) ChooseAt(AimAt(mouse.Position));
             else Click(mouse.Position);
         }
     }
@@ -567,38 +567,48 @@ public partial class Workshop : Node3D
         {
             // It waited behind a Run, and was to place something.
             if (!atOnce && (builds || !_inRun)) ShowBuildActionRefusal(ReturnToBuilding);
-            else if (_inRun) Select(PartAt(aim));
+            else if (_inRun) ChooseAt(aim);
             return true;
         }
-        if (_tool is null && atOnce && _rotationGizmo.Begin(_camera, screen, _selected is { } held ? Lowest(held) : 0f))
-        {
-            _dragging = _lifting = _orbiting = false;
-            _status.Text = _rotationGizmo.Shown switch
-            {
-                PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
-                PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
-                PartHandles.Turn => "Drag to turn. Shift snaps; Escape cancels.",
-                PartHandles.None or _ => throw new System.Diagnostics.UnreachableException($"Handles of the kind {_rotationGizmo.Shown} cannot be dragged.")
-            };
-            return true;
-        }
+        if (_tool is null && atOnce && TakesHandle(screen)) return true;
         if (_tool is { } tool)
         {
             if (Remaining(tool).Exhausted) { Refuse(WorkshopRejectionWords.NoMoreOfThese); return true; }
             return await ClickedPlace(tool, aim) is not { } composed || await PlaceAsync(tool, composed, _preview?.Dimensions);
         }
-        var hadPart = _selected is not null;
-        Select(PartAt(aim));
-        if (hadPart || _selected is not null) SayWhatCanBeDone(); // A press on the empty bench with nothing chosen says nothing new.
-        if (_selected is not { Locked: false }) return true;
-        if (!atOnce) { if (lifts == _lifts) SayNotDone(WorkshopRejectionWords.StillWorking); return true; }
-        _dragging = true;
-        _dragMoved = false;
-        _dragPressScreen = screen;
+        if (!atOnce || !OpensPress(aim)) ChooseAndTakeHold(aim, lifts, atOnce);
+        return true;
+    }
+    /// <summary>Chooses what is there. A part that can be moved goes along with the pointer, when the press did not have to wait.</summary>
+    private void ChooseAndTakeHold(BenchAim aim, int lifts, bool atOnce)
+    {
+        var hadChosen = _selected is not null || _strand is not null;
+        ChooseAt(aim);
+        if (hadChosen || _selected is not null) SayWhatCanBeDone(); // A press on the empty bench with nothing chosen says nothing new.
+        if (_selected is not { Locked: false }) return;
+        if (atOnce) TakeHold(_selected, aim.At);
+        else if (lifts == _lifts) SayNotDone(WorkshopRejectionWords.StillWorking);
+    }
+    /// <summary>Whether a handle of the chosen part is there; it then goes along with the pointer.</summary>
+    private bool TakesHandle(Vector2 screen)
+    {
+        if (!_rotationGizmo.Begin(_camera, screen, _selected is { } held ? Lowest(held) : 0f)) return false;
+        _dragging = _lifting = _orbiting = false;
+        _status.Text = _rotationGizmo.Shown switch
+        {
+            PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
+            PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
+            PartHandles.Turn => "Drag to turn. Shift snaps; Escape cancels.",
+            PartHandles.None or _ => throw new System.Diagnostics.UnreachableException($"Handles of the kind {_rotationGizmo.Shown} cannot be dragged.")
+        };
+        return true;
+    }
+    /// <summary>The part, chosen by a press at this place, now goes along with the pointer.</summary>
+    private void TakeHold(MachinePart part, Vector2 screen)
+    {
+        (_dragging, _dragMoved, _dragPressScreen) = (true, false, screen);
         StopSearch();
-        GrabSelected(_selected, screen);
-        _depth = new(_selected.Position.Z);
-        return await ChangeDepth(0);
+        GrabSelected(part, screen);
     }
     /// <summary>False when the part could not be placed.</summary>
     internal async Task<bool> PlaceAsync(PartId chosen, ComposedPlacement composed, Vector3? dimensions = null)
@@ -689,26 +699,6 @@ public partial class Workshop : Node3D
         SetLayer(depth);
         return true;
     }
-    private void DeleteSelected()
-    {
-        _tools.LetGo();
-        var atOnce = _line.IsEmpty;
-        AskToBuild(() => DeleteAsync(atOnce));
-    }
-    private async Task<bool> DeleteAsync(bool atOnce)
-    {
-        if (_selected is not { Locked: false } chosen)
-        {
-            // Behind another press it may be gone already, as after a double tap.
-            if (atOnce || _selected is not null) Refuse(WorkshopRejectionWords.ChooseMovable);
-            return true;
-        }
-        var id = chosen.AuthoredId;
-        var previous = World.Construction;
-        CancelPosePreview();
-        Select(null);
-        return await SubmitUndoableConstruction(previous, previous.WithoutInstance(id));
-    }
 
     /// <summary>Whether the player is building and has not asked for a Run either.</summary>
     private bool BuildsUnasked => Builds && !IsMachineShown;
@@ -737,7 +727,7 @@ public partial class Workshop : Node3D
         }
         RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
-        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets);
+        _status.Text = exchange is { } over ? $"Undone: {over.By}." : UndoWords.Of(undone, World.Construction, TitleOf, Sockets, link => StrandOf(link).Whole);
         return true;
     }
     private async Task<bool> SendRunAsync()

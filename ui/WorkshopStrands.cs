@@ -75,7 +75,7 @@ public partial class Workshop
 
     private void RefreshStrands()
     {
-        var taken = Builds ? _tools.Taken : null;
+        var taken = ToolInUse;
         if (_tools.Held is { } start && !World.Parts.Any(part => part.AuthoredId == start.Part)) _tools.LetGo();
         if (_reason is { } reason && _pointer.DistanceTo(reason.Pointer) > ReasonStays) _reason = null;
         PlaceMarks(taken);
@@ -104,7 +104,7 @@ public partial class Workshop
         if (_underPointer.For != pointer) _underPointer = (pointer, turns ? MarkAt(_pointer, _markPlaces) ?? default : TakenAt(AimAt(_pointer), _markPlaces));
         var place = _underPointer.Place;
         if (place.Target == BenchTarget.Point) return new(place.Index, _marks[place.Index].Sockets is [var only] ? only : null);
-        if (place.Part is not { } part || PointTakenOn(part) is not { } point) return null;
+        if (_pointedStrand is not null || place.Part is not { } part || PointTakenOn(part) is not { } point) return null;
         var mark = _marks.Select((row, index) => (row, index)).Where(row => row.row.Sockets.Contains(point)).Select(row => (int?)row.index).FirstOrDefault();
         return new(mark, point);
     }
@@ -225,9 +225,6 @@ public partial class Workshop
         foreach (var part in World.Parts) part.SetOpacity(OpacityOf(part));
     }
 
-    /// <summary>A strand is pale while another kind's tool is taken.</summary>
-    private float StrandOpacity(WorkshopConnectionDomain domain) => Builds && _tools.Taken is { } taken && taken != domain ? UnusedOpacity : 1f;
-
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
     private void PaintHand(AimedPoint? aimed)
     {
@@ -259,8 +256,20 @@ public partial class Workshop
     private void PressWithTool(Vector2 at, WorkshopConnectionDomain domain)
     {
         _strandBegan = null;
-        var press = TakenAt(AimAt(at), _markPlaces);
-        if (press.Target == BenchTarget.Bench) PutStrandAway(domain);
+        var aim = AimAt(at);
+        var press = TakenAt(aim, _markPlaces);
+        if (press.Target != BenchTarget.Point && _tools.Held is null && TakenByClick(aim) is not null)
+        {
+            _tools.LetGo();
+            ChooseAt(aim);
+            return;
+        }
+        if (_strand is not null)
+        {
+            Select(null);
+            SayWhatCanBeDone();
+        }
+        if (press.Target == BenchTarget.Bench) PressBenchWithTool(aim, domain);
         else if (_tools.Held is { } held)
         {
             if (IsWhereItBegins(held, press)) _strandBegan = at; // From here it can be dragged as well as clicked on.
@@ -273,6 +282,12 @@ public partial class Workshop
             if (points.Length > 0) BeginAt(points, at, domain);
             else Refuse(WhyNone(press.Part!, domain), at);
         }
+    }
+
+    /// <summary>A press on the free bench puts the strand in hand away. With nothing in hand it can be meant for a strand of another kind.</summary>
+    private void PressBenchWithTool(BenchAim aim, WorkshopConnectionDomain domain)
+    {
+        if (!PutStrandAway(domain) && OtherKindAt(aim, domain) is { } other) Refuse(ConnectionKinds.OtherKind(other.Domain, domain), aim.At);
     }
 
     private void Begin(ConnectionEnd start, Vector2 at, WorkshopConnectionDomain domain)
