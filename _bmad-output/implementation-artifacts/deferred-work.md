@@ -1548,14 +1548,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### A wall of thirty thin Dominoes runs slowly until it sleeps (random machines, 1 January 2027)
 
 - **source:** the closing measurement of ENGINE-RANDOM-MACHINES, with the Domino of `594d2c55` ([R12 and R14](run-logs/spec-engine-random-machines.md)).
-- **summary:** thirty thin Dominoes laid as a wall stand, where the thick ones fall. Until they sleep, after about 1.4 s, a tick takes 710 to 790 million instructions on average (Debug) and 1,900 to 2,320 at worst. A player would see the game run slowly for that time.
-- **how much is too much is an assumption:** 160 million a tick is taken as what the browser manages in 8.3 ms. It comes from the older note that 38 to 63 million are about 2 to 3 ms, and no run in Chrome has confirmed it.
-- **what a player usually builds stays below it:** a chain of 20 that a ball knocks over, and towers and walls of 6, 10 and 15 that lie. None has a tick above 97 million ([table](run-logs/spec-engine-random-machines.md)).
+- **summary:** thirty thin Dominoes laid as a wall stand, where the thick ones fall. Until they sleep, after about 1.4 s, a tick takes 710 to 790 million instructions on average (Debug) and 1,900 to 2,320 at worst. In Chrome the first 1.4 s of the Run take about 11 to 12 s of real time, at 0.05 to 0.17 of real time for most of it, and after that the wall keeps real time (three runs, 2 January 2027, Release build of `dd26ff00`, load average of the Mac 23 to 55). The page says "Running slowly" meanwhile. What a quiet Mac does was not measured.
+- **first acceptance figure of the next solver slice:** this wall in Chrome. To repeat it, serve a Release bundle with `tools/Preview`, copy [the script](evidence-random-machines/chrome.ts.txt) to `.tools/chrome-pace/chrome.ts` and run `npx --yes --package=tsx@4.23.15 tsx .tools/chrome-pace/chrome.ts http://127.0.0.1:<port>/ 25 .tools/chrome-pace/out _bmad-output/implementation-artifacts/evidence-random-machines/wall_live.save`. It prints the speed of each second. `wallhit10.save` beside it is the wall of 10 that a ball hits.
+- **160 million a tick was too high a limit:** it was assumed to be what the browser manages in 8.3 ms. The wall of 10 that is hit stays below 106 apart from short stretches, and still fell to 0.7 to 0.9 of real time on the loaded Mac.
+- **what a player usually builds is cheaper:** a chain of 20 that a ball knocks over, and towers and walls of 6, 10 and 15 that lie. None has a tick above 97 million ([table](run-logs/spec-engine-random-machines.md)). The chain and the wall and tower of 10 keep real time in Chrome.
 - **a wall of 10 that a ball hits stays awake** (15 s watched from three starts with these names and with the old ones, 30 s with these), and goes on costing 42 to 106 million a tick, with single stretches of 5 to 7 ticks above 160. The wall lies still. The ball rests against it and turns on its place at 3 to 10 mrad/s, which the rest rule counts as moving. That is [ENGINE-SPIN-REST](../planning-artifacts/epics.md).
 - **cause of the big wall, traced in part:** Dominoes that lie flat on each other touch in far more points than are needed to hold them, and the solver changes the set that carries again and again. The measurements are in [ENGINE-SOLVER-STALL](#engine-solver-stall), under "the chosen set of contacts turns over". Why the set changes is not proven.
 - **what the slice did about it:** the contacts of two boxes keep their names while the boxes rock. Before, a tick renamed 188 points on average in this wall, now 12. That takes a part of the cost away: 950 to 1,370 million a tick before, 710 to 790 now.
 - **also seen:** in the first second the eight walls stand up to 2.3 mm out of their plane (live engine 2.4 mm), and 0.6 mm with the friction memory of `45f80d48`. That part belongs to [ENGINE-SOLVER-STALL](#engine-solver-stall).
-- **owner:** an engine slice of its own, next in line (coordinator, 1 January 2027). The thin Domino is published before it if Chrome shows that the chain and the walls of up to ten run in about real time.
+- **owner:** an engine slice of its own, next in line (coordinator, 1 January 2027). The thin Domino is published before it, on the condition that the chain and the walls of up to ten run in about real time in Chrome. The coordinator took the figures above as meeting it (2 January 2027): at 0.7 to 0.9 a player sees a slightly slow Run.
 - **status:** open.
 
 <a id="rim-in-corner-awake"></a>
@@ -2080,23 +2081,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **to win the time back:** an incremental build takes 7 to 36 s longer without a server ([measured](spec-quick-commit-check.md)). A server for each worktree, named through `SharedCompilationId`, can be tried when the cause is known, or what such servers cost in memory: the one of a commit check took up to 2.9 GB.
 - **owner:** unassigned.
 - **status:** open.
-
-<a id="preview-crashes-on-a-used-port"></a>
-
-### Preview crashes when its port is in use (the quick commit check, 1 January 2027)
-
-- **source:** the crash reports of macOS at 22:00, 22:52 and 23:46, four for each whole run of `E2eRunner.Tests`.
-- **summary:** `tools/Preview` does not catch that its port is in use, so .NET aborts it (SIGABRT) and macOS writes a crash report. Two tests of `IdentityTests` start it that way on purpose: `PortHeldByAForeignListenerRefusesAfterThreeAttempts` three times and `LostPortIsRetriedOnANewPort` once.
-- **effect:** the runner answers as it should. The reports look like faults of somebody's work, and each costs processor time. The commit check does not run these tests.
-- **status:** closed by [commit-check-3](spec-commit-check-3.md): Preview names the used port on its error stream and ends with exit code 3; the two tests stay as they were.
-
-<a id="merge-hook-staged-files"></a>
-
-### A file staged during the merge hook goes into the merge unchecked (the quick commit check, 2 January 2027)
-
-- **source:** the blind review of `12f5b67a`, which found the same gap in `pre-commit`; seen in `pre-merge-commit` by reading.
-- **summary:** the merge hook copies the index before its checks, and Git reads the index again after the hook. `pre-commit` now refuses a commit when the staged files have changed; `pre-merge-commit` does not.
-- **status:** closed without a change: it does not happen. Tried with Git 2.98.0 in scratch repositories, with a hook that stages a new file: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`, the merge commit never held the file. Git writes the merge's files down before the hook. The late file stays staged, and the next commit checks it.
 
 <a id="godot-exporter-crash"></a>
 

@@ -195,7 +195,7 @@ Both reviewers failed `8a43ad68` for the cost of the thin Domino wall. The trace
 | Old names | 950 to 1,369 | 2,383 to 2,968 | 173 to 232 |
 | Lasting names | 712 to 791 | 1,902 to 2,322 | 172 to 173 |
 
-**What Domino machines cost** with the lasting names, three starts each, in million instructions a tick. 160 is assumed to be what the browser manages in the 8.3 ms of a tick; no run in Chrome has confirmed it.
+**What Domino machines cost** with the lasting names, three starts each, in million instructions a tick. 160 was assumed to be what the browser manages in the 8.3 ms of a tick; Chrome showed later that this is too high (R16).
 
 | Machine | Thin: ticks until rest | Thin: mean | Thin: worst | Thick: ticks until rest | Thick: mean | Thick: worst |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -289,3 +289,24 @@ No bridge sags or falls. A hinge that is open by a millimetre for a tick does no
 - **Finding classes that came back:** a limit measured by a quantity that it is meant to limit (the allowance), and state kept from the substep before without asking whether its reason still holds (both friction faults).
 - **Defects left unresolved:** ENGINE-LOADED-KICK, with its seeds, in [deferred work](../deferred-work.md#engine-loaded-kick).
 - **Capabilities found missing late:** none. ENGINE-SPIN-REST was already a story.
+
+## R16 The merged build in Chrome (`dd26ff00`, 2 January 2027)
+
+**Checks on `dd26ff00`,** the merge of the rope groove (`539f6b3a`):
+
+- Coupling: 0 violations (contract 6881, model 9, intrusive 0), canary passed.
+- Release build made. Pack check: the exported pack holds every file its catalogue names and nothing from outside the game's folders.
+- `RopeLinedUpTests`, `RopeWheelRunTests`, `RopeWheelPlaneTests`, `RopeGuideTests`, `RopeTests` and `VisibleSolidColliderTests`, run because Weights at flanks and cheeks now share their loads: 387 passed, 0 failed, 0 skipped. No bound was changed.
+
+**Seconds of the Run per second of real time.** Release build served locally, headless Chrome, load average of the Mac 23 to 55 on 16 cores, because other lanes were building. A quiet Mac was not measured.
+
+| Machine | Runs | Speed |
+| --- | --- | --- |
+| Chain of 20 Dominoes that a Basketball knocks over (all fall) | 1 | 1.0 |
+| Lying wall of 10, tower of 10 | 1 each | 1.0 |
+| A Weight that swings on a rope over a Pulley; two Weights over a Pulley | 1 each | 1.0 |
+| Wall of 10 hit by a Bowling ball | 4 | first second 1.0, then mostly 0.7 to 0.9, lowest 0.54; in three of them still about 0.75 after 25 s, in the one of 15 s back at 1.0 |
+| Wall of 30 (`wall_live`) | 3 | 0.05 to 0.17 for most of the first 11 to 12 s, in which 1.4 s of the Run pass; then 1.0 |
+
+- **The wall of 30 is slow for longer than was thought.** The page says "Running slowly" meanwhile. It is a known limit and the first acceptance figure of the next solver slice; the saves and the script are [kept](../evidence-random-machines/chrome.ts.txt), and [the entry](../deferred-work.md#thin-wall-cost) says how to repeat it.
+- **The hit wall stays awake** because its ball turns on its place (ENGINE-SPIN-REST). The coordinator took its speed as about real time.

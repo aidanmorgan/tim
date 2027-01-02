@@ -114,7 +114,7 @@ Over 30 s, averaged over eight walls with two starts each, the figures are 30, 1
 
 **With the lasting contact names** the wall of thirty costs 710 to 790 million a tick until it sleeps after 1.4 s, for 950 to 1,370 with the old names, three starts each. Most of the cost is left. It comes from the solver, which has far more contacts than it needs and changes the chosen ones again and again; why is not proven ([entry](deferred-work.md#thin-wall-cost)). It is a known limit, and an engine slice of its own follows.
 
-**What a player usually builds of thin Dominoes stays cheap.** A chain of 20 that a ball knocks over, and lying towers and walls of 6, 10 and 15, have no tick above 97 million instructions. A wall of 10 that a ball hits lies still but never sleeps, because the ball turns on its place against it (ENGINE-SPIN-REST, as with the old names). It costs 42 to 106 million a tick for as long as the Run lasts. Whether that is fast enough in the browser is still to be measured in Chrome ([R14](run-logs/spec-engine-random-machines.md)).
+**What a player usually builds of thin Dominoes stays cheap.** A chain of 20 that a ball knocks over, and lying towers and walls of 6, 10 and 15, have no tick above 97 million instructions. A wall of 10 that a ball hits lies still but never sleeps, because the ball turns on its place against it (ENGINE-SPIN-REST, as with the old names). It costs 42 to 106 million a tick for as long as the Run lasts. In Chrome, on a loaded Mac, the chain and the standing wall and tower of 10 keep real time, and the wall that is hit runs at mostly 0.7 to 0.9 of it. The coordinator accepts that as about real time ([R16](run-logs/spec-engine-random-machines.md)).
 
 ## What must hold
 
@@ -148,7 +148,7 @@ Over 30 s, averaged over eight walls with two starts each, the figures are 30, 1
 
 - **Weak kicks under a load** ([ENGINE-LOADED-KICK](deferred-work.md#engine-loaded-kick)). In 11 of the 12 kicks that seemed dead the ball did not press the kicker, so nothing was due. Three scenes of the old probe and seed 35 pay a part only, because a group with a kick is solved at most twice.
 - **Friction is still remembered along two directions that can change places**, and the exact solver stalls on an almost straight bridge. The cure of the first waits on the second, three attempts at which were dropped ([ENGINE-SOLVER-STALL](deferred-work.md#engine-solver-stall)).
-- **Heaps of balls often stay awake** ([entry](deferred-work.md#heap-stays-awake)), and **a wall of thirty thin Dominoes runs slowly for its first 1.4 s** ([entry](deferred-work.md#thin-wall-cost)).
+- **Heaps of balls often stay awake** ([entry](deferred-work.md#heap-stays-awake)), and **a wall of thirty thin Dominoes runs slowly at first**: in Chrome on a loaded Mac its first 1.4 s take about 11 to 12 s, then it keeps real time ([entry](deferred-work.md#thin-wall-cost)).
 - **A standing Weight in a corner can stay awake**, where the floor ends exactly at the walls: 23 of 360 directions (`83014abf`, with `45f80d48`), on the live engine 36. Nothing of it shows. The cause is the contact of a cylinder with a box's edge ([entry](deferred-work.md#cylinder-deep-in-a-solid)).
 - **Recorded, not repaired:** [wheels go deep into a corner](deferred-work.md#wheel-depth-in-corner), [parts on their rim stay awake in a corner](deferred-work.md#rim-in-corner-awake), [second solves that change nothing](deferred-work.md#second-push-moves-nothing).
 - **Not touched:** the burst of 120 balls, a cylinder against a box edge, the measuring of askew boxes.
