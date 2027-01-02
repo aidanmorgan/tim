@@ -204,7 +204,7 @@ public sealed partial class CommitHooksTests : IDisposable
         scene.Answer("oxlint", $"cd '{repository}'; touch late.ts; git add late.ts; echo \"$clean\"");
         await GitAsync("merge", "--no-edit", "good-branch");
         Assert.Equal("good.ts\n", await GitAsync("ls-tree", "--name-only", "HEAD", "good.ts", "late.ts"));
-        Assert.Equal("late.ts\n",await GitAsync("diff", "--cached", "--name-only"));
+        Assert.Equal("late.ts\n", await GitAsync("diff", "--cached", "--name-only"));
     }
 
     /// <summary>Git runs no hook for a cherry-pick, so the push is where it is caught. The working tree does not matter, nor the branch.</summary>

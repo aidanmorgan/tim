@@ -1,5 +1,5 @@
 ---
-title: 'The test round reads the error event, and a merge is proven to hold only what was checked'
+title: 'The test round reads the error event, and no file staged during its check enters a merge'
 type: 'chore'
 created: '2027-01-02'
 status: 'in-progress'
@@ -13,7 +13,7 @@ Follows [commit-check-3](spec-commit-check-3.md). Only tools, tests and the comm
 
 - **The test round reads `error`,** the event that xunit writes for an error outside every test. The round and its stand-in both expected `error-message`, which xunit never writes. A real one failed the round all the same, but as an unreadable line of JSON. Now the answer is `ErrorReported`, with the text of the error. The old name is gone.
 - **The names come from the library.** One test reads the line that xunit itself writes for an error, and one gives the round every event name of the library. An update of xunit that brings a new name fails the second.
-- **A merge without conflicts holds only what was checked,** so `pre-merge-commit` needs no second look at the index. Git writes the merge's files down before it runs that hook. A file that is staged meanwhile stays staged, and the next commit checks it. This was tried with Git 2.98.0 in scratch repositories: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`. A test now keeps it for an ordinary merge.
+- **A file that is staged while a merge without conflicts is checked cannot enter the merge,** so `pre-merge-commit` needs no second look at the index. Git writes the merge's files down before it runs that hook. A file that is staged meanwhile stays staged, and the next commit checks it. This was tried with Git 2.98.0 in scratch repositories: with the strategies `ort`, `recursive`, `resolve` and `ours`, with two branches at once, with `--no-ff` and with `--autostash`. A test now keeps it for an ordinary merge.
 - **Two closed entries have left the deferred work:** this one, and the preview on a used port, which commit-check-3 repaired.
 
 # Acceptance
@@ -43,4 +43,6 @@ The commit after it changes only this record and the one of commit-check-3.
 **The merge of main `539f6b3a`,** the rope in its groove, had no conflict either and was also ended with `git commit`. That commit check scored all C# and ran the gate tests. These results are not repeated:
 
 - **The five classes of `tools/E2eRunner.Tests`:** main changed no C# tool, no test of one and no hook.
-- **`PalettePlacementTests`:** this slice changes no file of the game, so the merged game is exactly the one of main.
+- **`PalettePlacementTests`:** this slice changes no file of the game, so the merged game is exactly the one of main. The full round `20270102T002602.6172870Z-b693d93a` on `539f6b3a` covers it: all 454 classes passed.
+
+**Coupling and review of that merge,** `2dbd978ca27eb5779d641b54ca407ef53873d835`: the coupling run ended with 0 and its canary passed: contract 6881, model 9, intrusive 0, no violation. Its raw output is `/private/tmp/claude-501/s/627390078414/scratchpad/quick-hook/four-2/coupling.txt`. The informed and the blind review both gave a Pass on it. The next commit puts right what they found: two missing spaces, and a comment in `pre-merge-commit` that claimed slightly too much. To save a turn of the commit check, that commit also takes the repair of the film tool's connections, from the slice `e2e-typed-lint-2`. Its 78 judgement tests passed, with 0 failed and 0 skipped.
