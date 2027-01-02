@@ -70,6 +70,11 @@ public sealed class AuditTests : IDisposable
         AssertWarns("The complete report could not be written (", await LineAsync(NpmClean, NuGetClean));
     }
 
+    /// <summary>A registry that takes the call and then says nothing would otherwise hold GitHub's build until its own limit ends it.</summary>
+    [Fact]
+    public async Task AnAuditThatNeverAnswersIsEndedAndSaidNotToHaveRun() =>
+        AssertWarns("npm: the audit did not run (spawnSync npm ETIMEDOUT).", await LineAsync("exec sleep 30", NuGetClean, "500"));
+
     public void Dispose() => scene.Dispose();
 
     private static void AssertWarns(string expected, string line)
@@ -78,11 +83,12 @@ public sealed class AuditTests : IDisposable
         Assert.Contains(expected, line, StringComparison.Ordinal);
     }
 
-    private async Task<string> LineAsync(string npm, string nuGet)
+    private async Task<string> LineAsync(string npm, string nuGet, params string[] limit)
     {
         scene.Answer("npm", npm);
         scene.Answer("dotnet", nuGet);
-        var (exitCode, output, error) = await scene.RunAsync(scene.Tree, "node", Path.Combine(TestRepository.Root, "tools", "lint", "audit.ts"), Report, "the artifact");
+        var (exitCode, output, error) = await scene.RunAsync(scene.Tree, "node",
+            [Path.Combine(TestRepository.Root, "tools", "lint", "audit.ts"), Report, "the artifact", .. limit]);
         Assert.True(exitCode == 0, $"{exitCode}: {error}");
         return Assert.Single(output.TrimEnd().Split('\n'));
     }

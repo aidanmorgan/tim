@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -1478,6 +1479,25 @@ public sealed partial class CSharpStaticGateTests
         Assert.Equal(expected.Split('\n'), entries);
     }
 
+    /// <summary>Each of these lets one project leave the versions or the source that the two files above name.</summary>
+    [Fact]
+    public void NoProjectChoosesAPackageVersionOrSourceOfItsOwn()
+    {
+        var choice = new Regex(@"<\s*PackageVersion\b|\b(ManagePackageVersionsCentrally|CentralPackageVersionOverrideEnabled|VersionOverride|" +
+            @"DirectoryPackagesPropsPath|ImportDirectoryPackagesProps|Restore\w*(Sources|ConfigFile|Folders))\b", RegexOptions.IgnoreCase);
+        AssertNone(Files.Where(path => path != "Directory.Packages.props" && Path.GetExtension(path) is ".csproj" or ".props" or ".targets")
+            .SelectMany(path => choice.Matches(Regex.Replace(Read(path), "<!--.*?-->", "", RegexOptions.Singleline)).Select(match => $"{path}: {match.Value}")));
+    }
+
+    /// <summary>A looser choice builds with whatever newer SDK a computer has, and so with other analyzers.</summary>
+    [Fact]
+    public void OneSdkBuildsAndNoOther()
+    {
+        var choice = JsonNode.Parse(Read("global.json"))!.AsObject();
+        choice.Remove("$comment");
+        Assert.Equal("""{"sdk":{"version":"10.0.403","rollForward":"disable"}}""", choice.ToJsonString());
+    }
+
     // The vendored directory skips the compiler-input pins and the source scan, so every file in it is pinned by hash:
     // nothing can be added there, and neither its sources nor its project and opt-out can change, without a new pin.
     [Fact]
@@ -1850,7 +1870,8 @@ public sealed partial class CSharpStaticGateTests
     public void EveryActionIsNamedByItsCommitWithItsVersionBeside()
     {
         var uses = Files.Where(path => path.StartsWith(".github/", StringComparison.Ordinal)).SelectMany(path => Read(path).Split('\n'))
-            .Where(line => Regex.IsMatch(line, @"^\s*(- )?[""']?uses\b")).ToArray();
+            // Anywhere in a line, so that a step written as - { uses: … } is refused below too.
+            .Where(line => Regex.IsMatch(line, @"^[^#]*\buses[""']?\s*:")).ToArray();
         Assert.NotEmpty(uses);
         Assert.All(uses, line => Assert.Matches(@"^ +(- )?uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line));
     }
@@ -1865,6 +1886,16 @@ public sealed partial class CSharpStaticGateTests
         var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack \"$build/godot.pck\"");
         var upload = At(UploadPage);
         Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
+
+    // The audit only reports. Its registries can be slow or away, and that may neither stop nor hold a page that is ready.
+    [Fact]
+    public void TheAuditComesAfterThePageIsUploadedAndCannotStopIt()
+    {
+        var build = Read(".github/workflows/pages.yml").Split("\n  deploy:\n")[0];
+        var later = build[build.IndexOf(UploadPage, StringComparison.Ordinal)..].Split("\n      - ").Skip(1).ToArray();
+        Assert.Single(later, step => step.Contains("node tools/lint/audit.ts", StringComparison.Ordinal));
+        Assert.All(later, step => Assert.Matches(@"\n        timeout-minutes: \d\n        continue-on-error: true\n", step));
     }
 
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.

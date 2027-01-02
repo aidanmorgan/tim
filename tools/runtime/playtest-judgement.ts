@@ -39,12 +39,18 @@ export const saysConnected = (line: string): boolean => /^\s*connected:/iu.test(
 export enum LinkEnd { Gives = 0, Takes = 1 }
 /** What the line must say at one end: the part, and its point too where the part has several alike, such as "Flipper, Strike". */
 export interface MeantEnd { readonly end: LinkEnd; readonly words: string }
-/** What is wrong with the line after a connection (ui/SocketWords.cs), or nothing: it must be made, and to the points that were meant. */
-export function connectionFault(line: string, meant: readonly MeantEnd[]): string | undefined {
+/** What is wrong with the line after a connection (ui/SocketWords.cs), or nothing: it must be made, between the two parts that were meant
+ *  and to the points that were meant. The game may name either part first. Of a rope that lies over a Pulley it can also say that one end
+ *  or both are loose (LooseWords in ui/WorkshopStrandWords.cs): then a click before the last one missed. */
+export function connectionFault(line: string, parts: readonly [string, string], meant: readonly MeantEnd[]): string | undefined {
     if (!saysConnected(line)) return `the game said: ${line}`;
-    const ends = line.replace(/^\s*connected:/iu, '').split('.')[0].split(/\sto\s/iu).map(end => plain(end));
-    const missed = meant.find(({ end, words }) => ends[end] !== plain(words));
-    return missed === undefined ? undefined : `the connection was meant to ${missed.end === LinkEnd.Gives ? 'start' : 'end'} at "${missed.words}", but the game said: ${line}`;
+    if (plain(line).includes(plain('loose'))) return `the connection was meant to leave no end loose, but the game said: ${line}`;
+    const ends = line.replace(/^\s*connected:/iu, '').split('.')[0].split(/\sto\s/iu);
+    const wholes = ends.map(end => plain(end)), missed = meant.find(({ end, words }) => wholes[end] !== plain(words));
+    if (missed !== undefined) return `the connection was meant to ${missed.end === LinkEnd.Gives ? 'start' : 'end'} at "${missed.words}", but the game said: ${line}`;
+    // A point's own name follows that of its part after a comma.
+    const joined = ends.map(end => plain(end.split(',')[0])).toSorted().join(' '), wanted = parts.map(part => plain(part)).toSorted().join(' ');
+    return joined === wanted ? undefined : `the connection was meant to join ${parts.join(' and ')}, but the game said: ${line}`;
 }
 
 /** The one name that a row of the parts list shows, or none. A row that is not exactly a name can have one wrong letter, or up to two

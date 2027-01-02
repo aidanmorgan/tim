@@ -61,7 +61,23 @@ public readonly record struct PortDescriptor(
     float CoordinatePerRadian = 0f,
     float GuideRadius = 0f,
     Vector3 GuideOffset = default,
+    GuideGroove GuideGroove = default,
     MechanicalRimDescriptor? MechanicalRim = null,
     [property: System.Text.Json.Serialization.JsonRequired] CuriousContraptions.Gpu.ChoicePredicate? Availability = null);
 
 public enum RopeAttachmentRole : byte { None = 0, Anchor = 1, Load = 2, Guide = 3 }
+
+/// <summary>The groove of a wheel that a rope runs over: the unit axis of the wheel, half the groove's width, and how high its flanks rise
+/// above its floor, in metres. A wheel without a groove has the default value, all zero.</summary>
+public readonly record struct GuideGroove(Vector3 Axle, float HalfWidth, float Height)
+{
+    /// <summary>Whether this is a whole groove for a wheel of this radius, or none: a part of one is refused, and one that is wider than its
+    /// wheel, out of which no rope could come.</summary>
+    public bool IsValid(float radius) => this == default ||
+        // A direction: unit length within f32 rounding.
+        (MathF.Abs(Axle.LengthSquared() - 1f) <= 1e-5f && HalfWidth > 0f && HalfWidth <= radius && float.IsFinite(Height) && Height > 0f);
+
+    /// <summary>The groove as it stands once its body is turned. The axle stays a direction, whatever the rounding of the rotation.</summary>
+    public GuideGroove Turned(Quaternion rotation) =>
+        this == default ? this : this with { Axle = Vector3.Normalize(Vector3.Transform(Axle, rotation)) };
+}

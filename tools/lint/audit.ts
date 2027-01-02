@@ -1,7 +1,7 @@
 // Asks npm and NuGet which packages have a known fault. Only GitHub runs this, because it needs the network. It reports and stops nothing: the
 // complete answers go into a file, and one line says what was found and where that file is. The line is a warning on the run when something
 // was found, and also when an audit could not run.
-// node tools/lint/audit.ts <file for the complete report> <where a person finds that file after the run>
+// node tools/lint/audit.ts <file for the complete report> <where a person finds that file after the run> [<milliseconds for each audit>]
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -57,8 +57,9 @@ const AUDITORS: readonly Auditor[] = [
     },
 ];
 
-function audit({ name, program, options, count }: Auditor): Result {
-    const run = spawnSync(program, options, { encoding: 'utf8', maxBuffer: Infinity });
+/** A registry can take the call and then say nothing, so an audit that gives no answer in time is ended, and did not run. */
+function audit({ name, program, options, count }: Auditor, timeout: number): Result {
+    const run = spawnSync(program, options, { encoding: 'utf8', maxBuffer: Infinity, timeout, killSignal: 'SIGKILL' });
     const { status, stdout, stderr } = run;
     const report = `$ ${program} ${options.join(' ')}\nexit code: ${status}\n${stdout}${stderr}\n`;
     try {
@@ -79,13 +80,13 @@ function keep(file: string, place: string, results: readonly Result[]): Result {
     } catch (error) { return { text: `The complete report could not be written (${messageOf(error)})`, isWarning: true, report: '' }; }
 }
 
-function main(file: string, place: string): void {
-    const results = AUDITORS.map(auditor => audit(auditor));
+function main(file: string, place: string, timeout: number): void {
+    const results = AUDITORS.map(auditor => audit(auditor, timeout));
     const parts = [...results, keep(file, place, results)];
     const line = `Known faults in packages. ${parts.map(part => part.text).join('. ')}`;
     // GitHub reads a warning from a line of this form, where % starts an escape.
     console.log(parts.some(part => part.isWarning) ? `::warning title=Package audit::${line.replaceAll('%', '%25')}` : line);
 }
 
-const [file = '', place = file] = process.argv.slice(2);
-main(file, place);
+const [file = '', place = file, timeout = '120000'] = process.argv.slice(2);
+main(file, place, Number(timeout));

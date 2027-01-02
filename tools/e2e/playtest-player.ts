@@ -104,6 +104,8 @@ const buttonRow: Region = { x: 282, y: 786, width: 1142, height: 52 };
 const buttonsAndStatus: Region = { ...buttonRow, height: 108 };
 /** Inside the clock of a Run, right of Undo. While the player builds only the sky is there, and Undo never reaches it. */
 const runClock: Region = { x: 1040, y: 802, width: 54, height: 20 };
+/** In the sky below the bench's left corner, where no part, strand or button can lie under the pointer. */
+const clearOfBench: ScreenPoint = [300, 740];
 const bench: Region = { x: 300, y: 80, width: 1130, height: 720 };
 /** Where the bench top can show: right of the parts list and above the buttons. */
 const aroundBench: Region = { x: 290, y: 66, width: 1140, height: 700 };
@@ -453,16 +455,19 @@ export class Player implements Watched {
     }
 
     /** Takes a tool from the top of the page by its key, then clicks the part where the connection starts, any Pulley that a rope runs
-     *  over, and the part where it ends. */
+     *  over, and the part where it ends. After a click the pointer leaves the bench: while it rests on a strand, the page names that one in
+     *  place of its answer (ui/WorkshopButtonWords.cs). Taking the tool has put away what was said of an earlier connection. */
     async connect(tool: ConnectionTool, ...stops: readonly (Placed | PointOf)[]): Promise<void> {
         const action = `connecting ${stops.map(stop => stop.part.id).join(' to ')}`;
         await this.key('Escape'); await this.key('Escape');
         await this.key(tool);
-        for (const stop of stops) { await this.clickPart(stop); await this.wait(300); }
+        for (const stop of stops) { await this.clickPart(stop); await this.page.mouse.move(...clearOfBench); await this.wait(300); }
         const line = await this.checkStatus(action);
         await this.key('Escape'); await this.key('Escape');
         await this.settleEdit(action);
-        const fault = connectionFault(line, stops.flatMap(stop => 'meant' in stop ? stop.meant : []));
+        // Of a rope over a Pulley the line tells the last leg.
+        const [from, to] = stops.slice(-2);
+        const fault = connectionFault(line, [from.part.name, to.part.name], stops.flatMap(stop => 'meant' in stop ? stop.meant : []));
         if (fault !== undefined) throw new Error(`After ${action} ${fault}`);
     }
 
@@ -543,6 +548,17 @@ export class Player implements Watched {
         await this.page.keyboard.up('Shift');
         await this.settleEdit(`pulling an arrow of ${placed.part.name}`);
         return new Placed(placed.part, along(placed.at, axis, far));
+    }
+    /** Opens a part's Settings and types a number into the field under its caption, such as "Mass (0.25 to 8 kg)". */
+    async setNumber(placed: Placed, caption: string, value: number): Promise<void> {
+        await this.select(placed);
+        await this.clickText('Settings'); await this.wait(300);
+        const words = plain(caption), { y } = await this.findText(caption, dock, line => plain(line.text).startsWith(words) && line.text.includes('('));
+        await this.click(dock.x + dock.width / 2, y + 36);
+        await this.key('ControlOrMeta+A');
+        await this.page.keyboard.type(String(value), { delay: 80 });
+        await this.key('Enter');
+        await this.settleEdit(`setting ${caption} of ${placed.part.name}`);
     }
     /** Drags one ring's ball round by this many degrees about a bench axis; Shift snaps when the angle is a multiple of 15. */
     async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {

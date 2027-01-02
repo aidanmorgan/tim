@@ -77,19 +77,11 @@ jobs:
           # Every scene, icon and glyph the exported catalogue names is in the pack, because a game missing one cannot start,
           # and the pack holds nothing from outside the game's folders.
           dotnet run --project tools/BundleElements --no-build -- --check-pack "$build/godot.pck"
-          touch CuriousContraptions.web/AppBundle/.nojekyll
       - name: Record reusable browser artifact
         run: |
           mkdir -p "${{ runner.temp }}/browser-artifact"
           cp -a CuriousContraptions.web/AppBundle "${{ runner.temp }}/browser-artifact/AppBundle"
           dotnet run --project tools/E2eRunner --no-build -- record-artifact --artifact "${{ runner.temp }}/browser-artifact" --revision "$GITHUB_SHA" --ci-run "$GITHUB_RUN_ID" --ci-attempt "$GITHUB_RUN_ATTEMPT"
-      # It only reports, as a warning on the run. No build asks for known faults itself, so that it works without a network.
-      - name: Look for known faults in the packages
-        run: node tools/lint/audit.ts "${{ runner.temp }}/package-audit.txt" "artifact package-audit-$GITHUB_SHA of this run"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: package-audit-${{ github.sha }}
-          path: ${{ runner.temp }}/package-audit.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: browser-bundle-${{ github.sha }}
@@ -100,6 +92,18 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           path: CuriousContraptions.web/AppBundle
+      # This only reports, as a warning on the run. It stands after the uploads, with limits of its own, so that it can neither stop nor hold
+      # the page. No build asks for known faults itself, so that it works without a network.
+      - name: Look for known faults in the packages
+        timeout-minutes: 5
+        continue-on-error: true
+        run: node tools/lint/audit.ts "${{ runner.temp }}/package-audit.txt" "artifact package-audit-$GITHUB_SHA of this run"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: package-audit-${{ github.sha }}
+          path: ${{ runner.temp }}/package-audit.txt
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'

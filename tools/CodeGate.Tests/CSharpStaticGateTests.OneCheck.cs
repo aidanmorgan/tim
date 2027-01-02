@@ -129,7 +129,9 @@ public sealed partial class CSharpStaticGateTests
         Assert.InRange(check, 0, workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal));
         Assert.InRange(workflow.IndexOf("check.ts --built", StringComparison.Ordinal),
             workflow.IndexOf("- name: C# static gate", StringComparison.Ordinal), workflow.IndexOf("dotnet publish", StringComparison.Ordinal));
-        Assert.DoesNotContain("continue-on-error", workflow, StringComparison.Ordinal);
+        // Only the audit, which reports after the page is uploaded, may fail without stopping the run.
+        Assert.DoesNotContain("continue-on-error", workflow[..workflow.IndexOf("- name: Look for known faults", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.DoesNotContain("continue-on-error", workflow[workflow.IndexOf("\n  deploy:\n", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
     /// <summary>Defect: Godot exports every .json file as a resource, so a new settings file in the repository's own folder is packed with the

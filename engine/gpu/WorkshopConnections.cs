@@ -21,6 +21,7 @@ public readonly record struct WorkshopPort(PortId Id, PortRole Role, SocketPrese
     CuriousContraptions.Abstractions.PackageBodyIndex Body = default,
     float GuideRadius = 0f,
     Vector3 GuideOffset = default,
+    GuideGroove GuideGroove = default,
     CoordinateReference? Coordinate = null,
     float CoordinatePerRadian = 0f, MechanicalRimDescriptor? MechanicalRim = null, ChoicePredicate? Availability = null)
 {

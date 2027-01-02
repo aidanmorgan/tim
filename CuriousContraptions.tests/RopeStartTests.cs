@@ -72,7 +72,8 @@ public sealed class RopeStartTests
     }
 
     /// <summary>A Weight hangs opposite its anchor. Here the anchor's eye stands .6 m in front of the groove, so the Weight, put down beside
-    /// the wheel, swings about the place behind it: .4 m from the centre, away from the anchor. For a whole Run it swings no wider than it
+    /// the wheel, swings about the place behind it, away from the anchor. The anchor is 15 degrees off the wheel's
+    /// plane, more than the groove holds, so the rope lies over the flank, .44 m from the centre: 4 cm out from the rim. For a whole Run it swings no wider than it
     /// began, and the middle of its swing, over the first and over the last 10 s (three swings), is that place: it does not creep.</summary>
     [Fact]
     public async Task AWeightSwingsToOppositeAnAnchorInFrontOfTheWheel()
@@ -81,7 +82,7 @@ public sealed class RopeStartTests
         var at = new Vector3(-.4f, Bench + .7f, 0);
         var weight = Weight(3, at, 4);
         var machine = Roped(1f, Part("rope_anchor", 1, new(2.2f, Bench + .3f, before)), Part("pulley", 2, new(0, Bench + 3, 0)), weight);
-        var opposite = -.4f * Vector2.Normalize(new(2.2f, before));
+        var opposite = -.44f * Vector2.Normalize(new(2.2f, before));
         await using var world = await WorkshopIntegrationHarness.Running(machine);
         var places = (await world.Advance(WholeRun)).Select(read => new Vector2(LastEye(read).X, LastEye(read).Z)).ToArray();
         var widest = Vector2.Distance(new(Eye(weight, at).X, Eye(weight, at).Z), opposite);

@@ -42,35 +42,60 @@ for (const line of ['These are already connected.', 'This part is no longer ther
     test(`the game did not make the connection: "${line}"`, () => { assert.equal(saysConnected(line), false); });
 }
 
+const toFlipper = ['Battery', 'Flipper'] as const, toBelt = ['Conveyor belt', 'Clutch'] as const;
 // Defect: marks move, a wire meant for one point lands on another of the same part, and the film still passes.
 const strike = { end: LinkEnd.Takes, words: 'Flipper, Strike' }, clutchOut = { end: LinkEnd.Gives, words: 'Clutch' };
 test('the connection reached the point that was meant', () => {
-    assert.equal(connectionFault('Connected: Battery to Flipper, Strike.', [strike]), undefined);
+    assert.equal(connectionFault('Connected: Battery to Flipper, Strike.', toFlipper, [strike]), undefined);
 });
 test('letters that text recognition confuses do not make it another point', () => {
-    assert.equal(connectionFault('Connected: Battery to FIipper, Strlke.', [strike]), undefined);
+    assert.equal(connectionFault('Connected: Battery to FIipper, Strlke.', toFlipper, [strike]), undefined);
 });
 test('another point of the same part is a fault that names both', () => {
-    const fault = connectionFault('Connected: Battery to Flipper, Power in.', [strike]) ?? '';
+    const fault = connectionFault('Connected: Battery to Flipper, Power in.', toFlipper, [strike]) ?? '';
     assert.match(fault, /Flipper, Strike.*Flipper, Power in/u);
 });
 test('a point whose name begins with the one meant is another point', () => {
-    assert.notEqual(connectionFault('Connected: Battery to Flipper, Strike back.', [strike]), undefined);
+    assert.notEqual(connectionFault('Connected: Battery to Flipper, Strike back.', toFlipper, [strike]), undefined);
 });
 test('a line without the name of the point does not show that it was reached', () => {
-    assert.notEqual(connectionFault('Connected: Battery to Flipper.', [strike]), undefined);
+    assert.notEqual(connectionFault('Connected: Battery to Flipper.', toFlipper, [strike]), undefined);
 });
 test('a point without a name on the line is known by the end it stands at', () => {
-    assert.equal(connectionFault('Connected: Clutch to Conveyor belt.', [clutchOut]), undefined);
-    assert.notEqual(connectionFault('Connected: Conveyor belt to Clutch.', [clutchOut]), undefined);
+    assert.equal(connectionFault('Connected: Clutch to Conveyor belt.', toBelt, [clutchOut]), undefined);
+    assert.notEqual(connectionFault('Connected: Conveyor belt to Clutch.', toBelt, [clutchOut]), undefined);
 });
 test('the giving end can have a named point too', () => {
-    assert.equal(connectionFault('Connected: Docking lift, Power when up, to Lamp.', [{ end: LinkEnd.Gives, words: 'Docking lift, Power when up' }]), undefined);
+    assert.equal(connectionFault('Connected: Docking lift, Power when up, to Lamp.', ['Lamp', 'Docking lift'], [{ end: LinkEnd.Gives, words: 'Docking lift, Power when up' }]), undefined);
 });
-test('a connection of which no point was meant only has to be made', () => {
-    assert.equal(connectionFault('Connected: Battery to Lamp.', []), undefined);
-    assert.notEqual(connectionFault('These are already connected.', []), undefined);
+test('a connection of which no point was meant only has to be made between the two parts, whichever the game names first', () => {
+    assert.equal(connectionFault('Connected: Battery to Lamp.', ['Battery', 'Lamp'], []), undefined);
+    assert.equal(connectionFault('Connected: Battery to Flipper, Strike.', ['Flipper', 'Battery'], []), undefined);
+    assert.notEqual(connectionFault('These are already connected.', ['Battery', 'Lamp'], []), undefined);
 });
+// Defect: the wire under the pointer, which the page names in place of its answer, is taken for the connection that was just asked for.
+for (const line of ['Power wire: Battery to Flipper, Strike. Click to choose it.', 'Power wire: Battery to Lamp. Click to choose it.']) {
+    test(`a wire that lies under the pointer is not the answer: ${line}`, () => {
+        assert.notEqual(connectionFault(line, toFlipper, []), undefined);
+        assert.notEqual(connectionFault(line, toFlipper, [strike]), undefined);
+    });
+}
+// Defect: a click misses its part, another pair is joined, and the film still passes.
+for (const line of ['Connected: Battery to Lamp.', 'Connected: Lamp to Flipper, Strike.', 'Connected: Battery to Battery.', 'Connected: Battery to Flipper guard.', 'Connected: Battery']) {
+    test(`another pair of parts is not the connection that was meant: ${line}`, () => {
+        assert.match(connectionFault(line, toFlipper, []) ?? '', /join Battery and Flipper/u);
+    });
+}
+// Defect: the click on the first Weight missed, the rope holds nothing there, and the film still passes.
+test('a rope from a Weight over a Pulley to another Weight is told by its last leg', () => {
+    assert.equal(connectionFault('Connected: Pulley to Weight.', ['Pulley', 'Weight'], []), undefined);
+});
+for (const line of ['Connected: Pulley to Weight. The other end is still loose at Pulley.', 'Connected: Weight to Pulley. The rope ends loose at Pulley.',
+    'Connected: Pulley to Weight. Both ends are still loose.', 'The rope runs over Pulley. Choose where it goes on. Escape leaves the end loose.']) {
+    test(`a rope with a loose end is not the connection that was meant: ${line}`, () => {
+        assert.notEqual(connectionFault(line, ['Pulley', 'Weight'], []), undefined);
+    });
+}
 
 const gates = ['Both gate', 'Either gate', 'Neither gate', 'Not both gate'];
 test('a parts list that shows every part misses none, however often its pages overlap', () => {

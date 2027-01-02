@@ -23,7 +23,17 @@ public static partial class WorkshopWireFlatBuffers
         W.TensileSpanRecord.AddGuide(b, value.Guide.Value);
         W.TensileSpanRecord.AddGuideRadius(b, value.GuideRadius);
         W.TensileSpanRecord.AddGuideOffset(b, W.Vec3f.CreateVec3f(b, value.GuideOffset.X, value.GuideOffset.Y, value.GuideOffset.Z));
+        W.TensileSpanRecord.AddGuideGroove(b, EncodeGroove(b, value.GuideGroove));
         return W.TensileSpanRecord.EndTensileSpanRecord(b);
+    }
+
+    private static Offset<W.GuideGrooveRecord> EncodeGroove(FlatBufferBuilder b, GuideGroove value) =>
+        W.GuideGrooveRecord.CreateGuideGrooveRecord(b, value.Axle.X, value.Axle.Y, value.Axle.Z, value.HalfWidth, value.Height);
+
+    private static GuideGroove DecodeGroove(W.GuideGrooveRecord row)
+    {
+        var axle = row.Axle;
+        return new(new(axle.X, axle.Y, axle.Z), row.HalfWidth, row.Height);
     }
 
     private static TensileSpanDeclaration DecodeTensile(W.TensileSpanRecord row)
@@ -32,7 +42,8 @@ public static partial class WorkshopWireFlatBuffers
         var offset = row.GuideOffset;
         var guideOffset = offset.HasValue ? new Vector3(offset.Value.X, offset.Value.Y, offset.Value.Z) : Vector3.Zero;
         return new(new(row.Id), new(row.Route), row.Order, new(row.BodyA), new(a.X, a.Y, a.Z),
-            new(row.BodyB), new(b.X, b.Y, b.Z), row.MaximumLength, row.Complete, row.GuideRadius, guideOffset, new(row.Guide));
+            new(row.BodyB), new(b.X, b.Y, b.Z), row.MaximumLength, row.Complete, row.GuideRadius, guideOffset, new(row.Guide),
+            DecodeGroove(Required(row.GuideGroove, "tensile guide groove")));
     }
 
     private static Offset<W.CapabilityRopeGuideRecord> EncodeRopeGuide(FlatBufferBuilder b, RopeGuideDeclaration value)
@@ -42,13 +53,14 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityRopeGuideRecord.AddBody(b, value.Body.Value);
         W.CapabilityRopeGuideRecord.AddRadius(b, value.Radius);
         W.CapabilityRopeGuideRecord.AddOffset(b, W.Vec3f.CreateVec3f(b, value.Offset.X, value.Offset.Y, value.Offset.Z));
+        W.CapabilityRopeGuideRecord.AddGroove(b, EncodeGroove(b, value.Groove));
         return W.CapabilityRopeGuideRecord.EndCapabilityRopeGuideRecord(b);
     }
 
     private static RopeGuideDeclaration DecodeRopeGuide(W.CapabilityRopeGuideRecord row)
     {
         var offset = Required(row.Offset, "rope guide offset");
-        return new(new(row.Id), new(row.Body), row.Radius, new(offset.X, offset.Y, offset.Z));
+        return new(new(row.Id), new(row.Body), row.Radius, new(offset.X, offset.Y, offset.Z), DecodeGroove(Required(row.Groove, "rope guide groove")));
     }
 
     private static Offset<W.MechanicalTransmissionRecord> EncodeMechanicalTransmission(FlatBufferBuilder b, MechanicalTransmissionDeclaration value) =>

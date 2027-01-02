@@ -103,8 +103,8 @@ A scanner error or any suppressed finding also rejects the commit.
 
 ## Install and verify
 
-Requires Anvil, .NET SDK 10 and Node 26.12.1. Once for each clone, from any of
-its worktrees:
+Requires Anvil, .NET SDK 10.0.403 and Node 26.12.1. Once for each clone, from
+any of its worktrees:
 
 ```sh
 sh tools/anvil/install-hooks.sh

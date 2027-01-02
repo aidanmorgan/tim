@@ -5,10 +5,10 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>The rope between two wheels that it goes far round, or between such a wheel and an end, for one choice of how it turns on them.
 /// <see cref="Length"/> is its straight pieces and the arcs between them, less what the straight pieces take off the two wheels.
-/// <see cref="First"/> and <see cref="Last"/> are the points that the two wheels see. For an end inside a wheel's radius only the share
-/// <see cref="Weight"/> of the path is so; on the rest a wheel is held to a half turn: the far-round wheel itself if <see cref="Held"/>, else one
-/// that is then seen from <see cref="HalfTurn"/>.</summary>
-internal readonly record struct RouteSpan(float Length, Vector3 First, Vector3 Last, float Weight, Vector3 HalfTurn, bool Held);
+/// <see cref="First"/> and <see cref="Last"/> are what the two wheels see, each from its own centre. For an end inside a wheel's radius only
+/// the share <see cref="Weight"/> of the path is so; on the rest a wheel is held to a half turn: the far-round wheel itself if
+/// <see cref="Held"/>, else one that is then seen as <see cref="HalfTurn"/>.</summary>
+internal readonly record struct RouteSpan(float Length, RouteSide First, RouteSide Last, float Weight, RouteSide HalfTurn, bool Held);
 
 /// <summary>A wheel that the rope goes round by nearly a full turn. It lies there as well turning the one way as the other, and it takes the
 /// shorter: so its length does not jump when the one becomes shorter than the other.
@@ -101,7 +101,9 @@ public static partial class RopeGeometry
     /// <summary>Whether the rope goes far round a wheel and could turn the other way there. Where the legs are nearly opposite it could not:
     /// such a wheel is settled within its span, as the rope may leave it when a wheel beside it turns the other way.</summary>
     private static bool HasChoice(RopeRouteWorkspace workspace, int wheel, int count) =>
-        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace, Before(workspace, wheel), wheel, After(workspace, wheel, count));
+        workspace.Kept[wheel - 1].GoesFarRound && LegsAreTogether(workspace.Wheels[wheel - 1],
+            workspace.Points[Before(workspace, wheel)] - workspace.Points[wheel],
+            workspace.Points[After(workspace, wheel, count)] - workspace.Points[wheel], workspace.Kept[wheel - 1]);
 
     /// <summary>The place of a span, or of what is known at it, for whether the rope turns the other way on its first wheel and on its
     /// last.</summary>
@@ -118,8 +120,7 @@ public static partial class RopeGeometry
     private static RouteSpan MeasureSpan(RopeRouteWorkspace workspace, int count, int span, int first, int last, Vector3 terminalA, Vector3 terminalB)
     {
         var (from, to) = (workspace.Far[span], workspace.Far[span + 1]);
-        var begin = Math.Max(from, 1) - 1;
-        workspace.Main.AsSpan(begin, Math.Min(to, count) - begin).CopyTo(workspace.Kept.AsSpan(begin));
+        TakeMain(workspace, Math.Max(from, 1), Math.Min(to, count));
         if (first != 0) TurnBack(workspace, count, from);
         if (last != 0) TurnBack(workspace, count, to);
         if (first + last > 0 && to - from > 1) Settle(workspace, count, from + 1, to - 1);
@@ -140,6 +141,16 @@ public static partial class RopeGeometry
             from == 0 ? half.Last : half.First, wheel == from || wheel == to);
     }
 
+    /// <summary>Lays the rope on these wheels as the path does that it had before the other ways were tried.</summary>
+    private static void TakeMain(RopeRouteWorkspace workspace, int from, int to)
+    {
+        for (var wheel = from; wheel <= to; wheel++)
+        {
+            workspace.Kept[wheel - 1] = workspace.Main[wheel - 1];
+            workspace.Radii[wheel] = RadiusOf(workspace.Wheels[wheel - 1], workspace.Main[wheel - 1].Normal);
+        }
+    }
+
     /// <summary>Lays the rope on a wheel turning the other way.</summary>
     private static void TurnBack(RopeRouteWorkspace workspace, int count, int wheel)
     {
@@ -147,24 +158,24 @@ public static partial class RopeGeometry
         TurnOver(workspace, count, wheel);
     }
 
-    /// <summary>The length of a span as its wheels are kept now, and the points next to its two sides. The wheel that is named, or 0 for none,
-    /// is held to a half turn.</summary>
-    private static (float Length, Vector3 First, Vector3 Last) Walk(RopeRouteWorkspace workspace, int from, int to, int held)
+    /// <summary>The length of a span as its wheels are kept now, and what the wheels at its two sides see of it. The wheel that is named, or 0
+    /// for none, is held to a half turn.</summary>
+    private static (float Length, RouteSide First, RouteSide Last) Walk(RopeRouteWorkspace workspace, int from, int to, int held)
     {
-        var (length, before, wheel, first) = (0f, from, from, Vector3.Zero);
+        var (length, before, wheel, first) = (0f, from, from, default(RouteSide));
         while (true)
         {
             var next = wheel + 1;
             while (next < to && next != held && !workspace.Kept[next - 1].RopeLiesOn) next++;
             var (piece, takenOut, takenIn) = Tangent(workspace, wheel, next, Sign(workspace, wheel, next));
             length += piece - workspace.Radii[wheel] * takenOut - workspace.Radii[next] * takenIn;
-            if (wheel == from) first = workspace.Points[next];
+            if (wheel == from) first = Side(workspace, next, from);
             else
             {
                 Turn(workspace, before, wheel, next, wheel == held);
                 length += workspace.Radii[wheel] * workspace.Turning[wheel];
             }
-            if (next == to) return (length, first, workspace.Points[wheel]);
+            if (next == to) return (length, first, Side(workspace, wheel, to));
             (before, wheel) = (wheel, next);
         }
     }
@@ -174,23 +185,43 @@ public static partial class RopeGeometry
     /// into.</summary>
     private static float OnWheel(RopeRouteWorkspace workspace, int wheel, bool over, in RouteSpan before, in RouteSpan after)
     {
-        var centre = workspace.Points[wheel];
+        var guide = workspace.Wheels[wheel - 1];
         var kept = workspace.Main[wheel - 1];
         if (over) kept = kept with { Normal = -kept.Normal };
-        var (previous, next) = (before.Last - centre, after.First - centre);
-        var state = Follow(kept, previous, next);
-        if (over && (!state.GoesFarRound || !LegsAreTogether(previous, next))) return float.PositiveInfinity;
-        var turning = Turning(previous, next, state);
+        // Turned over, the plane is the same and so is the radius that the spans were measured with.
+        var radius = RadiusOf(guide, kept.Normal);
+        var (previous, next) = (before.Last, after.First);
+        var state = Follow(kept, guide, previous, next);
+        if (over && (!state.GoesFarRound || !LegsAreTogether(guide, previous.To, next.To, state))) return float.PositiveInfinity;
+        var turning = Turned(guide, state, radius, previous, next);
         if (before.Weight < 1f || after.Weight < 1f)
         {
-            var fromHalf = before.Held ? MathF.PI : Turning(before.HalfTurn -centre, next, Follow(kept, before.HalfTurn -centre, next));
-            var toHalf = after.Held ? MathF.PI : Turning(previous, after.HalfTurn -centre, Follow(kept, previous, after.HalfTurn -centre));
-            var both = before.Held || after.Held ? MathF.PI
-                : Turning(before.HalfTurn -centre, after.HalfTurn -centre, Follow(kept, before.HalfTurn -centre, after.HalfTurn -centre));
+            float Between(RouteSide from, RouteSide to) => Turned(guide, Follow(kept, guide, from, to), radius, from, to);
+            var fromHalf = before.Held ? MathF.PI : Between(before.HalfTurn, next);
+            var toHalf = after.Held ? MathF.PI : Between(previous, after.HalfTurn);
+            var both = before.Held || after.Held ? MathF.PI : Between(before.HalfTurn, after.HalfTurn);
             turning = before.Weight * (after.Weight * turning + (1f - after.Weight) * toHalf) +
                 (1f - before.Weight) * (after.Weight * fromHalf + (1f - after.Weight) * both);
         }
-        return workspace.Radii[wheel] * turning;
+        return radius * turning;
+    }
+
+    /// <summary>The turning between two neighbours that, on the radius with which the spans beside the wheel were measured, gives the rope the
+    /// length that it has in the plane of its state and on the radius there.</summary>
+    private static float Turned(RouteGuide wheel, RouteGuideState state, float radius, RouteSide previous, RouteSide next)
+    {
+        var turning = Turning(wheel, previous.To, next.To, state);
+        if (RadiusOf(wheel, state.Normal) == radius && !LiesInGroove(wheel, state.Normal)) return turning;
+        return Slant(wheel, state.Normal, previous, next, turning) is { } way
+            ? (way.Whole - Reckoned(previous, radius) - Reckoned(next, radius)) / radius : turning;
+    }
+
+    /// <summary>What a span counts for the straight piece at a wheel, in a plane that holds the neighbour.</summary>
+    private static float Reckoned(RouteSide side, float radius)
+    {
+        if (IsInner(side, radius)) return 0f;
+        var aside = Unit(Vector3.Cross(side.To, MathF.Abs(side.To.X) < .8f * side.To.Length() ? Vector3.UnitX : Vector3.UnitY));
+        return SeenFrom(side, aside, radius) is { } view ? view.Straight - radius * view.Taken : 0f;
     }
 
     /// <summary>Carries the length along the rope, wheel by wheel: for each choice at a wheel and the next, the best over the choices at the
@@ -287,7 +318,7 @@ public static partial class RopeGeometry
     private static void Take(RopeRouteWorkspace workspace, int count, int far, bool[] over, Vector3 terminalA, Vector3 terminalB)
     {
         (workspace.Points[0], workspace.Points[count + 1]) = (terminalA, terminalB);
-        workspace.Main.AsSpan(0, count).CopyTo(workspace.Kept);
+        TakeMain(workspace, 1, count);
         var turned = false;
         for (var at = 1; at <= far; at++)
         {
