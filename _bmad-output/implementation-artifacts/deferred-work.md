@@ -511,12 +511,6 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - evidence: `docs/planning/invest/current-consumers.md` (122 `FIX-` rows); `docs/coverage/README.md:7`, `:30`; `docs/planning/general-engine-element-map.md:17`.
 - owner: the engine programme's coverage reconciliation, the same owner as the README's existing drift. No slice queued.
 
-### Deferred from the content housekeeping review (pass 3, Re-review scope) — 25 November 2026
-
-Each is outside the pass-2 repair diff and what it directly affects, and breaks no hard rule, required-now criterion or gameplay behaviour (`spec-content-campaign-housekeeping.md`, Review Triage Log, pass 3).
-
-- source: pass 3 finding FO3 borderline 3. summary: the seven invest document names are listed in `tools/Coverage/CurrentOwnerRelations.cs:12–13` independently of `tools/Ownership/CurrentOwnerMembership.cs`, so the two can drift (one rule, two lists; not a second path). evidence: `CurrentOwnerRelations.cs:12–13`; `CurrentOwnerMembership.cs` `EngineDocument`, `ConsumersDocument`, `ScopeDocuments`. owner: the next slice that changes either reader. No slice queued.
-
 ### Deferred from DOC-ENGINE-STATUS — 25 November 2026
 
 - source: `spec-doc-engine-status.md`, ruling R5 (its run log, entry E3).

@@ -9,7 +9,7 @@ review_tier: 'engine'
 
 # Contract
 
-`tools/Ownership` keeps one job: it reads which work IDs the planning documents declare as owners (`CurrentOwnerMembership`, `WorkId`), for `tools/Coverage`. Everything else goes: the source capture, the audit, the policy, the oracles, the program and the count of owner headings (`CountDeclaredHeadings`), which only the oracles ran. No game code changes, and the reading of owners does not change.
+`tools/Ownership` keeps one job: it reads which work IDs the planning documents declare as owners (`CurrentOwnerMembership`, `WorkId`), for `tools/Coverage`. Everything else goes: the source capture, the audit, the policy, the oracles, the program and the count of owner headings (`CountDeclaredHeadings`), which only the oracles ran. No game code changes, and which owners are read does not change. The names of the seven documents stand in one list (`CurrentOwnerMembership.Documents`), which `CurrentOwnerRelations.Read` in `tools/Coverage` uses too, instead of its own.
 
 Why: it no longer works, and nobody noticed, because nothing runs it ([deferred work](deferred-work.md#ownership-oracles-do-not-run)). Since 30 October 2026 (71135ecd) one member that the policy names lies outside the projects that the tool captures. Since 5 November 2026 (c36abf99) the sources it captures do not compile the way it puts them together, which stops it earlier.
 
@@ -76,10 +76,32 @@ Each entry is held by the language and by tests that run. So no test replaces th
 - The comments in `EnumMirror.csproj` and `CuriousContraptions.tests.csproj` no longer point to this tool as their example.
 - `complexity-list.json` loses eight entries. `ReadP0Disposition` stays listed.
 - `tools/Ownership/README.md` describes what is left.
-- Two entries in `deferred-work.md`: the oracles are resolved, and the entry on `LEVEL-` headings no longer relies on the count of headings.
+- Three entries in `deferred-work.md`: the oracles are resolved, the entry on `LEVEL-` headings no longer relies on the count of headings, and the entry on the two lists of document names is deleted, because it is done here.
+
+# One list of documents
+
+`deferred-work.md` held this since 25 November 2026 (content housekeeping review, pass 3, finding FO3 borderline 3): `CurrentOwnerRelations.cs` and `CurrentOwnerMembership.cs` each listed the seven document names, so the two could drift. Its owner was the next slice that changes either reader, which is this one.
+
+`CurrentOwnerRelations.Read` now reads `current-consumers` second instead of sixth. Nothing depends on that order:
+
+- `Parse` forgets the owner at the start of each document, and collects by clause in sets.
+- `Freeze` sorts the owners of each clause by name, so the candidates of an issue keep their order.
+- `CapabilityInputs` looks clauses up by key and never walks through them. The order of its issues comes from the requirements.
+- Only when two documents are malformed at once can another of the two refusals come first. Neither names its document.
+
+No test read a clause from `engine`, `gpu-physics`, `current-consumers` or `campaign`, so a name missing from the list would have gone unnoticed there. `AnOwnerAndItsClauseAreReadFromEachInvestDocument` is new. It uses the fixture tree, because tests do not read the repository's own documents (owner decision 24ac).
+
+# Review
+
+Two independent reviews of 0d0b674f (the slice 017b0279, merged with main 1b39ec13). Both verdicts, as the coordinator passed them on: nothing blocking. Repaired after it, and not yet seen by a reviewer:
+
+- the missing space in `ClauseLink = "` in `CurrentOwnerMembershipTests.cs`;
+- the README now says that a heading with an unknown prefix is ignored without a message;
+- the two lists of document names are one, as described above. `EngineDocument` and `ConsumersDocument`, which 017b0279 had deleted, are back for it.
 
 # Run log
 
 SDK 10.0.403, Node 26.12.1, two processors, one test process.
 
-- `CurrentOwnerMembershipTests` with the moved cases, before the deletion: 32 passed, 0 failed, 0 skipped. 16 of them are new. After the deletion, which takes the one test of `CountDeclaredHeadings` too: 31 passed, 0 failed, 0 skipped.
+- `CurrentOwnerMembershipTests` with the moved cases, before the deletion: 32 passed, 0 failed, 0 skipped. 16 of them are new. After the deletion, which takes the one test of `CountDeclaredHeadings` too: 31 passed, 0 failed, 0 skipped. Both ran on uncommitted files, so neither is recorded as a pass; the second ran on the code that became 017b0279.
+- Still to run, once, on the commit with the repairs of the review: the five builds with their logs, all of `tools/Coverage.Tests` with the 31 cases above and the new one, all CodeGate classes, the registration and source-scan classes, the coupling and the anvil policy check. Its SHA and results are added here afterwards. No pack check: the slice changes no file that asks for one.

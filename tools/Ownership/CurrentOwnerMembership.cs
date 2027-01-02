@@ -6,11 +6,16 @@ namespace Ownership;
 /// <summary>Current declared ID membership only; never source-owner selection or evidence approval.</summary>
 public static class CurrentOwnerMembership
 {
-    // The engine and consumers documents each have their own role in Parse; these five share one.
+    // The engine and consumers documents each have their own role in Parse; the five scope documents share one.
+    private const string EngineDocument = "engine";
+    private const string ConsumersDocument = "current-consumers";
     private static readonly string[] ScopeDocuments = ["gpu-physics", "refinements", "decisions", "scope-corrections", "campaign"];
 
+    /// <summary>The names of the documents in <c>docs/planning/invest</c> that declare the current owners.</summary>
+    public static IReadOnlyList<string> Documents { get; } = [EngineDocument, ConsumersDocument, .. ScopeDocuments];
+
     public static IReadOnlySet<WorkId> Read(string root) => Parse(
-        ReadDocument(root, "engine"), ReadDocument(root, "current-consumers"),
+        ReadDocument(root, EngineDocument), ReadDocument(root, ConsumersDocument),
         ScopeDocuments.Select(name => ReadDocument(root, name)).ToArray());
 
     private static string ReadDocument(string root, string name) =>

@@ -6,7 +6,7 @@ using Xunit;
 namespace CuriousContraptions.CoverageTests;
 
 /// <summary>The current owners are exactly those that the invest documents declare in a heading or in a table, and a malformed
-/// declaration is refused. The test that reads documents reads the committed fixture tree (<see cref="CurrentInputsFixture"/>), never the
+/// declaration is refused. The document-reading tests read the committed fixture tree (<see cref="CurrentInputsFixture"/>), never the
 /// repository's own invest documents.</summary>
 public class CurrentOwnerMembershipTests
 {
@@ -65,7 +65,7 @@ public class CurrentOwnerMembershipTests
         ## ELEMENT-n Generic placeholder
         """;
 
-    private const string ClauseLink ="**Exact source clauses:** [sequence-task-265](../requirements.md#sequence-task-265).";
+    private const string ClauseLink = "**Exact source clauses:** [sequence-task-265](../requirements.md#sequence-task-265).";
     private static readonly SourceKey ClauseKey = new(RequirementOrigin.Task, new("sequence-task-265"));
 
     [Fact]
@@ -84,6 +84,28 @@ public class CurrentOwnerMembershipTests
             Assert.DoesNotContain(lettered, unmodified);
             // Whole-set equality: an alias to LEVEL-069 or any other added or lost owner fails it.
             Assert.Equal(Sorted(unmodified.Append(lettered).Select(id => id.Value)), Sorted(inserted.Select(id => id.Value)));
+        }
+        finally { root.Delete(true); }
+    }
+
+    /// <summary>A document left out of the reading would take its clauses away, and each would only show as a missing scope.</summary>
+    [Fact]
+    public void AnOwnerAndItsClauseAreReadFromEachInvestDocument()
+    {
+        // The seven documents that declare owners, each with an owner and a source clause that no other document has.
+        (string Document, string Number)[] added = [("engine", "901"), ("current-consumers", "902"), ("gpu-physics", "903"),
+            ("refinements", "904"), ("decisions", "905"), ("scope-corrections", "906"), ("campaign", "907")];
+        var root = CurrentInputsFixture.Copy();
+        try
+        {
+            foreach (var (document, number) in added)
+                File.AppendAllText(Path.Combine(root.FullName, InvestPath, document + ".md"),
+                    $"\n\n## S{number}\n\n**Exact source clauses:** [sequence-task-{number}](../requirements.md#sequence-task-{number}).\n");
+
+            var scopes = CurrentOwnerRelations.Read(root).Scopes;
+
+            Assert.All(added, item => Assert.Equal([new WorkOrderId("S" + item.Number)],
+                scopes.GetValueOrDefault(new(RequirementOrigin.Task, new("sequence-task-" + item.Number)), [])));
         }
         finally { root.Delete(true); }
     }

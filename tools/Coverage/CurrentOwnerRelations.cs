@@ -9,15 +9,13 @@ public sealed record CurrentOwnerRelations(
     IReadOnlyDictionary<SourceKey, WorkOrderId[]> Scopes,
     IReadOnlyDictionary<SourceKey, WorkOrderId[]> ProofRoles)
 {
-    private static readonly string[] InvestDocuments =
-        ["engine", "gpu-physics", "refinements", "decisions", "scope-corrections", "current-consumers", "campaign"];
     private const string GrantPhrase = "Original owner, all criteria and technical stage: ";
     private const string GrantPattern = GrantPhrase + "(" + WorkOrderId.Grammar + @")\.";
 
     public static CurrentOwnerRelations Read(DirectoryInfo root)
     {
         var members = Ownership.CurrentOwnerMembership.Read(root.FullName).Select(id => new WorkOrderId(id.Value)).ToHashSet();
-        var documents = InvestDocuments
+        var documents = Ownership.CurrentOwnerMembership.Documents
             .Select(name => File.ReadAllText(Path.Combine(root.FullName, "docs/planning/invest", name + ".md")));
         return Parse(members, documents);
     }
