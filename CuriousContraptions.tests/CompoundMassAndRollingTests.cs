@@ -384,12 +384,10 @@ public sealed class CompoundPlateMembershipTests
 
 public sealed class AssignedCompoundFeatureTests
 {
-    public enum Feature { DominoLowerPip, DominoUpperPip, WeightBase, WeightLowerBand,
+    public enum Feature { WeightBase, WeightLowerBand,
         WeightUpperBand, WeightEye, PlateStud0, PlateStud1, PlateStud2, PlateStud3, PlateRing, ClockPivot }
 
     [Theory]
-    [InlineData(Feature.DominoLowerPip)]
-    [InlineData(Feature.DominoUpperPip)]
     [InlineData(Feature.WeightBase)]
     [InlineData(Feature.WeightLowerBand)]
     [InlineData(Feature.WeightUpperBand)]
@@ -407,8 +405,6 @@ public sealed class AssignedCompoundFeatureTests
         const float scale = .136734f * 4 + .453070f;
         var (part, surface, normal) = feature switch
         {
-            Feature.DominoLowerPip => (new PartId("domino"), new Vector3(.185f, -.25f, 0), Vector3.UnitX),
-            Feature.DominoUpperPip => (new PartId("domino"), new Vector3(.185f, .25f, 0), Vector3.UnitX),
             Feature.WeightBase => (new PartId("weight"), scale * new Vector3(.36f, .0517f, 0), Vector3.UnitX),
             Feature.WeightLowerBand => (new PartId("weight"), scale * new Vector3(.3633f, .1862f, 0), Vector3.UnitX),
             Feature.WeightUpperBand => (new PartId("weight"), scale * new Vector3(.3633f, .3724f, 0), Vector3.UnitX),

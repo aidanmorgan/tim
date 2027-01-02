@@ -45,16 +45,6 @@ public sealed class DominoGuardTests
 
     private static int FirstTick(List<WorkshopRead> run, Func<WorkshopRead, bool> predicate) => run.FindIndex(read => predicate(read));
 
-    [Fact]
-    public void TheCompiledTileIsTheFormerDominoMaterialBitForBit()
-    {
-        Assert.Equal((BitConverter.SingleToUInt32Bits(.125f), BitConverter.SingleToUInt32Bits(.55f), BitConverter.SingleToUInt32Bits(.325f)),
-            (BitConverter.SingleToUInt32Bits(LawTile.HalfExtents.X), BitConverter.SingleToUInt32Bits(LawTile.HalfExtents.Y),
-                BitConverter.SingleToUInt32Bits(LawTile.HalfExtents.Z)));
-        Assert.Equal(BitConverter.SingleToUInt32Bits(.4f), BitConverter.SingleToUInt32Bits(LawTile.Mass));
-        Assert.Equal(new LawMaterial(.05f, .1f, .6f, 0f), LawTile.Material);
-    }
-
     [Theory]
     [InlineData(0f)]
     [InlineData(.45f)]
@@ -107,6 +97,24 @@ public sealed class DominoGuardTests
         Assert.False(LaunchLessonSolveTests.Solved(gap, run, scene));
     }
 
+    // Five Dominoes a metre apart, as in domino_effect, all with their pips ahead or all with them behind; the first starts 20° over. Outcome:
+    // every one falls past 60° within 10 s, either way round. Failure excluded: pips that stand 6 cm proud and catch on the next tile. With them
+    // behind, the first tile hung at 40° against the second, and the rest stood.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(180f)]
+    public void ARowFallsWhicheverWayItsPipsFace(float facing)
+    {
+        const float lean = 20f * MathF.PI / 180f;
+        var turn = PlayRun.Turn(System.Numerics.Vector3.UnitY, facing);
+        var row = Enumerable.Range(0, 5).Select(i => i == 0
+            ? PlayRun.Part("domino", 1, new(.55f * MathF.Sin(lean), PlayRun.Bench + .55f * MathF.Cos(lean) + .08f * MathF.Sin(lean) + .002f, 0),
+                PlayRun.Turn(System.Numerics.Vector3.UnitZ, -20f) * turn)
+            : PlayRun.Part("domino", (ulong)i + 1, new(i, PlayRun.Bench + .552f, 0), turn)).ToArray();
+        var end = PlayRun.Thrown(PlayRun.Scene([.. row])).Step(10 * PlayRun.Hz);
+        Assert.All(row, tile => Assert.True(end[tile.Id].Tilt > 60f, $"tile {tile.Id.Value} stands or hangs at {end[tile.Id].Tilt:F0}°"));
+    }
+
     [Fact]
     public async Task AnUnwiredEndObservesItsFallButTheLampStaysDark()
     {
@@ -136,13 +144,14 @@ public sealed class DominoGuardTests
         Assert.True(run.Max(read => Tilt(Find(read, new(1)))) < 1, "the tile stands");
     }
 
+    // A tile falls once its middle passes its base's edge, at atan(0.08 ÷ 0.55) = 8.3°.
     [Theory]
-    [InlineData(10, false)]
+    [InlineData(5, false)]
     [InlineData(30, true)]
-    public async Task ATileTenDegreesOffUprightRocksBackSilentlyAndThirtyDegreesTopplesAndFires(int degrees, bool topples)
+    public async Task ATileFiveDegreesOffUprightRocksBackSilentlyAndThirtyDegreesTopplesAndFires(int degrees, bool topples)
     {
         var radians = degrees * Math.PI / 180;
-        var bench = Bench([PlacedParts.Domino(new(1), 0, (float)(Floor + .55 * Math.Cos(radians) + .125 * Math.Sin(radians) + .005), 0,
+        var bench = Bench([PlacedParts.Domino(new(1), 0, (float)(Floor + .55 * Math.Cos(radians) + .08 * Math.Sin(radians) + .005), 0,
             0, 0, (float)(Math.Sin(radians / 2)), (float)(Math.Cos(radians / 2))), PlacedParts.Lamp(new(2), 3, 1, 0, 0, 0, 0, 1)], Signal(new(1), new(2)));
         var (_, run, _, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 480);
         if (topples)

@@ -4,7 +4,7 @@ using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>Walls and pyramids of equal bricks: many contacts in one island of which most are redundant (Physics Core §8, Solver Annex,
+/// <summary>Walls and pyramids of equal bricks, and a pyramid of Weights: many contacts in one island of which most are redundant (Physics Core §8, Solver Annex,
 /// Termination).</summary>
 public sealed class StandingWallTests(ITestOutputHelper output)
 {
@@ -54,6 +54,59 @@ public sealed class StandingWallTests(ITestOutputHelper output)
         Assert.True(shifted < Shift, $"a brick shifted by {shifted * 1000f:F2} mm");
         Assert.Equal(wall.Bricks.Count, asleep);
         Assert.True(20 * early <= solves, $"{early} of {solves} solves ended early");
+    }
+
+    // Thirty Weights as a player puts them down, 16, 9, 4 and 1, 0.8 m apart, each over the middle of four, a few centimetres above them.
+    // Outcomes: 2 s later all sleep, none 5 mm beside its place. Failure excluded: a contact between the round sides of two Weights that
+    // only stand on each other. It pushes them apart by 2 to 6 mm a second, so none ever sleeps, and the machine runs six times too slowly.
+    [Fact]
+    public void APyramidOfWeightsFallsAsleepWhereItWasPut()
+    {
+        float[] courses = [PlayRun.Bench, .1f, .7f, 1.3f];
+        var weights = new List<WorkshopGenericInstance>();
+        for (var course = 0; course < courses.Length; course++)
+        {
+            var side = courses.Length - course;
+            for (var place = 0; place < side * side; place++)
+                weights.Add(PlayRun.Part("weight", (ulong)weights.Count + 1,
+                    new((place % side - (side - 1) / 2f) * .8f, courses[course], (place / side - (side - 1) / 2f) * .8f)));
+        }
+        var world = PlayRun.Thrown(PlayRun.Scene([.. weights]));
+        var end = world.Step(2 * PlayRun.Hz);
+        var shifted = weights.Max(weight => Sideways(end[weight.Id].Position - world.Initial(weight.Id).Position));
+        var asleep = weights.Count(weight => end.Asleep(weight.Id));
+        output.WriteLine($"shifted {shifted * 1000f:F2} mm, asleep {asleep} of {weights.Count}");
+        Assert.True(shifted < Shift, $"a Weight shifted by {shifted * 1000f:F2} mm");
+        Assert.Equal(weights.Count, asleep);
+    }
+
+    // Thirty Dominoes lying in four courses of 8, 7, 8 and 7, as a playtest built them, dropped a few centimetres onto each other. All
+    // stand in one plane, and nothing pushes them out of it. Outcomes: in a Run of 30 s none is ever 5 mm out of it (Shift, as for the
+    // other walls; a pixel of the nearest view, 8 m on 900 pixels, is 8.9 mm), and at the end each lies at the height of its course,
+    // 0.16 m a course, and sleeps. Failure excluded: a Domino that lies on two raised dots, so that it balances on a line. This wall then
+    // leans out of its plane, is down after 3 s, and its farthest Domino lies 1.4 m in front of it. Not caught: friction that comes back
+    // across the wall (ENGINE-SOLVER-STALL in the deferred work). It moves these Dominoes by less than the 5 mm.
+    [Fact]
+    public void AWallOfDominoesStandsInItsPlaneAndFallsAsleep()
+    {
+        var dominoes = new List<WorkshopGenericInstance>();
+        var courses = new List<int>();
+        for (var course = 0; course < 4; course++)
+            for (var (place, count) = (0, 8 - course % 2); place < count; place++)
+            {
+                dominoes.Add(PlayRun.Part("domino", (ulong)dominoes.Count + 1, new((place - (count - 1) / 2f) * 1.2f, -.3f + .4f * course, 0f),
+                    PlayRun.Turn(Vector3.UnitZ, 90f)));
+                courses.Add(course);
+            }
+        var beside = 0f;
+        var end = PlayRun.Thrown(PlayRun.Scene([.. dominoes])).Step(30 * PlayRun.Hz,
+            (_, state) => beside = MathF.Max(beside, dominoes.Max(domino => MathF.Abs(state[domino.Id].Position.Z))));
+        var off = dominoes.Zip(courses, (domino, course) => MathF.Abs(end[domino.Id].Position.Y - (PlayRun.Bench + .08f + .16f * course))).Max();
+        var asleep = dominoes.Count(domino => end.Asleep(domino.Id));
+        output.WriteLine($"{beside * 1000f:F2} mm out of the plane, {off * 1000f:F2} mm off its course, asleep {asleep}");
+        Assert.True(beside < Shift, $"a Domino stood {beside * 1000f:F2} mm out of the wall's plane");
+        Assert.True(off < Shift, $"a Domino lies {off * 1000f:F2} mm off the height of its course");
+        Assert.Equal(dominoes.Count, asleep);
     }
 
     // Every second course is shifted by half a pitch, 0.2005 m, so the middle of its last brick lies 0.5 mm past the end of the brick

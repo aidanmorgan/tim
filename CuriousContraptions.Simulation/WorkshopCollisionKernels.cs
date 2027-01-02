@@ -264,12 +264,10 @@ internal static partial class WorkshopCollisionKernels
     public static float SweepReach(SimCollider c) =>
         (new Vector3(c.Tx, c.Ty, c.Tz) - c.Body.ComLocal).Length() + ColliderExtent(c);
 
-    /// <summary>The half-extent of a cylinder along unit <paramref name="axis"/> about its centre, exactly: h |u·a| + r √(1 − (u·a)²).</summary>
-    public static float CylinderProjection(SimCollider c, Vector3 axis)
-    {
-        var t = MathF.Abs(Vector3.Dot(axis, c.U1));
-        return c.Hy * t + c.Radius * MathF.Sqrt(MathF.Max(0f, 1f - t * t));
-    }
+    /// <summary>The half-extent of a cylinder along unit <paramref name="axis"/> about its centre: h |u·a| + r |u × a|. The sine is the
+    /// length of the cross product, because √(1 − (u·a)²) turns a rounding of 6e-8 in the cosine into 3.5e-4 r along the cylinder's own axis.</summary>
+    public static float CylinderProjection(SimCollider c, Vector3 axis) =>
+        c.Hy * MathF.Abs(Vector3.Dot(axis, c.U1)) + c.Radius * Vector3.Cross(axis, c.U1).Length();
 
     public static Vector3 BoxVertex(SimCollider box, float sx, float sy, float sz) =>
         new Vector3(box.Px, box.Py, box.Pz) +
@@ -532,9 +530,16 @@ internal static partial class WorkshopCollisionKernels
 
     private struct PolyVertex
     {
-        public int Id;
+        /// <summary>The line that the polygon follows from this corner to the next: a side of one of the two boxes (<see cref="BoxSide"/>).</summary>
+        public int Side;
         public Vector3 P;
     }
+
+    /// <summary>Marks a box pair's contact that is no clipped point; the axis it was found on follows it. Above every clipped point's name.</summary>
+    private const int BoxSupportFeature = 1 << 14;
+
+    /// <summary>One of the six sides of the first or the second box of a pair, 0 to 11.</summary>
+    private static int BoxSide(bool second, int axis, bool positive) => (second ? 6 : 0) + 2 * axis + (positive ? 0 : 1);
 
     public static void CollideBoxBox(SimCollider boxA, SimCollider boxB, float margin, List<ContactPoint> outList)
     {
@@ -636,23 +641,10 @@ internal static partial class WorkshopCollisionKernels
         int refAxis;
         if (bestType == 0) { referenceIsA = true; refAxis = bestIndex; }
         else if (bestType == 1) { referenceIsA = false; refAxis = bestIndex; }
-        else
+        else if (FaceAlong(uAxes, vAxes, n, out referenceIsA, out refAxis) < EdgeFaceAlignment)
         {
-            var bestDot = -1f;
-            referenceIsA = true;
-            refAxis = 0;
-            for (var i = 0; i < 3; i++)
-            {
-                var da = MathF.Abs(Vector3.Dot(uAxes[i], n));
-                if (da > bestDot) { bestDot = da; referenceIsA = true; refAxis = i; }
-                var db = MathF.Abs(Vector3.Dot(vAxes[i], n));
-                if (db > bestDot) { bestDot = db; referenceIsA = false; refAxis = i; }
-            }
-            if (bestDot < EdgeFaceAlignment)
-            {
-                SupportContact(boxA, boxB, n, bestSeparation, axisFeature * 256 + 255, outList);
-                return;
-            }
+            SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
+            return;
         }
 
         var rBox = referenceIsA ? boxA : boxB;
@@ -687,16 +679,20 @@ internal static partial class WorkshopCollisionKernels
         {
             polyIn[corner] = new PolyVertex
             {
-                Id = corner,
+                Side = BoxSide(referenceIsA, corner % 2 == 0 ? ib : ia, corner is 1 or 2),
                 P = incCentre + saVals[corner] * incExt[ia] * incAxes[ia] + sbVals[corner] * incExt[ib] * incAxes[ib]
             };
         }
 
-        var featureBase = (axisFeature << 8) | ((referenceIsA ? 0 : 1) << 7) | (refAxis << 5) | ((refSign > 0f ? 0 : 1) << 4) | (incAxis << 2) | ((incSign > 0f ? 0 : 1) << 1);
+        // A point is named by the two faces that meet and by the two sides whose lines cross in it, whichever face does the clipping
+        // (Physics Core §5.3), so it keeps its row when the other box's face becomes the better one to clip against.
+        var refFace = BoxSide(false, refAxis, refSign > 0f);
+        var incFace = BoxSide(false, incAxis, incSign > 0f);
+        var faces = referenceIsA ? (refFace << 3) | incFace : (incFace << 3) | refFace;
 
-        if (!ClipBoxFace(refAxis, refAxes, refExt, refCentre, polyIn, polyOut, ref inCount))
+        if (!ClipBoxFace(!referenceIsA, refAxis, refAxes, refExt, refCentre, polyIn, polyOut, ref inCount))
         {
-            SupportContact(boxA, boxB, n, bestSeparation, featureBase * 256 + 255, outList);
+            SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
             return;
         }
 
@@ -707,17 +703,35 @@ internal static partial class WorkshopCollisionKernels
             var gap = Vector3.Dot(vert.P - refCentre, refN);
             if (gap > margin) continue;
             var mid = vert.P - gap * 0.5f * refN;
-            candidates.Add(MakeContact(boxA.Body, boxB.Body, boxA, boxB, n, mid, gap, featureBase * 256 + vert.Id));
+            var before = polyIn[(i + inCount - 1) % inCount].Side;
+            candidates.Add(MakeContact(boxA.Body, boxB.Body, boxA, boxB, n, mid, gap,
+                (faces << 8) | (Math.Min(before, vert.Side) << 4) | Math.Max(before, vert.Side)));
         }
 
         if (candidates.Count == 0)
         {
-            SupportContact(boxA, boxB, n, bestSeparation, featureBase * 256 + 255, outList);
+            SupportContact(boxA, boxB, n, bestSeparation, BoxSupportFeature | axisFeature, outList);
             return;
         }
 
         ReduceManifold(candidates, n);
         outList.AddRange(candidates);
+    }
+
+    /// <summary>The face of either box whose normal is nearest to <paramref name="n"/>, and the cosine of the angle between them.</summary>
+    private static float FaceAlong(ReadOnlySpan<Vector3> uAxes, ReadOnlySpan<Vector3> vAxes, Vector3 n, out bool isA, out int axis)
+    {
+        var bestDot = -1f;
+        isA = true;
+        axis = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var da = MathF.Abs(Vector3.Dot(uAxes[i], n));
+            if (da > bestDot) { bestDot = da; isA = true; axis = i; }
+            var db = MathF.Abs(Vector3.Dot(vAxes[i], n));
+            if (db > bestDot) { bestDot = db; isA = false; axis = i; }
+        }
+        return bestDot;
     }
 
     private static int IncidentFaceAxis(ReadOnlySpan<Vector3> incAxes, Vector3 refN)
@@ -732,10 +746,9 @@ internal static partial class WorkshopCollisionKernels
         return incAxis;
     }
 
-    private static bool ClipBoxFace(int refAxis, ReadOnlySpan<Vector3> refAxes, ReadOnlySpan<float> refExt,
+    private static bool ClipBoxFace(bool referenceIsSecond, int refAxis, ReadOnlySpan<Vector3> refAxes, ReadOnlySpan<float> refExt,
         Vector3 refCentre, Span<PolyVertex> polyIn, Span<PolyVertex> polyOut, ref int inCount)
     {
-        var plane = 0;
         Span<int> sides = [(refAxis + 1) % 3, (refAxis + 2) % 3];
         for (var sIdx = 0; sIdx < 2; sIdx++)
         {
@@ -743,41 +756,47 @@ internal static partial class WorkshopCollisionKernels
             for (var sSign = 0; sSign < 2; sSign++)
             {
                 var sign = sSign == 0 ? 1f : -1f;
-                var axis = refAxes[side];
-                var limit = refExt[side];
-                var outCount = 0;
-
-                for (var i = 0; i < inCount; i++)
-                {
-                    var p = polyIn[i];
-                    var q = polyIn[(i + 1) % inCount];
-                    var dpp = sign * Vector3.Dot(p.P - refCentre, axis) - limit;
-                    var dq = sign * Vector3.Dot(q.P - refCentre, axis) - limit;
-
-                    if (dpp <= 0f) polyOut[outCount++] = p;
-                    if ((dpp <= 0f) != (dq <= 0f))
-                    {
-                        var t = dpp / (dpp - dq);
-                        polyOut[outCount++] = new PolyVertex
-                        {
-                            Id = (4 << plane) + p.Id,
-                            P = p.P + t * (q.P - p.P)
-                        };
-                    }
-                }
-
+                var outCount = ClipAgainstSide(polyIn[..inCount], polyOut, refCentre, sign * refAxes[side], refExt[side],
+                    BoxSide(referenceIsSecond, side, sign > 0f));
                 if (outCount == 0)
                 {
                     return false;
                 }
 
-                for (var i = 0; i < outCount; i++) polyIn[i] = polyOut[i];
+                polyOut[..outCount].CopyTo(polyIn);
                 inCount = outCount;
-                plane++;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Keeps the part of the polygon within <paramref name="limit"/> of the centre along <paramref name="outward"/>, and returns
+    /// its number of corners. New corners on the cut follow <paramref name="clippingSide"/>.</summary>
+    private static int ClipAgainstSide(ReadOnlySpan<PolyVertex> polygon, Span<PolyVertex> kept, Vector3 centre, Vector3 outward, float limit,
+        int clippingSide)
+    {
+        var count = 0;
+        for (var i = 0; i < polygon.Length; i++)
+        {
+            var p = polygon[i];
+            var q = polygon[(i + 1) % polygon.Length];
+            var dpp = Vector3.Dot(p.P - centre, outward) - limit;
+            var dq = Vector3.Dot(q.P - centre, outward) - limit;
+
+            if (dpp <= 0f) kept[count++] = p;
+            if ((dpp <= 0f) != (dq <= 0f))
+            {
+                var t = dpp / (dpp - dq);
+                kept[count++] = new PolyVertex
+                {
+                    // Outwards the polygon goes on along the clipping side, inwards along the side it was on.
+                    Side = dpp <= 0f ? clippingSide : p.Side,
+                    P = p.P + t * (q.P - p.P)
+                };
+            }
+        }
+        return count;
     }
 
     // ---- Story 10.1: the solid cylinder (axis U1, radius Radius, half-width Hy), closed-form against every admitted shape ----

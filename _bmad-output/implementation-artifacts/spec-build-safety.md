@@ -34,7 +34,7 @@ Also: the checkout on GitHub keeps no credentials, and the deploy job ends after
 
 # Guards
 
-In `CSharpStaticGateTests`: each action has a commit and a version, in whatever form its step is written; `nuget.config` and `Directory.Packages.props` equal their pinned copies; those two and `global.json` stand in the root only; no project chooses a version or source of its own; `global.json` names the one SDK and nothing else; and what follows the upload of the page can neither stop nor hold it. In `tools/E2eRunner.Tests`: `AuditTests`, with stand-ins for npm and .NET.
+In `CSharpStaticGateTests`: each action has a commit and a version, in whatever form its step is written; `nuget.config` and `Directory.Packages.props` equal their pinned copies; those two and `global.json` stand in the root only; no project chooses a version or source of its own; `global.json` names the one SDK and nothing else; and only the two steps of the audit follow the upload of the page, which they cannot stop and can delay by at most ten minutes. In `tools/E2eRunner.Tests`: `AuditTests`, with stand-ins for npm and .NET.
 
 # Why no full round
 
@@ -55,6 +55,7 @@ This is the row "Tests, tools or build order only" of AGENTS.md. No compiled inp
   - All classes of `CodeGate.Tests` and `E2eRunner.Tests`, and the 28 classes of the game's tests that are in or read a file of that merge: Passed 2,116, Failed 0, Skipped 0.
   - The Release publish, and the pack check on the pack that it wrote. What came later changes nothing that the page is built from.
 - On the tree merged with `1b39ec13` and repaired after the reviews: the strict builds gave no warning; `VerifyPolicy.cs --coupling` found 0 violations. `E2eRunner.Tests`: Passed 777, Failed 0, Skipped 0. `CodeGate.Tests` failed once, on the older guard named below; after its repair and fresh builds: Passed 402, Failed 0, Skipped 0.
+- On the tree merged with `5412e302`: the strict builds gave no warning; `VerifyPolicy.cs --coupling`: 6,890 dependencies, 0 violations, canary passed. The test classes and the pack check run on the commit itself, before its approval.
 
 # Review
 
@@ -63,6 +64,10 @@ Of `e4b10ad8`, one blind and one informed. Repaired together, with the merge of 
 - The audit stood before the uploads without a limit, so a registry that stalls could use up the job. It now comes after them, and each audit has a limit. Its two new cases failed before the repair. The older guard that forbade `continue-on-error` in the whole workflow now forbids it everywhere but in the two steps of the audit.
 - A project file could turn the central versions off or add a source, `global.json` was checked for its place only, and an action written as `- { uses: … }` was not seen. The patterns of the three guards were applied to texts with each defect and refused them all, and accepted the three controls. The tests themselves ran on the repaired tree only.
 - `.nojekyll`, the two READMEs and the file list of `publish-slice`.
+
+Of `5b543b5e`: both reviews passed, with two Low points, repaired in the merge of `5412e302`. A real check added behind the upload could have passed with `continue-on-error`, so the guard now allows the two steps of the audit there and no other. And the audit can delay the page, which waits for the whole build job, by the sum of its two limits.
+
+That merge deletes `tools/Ownership/SourceInventory.cs`, which this slice had only told about the new settings files.
 
 # Later
 

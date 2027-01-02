@@ -1,39 +1,14 @@
-# Ownership inspection (P0-004 Design)
+# Current owners
 
-Build with `dotnet build tools/Ownership/Ownership.csproj -c Release`.
-Run `dotnet tools/Ownership/bin/Release/net10.0/Ownership.dll --oracles` for the typed positive
-and rejection cases. This executable uses the pinned SDK's Roslyn assemblies, without a new package.
+A library with one job: it reads which work IDs the current planning documents declare as owners. [Coverage](../Coverage/README.md) uses it to check the owner of each requirement. It has no program of its own.
 
-`--audit . docs/work-orders/P0-004/ownership/index.json` rebuilds the real production/test
-projects in Release and PLAYTEST contexts, plus the actual Animation Release project, captures actual generated binding sources under this
-tool's ignored obj/binding directory, resolves compiler references and checks the explicit
-source/member/writer fingerprints and selected source-derived ownership guards. Generated binding
-output is disposable and cleared before each context capture. This command does not run native tests,
-export the browser bundle, drive Chrome, or qualify runtime behavior.
+`CurrentOwnerMembership.Read(root)` reads seven documents in `docs/planning/invest`: `engine`, `current-consumers`, `gpu-physics`, `refinements`, `decisions`, `scope-corrections` and `campaign`. `Documents` is the one list of their names; Coverage reads the source clauses from the same documents.
 
-`--members .` emits metadata/fingerprints and context identities without full use/call arrays.
-`--capture .` emits the reproducible full use/call census for independent queries. The checked-in
-ownership shards retain fingerprints rather than duplicate that graph. Numeric JSON discriminants
-are an external representation of the enum-typed C# model; unknown values and fields reject.
-Invalid boundary input exits 1 with an error; stale/missing evidence remains Incomplete in review
-even though the tool uses the same nonzero exit code.
+- **What declares an owner:** a heading of level 2 or 3 that starts with a work ID, a cell of the P0 disposition table, and a row of the fixture table, which declares its fixture and its proof. An ID in prose declares nothing.
+- **Repeats:** an owner that several documents declare counts once. A fixture has one row only.
+- **Refused:** a missing, repeated or malformed table, a malformed ID, a proof whose catalogue owner has no heading, and a document without an owner heading. The `InvalidDataException` names the cause.
+- **Limits:** a declared owner says nothing about evidence or approval, and no similar spelling stands for another. A heading with an unknown prefix, such as `GAP-18` or the misspelling `LEVL-070`, is ignored without a message.
 
-Read [the contract](../../docs/design/worker-transport-and-lifecycle.md#ownership-and-assemblies) and
-[analysis bounds](../../docs/design/worker-transport-and-lifecycle.md#ownership-and-assemblies) before interpreting the results.
-One assignment is required per authored member. The full current writer/caller context is
-conservative, not a points-to proof. A structural pass never substitutes for independent semantic
-review of all ownership groups.
+The tests are `CurrentOwnerMembershipTests` in `tools/Coverage.Tests`.
 
-Ordinary clean-checkout integrated reproduction remains incomplete while the referenced runtime
-migration is unpublished. Do not supply archived source reconstructions as a supported fallback.
-The standalone tool build/oracles and the working-tree integrated audit are distinct claims.
-
-The portable Animation context retains the actual six linked sources, generated sources, compiler settings, references, project/assets/NuGet/import configuration identities. Its source-backed assembly replaces only an existing matching reference in actual game/test contexts; missing or duplicate required references reject. The retired Geometry project/context is removed; its former numeric context value rejects. Animation declarations and calls enter the census once. Its six current authored sources have no conditional-compilation branches; new branches/configurations require a fresh context-union review. Separate Release/PLAYTEST game/test contexts remain intact.
-
-The existing oracles also exercise the same Compile/Inspect path with distinct source-backed assembly fixtures: member/use/caller identities, configuration separation, missing/duplicate/unknown contexts and inputs, binding errors, stale fingerprints and wrong ownership. These supplemental fixtures do not establish actual integrated capture or worker/browser qualification. Simulation-worker, JS and WGSL collector omissions remain explicit.
-
-The earlier P0-022 integrated capture/native handoff was blocked by retained MSBuild child-node IPC failures. Normal build permissions now work: P0-025's original integrated capture and its affected current-source refresh (`ownership-capture-1.json.gz` and `-2.json.gz`, no longer in the tree; git history holds them) have zero binding diagnostics across six then-current real compiler contexts, including portable Animation. The current normal assignment audit still rejects with `Source membership differs`; capture success does not establish assignment freshness, independent applicability or runtime qualification. No framework negotiation, isolation or archived-input bypass was used.
-
-The audit reads declared owner membership from the current INVEST engine, GPU physics, refinements, decisions, scope corrections, current consumers and campaign documents. Explicit owner headings, P0 disposition cells and fixture/proof columns define membership; prose mentions do not. Missing or malformed authority input exits 1 with an ordinary boundary error. Repeated declarations coalesce; no suffix aliases, source-owner assignments or proof upgrades are inferred. Historical contracts still fail when their sources, assignments or owners are stale. TODO.md remains the current-work index; the deleted register is no longer an input.
-
-Current semantic guards cover AnimationBatch slot/free-list storage, WorkshopSimulation operation identity and the MachineWorld presenter collection of parts. The free-list guard rejects unreviewed callers and reference recipients. `--oracles .` additionally captures the actual compiler contexts, verifies those four exact members and rejects wrong owners; it does not refresh assignments or qualify the whole ownership inventory. Retired uncompiled member guards are removed rather than retained as current examples.
+The state ownership records of P0-004, in `docs/work-orders/P0-004/ownership`, are evidence of that work. The program that made and checked them is deleted; Git history holds it.

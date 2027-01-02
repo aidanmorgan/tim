@@ -72,8 +72,9 @@
   "ignorePatterns": [
     "_bmad/**",
     "_bmad-output/**",
-    // The browser suites, which do not meet these rules yet, and the files that the builds write there. The compiler checks both (tsc-e2e).
-    "tools/e2e/**",
+    // Written by the builds from the wire schema and the C# enums. The compiler checks them with the browser suites (tsc-e2e).
+    "tools/e2e/.wire/**",
+    "tools/e2e/.enums/**",
     // Suites that are wrong on purpose.
     "tools/E2eRunner.Tests/Fixtures/**",
     // Built from the TypeScript. tools/lint/strict-types.ts refuses a source in JavaScript.

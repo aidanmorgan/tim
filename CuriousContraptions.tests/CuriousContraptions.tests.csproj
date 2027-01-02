@@ -36,7 +36,7 @@
         <Using Include="CuriousContraptions.Abstractions.ColliderShapeKind" Alias="ColliderShapeKind" />
     </ItemGroup>
 
-    <!-- EventRingProducerTests and WireFaultTests parse C# sources with the SDK's own Roslyn (as tools/Ownership does). -->
+    <!-- EventRingProducerTests and WireFaultTests parse C# sources with the SDK's own Roslyn. -->
     <ItemGroup>
         <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
         <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>

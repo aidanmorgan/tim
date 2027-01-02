@@ -50,8 +50,9 @@ internal sealed class KernelResult
 /// on its own diagonal, carried as one extra degree of freedom of mass 1/γ that only its row reaches) by
 /// <see cref="ExactRowSolver"/>; (2) one projected sweep over the <c>Coulomb</c> blocks in canonical order, each bounded by the
 /// normal impulses of step 1 and projected inside its ball; (3) an exact re-solve from the pass's start velocity plus the sweep's
-/// Δv, whose impulses replace step 1's. A pass with no <c>Coulomb</c> rows is step 1 alone. There are no rounds.</summary>
-internal sealed class IslandKernel
+/// Δv, whose impulses replace step 1's; (4) in Relax, whose blocks start at their previous impulses, blocks that push instead of
+/// braking are taken back (<see cref="TakeBackPushing"/>). A pass with no <c>Coulomb</c> rows is step 1 alone.</summary>
+internal sealed partial class IslandKernel
 {
     private const int Dof = 6;
     private readonly ExactRowSolver _exact = new();
@@ -66,6 +67,8 @@ internal sealed class IslandKernel
     private float[] _firstLambda = [];
     /// <summary>Each block's first sweep row, by block number, and each sweep row's next one in its block (-1 for none).</summary>
     private int[] _blockHead = [], _nextInBlock = [];
+    /// <summary>Each row's friction patch, by the patch's first normal row; negative for a row without one of its own.</summary>
+    private int[] _patch = [];
 
     public KernelResult Solve(RowView view, SolverPass pass)
     {
@@ -75,23 +78,7 @@ internal sealed class IslandKernel
         // A Coulomb row's normal row not admitted in this pass contributes no capacity, never a previous call's impulse.
         Array.Clear(_firstLambda, 0, rows);
         Grow(ref _v, bodies); Grow(ref _w, bodies); Grow(ref _v1, bodies); Grow(ref _w1, bodies);
-        var exactRows = 0; var sweepRows = 0;
-        var passBit = (RowPasses)(1 << (int)pass);
-        for (var r = 0; r < rows; r++)
-        {
-            _admitted[r] = (view.PassMask[r] & passBit) != 0;
-            // A Declared row with no stiffness and no damping exerts nothing (its compliance is infinite): it is not solved.
-            if (_admitted[r] && view.Softness[r] == RowSoftness.Declared &&
-                !(view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]) > 0f))
-                _admitted[r] = false;
-            _exactIndex[r] = -1;
-            if (!_admitted[r]) continue;
-            _result.AdmittedRows++;
-            if (IsSweepRow(view, r)) sweepRows++;
-            else _exactIndex[r] = exactRows++;
-        }
-        Grow(ref _exactRow, exactRows);
-        for (var r = 0; r < rows; r++) if (_exactIndex[r] >= 0) _exactRow[_exactIndex[r]] = r;
+        var (exactRows, sweepRows) = Admit(view, pass);
         view.Velocity.AsSpan(0, bodies).CopyTo(_v); view.Spin.AsSpan(0, bodies).CopyTo(_w);
         if (exactRows > 0)
         {
@@ -118,9 +105,55 @@ internal sealed class IslandKernel
                 _result.ReSolve = _exact.Solve();
                 if (_result.ReSolve == ExactSolveEnd.NonFinite) return Discard(view);
                 ReadExact(view, exactRows, _v, _w);
+                if (pass == SolverPass.Relax && !TakeBackPushing(view, exactRows)) return Discard(view);
             }
         }
         return Finish(view);
+    }
+
+    /// <summary>Marks the rows that act in this pass, numbers those of the exact solve, and counts both kinds.</summary>
+    private (int Exact, int Sweep) Admit(RowView view, SolverPass pass)
+    {
+        var rows = view.RowCount;
+        var exactRows = 0; var sweepRows = 0;
+        var passBit = (RowPasses)(1 << (int)pass);
+        for (var r = 0; r < rows; r++)
+        {
+            _admitted[r] = (view.PassMask[r] & passBit) != 0;
+            // A Declared row with no stiffness and no damping exerts nothing (its compliance is infinite): it is not solved.
+            if (_admitted[r] && view.Softness[r] == RowSoftness.Declared &&
+                !(view.Step * (view.Step * view.Stiffness[r] + view.Damping[r]) > 0f))
+                _admitted[r] = false;
+            _exactIndex[r] = -1;
+            if (!_admitted[r]) continue;
+            _result.AdmittedRows++;
+            if (IsSweepRow(view, r)) sweepRows++;
+            else _exactIndex[r] = exactRows++;
+        }
+        Grow(ref _exactRow, exactRows);
+        for (var r = 0; r < rows; r++) if (_exactIndex[r] >= 0) _exactRow[_exactIndex[r]] = r;
+        FindPatches(view);
+        return (exactRows, sweepRows);
+    }
+
+    /// <summary>Gives each exact row the friction patch that alone reads its load, named by the patch's first normal row: a patch's
+    /// friction and rolling blocks list the same rows. A row that no admitted block reads, or several patches do, gets none.</summary>
+    private void FindPatches(RowView view)
+    {
+        const int none = -1, several = -2;
+        Grow(ref _patch, view.RowCount);
+        Array.Fill(_patch, none, 0, view.RowCount);
+        for (var r = 0; r < view.RowCount; r++)
+        {
+            if (!_admitted[r] || !IsSweepRow(view, r) || view.NormalCount[r] == 0) continue;
+            var start = view.NormalStart[r];
+            var patch = view.NormalRows[start];
+            for (var i = start; i < start + view.NormalCount[r]; i++)
+            {
+                var normal = view.NormalRows[i];
+                _patch[normal] = _patch[normal] == none || _patch[normal] == patch ? patch : several;
+            }
+        }
     }
 
     private static bool IsSweepRow(RowView view, int r) => view.Bound[r] == RowBoundKind.Coulomb;
@@ -208,6 +241,7 @@ internal sealed class IslandKernel
             _exact.RowKind[i] = equality ? ExactRowKind.Equality : unilateral ? ExactRowKind.Unilateral : ExactRowKind.Box;
             _exact.RowLo[i] = lo; _exact.RowHi[i] = hi;
             _exact.RowCap[i] = pass == SolverPass.Push ? view.PushCap[r] : float.PositiveInfinity;
+            _exact.RowPatch[i] = _patch[r];
             if (warm)
             {
                 _exact.RowActive[i] = view.WarmActive[r];
@@ -326,7 +360,7 @@ internal sealed class IslandKernel
         for (var i = 0; i < count; i++)
         {
             var value = Component(next, i);
-            Apply(view, block[i], value - current[i]);
+            Apply(view, block[i], value - current[i], _v, _w);
             _result.Lambda[block[i]] = value;
             _result.Status[block[i]] = capacity <= 0f ? RowStatus.Inactive :
                 next.Length() >= capacity * (1f - 1e-6f) ? RowStatus.AtUpperBound : RowStatus.Active;
@@ -350,14 +384,15 @@ internal sealed class IslandKernel
 
     private static float Mobility(RowView view, int r) => Coupling(view, r, r);
 
-    private void Apply(RowView view, int r, float impulse)
+    /// <summary>Adds M⁻¹·J_rᵀ·<paramref name="impulse"/> to the velocities.</summary>
+    internal static void Apply(RowView view, int r, float impulse, Vector3[] v, Vector3[] w)
     {
         if (impulse == 0f) return;
         for (var e = view.EntryStart[r]; e < view.EntryStart[r] + view.EntryCount[r]; e++)
         {
             var b = view.EntryBody[e];
-            _v[b] += view.EntryTranslation[e] * (impulse * view.InverseMass[b]);
-            _w[b] += view.InverseInertia(b, view.EntryAngular[e] * impulse);
+            v[b] += view.EntryTranslation[e] * (impulse * view.InverseMass[b]);
+            w[b] += view.InverseInertia(b, view.EntryAngular[e] * impulse);
         }
     }
 

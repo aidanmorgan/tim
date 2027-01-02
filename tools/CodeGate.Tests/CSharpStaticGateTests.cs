@@ -1888,14 +1888,17 @@ public sealed partial class CSharpStaticGateTests
         Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
     }
 
-    // The audit only reports. Its registries can be slow or away, and that may neither stop nor hold a page that is ready.
+    // The audit only reports. Its registries can be slow or away, and that may not stop a page that is ready, nor delay it by more than ten minutes.
+    // Its two steps are the only ones there, because a real check in that place could fail unseen.
     [Fact]
     public void TheAuditComesAfterThePageIsUploadedAndCannotStopIt()
     {
         var build = Read(".github/workflows/pages.yml").Split("\n  deploy:\n")[0];
         var later = build[build.IndexOf(UploadPage, StringComparison.Ordinal)..].Split("\n      - ").Skip(1).ToArray();
-        Assert.Single(later, step => step.Contains("node tools/lint/audit.ts", StringComparison.Ordinal));
-        Assert.All(later, step => Assert.Matches(@"\n        timeout-minutes: \d\n        continue-on-error: true\n", step));
+        Assert.Collection(later,
+            audit => Assert.Contains("\n        run: node tools/lint/audit.ts ", audit, StringComparison.Ordinal),
+            report => Assert.Contains("\n          name: package-audit-${{ github.sha }}\n", report, StringComparison.Ordinal));
+        Assert.All(later, step => Assert.Matches(@"\n        timeout-minutes: [1-5]\n        continue-on-error: true\n", step));
     }
 
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.

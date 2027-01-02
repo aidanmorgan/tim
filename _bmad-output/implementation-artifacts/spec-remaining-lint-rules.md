@@ -14,7 +14,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 | Commit | Rules |
 |---|---|
 | ast-grep, `05d9b3ca` | `no-async-void` also refuses an async lambda given to an event or an `Action` |
-| Rules that find real faults | 30 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/` except `tools/e2e` |
+| Rules that find real faults | 30 untyped rules in `.oxlintrc.json`; the type-aware rules in `.oxlintrc.typed.json`, for the shipped files and for `tools/`; for `tools/e2e` since [its own repairs](#the-type-aware-rules-in-the-browser-suites) |
 | One style, `6c296eba` | 7 rules, repaired by `oxlint --fix` alone; its message holds the command, which another lane can run on its own files |
 | One style, `92088337` | `prefer-template`, `typescript/prefer-enum-initializers`, `typescript/no-inferrable-types`; repaired by a script, which cannot be run again elsewhere |
 | One style, by hand | 17 rules: `typescript/method-signature-style`, `typescript/explicit-module-boundary-types`, `unicorn/switch-case-braces`, `import/first`, `unicorn/no-useless-undefined`, `unicorn/prefer-spread`, `func-names`, `unicorn/no-useless-spread`, `arrow-body-style`, `prefer-named-capture-group`, `unicorn/no-negated-condition`, `unicorn/prefer-ternary`, `unicorn/no-lonely-if`, `import/no-duplicates`, `no-duplicate-imports`, `unicorn/prefer-class-fields`, `unicorn/prefer-global-this`. Every other file is also repaired for the 12 rules in the next row |
@@ -28,7 +28,7 @@ Owner, 31 December 2026: "Don't plan rules, add them and ship them". A rule goes
 
 Two reasons given earlier were wrong, and both rules are on. `oxc/no-map-spread` does not contradict `prefer-object-spread`: an object written out in full passes both. `typescript/no-unnecessary-condition` had nine findings in `tools/`, and each had an ordinary repair.
 
-No rule waits any more. `playtest-player.ts` stays outside the type-aware rules, as all of `tools/e2e` does ([the types of the browser suites](#the-types-of-the-browser-suites)).
+No rule waits any more, and no folder is left out of the type-aware rules except what the builds write.
 
 The last 20 rules had findings in those six files only, checked beforehand with all 20 switched on in a scratch settings file. Two of them had findings elsewhere, repaired earlier. The merge had brought one of `promise/param-names`, at `workshop-isolation.ts:37`. `528e1907` had brought three of `no-shadow` in `tools/lint/strict-types.ts`, where a parameter `path` hid the new import of that name; the check after that commit had left out the eight earlier rules.
 
@@ -78,17 +78,18 @@ A file elsewhere that only `tools/e2e` imports counts as checked now, so `strict
 
 # The type-aware rules in the browser suites
 
-The type-aware rules had 784 findings in `tools/e2e`, 574 of them `no-non-null-assertion`. 120 are left, all in the files that other lanes are changing: `cat-014`, `cat-023a`, `cat-023b`, `cat-052`, `cat-052-lamp`, `playtest.ts` and `playtest-player.ts`. Until these are repaired too, `.oxlintrc.typed.json` still leaves the folder out, so **the rules are on for no file of `tools/e2e` yet**.
+The type-aware rules had 784 findings in `tools/e2e`, 574 of them `no-non-null-assertion`. All are repaired, and **the rules are on for every file of `tools/e2e`**. `.oxlintrc.typed.json` leaves out only `.wire` and `.enums`, which the builds write.
 
 - A missing value now fails where it is read, with its name. `present` has moved from `tools/runtime` to `tools/present.ts`, for both folders, and takes the name of what is missing. `workshop-wire.ts` has the readers that the suites share (`savedConstruction`, `instanceAt`, `positionOf`, `workStore` and others) in place of a copy in each suite.
-- `json-fields.ts` reads the element bundle and the puzzles and checks each field.
+- `json-fields.ts` reads the element bundle and the puzzles and checks each field. The player's tool reads its parts, its lessons and the recognised text through it too. A shipped lesson without a title now stops the playtest at its start with the field's name; before, it had an empty name. Every shipped lesson has one.
 - `member` decodes an enum field of a generated record, which the generator types as a plain number. That it takes only the table of its own enum is now a case in `run-reset-snapshot.test.ts`.
-- A suite whose launch failed closes with `WorkshopDriver.closeAfterSuite(driver)`, which accepts that there is no driver.
+- A suite whose launch failed closes with `WorkshopDriver.closeAfterSuite(driver)`, which accepts that there is no driver. Every suite now closes that way, so the method of the same name on the driver itself is gone.
+- `poseOf` reads one body's pose by its id, for `cat-014` and `cat-023b`. `stateWithCentre` has moved from `cat-062b` to `workshop-wire.ts` and replaces `cat-023b`'s own `bodyState`; the centre of mass is still compared.
 - The first test of `cat-050-joined` could not pass before: it read `parts`, `difficulty` and `properties`, which `content/puzzles.json` no longer has. It now reads the present format and asserts the same facts. The cast had hidden that from the compiler.
 
 `noUncheckedIndexedAccess` is not part of this. It has 361 errors in 40 files of `tools/e2e`, mostly arithmetic on vectors and samples taken by index.
 
-Both reviews of `ae889124` passed (1 January 2027). The commit after it repairs the layout of two C# lines and adds two entries to the deferred work: [the exporter's crash](deferred-work.md#godot-exporter-crash) and [the row count of `arch-9a-catalogue`](deferred-work.md#arch-9a-row-count). `cat-023b` still has a `bodyState` of its own, which goes when that file is repaired.
+Both reviews of `ae889124` passed (1 January 2027). The commit after it repairs the layout of two C# lines and adds two entries to the deferred work: [the exporter's crash](deferred-work.md#godot-exporter-crash) and [the row count of `arch-9a-catalogue`](deferred-work.md#arch-9a-row-count).
 
 # The merge of `f9a543e9`
 
@@ -121,6 +122,20 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- Closing entry for `0a523e17`, the type-aware rules on for `tools/e2e`. Its review approved tree `7544cbbb`, the hook passed, and it was pushed to main on 2 January 2027 at 11:10.
+  - GitHub: run `53240238893` on `0a523e17` succeeded, the build from 03:10:38 to 03:30:54 UTC and the deployment done at 03:31:13. The live page has the mark `639344574338965091`.
+  - The live playtest, in full, on that mark: 28 of 28 checks, among them all 80 parts offered, all 15 lessons opened, three of them solved, and a saved machine that came back; about 60 frames a second. Report: `~/.claude/plans/tim-evidence/typed-lint-2027-01-02/report.md`.
+  - A local bundle: `playtest.ts --smoke --bundle`, 5 of 5 checks, so `freePort` has run. The bundle was the Release publish in `lane-test-runner`. Report: `playtest-step2-bundle/report.md`, in the folder above this one.
+  - 23 classes that read these files or the settings: 431 passed in `E2eRunner.Tests`, 201 in `CuriousContraptions.tests` and 330 in `CodeGate.Tests`, 0 failed, 0 skipped; 5 deferred browser tests are left out. `workshop-close-findings.test.js`: 8 passed, 0 skipped. TestRound did not record the run for reuse, because the commit was made while it ran; the content was the same tree throughout. `CSharpStaticGateTests` read the compiler logs of `logs-step1-1b39ec13`; no C# had changed since. Logs: `logs-step2-7544cbbb`, with the output of the planted finding in `planted-finding.log`.
+- The type-aware rules on for `tools/e2e`, with the repairs of `cat-014`, `cat-023a` and `cat-023b`, on main at `1b39ec13`, before the commit:
+  - `lint:check` and `check.ts --built` passed, with 0 findings. A planted `names.get('planted')!` in a new file of `tools/e2e` was refused by `check.ts --built` with `no-non-null-assertion`, its file and line; without that file the check passed again.
+  - On the commit, results in the closing entry: the play-through of a local bundle with `playtest.ts --smoke --bundle`, which uses `freePort`, and the test classes that read these files or the settings.
+  - Not run: the three suites and `cat-062b`. They were compiled and wait for the browser phase.
+- The typed repairs of the player's tool, `cat-052` and `cat-052-lamp`, which are in the same commit, checked before the entry above:
+  - Five new compiler logs with 0 warnings; `lint:check` and `check.ts --built` passed; `playtest-judgement.test.ts` and `run-reset-snapshot.test.ts`: 105 passed, 0 skipped. Logs: `logs-step1-1b39ec13`.
+  - 41 classes, among them all that name a `.ts` or `.js` file: 634 passed in `E2eRunner.Tests` and 637 in `CuriousContraptions.tests`, 0 failed; 328 passed and 2 failed in `CodeGate.Tests`; 0 skipped; 13 deferred browser tests are left out. One test each failed in `CSharpStaticGateTests` and `WireSchemaGuards`, because `playtest.binlog` had been made with the command that main no longer uses. With a log made by main's command, both classes were run again in full: 218 passed, 0 failed.
+  - The live page, which was `539f6b3a`: `playtest.ts --smoke --film "Pulley"`, 6 of 6 checks. The clip, which the changed `playtest-clip.ts` read, plays: 6.5 s, 345 frames. Report: `playtest-539f6b3a-clip/report.md`, in the folder above this one.
+  - Not run: `cat-052` and `cat-052-lamp`, which were compiled and wait for the browser phase.
 - The typed repairs of the browser suites, on main at `fb5a8f9c`, before their commit, which adds only this entry: five new compiler logs with 0 warnings; `lint:check` and `check.ts --built` passed; 41 classes, among them all that name a `.ts` or `.js` file: 598 passed in `E2eRunner.Tests` and 910 in `CuriousContraptions.tests`, 0 failed, 0 skipped; 13 deferred browser tests are left out. `workshop-close-findings.test.js`: 8 passed; `run-reset-snapshot.test.ts`: 27 passed. Logs: `logs-typed-e2e-2`. The repaired Chrome suites were compiled and not run: they wait for the browser phase.
 - On the clean commit `6f01a9c9`, which changes only the rule `no-second-playwright-ts` and its cases: the hook and `lint:check` passed; `CSharpStaticGateTests` and `CheckCommandTests`: 141 and 57 passed, 0 failed, 0 skipped. Run `20270101T123456.8972140Z-0f0a8807`. Logs: `logs-playwright-rule`. The run before it, `20270101T123440.8224990Z-aa435e78`, failed: 11 tests of `CSharpStaticGateTests` refused to start because `CSHARP_STATIC_GATE_BINLOGS` was not set. The run that passed used the compiler logs of `73751ff4`; no C# lies between the two commits.
 - On the clean commit `73751ff4`, the types of the browser suites: five new compiler logs with 0 warnings; `check.ts --built` passed, with `tsc-e2e` in it; 25 classes: 589 passed in `E2eRunner.Tests` and 362 in `CuriousContraptions.tests`, 0 failed, 0 skipped; 5 deferred browser tests are left out. Run `20270101T121145.2554470Z-17b51f56`. Logs: `logs-e2e-types-3`. `playtest.ts --smoke` on the live page: 5 of 5, in the installed Google Chrome; no browser was downloaded. Report: `playtest-73751ff4/report.md`.

@@ -10,13 +10,14 @@ import type { ConsoleMessage } from 'playwright';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { lastOf } from './last-of.ts';
+import { present } from '../present.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 const BENCH_Y = -0.46;
 const HALF_HEIGHT = 0.55;
-const HALF_WIDTH = 0.125;
+const HALF_WIDTH = 0.08;
 const DOMINO_SCREEN = { x: 720, y: 485 };          // free workshop placement plane (y = 3 m) at x = 0, z = 0
-const BALL_SCREEN = { x: 742, y: 492 };            // x = 0.4 m on the same plane: the ball's edge overlaps the tile's upper corner
+const BALL_SCREEN = { x: 736, y: 490 };            // x = 0.3 m on the same plane: the ball's edge overlaps the tile's upper corner
 const LOWER_TO_BENCH_PX = -162;                    // move-gizmo drag (about 56 px/m) that lowers the tile from 3 m to just above the bench
 const DOMINO_ID = '1';
 const BALL_ID = '2';
@@ -86,7 +87,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Negative control: an upright Domino alone on the bench stands still for 3 s within the rest tolerances', { timeout: 120000 }, async () => {
@@ -99,8 +100,8 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
         assert.equal(tiltDegrees(first), 0, 'The placed tile is exactly upright');
         await driver.page.waitForTimeout(3000);
         await assertUprightRest(driver, 'after 3 s');
-        const pose = await driver.readLatestPose();
-        assert.equal(pose!.bodies.length, 1, 'No other body is published: nothing can tilt the tile');
+        const pose = present(await driver.readLatestPose(), 'the latest pose');
+        assert.equal(pose.bodies.length, 1, 'No other body is published: nothing can tilt the tile');
         await driver.reset(500);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -114,7 +115,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
 
         await driver.run();
         const ball = await body(driver, BALL_ID);
-        assert.ok(Math.abs(ball.px - 0.4) < 0.06 && ball.py > 2.0, `Ball starts beside the tile at x≈0.4 m, 3 m up (got ${ball.px.toFixed(2)}, ${ball.py.toFixed(2)})`);
+        assert.ok(Math.abs(ball.px - 0.3) < 0.06 && ball.py > 2.0, `Ball starts beside the tile at x≈0.3 m, 3 m up (got ${ball.px.toFixed(2)}, ${ball.py.toFixed(2)})`);
         const toppling = await sampleUntil(driver, DOMINO_ID, b => tiltDegrees(b) > 60, 4000);
         assert.ok(toppling, 'Tilt must pass 60 deg within the 4 s strike window');
 
@@ -164,8 +165,8 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
         await driver.run();
         const loaded = await sampleUntil(driver, DOMINO_ID, () => true, 5000);
         assert.ok(loaded, 'The loaded Domino publishes on Run');
-        const pose = await driver.readLatestPose();
-        assert.deepEqual(pose!.bodies.map(b => b.id).toSorted(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
+        const pose = present(await driver.readLatestPose(), 'the latest pose');
+        assert.deepEqual(pose.bodies.map(b => b.id).toSorted(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
         assert.deepEqual([loaded.qx, loaded.qy, loaded.qz, loaded.qw], [0, 0, 0, 1], 'Loaded Domino keeps its upright orientation');
         assert.deepEqual([loaded.px, loaded.pz], [0, 0], 'Loaded Domino keeps its placed x/z');
         assert.ok(loaded.py > BENCH_Y + HALF_HEIGHT - 0.01 && loaded.py < 0.3, `Loaded Domino keeps its placed height (got py=${loaded.py.toFixed(3)})`);

@@ -92,8 +92,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           path: CuriousContraptions.web/AppBundle
-      # This only reports, as a warning on the run. It stands after the uploads, with limits of its own, so that it can neither stop nor hold
-      # the page. No build asks for known faults itself, so that it works without a network.
+      # This only reports, as a warning on the run. It stands after the uploads, with limits of its own, so that it cannot stop the page
+      # and can delay it by at most ten minutes. No build asks for known faults itself, so that it works without a network.
       - name: Look for known faults in the packages
         timeout-minutes: 5
         continue-on-error: true

@@ -354,18 +354,20 @@ internal sealed class IslandPartition
         }
     }
 
-    /// <summary>Gives <paramref name="island"/>'s view the targets of <paramref name="pass"/> and the start activity and sides of
-    /// <paramref name="state"/>, and leaves the rest as its last pass had it: for a pass that starts from the same velocities and
-    /// impulses, as Relax does after Push.</summary>
-    public void Retarget(RowTable table, int island, SolverPass pass, RowPassState state)
+    /// <summary>Gives <paramref name="island"/>'s view the targets of <paramref name="pass"/> and the start velocities, impulses, activity
+    /// and sides of <paramref name="state"/>, and leaves the rows' entries, bounds and couplings as its last pass had them: for a pass
+    /// over the same rows and bodies, as Relax is after Push.</summary>
+    public void Restart(RowTable table, int island, SolverPass pass, RowPassState state)
     {
-        var view = ViewOf(island); var rows = IslandRows(island);
+        var view = ViewOf(island); var rows = IslandRows(island); var bodies = IslandBodies(island);
         for (var k = 0; k < rows.Length; k++)
         {
             view.Target[k] = table.Target(rows[k], pass);
             view.WarmActive[k] = state.Active[rows[k]];
             view.WarmSide[k] = state.Side[rows[k]];
+            view.StartImpulse[k] = state.StartImpulse?[rows[k]] ?? 0f;
         }
+        for (var k = 0; k < bodies.Length; k++) (view.Velocity[k], view.Spin[k]) = (state.Velocity[bodies[k]], state.Spin[bodies[k]]);
     }
 
     /// <summary>Writes every value of table row <paramref name="r"/> into view row <paramref name="v"/>, so none stays from the view's
