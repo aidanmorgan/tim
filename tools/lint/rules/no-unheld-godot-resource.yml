@@ -1,26 +1,33 @@
 id: no-unheld-godot-resource
 language: csharp
 severity: error
-message: 'Nothing in C# holds this resource while Godot takes it. Put it in a `using var` or a field first.'
-note: 'The binding reads the pointer and keeps nothing alive. A garbage collection in that moment frees the resource, and the program ends with a null pointer. A target-typed new() and a method that returns a new resource, other than for a style, need types and are not read here.'
+message: 'Nothing in C# holds this while Godot takes it. Put it in a `using var` or a field first.'
+note: 'The binding reads the pointer and keeps nothing alive. A garbage collection in that moment frees the object, and the program ends with a null pointer. The rule reads names and no types: it knows a hand-over by the property or method of Godot that is listed here. It does not see a target-typed new(), a method of ours that makes the object (AddThemeStyleboxOverride("normal", Box(ink))), an object made through a tuple, or a receiver that is not listed. Hold those too.'
+utils:
+  # What hands the object on unchanged.
+  hands-on:
+    any:
+      - any: [{ kind: parenthesized_expression }, { kind: conditional_expression }, { kind: cast_expression }, { kind: postfix_unary_expression }]
+      - { kind: binary_expression, has: { field: operator, regex: '^\?\?$' } }
+  made-here:
+    any:
+      - kind: object_creation_expression
+        has: { field: type, regex: '(^|\.)(\w*Mesh|\w+Material3D|ShaderMaterial|PhysicsMaterial|StyleBox\w+|FontVariation|FontFile|SystemFont|Theme|LabelSettings|\w*Texture2D|ImageTexture|Environment|\w+Shape3D|InputEvent\w+)$' }
+      - kind: invocation_expression
+        has: { field: function, regex: '(^|\.)(ImageTexture\.CreateFromImage|Duplicate)$' }
+  takes-it:
+    any:
+      - kind: assignment_expression
+        has: { field: left, regex: '\.(Mesh|Material|MaterialOverride|MaterialOverlay|NextPass|PhysicsMaterialOverride|Shape|Environment|Theme|LabelSettings|Font|BaseFont|Icon|Texture)$' }
+      - kind: assignment_expression
+        has: { field: left, regex: '^(Mesh|Material|MaterialOverride|MaterialOverlay|NextPass|PhysicsMaterialOverride|Shape|Environment|Theme|LabelSettings|Font|BaseFont|Icon|Texture)$' }
+        inside: { kind: initializer_expression }
+      - kind: argument
+        inside:
+          kind: argument_list
+          inside:
+            kind: invocation_expression
+            has: { field: function, regex: '(^|\.)(AddTheme(Stylebox|Icon|Font)Override|SetSurfaceOverrideMaterial|SurfaceSetMaterial|PushInput|ParseInputEvent|WorkshopArtwork\.Mesh)$' }
 rule:
-  any:
-    - all:
-        - kind: object_creation_expression
-        - has: { field: type, regex: '(^|\.)(\w*Mesh|\w+Material3D|ShaderMaterial|StyleBox\w+|FontVariation|\w*Texture2D|ImageTexture|Environment|\w+Shape3D)$' }
-        - any:
-            - inside: { kind: argument }
-            - inside:
-                kind: assignment_expression
-                field: right
-                any:
-                  - has: { field: left, kind: member_access_expression }
-                  - inside: { kind: initializer_expression }
-    - all:
-        - kind: argument
-        - has: { kind: invocation_expression, stopBy: end }
-        - inside:
-            kind: argument_list
-            inside:
-              kind: invocation_expression
-              has: { field: function, regex: '(^|\.)AddThemeStyleboxOverride$' }
+  matches: made-here
+  inside: { matches: takes-it, stopBy: { not: { matches: hands-on } } }

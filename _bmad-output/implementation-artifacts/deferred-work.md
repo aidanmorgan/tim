@@ -2120,7 +2120,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - **tried:** a program of its own with this binding made names and let them go, also with a second thread that made the collector move objects: 608,894 names, 113,540 collections, no crash.
 - **what would prove it:** the same program ending at this offset, and not ending there with one of the two gaps closed.
 - **if it comes again:** compare the offset first, and keep the report.
-- **likely repair:** a newer binding, as a slice of its own.
+- **likely repair:** a newer binding, as a slice of its own. 2dog fixed the cause of the two other crashes in its pull requests 129 and 130, first released in 4.8.0.241 on 15 December 2026. That upgrade is also worth a look for this crash, although no release is known to close the first gap.
 - **owner:** unassigned.
 - **status:** open for the cause.
 

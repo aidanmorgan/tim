@@ -175,24 +175,22 @@ public sealed partial class PalettePlacementTests
         }
     });
 
-    /// <summary>However often the player takes a tool and puts it away, the same few looks are put on again, also after the garbage collector
-    /// has been. failure: every press makes new styles for every tool, and the collector can free one while Godot is being given it, which ends
-    /// the program.</summary>
+    /// <summary>However often the player takes a tool and puts it away, Godot draws the tools with the styles of the first round, also when the
+    /// garbage collector ran in between. The styles are told apart by Godot's own number, so the test holds none of them. failure: every
+    /// press makes new styles. It does not show that a style outlives the call that hands it over.</summary>
     [Fact]
-    public void AToolTakenAgainHasTheLookItHad() => OnPage(1280, 720, 1, (scene, _) =>
+    public void TakingToolsAgainMakesNoNewStyles() => OnPage(1280, 720, 1, (scene, _) =>
     {
-        var looks = new HashSet<StyleBox>();
-        TakeEachTool();
-        var known = looks.Count;
+        var known = TakeEachTool();
         for (var round = 0; round < 3; round++)
         {
             CollectUnused();
-            TakeEachTool();
+            Assert.Empty(TakeEachTool().Except(known));
         }
-        Assert.Equal(known, looks.Count);
 
-        void TakeEachTool()
+        HashSet<ulong> TakeEachTool()
         {
+            var looks = new HashSet<ulong>();
             foreach (var word in ToolsShown(scene))
                 foreach (var taken in new[] { word, null })
                 {
@@ -200,10 +198,11 @@ public sealed partial class PalettePlacementTests
                     Assert.Equal(taken, ToolTaken(scene));
                     foreach (var tool in ToolsShown(scene).Select(shown => Tool(scene, shown)))
                     {
-                        foreach (var state in (ReadOnlySpan<string>)["normal", "hover", "pressed", "disabled"]) looks.Add(tool.GetThemeStylebox(state));
-                        looks.Add(Assert.Single(Descendants<PanelContainer>(tool)).GetThemeStylebox("panel"));
+                        foreach (var state in (ReadOnlySpan<string>)["normal", "hover", "pressed", "disabled"]) looks.Add(tool.GetThemeStylebox(state).GetInstanceId());
+                        looks.Add(Assert.Single(Descendants<PanelContainer>(tool)).GetThemeStylebox("panel").GetInstanceId());
                     }
                 }
+            return looks;
         }
     });
 

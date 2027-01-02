@@ -49,6 +49,9 @@ For a mesh, a material and a texture the same gap is there by reading, but the p
 | `Workshop.Dressed`, `Panel`, `MakeInterface`, `BesideRun` | `using var` for the styles and the font of the title |
 | `NumberPad`, `PlacementShadows._Ready` | `using var` |
 | `WorkshopButton.Wanted` | The kept styles stay in their field until Godot has taken them back |
+| `SwipeList.Follow`, `SwipeList.Lift` | `using var` for the lift of the finger that the list makes itself. In `Lift` it is made after the press was handed over, because reading the press there is what holds the press |
+| `BenchDrawing` (the words on the bench), `WorkshopIcons.Rasterise` (the image) | Already held by `using` |
+| `InputMap.ActionEraseEvent` in `WorkshopKeys` | The map itself holds the event that it is asked to erase |
 | `WorkshopNumbers`, `WorkshopIcons`, `PaleMaterials.TwinOf`, `PartOpacity`, the lines of `PlacementShadows` | Already held by a field or a cache |
 | `ListLook`, `SwitchedOff`, `WorkshopResources`, `WorkshopArtwork.AddSurface` | Already held until after the call |
 | The material copies of `MachinePart` | Already held: the list of copies is read after the last hand-over |
@@ -58,7 +61,7 @@ The six such places in the tests are repaired too, so that the lint rule holds f
 
 # The check
 
-`tools/lint/rules/no-unheld-godot-resource.yml` refuses a resource that is made inside the call, the assignment or the initializer that hands it over, and a style that a method makes inside `AddThemeStyleboxOverride`. It has no exception and finds nothing in the tree. It works without types, so it does not see a target-typed `new()` or a method that makes a mesh or material.
+`tools/lint/rules/no-unheld-godot-resource.yml` refuses a resource or an input event that is made inside the call, the assignment or the initializer that hands it over, also behind `?.`, `? :` and `??`. It has no exception and finds nothing in the tree. It works without types and knows a hand-over by the name of Godot's property or method. So it does not see a target-typed `new()`, a receiver that it does not list, or a method of ours that makes the object, as `SwipeList.Lifted` and the styles of `ConnectionToolBar` did. An earlier form guessed about such methods and refused correct code; a false refusal is worse than a miss.
 
 The rule for the writer is in `.claude/rules/csharp.md`.
 
@@ -70,8 +73,10 @@ No solver, wire, schema or shared presentation capability is needed or changed.
 
 | Row | Test |
 |---|---|
-| A tool that is taken again puts on the looks it had, also after a collection | `PalettePlacementTests.AToolTakenAgainHasTheLookItHad` |
-| The arrows change between cone and cube, and the handles keep their look and size | the gizmo tests of `PresentationRouteTests` |
+| Taking tools again makes no new styles | `PalettePlacementTests.TakingToolsAgainMakesNoNewStyles` |
+| Move, Resize and Move again show cones, blocks and cones | `PalettePlacementTests.TheArrowsHaveConesToMoveAndBlocksToResize` |
+| The handles keep their place and size | the gizmo tests of `PresentationRouteTests`, `PalettePlacementTests.TheHandlesAreDrawnWhereAClickTakesHoldOfThem` |
+| A finger still taps, scrolls and takes a slider in a list | the swipe tests in `PlayClearTests`, `SmallWindowTests`, `NumberRowTests` and `DrawOnChangeTests`, all part of `PalettePlacementTests` |
 | Buttons, panels, lists, tools and the number keys look as before | the page classes, `PalettePlacementTests` and its partial files |
 | Artwork, rings and shadows as before | `VisibleSolidColliderTests`, `PartRegistryTests`, `PresentationRouteTests` |
 | A new hand-over without an owner is refused | `no-unheld-godot-resource-test.yml` |
