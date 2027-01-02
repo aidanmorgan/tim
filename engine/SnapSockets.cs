@@ -45,12 +45,8 @@ public static class SnapSockets
         var others = new List<(GpuBodyId Body, WorldSocket Socket)>(16);
         foreach (var instance in placed)
         {
-            if (instance.Id == mover.Body || !definitions.TryGetValue(instance.PartId, out var definition)) continue;
-            var (at, turn) = Pose(instance);
-            var parameters = ((WorkshopGenericInstance)instance).Parameters;
-            foreach (var socket in Joinable(definition, parameters))
-                others.Add((instance.Id, new(socket.Id, at + turn * Local(socket), Outward(turn * Turn(socket)), socket.BoreRadius,
-                    socket.CaptureDistance, socket.CaptureAngle)));
+            if (instance.Id == mover.Body) continue;
+            foreach (var socket in InTheWorld(definitions, instance)) others.Add((instance.Id, socket));
         }
 
         Candidate? best = null;
@@ -81,11 +77,33 @@ public static class SnapSockets
             chosen.TargetPosition, chosen.TargetOutward, chosen.Bore);
     }
 
+    /// <summary>Whether two placed parts are joined: a joinable socket of one meets one of the other that it fits.</summary>
+    public static bool AreJoined(IReadOnlyDictionary<PartId, PartDefinition> definitions, IWorkshopInstance one, IWorkshopInstance other)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        ArgumentNullException.ThrowIfNull(one);
+        ArgumentNullException.ThrowIfNull(other);
+        var theirs = InTheWorld(definitions, other);
+        return InTheWorld(definitions, one).Exists(socket =>
+            theirs.Exists(met => Meets(socket, met) && PhysicalTolerance.CompatibleBoreRadii(socket.Bore, met.Bore)));
+    }
+
+    /// <summary>The joinable sockets of a placed part, where they are in the world.</summary>
+    private static List<WorldSocket> InTheWorld(IReadOnlyDictionary<PartId, PartDefinition> definitions, IWorkshopInstance instance)
+    {
+        if (!definitions.TryGetValue(instance.PartId, out var definition)) return [];
+        var (at, turn) = Pose(instance);
+        return Joinable(definition, ((WorkshopGenericInstance)instance).Parameters).ConvertAll(socket => new WorldSocket(socket.Id,
+            at + turn * Local(socket), Outward(turn * Turn(socket)), socket.BoreRadius, socket.CaptureDistance, socket.CaptureAngle));
+    }
+
+    private static bool Meets(WorldSocket one, WorldSocket other) =>
+        one.Position.DistanceTo(other.Position) <= JoinedDistance && one.Outward.Dot(other.Outward) < JoinedDot;
+
     private static bool Occupied(List<(GpuBodyId Body, WorldSocket Socket)> sockets, GpuBodyId owner, WorldSocket socket)
     {
         foreach (var (body, other) in sockets)
-            if (body != owner && other.Position.DistanceTo(socket.Position) <= JoinedDistance && other.Outward.Dot(socket.Outward) < JoinedDot)
-                return true;
+            if (body != owner && Meets(other, socket)) return true;
         return false;
     }
 

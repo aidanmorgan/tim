@@ -239,8 +239,8 @@ public partial class Workshop
                 var previous = World.Construction;
                 var proposed = previous.WithInstance(_bundle, changed);
                 proposed.Validate(_core.Supply, _bundle);
-                if (!await SubmitUndoableConstruction(previous, proposed, inside ?? "Settings changed.")) return false;
-                if (_ropeGrew) return true; // The line tells of the rope instead.
+                if (!await SubmitUndoableConstruction(previous, proposed, "Settings changed.", inside)) return false;
+                inside = WithTheRope(inside);
             }
             if ((edge ?? limit) is { } said) SayTheLimit(said, inside, asked);
             return true;

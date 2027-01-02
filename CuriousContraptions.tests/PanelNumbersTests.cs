@@ -207,16 +207,161 @@ public sealed partial class PalettePlacementTests
             Assert.Equal((limit, words), (Setting(scene, setting), Status(scene)));
         }, part);
 
-    /// <summary>The player opens the menu and goes on with the numbers. failure: Move, Turn and Remove go, and the field that was under the
-    /// pointer lies somewhere else. The buttons still work there.</summary>
-    [Fact]
-    public void TheMenuMovesNoField() => WithAPartAt(new(0, 3, 0), Quaternion.Identity, scene =>
+    /// <summary>A hold of − or + that goes on past a limit, also when the machine answers only after the lift. failure: a Wall with 2 m of room
+    /// ends 4 m wide and the line says "at most 8 m"; or "Settings changed." takes the place of the limit.</summary>
+    [Theory]
+    [InlineData(5, "4", 1, false, 4f, "Width can be at most 4 m here, so that it stays on the bench.")]
+    [InlineData(5, "3", 1, false, 4f, "Width can be at most 4 m here, so that it stays on the bench.")]
+    [InlineData(5, "3", 1, true, 4f, "Width can be at most 4 m here, so that it stays on the bench.")]
+    [InlineData(0, "7", 1, false, 8f, "Width can be at most 8 m, so it is set to that.")]
+    [InlineData(0, "7", 1, true, 8f, "Width can be at most 8 m, so it is set to that.")]
+    [InlineData(5, "1", -1, false, .4f, "Width can be no less than 0.4 m, so it is set to that.")]
+    [InlineData(5, "1", -1, true, .4f, "Width can be no less than 0.4 m, so it is set to that.")]
+    public void AHoldPastALimitSaysWhereTheNumberEnded(float x, string from, int way, bool late, float ends, string words) =>
+        InTurn(() => OnPage(1440, 900, 1, (scene, client) =>
+        {
+            OpenPartAt(scene, "wall", new(x, 3, 0), Quaternion.Identity);
+            Enter(scene, "width", from);
+            NextKey(scene);
+            client.HoldNextCompletion = late;
+            var button = StepOf(scene, "width", way);
+            button.Hold();
+            for (var step = 0; step < 40; step++) button._Process(.1);
+            button.Release();
+            if (late) client.Complete();
+            Frame(scene);
+            Assert.Equal(ends, Setting(scene, "width"), .011f);
+            Assert.Equal(words, Status(scene));
+        }));
+
+    /// <summary>A Battery's Capacity ends at 14,400 J. − or + after a greater number that was typed goes on from that limit. failure: the text
+    /// is refused although Enter takes it, or the step goes on from the old number. At the limit + says so.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AStepGoesOnFromTheLimitOfANumberBeyondIt(int way) => WithABattery((scene, _, field, _) =>
+    {
+        TypeByMouse(scene, field, "99999");
+        ClickOnce(scene, Middle(StepOf(scene, "capacity", way)), false);
+        if (way > 0) Assert.Equal((14400f, "Capacity can be at most 14400 J, so it is set to that."), (CapacityOf(scene), Status(scene)));
+        else Assert.InRange(CapacityOf(scene), 12000f, 14399f);
+    });
+
+    /// <summary>A number is given, Tab leads to the next field, and Ctrl+Z takes the number back. failure: the keyboard stays in the other
+    /// field, and the next number changes the wrong setting. What is typed there and not given goes first, and its field stays active.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UndoLeadsBackToItsNumberFromAnotherField(bool typed) => WithABattery((scene, _, field, other) =>
+    {
+        ClickOnce(scene, Middle(field), true);
+        TypeLetters(scene, "1250\n\t");
+        Assert.True(other.HasFocus());
+        if (typed)
+        {
+            TypeLetters(scene, "7");
+            StrikeKey(scene, Key.Z, control: true);
+            Assert.Equal((1250f, true, "The typed number is not taken."), (CapacityOf(scene), other.HasFocus(), Status(scene)));
+        }
+        StrikeKey(scene, Key.Z, control: true);
+        Frame(scene);
+        Assert.Equal(3600f, CapacityOf(scene));
+        TypeLetters(scene, "2000\n");
+        Assert.Equal(2000f, CapacityOf(scene));
+    });
+
+    /// <summary>A Weight hangs on a rope that is 1 cm longer than its way. It is moved half a metre into a Wall, or made heavier beside a Wall
+    /// and the edge of the bench. failure: the line tells only of the rope, so nothing says why the number ended or what the Weight lies in
+    /// now. All of it fits the line of the smallest window.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ALongerRopeTakesNoOtherWordsAway(bool moved) => OnTheRealMachine((scene, _) =>
+    {
+        const string Rope = "The rope was too short for this and is longer now.", Into = "The Weight now reaches into the Wall.";
+        // The Weight reaches .36 m from its middle, and the Wall is .25 m thick. The heavier Weight has .5 m to the edge and .42 m to the Wall.
+        var (weight, wall, anchor) = moved ? (new Vector3(2, 3, 0), new Vector3(2, 3, .9f), new Vector3(-2, 5, 0))
+            : (new(6.5f, 3, 0), new(5.4f, 3, .545f), new(3, 1, 0));
+        Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([PartAt("weight", 1, weight, Quaternion.Identity),
+            PartAt("wall", 2, wall, Quaternion.Identity), PartAt("rope_anchor", 3, anchor, Quaternion.Identity)])));
+        Frame(scene);
+        Ended(scene.LayStrand(new(new(3), new("Tie"), new(1), new("Tie"), WorkshopConnectionDomain.Rope)));
+        var tight = scene.World.Construction;
+        var rope = Assert.Single(tight.Connections);
+        Install(scene, tight with { Connections = new(rope with { RopeLength = rope.RopeLength + .01f }) });
+        Frame(scene);
+        Assert.Empty(Select(scene, PartOf(scene, 1)));
+        Assert.Empty(EndGesture(scene, false));
+        OpenSettings(scene);
+        if (moved)
+        {
+            StrikeKey(scene, Key.Pageup);
+            Assert.Equal($"{Into} {Rope}", Status(scene));
+        }
+        else
+        {
+            Enter(scene, "mass", "8");
+            Assert.StartsWith("Mass can be at most ", Status(scene), StringComparison.Ordinal);
+            Assert.EndsWith($" here, so that it stays on the bench. {Into} {Rope}", Status(scene), StringComparison.Ordinal);
+        }
+        Frame(scene);
+        AssertWhole(scene, Shown(scene));
+    }, 1280, 720);
+
+    /// <summary>A tube part is dragged to the mouth of another until they join. failure: the line says that one reaches into the other, as if
+    /// something were wrong, although the join is what the player wanted.</summary>
+    [Theory]
+    [InlineData("pipe", "end")]
+    [InlineData("pipe_bend_90", "end")]
+    [InlineData("airlift", "end")]
+    [InlineData("airlift", "start")]
+    public void PartsThatJoinDoNotReachIntoEachOther(string standing, string mouth) => InTurn(() =>
+    {
+        foreach (var moved in new PartId[] { new("pipe"), new("pipe_bend_45"), new("pipe_bend_90"), new("funnel"), new("powered_gate"), new("ball_detector") })
+            OnPage(1440, 900, 1, (scene, _) =>
+            {
+                var definitions = scene.World.Registry.Definitions;
+                // A Funnel joins with its narrow mouth.
+                var (opening, own) = (TubeMouths.Of(definitions[new(standing)], new(mouth)),
+                    TubeMouths.Of(definitions[moved], moved == new PartId("funnel") ? TubeMouths.End : TubeMouths.Start));
+                // The mouth looks to the right, 3 cm from where the drag brings the other part's, which looks to the left.
+                var (turn, ownTurn) = (Facing(opening, Vector3.Right), Facing(own, Vector3.Left));
+                var height = mouth == "end" && standing == "airlift" ? 4f : 2f;
+                var place = new Vector3(.03f, height, 0) + ownTurn * own.Position - turn * opening.Position;
+                Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([PartAt(standing, 1, place, turn),
+                    PartAt(moved.Value, 2, new(1, height, 0), ownTurn)])));
+                Frame(scene);
+                var part = PartOf(scene, 2);
+                Assert.Empty(Select(scene, part));
+                using (var motion = new InputEventMouseMotion { Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, height, 0)) })
+                    Assert.Empty(Input(scene, motion));
+                scene._Process(0);
+                Assert.Empty(EndGesture(scene, false));
+                Frame(scene);
+                Assert.True((part.Position + part.Quaternion * own.Position).DistanceTo(place + turn * opening.Position) < .001f, $"{moved.Value} stands at {part.Position}: {Status(scene)}");
+                Assert.False(Status(scene).Contains("reaches into", StringComparison.Ordinal), $"{moved.Value}: {Status(scene)}");
+            });
+
+        static Quaternion Facing(TubeMouth mouth, Vector3 way)
+        {
+            var outward = mouth.Rotation * Vector3.Right;
+            return outward.Dot(way) < -.99f ? new Quaternion(Vector3.Up, MathF.PI) : new Quaternion(outward, way);
+        }
+    });
+
+    /// <summary>The player opens the menu, or the saves, and goes on with the numbers. failure: Move, Turn and Remove go, and the field that
+    /// was under the pointer lies somewhere else. The buttons still work there.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheMenuMovesNoField(bool saves) => WithAPartAt(new(0, 3, 0), Quaternion.Identity, scene =>
     {
         Godot.Input.EmulateTouchFromMouse = false;
         var (row, remove) = (RowOf(scene, "height"), ActionButton(scene, "Remove"));
         var stood = (On(row), On(remove));
         Press(scene, Middle(Named(scene, "Menu")));
-        Assert.True(Named(scene, "WorkshopMenu").IsVisibleInTree());
+        if (saves) Press(scene, Middle(ActionButton(scene, "Load")));
+        Assert.True(Named(scene, saves ? "SavesPanel" : "WorkshopMenu").IsVisibleInTree());
         Assert.Equal((stood, true), ((On(row), On(remove)), remove.IsVisibleInTree()));
         Press(scene, Middle(remove));
         Assert.Empty(scene.World.Construction.Instances);
@@ -240,14 +385,19 @@ public sealed partial class PalettePlacementTests
     /// <summary>The open settings of the only part on the bench, a Wall unless another is named.</summary>
     private void WithAPartAt(Vector3 at, Quaternion turned, Action<Workshop> play, string part = "wall") => InTurn(() => OnPage(1440, 900, 1, (scene, _) =>
     {
+        OpenPartAt(scene, part, at, turned);
+        play(scene);
+    }));
+
+    private void OpenPartAt(Workshop scene, string part, Vector3 at, Quaternion turned)
+    {
         Install(scene, new(new(2), WorkshopCadenceSettings.Default(), new([PartAt(part, 1, at, turned)])));
         Frame(scene);
         Assert.Empty(Select(scene, PartOf(scene, 1)));
         Assert.Empty(EndGesture(scene, false));
         OpenSettings(scene);
         Frame(scene);
-        play(scene);
-    }));
+    }
 
     private static WorkshopGenericInstance PartAt(string part, ulong id, Vector3 at, Quaternion turned) => WorkshopInput.Generic(
         RuntimeTestServices.Bundle, new(part), new(id), at.X, at.Y, at.Z, turned.X, turned.Y, turned.Z, turned.W);

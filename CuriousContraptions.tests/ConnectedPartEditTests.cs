@@ -321,10 +321,10 @@ public sealed partial class PalettePlacementTests
     });
 
     private Task OnTheRealMachine(Action<Workshop> play) => OnTheRealMachine((scene, _) => play(scene));
-    private async Task OnTheRealMachine(Action<Workshop, WorkshopIntegrationHarness> play)
+    private async Task OnTheRealMachine(Action<Workshop, WorkshopIntegrationHarness> play, int width = 1366, int height = 650)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
-        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), 1366, 650, 1, scene => play(scene, harness));
+        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness))), width, height, 1, scene => play(scene, harness));
     }
 
     /// <summary>Stands the parts of a bench and lays the rope from the first to the last by presses. Returns how many parts there are.</summary>

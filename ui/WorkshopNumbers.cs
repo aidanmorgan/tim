@@ -81,10 +81,10 @@ public partial class NumberRow : HBoxContainer
     private bool _byFinger;
 
     /// <summary>The number that the machine has.</summary>
-    private float Accepted
+    public float Accepted
     {
         get;
-        set
+        private set
         {
             if (field == value) return;
             field = value;
@@ -358,7 +358,8 @@ public partial class NumberRow : HBoxContainer
     }
     public Rect2 NumberRect => _field.GetGlobalRect();
     public bool HasNumberAt(Vector2 at) => SwipeList.Contains(_field, at);
-    private bool IsTyping => _field.Text != Words(Value);
+    /// <summary>A text that is not given yet stands in the field.</summary>
+    public bool IsTyping => _field.Text != Words(Value);
 
     /// <summary>Ends a hold or the typing with the number that stands there.</summary>
     public void End()
@@ -469,10 +470,15 @@ public partial class Workshop
     {
         var row = NumberRow.Of(name, value, range, (label, words.Words));
         row.Unreadable += () => { _numberRefused = true; SayOfATypedNumber(new(words.Between(range), row, UntilTyped: true)); };
-        row.AtLimit += up => SayOfATypedNumber(new(words.Taken(up, up ? range.Maximum : range.Minimum), row, UntilTyped: false));
+        row.AtLimit += up =>
+        {
+            var limit = up ? range.Maximum : range.Minimum;
+            if (row.Value == limit) SayOfATypedNumber(new(words.Taken(up, limit), row, UntilTyped: false) { SetTo = limit });
+            // Otherwise the machine has taken another number already and has said why.
+        };
         row.Read += () => { if (_numberWords is { UntilTyped: true }) TakeBackWordsOf(row); };
         row.Dropped += () => _status.Say("The typed number is not taken."); // It confirms what the player did, and holds no news back.
-        row.Changed += () => TakeBackWordsOf(row);
+        row.Changed += () => { if (_numberWords?.SetTo != row.Accepted) TakeBackWordsOf(row); };
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
@@ -483,6 +489,8 @@ public partial class Workshop
     /// read.</summary>
     private sealed record NumberWords(string Words, NumberRow? Row, bool UntilTyped)
     {
+        /// <summary>The limit that the player has stepped to. The words go on holding when the machine takes it.</summary>
+        public float? SetTo { get; init; }
         /// <summary>The sentence that says them on the line.</summary>
         public LineSentence? Sentence { get; set; }
     }

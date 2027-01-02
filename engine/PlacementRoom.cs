@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using Godot;
 
@@ -22,22 +23,24 @@ public sealed partial class PlacementPose
     }
 
     /// <summary>The placed parts that a changed part lies in, beyond the slop of a mere touch. None when it takes the room that it took
-    /// before.</summary>
-    public GpuBodyId[] Inside(IReadOnlyList<IWorkshopInstance> placed, IWorkshopInstance before, IWorkshopInstance after)
+    /// before. A part that it is joined to at a snap socket does not count: the two are meant to fit into each other there.</summary>
+    public GpuBodyId[] Inside(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
+        IWorkshopInstance before, IWorkshopInstance after)
     {
         ArgumentNullException.ThrowIfNull(placed);
         var shapes = ShapesOf(after);
         if (Extent(shapes) == Extent(ShapesOf(before))) return [];
         return [.. OnBench(placed, after.Id).Shapes.GroupBy(shape => shape.Owner)
-            .Where(other => Taken(shapes, Vector3.Zero, [.. other], ContactSlop)).Select(other => other.Key)];
+            .Where(other => Taken(shapes, Vector3.Zero, [.. other], ContactSlop)).Select(other => other.Key)
+            .Where(other => !SnapSockets.AreJoined(definitions, after, placed.Single(instance => instance.Id == other)))];
     }
 
-    /// <summary>How far a part reaches past the low and the high sides of the bench (m, negative inside), or null when it has no shape.</summary>
+    /// <summary>How far a part reaches past the sides of the bench, or null when it has no shape.</summary>
     private (Vector3 Below, Vector3 Beyond)? PastBench(IWorkshopInstance part)
     {
         if (ShapesOf(part) is not { Length: > 0 } shapes) return null;
         var (min, max) = Extent(shapes);
-        return (BenchLow - min, max - BenchHigh);
+        return PastBench(min, max);
     }
 
     private Posed[] ShapesOf(IWorkshopInstance part)

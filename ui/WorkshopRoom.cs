@@ -68,13 +68,13 @@ public partial class Workshop
     private string? InsideWords(WorkshopGenericInstance before, WorkshopGenericInstance after)
     {
         var placed = World.Construction.Instances;
-        if (World.Placement.Inside(placed, before, after) is not { Length: > 0 } others) return null;
+        if (World.Placement.Inside(World.Registry.Definitions, placed, before, after) is not { Length: > 0 } others) return null;
         var other = placed.Single(instance => instance.Id == others[0]).PartId;
         var more = others.Length switch { 1 => "", 2 => " and one more part", var all => $" and {all - 1} more parts" };
         return $"The {TitleOf(after.PartId)} now reaches into {(other == after.PartId ? "another" : "the")} {TitleOf(other)}{more}.";
     }
 
-    /// <summary>Says that a size ended at a limit, and what the part lies in now.</summary>
+    /// <summary>Says that a size ended at a limit, and behind it what the part lies in now and whether a rope grew.</summary>
     private void SayTheLimit(string limit, string? inside, NumberRow? row) =>
         SayOfANumber(new(inside is null ? limit : $"{limit} {inside}", row, UntilTyped: false));
 }

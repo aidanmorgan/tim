@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
+using Godot;
 
 namespace CuriousContraptions;
 
@@ -42,12 +43,17 @@ public partial class Workshop
             construction.Instances.FirstOrDefault(instance => instance.Id == part.AuthoredId) as WorkshopGenericInstance?;
     }
 
-    /// <summary>The player changes a number again after Undo: what is typed next goes there. What is being typed already stays.</summary>
+    /// <summary>The player changes a number again after Undo: what is typed next goes there, also when another field had the keyboard. What
+    /// is being typed already stays.</summary>
     private void ReturnTo(ParameterId? number)
     {
-        if (number is not { } key || !SettingsStay() || _settings is not { } open || TypesInAField) return;
+        if (number is not { } key || !SettingsStay() || _settings is not { } open || HoldsTyping) return;
         open.Numbers.GetValueOrDefault(key)?.TakeKeyboard();
     }
+
+    /// <summary>Whether a text that is not given yet stands in the active field.</summary>
+    private bool HoldsTyping => GetViewport().GuiGetFocusOwner() is LineEdit active &&
+        (active.GetParent() is NumberRow row ? row.IsTyping : active.Text.Length > 0);
 
     private string NothingToUndo => _olderStepsGone ? $"Undo goes back no further: it keeps the last {UndoSteps} changes." : "There is nothing to undo.";
     private string WhyUndoIsOff => _olderStepsGone ? $"it keeps only the last {UndoSteps} changes, and they are all taken back" : "there is nothing to take back";

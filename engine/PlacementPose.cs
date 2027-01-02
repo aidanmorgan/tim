@@ -45,10 +45,13 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
     private bool Within(Posed[] shapes)
     {
         var (min, max) = Extent(shapes);
-        var (below, beyond) = (BenchLow - min, max - BenchHigh);
+        var (below, beyond) = PastBench(min, max);
         return min.IsFinite() && max.IsFinite() && MathF.Max(MathF.Max(MathF.Max(below.X, below.Y), below.Z),
             MathF.Max(MathF.Max(beyond.X, beyond.Y), beyond.Z)) <= ContactSlop;
     }
+
+    /// <summary>How far an extent reaches past the low and the high sides of the bench (m, negative inside).</summary>
+    private static (Vector3 Below, Vector3 Beyond) PastBench(Vector3 min, Vector3 max) => (BenchLow - min, max - BenchHigh);
 
     private static (Vector3 Min, Vector3 Max) Extent(Posed[] shapes)
     {

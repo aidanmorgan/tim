@@ -194,8 +194,9 @@ public partial class Workshop
 
     /// <summary>Submits an edit with the ropes it touches as long as they must be now, all in one step of Undo. <paramref name="said"/> are the
     /// words for the edit; without any the line says what can be done now, so that no older words stand. A rope that had to grow is told
-    /// instead.</summary>
-    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null)
+    /// instead, behind the <paramref name="news"/> of the edit if it has any.</summary>
+    private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed, string? said = null,
+        string? news = null)
     {
         if (proposed == previous) return false;
         var (followed, grew) = RopeLengths.Follow(_core.Geometry, previous, proposed);
@@ -203,11 +204,14 @@ public partial class Workshop
         PushUndo(previous);
         FollowDepth(previous, undo: false);
         _ropeGrew = grew;
-        if ((grew ? RopeGrew : said) is { } words) _status.Text = words;
+        if ((WithTheRope(news) ?? said) is { } words) _status.Text = words;
         else SayWhatCanBeDone();
         return true;
     }
     private const string RopeGrew = "The rope was too short for this and is longer now.";
+
+    /// <summary>The news of the edit that was just accepted, with that of a rope that it made longer.</summary>
+    private string? WithTheRope(string? news) => !_ropeGrew ? news : news is null ? RopeGrew : $"{news} {RopeGrew}";
 
     private Task<bool> CommitSelectedPosition(MachinePart part, Vector3 position)
     {
@@ -246,8 +250,8 @@ public partial class Workshop
             finally { restorePreview(); }
 
             if (proposed == previous) SayWhatCanBeDone();
-            else if (!await SubmitUndoableConstruction(previous, proposed, inside)) return false;
-            else if (_ropeGrew) return true; // The line tells of the rope instead.
+            else if (!await SubmitUndoableConstruction(previous, proposed, news: inside)) return false;
+            else inside = WithTheRope(inside);
             if (limit is not null) SayTheLimit(limit, inside, row: null);
             return true;
         }

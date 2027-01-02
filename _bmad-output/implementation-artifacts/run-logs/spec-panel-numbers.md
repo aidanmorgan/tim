@@ -33,3 +33,30 @@ Second round (`PalettePlacementTests`, `WorkshopHintTests`, `WorkshopIntegration
   `AreaTableMatchesEngineUiAndScenes` had no area for `engine/PlacementRoom.cs` and `ui/WorkshopRoom.cs`. Both now have one: all interaction, because
   sizes, moves and turns use them.
 - The repair touches only that table of the browser runner, so only the tests of `tools/E2eRunner` ran again.
+
+## Entry 4 — repairs after the two reviews of `94a95b52`
+
+Red first (`PalettePlacementTests`, 1300 tests, 12 failed, 0 skipped), by behaviour:
+
+- Undo after Tab: 2000 typed after it changed the other field, and the Capacity stayed 3600 J. Only a field with a text that is not given keeps the
+  keyboard now.
+- A hold of + past the edge of the bench ended at 4 m with "at most 8 m"; a hold into the own limit ended with "Settings changed." when the answer
+  came late. In Chrome that second fault came 10 times of 10. The words now name the number that the machine took, and stay when it takes the limit.
+- A pipe that was joined to the start of an Airlift by a real drag "reaches into" it. Joined parts do not count any more.
+- The words of a rope that grew took the place of the others. Two first versions of that test were wrong: the stand-in client has no rope to draw,
+  and a tight rope follows its part without a word, so the rope is now 1 cm longer than its way. The machine refuses a Weight in a Basketball,
+  because both move, so the other part is a Wall. It is red by reading: the submission wrote the rope's words alone and the caller returned.
+- − and + from a number beyond the limit, and the saves, were green from the start. They close gaps in the tests.
+
+The overhang of a part past the bench has one helper, `PlacementPose.PastBench`.
+
+Green: `PalettePlacementTests`, 1300 passed, 0 failed, 0 skipped.
+
+Chrome, Release build, angled view, a player's controls only, the pictures looked at:
+
+- `94a95b52`: the six points and the five cases that were red by reading hold, apart from the two faults above (the late "Settings changed.", and the
+  keyboard after Enter, Tab and Undo).
+- With the repairs: 10 holds of 10 into 8 m and one into 0.4 m say the limit; 4 holds of 4 at the edge say "5 m here". After Enter, Tab and Undo, a typed 5
+  goes to the width; a text in the height is dropped first. A pipe joined to a pipe and one joined to the Airlift say nothing of reaching. At
+  1280 × 720 "Mass can be at most 6.75 kg here, so that it stays on the bench. The Weight now reaches into the Wall." stands whole on the line. No page
+  faults. The words of a rope that grew were not played: no control on the page makes a rope longer than its way yet.

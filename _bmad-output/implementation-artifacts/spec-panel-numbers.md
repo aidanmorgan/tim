@@ -18,7 +18,7 @@ Seven faults and two small ones, found by playing on 2 January 2027. The binding
 - **F1, edge of the bench.** A size that would carry the part over the edge is cut to the greatest (or least) one that fits where the part stands. The same check serves typing, − and +, and the handles of Resize, which had none. It compares each side of the bench with the part's real outline before and after: no side may be passed further than before. So a part that already hangs over can shrink, and can grow in a direction that stays inside. The part is moved only by the rule that it keeps its foot (10.11).
 - **F2, keyboard.** A control that gets the keyboard by a key is brought into sight in every list around it, a number together with its name. A mouse press scrolls nothing, because the button must stay under the pointer.
 - **F3, Undo of a number.** The part stays chosen and its panel open, and the field is active with the whole number marked.
-- **F4, overlap.** Allowed. After a change of size, a move or a turn the line names both parts. The test is the one that placing uses.
+- **F4, overlap.** Allowed. After a change of size, a move or a turn the line names both parts. The test is the one that placing uses. Parts that are joined at their mouths do not count. A rope that had to grow is told behind it.
 - **F5, − or + with a refused text.** Nothing is stepped, the line names the limits, the text stays marked in the active field. A typed number beyond the limit of a setting that takes its limit is no refused text: the limit is taken, and the step starts there.
 - **F6, − or + at a limit.** The line says the limit.
 - **F7, Menu.** Move, Turn and Remove stay where they are, and work.
@@ -32,9 +32,13 @@ stateDiagram-v2
     Resting --> Marked: click, Tab, Undo of this number
     Marked --> Typed: a key that writes
     Typed --> Marked: Enter, and the number is given
+    Typed --> Marked: Enter with a text that is refused, and the old number stands again
     Typed --> Refused: − or + with a text that is refused
     Refused --> Refused: − or +
     Refused --> Typed: a key that writes
+    Refused --> Marked: Enter, and the old number stands again
+    Refused --> Marked: Undo drops the text
+    Marked --> Resting: − or +, stepped
     Refused --> Resting: press elsewhere, and the old number stands again
     Typed --> Resting: press elsewhere, and the number is given
     Typed --> Resting: − or +, given and stepped
@@ -55,10 +59,15 @@ All in `CuriousContraptions.tests/PanelNumbersTests.cs`, through the page.
 | F1 already over the edge: smaller, larger, and larger another way | `APartThatHangsOverTheEdgeCanOnlyHangOverLess` |
 | F2 Tab to the end and on, Shift+Tab back; a mouse press scrolls nothing | `TheKeyboardBringsWhatItReachesIntoSight`, `AMousePressScrollsNoList` |
 | F3 number; control: a move | `UndoOfANumberLeavesItsFieldReady` |
+| F3 with the keyboard in another field, untouched or with a text there | `UndoLeadsBackToItsNumberFromAnotherField` |
 | F4 by size and by move; control: clear of each other | `ThePageSaysWhenOnePartReachesIntoAnother` |
+| F4 and F1 when a rope also grows | `ALongerRopeTakesNoOtherWordsAway` |
+| F4 parts that are joined by a drag | `PartsThatJoinDoNotReachIntoEachOther` |
 | F5 unreadable and beyond the limit, − and + | `AStepWithARefusedTextStepsNothing` |
+| F5 a setting that takes its limit, − and + | `AStepGoesOnFromTheLimitOfANumberBeyondIt` |
 | F6 both ends, a whole number too; control: one step off the limit | `AStepAtALimitSaysTheLimit` |
-| F7 | `TheMenuMovesNoField` |
+| F6 a hold past a limit, of the setting and of the bench; the answer at once and late | `AHoldPastALimitSaysWhereTheNumberEnded` |
+| F7 with the menu and with the saves | `TheMenuMovesNoField` |
 | Small, decimals | `ANumberShowsTwoDecimalsAndKeepsItsValue` |
 
 ## Left out
