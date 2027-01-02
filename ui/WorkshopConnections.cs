@@ -44,33 +44,6 @@ public partial class Workshop
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); }
         return false;
     }
-    internal Task<bool> ConnectAsync(WorkshopConnection link) => ReconnectAsync(present =>
-    {
-        if (present.Any(link.Joins)) return null;
-        var laid = ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength
-            ? RopeSections.Leg(World.Construction.Instances, link) : link;
-        return (present.With(laid), () => $"Connected: {Sockets.Connected(laid)}.");
-    });
-    /// <summary>Takes the strand away in one change, a rope with all its legs. One that is gone already is left at that.</summary>
-    private Task<bool> DisconnectAsync(ChosenStrand strand) => ReconnectAsync(present =>
-        new WorkshopConnections([.. present.Where(row => !strand.Has(row))]) is var left && left.Count == present.Count ? null
-            : (left, () => $"Disconnected: {Sockets.Disconnected(strand.Whole)}."));
-    /// <param name="change">The connections that are to be there and the words for it; null when nothing is to be done. The words are made
-    /// only once the connections are found valid: they name the two parts, and a refused connection may lack one.</param>
-    private async Task<bool> ReconnectAsync(Func<WorkshopConnections, (WorkshopConnections Next, Func<string> Said)?> change)
-    {
-        try
-        {
-            var previous = World.Construction;
-            if (change(previous.Connections) is not var (connections, said)) return true;
-            var next = previous with { Connections = connections };
-            next.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, next, said())) return false;
-            RefreshSettingsList(); RefreshConnectionArtwork(World.ShownRopes);
-            return true;
-        }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); return false; }
-    }
     /// <summary>One end of a drawn connection: its part, and where its socket lies in the part.</summary>
     private readonly record struct DrawnEnd(MachinePart Part, Vector3 Socket, bool Guide)
     {

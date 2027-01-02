@@ -185,9 +185,9 @@ public partial class Workshop
     private async Task<bool> LayAsync(ConnectionEnd held, WorkshopConnection link, int handAsLeft)
     {
         _ropeGrew = false;
-        if (!await ConnectAsync(link)) return false;
-        if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
         ConnectionEnd source = new(link.Source, link.Output), target = new(link.Target, link.Input);
+        if (!await JoinAsync(new ConnectionPair(source, target))) return false;
+        if (link.Domain != WorkshopConnectionDomain.Rope || _workshopUiRemoved) return true;
         var reached = held == source ? target : source;
         var loose = LooseEndsOf(link);
         if (loose.Contains(reached) && _tools.Changes == handAsLeft && _line.Next is null && CanEdit)

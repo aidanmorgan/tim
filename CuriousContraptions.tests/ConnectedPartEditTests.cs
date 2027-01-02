@@ -74,8 +74,8 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(laid, Length(scene.World.Construction), ReadLength);
     });
 
-    /// <summary>The second leg measures the first one again. failure: Undo names the leg that stays, or a leg cannot be laid twice or taken
-    /// off because its length is another one now.</summary>
+    /// <summary>The second leg measures the first one again. failure: Undo names the leg that stays, or a leg is laid a second time or cannot be
+    /// taken off because its length is another one now.</summary>
     [Fact]
     public Task TheLegsOfARopeAreToldApartByTheirEnds() => OnTheRealMachine(scene =>
     {
@@ -87,6 +87,7 @@ public sealed partial class PalettePlacementTests
         Assert.NotEqual(legs[0], alone);
 
         Ended(scene.LayStrand(legs[0]));
+        Assert.Equal("These are already connected.", Status(scene));
         Assert.Equal(alone, Assert.Single(scene.World.Construction.Connections));
         Ended(scene.TakeStrandAway());
         Assert.Empty(scene.World.Construction.Connections);

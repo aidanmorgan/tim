@@ -606,6 +606,28 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Rope: choose where it ends. Escape puts it away.", Status(scene)); // The point is free.
     });
 
+    /// <summary>S6. Of three ropes in a row the middle one, which runs over a pulley, goes with all its legs, and its neighbours stay. failure:
+    /// a click on one rope takes the row away, or leaves a loose leg at the pulley, or Undo brings it back in pieces.</summary>
+    [Fact]
+    public Task OneRopeOfARowIsTakenAwayAlone() => OnTheRealMachine(scene =>
+    {
+        Lay(scene, ("rope_anchor", -5, 3), ("rope_anchor", -2.5f, 3), ("pulley", 0, 5), ("rope_anchor", 2.5f, 3), ("weight", 5, 3));
+        for (ulong end = 2; end <= 5; end++) Ended(scene.LayStrand(Link("Rope", end - 1, end)));
+        Frame(scene);
+        var row = scene.World.Construction;
+        Assert.Equal(4, row.Connections.Count);
+
+        Press(scene, OnPage(scene, StrandPlaces(scene, above: 3.5f).MinBy(at => Math.Abs(at.X + 1.25f))));
+        Assert.Equal("Rope anchor to Rope anchor", PanelWords(scene));
+        Action(scene, "Remove");
+
+        Assert.Equal([(1ul, 2ul), (4ul, 5ul)], scene.World.Construction.Connections.Select(leg => (leg.Source.Value, leg.Target.Value)));
+        Assert.Equal("Disconnected: Rope anchor from Rope anchor.", Status(scene));
+        Assert.Empty(Undo(scene));
+        Assert.Equal("Undone: Rope anchor disconnected from Rope anchor.", Status(scene));
+        AssertBuiltAs(row, scene);
+    });
+
     /// <summary>R10, a wire in a Run: it is named and offers no button, a key takes nothing away, and it is let go in Build. failure: the player
     /// presses a button that does nothing, or believes that the wire is gone.</summary>
     [Theory]
