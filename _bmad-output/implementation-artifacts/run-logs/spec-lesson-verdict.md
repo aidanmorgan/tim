@@ -21,3 +21,21 @@ Three scenes were tried for V3 before the present one. A powered gate with a Fan
 - **V1 finds its moment by itself.** It draws every tick, notes those at which nothing moves and no timer counts, and fails if it met none. It names no tick, so the changed solver cannot leave it without its moment unseen.
 - `IdentityExhaustionRefusesTheProposalWithoutUndoAndWideIdentitySucceeds` chose a vacuum in a lesson in order to have a step to undo. That choice is gone. The test now asserts that the refused parts left no step behind; the choice of air and its Undo stay covered by `AtmospherePickerEditsOnlyBuildStateAndUndoRestoresTheExplicitPreset`.
 - **Texts about the control in lessons:** none in hints, help or `tools/e2e`.
+- **The hook refused the first commit,** because the comparison of the air took `PuzzleCatalogue.Validate` to a complexity of 22. The comparison of the declared settings is now a method of its own, and the member's entry on the shrinking list is gone.
+
+## R4 Recorded run on `4803fd03`
+
+Run 20270102T050343.0558430Z-b718dbb0: every class that reads the lessons or the air, and the guards.
+
+| Project | Passed | Failed | Skipped |
+| :--- | ---: | ---: | ---: |
+| `CuriousContraptions.tests`, 57 classes | 3,895 | 0 | 0 |
+| `tools/Coverage.Tests`, 1 class | 8 | 0 | 0 |
+| `tools/E2eRunner.Tests`, 3 classes | 116 | 0 | 0 |
+| `tools/CodeGate.Tests`, 5 classes | 364 | 30 | 0 |
+
+All 30 failures say that `CSHARP_STATIC_GATE_BINLOGS` is required: the run was started without the compiler logs. Those classes run again on the merge below, with the logs.
+
+## R5 Main `5412e302`
+
+The numbered line of commit checks, and the removal of unused code in `tools/Ownership`. It changes no file that the game or its tests read, so the game tests of R4 stand. One file of this slice was changed on both sides, the shrinking list, and Git merged it: both removals are in it.
