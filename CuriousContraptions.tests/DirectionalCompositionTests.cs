@@ -248,8 +248,11 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         foreach (var i in reorder ? new[] { 1, 0 } : new[] { 0, 1 })
         {
             visual.AddChild(new Node3D { Name = i == 0 ? "CarriageA" : "CarriageB", Position = new(Anchor(i), 0, 0) });
-            visual.AddChild(new MeshInstance3D { Name = i == 0 ? "ShaftA" : "ShaftB", Position = new(Anchor(i), Cuts[i] / 2, 0), Mesh = new BoxMesh { Size = new(2 * Widths[i].X, -Cuts[i], 2 * Widths[i].Y) } });
-            visual.AddChild(new MeshInstance3D { Name = i == 0 ? "StatusA" : "StatusB", Mesh = new BoxMesh(), MaterialOverride = new StandardMaterial3D() });
+            using var shaft = new BoxMesh { Size = new(2 * Widths[i].X, -Cuts[i], 2 * Widths[i].Y) };
+            visual.AddChild(new MeshInstance3D { Name = i == 0 ? "ShaftA" : "ShaftB", Position = new(Anchor(i), Cuts[i] / 2, 0), Mesh = shaft });
+            using var lamp = new BoxMesh();
+            using var glow = new StandardMaterial3D();
+            visual.AddChild(new MeshInstance3D { Name = i == 0 ? "StatusA" : "StatusB", Mesh = lamp, MaterialOverride = glow });
         }
         return part;
     }

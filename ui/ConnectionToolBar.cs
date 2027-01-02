@@ -14,6 +14,9 @@ internal partial class ConnectionToolBar : HBoxContainer
     private static readonly Color Ink = new("#293954"), Fill = new("#fff8e9"), Edge = SwitchedOff.Edge, Taken = new("#efffbd");
     private const int WordSize = 16, KeySize = 13;
     private const float Height = 48;
+    // Made once: each press puts them on again.
+    private readonly StyleBoxFlat _takenKey = Box(Colors.Transparent, Ink, 1, 4, 5), _freeKey = Box(Colors.Transparent, Edge, 1, 4, 5);
+    private readonly StyleBoxFlat _taken = Box(Taken, Ink, 2, 10, 0), _free = Box(Fill, Edge, 1, 10, 0), _under = Box(new("#fff4d8"), Ink, 1, 10, 0);
 
     /// <summary>The number on the keyboard for the tool in this place.</summary>
     public static Key KeyOf(int place) => Key.Key1 + place;
@@ -65,11 +68,10 @@ internal partial class ConnectionToolBar : HBoxContainer
             tool.Picture.Ink = ink;
             tool.Word.AddThemeColorOverride("font_color", ink);
             tool.Number.AddThemeColorOverride("font_color", ink);
-            tool.Key.AddThemeStyleboxOverride("panel", Box(Colors.Transparent, isTaken ? Ink : Edge, 1, 4, 5));
+            tool.Key.AddThemeStyleboxOverride("panel", isTaken ? _takenKey : _freeKey);
             button.CustomMinimumSize = new(button.GetChild<Control>(0).GetCombinedMinimumSize().X + 20, Height);
-            var box = isTaken ? Box(Taken, Ink, 2, 10, 0) : Box(Fill, Edge, 1, 10, 0);
-            foreach (var state in new[] { "normal", "pressed", "disabled" }) button.AddThemeStyleboxOverride(state, box);
-            button.AddThemeStyleboxOverride("hover", isTaken ? box : Box(new("#fff4d8"), Ink, 1, 10, 0));
+            foreach (var state in new[] { "normal", "pressed", "disabled" }) button.AddThemeStyleboxOverride(state, isTaken ? _taken : _free);
+            button.AddThemeStyleboxOverride("hover", isTaken ? _taken : _under);
         }
     }
 

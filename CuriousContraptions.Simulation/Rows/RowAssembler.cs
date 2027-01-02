@@ -87,7 +87,7 @@ internal sealed class RowAssembler
         for (var i = 0; i < sources.Prismatics.Count; i++) _joints.Prismatic(table, sources.Prismatics[i], i, step);
         for (var i = 0; i < sources.Revolutes.Count; i++) _joints.Revolute(table, sources.Revolutes[i], i, step);
         for (var i = 0; i < sources.Transmissions.Count; i++) _couplings.Transmission(table, sources.Transmissions[i], i, step);
-        for (var i = 0; i < sources.Spans.Count; i++) CouplingRowAssembly.Span(table, sources.Spans[i], i, step);
+        for (var i = 0; i < sources.Spans.Count; i++) CouplingRowAssembly.Span(table, sources.Spans[i], i, step, ref _block);
         foreach (var input in sources.ShaftInputs)
             CouplingRowAssembly.ShaftPaidRow(table, input, step);
         var consumers = CollectionsMarshal.AsSpan(sources.RowSourceConsumers);
