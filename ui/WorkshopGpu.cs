@@ -73,7 +73,7 @@ public partial class Workshop
             if (!taken) TellRefusal(result.Result);
             // The words say what the answer has made of the Run. The page can have drawn that state long ago, or not yet.
             else if (result.Applicable && World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
-                _status.Text = RunWords(kind == WorkshopCommandKind.Resume ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
+                SayDone(RunWords(kind == WorkshopCommandKind.Resume ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused));
             // A newer state came before this answer, and has its own words.
             else ReconcileCommittedUi();
             return taken;

@@ -62,3 +62,14 @@ Added tests: R1 `AStrandIsChosenOverThePartThatItBeginsAt`; R7 `AStrandHiddenByA
 - **Left for part 2, as its first item:** a strand is not named again after newer words until the pointer has left it once (`strand-not-named-again` in the deferred work).
 
 **A slip.** One word in `ChosenStrandTests.cs` (`moving_bucket` to `hanging_bucket`) was changed with `sed`, against the rule to change files only with Edit and Write. The change itself is right.
+
+## Entry 3: the repair after the live playtest of 74edcf9e (2 January 2027, implementation owner)
+
+Case 4 failed: a belt clicked at once after Run was chosen, and then the start of the machine wrote its own words over the belt's.
+
+- **One rule for late answers** (`HasNewerWords`, `SayDone`). What the machine says of a start, Pause, Resume, Step, a changed number or a cut stays off the line when the line already answers something that the player did after the last press: the words of a strand chosen since, or the reason why something is not done. It compares the state of the line (`StatusLine.Said`), as the other rules for newer words do.
+- **Not under the rule:** refusals by the machine, the end of a Run, a machine that stopped, and "Going back to building." These are always said.
+- Choosing a part writes nothing on the line in a Run, so nothing of it was lost.
+- Added tests in `RunCommandOrderTests`: `TheStartOfTheMachineLeavesNewerWords`, `ARefusedStartIsSaidOverNewerWords`, `ALateAnswerLeavesTheWordsOfAStrandChosenSince`. The cases with a strand or a refused key failed before the repair, each on the words that covered it; the controls passed. The refused start was said before as well.
+- `ARopeIsOfferedItsCutOnce` now expects the chosen leg's own words, "It is cut. Press Back to building to bring it back.", and no longer "Rope cut.", because that leg was chosen after the cut was asked for. `RopeArtworkTests` still holds "Rope cut." where nothing was chosen since.
+- **Not repaired:** "This takes longer than usual." and "The last change is still being checked." cover the words of a strand, and the start then replaces them, so those words are gone although the strand is still chosen.

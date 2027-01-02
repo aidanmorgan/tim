@@ -246,6 +246,87 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.Start();
     });
 
+    public enum Meanwhile { Nothing, ChoosesARope, ChoosesAPart, PressesDelete }
+
+    /// <summary>What the player did since the press on Run is answered on the line, and the start of the machine does not take that answer
+    /// away. A part's words are in its panel, so the line tells of the start. failure: "Back to building restores the starting arrangement."
+    /// covers the only words that say how the chosen strand is removed.</summary>
+    [Theory]
+    [InlineData(Meanwhile.Nothing, Moment.AtOnce)] // control
+    [InlineData(Meanwhile.Nothing, Moment.Answered)] // control
+    [InlineData(Meanwhile.ChoosesARope, Moment.AtOnce)]
+    [InlineData(Meanwhile.ChoosesARope, Moment.NotDrawn)]
+    [InlineData(Meanwhile.ChoosesARope, Moment.Drawn)]
+    [InlineData(Meanwhile.ChoosesARope, Moment.Answered)]
+    [InlineData(Meanwhile.ChoosesAPart, Moment.AtOnce)]
+    [InlineData(Meanwhile.PressesDelete, Moment.AtOnce)]
+    public Task TheStartOfTheMachineLeavesNewerWords(Meanwhile meanwhile, Moment moment) => Play(async bench =>
+    {
+        await bench.HoldAnswerTo(Press.Space, moment);
+        if (meanwhile == Meanwhile.ChoosesARope) bench.Choose(1);
+        else if (meanwhile == Meanwhile.ChoosesAPart) bench.Select(Motor);
+        else if (meanwhile == Meanwhile.PressesDelete) bench.Strike(Key.Delete);
+
+        if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.State == "MACHINE RUNNING" && !bench.IsOff("Pause"));
+        bench.Frame();
+        Assert.Equal(meanwhile switch
+        {
+            Meanwhile.ChoosesARope => RopeWords, Meanwhile.PressesDelete => "Press Back to building first.",
+            Meanwhile.Nothing or Meanwhile.ChoosesAPart => StartWords,
+            _ => throw new ArgumentOutOfRangeException(nameof(meanwhile), meanwhile, null)
+        }, bench.Status);
+        if (meanwhile == Meanwhile.ChoosesAPart) Assert.True(bench.SpeedCanBeSet, "the part is no longer chosen");
+    });
+
+    /// <summary>A refused start is said, whatever the player chose since the press. failure: the line offers the cut of a rope in a Run that
+    /// never began, and nothing says why.</summary>
+    [Fact]
+    public Task ARefusedStartIsSaidOverNewerWords() => Play(async bench =>
+    {
+        bench.Transport.RewriteNextDispatch = command => command with { Revision = new(command.Revision.Value + 1) };
+        await bench.HoldAnswerTo(Press.Space, Moment.AtOnce);
+        bench.Choose(1);
+        Assert.Equal(RopeWords, bench.Status);
+
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.State == "BUILD MODE");
+        bench.Frame();
+        Assert.Equal("The machine changed in the meantime. Try again.", bench.Status);
+    });
+
+    /// <summary>The late answer to a press in a Run leaves the words of the strand that the player has chosen since, as the start does.
+    /// Control: with nothing chosen since, the answer is said. failure: the player reads "Speed changed." and not how the strand that he has
+    /// just clicked is cut or removed.</summary>
+    [Theory]
+    [InlineData(Press.Speed, "Speed changed.")]
+    [InlineData(Press.Pause, "Paused. Resume goes on. Step goes on by a moment.")]
+    [InlineData(Press.Resume, StartWords)]
+    [InlineData(Press.Cut, null)]
+    public Task ALateAnswerLeavesTheWordsOfAStrandChosenSince(Press first, string? answer) => Play(async bench =>
+    {
+        bool[] turns = answer is null ? [true] : [false, true];
+        foreach (var chooses in turns)
+        {
+            await bench.Start(paused: first == Press.Resume);
+            if (first == Press.Speed) bench.Select(Motor);
+            var answers = bench.Transport.CompletedAcknowledgements.Count;
+            await bench.HoldAnswerTo(first, Moment.AtOnce);
+            if (chooses) bench.Choose(1);
+
+            bench.Transport.ReleaseAcknowledgement();
+            await bench.Until(() => bench.Transport.CompletedAcknowledgements.Count > answers && !bench.AnyLooksPressed &&
+                (first != Press.Cut || bench.Hanging is [1]), runsOn: first == Press.Cut);
+            bench.Frame();
+            Assert.Equal(chooses ? RopeWords : answer, bench.Status);
+            bench.Do(Press.Reset);
+            await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building);
+        }
+    });
+
+    private const string StartWords = "Back to building restores the starting arrangement.",
+        RopeWords = "Rope: Impact lever, First rope, to Impact lever, First rope. Press Cut rope to cut it.";
+
     /// <summary>Defect excluded: the words of a refused Cut are gone before the player can read them, because the next press in the line
     /// writes its own over them.</summary>
     [Fact]
@@ -610,13 +691,14 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         {
             if (press == Press.Cut) { Cut(0); return; }
             if (press == Press.Speed) { AskSpeed("7"); return; }
-            if (press == Press.Space)
-            {
-                using var key = new InputEventKey { Keycode = Key.Space, Pressed = true };
-                scene._UnhandledInput(key);
-                return;
-            }
+            if (press == Press.Space) { Strike(Key.Space); return; }
             Click(Named(Label(press)));
+        }
+
+        public void Strike(Key key)
+        {
+            using var press = new InputEventKey { Keycode = key, Pressed = true };
+            scene._UnhandledInput(press);
         }
 
         public void AskSpeed(string value)

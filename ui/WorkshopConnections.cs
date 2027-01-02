@@ -204,7 +204,7 @@ public partial class Workshop
             var cutSpans = committed.Presentation.Ropes.ToArray().Where(row => row.Integrity == RopeIntegrity.Cut)
                 .Select(row => row.Id).ToHashSet();
             if (_queuedCuts.RemoveWhere(pending => pending.Epoch == committed.Epoch && cutSpans.Contains(pending.Span)) != 0)
-                _status.Text = "Rope cut.";
+                SayDone("Rope cut.");
             _queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch);
         }
     }

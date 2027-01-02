@@ -42,6 +42,7 @@ public partial class Workshop
         if (_workshopUiRemoved || !(wish.Kind == WorkshopCommandKind.Reset ? TakesReset : MachineTakesCommands) || !_runWishes.Add(wish))
             return Task.FromResult(false);
         _refusal = null; // The player asks for something else.
+        _askedAt = _status.Said;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
         if (_runWishes.Sending is not null || _runWishes.IsHeld) TellWish(wish.Kind);
         ShowMachineControls();
@@ -130,9 +131,22 @@ public partial class Workshop
     private (WorkshopCommandKind Kind, int Said)? _wishTold;
     private void TellWish(WorkshopCommandKind kind)
     {
-        if (WishWords(kind) is not { } words) return;
+        if (WishWords(kind) is not { } words || (kind != WorkshopCommandKind.Reset && HasNewerWords)) return;
         _status.Text = words;
         _wishTold = (kind, _status.Said);
+    }
+
+    /// <summary>The state of the status line when the player last asked something of the machine.</summary>
+    private int _askedAt;
+    /// <summary>Whether the line answers something that the player did after that: it tells of a strand chosen since, or says why something is
+    /// not done.</summary>
+    private bool HasNewerWords => (_toldOfStrand == _status.Said && _strandChosenAt > _askedAt) || (ShowsRefusal && _status.Said > _askedAt);
+
+    /// <summary>Says what the machine has done of what it was asked. The answer can come late, so it leaves newer words. A refusal is not
+    /// said here: it is always said.</summary>
+    private void SayDone(string words)
+    {
+        if (!HasNewerWords) _status.Text = words;
     }
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on
@@ -176,6 +190,7 @@ public partial class Workshop
     {
         if (!CanEdit) { _runWishes.Close(); return true; }
         CancelTool();
+        _askedAt = _status.Said; // What was asked while building has its answer now.
         _runWishes.Settle();
         _ = ServeWishesAsync();
         return await run.Answer.Task;
