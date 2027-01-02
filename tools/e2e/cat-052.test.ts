@@ -22,7 +22,7 @@ import type { ConsoleMessage } from 'playwright';
 import { isWorkshopConsoleFailure } from '../workshop-console.ts';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
-import { decodeSavedConstruction, authoredState, parameter, declaredSocket } from './workshop-wire.ts';
+import { authoredState, connectionAt, declaredSocket, instanceAt, parameter, savedConstruction } from './workshop-wire.ts';
 import { PortRole, WorkshopConnectionDomain } from './.wire/curious-contraptions/wire.ts';
 import { assertLoadRestores } from './run-reset-snapshot.ts';
 import type { RunResetSnapshot } from './run-reset-snapshot.ts';
@@ -36,15 +36,14 @@ const screen = (x: number, z: number): { x: number; y: number } => ({
 
 
 function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plateSlot: number, gateSlot: number): void {
-    const saved = decodeSavedConstruction(bytes);
-    const construction = saved.construction()!;
+    const construction = savedConstruction(bytes);
     const count = construction.connectionsLength();
     assert.equal(count, 2, `Expected 2 connections in save, got ${count}`);
-    const batteryId = construction.instances(batterySlot)!.id();
-    const plateId = construction.instances(plateSlot)!.id();
-    const gateId = construction.instances(gateSlot)!.id();
+    const batteryId = instanceAt(construction, batterySlot).id();
+    const plateId = instanceAt(construction, plateSlot).id();
+    const gateId = instanceAt(construction, gateSlot).id();
 
-    const edges = [construction.connections(0)!, construction.connections(1)!];
+    const edges = [connectionAt(construction, 0), connectionAt(construction, 1)];
 
     const batteryToPlate = edges.find(e => e.source() === batteryId && e.target() === plateId);
     assert.ok(batteryToPlate, 'Connection from Battery to PressurePlate should exist');
@@ -58,7 +57,7 @@ function assertPressurePlateWiring(bytes: Uint8Array, batterySlot: number, plate
     assert.equal(plateToGate.fromSocket(), declaredSocket(construction, plateId, PortRole.Supply));
     assert.equal(plateToGate.toSocket(), declaredSocket(construction, gateId, PortRole.PowerIn));
 
-    const plateInst = construction.instances(plateSlot)!;
+    const plateInst = instanceAt(construction, plateSlot);
     assert.equal(plateInst.partId(), 'pressure_plate');
     assert.equal(parameter(plateInst, 'minimum_mass'), 0.5);
 }
@@ -90,7 +89,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
     });
 
     after(async () => {
-        await driver?.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     // Gate at the centre tilted -15 deg, basketball upstream, plate at (920, 510), battery at (1080, 510), wired
@@ -158,7 +157,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
         let previousSeq = -1n;
         while (Date.now() - started < windowMs) {
             const slot = await driver.readLatestPose();
-            if (slot && slot.sequence && BigInt(slot.sequence) !== previousSeq) {
+            if (slot?.sequence && BigInt(slot.sequence) !== previousSeq) {
                 previousSeq = BigInt(slot.sequence);
                 const ball = slot.bodies.find(b => b.id === '2');
                 const blade = slot.bodies.find(b => b.id === BLADE_BODY_ID);
@@ -270,7 +269,7 @@ describe('CAT-052: Pressure Plate Surface Contact Load Sensor E2E', () => {
 
     test('6. Sum: two dominoes (0.8 kg) on the plate close its contact, the gate opens and the ball passes', { timeout: 150000 }, async () => {
         const s0 = await buildPlateBench(PlateLoad.Dominoes);
-        const plate = decodeSavedConstruction(await driver.readNewestSave()).construction()!.instances(2)!;
+        const plate = instanceAt(savedConstruction(await driver.readNewestSave()), 2);
         assert.equal(parameter(plate, 'minimum_mass'), 0.5, 'the plate keeps its 0.5 kg minimum');
         assertOpened(await runAndSample(s0, 3500), 'two dominoes');
         await assertDominoesStand(['5', '6']);
