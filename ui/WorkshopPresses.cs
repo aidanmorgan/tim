@@ -49,7 +49,9 @@ public partial class Workshop
     }
 
     /// <summary>Asks for something that changes the machine or prepares it. One that has waited behind a Run says why it is not done.</summary>
-    private Task<bool> AskToBuild(Press press) => Ask(press with
+    private Task<bool> AskToBuild(Press press) => Ask(ToBuild(press));
+
+    private Press ToBuild(Press press) => press with
     {
         Work = waited =>
         {
@@ -58,7 +60,19 @@ public partial class Workshop
             press.PutBack?.Invoke();
             return Task.FromResult(true);
         }
-    });
+    };
+
+    /// <summary>Asks for a command, for which the strand in hand is put down first. The two stand in the line one behind the other, so the putting
+    /// down finds the hand as the clicks before it have left it. If the strand is refused the command is not done. In a Run nothing is in
+    /// hand.</summary>
+    private Task<bool> AskAfterStrand(Press command)
+    {
+        var down = Ask(new Press(nameof(PutDownAsync), _ => CanEdit ? PutDownAsync() : Task.FromResult(true)));
+        return Ask(command with { Work = async waited => await down && await command.Work(waited) });
+    }
+
+    private void AskAfterStrand(Action work, [CallerMemberName] string handler = "") =>
+        AskAfterStrand(ToBuild(new(handler, _ => { work(); return Task.FromResult(true); })));
 
     private Task<bool> AskToBuild(Func<Task<bool>> work, Action? putBack = null, bool ofThisMachine = false, [CallerMemberName] string handler = "") =>
         AskToBuild(new Press(handler, _ => work(), putBack, OfThisMachine: ofThisMachine));

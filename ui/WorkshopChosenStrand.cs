@@ -183,9 +183,8 @@ public partial class Workshop
     private void DeleteSelected()
     {
         var atOnce = _line.IsEmpty && _tools.Hand is not { Legs.IsEmpty: false };
-        PutStrandDown();
         // Clicks wait in the same line, so what is chosen at its turn is what was clicked before the press and not what was clicked after it.
-        AskToBuild(() => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce), ofThisMachine: true);
+        AskAfterStrand(ToBuild(new(nameof(DeleteSelected), _ => _strand is { } strand ? DeleteStrandAsync(strand) : DeletePartAsync(atOnce), OfThisMachine: true)));
     }
 
     /// <summary>The strand stays chosen until the machine has taken the change.</summary>

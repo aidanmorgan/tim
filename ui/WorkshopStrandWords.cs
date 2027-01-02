@@ -54,18 +54,14 @@ public partial class Workshop
     private bool? MayBegin(ConnectionEnd end) => _line.IsEmpty ? Starts.Known(end)?.Begins : true;
 
     /// <summary>Begins a strand at the one of these points of a part that can begin one. The player chooses between several, and hears why
-    /// there is none. False when there is none.</summary>
+    /// there is none. True when one has begun.</summary>
     private bool BeginAt(IReadOnlyList<ToolPoint> points, ToolClick click, RopeKnot? knot)
     {
         var open = points.Where(point => Starts.Answer(point.End).Begins).ToArray();
-        if (open.Length == 0)
-        {
-            RefuseToBegin(points, click.Aim.At, click.Domain);
-            return false;
-        }
         if (open.Length == 1) Begin(open[0].End, click, knot);
+        else if (open.Length == 0) RefuseToBegin(points, click.Aim.At, click.Domain);
         else ShowNames(open[0].Part);
-        return true;
+        return open.Length == 1;
     }
 
     /// <summary>Says why no strand can begin at these points. Where a connection takes the room, that one is chosen, so that the player can take

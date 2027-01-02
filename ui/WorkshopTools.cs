@@ -44,9 +44,19 @@ public partial class Workshop
     /// <summary>With a tool taken each press on Escape is one step back, which stands in the line as every other press does.</summary>
     private void AskToStepBack(WorkshopConnectionDomain domain)
     {
-        var what = _tools is { Hand: not null, Sent: null } && !_line.Waits(press => press.StepsBack) ? ConnectionKinds.Of(domain).Strand : "tool";
+        var step = StepsBack(domain).Take(_line.Unanswered.Count(press => press.StepsBack) + 1).Last();
         AskToBuild(new Press(nameof(AskToStepBack), _ => StepBackAsync(), OfThisMachine: true, StepsBack: true));
-        if (_line.Waits(press => press.StepsBack)) _status.Say($"The {what} is put away as soon as the last change is done.");
+        if (_line.Waits(press => press.StepsBack)) _status.Say($"{step} as soon as the last change is done.");
+    }
+
+    /// <summary>What the next steps back do, as <see cref="StepBackAsync"/> takes them.</summary>
+    private IEnumerable<string> StepsBack(WorkshopConnectionDomain domain)
+    {
+        var strand = ConnectionKinds.Of(domain).Strand;
+        if (_strand is not null) yield return $"The chosen {strand} is let go";
+        if (_tools.Hand is null && _tools.Named is not null) yield return "The names are put away";
+        else if (_tools is { Hand: not null, Sent: null }) yield return $"The {strand} is put away";
+        yield return "The tool is put away";
     }
 
     /// <summary>Goes one step back: from the chosen strand, from the strand in hand or the names, and then from the tool.</summary>
@@ -91,20 +101,16 @@ public partial class Workshop
     }
 
     /// <summary>Takes a tool, or puts it away when it is taken already.</summary>
-    private void ChooseConnectionTool(WorkshopConnectionDomain domain)
+    private void ChooseConnectionTool(WorkshopConnectionDomain domain) => AskAfterStrand(() =>
     {
-        PutStrandDown();
-        AskToBuild(() =>
-        {
-            if (!_tools.Shown.Contains(domain)) return;
-            var again = _tools.Taken == domain;
-            CancelTool();
-            if (again) return;
-            _openingWords = null;
-            _tools.Take(domain);
-            SayWhatCanBeDone();
-        });
-    }
+        if (!_tools.Shown.Contains(domain)) return;
+        var again = _tools.Taken == domain;
+        CancelTool();
+        if (again) return;
+        _openingWords = null;
+        _tools.Take(domain);
+        SayWhatCanBeDone();
+    });
 
     /// <summary>Whether a field shows that it is active. The keys that write then belong to it.</summary>
     private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit;

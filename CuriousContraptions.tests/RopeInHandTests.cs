@@ -111,7 +111,7 @@ public sealed partial class PalettePlacementTests
         LayPulleys(scene);
         ClickTies(scene, 1, 2, 3);
         var change = AskForVacuum(scene, machine);
-        for (var press = 0; press < 3; press++) Strike(scene, Key.Escape, Key.Escape);
+        Assert.Equal(["The rope is put away" + AfterTheChange, ToolGoes, ToolGoes], EscapeThrice(scene));
         machine.ReleaseAcknowledgement();
         Ended(change);
         Frame(scene);
@@ -121,6 +121,134 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(Undo(scene));
         Assert.Empty(Legs(scene));
     });
+
+    private const string AfterTheChange = " as soon as the last change is done.", ToolGoes = "The tool is put away" + AfterTheChange;
+
+    private string[] EscapeThrice(Workshop scene) => [.. Enumerable.Range(0, 3).Select(_ =>
+    {
+        Strike(scene, Key.Escape, Key.Escape);
+        return Status(scene);
+    })];
+
+    /// <summary>Escape while a change is checked, with a chosen rope or with the names of two points shown. failure: the line says that the tool is
+    /// put away, and the first step only lets go of the rope or the names. Control: with neither, the first step is the tool's.</summary>
+    [Theory]
+    [InlineData(1ul, "The chosen rope is let go"), InlineData(2ul, "The names are put away"), InlineData(null, "The tool is put away")]
+    public void EscapeSaysWhatItsNextStepPutsAway(ulong? clicked, string first) => OnTheSlowMachine((scene, machine) =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("weight", -4, 3), ("impact_lever", 1, 4), ("weight", 4, 3), ("pulley", -4, 6));
+        Ended(scene.LayStrand(new(new(1), new("Tie"), new(4), new("Tie"), WorkshopConnectionDomain.Rope)));
+        TakeTool(scene, "Rope");
+        if (clicked == 1) Press(scene, OnPage(scene, StrandPlaces(scene, above: 0).MinBy(at => Math.Abs(at.Y - 4.5f))));
+        if (clicked == 2) Press(scene, BetweenMarks(scene, "Rope", 2));
+        var change = AskForVacuum(scene, machine);
+        Assert.Equal([first + AfterTheChange, ToolGoes, ToolGoes], EscapeThrice(scene));
+        machine.ReleaseAcknowledgement();
+        Ended(change);
+        Frame(scene);
+        Assert.Null(ToolTaken(scene));
+    });
+
+    /// <summary>A click that waited asks which of two points is meant, with a rope in hand and with none. failure: the click behind it ties the rope
+    /// past that part, or begins a new one, and the question is gone before the player could read it.</summary>
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public void AQuestionDropsTheClicksBehindIt(bool inHand) => OnTheSlowMachine((scene, machine) =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("weight", -4, 3), ("impact_lever", 1, 4), ("weight", 4, 3));
+        TakeTool(scene, "Rope");
+        if (inHand) ClickTies(scene, 1);
+        var (lever, change) = (BetweenMarks(scene, "Rope", 2), AskForVacuum(scene, machine));
+        Press(scene, lever);
+        ClickTies(scene, 3);
+        machine.ReleaseAcknowledgement();
+        Ended(change);
+        Frame(scene);
+        Assert.Empty(scene.World.Construction.Connections);
+        Assert.EndsWith("has more than one point. Choose one. What was still waiting is not done.", Status(scene), StringComparison.Ordinal);
+        Assert.Equal(inHand, IsRopeInHand(scene));
+        Press(scene, SocketAt(scene, 2, "TieA")); // Control: the answer to the question is taken.
+        ClickTies(scene, inHand ? [] : [3ul]);
+        Assert.Equal([inHand ? (1ul, 2ul) : (2ul, 3ul)], Legs(scene));
+    });
+
+    /// <summary>A click on the free bench while a Save is under way. failure: "This click counts as soon as the last change is done." stays, although
+    /// nothing comes of the click, and the player is not told that his machine is saved. Control: with a rope in hand the click puts it away,
+    /// and says that it waits.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand(bool inHand) => OnTheSlowMachine((scene, machine) =>
+    {
+        PutPulleysDown(scene);
+        machine.HoldNextAcknowledgement = true;
+        Action(scene, "Save");
+        if (inHand) ClickTies(scene, 1);
+        Press(scene, EmptyBench(scene));
+        Assert.Equal(inHand, Status(scene) == "This click counts as soon as the last change is done.");
+        machine.ReleaseAcknowledgement();
+        Frame(scene);
+        Assert.StartsWith(inHand ? "The rope is put away." : "Saved. Load shows all your saves.", Status(scene), StringComparison.Ordinal);
+    });
+
+    /// <summary>The machine refuses at once the rope that a command puts down first. failure: the command is done all the same: a Run without the rope,
+    /// a save without it, an Undo that takes a part from under a leg, or another lesson, and the rope is lost.</summary>
+    [Theory]
+    [InlineData(WayOutOfTheHand.Run), InlineData(WayOutOfTheHand.Undo), InlineData(WayOutOfTheHand.Save), InlineData(WayOutOfTheHand.APart)]
+    [InlineData(WayOutOfTheHand.AnotherTool), InlineData(WayOutOfTheHand.StartAgain), InlineData(WayOutOfTheHand.Lesson)]
+    public void NothingIsDoneBehindARopeThatIsRefusedAtOnce(WayOutOfTheHand command) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        var store = Assert.IsType<MemoryStore>(scene.SaveStore);
+        var picker = Assert.IsAssignableFrom<OptionButton>(Named(scene, "LevelPicker"));
+        PutPulleysDown(scene);
+        var (parts, level) = (scene.World.Construction, picker.Selected);
+        ClickTies(scene, 1, 2, 3);
+        client.RefusesNextFor = WorkshopRejection.InvalidConstruction;
+        switch (command)
+        {
+            case WayOutOfTheHand.Run: RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed); break;
+            case WayOutOfTheHand.Undo: Assert.Empty(Undo(scene)); break;
+            case WayOutOfTheHand.Save: Action(scene, "Save"); break;
+            case WayOutOfTheHand.APart: Choose(scene, new("ball")); break;
+            case WayOutOfTheHand.AnotherTool: Action(scene, "Power"); break;
+            case WayOutOfTheHand.StartAgain: Action(scene, "Start again"); break;
+            case WayOutOfTheHand.Lesson:
+                var lesson = LevelList.Item(picker, new("domino_effect"));
+                picker.Select(lesson);
+                picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
+                break;
+            case WayOutOfTheHand.SameTool or WayOutOfTheHand.Remove or WayOutOfTheHand.Escape or WayOutOfTheHand.Load:
+            default: throw new ArgumentOutOfRangeException(nameof(command));
+        }
+        Frame(scene);
+        AssertBuiltAs(parts, scene);
+        Assert.Equal((WorkshopSimulationPhase.Building, level), (scene.World.WorkshopPhase, picker.Selected));
+        Assert.Empty(store.Bytes);
+        Assert.Equal(Refused, Status(scene));
+        Assert.Equal("Rope", ToolTaken(scene));
+        Assert.True(IsRopeInHand(scene));
+    }));
+
+    /// <summary>The difficulty puts the strand in hand down, as every command does that changes the machine. failure: a strand begun on the easier
+    /// puzzle goes on over the harder one. Control: the same difficulty again changes nothing.</summary>
+    [Fact]
+    public void AnotherDifficultyPutsTheStrandDown() => InTurn(() => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Open(scene, new("delayed_signal"));
+        TakeTool(scene, "Signal");
+        Press(scene, SocketAt(scene, 2, "ActivationOut"));
+        var slider = Assert.Single(Descendants<HSlider>(scene));
+        slider.EmitSignal(Godot.Range.SignalName.ValueChanged, slider.Value);
+        MoveTo(scene, EmptyBench(scene));
+        Assert.NotNull(StrandEnd(scene, "Signal"));
+        slider.Value = 80;
+        MoveTo(scene, EmptyBench(scene));
+        Assert.Equal(.8f, scene.World.Construction.Puzzle.Precision.Value, .005f);
+        Assert.Null(StrandEnd(scene, "Signal"));
+        Assert.Equal("Signal", ToolTaken(scene));
+    }));
 
     public enum PressedNext { Nothing, Run, Undo, Save }
 

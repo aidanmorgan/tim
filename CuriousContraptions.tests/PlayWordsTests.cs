@@ -702,7 +702,7 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>S12, each thing that ends a rope at a Pulley. What is laid of it is the page's own until then. failure: the rope stays at the
     /// pointer while the player does something else; the Run or the save knows nothing of its legs; Undo takes back the last part with them;
-    /// or they follow the player to another machine.</summary>
+    /// or they are lost when another machine comes on the bench, and the one that was left comes back without them.</summary>
     [Theory]
     [InlineData(WayOutOfTheHand.Load)]
     [InlineData(WayOutOfTheHand.Lesson)]
@@ -748,17 +748,25 @@ public sealed partial class PalettePlacementTests
                 case WayOutOfTheHand.Save: Action(scene, "Save"); break;
                 case WayOutOfTheHand.Run: RunButton(scene).EmitSignal(BaseButton.SignalName.Pressed); break;
                 case WayOutOfTheHand.Escape: Strike(scene, Key.Escape, Key.Escape); break;
-                case WayOutOfTheHand.Load: LoadFirst(scene); break;
-                case WayOutOfTheHand.Lesson: Open(scene, new("domino_effect")); break;
+                case WayOutOfTheHand.Load:
+                    LoadFirst(scene);
+                    AssertBuiltAs(before, scene);
+                    Assert.Empty(Undo(scene)); // As after Start again.
+                    break;
+                case WayOutOfTheHand.Lesson:
+                    Open(scene, new("domino_effect"));
+                    Assert.Empty(Legs(scene));
+                    Open(scene, default); // The level that was left is kept with the rope.
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(way));
             }
             MoveTo(scene, EmptyBench(scene));
             Assert.Null(StrandEnd(scene, "Rope"));
-            (ulong, ulong)[] laid = way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load or WayOutOfTheHand.Lesson ? [] : [(parts[0], parts[1]), (parts[1], parts[2])];
+            (ulong, ulong)[] laid = way == WayOutOfTheHand.Undo ? [] : [(parts[0], parts[1]), (parts[1], parts[2])];
             Assert.Equal(laid, Legs(scene));
             if (way == WayOutOfTheHand.Remove) Assert.Equal(before.Instances, scene.World.Construction.Instances);
             if (way == WayOutOfTheHand.SameTool) Assert.Null(ToolTaken(scene));
-            if (way is WayOutOfTheHand.Undo or WayOutOfTheHand.Load) AssertBuiltAs(before, scene);
+            if (way == WayOutOfTheHand.Undo) AssertBuiltAs(before, scene);
             Assert.Equal(way == WayOutOfTheHand.Run ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             if (way == WayOutOfTheHand.Save) Assert.Equal(scene.World.Construction.Connections, SavedIn(store).Connections);
         });

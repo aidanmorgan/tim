@@ -182,12 +182,10 @@ public partial class Workshop
         if (IsMachineShown) { ResetRun(); return; }
         EndNumbers();
         if (_workshopUiRemoved || _numberRefused) return;
-        var saidBefore = _status.Said; // What comes of the strand in hand is newer than this press.
-        PutStrandDown();
         var run = new RunWish(WorkshopCommandKind.Run);
         if (!_runWishes.Add(run)) return;
-        _askedAt = saidBefore;
-        Join(new(nameof(ToggleRun), _ => RunAsync(run), _runWishes.Close, OfRun: true));
+        _askedAt = _status.Said; // What comes of the strand in hand is newer than this press.
+        AskAfterStrand(new Press(nameof(ToggleRun), _ => RunAsync(run), _runWishes.Close, OfRun: true));
         ShowMachineControls();
     }
 

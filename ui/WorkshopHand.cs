@@ -73,23 +73,27 @@ public partial class Workshop
             taken.Part is { } part ? new(part.AuthoredId, part.GlobalTransform) : null, from);
     }
 
-    /// <summary>A click that has to wait shows at once that the page has it: what it was on is marked, and the line says what comes.</summary>
+    /// <summary>A click that has to wait shows at once that the page has it: what it was on is marked, and the line says what comes. Of a click on
+    /// the free bench nothing comes while there is nothing to put away.</summary>
     private void AskToClick(ToolClick click)
     {
+        var putsAway = _tools.Hand is not null || _tools.Named is not null || _strand is not null || _line.Unanswered.Any(press => press.Click is not null);
         AskToBuild(new Press(nameof(AskToClick), _ => ClickWithToolAsync(click), OfThisMachine: true, Click: click));
-        if (!_line.Waits(press => press.Click == click)) return;
+        if (!_line.Waits(press => press.Click == click) || (click.Target == BenchTarget.Bench && !putsAway)) return;
         var strand = ConnectionKinds.Of(click.Domain).Strand;
         _status.Say(click.Target == BenchTarget.Bench ? "This click counts as soon as the last change is done."
             : $"The {strand} goes on as soon as the last change is done.");
     }
 
-    /// <summary>Does what a click is for, in its turn. False when it is refused.</summary>
+    /// <summary>Does what a click is for, in its turn. False when it is refused, or when it asks the player which point he means: what waits behind
+    /// it was asked for before he could know.</summary>
     private async Task<bool> ClickWithToolAsync(ToolClick click)
     {
         if (click.From is { } from && (_strandBegan != from || _tools.Hand is null)) return true;
         _strandBegan = null;
         if (WhyOutOfDate(click) is { } why)
         {
+            _tools.NextClick(); // A press elsewhere ends a row of ropes, also when nothing comes of it.
             Refuse(why, click.Aim.At);
             return false;
         }
@@ -180,7 +184,7 @@ public partial class Workshop
         }
         if (asked?.Connections is [var link]) return HoldOrLayAsync(hand, link, offers.Machine);
         ShowNames(PartNow(click.Part)!);
-        return Task.FromResult(true);
+        return Task.FromResult(false);
     }
 
     /// <summary>Whether this is the point, or the part, from which the strand in hand goes on. On that part only another point takes the
@@ -220,10 +224,6 @@ public partial class Workshop
         _status.Tell($"{_status.Text} {LooseWords(loose, laid.End)}{(loose.Contains(laid.End) ? ClickToGoOn(laid.End) : "")}");
         return true;
     }
-
-    /// <summary>Puts the strand in hand down before a command. It stands in the line before that command, so it finds the hand as the clicks
-    /// before it have left it.</summary>
-    private void PutStrandDown() => AskToBuild(PutDownAsync, ofThisMachine: true);
 
     /// <summary>What is laid of the strand goes to the machine, as a rope with a loose end. It is a step of Undo for itself, so that Undo takes back
     /// this rope and not a row before it.</summary>

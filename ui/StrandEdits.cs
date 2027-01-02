@@ -10,12 +10,9 @@ namespace CuriousContraptions;
 /// <summary>The one way in which connections change: what goes and what comes is one change of the machine and one step of Undo.</summary>
 public partial class Workshop
 {
-    /// <summary>Joins these ends, each pair on the machine with those before it.</summary>
-    internal Task<bool> JoinAsync(params ImmutableArray<ConnectionPair> joins) => JoinAsync(joins, null);
-
-    /// <summary>Lays one strand, and names it from end to end.</summary>
+    /// <summary>Lays one strand, each pair on the machine with those before it, and names it from end to end.</summary>
     /// <param name="rowBegan">The machine before the row of ropes that this one goes on with.</param>
-    private Task<bool> JoinAsync(ImmutableArray<ConnectionPair> joins, ConstructionRevision? rowBegan) =>
+    internal Task<bool> JoinAsync(ImmutableArray<ConnectionPair> joins, ConstructionRevision? rowBegan) =>
         EditStrandsAsync([], joins, made => $"Connected: {Sockets.Connected(StrandOf(made.Connections[^1], made).Whole)}.", rowBegan);
 
     /// <summary>Takes the strand away, a rope with all its legs. One that is gone already is left at that.</summary>

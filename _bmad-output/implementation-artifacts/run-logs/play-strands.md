@@ -90,7 +90,7 @@ Case 4 failed: a belt clicked at once after Run was chosen, and then the start o
 - **Added:** after a refusal the next `Escape` drops the strand. Otherwise each `Escape` would send the refused rope again, and the player could never get rid of it.
 - **Undo** names a loose rope that went on over more Pulleys by its two ends.
 
-**Deleted: shortening the strand when a laid leg no longer fits.** The page cannot reach it. Every change of parts or connections lays the strand in hand or drops it first, nothing is selected while a tool is taken, and a change of the air or the difficulty touches neither parts nor connections. `StrandOffers` now throws if a leg does not fit.
+**Deleted: shortening the strand when a laid leg no longer fits.** The page cannot reach it. Every change of parts or connections puts the strand in hand down first, nothing is selected while a tool is taken, and a change of the air touches neither parts nor connections. (Corrected in Entry 5: a refused putting down did not stop the command, and the difficulty did not put the strand down.) `StrandOffers` now throws if a leg does not fit.
 
 **No test for a click behind a drag that is still checked.** With a tool taken no part can be dragged, so that control cannot occur. Instead, a click on a part that did not move behind the same Undo begins its wire.
 
@@ -105,3 +105,20 @@ Case 4 failed: a belt clicked at once after Run was chosen, and then the start o
 **The merge with 6d17d89f.** What a click or `Escape` answers is said; that a rope goes on over a Pulley and what is added about its loose end are told, so they leave a newer sentence. For Run, newer begins at the press, before the strand in hand is put down.
 
 **Open.** Chrome, the tool tests, the coupling gate and the full round come after the re-review.
+
+## Entry 5: the repair after the re-review of aab156e9 (2 January 2027, implementation owner)
+
+The informed review passed aab156e9. The blind review failed it on N1, and both named the gap between the putting down and the command behind it.
+
+- **N1** Opening a save and choosing another lesson put the strand in hand down first, so its legs are kept with the machine that is left. All callers of `PresentOtherMachine` are covered: a lesson, a loaded save, Start again and Undo. The start of the page opens the last machine before anything can be in hand.
+- **Putting down and the command.** `AskAfterStrand` is the one place for every command. It asks for both, and the command is done only if the putting down has succeeded. The order in which the answers come no longer matters. The page can be tested for this: the machine of the tests refuses a rope at once.
+- **Difficulty.** A change of the difficulty sends a new machine, so it puts the strand down too. It does that inside its own press, because a newer value of a number takes the place of the one right before it in the line.
+- **L1** A click that asks which point is meant drops the clicks behind it.
+- **L2** A click on the free bench says that it waits only when something can come of it.
+- **L3** A waiting `Escape` says what its own step puts away.
+- **L4** A click that is out of date ends a row of ropes too. No test: each change that can make a click out of date goes through a command, and that command has already emptied the hand and ended the row. So the page cannot show the fault.
+- **L5** The comment in `StrandOffers` is true now. `JoinAsync(params …)` is deleted; its one caller, a test helper, uses the method that the page uses.
+
+**Red first.** The new and changed tests on the page code of aab156e9: 27 cases, 15 failed.
+- Red: `ARopeLeavesTheHandAtAPulley` (Load, Lesson), `NothingIsDoneBehindARopeThatIsRefusedAtOnce` (all seven), `AnotherDifficultyPutsTheStrandDown`, `AQuestionDropsTheClicksBehindIt` (both), `AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand` (nothing in hand), `EscapeSaysWhatItsNextStepPutsAway` (chosen rope, names).
+- Green there too: the other ways of `ARopeLeavesTheHandAtAPulley`, `EachEscapeGoesOneStepBack`, and the control cases of the last two tests above.

@@ -189,12 +189,12 @@ public partial class Workshop
     private void LoadMachine(SavedRow row)
     {
         CloseSaves();
-        Ask(_ =>
+        AskAfterStrand(new Press(nameof(LoadMachine), _ =>
         {
             if (CanEdit) return LoadAsync(row);
             ShowBuildActionRefusal(LoadsInBuilding);
             return Task.FromResult(true);
-        });
+        }));
     }
 
     /// <summary>Puts a machine of the list on the bench, also one of another level, as one step of Undo.</summary>

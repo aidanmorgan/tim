@@ -8,7 +8,7 @@ internal static class StrandsByHand
 {
     /// <summary>Connects two sockets in the line of presses, as the last press with a tool does.</summary>
     public static Task<bool> LayStrand(this Workshop scene, WorkshopConnection link) =>
-        scene.Ask(_ => scene.JoinAsync(new ConnectionPair(new(link.Source, link.Output), new(link.Target, link.Input))));
+        scene.Ask(_ => scene.JoinAsync([new(new(link.Source, link.Output), new(link.Target, link.Input))], rowBegan: null));
 
     /// <summary>Clicks on the first strand that lies open and presses Delete. A rope goes with all its legs.</summary>
     public static Task<bool> TakeStrandAway(this Workshop scene)

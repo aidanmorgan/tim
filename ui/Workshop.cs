@@ -450,11 +450,7 @@ public partial class Workshop : Node3D
         GetViewport().SizeChanged += ResizeInterface;
         ResizeInterface();
     }
-    private void ChooseTool(PartId id)
-    {
-        PutStrandDown();
-        AskToBuild(() => TakePart(id));
-    }
+    private void ChooseTool(PartId id) => AskAfterStrand(() => TakePart(id));
     private void TakePart(PartId id)
     {
         _tools.PutAway();
@@ -727,11 +723,7 @@ public partial class Workshop : Node3D
     /// <summary>Whether Undo has something to take back, or may have it once what is under way is done.</summary>
     private bool TakesUndo => BuildsUnasked && (_undo.Count > 0 || !_line.IsEmpty || _tools.Hand is { Legs.IsEmpty: false });
     private void Undo() => UndoAsync();
-    internal Task<bool> UndoAsync()
-    {
-        PutStrandDown();
-        return AskToBuild(UndoLastAsync);
-    }
+    internal Task<bool> UndoAsync() => AskAfterStrand(ToBuild(new(nameof(Undo), _ => UndoLastAsync())));
     private async Task<bool> UndoLastAsync()
     {
         CancelPosePreview();
@@ -930,11 +922,7 @@ public partial class Workshop : Node3D
         TellNews();
     }
 
-    private void Save()
-    {
-        PutStrandDown();
-        Ask(_ => SaveBenchAsync());
-    }
+    private void Save() => AskAfterStrand(new Press(nameof(Save), _ => SaveBenchAsync()));
 
     private Task<bool> SaveBenchAsync()
     {

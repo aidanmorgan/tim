@@ -20,7 +20,7 @@ internal sealed class StrandOffers
         (_bench, _hand) = (bench, hand);
         var empty = ConnectionAdmission.Prepare(supply, bench);
         var laid = empty.Ask(hand.Legs.AsSpan());
-        // Whatever changes the parts or the connections lays the strand in hand first.
+        // Whatever changes the parts or the connections puts the strand in hand down first, and is not done if that is refused.
         if (laid.Refusal is { } refusal) throw new InvalidOperationException($"A leg of the strand in hand does not fit the machine any more: {refusal.Cause}.");
         Machine = laid.Connections.IsEmpty ? bench : bench with { Connections = new([.. bench.Connections, .. laid.Connections]) };
         Admission = laid.Connections.IsEmpty ? empty : ConnectionAdmission.Prepare(supply, Machine);
