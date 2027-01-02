@@ -196,6 +196,11 @@ public sealed class ComposedPhysicalObservationTests
         Assert.Equal(scene.Presentation.Select(track => track.Guide), decoded.Presentation.Select(track => track.Guide));
         Assert.Equal(scene.Physics.TensileSpans.ToArray().Select(span => span.Guide),
             decoded.Physics.TensileSpans.ToArray().Select(span => span.Guide));
+        var grooves = scene.Physics.RopeGuides.ToArray().Select(guide => guide.Groove).ToArray();
+        Assert.Contains(grooves, groove => groove.Height > 0f);
+        Assert.Equal(grooves, decoded.Physics.RopeGuides.ToArray().Select(guide => guide.Groove));
+        Assert.Equal(scene.Physics.TensileSpans.ToArray().Select(span => span.GuideGroove),
+            decoded.Physics.TensileSpans.ToArray().Select(span => span.GuideGroove));
         AssertGuideAdmission(scene.Physics, foreignGuide);
         var first = scene.Presentation.First(track => track.Owner == new GpuBodyId(2));
         foreach (var invalidGuide in new[] { new RopeGuideId(999999), foreignGuide })
@@ -205,7 +210,7 @@ public sealed class ComposedPhysicalObservationTests
             Assert.NotEmpty(BundleValidator.Validate([new("invalid_guide", entry with { Presentation = entry.Presentation with
                 { Bindings = [entry.Presentation.Bindings[0] with { GuidePort = selector }] } })]));
         var wrongKind = entry with { Ports = entry.Ports.Select(port => port with
-            { AttachmentRole = RopeAttachmentRole.Anchor, GuideRadius = 0, GuideOffset = Vector3.Zero }).ToArray() };
+            { AttachmentRole = RopeAttachmentRole.Anchor, GuideRadius = 0, GuideOffset = Vector3.Zero, GuideGroove = default }).ToArray() };
         Assert.NotEmpty(BundleValidator.Validate([new("nonguide_port", wrongKind)]));
         await harness.Reset();
         Assert.All(harness.Committed.Presentation.Guides.ToArray(), guide => Assert.Equal(0f, guide.Angle));
@@ -223,7 +228,8 @@ public sealed class ComposedPhysicalObservationTests
         Assert.NotNull(Declare(spans));
         foreach (var invalid in new[] { spans[first] with { Guide = default },
             spans[first] with { Guide = new(999999) }, spans[first] with { Guide = foreign },
-            spans[first] with { GuideRadius = spans[first].GuideRadius + 1f } })
+            spans[first] with { GuideRadius = spans[first].GuideRadius + 1f },
+            spans[first] with { GuideGroove = new(Vector3.UnitZ, .5f, .25f) } })
         {
             var changed = (TensileSpanDeclaration[])spans.Clone();
             changed[first] = invalid;
@@ -231,7 +237,7 @@ public sealed class ComposedPhysicalObservationTests
         }
         var duplicate = (TensileSpanDeclaration[])spans.Clone();
         duplicate[second] = duplicate[second] with { Guide = spans[first].Guide,
-            GuideRadius = spans[first].GuideRadius, GuideOffset = spans[first].GuideOffset };
+            GuideRadius = spans[first].GuideRadius, GuideOffset = spans[first].GuideOffset, GuideGroove = spans[first].GuideGroove };
         Assert.Throws<ArgumentException>(() => Declare(duplicate));
         var source = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));

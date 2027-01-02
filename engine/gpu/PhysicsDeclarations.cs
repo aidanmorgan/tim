@@ -636,7 +636,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         {
             var found = false;
             foreach (var guide in guides)
-                if (guide.Id == span.Guide && guide.Body == span.BodyB && guide.Radius == span.GuideRadius && guide.Offset == span.GuideOffset)
+                if (guide.Id == span.Guide && guide.Body == span.BodyB && guide.Radius == span.GuideRadius && guide.Offset == span.GuideOffset &&
+                    guide.Groove == span.GuideGroove)
                     found = true;
             if (!found || !guideUses.Add(span.Guide))
                 throw new ArgumentException("A route junction requires its exact, uniquely used declared guide.");

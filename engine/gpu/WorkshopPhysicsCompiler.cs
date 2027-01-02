@@ -640,11 +640,12 @@ public static partial class WorkshopPhysicsCompiler
                     var isGuide = order < route.Spans.Length - 1 && portB.AttachmentRole == RopeAttachmentRole.Guide;
                     var guideRadius = isGuide ? portB.GuideRadius : 0f;
                     var guideOffset = isGuide ? portB.GuideOffset : Vector3.Zero;
+                    var guideGroove = isGuide ? portB.GuideGroove : default;
                     tensile.Add(new(new((ulong)tensile.Count + 1), new((ulong)routeIndex + 1), (uint)order,
                         bodyA, DeclaredPorts.Current.LocalPosition(instanceA, a.Socket),
                         bodyB, DeclaredPorts.Current.LocalPosition(instanceB, b.Socket),
                         lengths[order], route.Complete,
-                        guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default));
+                        guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default, guideGroove));
                 }
             }
             var ropeGuides = new List<RopeGuideDeclaration>();
@@ -657,7 +658,7 @@ public static partial class WorkshopPhysicsCompiler
                     {
                         var guideId = identities[instance.Id].Guides[port.Id];
                         var guideBody = ResolvePortBody(instance.Id, port.Body);
-                        ropeGuides.Add(new(guideId, guideBody, port.GuideRadius, port.GuideOffset));
+                        ropeGuides.Add(new(guideId, guideBody, port.GuideRadius, port.GuideOffset, port.GuideGroove));
                     }
                 }
             }

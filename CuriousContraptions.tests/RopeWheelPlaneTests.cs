@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
@@ -104,7 +105,7 @@ public sealed class RopeWheelPlaneTests
         Assert.Equal(RopeTurn.Opposite, workspace.States.Span[0].Turn);
     }
 
-    // W1. The wheel's own axis has no say: the same layout turned by any amount about the hanging leg is as long.
+    // W1. Without a groove the wheel's own axis has no say: the same layout turned by any amount about the hanging leg is as long.
     [Fact]
     public void ALegThatComesFromTheSideIsAsLongAsOneThatComesFromTheFront()
     {
@@ -157,6 +158,73 @@ public sealed class RopeWheelPlaneTests
             before = now;
         }
     }
+
+    /// <summary>Lines on which an end is led sideways until the rope goes over a flank, and back again.</summary>
+    public static TheoryData<string, Vector3, Vector3[], int> OverTheFlankAndBack() => new()
+    {
+        { "under the wheel against a hanging leg", new(.4f, -2f, 0f), [new(-.4f, -1.5f, 0f), new(-.4f, -1.5f, 1.5f), new(-.4f, -1.5f, -1.5f)], 1 },
+        { "level with the wheel against a hanging leg", new(.4f, -2f, 0f), [new(-1.2f, 0f, 0f), new(-1.2f, 0f, 1.5f), new(-1.2f, 0f, -1.5f)], 1 },
+        { "over the wheel against a hanging leg", new(.45f, -1.5f, 0f), [new(-1.2f, 1f, 0f), new(-1.2f, 1f, 1.5f), new(-1.2f, 1f, -1.5f)], 1 },
+        { "past the edge of the groove and back", new(.4f, -1f, 0f), [new(-.5f, -1f, .1f), new(-.5f, -1f, .5f), new(-.5f, -1f, .1f)], 1 },
+        { "close under the wheel", new(.45f, -1.5f, 0f), [new(-.45f, -.1f, 0f), new(-.45f, -.1f, .6f), new(-.45f, -.1f, -.6f)], 1 },
+        // Just outside the circle and a little aside. failure: where the straight piece ends as its plane sees the end, the pull is over 4.8.
+        { "straight up past the wheel, 1 cm aside", new(-1.2f, 1f, 0f), [new(.4f, -1f, .01f), new(.4f, .6f, .01f)], 1 },
+        { "straight up past the wheel, 3 cm aside", new(-1.2f, 1f, 0f), [new(.4f, -1f, .03f), new(.4f, .6f, .03f)], 1 },
+        { "straight up past the wheel, 5 cm aside", new(-1.2f, 1f, 0f), [new(.4f, -1f, .05f), new(.4f, .6f, .05f)], 1 },
+        { "over the first of two wheels", new(3.4f, -2f, 0f), [new(-.5f, -1.5f, 0f), new(-.5f, -1.5f, 1.5f), new(-.5f, -1.5f, -1.5f)], 2 }
+    };
+
+    // W2 with a groove. While the led end is outside the circle the pull is at most 4.5, by the contract: across the end 3.7, from turning a
+    // plane that stands as far off it as the flanks can hold it, and along it 1 of the straight piece and 1.5 of its askew angle. One line leads
+    // it through the wheel, where a plain wheel allows 4.7; that limit stands for all. The rope never gets longer by more than step times
+    // pull. It gets shorter at once only where it slides into the groove or over a flank, and not where it stays in the groove or beside it.
+    [Theory]
+    [MemberData(nameof(Lines))]
+    [MemberData(nameof(OverTheFlankAndBack))]
+    public void ARopeOverAGroovedWheelChangesItsLengthAtOnceOnlyWhereItSlidesOverAFlank(string line, Vector3 other, Vector3[] places, int wheels)
+    {
+        var rope = new Rope(places[0], other, [.. Enumerable.Range(0, wheels).Select(i => new RouteGuide(new(3f * i, 0f, 0f), Radius, Groove))]);
+        var before = rope.Commit();
+        foreach (var place in places.Zip(places.Skip(1)).SelectMany(leg => Steps(leg.First, leg.Second, .001f)))
+        {
+            var held = InTheGroove(rope);
+            rope.A = place;
+            var now = rope.Commit();
+            var pull = MathF.Max(before.PullA.Length(), now.PullA.Length());
+            var (longer, allowed) = (now.TotalLength - before.TotalLength, .001f * pull + .0005f);
+            Assert.True(longer <= allowed && (longer >= -allowed || !held.SequenceEqual(InTheGroove(rope))), string.Create(CultureInfo.InvariantCulture,
+                $"{line}, at {rope.A}: {before.TotalLength} m became {now.TotalLength} m at a pull of {pull}"));
+            Assert.True(pull <= 4.7f, string.Create(CultureInfo.InvariantCulture, $"{line}, at {rope.A}: a pull of {pull}"));
+            before = now;
+        }
+    }
+
+    // W2 with a groove. Both ends start in line under the wheel, are led aside in front of it, up past the height of its axle and back down. The
+    // rope stays in the groove, so its length changes by no more than each end's step times its pull, and .5 mm for the change of the pull
+    // within a step: 2.6 mm. failure: where the turning is the angle that the ends show in space, the rope gains a whole turn at once at the
+    // height of the axle: 1.732 m became 4.244 m.
+    [Fact]
+    public void ARopeInItsGrooveGainsNoTurnWhenBothEndsPassTheAxleInFrontOfTheWheel()
+    {
+        Vector3[] places = [new(.6f, -.8f, 0f), new(.6f, -.8f, .36f), new(.6f, .005f, .36f), new(.6f, -.3f, .36f)];
+        static Vector3 Across(Vector3 place) => place with { X = -place.X };
+        var rope = new Rope(Across(places[0]), places[0], new RouteGuide(Vector3.Zero, Radius, Groove));
+        var before = rope.Commit();
+        foreach (var place in places.Zip(places.Skip(1)).SelectMany(leg => Steps(leg.First, leg.Second, .001f)))
+        {
+            (rope.A, rope.B) = (Across(place), place);
+            var now = rope.Commit();
+            var pulls = MathF.Max(before.PullA.Length(), now.PullA.Length()) + MathF.Max(before.PullB.Length(), now.PullB.Length());
+            Assert.True(MathF.Abs(now.TotalLength - before.TotalLength) <= .001f * pulls + .0005f, string.Create(CultureInfo.InvariantCulture,
+                $"ends at {rope.A} and {rope.B}: {before.TotalLength} m became {now.TotalLength} m at pulls of {pulls} together"));
+            before = now;
+        }
+    }
+
+    /// <summary>Whether the rope lies in the groove of each wheel: up to sin 11.5 degrees, half the width over the radius, off the wheel's own
+    /// plane.</summary>
+    private static bool[] InTheGroove(Rope rope) =>
+        [.. rope.States.Select(state => state.RopeLiesOn && Vector3.Cross(state.Normal, Groove.Axle).Length() < .08f / Radius)];
 
     /// <summary>Wheels of .4 m in one upright plane, the places through which the end A is led, and those of the end B at the same time.</summary>
     public static TheoryData<string, Vector3[], Vector3[], Vector3[]> FlatMoves() => new()
@@ -473,6 +541,96 @@ public sealed class RopeWheelPlaneTests
                 rope[point] = place;
                 Assert.Equal((shorter - longer) / .004f, Vector3.Dot(Pull(path, point), axis), .02f);
             }
+    }
+
+    /// <summary>A groove .16 m wide and 4 cm deep on a wheel whose axis is Z.</summary>
+    private static readonly GuideGroove Groove = new(Vector3.UnitZ, .08f, .04f);
+
+    // The groove. One end is held 1 m over the wheel, and the load hangs 5 cm in front of it, just past the line through both and the centre. The flank pulls the load back. Without a groove
+    // the plane turns with the load and the rope pulls it further out: that is the fault of a wheel that lets its rope go by itself.
+    [Fact]
+    public void AGrooveDrawsALoadBackThatAPlainWheelLetsGo()
+    {
+        float Forwards(GuideGroove groove) =>
+            new Rope(new(-1.2f, 1f, 0f), new(.45f, -.3f, .05f), new RouteGuide(Vector3.Zero, Radius, groove)).Path().PullB.Z;
+        Assert.True(Forwards(default) > 0f, "The plain wheel draws the load back.");
+        Assert.True(Forwards(Groove) < 0f, "The groove lets the load go.");
+    }
+
+    // The groove. Each pull is how much shorter the rope gets, as in W3, for ropes that lie on the flank. A pull without the flank's part would
+    // give or take energy as the load swings.
+    [Theory]
+    [InlineData(-1.2f, 1f, .45f, -1.5f, .05f)]
+    [InlineData(-1.2f, 1f, .45f, -1.5f, -.02f)]
+    [InlineData(-2.4f, .3f, .4f, -1f, .08f)]
+    [InlineData(-.4f, -2f, .4f, -1f, .04f)]
+    public void EveryPullOnAFlankIsTheChangeOfTheLength(float ax, float ay, float bx, float by, float bz) =>
+        AssertPullsAreTheChangeOfTheLength(new Rope(new(ax, ay, 0f), new(bx, by, bz), new RouteGuide(Vector3.Zero, Radius, Groove)), .01f);
+
+    /// <summary>The held end, and the end that is drawn up to the wheel: inside the circle on which the rope lies, on it, and just outside.</summary>
+    public static TheoryData<Vector3, Vector3> EndsAtTheRim() => new()
+    {
+        { new(-1.2f, -1.5f, 0f), new(.39f, 0f, .04f) }, { new(-1.2f, -1.5f, 0f), new(.3f, .05f, .03f) }, { new(-1.2f, 1f, 0f), new(.2f, -.1f, .05f) },
+        { new(-1.2f, 1f, 0f), new(.4f, 0f, .01f) }, { new(-1.2f, 1f, 0f), new(.4f, 0f, .03f) }, { new(-1.2f, 1f, 0f), new(.4f, 0f, .05f) },
+        { new(-1.2f, 1f, 0f), new(.41f, -.1f, .05f) }, { new(-1.2f, -1.5f, .1f), new(.42f, .05f, -.04f) }
+    };
+
+    // The groove, W2 and W3 for an end that is drawn up to the wheel, a few centimetres aside. Each pull is the change of the length, to .02 as
+    // for a plain wheel, and no stronger than the 4.7 of an end inside a plain wheel. failure: with the plane made to hold such an end, a pull
+    // was off the change of the length by .2; with the straight piece ending where the plane sees the end, by .06 to .26.
+    [Theory]
+    [MemberData(nameof(EndsAtTheRim))]
+    public void AnEndDrawnUpToAGroovedWheelIsPulledAsTheLengthChangesAndNoHarderThanByAPlainOne(Vector3 held, Vector3 drawn)
+    {
+        var rope = new Rope(held, drawn, new RouteGuide(Vector3.Zero, Radius, Groove));
+        AssertPullsAreTheChangeOfTheLength(rope, .02f);
+        Assert.InRange(rope.Path().PullB.Length(), 0f, 4.7f);
+    }
+
+    /// <summary>The held end, the free end, and the second of two grooved wheels, which stands out of line with the first.</summary>
+    public static TheoryData<Vector3, Vector3, Vector3> WheelsOutOfLine() => new()
+    {
+        { new(-.9f, -1.5f, 0f), new(2.9f, -1.5f, .3f), new(2.5f, 0f, .3f) },
+        { new(-.9f, -1.5f, .05f), new(3.3f, -1.5f, .2f), new(2.5f, .3f, .15f) },
+        // The second wheel stands beyond the 11.5 degrees that a groove holds.
+        { new(-.9f, -1.5f, 0f), new(2.9f, -1.5f, .9f), new(2.5f, 0f, .7f) }
+    };
+
+    // The groove, W3 over two wheels. The piece between the wheels leans sideways, by .3 m, .15 m and .7 m on 2.5 m. failure: a pull that
+    // leaves out that lean, as if each wheel's rope lay in the wheel's own plane, is off sideways by .12, .06 and .27 of the tension, and gives
+    // or takes energy each time a load swings. Not judged here: on which height of its flank the rope lies on the other wheel. In these
+    // rows that is under 1 mm, and a pull that took the floor for it would be off by only .0001.
+    [Theory]
+    [MemberData(nameof(WheelsOutOfLine))]
+    public void EveryPullOverTwoGroovedWheelsOutOfLineIsTheChangeOfTheLength(Vector3 held, Vector3 free, Vector3 second) =>
+        AssertPullsAreTheChangeOfTheLength(new Rope(held, free, new RouteGuide(Vector3.Zero, Radius, Groove), new RouteGuide(second, Radius, Groove)), .01f);
+
+    /// <summary>Measured over 2 mm to either side, as in W3.</summary>
+    private static void AssertPullsAreTheChangeOfTheLength(Rope rope, float tolerance)
+    {
+        var path = rope.Commit();
+        for (var point = 0; point < rope.Wheels.Length + 2; point++)
+            foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+            {
+                var place = rope[point];
+                rope[point] = place + .002f * axis; var longer = rope.Path().TotalLength;
+                rope[point] = place - .002f * axis; var shorter = rope.Path().TotalLength;
+                rope[point] = place;
+                var (measured, pull) = ((shorter - longer) / .004f, Vector3.Dot(Pull(path, point), axis));
+                Assert.True(MathF.Abs(measured - pull) < tolerance,
+                    string.Create(CultureInfo.InvariantCulture, $"point {point}, {axis}: pull {pull}, measured {measured}"));
+            }
+    }
+
+    // The groove. In the groove the rope lies on its floor, at the wheel's radius; once it is over the flank it lies on the flank's top, and is
+    // as long as over a plain wheel that is larger by the flank's height.
+    [Fact]
+    public void ARopeLiesOnTheFloorOfTheGrooveOrOverItsFlank()
+    {
+        float Length(float aside, RouteGuide wheel) => new Rope(new(-1.2f, -1.5f, -aside), new(1.2f, -1.5f, aside), wheel).Path().TotalLength;
+        var grooved = new RouteGuide(Vector3.Zero, Radius, Groove);
+        Assert.Equal(Length(0f, new(Vector3.Zero, Radius)), Length(0f, grooved), .001f);
+        Assert.Equal(Length(1.2f, new(Vector3.Zero, Radius + .04f)), Length(1.2f, grooved), .001f);
     }
 
     // W3. A rope pulls its ends and its wheels against each other only: a sum that is not zero would drive a machine by itself.
