@@ -16,6 +16,9 @@ public partial class RotationGizmo : Node3D
     private readonly MeshInstance3D[] _rings = new MeshInstance3D[3], _handles = new MeshInstance3D[3];
     private readonly float[] _angles = [.6f, 2.2f, 3.8f];
     private readonly MeshInstance3D[] _shafts = new MeshInstance3D[3], _arrows = new MeshInstance3D[3];
+    // The ends of the arrows: a cone moves the part, a cube resizes it.
+    private readonly CylinderMesh _cone = new() { TopRadius = 0, BottomRadius = .13f, Height = .3f };
+    private readonly BoxMesh _cube = new() { Size = Vector3.One * .22f };
     private MachinePart? _target;
     private Vector3 _startPosition;
     private Vector2 _moveScreenAxis, _startMouse;
@@ -52,18 +55,12 @@ public partial class RotationGizmo : Node3D
             _rings[axis].Quaternion = new Quaternion(Vector3.Up, Axes[axis]);
             _handles[axis] = WorkshopArtwork.Sphere(this, .115f, Colors[axis]);
             _handles[axis].Name = "Handle" + axis;
-            _shafts[axis] = new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = .025f, BottomRadius = .025f, Height = 1 },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors[axis] },
-                Quaternion = new Quaternion(Vector3.Up, Axes[axis]), Visible = false
-            };
-            _arrows[axis] = new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = 0, BottomRadius = .13f, Height = .3f },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors[axis] },
-                Quaternion = new Quaternion(Vector3.Up, Axes[axis]), Visible = false
-            };
+            using var shaft = new CylinderMesh { TopRadius = .025f, BottomRadius = .025f, Height = 1 };
+            using var shaftColour = new StandardMaterial3D { AlbedoColor = Colors[axis] };
+            using var arrowColour = new StandardMaterial3D { AlbedoColor = Colors[axis] };
+            var turn = new Quaternion(Vector3.Up, Axes[axis]);
+            _shafts[axis] = new MeshInstance3D { Mesh = shaft, MaterialOverride = shaftColour, Quaternion = turn, Visible = false };
+            _arrows[axis] = new MeshInstance3D { Mesh = _cone, MaterialOverride = arrowColour, Quaternion = turn, Visible = false };
             AddChild(_shafts[axis]);
             AddChild(_arrows[axis]);
             foreach (var mesh in new[] { _rings[axis], _handles[axis], _shafts[axis], _arrows[axis] })
@@ -106,10 +103,8 @@ public partial class RotationGizmo : Node3D
             _shafts[axis].Position = direction * _radius * .5f;
             _shafts[axis].Scale = new(1, _radius, 1);
             _arrows[axis].Position = direction * _radius;
-            if (ResizeMode && _arrows[axis].Mesh is not BoxMesh)
-                _arrows[axis].Mesh = new BoxMesh { Size = Vector3.One * .22f };
-            else if (!ResizeMode && _arrows[axis].Mesh is BoxMesh)
-                _arrows[axis].Mesh = new CylinderMesh { TopRadius = 0, BottomRadius = .13f, Height = .3f };
+            PrimitiveMesh end = ResizeMode ? _cube : _cone;
+            if (_arrows[axis].Mesh != end) _arrows[axis].Mesh = end;
             _handles[axis].Position = Circle(axis, _angles[axis]) * _radius;
             var highlighted = ActiveAxis == axis;
             ((StandardMaterial3D)_rings[axis].MaterialOverride).AlbedoColor =

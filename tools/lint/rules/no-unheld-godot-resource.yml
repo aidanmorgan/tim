@@ -1,0 +1,26 @@
+id: no-unheld-godot-resource
+language: csharp
+severity: error
+message: 'Nothing in C# holds this resource while Godot takes it. Put it in a `using var` or a field first.'
+note: 'The binding reads the pointer and keeps nothing alive. A garbage collection in that moment frees the resource, and the program ends with a null pointer. A target-typed new() and a method that returns a new resource, other than for a style, need types and are not read here.'
+rule:
+  any:
+    - all:
+        - kind: object_creation_expression
+        - has: { field: type, regex: '(^|\.)(\w*Mesh|\w+Material3D|ShaderMaterial|StyleBox\w+|FontVariation|\w*Texture2D|ImageTexture|Environment|\w+Shape3D)$' }
+        - any:
+            - inside: { kind: argument }
+            - inside:
+                kind: assignment_expression
+                field: right
+                any:
+                  - has: { field: left, kind: member_access_expression }
+                  - inside: { kind: initializer_expression }
+    - all:
+        - kind: argument
+        - has: { kind: invocation_expression, stopBy: end }
+        - inside:
+            kind: argument_list
+            inside:
+              kind: invocation_expression
+              has: { field: function, regex: '(^|\.)AddThemeStyleboxOverride$' }

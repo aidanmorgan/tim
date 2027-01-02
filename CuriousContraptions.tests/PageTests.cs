@@ -175,6 +175,38 @@ public sealed partial class PalettePlacementTests
         }
     });
 
+    /// <summary>However often the player takes a tool and puts it away, the same few looks are put on again, also after the garbage collector
+    /// has been. failure: every press makes new styles for every tool, and the collector can free one while Godot is being given it, which ends
+    /// the program.</summary>
+    [Fact]
+    public void AToolTakenAgainHasTheLookItHad() => OnPage(1280, 720, 1, (scene, _) =>
+    {
+        var looks = new HashSet<StyleBox>();
+        TakeEachTool();
+        var known = looks.Count;
+        for (var round = 0; round < 3; round++)
+        {
+            CollectUnused();
+            TakeEachTool();
+        }
+        Assert.Equal(known, looks.Count);
+
+        void TakeEachTool()
+        {
+            foreach (var word in ToolsShown(scene))
+                foreach (var taken in new[] { word, null })
+                {
+                    Press(scene, Middle(Tool(scene, word)));
+                    Assert.Equal(taken, ToolTaken(scene));
+                    foreach (var tool in ToolsShown(scene).Select(shown => Tool(scene, shown)))
+                    {
+                        foreach (var state in (ReadOnlySpan<string>)["normal", "hover", "pressed", "disabled"]) looks.Add(tool.GetThemeStylebox(state));
+                        looks.Add(Assert.Single(Descendants<PanelContainer>(tool)).GetThemeStylebox("panel"));
+                    }
+                }
+        }
+    });
+
     /// <summary>During a Run the row under the bench stays on a narrow page too. failure: the clock hangs out of the window.</summary>
     [Theory]
     [InlineData(1093, 520)]

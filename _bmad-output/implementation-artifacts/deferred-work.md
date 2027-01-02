@@ -2108,6 +2108,22 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 - **owner:** unassigned.
 - **status:** closed for the commit check by [commit-check-3](spec-commit-check-3.md), without a known cause.
 
+<a id="string-name-release-crash"></a>
+
+### The binding's release of a `StringName` ended the test program once (1 January 2027)
+
+- **source:** a run of `CuriousContraptions.tests`, 1 January 2027, 17:23:38, code 139. Found again while [godot-owner](spec-godot-owner.md) repaired the two other crashes of that kind.
+- **summary:** the finalizer thread of .NET released a `StringName`, and Godot's `StringName::unref` read address 0x4. Nothing in the game's own code stood on that thread.
+- **evidence:** `CuriousContraptions.tests-2027-01-01-172339.ips` in `~/.claude/plans/tim-evidence/crash-139/`: thread 6, `libgodot-debug.dylib+46290180`, called from `FinalizerThread::FinalizeAllObjects`.
+- **not the same as** the crashes of 1 January, 14:57, and 2 January, 12:59: there a resource was freed while Godot was being given it. The rule of godot-owner does not cover this one.
+- **cause:** not known. Two gaps are seen by reading the pinned version (2dog 4.7.2.91). `StringName.Dispose` passes Godot a raw pointer into an object that the collector may move. And it releases the name before it takes the object off the list that the engine's shutdown also releases. Later versions of 2dog, also of the 4.7 line, closed the second gap in September 2026; the first is still in them.
+- **tried:** a program of its own with this binding made names and let them go, also with a second thread that made the collector move objects: 608,894 names, 113,540 collections, no crash.
+- **what would prove it:** the same program ending at this offset, and not ending there with one of the two gaps closed.
+- **if it comes again:** compare the offset first, and keep the report.
+- **likely repair:** a newer binding, as a slice of its own.
+- **owner:** unassigned.
+- **status:** open for the cause.
+
 <a id="arch-9a-row-count"></a>
 
 ### `arch-9a-catalogue` expects 22 rows in the parts list (1 January 2027)
