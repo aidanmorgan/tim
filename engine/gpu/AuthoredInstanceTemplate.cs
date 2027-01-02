@@ -140,8 +140,8 @@ internal static class AuthoredInstanceReader
 
     internal static void Require(IReadOnlyDictionary<string, JsonElement> fields, string where, params string[] keys)
     {
-        if (fields.Count != keys.Length || keys.Any(key => !fields.ContainsKey(key)))
-            throw PuzzleContentReader.Invalid(where, "", "missing or unknown field");
+        var wrong = keys.Except(fields.Keys).Concat(fields.Keys.Except(keys)).ToArray();
+        if (wrong.Length > 0) throw PuzzleContentReader.Invalid(where, string.Join(", ", wrong), "missing or unknown field");
     }
     internal static T Closed<T>(string value, string where) where T : struct, Enum =>
         ClosedSet.TryParseName<T>(value, out var result) ? result : throw PuzzleContentReader.Invalid(where, value, "undefined enum value");

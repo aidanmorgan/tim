@@ -8,10 +8,11 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     private OptionButton? _atmosphere;
+    private Label? _atmosphereTitle;
 
     private void AddAtmosphereControl(VBoxContainer parent)
     {
-        parent.AddChild(Text("Atmosphere", 14));
+        parent.AddChild(_atmosphereTitle = Text("Atmosphere", 14));
         var choices = ListLook.Dress(new OptionButton { Name = "Atmosphere", CustomMinimumSize = new(180, 36) });
         choices.AddItem("Standard", (int)AtmospherePreset.Standard);
         choices.AddItem("Vacuum", (int)AtmospherePreset.Vacuum);
@@ -24,7 +25,8 @@ public partial class Workshop
 
     private void RefreshAtmosphere()
     {
-        if (_atmosphere is not { } choices) return;
+        if (_atmosphere is not { } choices || _atmosphereTitle is not { } title) return;
+        choices.Visible = title.Visible = PuzzleCatalogue.AllowsAtmosphere(World.Construction.Puzzle);
         choices.Disabled = !Builds;
         choices.Select(choices.GetItemIndex((int)World.Construction.Atmosphere));
     }

@@ -25,9 +25,10 @@ public partial class Workshop
 
     /// <summary>The Run whose solved goal the line has told.</summary>
     private SimulationEpoch? _solvedTold;
-    /// <summary>How much the line had said with the last reason. The reason is worked out again only after something has moved.</summary>
+    /// <summary>How much the line had said with the last reason. While that is the last thing said, the reason stands.</summary>
     private int _reasonSaid = -1;
-    private bool _reasonStands;
+    /// <summary>The Run and its tick since which the page has seen the machine at rest, or null while it is not.</summary>
+    private (SimulationEpoch Run, ulong Tick)? _restsSince;
     /// <summary>The parts that the last reason calls marked, and those that the ring was last shown for.</summary>
     private GpuBodyId[] _marked = [], _ringed = [];
 
@@ -37,7 +38,20 @@ public partial class Workshop
     internal static Func<Workshop, WorkshopGoal, GoalReason?> ReasonOf(WorkshopGoalKind kind) =>
         Array.Find(Reasons, row => row.Kind == kind).Why ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind of goal has no reason.");
 
-    /// <summary>Asked in every frame. Nothing is said while the machine is paused or still moves.</summary>
+    /// <summary>Asked in every frame, also while the machine is paused or the line shows a refusal.</summary>
+    private void NoteRest()
+    {
+        var read = World.WorkshopRead;
+        if (!IsAtRest()) _restsSince = null;
+        else if (_restsSince?.Run != read.Epoch) _restsSince = (read.Epoch, read.Tick.Value);
+    }
+
+    /// <summary>Whether the machine has been at rest for a quarter of a second of its own time. A signal acts one tick after it was given, so a
+    /// single tick in which nothing moves can lie in the middle of a working machine.</summary>
+    private bool HasComeToRest() => _restsSince is { } since &&
+        World.WorkshopRead.Tick.Value - since.Tick >= World.Construction.Settings.SimulationRate.Numerator / 4;
+
+    /// <summary>Asked in every frame. Nothing is said while the machine is paused or has not come to rest, and a reason goes when it moves on.</summary>
     private void TellGoal()
     {
         var phase = World.WorkshopPhase;
@@ -50,16 +64,21 @@ public partial class Workshop
             _status.Say(NextLesson is null ? SolvedLast : SolvedWords);
             return;
         }
-        if (phase == WorkshopSimulationPhase.Running && !IsAtRest()) { _reasonStands = false; return; }
-        if (_reasonStands && _reasonSaid == _status.Said) return;
+        var stands = _reasonSaid == _status.Said;
+        if (phase == WorkshopSimulationPhase.Running && !HasComeToRest())
+        {
+            if (stands) _status.Text = RunWords(phase);
+            return;
+        }
+        if (stands) return;
         var goal = World.Construction.Puzzle.Goal;
         // Other words stay until the player has read them. The fall of the goal's part is the reason itself, so that gives way.
-        var givesWay = waitsForWords || _reasonSaid == _status.Said || _goalFallSaid == _status.Said;
+        var givesWay = waitsForWords || _goalFallSaid == _status.Said;
         if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (ReasonOf(goal.Kind)(this, goal) is not { } reason) return;
         var words = $"Not solved yet: {reason.Words}. Press Back to building to change the machine.";
         if (_status.Text != words) _status.Say(words);
-        (_reasonSaid, _reasonStands, _marked) = (_status.Said, true, Array.FindAll(reason.Named, IsMarked));
+        (_reasonSaid, _marked) = (_status.Said, Array.FindAll(reason.Named, IsMarked));
     }
 
     /// <summary>The parts that the line calls marked now.</summary>
@@ -118,7 +137,8 @@ public partial class Workshop
         }
     }
 
-    /// <summary>Whether nothing moves on the bench and no timer counts. What has fallen off falls on and can change nothing.</summary>
+    /// <summary>Whether in the tick that the page shows nothing moves on the bench, no timer counts and no signal source has its next signal or change
+    /// due. What has fallen off is not looked at: if it pulls on something on the bench, that moves.</summary>
     private bool IsAtRest()
     {
         var read = World.WorkshopRead;
@@ -127,6 +147,8 @@ public partial class Workshop
             if (IsMoving(read.Bodies[index]) && !IsBelowBench(read.Bodies[index])) return false;
         for (var index = 0; index < read.Timers.Count; index++)
             if (read.Timers[index].Phase == ActivationTimerPhase.Counting) return false;
+        for (var index = 0; index < read.Memory.Count; index++)
+            if (read.Memory[index].DueTick != 0) return false;
         return true;
     }
 
