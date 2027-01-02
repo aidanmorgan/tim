@@ -13,7 +13,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 | Owner key | S679 |
 | Related identities | [EL-124 Authored gravity preset](EL-124-authored-gravity-preset.md). Consumers, all delivered: Balloon ([EL-208](EL-208-balloon.md), [CAT-003](CAT-003-balloon.md)), Fan ([CAT-028](CAT-028-fan.md)), Windmill, and the ambient drag of every ball. No CAT refines it. |
 | Engine story | The delivered part needs none. The residual, and the conversion of the enum to a declared row, are owned by ENGINE-FIELD-FORCE's scene-region slice, the unbounded region of the one uniform-field law under ENGINE-FIELD-FORCE, owner of gravity (coordinator decision 16), which carries the scene environment record (shared with EL-124) |
-| Status | **Partly delivered; the residual is blocked on the engine programme (owner decision 3a), and so is the closure check of the delivered rows, which runs after it against `ENGINE-SPATIAL-QUERIES`'s airflow candidates (owner decision 22).** The construction carries a typed atmosphere with two rows, compiled into gas stores, ambient loads and airflow, saved, validated and editable in Build (section 3). Not delivered: an atmosphere field in authored level content, the declared-row form, a plaque visible in Run, and the lesson (campaign level 79). The ledger entry still says Backlog. |
+| Status | **Partly delivered; the residual is blocked on the engine programme (owner decision 3a), and so is the closure check of the delivered rows, which runs after it against `ENGINE-SPATIAL-QUERIES`'s airflow candidates (owner decision 22).** The construction carries a typed atmosphere with two rows, compiled into gas stores, ambient loads and airflow, saved, validated and editable in Build (section 3). A level declares its atmosphere. Not delivered: a level that offers the choice, the declared-row form, a plaque visible in Run, and the lesson (campaign level 79). The ledger entry still says Backlog. |
 
 ### Disposition
 
@@ -41,7 +41,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ### Declaration still to write
 
-- **Authored level content.** An `atmosphere` field in the level definition, read and validated with the level and compiled exactly as the construction field is. Today no level can declare one (no such field in `engine/gpu/PuzzleDefinition.cs` or `content/puzzles.json`; searched).
+- **A level that offers the choice.** Since 2 January 2027 every playable level declares its `atmosphere` in `content/puzzles.json`, a machine with another is refused, and the picker shows in the Free workshop only ([SPEC-lesson-verdict](../../../_bmad-output/implementation-artifacts/spec-lesson-verdict.md)). A level whose task is to choose the atmosphere still needs a declaration that says so.
 - **Plaque and projection.** The active row on the typed observation port and on a HUD plaque visible in Build and Run.
 - **Declared row.** `WorkshopConstruction` carries the row's two validated values in place of the enum; the save schema, pre-validation, picker and every compile site read the values; `AtmospherePreset` and `AtmosphereBoundary.For` are deleted in the same change (forward-only). An out-of-range or non-finite value, or a save in the enum layout, is refused with a typed reason.
 

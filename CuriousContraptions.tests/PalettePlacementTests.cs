@@ -727,18 +727,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Open(scene, lesson.Puzzle.Id); // A level that opens with its kept machine has nothing to undo.
             var loaded = world.Construction;
             Assert.Equal(lesson.Puzzle, loaded.Puzzle);
-            Assert.Equal(AtmospherePreset.Standard, loaded.Atmosphere);
-            Action(scene, "Menu");
-            var atmosphere = Assert.Single(Descendants<OptionButton>(scene), button => button.Name == "Atmosphere");
-            Assert.True(atmosphere.IsVisibleInTree());
-            Assert.False(atmosphere.Disabled);
-            var beforeAtmosphere = client.Commands.Count;
-            await SettleEditor(() => ObserveEditorCompletion(scene, () => SelectVacuum(scene)));
-            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(beforeAtmosphere)).Kind);
-            var before = world.Construction;
-            Assert.Equal(loaded with { Revision = before.Revision, Atmosphere = AtmospherePreset.Vacuum }, before);
-            Assert.Equal("Atmosphere updated.", VisibleStatus(scene));
-            Assert.Equal((int)AtmospherePreset.Vacuum, atmosphere.GetSelectedId());
             var springboard = Assert.Single(world.Parts, part => part.PartId == new PartId("spring"));
             Assert.True(springboard.IsVisibleInTree());
             var art = springboard.Transform;
@@ -754,7 +742,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var refused = EditRefusal.Is(WorkshopEditRejection.IdentityExhausted, () =>
                 WorkshopBenchPlacement.Propose(world, basket, next, BenchPoint, Quaternion.Identity, null));
             Assert.Equal("The authored identities leave no space for the compiled scene.", refused.Message);
-            Assert.Equal(before, world.Construction);
+            Assert.Equal(loaded, world.Construction);
             Assert.Equal(faults, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
 
             var pose = new ComposedPlacement(BenchPoint, Quaternion.Identity, null, PlacementRefusal.None);
@@ -773,12 +761,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Equal(FaultSite.UiHandler, reported.Site);
                 Assert.Equal(typeof(WorkshopEditRejectedException).FullName, reported.ExceptionType);
                 Assert.Contains(refused.Message, reported.Detail);
-                Assert.Equal(before, world.Construction);
+                Assert.Equal(loaded, world.Construction);
                 Assert.Equal(requests, client.EditCount);
                 Assert.Equal(sent, client.Commands.Count);
-                Assert.True(atmosphere.IsVisibleInTree());
-                Assert.False(atmosphere.Disabled);
-                Assert.Equal((int)AtmospherePreset.Vacuum, atmosphere.GetSelectedId());
                 Assert.Same(springboard, Assert.Single(world.Parts, part => part.PartId == new PartId("spring")));
                 Assert.True(springboard.IsVisibleInTree());
                 Assert.Equal(art, springboard.Transform);
@@ -798,17 +783,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Equal(next, saved.NextBodyId);
             }
             var beforeUndo = client.Commands.Count;
-            await scene.UndoAsync();
-            Assert.Equal(WorkshopCommandKind.Construct, Assert.Single(client.Commands.Skip(beforeUndo)).Kind);
-            var restored = world.Construction;
-            Assert.Equal(loaded with { Revision = restored.Revision }, restored);
-            Assert.Equal((int)AtmospherePreset.Standard, atmosphere.GetSelectedId());
-            Assert.Equal(requests + 1, client.EditCount);
-
-            beforeUndo = client.Commands.Count;
-            await scene.UndoAsync();
-            Assert.Equal(restored, world.Construction);
-            Assert.Equal(requests + 1, client.EditCount);
+            await scene.UndoAsync(); // The refused parts left no step behind.
+            Assert.Equal(loaded, world.Construction);
+            Assert.Equal(requests, client.EditCount);
             Assert.Equal(beforeUndo, client.Commands.Count);
 
             // Control: a wide representable identity is admitted, with the precise authored goal.

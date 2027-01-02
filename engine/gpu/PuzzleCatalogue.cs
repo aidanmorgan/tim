@@ -24,6 +24,9 @@ public static class PuzzleCatalogue
     internal static bool AllowsConnections(WorkshopPuzzle puzzle, PuzzleDefinition? definition = null) =>
         !puzzle.Id.IsAuthored || (definition ?? Definition(puzzle.Id)).ConnectionsAllowed;
 
+    /// <summary>Whether a player may choose the air here: only in the Free Workshop. A puzzle has the air that its definition declares.</summary>
+    internal static bool AllowsAtmosphere(WorkshopPuzzle puzzle) => !puzzle.Id.IsAuthored;
+
     public static WorkshopConstruction Create(ISupplyQueries supply, IBundleServices bundle, PuzzleId id, ConstructionRevision revision,
         WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision) =>
         Create(Definition(id), supply, bundle, revision, settings, first, precision);
@@ -41,7 +44,8 @@ public static class PuzzleCatalogue
         var puzzle = new WorkshopPuzzle(definition.Entry.Id, WorkshopPlacementMode.Manual, precision, definition.CarriedInventory(), definition.CreateGoal(identities),
             definition.Primary, definition.Target, definition.Placement,
             InteractionTarget: interactionBody);
-        var construction = new WorkshopConstruction(revision, settings with { RunLength = definition.RunLength }, new(instances.ToArray()), puzzle);
+        var construction = new WorkshopConstruction(revision, settings with { RunLength = definition.RunLength }, new(instances.ToArray()), puzzle,
+            Atmosphere: definition.Atmosphere);
         construction.Validate(supply, bundle, definition);
         return construction;
     }
@@ -105,11 +109,7 @@ public static class PuzzleCatalogue
     {
         PhysicsDeclarationBounds.Range(puzzle.Precision.Value, 0f, 1f);
         var goal = puzzle.Goal.ValidateRoute();
-        if (puzzle.Id != definition.Entry.Id || puzzle.Placement != WorkshopPlacementMode.Manual ||
-            puzzle.Inventory != definition.CarriedInventory() ||
-            construction.Settings.RunLength != definition.RunLength ||
-            puzzle.PrimaryAssistance != definition.Primary || puzzle.TargetAssistance != definition.Target ||
-            puzzle.PlacementAssistance != definition.Placement)
+        if (!HasDeclaredSettings(puzzle, construction, definition))
             Reject(WorkshopEditRejection.PuzzleSettings, "Authored puzzle settings changed.");
         var sourceIndex = Array.FindIndex(definition.Placements.ToArray(), row => row.Slot == definition.Goal.Source);
         var source = new GpuBodyId(FixtureAnchor(construction));
@@ -141,6 +141,14 @@ public static class PuzzleCatalogue
                 Reject(WorkshopEditRejection.PuzzleSettings, "Placed goal owner changed.");
         }
     }
+
+    /// <summary>Whether the machine carries the stock, length of the Run, air and assistance that the puzzle declares.</summary>
+    private static bool HasDeclaredSettings(WorkshopPuzzle puzzle, WorkshopConstruction construction, PuzzleDefinition definition) =>
+        puzzle.Id == definition.Entry.Id && puzzle.Placement == WorkshopPlacementMode.Manual &&
+        puzzle.Inventory == definition.CarriedInventory() &&
+        construction.Settings.RunLength == definition.RunLength && construction.Atmosphere == definition.Atmosphere &&
+        puzzle.PrimaryAssistance == definition.Primary && puzzle.TargetAssistance == definition.Target &&
+        puzzle.PlacementAssistance == definition.Placement;
 
     private static ulong FixtureAnchor(WorkshopConstruction construction) =>
         GoalRoute.Get(construction.Puzzle.Goal.Kind).Anchor(construction);

@@ -342,13 +342,51 @@ public sealed partial class PalettePlacementTests
         Visit(store, scene => AssertSameMachine(last, scene.World.Construction));
     });
 
-    public enum Trouble { NoStore, Refused, Silent, OtherVersion }
+    /// <summary>A3. The player sets the air in the Free workshop, which keeps it while he looks at a lesson. The lesson has its own air and no control
+    /// for it, and no Undo brings the other air in. failure: the lesson runs in a vacuum, or the Free workshop has lost its vacuum.</summary>
+    [Fact]
+    public void TheAirOfTheFreeWorkshopStaysThere() => InTurn(() =>
+    {
+        var lesson = new PuzzleId("burst_of_motion");
+        Visit(MemoryStore.NewBrowser(), scene =>
+        {
+            Open(scene, default);
+            PlaceAt(scene, new("balloon"), new(0, 4, 0));
+            SelectVacuum(scene);
+            Action(scene, "Save");
+            AssertAir(AtmospherePreset.Vacuum, isShown: true);
+            Open(scene, lesson);
+            AssertAir(AtmospherePreset.Standard, isShown: false);
+            Assert.Empty(Undo(scene));
+            AssertAir(AtmospherePreset.Standard, isShown: false);
+            LoadFirst(scene);
+            AssertAir(AtmospherePreset.Vacuum, isShown: true);
+            Assert.Empty(Undo(scene));
+            Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);
+            AssertAir(AtmospherePreset.Standard, isShown: false);
+            Open(scene, default);
+            AssertAir(AtmospherePreset.Vacuum, isShown: true);
+
+            void AssertAir(AtmospherePreset air, bool isShown)
+            {
+                Action(scene, "Menu");
+                Assert.Equal(air, scene.World.Construction.Atmosphere);
+                var list = Assert.Single(Descendants<OptionButton>(scene), list => list.Name == "Atmosphere");
+                Assert.Equal((isShown, isShown), (list.IsVisibleInTree(), Assert.Single(Descendants<Label>(scene), label => label.Text == "Atmosphere").IsVisibleInTree()));
+                if (isShown) Assert.Equal((int)air, list.GetSelectedId());
+                Action(scene, "Menu");
+            }
+        });
+    });
+
+    public enum Trouble { NoStore, Refused, Silent, OtherVersion, OtherAir }
 
     /// <summary>M5. Whatever is wrong with what the browser keeps, a level opens, the page says so, and building and Run work. What the player then
     /// builds is kept beside the machine that did not come. The stores that refuse and the one that never answers are conditions of the test.
     /// failure: the game does not start, the player is told at every change, or his first change replaces a machine that he has not
-    /// seen.</summary>
+    /// seen. A2: a machine that was kept when a lesson could still be put into a vacuum does not fit the lesson, and must not shut it.</summary>
     [Theory]
+    [InlineData(Trouble.OtherAir, FromElsewhere)]
     [InlineData(Trouble.NoStore, NotKept)]
     [InlineData(Trouble.Refused, NotFetched)]
     [InlineData(Trouble.Silent, NotFetched)]
@@ -368,6 +406,7 @@ public sealed partial class PalettePlacementTests
         if (trouble == Trouble.Refused) store.Damaged = lesson;
         if (trouble == Trouble.Silent) store.KeptReadsReady = new TaskCompletionSource().Task;
         if (trouble == Trouble.OtherVersion) store.Add(StoredPlace.MachineOf(lesson), [1, 2, 3, 4]);
+        if (trouble == Trouble.OtherAir) store.Add(StoredPlace.MachineOf(lesson), InVacuum(stored));
 
         Visit(store, scene =>
         {
@@ -382,7 +421,7 @@ public sealed partial class PalettePlacementTests
             (store.RefusesToKeep, store.Damaged, store.KeptReadsReady) = (false, null, null);
             Change(3);
             changed = scene.World.Construction;
-            if (trouble != Trouble.OtherVersion) godot.Errors.Expect(Unkept);
+            if (trouble is not (Trouble.OtherVersion or Trouble.OtherAir)) godot.Errors.Expect(Unkept);
 
             void Change(float x)
             {
@@ -397,6 +436,15 @@ public sealed partial class PalettePlacementTests
             LoadRow(scene, KeptRows(scene)[0]);
             AssertSameMachine(stored, scene.World.Construction);
         });
+
+        // As the game wrote it while it let the player set the air: the same lesson, declared with that air, is the only way to write one now.
+        static byte[] InVacuum(WorkshopConstruction machine)
+        {
+            var definition = PuzzleCatalogue.Definition(machine.Puzzle.Id) with { Atmosphere = AtmospherePreset.Vacuum };
+            using var catalogue = PuzzleCatalogue.Scoped(new Dictionary<PuzzleId, PuzzleDefinition> { [machine.Puzzle.Id] = definition });
+            return WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+                new(machine with { Atmosphere = AtmospherePreset.Vacuum }, new(machine.Instances.Max(part => part.Id.Value) + 1)));
+        }
     });
 
     /// <summary>M5, the control. While one machine cannot be fetched, the player reads it each time that he opens this level, and every other level is

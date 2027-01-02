@@ -379,15 +379,126 @@ public sealed partial class FallenPartTests
         }, store);
     }
 
-    /// <summary>N2. failure: the button after the last lesson leads nowhere.</summary>
+    /// <summary>N1 and N2, V1. The last lesson is solved after a moment in which nothing moves and no timer counts: its second Delay box has just
+    /// ended, and the Wound spring lets go a tick later. The page is drawn at every tick, so it meets that moment. failure: "Not solved yet" stands
+    /// there, about 2 s before the lesson is solved, or the button after the last lesson leads nowhere.</summary>
     [Fact]
-    public Task TheLastLessonSaysThatItWasTheLast() => PlayLesson(PuzzleCatalogue.Playable[^1].Value, static _ => { }, static solution => solution, async page =>
+    public Task TheLastLessonIsNotCalledUnsolvedOnTheWayAndSaysThatItWasTheLast() => PlayLesson(PuzzleCatalogue.Playable[^1].Value, static _ => { }, static solution => solution, async page =>
     {
+        var stoodStill = new List<ulong>();
+        page.TicksPerFrame = 1;
         await page.Run();
-        await Solved(page);
+        await page.Until(() =>
+        {
+            var tick = page.Scene.World.WorkshopRead.Tick.Value;
+            if (tick > 0 && StandsStill(page)) stoodStill.Add(tick);
+            Assert.False(page.Status.Contains(NotSolved, StringComparison.Ordinal), $"At tick {tick} the line says: {page.Status} It stood still at {string.Join(", ", stoodStill)}.");
+            return page.Status.StartsWith("Solved", StringComparison.Ordinal);
+        });
+        Assert.True(stoodStill.Count > 0, "precondition: the page meets a tick at which nothing moves and no timer counts");
         Assert.Equal("Solved. That was the last lesson. Press Back to building; your machine is still there.", page.Status);
         Assert.False(page.Shows("Next lesson"));
     });
+
+    /// <summary>V2, the control of V1. A machine that has failed is told so a quarter of a second of its own time after it has come to rest, on a fast
+    /// and on a slow page, and after a pause in between. Design: 0.25 s, and on the slow page at most one frame of 0.1 s more. failure: 0 s, the
+    /// verdict of a moment; 0 s after a pause too, if the wait is counted in frames or on the wall clock; or a wait of half a second and more, which a player
+    /// notices. Tolerance: 0.1 s.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(12, false)]
+    [InlineData(2, true)]
+    public Task AMachineThatHasFailedIsToldSoonAfterItsRest(int ticksPerFrame, bool pauses) => PlayLesson("first_principles", static _ => { }, Unbuilt, async page =>
+    {
+        ulong? since = null;
+        page.TicksPerFrame = ticksPerFrame;
+        await page.Run();
+        await page.Until(() => Rests() || IsTold());
+        Assert.False(IsTold(), $"At tick {page.Scene.World.WorkshopRead.Tick.Value}, as soon as nothing moves, the line says: {page.Status}");
+        if (pauses)
+        {
+            page.Press("Pause");
+            await page.Until(() => page.Phase == WorkshopSimulationPhase.Paused);
+            var frames = 0;
+            await page.Until(() => ++frames == 120);
+            page.Press("Resume");
+        }
+        await page.Until(() => Rests() && IsTold());
+        Assert.InRange((page.Scene.World.WorkshopRead.Tick.Value - since!.Value) / 120f, .15f, .4f);
+
+        bool IsTold() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal);
+        bool Rests()
+        {
+            var tick = page.Scene.World.WorkshopRead.Tick.Value;
+            if (tick == 0 || !StandsStill(page)) since = null;
+            else since ??= tick;
+            return since is not null;
+        }
+    });
+
+    /// <summary>V3. Everything on the bench rests, and the line says why the goal is not reached. But a Weight has fallen over the edge on a rope of
+    /// 60 m, which is taut after about 3.5 s and pulls the Balloon along that lies on the bench. failure: the line, the mark and the name go on saying
+    /// that the machine has failed while it moves. Once the Balloon is gone too, the reason is told again.</summary>
+    [Fact]
+    public Task AReasonIsTakenBackWhenTheMachineMovesOn() => PlayLesson("first_principles", static lesson =>
+        {
+            Allow(lesson, "ball", "balloon", "weight");
+            lesson["placements"]![0]!["instance"]!["cell"] = new JsonArray(-64, 2, 0); // The goal's ball rests long before the rope is taut.
+        },
+        static lesson => With(Unbuilt(lesson), [PlayRun.Part("ball", 201, new(-7, 0, 0)), PlayRun.Part("balloon", 202, new(8, 0, 0), set: [("buoyancy", 0)]),
+            PlayRun.Part("weight", 203, new(10, 2, 0))], Rope(202, 203, 60)),
+        async page =>
+    {
+        var goal = page.Scene.World.Construction.Puzzle.Goal;
+        var clock = new StoppedClock();
+        page.Scene.KeepingClock = clock;
+        await page.Run();
+        await Told();
+        await page.Until(() => !StandsStill(page));
+        Assert.Equal("Back to building restores the starting arrangement.", page.Status);
+        Assert.Empty(page.Ringed);
+        Assert.Empty(page.Named);
+        await page.Until(() => page.Status.Contains("fell off the bench", StringComparison.Ordinal));
+        clock.Now += TimeSpan.FromMinutes(1);
+        await Told();
+
+        async Task Told()
+        {
+            await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+            Assert.Equal(WorkshopSimulationPhase.Running, page.Phase);
+            Assert.Equal([goal.Body], page.Ringed);
+        }
+    });
+
+    /// <summary>V4. Nothing moves and no timer counts, but a Repeating clock with power sends its next signal after 5 s. failure: about 3 s before
+    /// that the line says that the machine has failed. Control: the Run is over, so nothing can happen any more, and the line says it.</summary>
+    [Fact]
+    public Task AClockThatWillStillTickHoldsTheReasonBack() => PlayLesson("first_principles", static lesson =>
+    {
+        Allow(lesson, "battery", "clock");
+        lesson["run_seconds"] = 8;
+    }, static lesson => With(Unbuilt(lesson), [PlayRun.Part("battery", 201, new(0, 7, 0)), PlayRun.Part("clock", 202, new(3, 7, 0), set: [("interval_seconds", 5)])],
+        PlayRun.Supply(201, 202)), async page =>
+    {
+        var stoodStill = false;
+        await page.Run();
+        await page.Until(() =>
+        {
+            stoodStill |= page.Scene.World.WorkshopRead.Tick.Value > 0 && StandsStill(page);
+            if (page.Phase == WorkshopSimulationPhase.Running) Assert.DoesNotContain(NotSolved, page.Status, StringComparison.Ordinal);
+            return page.Phase == WorkshopSimulationPhase.Completed && page.Status.StartsWith(NotSolved, StringComparison.Ordinal);
+        });
+        Assert.True(stoodStill, "precondition: the ball comes to rest before the Run is over");
+    });
+
+    /// <summary>Whether no part on the bench moves and no timer counts in the tick that the page shows. What is 3 m below has fallen off.</summary>
+    private static bool StandsStill(Page page)
+    {
+        var read = page.Scene.World.WorkshopRead;
+        return Enumerable.Range(0, read.Bodies.Count).Select(index => read.Bodies[index]).All(body => body.Body.Cell.Y < -3 * 16 ||
+                (body.Body.Velocity == default && body.AngularVelocity == default)) &&
+            Enumerable.Range(0, read.Timers.Count).All(index => read.Timers[index].Phase != ActivationTimerPhase.Counting);
+    }
 
     private static Task Solved(Page page) => page.Until(() =>
     {

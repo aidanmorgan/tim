@@ -196,7 +196,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 <a id="lessons"></a>
 ### 15. Lessons
 
-1. **A Run that did not solve the lesson says why.** When everything on the bench has come to rest and no timer counts, or when the Run is over, the line says what is missing: "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." A part that has fallen off does not hold this up. While something still moves the line stays as it is, and words that the player asked for stay until he has had time to read them, and so does the news that another part has fallen off. Only the fall of the goal's own part gives way at once, because the reason says the same. If the machine starts to move again, the reason is worked out afresh at its next rest. The Free workshop has no goal and no such sentence.
+1. **A Run that did not solve the lesson says why.** When everything on the bench has been at rest for a quarter of a second of the machine's own time, with no timer counting and no clock due to signal, or when the Run is over, the line says what is missing: "Not solved yet: Basketball lies on Basket, not in it. Press Back to building to change the machine." A part that has fallen off does not hold this up. While something still moves the line stays as it is, and words that the player asked for stay until he has had time to read them, and so does the news that another part has fallen off. Only the fall of the goal's own part gives way at once, because the reason says the same. If the machine starts to move again, the sentence goes, with the marks it put on the parts, and the reason is worked out afresh at the next rest. The Free workshop has no goal and no such sentence.
 2. The reason comes from the kind of the declared goal (`WorkshopGoalKind`), from what the Run showed and from the titles of the parts, never from the lesson. Every kind has its row in one table.
 
    | Goal | Reasons |
@@ -211,6 +211,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 4. **The list shows the way.** Each lesson has its number, "1. First principles", also in the closed list. The Free workshop stands apart from them at the end. A lesson that the player has solved has a tick, which the browser keeps beside [the kept machines](#kept) and never drops by itself. If the browser does not give the ticks, the list stands without them.
 5. The list opens during a Run too. Choosing a level there ends the Run first, as "Back to building" does, and then opens the level. If the machine does not go back to building, the level on the bench stays, and the line says why.
 6. "Forgiving" and "Precise" stand at the two ends of the difficulty slider that they mean.
+7. **A lesson has its own air.** Each lesson declares its atmosphere, because its task is only sure to be one in that air: in a vacuum a balloon falls. The setting "Atmosphere" shows in the Free workshop only, which keeps the air that the player chose.
 
 <a id="generic"></a>
 ## Nothing names a part
