@@ -45,9 +45,10 @@ A signal given in one tick is acted on in the next. The page judges only the tic
    - **Why this rule.** The cause is the one tick between a signal and its effect. Listing what may be pending (signals, released springs, doors) would need a new entry for every new mechanism; a stretch of rest needs none. A quarter of a second is thirty times that tick, and too short for a player to notice.
    - **Added wait:** 0.25 s of simulated time for a machine that has failed. When the Run is over the verdict comes at once, as before.
    - **A running clock** has its next signal due for as long as it has power. Without this part of the rule the verdict would come between two signals, which are up to 12 s apart. Such a machine is judged when its clock stops or its Run ends.
+   - **Limit: what happens between two drawn frames.** The page looks at the ticks that it draws. On a very slow page, or after the browser tab was in the background, two drawn ticks can lie so far apart that the machine moved and rested again in between; the page then counts one rest, and the verdict can come too early. The tick in which something last moved is not in what the page receives: a body carries its speed and whether it sleeps, and the tick in a body's state is that of the whole state. Sending it would change the wire format, so it is left out. Such a verdict is taken back at the next drawn frame in which the machine moves (rule 2).
 2. **The verdict is taken back.** If the machine moves on after all, for example because something that fell over the edge pulls a rope taut, the line returns to the words of a Run, and the ring and the name boxes go with the sentence. Words that the player asked for in between stay.
 3. **One rule for all goals.** The rule names no part, no lesson and no kind of goal. The Free workshop has no goal and so never a verdict.
-4. **A lesson declares its air.** Each playable lesson has the field `atmosphere`. Its machines are built with that air, and a machine with another is refused as `PuzzleSettings`, like one with another length of the Run. The control "Atmosphere" shows in the Free workshop only. A later lesson that wants to offer the choice declares it; that is not built now.
+4. **A lesson declares its air.** Each playable lesson has the field `atmosphere`. Its machines are built with that air, and a machine with another is refused as `PuzzleSettings`, like one with another length of the Run. The control "Atmosphere" shows in the Free workshop only. A lesson without the field, or with an air that the game does not know, is refused. "As at first", and so "Start again", compares a lesson with its own air and the Free workshop with the standard one. A later lesson that wants to offer the choice declares it; that is not built now.
 5. **A machine kept from a lesson in the other air** does not fit the lesson any more. The lesson opens fresh and says "Your last machine here cannot be opened in this version of the game."; the row of such a save in the Load list says that it cannot be opened. Nothing is converted.
 
 ## The line
@@ -74,7 +75,7 @@ Pause stops the machine's time, so it keeps the state. "Told" still waits until 
 
 ## Scope
 
-- **Changed:** `ui/WorkshopReasons.cs`, one call in `ui/WorkshopKeeping.cs`, `ui/WorkshopAtmosphere.cs`, `engine/gpu/PuzzleDefinition.cs`, `engine/gpu/PuzzleCatalogue.cs`, `content/puzzles.json`, and the sentences about both in the design documents.
+- **Changed:** `ui/WorkshopReasons.cs`, `ui/WorkshopKeeping.cs` (the call in each frame, and "as at first"), `ui/WorkshopAtmosphere.cs`, `engine/gpu/PuzzleDefinition.cs`, `engine/gpu/PuzzleCatalogue.cs`, the refusal in `engine/gpu/AuthoredInstanceTemplate.cs` that now names the wrong field, `content/puzzles.json`, and the sentences about both in the design documents.
 - **Capability probe:** everything needed is in the committed read (bodies, timers, signal memory with its due tick) and in the lesson data. No change to solver, collision, wire format or the order of a tick.
 - **Deleted:** the rule of the single moment, and the flag that kept a sentence on the line while the machine moved.
 - **Not built:** a lesson that offers the choice of air; more airs (the rest of [EL-125](../../docs/planning/elements/EL-125-authored-atmosphere-preset.md)).
@@ -84,10 +85,12 @@ Pause stops the machine's time, so it keeps the state. "Told" still waits until 
 
 | Row | What holds | Fault it excludes | Test |
 | :--- | :--- | :--- | :--- |
-| V1 | The stored solution of "Saved for later", drawn at every tick, is never called unsolved | the verdict at tick 596 | `TheLastLessonIsNotCalledUnsolvedOnTheWayAndSaysThatItWasTheLast` |
+| V1 | The stored solution of "Saved for later", drawn at every tick, is never called unsolved | the verdict at tick 596 | `AWorkingMachineIsNotCalledUnsolvedBetweenTwoSignals` |
 | V2 | A failed machine is told 0.25 s after its rest, on a fast and a slow page and after a Pause | 0 s, or a wait counted in frames or by the wall clock | `AMachineThatHasFailedIsToldSoonAfterItsRest` |
 | V3 | A verdict goes, with ring and names, when the machine moves on, and comes back at the next rest | the sentence stands while the machine moves | `AReasonIsTakenBackWhenTheMachineMovesOn` |
 | V4 | Between two signals of a running clock there is no verdict; at the end of the Run there is | the verdict about 3 s before the signal | `AClockThatWillStillTickHoldsTheReasonBack` |
 | A1 | Every lesson has the air it declares and refuses the other; the Free workshop admits both | "A change of lift" solves itself in a vacuum | `ALessonHasTheAirThatItDeclares` |
 | A2 | A kept lesson machine in the other air does not shut the lesson; the line says why it is fresh | the lesson does not open | `ALevelOpensWhateverTheBrowserKeeps` |
 | A3 | The Free workshop keeps its own air across lessons and Undo; no lesson shows the control or gets that air | the other air comes into a lesson | `TheAirOfTheFreeWorkshopStaysThere` |
+| A4 | A lesson without an air, or with an unknown one, is refused by name and field | it gets the standard air unseen | `ALessonWithoutAKnownAirIsRefused` |
+| A5 | An untouched lesson that declares a vacuum is as at first, and "Start again" is off | "Start again" is on and puts back what is there | `ALessonInTheAirThatItDeclaresIsAsAtFirst` |

@@ -27,6 +27,9 @@ public static class PuzzleCatalogue
     /// <summary>Whether a player may choose the air here: only in the Free Workshop. A puzzle has the air that its definition declares.</summary>
     internal static bool AllowsAtmosphere(WorkshopPuzzle puzzle) => !puzzle.Id.IsAuthored;
 
+    /// <summary>The air of a level before the player has changed anything.</summary>
+    internal static AtmospherePreset AtmosphereAtFirst(PuzzleId level) => level.IsAuthored ? Definition(level).Atmosphere : AtmospherePreset.Standard;
+
     public static WorkshopConstruction Create(ISupplyQueries supply, IBundleServices bundle, PuzzleId id, ConstructionRevision revision,
         WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision) =>
         Create(Definition(id), supply, bundle, revision, settings, first, precision);

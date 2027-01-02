@@ -248,6 +248,23 @@ public sealed class LaunchLessonSolveTests
         (PlayRun.Scene(PlayRun.Part("balloon", 1, new(0, 1, 0))) with { Atmosphere = other }).Validate(core.Supply, bundle);
     }
 
+    /// <summary>A4. A lesson that declares no air, or one that the game does not know, is refused with its name and the field's. failure: it is given the
+    /// standard air, and a lesson that was proven in a vacuum ships in another.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Fog")]
+    public void ALessonWithoutAKnownAirIsRefused(string? air)
+    {
+        var content = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray();
+        var lesson = content.Single(level => level!["id"]!.GetValue<string>() == "first_principles")!.AsObject();
+        if (air is null) lesson.Remove("atmosphere");
+        else lesson["atmosphere"] = air;
+        var refusal = Assert.Throws<InvalidDataException>(() =>
+            PuzzleCatalogue.ReadDefinitions(RuntimeTestServices.Core, RuntimeTestServices.Bundle, content.ToJsonString()));
+        Assert.Contains("first_principles", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("atmosphere", refusal.Message, StringComparison.Ordinal);
+    }
+
     private static string DescribeLaunch(List<WorkshopRead> run) => string.Join("; ",
         run.Where((_, index) => index < 12 || index % 30 == 0 && index < 240 || index == run.Count - 1).Select(read =>
             $"tick {read.Tick.Value}: " + string.Join(" / ", Enumerable.Range(0, read.Bodies.Count).Select(index =>

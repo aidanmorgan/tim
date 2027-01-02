@@ -39,3 +39,15 @@ All 30 failures say that `CSHARP_STATIC_GATE_BINLOGS` is required: the run was s
 ## R5 Main `5412e302`
 
 The numbered line of commit checks, and the removal of unused code in `tools/Ownership`. It changes no file that the game or its tests read, so the game tests of R4 stand. One file of this slice was changed on both sides, the shrinking list, and Git merged it: both removals are in it.
+
+## R6 The repair after the review
+
+The blind review passed. The informed review failed the slice on the first two points below.
+
+- **"As at first" compared every machine with the standard air.** One method of the catalogue now says which air a level has at first, and both the fresh level and the comparison ask it. Red before the repair: A5, "Start again" was on in an untouched lesson.
+- **No test refused a lesson without an air.** A4 does. An unknown air was refused already; a missing field was refused without its name, which was the red half. The refusal now names the field for every authored record.
+- V1 names its lesson. The sentence after the last lesson has a test of its own, `TheLastLessonSaysThatItWasTheLast`.
+- V3 first asserts that the marked part has its name on the bench, then that the name is gone.
+- **Rest between two frames:** the page receives no tick of the last movement. The limit stands in the contract, under rule 1.
+
+Red run on `bac28bef` with the new tests, of `FallenPartTests`, `LaunchLessonSolveTests` and `PalettePlacementTests`: 1,317 passed, 2 failed, 0 skipped. The two are A5 and the missing field of A4.

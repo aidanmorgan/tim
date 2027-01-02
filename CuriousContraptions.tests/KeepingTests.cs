@@ -379,6 +379,37 @@ public sealed partial class PalettePlacementTests
         });
     });
 
+    /// <summary>A5. A lesson that declares a vacuum is untouched while it has one, so "Start again" is off. failure: it is on, and every press puts back what
+    /// is there already. Controls: with a part placed it is on, and so it is in the Free workshop, whose air at first is the standard one.</summary>
+    [Fact]
+    public void ALessonInTheAirThatItDeclaresIsAsAtFirst() => InTurn(() =>
+    {
+        var lesson = new PuzzleId("first_principles");
+        Visit(MemoryStore.NewBrowser(), scene =>
+        {
+            // The page installs the shipped lessons when it starts, so this one takes their place only now.
+            var definition = PuzzleCatalogue.Definition(lesson) with { Atmosphere = AtmospherePreset.Vacuum };
+            Open(scene, default);
+            SelectVacuum(scene);
+            Assert.False(IsAsAtFirst());
+            using var catalogue = PuzzleCatalogue.Scoped(new Dictionary<PuzzleId, PuzzleDefinition> { [lesson] = definition });
+            Open(scene, lesson);
+            Assert.Equal(AtmospherePreset.Vacuum, scene.World.Construction.Atmosphere);
+            Assert.True(IsAsAtFirst());
+            PlaceAt(scene, new("ramp"), new(0, 4, 0));
+            Assert.False(IsAsAtFirst());
+            Action(scene, "Start again");
+            Assert.Equal(AtmospherePreset.Vacuum, scene.World.Construction.Atmosphere);
+            Assert.True(IsAsAtFirst());
+
+            bool IsAsAtFirst()
+            {
+                Frame(scene);
+                return StartAgainButton(scene).Disabled;
+            }
+        });
+    });
+
     public enum Trouble { NoStore, Refused, Silent, OtherVersion, OtherAir }
 
     /// <summary>M5. Whatever is wrong with what the browser keeps, a level opens, the page says so, and building and Run work. What the player then

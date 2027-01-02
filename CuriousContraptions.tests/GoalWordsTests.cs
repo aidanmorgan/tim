@@ -379,11 +379,21 @@ public sealed partial class FallenPartTests
         }, store);
     }
 
-    /// <summary>N1 and N2, V1. The last lesson is solved after a moment in which nothing moves and no timer counts: its second Delay box has just
-    /// ended, and the Wound spring lets go a tick later. The page is drawn at every tick, so it meets that moment. failure: "Not solved yet" stands
-    /// there, about 2 s before the lesson is solved, or the button after the last lesson leads nowhere.</summary>
+    /// <summary>N2. After the last lesson the page says that it was the last. failure: the button "Next lesson" leads nowhere.</summary>
     [Fact]
-    public Task TheLastLessonIsNotCalledUnsolvedOnTheWayAndSaysThatItWasTheLast() => PlayLesson(PuzzleCatalogue.Playable[^1].Value, static _ => { }, static solution => solution, async page =>
+    public Task TheLastLessonSaysThatItWasTheLast() => PlayLesson(PuzzleCatalogue.Playable[^1].Value, static _ => { }, static solution => solution, async page =>
+    {
+        await page.Run();
+        await Solved(page);
+        Assert.Equal("Solved. That was the last lesson. Press Back to building; your machine is still there.", page.Status);
+        Assert.False(page.Shows("Next lesson"));
+    });
+
+    /// <summary>N1, V1. "Saved for later" is solved after a moment in which nothing moves and no timer counts: its second Delay box has just ended,
+    /// and the Wound spring lets go a tick later. The page is drawn at every tick, so it meets that moment. failure: "Not solved yet" stands there,
+    /// about 2 s before the lesson is solved.</summary>
+    [Fact]
+    public Task AWorkingMachineIsNotCalledUnsolvedBetweenTwoSignals() => PlayLesson("saved_for_later", static _ => { }, static solution => solution, async page =>
     {
         var stoodStill = new List<ulong>();
         page.TicksPerFrame = 1;
@@ -396,8 +406,6 @@ public sealed partial class FallenPartTests
             return page.Status.StartsWith("Solved", StringComparison.Ordinal);
         });
         Assert.True(stoodStill.Count > 0, "precondition: the page meets a tick at which nothing moves and no timer counts");
-        Assert.Equal("Solved. That was the last lesson. Press Back to building; your machine is still there.", page.Status);
-        Assert.False(page.Shows("Next lesson"));
     });
 
     /// <summary>V2, the control of V1. A machine that has failed is told so a quarter of a second of its own time after it has come to rest, on a fast
@@ -467,6 +475,7 @@ public sealed partial class FallenPartTests
             await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
             Assert.Equal(WorkshopSimulationPhase.Running, page.Phase);
             Assert.Equal([goal.Body], page.Ringed);
+            Assert.Equal(["Basketball"], page.Named);
         }
     });
 
