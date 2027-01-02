@@ -444,4 +444,59 @@ public sealed class WorkshopPhysicsLawFrictionTests
         Assert.InRange(bottomEnd - bottomStart, -.002f, .002f);
         Assert.InRange(topEnd - topStart, -.002f, .002f);
     }
+
+    // A ball of 0.3 kg caught a little off the line between two of 10 kg that close on it at 5 m/s each, nothing else about. Friction only
+    // brakes, so the motion never grows: from one tick to the next at most 2 %, the tick's limit of Physics Core §7. Failure excluded:
+    // friction left over from before the ball's sliding turned round, which pushes the balls from 42.6 J to 48 J in a tick, 13 %.
+    [Fact]
+    public void ALightBallPinchedBetweenTwoHeavyOnesGainsNoEnergyFromFriction()
+    {
+        const float small = .1f, big = .25f, aside = .05f;
+        var material = new LawMaterial(.2f, .1f, .6f, 0f);
+        var scene = new LawScene(bench: false);
+        var apart = MathF.Sqrt((small + big) * (small + big) - aside * aside) + .002f;
+        (GpuBodyId Id, float Mass, float Radius)[] balls =
+        [
+            (scene.Sphere(Vector3.Zero, small, .3f, material, Vector3.Zero, Vector3.Zero, 0f, 0f), .3f, small),
+            (scene.Sphere(new(aside, apart, 0f), big, 10f, material, new(0f, -5f, 0f), Vector3.Zero, 0f, 0f), 10f, big),
+            (scene.Sphere(new(aside, -apart, 0f), big, 10f, material, new(0f, 5f, 0f), Vector3.Zero, 0f, 0f), 10f, big)
+        ];
+        var before = 250f;
+        scene.Admit().Step(60, (tick, state) =>
+        {
+            var energy = balls.Sum(b => .5f * b.Mass * (state[b.Id].Velocity.LengthSquared() + .4f * b.Radius * b.Radius * state[b.Id].Angular.LengthSquared()));
+            Assert.True(energy <= 1.02f * before, $"tick {tick}: {energy:F1} J after {before:F1} J");
+            before = energy;
+        });
+    }
+
+    // A spinning ball strikes a wall at 12 m/s and leaves it. Nothing acts on it any more, so in each later tick it goes just as far as its
+    // speed carries it. The ten starts 10 mm apart cover one tick's travel, so the ball strikes in every part of a tick. Failure excluded:
+    // the friction of the wall it has left throws it 10 mm aside in one tick; the right value is 0, and nobody sees 1 mm.
+    [Fact]
+    public void ABallThatHasLeftAWallIsNoLongerDraggedAlongIt()
+    {
+        var material = new LawMaterial(.6f, .1f, .3f, 0f);
+        for (var start = 0; start < 10; start++)
+        {
+            var scene = new LawScene(bench: false);
+            scene.StaticBox(new(-.5f, 0f, 0f), new(.5f, 5f, 5f), material: material);
+            var ball = scene.Sphere(new(.5f + .01f * start, 0f, 0f), .2f, 1f, material, new(-12f, 0f, 0f), new(0f, 0f, 100f), 0f, 0f);
+            var world = scene.Admit();
+            var left = 0;
+            LawBody? last = null;
+            world.Step(30, (tick, state) =>
+            {
+                var now = state[ball];
+                if (last is { } then && then.Velocity.X > 0f)
+                {
+                    left++;
+                    var stray = Vector3.Distance(now.Position, then.Position + now.Velocity / world.TicksPerSecond);
+                    Assert.True(stray < .001f, $"start {start}, tick {tick}: {1000f * stray:F1} mm off its way");
+                }
+                last = now;
+            });
+            Assert.True(left > 0, $"start {start}: the ball never left the wall");
+        }
+    }
 }

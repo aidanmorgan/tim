@@ -65,4 +65,8 @@ In `d66e1aae` the two order cases failed on the old check only because of its wo
 
 **The merge of main `0a523e17`,** the typed lint rules for the browser suites, had a conflict only in the protocol, in two bullets that stand next to each other. Each side had changed one of them, and both changes stay. Main changed no C#, no hook and not `check-tools.ts`, so these totals are not repeated. The commit check of the merge runs every lint step, the C# builds and the two gate classes of the hook on the merged files.
 
+**Third review, of `bcda0d99`.** Both reviews, informed and blind, gave a Pass without findings.
+
+**The merge for the push** takes two sources in one commit: main `5adf51d4`, the random machines, and `f783cc4e`, the [removal of the ownership audit](spec-ownership-tool.md). Neither had a conflict. `complexity-list.json` and `deferred-work.md` were changed by both, in different places, and keep both changes. The merge also adds the results of `0a523e17` to [the record of the lint rules](spec-remaining-lint-rules.md). On the merge run, with new compiler logs: the six gate classes, `CurrentOwnerMembershipTests` and the coupling. Their totals follow in the record of the next push. `CommitHooksTests` and `CheckCommandTests` are not repeated, because neither source changes the hook, the code of the check, TestRound or these tests. The one new lint rule has its own test, which the commit check runs.
+
 **Live playtest:** not needed. Only the commit check, its tests and documents change.

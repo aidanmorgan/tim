@@ -2,7 +2,7 @@
 // Verifies the domino cascade and the orientation-threshold sensor through the real Workshop UI:
 // 1. domino_effect: four placed dominoes wired end -> lamp cascade in sequence, the lamp lights and CCGOAL_SOLVED prints exactly once
 // 2. Three dominoes (one tile omitted) break the chain: the end Domino never tilts, the lamp never samples, the goal stays unsolved
-// 3. Free workshop: a Domino tilted 10 deg through Fine rotate and wired to a lamp settles without emitting
+// 3. Free workshop: a Domino tilted 5 deg through Fine rotate and wired to a lamp settles without emitting
 // 4. Save / reload / Load restores the wired construction and solves; Reset rearms the sensor and a second Run solves again
 //    (test 4 loads the construction test 1 saved: run the suite serially and in file order)
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const LAMP_SCREEN = { x: 915, y: 612 };
 // Free workshop (3D view, placement plane y = 3 m).
 const FREE_DOMINO_SCREEN = { x: 720, y: 485 };
 const FREE_LAMP_SCREEN = { x: 900, y: 420 };
-const LOWER_TILTED_TO_BENCH_PX = -156;    // cat-023a lowers an upright tile by 162 px; a 10 deg tile keeps 3 cm more corner clearance
+const LOWER_TILTED_TO_BENCH_PX = -156;    // cat-023a lowers an upright tile by 162 px; a tilted tile keeps more corner clearance
 const LOWERED_DOMINO_SCREEN = { x: 720, y: 641 };
 const BENCH_Y = -0.46;
 const HALF_HEIGHT = 0.55;
@@ -218,7 +218,7 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
         assertCleanSlice();
     });
 
-    test('3. A Domino tilted 10 deg through Fine rotate and wired to a lamp rocks back without emitting', { timeout: 150000 }, async () => {
+    test('3. A Domino tilted 5 deg through Fine rotate and wired to a lamp rocks back without emitting', { timeout: 150000 }, async () => {
         await driver.reload();
         await driver.selectTool(ToolKind.Domino);
         await driver.placeOnCanvas(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
@@ -227,12 +227,12 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
         await driver.selectPartAt(FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
         await driver.setPartMode(PartMode.Move);
         await driver.liftSelectedPart(LOWER_TILTED_TO_BENCH_PX, FREE_DOMINO_SCREEN.x, FREE_DOMINO_SCREEN.y);
-        await driver.tiltSelectedByFineRotate(2);                        // 2 × 5° about Z
+        await driver.tiltSelectedByFineRotate(1);                        // 5° about Z; the tile goes over past 8.3°
         await driver.connectActivation({ ...LOWERED_DOMINO_SCREEN, panel: ConnectPanel.Domino }, FREE_LAMP_SCREEN);
 
         await driver.run();
         const first = poseOf(await bodies(driver), '1');
-        assert.ok(Math.abs(tiltDegrees(first) - 10) < 1, `The tile starts 10 deg off upright (got ${tiltDegrees(first).toFixed(2)} deg)`);
+        assert.ok(Math.abs(tiltDegrees(first) - 5) < 1, `The tile starts 5 deg off upright (got ${tiltDegrees(first).toFixed(2)} deg)`);
         let maxFromInitial = 0;
         const start = Date.now();
         while (Date.now() - start < 4000) {

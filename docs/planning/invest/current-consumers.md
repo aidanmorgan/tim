@@ -227,7 +227,7 @@
 
 **First visible interaction / minimum collaborators:** Basketball tips Domino into a second tile and its activation output is observed on Signal lamp. **Capability:** dynamic rigid Box body (mass, inertia; the local centre-of-mass offset is a deferred CAT-023 follow-up, re-deferred by CAT-014) plus an orientation-threshold sensor (angle from initial pose, emits once, rearms on Reset), both generic declarations. **Level:** domino_effect.
 
-**Distinct controls / next boundary:** Near-but-no-contact, a 10° nudge does not emit, and once-only signal/Reset controls. **Done when:** domino_effect solved through the UI with four dominoes and fails with three; the lamp fires once per Run; Reset/Save-Load exact; `grep -i domino` in solver source finds nothing.
+**Distinct controls / next boundary:** Near-but-no-contact, a 5° nudge does not emit, and once-only signal/Reset controls. **Done when:** domino_effect solved through the UI with four dominoes and fails with three; the lamp fires once per Run; Reset/Save-Load exact; `grep -i domino` in solver source finds nothing.
 
 <a id="cat-024-i"></a>
 ### CAT-024-I · electrical_nand

@@ -90,6 +90,7 @@ The type-aware rules had 784 findings in `tools/e2e`, 574 of them `no-non-null-a
 `noUncheckedIndexedAccess` is not part of this. It has 361 errors in 40 files of `tools/e2e`, mostly arithmetic on vectors and samples taken by index.
 
 Both reviews of `ae889124` passed (1 January 2027). The commit after it repairs the layout of two C# lines and adds two entries to the deferred work: [the exporter's crash](deferred-work.md#godot-exporter-crash) and [the row count of `arch-9a-catalogue`](deferred-work.md#arch-9a-row-count).
+
 # The merge of `f9a543e9`
 
 The repaired behaviour stands in each function that both sides had changed: the first failure shown stays, a damaged save is one row that cannot be opened and can be deleted, `Promise.withResolvers` is gone from the shipped code, and the cases for the silence notice, the start marker and the unknown page run.
@@ -121,6 +122,11 @@ The style rules change no behaviour. The compiled scripts of the shipped files, 
 
 The logs are in `/private/tmp/claude-501/s/627390078414/scratchpad/lint`.
 
+- Closing entry for `0a523e17`, the type-aware rules on for `tools/e2e`. Its review approved tree `7544cbbb`, the hook passed, and it was pushed to main on 2 January 2027 at 11:10.
+  - GitHub: run `53240238893` on `0a523e17` succeeded, the build from 03:10:38 to 03:30:54 UTC and the deployment done at 03:31:13. The live page has the mark `639344574338965091`.
+  - The live playtest, in full, on that mark: 28 of 28 checks, among them all 80 parts offered, all 15 lessons opened, three of them solved, and a saved machine that came back; about 60 frames a second. Report: `~/.claude/plans/tim-evidence/typed-lint-2027-01-02/report.md`.
+  - A local bundle: `playtest.ts --smoke --bundle`, 5 of 5 checks, so `freePort` has run. The bundle was the Release publish in `lane-test-runner`. Report: `playtest-step2-bundle/report.md`, in the folder above this one.
+  - 23 classes that read these files or the settings: 431 passed in `E2eRunner.Tests`, 201 in `CuriousContraptions.tests` and 330 in `CodeGate.Tests`, 0 failed, 0 skipped; 5 deferred browser tests are left out. `workshop-close-findings.test.js`: 8 passed, 0 skipped. TestRound did not record the run for reuse, because the commit was made while it ran; the content was the same tree throughout. `CSharpStaticGateTests` read the compiler logs of `logs-step1-1b39ec13`; no C# had changed since. Logs: `logs-step2-7544cbbb`, with the output of the planted finding in `planted-finding.log`.
 - The type-aware rules on for `tools/e2e`, with the repairs of `cat-014`, `cat-023a` and `cat-023b`, on main at `1b39ec13`, before the commit:
   - `lint:check` and `check.ts --built` passed, with 0 findings. A planted `names.get('planted')!` in a new file of `tools/e2e` was refused by `check.ts --built` with `no-non-null-assertion`, its file and line; without that file the check passed again.
   - On the commit, results in the closing entry: the play-through of a local bundle with `playtest.ts --smoke --bundle`, which uses `freePort`, and the test classes that read these files or the settings.

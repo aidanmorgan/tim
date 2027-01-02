@@ -826,7 +826,7 @@ So that chain-reaction contraptions can solve the `domino_effect` level.
 - **When** the first domino is struck,
 - **Then** all dominoes topple in sequence and the lamp lights once.
 - **And** an incomplete chain of three dominoes fails to light the lamp (negative control).
-- **And** a small 10° nudge does NOT trigger the orientation sensor.
+- **And** a small 5° nudge does NOT trigger the orientation sensor.
 - **And** `parts/DominoPart.cs` ad-hoc physics logic is deleted in favor of generic rigid body and orientation sensor declarations.
 - **And** `tools/e2e/cat-023b.test.ts` passes 100% in Chrome serially.
 
@@ -846,7 +846,7 @@ So that different mass and density properties enable varied physical puzzles.
 **Acceptance Criteria:**
 - **Given** a Bowling Ball placed alongside a Basketball,
 - **When** both strike identical domino targets,
-- **Then** the heavier Bowling Ball topples targets that resist the Basketball.
+- **Then** both topple their Domino (owner decision 24bc), and the heavier Bowling Ball flings a lever's load higher than the Basketball does.
 - **And** Bowling Ball is implemented purely via material declaration data without bespoke solver branches.
 - **And** `tools/e2e/cat-014.test.ts` passes 100% in Chrome serially.
 
@@ -1820,7 +1820,7 @@ So that two plates switch two gates independently.
   - Proven by a bench at the palette maximum of plates combined with counters, clocks and latches. It must compile, step, Reset exactly and survive Save/Load. In it, the last plate opens its own gate.
 - **Given** Pressure Plates built through real UI, **When** Run compiles the construction, **Then** each plate emits its own compiled contact-load row (owner body, region, normal, alignment, and `minimum_mass` from that instance; CAT-052 §2). `ContactLoadSensorTracker` evaluates those rows at runtime, so its native tests now prove the live path.
 - **And** each plate's supplied contact is a switch in the compiled switched-supply route table (Battery → plate contact → gate).
-- **And** a domino (0.4 kg) leaves the plate Underweight and the gate closed; a basketball (1 kg) closes it; mass exactly at the minimum closes it (inclusive ≥, CAT-052 §2); two bodies sum.
+- **And** a domino (0.3 kg) leaves the plate Underweight and the gate closed; a basketball (1 kg) closes it; mass exactly at the minimum closes it (inclusive ≥, CAT-052 §2); two bodies sum.
 - **And** removing the body opens the contact on the next tick.
   - Story 9R.5 adds the 0.1 s (12-tick) release hold for both the contact and the plate's ActivationOut level.
   - Coordinator decision, 20 Oct 2026: the hold is delivered once, in 9R.5, and not split across two stories.
@@ -5736,11 +5736,11 @@ A half-open game-time window from Run start on a condition or group, refused whe
 *Depends on:* ENGINE-CAPABILITY-INSTANCES (visible-proxy refusal). *Unblocks:* every package's visible-solid row.
 
 ### Story ENGINE-SPIN-REST: A spinning ball slows and rests
-*Status: Backlog. Sprint key: `engine-spin-rest`. Order 39. Not in 3a; added 24 December 2026 (coordinator ruling under owner delegation).*
+*Status: Backlog. Sprint key: `engine-spin-rest`. Order 39. Not in 3a; added 24 December 2026 (coordinator ruling under owner delegation). Scheduled with the next solver slice, together with [ENGINE-SOLVER-STALL](../implementation-artifacts/deferred-work.md#engine-solver-stall) and [ENGINE-LOADED-KICK](../implementation-artifacts/deferred-work.md#engine-loaded-kick) (coordinator, 2 January 2027).*
 
 *Outcome:* a ball spinning about the vertical slows down, comes to rest and sleeps.
 
-*Present today:* nothing resists spin about a contact's normal when the contact is a single point: the friction patch's twist row acts at the patch's radius, which is zero there, and the rolling row acts only along the tangent axes ([DOC §5.6](../../docs/design/physics-core-and-soa.md) items 1 and 2). Every ball spinning in place keeps spinning, delivered ones included, and balls piled in a Receiver keep small spins, so their island never sleeps (measured in element batch 1, 24 December 2026).
+*Present today:* nothing resists spin about a contact's normal when the contact is a single point: the friction patch's twist row acts at the patch's radius, which is zero there, and the rolling row acts only along the tangent axes ([DOC §5.6](../../docs/design/physics-core-and-soa.md) items 1 and 2). Every ball spinning in place keeps spinning, delivered ones included, and balls piled in a Receiver keep small spins, so their island never sleeps (measured in element batch 1, 24 December 2026). A ball that comes to rest against a wall of ten lying Dominoes keeps the whole wall awake by a spin of 3 to 10 mrad/s ([measured](../implementation-artifacts/deferred-work.md#thin-wall-cost) 1 January 2027).
 
 *Contract:* a contact gives a declared resistance to spin about its normal, from the same rolling-resistance data as the rolling row, for a single contact point too. It only removes energy. DOC §5.6 changes first, in this story, and states the law.
 

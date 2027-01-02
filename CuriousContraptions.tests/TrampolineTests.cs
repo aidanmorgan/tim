@@ -1019,10 +1019,10 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         const float mass = 4f;
         await SlidesToTheDownhillRailAndStaysEngaged((p, q) => WeightTests.Placed(2, p.X, p.Y, p.Z, mass, q.X, q.Y, q.Z, q.W),
             Quaternion.Identity, .04808397f * mass + .15932827f, 0f);
-        // The Domino's declared box is 0.25 × 1.1 × 0.65 m; laid flat (90° about Z) its 1.1 m length runs along the bed's X axis.
+        // The Domino's declared box is 0.16 × 1.1 × 0.65 m; laid flat (90° about Z) its 1.1 m length runs along the bed's X axis.
         await SlidesToTheDownhillRailAndStaysEngaged(
             (p, q) => Assert.IsType<WorkshopGenericInstance>(PlacedParts.Domino(new(2), p.X, p.Y, p.Z, q.X, q.Y, q.Z, q.W)),
-            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), .55f, .125f);
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), .55f, .08f);
     }
 
     // A Basketball authored inside the bed (its lowest point 0.3 m below the rest plane, inside the footprint, far deeper than the
@@ -1143,7 +1143,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
 
     // A tucked sample re-entering the footprint below the plane (CAT-065 §2, invariant 3), on an unframed surface run directly by the
     // engine (no frame to catch anything): rest plane at world y 0.2, 2.4 × 1.8 m, 120 N/m and ζ 0.08 (the softest, least damped bed, so
-    // the 0.4 kg tile sinks about m·g/k ≈ 3.3 cm). A Domino-sized tile lying flat enters from 5 mm above the plane near the +X edge, its
+    // the 0.3 kg tile sinks about m·g/k ≈ 2.5 cm). A Domino-sized tile lying flat enters from 5 mm above the plane near the +X edge, its
     // outer end 0.25 m inside it, moving down at 0.3 m/s and outwards at 1 m/s on the frictionless bed: it bears the bed and sinks. Its
     // outer corners then slide past the edge plus e below the plane (Outside, offset 0) onto an elastic shelf 3.5 cm below the plane (about
     // the tile's sag), it strikes an elastic wall 0.3 m beyond the edge and comes back, and the corners re-enter the footprint below the
@@ -1166,7 +1166,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
         scene.StaticBox(new((shelfInner + HalfX + wallGap) / 2, Rest - shelfDepth - .1f, 0), new((HalfX + wallGap - shelfInner) / 2, .1f, 1f),
             material: elastic);
         var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
-        var half = LawTile.HalfExtents; // 0.125 × 0.55 × 0.325: laid flat, 0.25 m thick and 1.1 m along X
+        var half = LawTile.HalfExtents; // 0.08 × 0.55 × 0.325: laid flat, 0.16 m thick and 1.1 m along X
         var tile = scene.Box(new(HalfX - inside - half.Y, Rest + half.X + .005f, 0), half, LawTile.Mass, elastic, flat,
             velocity: new(1f, -.3f, 0));
         var world = scene.Admit();
@@ -2031,7 +2031,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     public async Task AFlatBoxRestsFlatWithoutRockingOrWalking(float yaw)
     {
         var flat = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * MathF.PI / 180) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
-        var domino = PlacedParts.Domino(new(2), .2f, BedY + .125f + .03f, -.1f, flat.X, flat.Y, flat.Z, flat.W);
+        var domino = PlacedParts.Domino(new(2), .2f, BedY + .08f + .03f, -.1f, flat.X, flat.Y, flat.Z, flat.W);
         var (_, reads, _, _) = await WorkshopIntegrationHarness.ObserveReset(Bench(Bed(), domino), 4 * Rate);
         var expected = LawTile.Mass * G / 300f;
         foreach (var read in reads.Skip(3 * Rate))
@@ -2040,7 +2040,7 @@ public sealed class TrampolineTests(ITestOutputHelper output)
             // The broad face's normal (local +X, authored up) stays within 0.5° of the bed normal.
             var face = Vector3.Transform(Vector3.UnitX, Rotation(body));
             Assert.True(MathF.Acos(MathF.Min(1f, face.Y)) * 180 / MathF.PI < .5f, $"face tilt {face}");
-            Assert.InRange(BedY - (Origin(body).Y - .125f), expected - .004, expected + .004);
+            Assert.InRange(BedY - (Origin(body).Y - .08f), expected - .004, expected + .004);
             Assert.InRange(new Vector2(Origin(body).X - .2f, Origin(body).Z + .1f).Length(), 0, RestingDrift);
             Assert.InRange(Velocity(body).Length(), 0, RestSpeed);
             // The resting spin bound WeightTests uses for a settled body (0.05 rad/s), about the in-plane axes.
@@ -2049,14 +2049,14 @@ public sealed class TrampolineTests(ITestOutputHelper output)
     }
 
     /// <summary>A standing Domino's toppling angle: it falls once its centre of mass passes its base's narrow edge, at
-    /// atan(half thickness / half height) = atan(0.125 / 0.55) ≈ 12.8°.</summary>
+    /// atan(half thickness / half height) = atan(0.08 / 0.55) ≈ 8.3°.</summary>
     private static double DominoToppling => Math.Atan(LawTile.HalfExtents.X / LawTile.HalfExtents.Y) * 180 / Math.PI;
 
     // An upright Domino placed standing at the bed's centre on the default bed, its lowest base edge on the rest plane (a placed
     // fixture, so its offsets are its first substep's micrometre fall), either exactly upright or leaning a quarter of its toppling angle
     // about its narrow axis (a perfectly upright placement is symmetric and cannot show stability). Upright, its four samples are its
-    // base corners (±0.125, ±0.325), whose restoring stiffness about the narrow edge, k·0.125² ≈ 4.7 N·m/rad, exceeds gravity's tipping
-    // m·g·h ≈ 2.2 N·m/rad; leaning beyond atan ε ≈ 0.9°, all four sit on the low edge and the bed pushes there as a floor does, so a block
+    // base corners (±0.08, ±0.325), whose restoring stiffness about the narrow edge, k·0.08² ≈ 1.9 N·m/rad, exceeds gravity's tipping
+    // m·g·h ≈ 1.6 N·m/rad; leaning beyond atan ε ≈ 0.9°, all four sit on the low edge and the bed pushes there as a floor does, so a block
     // leaning less than its toppling angle rocks back. Over the last second of 4 s (the ζ 0.12 bounce has decayed by about e⁻¹⁰ by
     // 3 s): every sample is OnTop; the mean sag lies in [m·g/k, m·g/k + max oᵢ] to the resting spread, as for the bodies that tip onto
     // the bed; it stays standing, its long axis tilted less than half its toppling angle (a gameplay bound: a Domino leaning by half its

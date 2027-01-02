@@ -66,10 +66,11 @@ public sealed class SubstepPassesTests
     // whose normal has turned away). A 1 kg body pressed onto a floor (−g·h normal velocity each substep) with a tangential load of
     // 1 m/s² (a·h along the tangent each substep) and μ = 0.5. Substep 1 starts cold: Push slides it a·h. Substep 2, its contact and
     // loads turned 10° (beyond cos ≥ 0.99, about 8°), matches no previous patch and starts cold, sliding at least 90 % of a·h in Push.
-    // The warm case is read in a Run, the box held on its incline above. Owner-delegated exception (coordinator, 19 December 2026): a
+    // Warm (0°): the contact only gets a new name, and the patch still holds, sliding at most 10 % of a·h. Owner-delegated exception (coordinator, 19 December 2026): a
     // Run reached a 9.2° turn of one pair's patch normal in a substep (a ball rolling over a box edge at 8 m/s), but the stale warm
     // impulse there changes the ball's motion by under 0.1 %, which no observation separates (run log E6).
     [Theory]
+    [InlineData(0f, true)]
     [InlineData(10f, false)]
     public void WarmFrictionFollowsItsPatchNormalAcrossAChangeOfClippedFeature(float turnDegrees, bool warm)
     {

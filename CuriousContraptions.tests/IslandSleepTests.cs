@@ -345,14 +345,16 @@ public sealed class IslandSleepTests
 
     // S2: a ball rolled into the bottom box of a settled, asleep three-box stack. The stack reads awake no later than the tick the ball
     // reaches the bottom box (its centre one radius short of the box's face). The ball knocks the bottom box out and the stack collapses:
-    // the top box topples away from the ball, its centre ending more than one box height (0.2 m) below its start and on the far side
-    // (x > 0) of the stack's centre line, and the ball reaches the bottom box before the top box touches the bench (its lowest point
-    // within 5 mm of the bench: above a resting box's contact gap, far below the 0.4 m fall). The collapse stays local: the ball and all
+    // the ball's momentum carries the bottom box away from it, by more than the 0.1 m half-width that has to go for the box above to lose
+    // its footing, the top box's centre ends more than one box height (0.2 m) below its start, and the ball reaches the bottom box before
+    // the top box touches the bench (its lowest point within 5 mm of the bench: above a resting box's contact gap, far below the 0.4 m
+    // fall). To which side the top box falls is not asked: it comes nearly straight down. The collapse stays local: the ball and all
     // three boxes come to rest asleep by the end of the Run with their centres in the footprint band, |x| and |z| ≤ 0.7 m, the stack's
     // 0.1 m half-width plus its 0.6 m height (a column toppling over its base edge lands within its height of it, so parts set farther
     // than that are left alone; a ball passing through rolls on several metres, one rebounding rolls back as far). Control: the same
     // ball rolled 0.5 m wide passes the stack, which stays asleep for the whole Run with unchanged committed poses. Failure excluded: a
-    // sleeping box treated as fixed, so the ball stops dead against a stack that stands (top drop 0 against 0.2 m).
+    // sleeping box treated as fixed, so the ball stops dead against a stack that stands (top drop 0 against 0.2 m, struck box moved 0
+    // against 0.1 m).
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -381,7 +383,7 @@ public sealed class IslandSleepTests
         }
         Assert.True(awake <= reached, $"the stack woke at tick {awake}; the ball reached it at tick {reached}");
         Assert.True(top.Y - end[stack[2]].Position.Y > .2f, $"the top box fell {top.Y - end[stack[2]].Position.Y} m");
-        Assert.True(end[stack[2]].Position.X > 0f, $"the top box fell toward the ball, to x = {end[stack[2]].Position.X} m");
+        Assert.True(end[stack[0]].Position.X > .1f, $"the struck box went only to x = {end[stack[0]].Position.X} m");
         Assert.True(reached < touched, $"the top box touched the bench at tick {touched}; the ball reached the stack at tick {reached}");
         const float band = .1f + .6f;
         Assert.All(stack.Prepend(ball), body =>

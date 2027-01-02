@@ -1,0 +1,18 @@
+id: no-sine-from-rounded-cosine
+language: csharp
+severity: error
+message: 'No square root of 1 - c * c in game code. For two unit vectors take the length of their cross product; against a world axis, the length of the other two components.'
+note: 'Near c = 1 the root turns a rounding of 6e-8 in c into 3.5e-4, or hides a true sine that small. A cylinder was so said to be 0.12 mm deeper than it is, and two stacked Weights pushed each other aside. Tests are left out: they use the form on fixed numbers and in their own measurements, which move nothing in the game. A square kept in a variable first is not read here.'
+ignores:
+  - "**/*.{tests,Tests}/**"
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, regex: '(^|\.)Sqrt$' }
+    - has:
+        field: arguments
+        has:
+          stopBy: end
+          pattern: { context: 'class A { float B() => $ONE - $COSINE * $COSINE; }', selector: binary_expression }
+constraints:
+  ONE: { regex: '^1(\.0*)?[fFdD]?$' }

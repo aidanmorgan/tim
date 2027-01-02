@@ -15,9 +15,9 @@ import { reportsNaN } from '../workshop-console.ts';
 
 const BENCH_Y = -0.46;
 const HALF_HEIGHT = 0.55;
-const HALF_WIDTH = 0.125;
+const HALF_WIDTH = 0.08;
 const DOMINO_SCREEN = { x: 720, y: 485 };          // free workshop placement plane (y = 3 m) at x = 0, z = 0
-const BALL_SCREEN = { x: 742, y: 492 };            // x = 0.4 m on the same plane: the ball's edge overlaps the tile's upper corner
+const BALL_SCREEN = { x: 736, y: 490 };            // x = 0.3 m on the same plane: the ball's edge overlaps the tile's upper corner
 const LOWER_TO_BENCH_PX = -162;                    // move-gizmo drag (about 56 px/m) that lowers the tile from 3 m to just above the bench
 const DOMINO_ID = '1';
 const BALL_ID = '2';
@@ -115,7 +115,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
 
         await driver.run();
         const ball = await body(driver, BALL_ID);
-        assert.ok(Math.abs(ball.px - 0.4) < 0.06 && ball.py > 2.0, `Ball starts beside the tile at x≈0.4 m, 3 m up (got ${ball.px.toFixed(2)}, ${ball.py.toFixed(2)})`);
+        assert.ok(Math.abs(ball.px - 0.3) < 0.06 && ball.py > 2.0, `Ball starts beside the tile at x≈0.3 m, 3 m up (got ${ball.px.toFixed(2)}, ${ball.py.toFixed(2)})`);
         const toppling = await sampleUntil(driver, DOMINO_ID, b => tiltDegrees(b) > 60, 4000);
         assert.ok(toppling, 'Tilt must pass 60 deg within the 4 s strike window');
 
