@@ -102,7 +102,7 @@ Two Debug builds of the same probe, 2 January 2027: main (5adf51d4) and this sli
 | Pulley turned 4 to 12°, Hook and Weight about level | 110 of 387 | 0 of 387 |
 | Hook, Pulley and Weight in line | 0 of 102 | 0 of 102 |
 
-No machine that held before loses its rope now. The traced machine (Pulley turned 8°) swung .8 m aside before its rope came off at 14.1 s; now .004 m aside is left, and the swing along the wheel is still about 1 m.
+The traced machine (Pulley turned 8°) swung .8 m aside before its rope came off at 14.1 s; now .004 m aside is left, and the swing along the wheel is still about 1 m.
 
 **Weight on a rope of 1.8 m**
 
@@ -123,7 +123,7 @@ No machine that held before loses its rope now. The traced machine (Pulley turne
 - **Where a swing does lose.** On a short rope, or with a big Weight, the Weight tips against its rope at each end of the swing, and there the knot rubs. The worst case measured is the rope of .4 m, which keeps .395 of .5 rad.
 - **Spin about the rope, 3 rad/s.** On main it stays 3.000 for 30 s. Now .25 kg stands within 3 s and 8 kg within 18 s, straight or over a Pulley, and each falls asleep (.25 kg at 2.0 s, 1 kg at 3.2 s, 8 kg at 16.0 s; on main never).
 - **Pulley turned 4, 8, 10, 12 and -8° with 8 kg.** Main loses the rope in 4 of 45 machines, this slice in none. Turned -8, -10 and -12° with 1 kg: 2 of 9 on main, none now.
-- **Weight level with a Pulley in line, let go 0, 2 or 5 cm out of its plane (.5 to 8 kg).** Main loses the rope in 21 of 180 machines, this slice in 1: 8 kg, 1.8 m out, 2 cm aside, after 8.5 s.
+- **Weight level with a Pulley in line, let go 0, 2 or 5 cm out of its plane (.5 to 8 kg).** Main loses the rope in 21 of 180 machines, this slice in 1: 8 kg, 1.8 m out, 2 cm aside, after 8.5 s. Main loses that one too, after 5.6 s.
 - **Two Pulleys at two depths, nothing turned (1 and 8 kg).** As on main, the rope lies across the face of the first wheel and holds for 30 s: its plane leans 24° at the end on both. This law does not change that.
 - **Balloon.** Tipped, it is at rest after .508 s on both builds. Swung, it calms down the same on both.
 - **Energy.** No run gains more than .003 J, and main gains the same .003 J in that run (the 4 m rope, 1 kg).

@@ -42,7 +42,7 @@ public sealed class StrandFrictionTests
         await world.Run();
         var reads = await world.AdvanceIncludingCurrent(Run);
         var start = Energy(reads[0]);
-        var last =Enumerable.Range(Run - 3 * Second, 3 * Second).Select(i => Lean(reads[i])).ToArray();
+        var last = Enumerable.Range(Run - 3 * Second, 3 * Second).Select(i => Lean(reads[i])).ToArray();
         return (last.Max(lean => lean.Swing), last.Max(lean => lean.Tip), Enumerable.Range(0, reads.Count).Max(i => Energy(reads[i]) - start));
     }
 
@@ -384,6 +384,8 @@ public sealed class StrandFrictionTests
         var last = reads.Skip(Run - 5 * Second).Select(read => read.Presentation.Ropes[^1].AttachmentB - centre).ToArray();
         float Most(Vector3 way) => last.Max(eye => MathF.Abs(Vector3.Dot(eye, Vector3.Transform(way, turn))));
         Assert.True(Most(Vector3.UnitZ) < .4f, $"the Weight swings {Most(Vector3.UnitZ)} m to the side of the wheel");
+        // Near 12 degrees a layout can come close to this limit with its rope still on, because the groove holds a rope up to 11.5
+        // degrees askew: with the Weight 1.55 m out the way was .61 m at 11.7 degrees. The case of 12 degrees here reaches 1.0 m.
         Assert.True(Most(Vector3.UnitX) > .7f, $"the Weight reaches only {Most(Vector3.UnitX)} m along the wheel");
     }
 }

@@ -1903,9 +1903,20 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 ### A Weight that swings in from far out can take the rope off the wheel (ROPE-LINED-UP, 1 January 2027)
 
 - **source:** the implementer's measurement, [E10](run-logs/spec-rope-lined-up.md).
-- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 56 keep the rope for 30 s in line, 51 with the Weight 2 cm aside and 52 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 5 to 28 s.
+- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Since [ENGINE-STRAND-LOSS](spec-strand-loss.md) (2 January 2027) 60 of 60 such machines keep the rope for 30 s in line, 59 with the Weight 2 cm aside and 60 with it 5 cm aside. The one that loses it is a Weight of 8 kg, 1.8 m out and 2 cm aside, after 8.5 s, and after 5.6 s without the friction; it was not traced. Before that slice it was 56, 51 and 52, and the others lost the rope after 5 to 28 s; without a groove 60, 0 and 0.
 - **cause, as far as traced:** before the review's repair and with lower flanks it was 58, 53 and 55 ([E11](run-logs/spec-rope-lined-up.md)). In the two that were lost in line then the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
 - **status:** a known limit, decided by the coordinator, 1 January 2027. The flanks stay solid, because what is seen is solid. The push from the two flanks has [an entry of its own](#two-equal-contacts-push-aside).
+
+<a id="harness-past-the-end-of-a-run"></a>
+
+### The test harness names the wrong fault when a test asks for a tick after the Run's end (ENGINE-STRAND-LOSS, 2 January 2027)
+
+- **source:** a cost probe that asked for 13,200 ticks of a 30 s Run.
+- **summary:** the harness ends with "The incumbent physical publication failed after the tick settled", which sounds like a fault of the engine. The engine is right: `WorkshopSimulation.AdvanceCore` refuses a tick after `RunTickLimit` with `WrongPhase`. `WorkshopIntegrationHarness.AdvanceOne` publishes that refusal as if it were a tick, and `ClassifyPhysicalPublication` does not know it.
+- **evidence:** one Weight on a Hook. A Run of 30 s settles 3,600 ticks and refuses the next one; a Run of 120 s settles 13,200. The limit counts ticks of the Run's own length, so a busy machine does not reach it sooner.
+- **observable in the game:** nothing, by reading. The worker's loop (`WorkshopTickLoop.Run`) asks for the limit before each tick and ends the Run there, and the last Step ends it too.
+- **destination:** the next slice that changes the harness: let `Advance` say that the Run is over.
+- **status:** open, tests only.
 
 <a id="guide-on-a-moving-body-gets-no-pull"></a>
 
