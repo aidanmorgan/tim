@@ -63,20 +63,20 @@ public partial class Workshop
         if (wish.Kind == WorkshopCommandKind.Reset) _refusal = null;
         try
         {
-            if (IsWorthSending(wish))
+            try
             {
-                TellWish(wish.Kind);
-                var answer = SendAsync(wish);
-                ShowMachineControls();
-                taken = await answer;
+                if (IsWorthSending(wish))
+                {
+                    TellWish(wish.Kind);
+                    var answer = SendAsync(wish);
+                    ShowMachineControls();
+                    taken = await answer;
+                }
+                // Its own words still stand there when no answer has replaced them.
+                else if (_wishTold == (wish.Kind, _status.Said)) ReconcileCommittedUi();
             }
-            // Its own words still stand there when no answer has replaced them.
-            else if (_wishTold == (wish.Kind, _status.Said)) ReconcileCommittedUi();
-        }
-        catch (Exception error) { HandlerFailed(nameof(ServeWishAsync), error); }
-        finally { _runWishes.Answered(taken); }
-        try
-        {
+            catch (Exception error) { HandlerFailed(nameof(ServeWishAsync), error); }
+            finally { _runWishes.Answered(taken); }
             if (_workshopUiRemoved) _runWishes.Close();
             else
             {

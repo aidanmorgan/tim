@@ -464,9 +464,10 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>A failure that has no words, so the page fails once more when it wants to log it. No Run produces that: the page already catches
     /// a failure to show one, so the log is the only step after a press that can still fail.</summary>
-    private sealed class FailureWithoutWords : Exception
+    /// <param name="next">What the attempt to read it fails with; a failure that has words when null.</param>
+    private sealed class FailureWithoutWords(Exception? next = null) : Exception
     {
-        public override string Message => throw new InvalidOperationException("this failure has no words");
+        public override string Message => throw next ?? new InvalidOperationException("this failure has no words");
     }
 
     /// <summary>A press fails, and the page fails again while it reports that. This is logged and shown, and the next press is done. failure:
@@ -479,6 +480,25 @@ public sealed partial class PalettePlacementTests
         {
             var broken = scene.Ask(_ => throw new FailureWithoutWords());
             Assert.False(Finished.Value(broken));
+            Assert.Contains("this failure has no words", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
+            Assert.Equal(WorkshopRejectionWords.Defect, Status(scene));
+
+            Assert.True(Finished.Value(scene.Ask(_ => Task.FromResult(true))));
+            Ended(scene.Unfinished);
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>A Run fails, and the page fails again each time it reports that, so the failure leaves the Run's turn too. It is logged and shown,
+    /// and the next press is done. failure: the Run never gets its answer, so the press on Run stays under way and every later press waits.</summary>
+    [Fact]
+    public void APressIsDoneAlthoughTheFailureOfARunCouldNotBeReported() => InTurn(() =>
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            client.NextFailure = new FailureWithoutWords(new FailureWithoutWords());
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             Assert.Contains("this failure has no words", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
             Assert.Equal(WorkshopRejectionWords.Defect, Status(scene));
 
