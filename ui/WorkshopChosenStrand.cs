@@ -150,11 +150,14 @@ public partial class Workshop
         _chosenInRun = _inRun;
         if (!_inRun) { SayWhatCanBeDone(); return; }
         TellOfStrandInRun(strand);
+        _strandChosenAt = _status.Said;
         RefreshCut();
     }
 
     /// <summary>Whether the strand was chosen in a Run.</summary>
     private bool _chosenInRun;
+    /// <summary>The state of the status line when a strand was last chosen in a Run. The line can tell of it again later.</summary>
+    private int _strandChosenAt;
     /// <summary>The state of the status line when it last told of the chosen strand.</summary>
     private int? _toldOfStrand;
 

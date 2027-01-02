@@ -749,7 +749,7 @@ public partial class Workshop : Node3D
             if (!result.Applicable) return true;
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false;
-            _status.Text = RunningWords;
+            SayDone(RunningWords);
             return true;
         }
         catch (Exception error)
@@ -766,7 +766,7 @@ public partial class Workshop : Node3D
     private void ShowCommittedUi(string? refusal)
     {
         ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
-        if (refusal is not null) ShowBuildActionRefusal(refusal);
+        if (refusal is not null && refusal != _status.Text) ShowBuildActionRefusal(refusal);
     }
 
     private bool _cancelPending;
@@ -838,7 +838,9 @@ public partial class Workshop : Node3D
                 WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Starting or WorkshopSimulationPhase.Resetting or
                 WorkshopSimulationPhase.Disposed or _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, NoMachineRuns)
         };
-        _status.Text = RunWords(phase);
+        // It runs or stands because the player asked for that. The end of a Run and a stopped machine are news.
+        if (phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused) SayDone(RunWords(phase));
+        else _status.Text = RunWords(phase);
     }
 
     private const string NoMachineRuns = "No machine runs in this phase.";
