@@ -65,10 +65,8 @@ public partial class Workshop
     private Vector2? _strandBegan;
     private Reason? _reason;
     private AskedFrom _askedFrom;
-    /// <summary>How much the status line had said with the last refusal.</summary>
-    private int? _refusedSaid;
-    /// <summary>Whether the status line still says the last refusal.</summary>
-    private bool ShowsRefusal => _status.Said == _refusedSaid;
+    /// <summary>Whether the status line says why something is not done.</summary>
+    private bool ShowsRefusal => _status.Kind == LineKind.NotDone;
 
     /// <summary>For how long of each frame the points are judged.</summary>
     internal TimeSpan JudgingTime { get; set; } = TimeSpan.FromMilliseconds(8);
@@ -294,7 +292,7 @@ public partial class Workshop
     {
         _tools.Hold(start);
         _strandBegan = at;
-        _status.Text = HeldWords(start, domain);
+        _status.Say(HeldWords(start, domain));
     }
 
     /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it. Over a panel nothing can.</summary>
@@ -313,7 +311,7 @@ public partial class Workshop
 
     private void Join(ConnectionEnd held, TakenPlace press, Vector2 at)
     {
-        if (IsWhereItBegins(held, press)) _status.Text = WordsAtItsStart(held);
+        if (IsWhereItBegins(held, press)) _status.Say(WordsAtItsStart(held));
         else if (press.Part is { } part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
         else
         {
@@ -331,7 +329,7 @@ public partial class Workshop
         var (tool, end) = (_tools.Taken, part.AuthoredId);
         _tools.LetGo();
         var handAsLeft = _tools.Changes;
-        if (!_line.IsEmpty) _status.Text = "This is connected as soon as the last change is done.";
+        if (!_line.IsEmpty) _status.Say("This is connected as soon as the last change is done.");
         AskToBuild(async () =>
         {
             if (!IsThere(held.Part) || !IsThere(end)) { SayNotDone("This part is no longer there, so nothing was connected."); return false; }
@@ -357,7 +355,7 @@ public partial class Workshop
     private void ShowNames(MachinePart part)
     {
         _tools.Name(part.AuthoredId);
-        _status.Text = $"{part.Definition.Title} has more than one point. Choose one.";
+        _status.Say($"{part.Definition.Title} has more than one point. Choose one.");
     }
 
     /// <summary>A press or a key puts the last reason away, and says where the player looks for the next one.</summary>

@@ -29,7 +29,7 @@ public partial class Workshop
                 fallen.Add((id, World.Registry.Definitions[part.PartId].Title));
         }
         if (fallen.Count == 0) return;
-        _status.Text = FallWords([.. fallen.Select(part => part.Title)], [.. _toldFallen.Values]);
+        _status.Say(FallWords([.. fallen.Select(part => part.Title)], [.. _toldFallen.Values]));
         if (fallen is [var only] && only.Id == World.Construction.Puzzle.Goal.Body) _goalFallSaid = _status.Said;
         foreach (var (id, title) in fallen) _toldFallen.Add(id, title);
     }

@@ -206,7 +206,7 @@ public partial class Workshop
         if (!await ExchangeAsync(row.Machine, RefusedRequest.Load, bench, "Load"))
         {
             // The machine may have been changed even if the page could not show all of it.
-            if (!_workshopUiRemoved && World.Construction.Revision != previous.Revision) _status.Text = LoadedInPart;
+            if (!_workshopUiRemoved && World.Construction.Revision != previous.Revision) _status.Say(LoadedInPart);
             return false;
         }
         var leads = previous.Puzzle.Id != World.Construction.Puzzle.Id || !IsAsAtFirst(previous);
