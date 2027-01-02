@@ -49,7 +49,7 @@ public partial class Workshop
     /// <summary>Shows the level on the bench in the shut list.</summary>
     private void SelectLevel() => _picker.Select(_picker.GetItemIndex(Array.IndexOf(_puzzleChoices, World.Construction.Puzzle.Id)));
 
-    private void ChooseLevel(PuzzleId level) => Choosing = AskAfterStrand(new Press(nameof(ChooseLevel), async waited =>
+    private void ChooseLevel(PuzzleId level) => Choosing = AskAfterStrandAsync(new Press(nameof(ChooseLevel), async waited =>
     {
         // A Run that is still held was asked for after this level, so it is not the one to leave. The line says why a machine goes on.
         if (IsMachineShown && !_runWishes.IsHeld && !await LeaveRunAsync()) return false;
@@ -60,7 +60,12 @@ public partial class Workshop
     }, SelectLevel));
 
     /// <summary>Ends the Run, or waits for the way back that the player has asked for already.</summary>
-    private Task<bool> LeaveRunAsync() => _runWishes.Back is { } back ? back.Answer.Task : WishAsync(new(WorkshopCommandKind.Reset));
+    private Task<bool> LeaveRunAsync()
+    {
+        if (_runWishes.Back is { } asked) return asked.Answer.Task;
+        var back = new RunWish(WorkshopCommandKind.Reset);
+        return Wish(back) ? back.Answer.Task : Task.FromResult(false);
+    }
 
     /// <summary>The sign of a solved lesson, with the way to the next one beside it.</summary>
     private void MakeSolved()

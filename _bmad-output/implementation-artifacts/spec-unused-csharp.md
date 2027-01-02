@@ -34,6 +34,8 @@ Each member was looked up in all C#, TypeScript, scenes, resources, shaders, sch
 
 # Follow-up, after this slice
 
+**Done in [spec-csharp-quality-rules.md](spec-csharp-quality-rules.md):** the six members are deleted and the check is `CSharpStaticGateTests.EveryMemberHasAUse`. What follows is how it was planned.
+
 Condition: lane random-machines is on main. It changes `Simulation/Rows/` and `WorkshopCollisionKernels.cs`, and it keeps all six members, so its merge does not remove them. The coordinator decided this on 1 January 2027.
 
 | Member | File |
@@ -48,8 +50,6 @@ Condition: lane random-machines is on main. It changes `Simulation/Rows/` and `W
 The same follow-up adds the check that refuses new unused members. The check allows no exception, so it would fail on those six in every lane's commit. Its place is a guard in `CSharpStaticGateTests`, because a check that needs types or build data stays a C# guard.
 
 The check must cover private members too. IDE0051 is on as a warning, but it reports nothing in a type that holds `stackalloc`, a `fixed` block, a pointer access or `dynamic`, so it never saw the private `IslandKernel.Mobility`. A project outside the tree showed this on SDK 10.0.403: ten classes, each with the same unused private method. The four with one of those constructs got no warning. The other six did, among them one whose `stackalloc` stands only in a nested type.
-
-Until then no check holds the rest clean: a new unused member is not refused.
 
 # Publication
 

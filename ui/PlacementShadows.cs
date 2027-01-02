@@ -37,7 +37,7 @@ public partial class PlacementShadows : Node3D
         Name = "PlacementShadows";
         Visible = false;
         // Reference walls intentionally have no geometry: completely transparent.
-        var material = new StandardMaterial3D
+        using var material = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true
         };

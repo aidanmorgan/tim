@@ -175,6 +175,37 @@ public sealed partial class PalettePlacementTests
         }
     });
 
+    /// <summary>However often the player takes a tool and puts it away, Godot draws the tools with the styles of the first round, also when the
+    /// garbage collector ran in between. The styles are told apart by Godot's own number, so the test holds none of them. failure: every
+    /// press makes new styles. It does not show that a style outlives the call that hands it over.</summary>
+    [Fact]
+    public void TakingToolsAgainMakesNoNewStyles() => OnPage(1280, 720, 1, (scene, _) =>
+    {
+        var known = TakeEachTool();
+        for (var round = 0; round < 3; round++)
+        {
+            CollectUnused();
+            Assert.Empty(TakeEachTool().Except(known));
+        }
+
+        HashSet<ulong> TakeEachTool()
+        {
+            var looks = new HashSet<ulong>();
+            foreach (var word in ToolsShown(scene))
+                foreach (var taken in new[] { word, null })
+                {
+                    Press(scene, Middle(Tool(scene, word)));
+                    Assert.Equal(taken, ToolTaken(scene));
+                    foreach (var tool in ToolsShown(scene).Select(shown => Tool(scene, shown)))
+                    {
+                        foreach (var state in (ReadOnlySpan<string>)["normal", "hover", "pressed", "disabled"]) looks.Add(tool.GetThemeStylebox(state).GetInstanceId());
+                        looks.Add(Assert.Single(Descendants<PanelContainer>(tool)).GetThemeStylebox("panel").GetInstanceId());
+                    }
+                }
+            return looks;
+        }
+    });
+
     /// <summary>During a Run the row under the bench stays on a narrow page too. failure: the clock hangs out of the window.</summary>
     [Theory]
     [InlineData(1093, 520)]

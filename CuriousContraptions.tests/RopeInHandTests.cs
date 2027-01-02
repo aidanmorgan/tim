@@ -10,11 +10,11 @@ public sealed partial class PalettePlacementTests
     private const string RopeWaits = "The rope goes on as soon as the last change is done.";
 
     /// <summary>The page with the real machine, whose next answer can be held back.</summary>
-    private void OnTheSlowMachine(Action<Workshop, WorkshopActivationAnimationTests.NativeClient> play) => InTurn(() =>
+    private async Task OnTheSlowMachine(Action<Workshop, WorkshopActivationAnimationTests.NativeClient> play)
     {
-        using var machine = new WorkshopActivationAnimationTests.NativeClient();
-        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(machine.Client)), 1366, 650, 1, scene => play(scene, machine));
-    });
+        await using var machine = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+        InTurn(() => OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(machine.Client)), 1366, 650, 1, scene => play(scene, machine)));
+    }
 
     /// <summary>As <see cref="LayPulleys"/>, put down by the player: only such parts can be saved, and each is a step of Undo.</summary>
     private void PutPulleysDown(Workshop scene)
@@ -68,7 +68,7 @@ public sealed partial class PalettePlacementTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void QuickClicksLayTheSameRopeAsSlowOnes(bool behindAChange) => OnTheSlowMachine((scene, machine) =>
+    public Task QuickClicksLayTheSameRopeAsSlowOnes(bool behindAChange) => OnTheSlowMachine((scene, machine) =>
     {
         LayPulleys(scene);
         var change = behindAChange ? AskForVacuum(scene, machine) : Task.CompletedTask;
@@ -87,7 +87,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>F2. The change under way takes the room on the second Pulley. failure: the leg to the first Pulley goes with the one that does not
     /// fit, or a rope jumps over the Pulley that has no room.</summary>
     [Fact]
-    public void ALegThatDoesNotFitLeavesTheOnesBeforeInHand() => OnTheSlowMachine((scene, machine) =>
+    public Task ALegThatDoesNotFitLeavesTheOnesBeforeInHand() => OnTheSlowMachine((scene, machine) =>
     {
         scene.JudgingTime = TimeSpan.FromMinutes(1);
         Lay(scene, ("weight", -4, 3), ("pulley", -2, 5), ("pulley", 1.5f, 5), ("weight", 4, 3), ("weight", 0, 3), ("weight", 2.5f, 3));
@@ -106,7 +106,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>F3. Escape three times while a change is checked. failure: a later Escape drops the step of an earlier one, and the rope is back in
     /// hand, or the tool stays.</summary>
     [Fact]
-    public void EachEscapeGoesOneStepBack() => OnTheSlowMachine((scene, machine) =>
+    public Task EachEscapeGoesOneStepBack() => OnTheSlowMachine((scene, machine) =>
     {
         LayPulleys(scene);
         ClickTies(scene, 1, 2, 3);
@@ -134,7 +134,7 @@ public sealed partial class PalettePlacementTests
     /// put away, and the first step only lets go of the rope or the names. Control: with neither, the first step is the tool's.</summary>
     [Theory]
     [InlineData(1ul, "The chosen rope is let go"), InlineData(2ul, "The names are put away"), InlineData(null, "The tool is put away")]
-    public void EscapeSaysWhatItsNextStepPutsAway(ulong? clicked, string first) => OnTheSlowMachine((scene, machine) =>
+    public Task EscapeSaysWhatItsNextStepPutsAway(ulong? clicked, string first) => OnTheSlowMachine((scene, machine) =>
     {
         scene.JudgingTime = TimeSpan.FromMinutes(1);
         Lay(scene, ("weight", -4, 3), ("impact_lever", 1, 4), ("weight", 4, 3), ("pulley", -4, 6));
@@ -154,7 +154,7 @@ public sealed partial class PalettePlacementTests
     /// past that part, or begins a new one, and the question is gone before the player could read it.</summary>
     [Theory]
     [InlineData(true), InlineData(false)]
-    public void AQuestionDropsTheClicksBehindIt(bool inHand) => OnTheSlowMachine((scene, machine) =>
+    public Task AQuestionDropsTheClicksBehindIt(bool inHand) => OnTheSlowMachine((scene, machine) =>
     {
         scene.JudgingTime = TimeSpan.FromMinutes(1);
         Lay(scene, ("weight", -4, 3), ("impact_lever", 1, 4), ("weight", 4, 3));
@@ -179,7 +179,7 @@ public sealed partial class PalettePlacementTests
     /// and says that it waits.</summary>
     [Theory]
     [InlineData(false), InlineData(true)]
-    public void AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand(bool inHand) => OnTheSlowMachine((scene, machine) =>
+    public Task AClickOnTheFreeBenchWaitsOnlyWithSomethingInHand(bool inHand) => OnTheSlowMachine((scene, machine) =>
     {
         PutPulleysDown(scene);
         machine.HoldNextAcknowledgement = true;
@@ -233,7 +233,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>The difficulty lays the rope in hand first, as every command does that changes the machine. failure: the legs are lost, or a rope begun
     /// on the easier puzzle goes on over the harder one. Control: the same difficulty again leaves the rope in hand.</summary>
     [Fact]
-    public void AnotherDifficultyLaysTheRopeInHandFirst() => OnTheSlowMachine((scene, _) =>
+    public Task AnotherDifficultyLaysTheRopeInHandFirst() => OnTheSlowMachine((scene, _) =>
     {
         using var lesson = OpenALessonWithARopeInHand(scene, out var legs);
         var slider = Assert.Single(Descendants<HSlider>(scene));
@@ -290,7 +290,7 @@ public sealed partial class PalettePlacementTests
     /// refused click leaves the row of ropes open, so that one Undo takes back both ropes. Control: without that click the two are one step.</summary>
     [Theory]
     [InlineData(true), InlineData(false)]
-    public void AnOutOfDateClickEndsTheRowOfRopes(bool clicked) => OnTheSlowMachine((scene, machine) =>
+    public Task AnOutOfDateClickEndsTheRowOfRopes(bool clicked) => OnTheSlowMachine((scene, machine) =>
     {
         scene.JudgingTime = TimeSpan.FromMinutes(1);
         Lay(scene, ("weight", -4, 2), ("weight", -1, 2), ("weight", 2, 2), ("weight", 0, 5));
@@ -367,7 +367,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>The second press on Run, before the machine has the rope, is the way back. failure: the rope is laid twice or lost, or the machine
     /// runs all the same.</summary>
     [Fact]
-    public void RunPressedTwiceWithARopeInHand() => OnTheSlowMachine((scene, machine) =>
+    public Task RunPressedTwiceWithARopeInHand() => OnTheSlowMachine((scene, machine) =>
     {
         LayPulleys(scene);
         ClickTies(scene, 1, 2, 3);
@@ -384,7 +384,7 @@ public sealed partial class PalettePlacementTests
     /// <summary>A click that has to wait shows at once what it was for. failure: nothing happens at the click, and the player who clicks again gets
     /// a second leg, a second rope, or a refusal that stops the rest.</summary>
     [Fact]
-    public void ASecondClickOnAPartThatWaitsChangesNothing() => OnTheSlowMachine((scene, machine) =>
+    public Task ASecondClickOnAPartThatWaitsChangesNothing() => OnTheSlowMachine((scene, machine) =>
     {
         LayPulleys(scene);
         var change = AskForVacuum(scene, machine);
@@ -436,7 +436,7 @@ public sealed partial class PalettePlacementTests
     /// second time, or is refused because it lies there already, and the command is not done.</summary>
     [Theory]
     [InlineData(PressedNext.Run), InlineData(PressedNext.Undo), InlineData(PressedNext.Save)]
-    public void ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked(PressedNext pressed) => OnTheSlowMachine((scene, machine) =>
+    public Task ARopeIsLaidOnceWhateverIsPressedWhileItIsChecked(PressedNext pressed) => OnTheSlowMachine((scene, machine) =>
     {
         var store = Assert.IsType<MemoryStore>(scene.SaveStore);
         PutPulleysDown(scene);

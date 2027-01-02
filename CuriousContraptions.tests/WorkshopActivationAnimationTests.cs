@@ -65,9 +65,9 @@ public sealed class WorkshopActivationAnimationTests
     }
 
     [Fact]
-    public void AnAnswerThatNoControlAskedForAndAnUnknownInterfaceChannelAreRefused()
+    public async Task AnAnswerThatNoControlAskedForAndAnUnknownInterfaceChannelAreRefused()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         Assert.Throws<ArgumentException>(() => session.Output(Control, AnimationOutputKind.Acknowledgement));
         Assert.Throws<ArgumentException>(() => session.ShowInterface(Control));
     }
@@ -77,7 +77,7 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task TheClientRunControlTableIsTheInstalledTableAndItsRowDrivesTheNextCommittedEnable()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0, enabled: ElectricalEnable.Disabled);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
         var row = Assert.Single(session.Client.RunControls);
@@ -103,7 +103,7 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal(DeclaredPhysics.Of(new PartId("bumper")).Presentation.Bindings.Count + DeclaredPhysics.Of(new PartId("basket")).Presentation.Bindings.Count,
             targets.Length);
         Assert.Equal([new GpuBodyId(1)], targets.Take(5).Select(target => target.Owner).Distinct());
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         await session.Construct(construction);
         var halo = session.Declared(receiver.Id, 1);
         session.Show(default, halo);
@@ -121,7 +121,7 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData(WorkshopCommandKind.Reset, true)]
     public async Task AHiddenPartStaysHiddenAndOnlyANewWorldIsToldAgain(WorkshopCommandKind command, bool toldAgain)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
         session.Client.SetDeclaredVisible(battery.Id, false);
@@ -149,7 +149,7 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task WrongPropertyOrOccurrenceCannotReleaseOwnedAnimationLease()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var goal = await session.Solve();
         foreach (var invalid in new[] { goal with { Property = AnimationProperty.ColourBlend },
             goal with { EventOrdinal = goal.EventOrdinal + 1 } })
@@ -168,7 +168,7 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task DeclaredPropertyRejectsForeignChannelAndResetCannotReviveOldWorld()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var timer = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"), new(1), 0, 1, 0, 0, 0, 0, 1);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(timer)));
         var control = session.Declared(timer.Id, 0);
@@ -191,7 +191,7 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData(true)]
     public async Task GoalFeedbackOwnsOccurrenceAcrossProjectionRetryAndReset(bool integrityGoal)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         if (integrityGoal)
             await session.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
                 new("burst_of_motion"), new(2), WorkshopCadenceSettings.Default(), new(1), new(1f)));
@@ -236,7 +236,7 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData("burst_of_motion")]
     public async Task ASolvedLessonShowsSolvedThroughTheRealAnimationWorkerUntilReset(string lesson)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         await session.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
             new(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f)));
         Assert.False(ShowsSolved(session, out _));
@@ -301,7 +301,7 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData(41)]
     public async Task ACatchIsShownByThePictureThatPassedOverItsTick(int passedOver)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var bench = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
             new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         await session.Construct(bench);
@@ -341,7 +341,7 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task TheRealAnimationWorkerAcceptsEveryHintAndPartVisibilityControlAcrossRunAndReset()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
         foreach (var transition in new WorkshopCommandKind?[] { null, WorkshopCommandKind.Run, WorkshopCommandKind.Reset })
@@ -371,7 +371,7 @@ public sealed class WorkshopActivationAnimationTests
         var bundle = RuntimeTestServices.Bundle;
         var settings = WorkshopCadenceSettings.Default();
         var unrelated = await ReadUnrelatedCapture();
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var basket = new PartId("basket");
         var entry = DeclaredPhysics.Of(basket);
         var residence = entry.Mechanical!.ResidenceSensors.Single() with { Target = TargetSelector.Named("interaction_target") };
@@ -495,9 +495,9 @@ public sealed class WorkshopActivationAnimationTests
     }
 
     [Fact]
-    public void TheHintShowsItsNewestOpacityInEveryFrameAndNeverWhileHidden()
+    public async Task TheHintShowsItsNewestOpacityInEveryFrameAndNeverWhileHidden()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var client = session.Client;
         client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
         var reveal = Assert.Single(session.Controls);
@@ -523,9 +523,9 @@ public sealed class WorkshopActivationAnimationTests
     /// <summary>A hint that is opened again starts from nothing. Defect: the last opacity of its earlier fade is drawn until the worker has
     /// evaluated the new one, so the hint flashes.</summary>
     [Fact]
-    public void AnOpacityOfAnEarlierRevealIsNotDrawn()
+    public async Task AnOpacityOfAnEarlierRevealIsNotDrawn()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         session.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
         var first = Assert.Single(session.Controls);
         session.Output(first, AnimationOutputKind.Acknowledgement);
@@ -537,7 +537,8 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task QueuedRevealSurvivesAPendingPreparationAndSendsOnceItClears()
     {
-        using var session = new NativeClient { HoldPreparation = true };
+        await using var session = await NativeClient.CreateAsync();
+        session.HoldPreparation = true;
         var run = session.Client.Execute(WorkshopCommandKind.Run);
         Assert.False(run.IsCompleted);
         session.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
@@ -554,9 +555,9 @@ public sealed class WorkshopActivationAnimationTests
     }
 
     [Fact]
-    public void UiControlQueuesBehindTheLeaseAndSendsTheDeclaredHintClipWhenFree()
+    public async Task UiControlQueuesBehindTheLeaseAndSendsTheDeclaredHintClipWhenFree()
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var client = session.Client;
         Assert.Throws<ArgumentException>(() => client.ControlUi(WorkshopUiTarget.Goal, AnimationControlKind.Reveal, true));
         Assert.Throws<ArgumentException>(() => client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Endpoint, true));
@@ -617,7 +618,7 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public async Task RejectedConstructionKeepsItsFaultAndDisposeReusesTheUnadmittedSequence()
     {
-        using var transport = new NativeClient();
+        await using var transport = await NativeClient.CreateAsync();
         var current = transport.Committed;
         var rejected = new WorkshopCommand(new(2), WorkshopCommandKind.Construct, current.Epoch, current.Revision,
             transport.InstalledScene, Session: Session, Cadence: new(1), Projection: new(1));
@@ -648,7 +649,7 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData(SimulationCadence.Hz120, 5f, true)]
     public async Task AConstructWithAnotherCadenceIsRefusedAndTheSessionGoesOn(SimulationCadence cadence, float seconds, bool taken)
     {
-        using var session = new NativeClient();
+        await using var session = await NativeClient.CreateAsync();
         var settings = WorkshopCadenceSettings.Default();
         await session.Construct(new(new(1), settings, new(PlacedParts.Battery(new(1), 0, 1, 0))));
         var (installed, committed) = (session.InstalledScene, session.Committed);
@@ -670,7 +671,7 @@ public sealed class WorkshopActivationAnimationTests
 
     // A deterministic browser/worker boundary around the shared native integration harness.
     // The production client owns startup, clocks, schedule admission, animation leases and disposal.
-    internal sealed class NativeClient : IWorkshopBrowserTransport, IDisposable
+    internal sealed class NativeClient : IWorkshopBrowserTransport, IAsyncDisposable
     {
         private WorkshopIntegrationHarness _world = null!;
         private Action _physicalRead = null!, _scheduleControl = null!, _animationOutput = null!, _animationBatch = null!, _observation = null!;
@@ -686,7 +687,7 @@ public sealed class WorkshopActivationAnimationTests
         /// Each thread has its own time in every test here, and none may matter to another.</summary>
         private static readonly TimeSpan PageClockAhead = TimeSpan.FromHours(2), AnimationClockAhead = TimeSpan.FromHours(5);
         private double _milliseconds;
-        public BrowserWorkshopClient Client { get; }
+        public BrowserWorkshopClient Client { get; private set; } = null!; // CreateAsync sets it before it hands this out.
         public ICompiledScene InstalledScene => _world.Simulation.Scene;
         public WorkshopRead Committed => _world.Committed;
         public WorkshopSimulationPhase SimulationPhase => _world.Simulation.Phase;
@@ -832,19 +833,40 @@ public sealed class WorkshopActivationAnimationTests
         private readonly Action? _beforeReady;
         private readonly Action<NativeClient>? _configureTransport;
         private readonly CommandSequence _initialOperation;
-        public NativeClient(WorkshopObservation? observation = null, WorkshopDiagnostics? diagnostics = null,
-            WorkshopObservationTests.StartupFailure failure = WorkshopObservationTests.StartupFailure.None, Action? beforeReady = null,
-            Action<NativeClient>? configureTransport = null, CommandSequence initialOperation = default)
+        /// <summary>The end of the workers, which the page starts when it gives up its client and cannot wait for itself.</summary>
+        private Task _workersRetired = Task.CompletedTask;
+        private NativeClient(WorkshopObservationTests.StartupFailure failure, Action? beforeReady, Action<NativeClient>? configureTransport,
+            CommandSequence initialOperation)
         {
             _startupFailure = failure; _beforeReady = beforeReady; _configureTransport = configureTransport;
             _initialOperation = initialOperation;
-            var journal = diagnostics ?? new WorkshopDiagnostics();
-            Client = BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle, observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), this, journal).GetAwaiter().GetResult();
         }
-        public void Dispose()
+        public static async Task<NativeClient> CreateAsync(WorkshopObservation? observation = null, WorkshopDiagnostics? diagnostics = null,
+            WorkshopObservationTests.StartupFailure failure = WorkshopObservationTests.StartupFailure.None, Action? beforeReady = null,
+            Action<NativeClient>? configureTransport = null, CommandSequence initialOperation = default)
         {
-            Client.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            _world.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            var native = new NativeClient(failure, beforeReady, configureTransport, initialOperation);
+            var journal = diagnostics ?? new WorkshopDiagnostics();
+            // A page that could not start has given up its client, so only the workers and the world are left to end.
+            await Web.OwnedStart.RunAsync(async () => native.Client = await BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), native, journal),
+                native.DisposeAsync);
+            return native;
+        }
+        /// <summary>Ends the client, the workers and the world, each whatever became of the one before. One failure is thrown as it was,
+        /// several are thrown together. After a failed start there may be no client and no world.</summary>
+        public async ValueTask DisposeAsync()
+        {
+            var ends = new List<Task>();
+            if (Client is not null) ends.Add(Client.DisposeAsync().AsTask());
+            await Task.WhenAny(Task.WhenAll(ends));
+            ends.Add(_workersRetired); // The end of the client has started it.
+            await Task.WhenAny(Task.WhenAll(ends));
+            if (_world is not null) ends.Add(_world.DisposeAsync().AsTask());
+            await Task.WhenAny(Task.WhenAll(ends));
+            var failures = ends.Where(end => end.IsFaulted).SelectMany(end => end.Exception!.InnerExceptions).ToArray();
+            if (failures.Length > 1) throw new AggregateException(failures);
+            await Task.WhenAll(ends);
         }
         public async Task<WorkshopDelivery> Construct(WorkshopConstruction construction)
         {
@@ -1123,7 +1145,7 @@ public sealed class WorkshopActivationAnimationTests
         {
             Disposals++;
             _acknowledgements.Clear();
-            _world.RetireBrowser().AsTask().GetAwaiter().GetResult();
+            _workersRetired = _world.RetireBrowser().AsTask();
         }
 
         public async Task Send(int client, byte[] bytes, byte[] key, Action arrived)

@@ -36,7 +36,7 @@ public sealed partial class CSharpStaticGateTests
 
     /// <summary>Every catch-all that neither rethrows nor narrows by type, by file and containing method, with its
     /// exact count. These are the CA1031 boundary methods of the root .editorconfig. What waits in the line of building has one
-    /// boundary (ServeAsync), every command of the machine another (ServeWishesAsync), and each body has the classifying one
+    /// boundary (ServeAsync), every command of the machine another (ServeWishAsync), and each body has the classifying one
     /// (Story 9R.0c).</summary>
     private static readonly Dictionary<string, int> CatchAllBoundaries = new(StringComparer.Ordinal)
     {
@@ -57,7 +57,7 @@ public sealed partial class CSharpStaticGateTests
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParametersAsync"] = 1,
         ["ui/WorkshopConfiguration.cs:Workshop.SendRunControlAsync"] = 1,
         ["ui/WorkshopPresses.cs:Workshop.ServeAsync"] = 1,
-        ["ui/WorkshopRunCommands.cs:Workshop.ServeWishesAsync"] = 1,
+        ["ui/WorkshopRunCommands.cs:Workshop.ServeWishAsync"] = 1,
         ["ui/WorkshopConnections.cs:Workshop.SendCutAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.SendPlaybackAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelectedAsync"] = 1,
@@ -154,8 +154,8 @@ public sealed partial class CSharpStaticGateTests
         "dotnet_diagnostic.VSTHRD115.severity = warning",
         "dotnet_diagnostic.VSTHRD116.severity = warning",
         "dotnet_diagnostic.VSTHRD117.severity = warning",
-        "dotnet_diagnostic.VSTHRD002.severity = none",
-        "dotnet_diagnostic.VSTHRD110.severity = none",
+        "dotnet_diagnostic.VSTHRD002.severity = warning",
+        "dotnet_diagnostic.VSTHRD110.severity = warning",
         "dotnet_diagnostic.VSTHRD111.severity = none",
         "dotnet_diagnostic.VSTHRD003.severity = none",
         "dotnet_diagnostic.VSTHRD200.severity = none",
@@ -322,9 +322,9 @@ public sealed partial class CSharpStaticGateTests
         "[ui/WorkshopConfiguration.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection,CuriousContraptions.NumberRow)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopPresses.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync(CuriousContraptions.Workshop.Press)",
         "[ui/WorkshopRunCommands.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishAsync(CuriousContraptions.RunWish)",
         "[ui/WorkshopConnections.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)",
         "[ui/WorkshopGpu.cs]",

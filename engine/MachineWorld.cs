@@ -10,7 +10,6 @@ namespace CuriousContraptions;
 /// <summary>Godot presentation boundary for the current GPU Workshop.</summary>
 public partial class MachineWorld : Node3D
 {
-    public const int Substeps = 4;
     public ICoreServices Core { get; init; } = null!;
     public IBundleServices Bundle { get; init; } = null!;
     public PlacementPose Placement { get; init; } = null!;

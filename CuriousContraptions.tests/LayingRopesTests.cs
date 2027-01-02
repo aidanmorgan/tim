@@ -143,26 +143,22 @@ public sealed partial class PalettePlacementTests
     /// <summary>S2 by a double click while the machine still answers the first rope. failure: the row breaks at the speed of a quick
     /// player, and Undo leaves the first rope.</summary>
     [Fact]
-    public void AQuickDoubleClickGoesOnFromTheKnot() => InTurn(() =>
+    public Task AQuickDoubleClickGoesOnFromTheKnot() => OnTheSlowMachine((scene, machine) =>
     {
-        using var machine = new WorkshopActivationAnimationTests.NativeClient();
-        OnPageOf(() => BenchSceneWithClient(new("ball"), () => Task.FromResult<IWorkshopClient>(machine.Client)), 1366, 650, 1, scene =>
-        {
-            scene.JudgingTime = TimeSpan.FromMinutes(1);
-            Lay(scene, ("rope_anchor", 0, 6), ("weight", 0, 4), ("weight", 0, 2));
-            TakeTool(scene, "Rope");
-            Press(scene, SocketAt(scene, 1, "Tie"));
-            machine.HoldNextAcknowledgement = true;
-            Press(scene, SocketAt(scene, 2, "Tie"));
-            Press(scene, SocketAt(scene, 2, "Tie"));
-            Assert.Empty(scene.World.Construction.Connections);
-            machine.ReleaseAcknowledgement();
-            Frame(scene);
-            Press(scene, SocketAt(scene, 3, "Tie"));
-            Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
-            Assert.Empty(Undo(scene));
-            Assert.Empty(scene.World.Construction.Connections);
-        });
+        scene.JudgingTime = TimeSpan.FromMinutes(1);
+        Lay(scene, ("rope_anchor", 0, 6), ("weight", 0, 4), ("weight", 0, 2));
+        TakeTool(scene, "Rope");
+        Press(scene, SocketAt(scene, 1, "Tie"));
+        machine.HoldNextAcknowledgement = true;
+        Press(scene, SocketAt(scene, 2, "Tie"));
+        Press(scene, SocketAt(scene, 2, "Tie"));
+        Assert.Empty(scene.World.Construction.Connections);
+        machine.ReleaseAcknowledgement();
+        Frame(scene);
+        Press(scene, SocketAt(scene, 3, "Tie"));
+        Assert.Equal([(1ul, 2ul), (2ul, 3ul)], Legs(scene));
+        Assert.Empty(Undo(scene));
+        Assert.Empty(scene.World.Construction.Connections);
     });
 
     /// <summary>S5. failure: what is laid is lost with the hand, a rope that ends at a pulley holds a weight, or nothing goes on from there.</summary>

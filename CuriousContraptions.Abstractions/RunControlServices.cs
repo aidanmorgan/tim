@@ -6,8 +6,6 @@ namespace CuriousContraptions.Gpu;
 public interface IRunControlServices
 {
     RunControlValueKind ValueKind(RunControlLane lane);
-    bool Resolves(RunControlRow row, IPhysicsSceneDeclaration physics);
-    bool BoundsAdmitted(RunControlRow row);
     bool WithinBounds(RunControlRow row, RunControlValue value);
     bool TakesCoordinate(RunControlLane lane);
     int Slot(IPhysicsSceneDeclaration physics, RunControlLane lane, GpuBodyId owner, ElectricalSourceId source = default, RevoluteConstraintId joint = default);

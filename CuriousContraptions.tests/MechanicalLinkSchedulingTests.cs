@@ -46,7 +46,7 @@ public sealed partial class MechanicalLinkPresentationTests
     [Fact]
     public async Task EveryInstallationStartsWithItsOwnBelts()
     {
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        await using var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         ulong Tick(MechanicalLinkGeometry belt) => belt.Moment.Ordinal / session.Schedule.Settings.PhysicalStepsPerCommit;
         MechanicalLinkGeometry Belt()
         {

@@ -43,11 +43,11 @@ dotnet_diagnostic.VSTHRD114.severity = warning
 dotnet_diagnostic.VSTHRD115.severity = warning
 dotnet_diagnostic.VSTHRD116.severity = warning
 dotnet_diagnostic.VSTHRD117.severity = warning
+# A wait that blocks a thread. A Task whose IsCompleted was asked first does not block.
+dotnet_diagnostic.VSTHRD002.severity = warning
+# A Task that nobody keeps. The lint rule no-dropped-task refuses the same behind a discard.
+dotnet_diagnostic.VSTHRD110.severity = warning
 # The package switches most of its rules on by itself, so each one that stays off needs a line.
-# These two go on when their findings are repaired; some are in files that other lanes are changing (spec-csharp-async-rules.md).
-# VSTHRD002: a wait that blocks a thread. VSTHRD110: a Task that nobody keeps.
-dotnet_diagnostic.VSTHRD002.severity = none
-dotnet_diagnostic.VSTHRD110.severity = none
 # Off: it asks for ConfigureAwait, which chooses where the rest of a method runs. The game's code must go on where it began: Godot's
 # main thread, or the browser's single thread. The console tools have no such context, so there it changes nothing.
 dotnet_diagnostic.VSTHRD111.severity = none
@@ -252,7 +252,7 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Machine
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)
 
 # The page's outermost tasks (Story 9R.0c). Each is exactly one catch-all that passes the exception to HandlerFailed, the
-# logged and shown boundary, so a press or a start whose task nobody awaits still reports its failure. ServeAsync is the same boundary for everything that waits in the line of building, and ServeWishesAsync for
+# logged and shown boundary, so a press or a start whose task nobody awaits still reports its failure. ServeAsync is the same boundary for everything that waits in the line of building, and ServeWishAsync for
 # every command of the machine. Each body classifies its own failures; a command of the machine is classified by the SendYAsync
 # method that sends it (ui/WorkshopRunCommands.cs chooses which). A typed refusal goes to stdout and the status line, and
 # anything else is a fault logged once to stderr (WorkshopUiFailure.Report or WorkshopDiagnostics.Fault).
@@ -261,9 +261,9 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Worksho
 [ui/WorkshopConfiguration.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection,CuriousContraptions.NumberRow)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)
 [ui/WorkshopPresses.cs]
-dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync
+dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync(CuriousContraptions.Workshop.Press)
 [ui/WorkshopRunCommands.cs]
-dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync
+dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishAsync(CuriousContraptions.RunWish)
 [ui/WorkshopConnections.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)
 [ui/WorkshopGpu.cs]

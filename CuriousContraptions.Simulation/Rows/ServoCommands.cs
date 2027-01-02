@@ -29,7 +29,7 @@ internal static class ServoCommands
             new(joint.B.Position, joint.B.Rotation, joint.B.CentreOfMass), new(joint.Pa, joint.Qa), new(joint.Pb, joint.Qb),
             joint.Lower, joint.Upper, rows);
         var axial = rows[(int)PrismaticRowKind.Spring];
-        return new() { La = axial.LinearA, Lb = axial.LinearB, Aa = axial.AngularA, Ab = axial.AngularB, Error = axial.Error };
+        return new() { La = axial.LinearA, Lb = axial.LinearB, Aa = axial.AngularA, Ab = axial.AngularB };
     }
 
     /// <summary>L8's committed drive observation: an active drive commanded to move but at rest along its axis is <c>Blocked</c> when a

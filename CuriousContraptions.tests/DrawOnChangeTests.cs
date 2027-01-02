@@ -293,6 +293,26 @@ public sealed partial class PalettePlacementTests
         .Where(mesh => mesh.IsVisibleInTree() && mesh.Mesh is SphereMesh or BoxMesh or CylinderMesh { TopRadius: 0 })
         .Select(mesh => (mesh.GlobalPosition, mesh.Scale))];
 
+    /// <summary>The tips of the arrows say what a drag does: a cone moves the part, a block stretches it. failure: after Resize the arrows that
+    /// move the part keep their blocks, or the arrows that stretch it are cones.</summary>
+    [Fact]
+    public void TheArrowsHaveConesToMoveAndBlocksToResize() => OnADrawnBench((scene, parts) =>
+    {
+        var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+        Assert.Empty(Select(scene, parts.Wall));
+        Action(scene, "Rotate mode");
+
+        Assert.Equal((typeof(CylinderMesh), typeof(BoxMesh), typeof(CylinderMesh)), (TipsAfter("Move mode"), TipsAfter("Resize mode"), TipsAfter("Move mode")));
+
+        Type TipsAfter(string mode)
+        {
+            Action(scene, mode);
+            Settle(scene);
+            return Assert.Single(gizmo.GetChildren().OfType<MeshInstance3D>()
+                .Where(mesh => mesh.IsVisibleInTree() && mesh.Mesh is BoxMesh or CylinderMesh { TopRadius: 0 }).Select(mesh => mesh.Mesh.GetType()).Distinct());
+        }
+    });
+
     /// <summary>A detector is pulled along between two pipes. failure: the gold ring stays at the mouth of the first pipe, or stays when no mouth
     /// is near.</summary>
     [Fact]

@@ -7,7 +7,6 @@ namespace CuriousContraptions.Simulation.Rows;
 /// activity and bound side (its warm state for the next substep). Reused by its kernel between calls.</summary>
 internal sealed class KernelResult
 {
-    public int RowCount, BodyCount;
     public float[] Lambda = [];
     public RowStatus[] Status = [];
     public bool[] FinalActive = [];
@@ -18,7 +17,6 @@ internal sealed class KernelResult
     public bool HasReSolve;
     /// <summary>A non-finite input or result discarded the pass: no velocity change, every admitted row <see cref="RowStatus.Discarded"/>.</summary>
     public bool Discarded;
-    public int AdmittedRows;
     /// <summary>The rows the sweep looked at to gather its blocks: each sweep row once, however large the island is.</summary>
     public int BlockVisits;
     /// <summary>The largest position error |C| over the rows of a dependent equality set whose targets conflicted (Solver Annex,
@@ -32,12 +30,11 @@ internal sealed class KernelResult
 
     internal void Begin(int rows, int bodies)
     {
-        RowCount = rows; BodyCount = bodies;
         Grow(ref Lambda, rows); Grow(ref Status, rows); Grow(ref FinalActive, rows); Grow(ref FinalSide, rows);
         Grow(ref DeltaVelocity, bodies); Grow(ref DeltaSpin, bodies);
         Array.Clear(Lambda, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(FinalActive, 0, rows); Array.Clear(FinalSide, 0, rows);
         Array.Clear(DeltaVelocity, 0, bodies); Array.Clear(DeltaSpin, 0, bodies);
-        FirstSolve = ExactSolveEnd.Converged; ReSolve = ExactSolveEnd.Converged; HasReSolve = false; Discarded = false; AdmittedRows = 0; BlockVisits = 0;
+        FirstSolve = ExactSolveEnd.Converged; ReSolve = ExactSolveEnd.Converged; HasReSolve = false; Discarded = false; BlockVisits = 0;
         ResidualMetres = 0f; ResidualRadians = 0f;
     }
 
@@ -126,7 +123,6 @@ internal sealed partial class IslandKernel
                 _admitted[r] = false;
             _exactIndex[r] = -1;
             if (!_admitted[r]) continue;
-            _result.AdmittedRows++;
             if (IsSweepRow(view, r)) sweepRows++;
             else _exactIndex[r] = exactRows++;
         }
@@ -381,8 +377,6 @@ internal sealed partial class IslandKernel
             }
         return s;
     }
-
-    private static float Mobility(RowView view, int r) => Coupling(view, r, r);
 
     /// <summary>Adds M⁻¹·J_rᵀ·<paramref name="impulse"/> to the velocities.</summary>
     internal static void Apply(RowView view, int r, float impulse, Vector3[] v, Vector3[] w)

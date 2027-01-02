@@ -22,6 +22,10 @@ For all C#, also in `tools/` and the tests. The files for the engine, the interf
 **Text from outside**
 - Turn an argument, a file name or a program's output into an enum, a typed ID or a record in the method that reads it. Everything behind that method takes the type.
 
+**What C# makes for Godot**
+- C# holds a style, mesh, material, font, texture or input event that it makes until the call that hands it over has returned: a field for what is exchanged while playing, `using var` for the rest.
+- The binding keeps nothing alive during the call. Without an owner the garbage collector can free the resource in that moment, and the program ends with code 139.
+
 **When the build refuses something**
 - Repair the cause, also when that means changing many callers. Write no `#pragma`, no `SuppressMessage`, and no cast or discard that only silences.
 - If the analyzer is wrong, show it with one real line of ours and propose to turn the rule off for everybody, with that line as the reason in `.editorconfig`.

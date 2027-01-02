@@ -9,7 +9,7 @@ namespace CuriousContraptions.Gpu;
 public static partial class PhysicsGpuAbi
 {
     /// <summary>One collider-list row: the collider slot U32, then padding.</summary>
-    public const int ContactRowColliderBytes = 16, ContactRowColliderSlotOffset = 0, ContactRowColliderPaddingOffset = 4;
+    public const int ContactRowColliderBytes = 16, ContactRowColliderSlotOffset = 0;
 
     // Integrity observer record (IntegrityObserverBytes): identity U64, owner body slot, collider-list start and count, f32 threshold
     // (N·s) and minimum approach (m/s), and its IntegrityRepeat; then the committed state: phase, the first occurrence's ordinal and

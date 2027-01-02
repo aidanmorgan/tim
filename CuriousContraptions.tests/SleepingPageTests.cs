@@ -25,7 +25,7 @@ public sealed class SleepingPageTests
 
     private static async Task<WorkshopActivationAnimationTests.NativeClient> RunningAsleep()
     {
-        var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         Assert.True((await transport.Client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
         await transport.AdvanceWithoutDelivery(Asleep);
@@ -42,7 +42,7 @@ public sealed class SleepingPageTests
     [Fact]
     public async Task PauseAfterLostTicksStopsAtTheTickItNamesAndTheRunGoesOn()
     {
-        using var transport = await RunningAsleep();
+        await using var transport = await RunningAsleep();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Pause)).Applicable);
         Assert.Equal(WorkshopSimulationPhase.Paused, Shown(transport).Phase);
@@ -57,7 +57,7 @@ public sealed class SleepingPageTests
     [Fact]
     public async Task ResetAfterLostTicksOpensTheMachineAndTheNextRunIsHeard()
     {
-        using var transport = await RunningAsleep();
+        await using var transport = await RunningAsleep();
         var client = transport.Client;
         var ended = client.Epoch;
         Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
@@ -82,7 +82,7 @@ public sealed class SleepingPageTests
     [Fact]
     public async Task ARunThatEndsWhileThePageSleepsIsShownFinished()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
@@ -101,7 +101,7 @@ public sealed class SleepingPageTests
     [InlineData(WorkshopCommandOutcome.Faulted)]
     public async Task AFailedAttemptAfterLostTicksShowsTheLastGoodTick(WorkshopCommandOutcome outcome)
     {
-        using var transport = await RunningAsleep();
+        await using var transport = await RunningAsleep();
         transport.CorruptNextPhysicalCandidate = outcome == WorkshopCommandOutcome.Rejected
             ? _ => throw new WorkshopStorageException("Native tick storage refused.")
             : bytes => BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), ulong.MaxValue);
@@ -122,7 +122,7 @@ public sealed class SleepingPageTests
     /// <summary>A Weight on a rope whose machine runs, and a page that draws it a little behind the newest tick.</summary>
     internal static async Task<WorkshopActivationAnimationTests.NativeClient> Drawn()
     {
-        var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, 0f, 0f, 0f, 0f, 1f);
         var rope = new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, WeightTests.Placed(2, 0, 2.4f, 0, 4f)), Connections: new(rope)));
@@ -144,7 +144,7 @@ public sealed class SleepingPageTests
     [InlineData(41)]
     public async Task ACutIsShownByThePictureThatPassedOverItsTick(int passedOver)
     {
-        using var transport = await Drawn();
+        await using var transport = await Drawn();
         var span = Assert.Single(transport.Committed.Presentation.Ropes.ToArray()).Id;
         Assert.Equal(WorkshopCommandOutcome.Applied, (await transport.Client.Execute(WorkshopCommandKind.CutRope, cut: span)).Response.Result.Outcome);
         await transport.AdvanceWithoutDelivery();
@@ -168,7 +168,7 @@ public sealed class SleepingPageTests
     [InlineData(WorkshopSimulationPhase.Faulted)]
     public async Task TheShownStateIsThatOfAStandingMachineOnlyAtItsLastTick(WorkshopSimulationPhase end)
     {
-        using var transport = await Drawn();
+        await using var transport = await Drawn();
         var last = transport.Committed.Tick.Value;
         while (transport.Client.TryRead(out _)) { }
         if (end == WorkshopSimulationPhase.Paused) Assert.True((await transport.Client.Execute(WorkshopCommandKind.Pause)).Applicable);

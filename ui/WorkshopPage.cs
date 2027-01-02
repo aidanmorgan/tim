@@ -167,7 +167,7 @@ public partial class Workshop
     private static Label BesideRun(string words)
     {
         var label = Text(words, 14, Navy);
-        var ground = HintGround();
+        using var ground = HintGround();
         ground.ContentMarginLeft = ground.ContentMarginRight = 8; // The whole row has room on a narrow page.
         label.AddThemeStyleboxOverride("normal", ground);
         label.SizeFlagsVertical =Control.SizeFlags.ShrinkCenter; // Its ground is no taller than its words.

@@ -222,12 +222,8 @@ public sealed partial class WireEnumMirrorTests
     // its world rows: the activation network evaluates orientation sensor rows, and a numerical failure is raised as an exception there.
     private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationSources.cs","engine/gpu/PhysicsNumericalException.cs"];
 
-    // The canonical body codec's own files: its static codec, the runtime codec interface and the Core adapter that exposes it.
-    private static readonly string[] CanonicalBodyCodecFiles =
-    [
-        "engine/gpu/CanonicalBodyCodec.cs", "CuriousContraptions.Abstractions/RuntimeCodecs.cs",
-        "CuriousContraptions.Core/CoreCanonicalBodyCodec.cs", "CuriousContraptions.Core/CoreRuntimeCodecs.cs",
-    ];
+    // The canonical body codec: no production code calls it, so its own file is the only one that may name it.
+    private const string CanonicalBodyCodecFile = "engine/gpu/CanonicalBodyCodec.cs";
 
     private static readonly Lazy<SourceFile[]> Sources = new(LoadProductionSources);
 

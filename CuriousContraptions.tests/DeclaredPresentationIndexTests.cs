@@ -15,7 +15,7 @@ public sealed class DeclaredPresentationIndexTests
 
     private static async Task<WorkshopActivationAnimationTests.NativeClient> Bench(int parts)
     {
-        var session = new WorkshopActivationAnimationTests.NativeClient();
+        var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         await Install(session, [.. Enumerable.Range(1, parts).Select(id => Battery(new((ulong)id)))]);
         return session;
     }
@@ -48,7 +48,7 @@ public sealed class DeclaredPresentationIndexTests
     [InlineData(16)]
     public async Task AFrameVisitsEachAnimatedValueOnceHoweverManyPartsThereAre(int count)
     {
-        using var session = await Bench(count);
+        await using var session = await Bench(count);
         var tracks = session.InstalledScene.Presentation;
         var parts = tracks.Select(track => track.Owner).Distinct().ToArray();
         Assert.Equal(count, parts.Length);
@@ -64,7 +64,7 @@ public sealed class DeclaredPresentationIndexTests
     [Fact]
     public async Task AHiddenPartStopsAndResumesWhileItsNeighbourGoesOn()
     {
-        using var session = await Bench(2);
+        await using var session = await Bench(2);
         GpuBodyId[] parts = [First, Second];
         Animate(session, new(4), (First, .25f), (Second, .5f));
         Assert.Equal((Second, .5f), Pair(Assert.Single(Draw(session, new(4), parts, hidden: First))));
@@ -90,7 +90,7 @@ public sealed class DeclaredPresentationIndexTests
     [Fact]
     public async Task PartsHiddenTogetherAreEachToldToTheWorker()
     {
-        using var session = await Bench(3);
+        await using var session = await Bench(3);
         GpuBodyId[] parts = [First, Second, Third];
         // The worker takes one control at a time.
         for (var told = 0; told < 4; told++)
@@ -139,7 +139,7 @@ public sealed class DeclaredPresentationIndexTests
     [InlineData(WorkshopCommandKind.ConfigureCadence, true)]
     public async Task APartHiddenBeforeACommandMovesAgainWhenItIsShownAfterIt(WorkshopCommandKind command, bool frameBetween)
     {
-        using var session = await Bench(1);
+        await using var session = await Bench(1);
         if (command is WorkshopCommandKind.Pause or WorkshopCommandKind.Reset) await Apply(session, WorkshopCommandKind.Run);
         ShowAndAnswer(session, shown: false);
         await Apply(session, command);
@@ -160,7 +160,7 @@ public sealed class DeclaredPresentationIndexTests
     [InlineData(WorkshopCommandKind.Reset, AnimationOutputKind.Rejected)]
     public async Task AChangeThatReachesTheWorkerAfterACommandLeavesThePartRight(WorkshopCommandKind command, AnimationOutputKind answer)
     {
-        using var session = await Bench(1);
+        await using var session = await Bench(1);
         if (command != WorkshopCommandKind.Run) await Apply(session, WorkshopCommandKind.Run);
         session.Client.SetDeclaredVisible(First, false);
         await Apply(session, command);
@@ -172,7 +172,7 @@ public sealed class DeclaredPresentationIndexTests
     [Fact]
     public async Task EachInstalledMachineDrawsItsOwnPartsAndNoEarlierOnes()
     {
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        await using var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         GpuBodyId[] everyPart = [First, Second, Third];
         // Added, removed, brought back by Undo or Load, in another order.
         foreach (var installed in new GpuBodyId[][] { [First], [First, Second, Third], [First, Third], [], [Third, Second, First] })

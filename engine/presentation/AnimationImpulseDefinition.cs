@@ -11,7 +11,6 @@ internal sealed class AnimationImpulseState
     private enum OccurrencePhase { Pending, Playing }
     private struct Occurrence
     {
-        public AnimationOccurrenceId Id;
         public PhysicalTime OccurredAt,Started;
         public AnimationStrength Strength;
         public bool HasPresented;
@@ -71,7 +70,7 @@ internal sealed class AnimationImpulseState
     {
         ValidateAdmission(id,strength);
         Reserve(1);
-        _occurrences[_count++]=new(){Id=id,Strength=strength,OccurredAt=occurredAt,Phase=OccurrencePhase.Pending};
+        _occurrences[_count++]=new(){Strength=strength,OccurredAt=occurredAt,Phase=OccurrencePhase.Pending};
         _lastOccurrence=id;_pending++;_accepted++;_highWaterMark=Math.Max(_highWaterMark,_count);
     }
     public void ValidateAdvance(PhysicalTime time,bool visible)

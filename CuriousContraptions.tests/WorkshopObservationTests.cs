@@ -17,7 +17,7 @@ public sealed class WorkshopObservationTests
     [InlineData(false, true)]
     public async Task LateCaptureResolvesItsOriginalAuthoredSceneAfterCadenceAndLaterEdits(bool delayRunAcknowledgement, bool earlyMalformed)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         var original = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(2),
             WorkshopCadenceSettings.Default(), new(1), new(.45f));
@@ -83,7 +83,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task MissingOrForeignCaptureAssociationRetiresOnlyObservation(bool foreignSession)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         var original = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 6, 0, 0, 0, 0, 1)));
@@ -163,7 +163,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task SupersededUncapturedEditsReleaseTheirSourcesWhileCurrentSceneRemainsUsable()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var port = client.Observation;
         var source = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
@@ -183,7 +183,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task QueriesFollowCommittedRunPauseStepAndResetWithoutConsumingTheUi()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         var construction = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(2),
             WorkshopCadenceSettings.Default(), new(1), new(1f));
@@ -235,7 +235,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task RejectedCommandsPreserveTheQueryAndReceiptGrowthPreservesEveryCompletion()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         var before = port.Query(port.Session, WorkshopObservationQuery.Committed).Value;
         for (var i = 0; i < 70; i++)
@@ -261,7 +261,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ADelayedLowerSequenceRemainsVisibleAfterTheLaterReceiptWasRead()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         var initial = port.Receipts(port.Session, default).Value![^1].Ordinal;
         transport.HoldNextAcknowledgement = true;
@@ -288,7 +288,7 @@ public sealed class WorkshopObservationTests
     [InlineData(BadAcknowledgement.MemoryCarriage)]
     public async Task MalformedAcknowledgementRetainsOnlyItsOwnLease(BadAcknowledgement bad)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         if (bad == BadAcknowledgement.MemoryCarriage)
         {
@@ -334,7 +334,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task ConstructionAcknowledgementRequiresItsMatchingScheduleCommit(bool otherCommit)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var initial = ReceiptAfter(client);
         var incumbent = Committed(client);
@@ -377,7 +377,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task OwnedConfigurePrepareRequiresTheInstalledBuildingPredecessor(bool paused)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         if (paused) Assert.True((await client.Execute(WorkshopCommandKind.Pause)).Applicable);
@@ -416,7 +416,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task HeldConstructFaultPrecedesAnOtherwiseAdmissibleBuildingConfigure()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var earlierReceipt = ReceiptAfter(client);
@@ -462,12 +462,12 @@ public sealed class WorkshopObservationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InitializeCanReportItsActualFaultBeforeAnySeedIsInstalled(bool unownedDrive)
+    public async Task InitializeCanReportItsActualFaultBeforeAnySeedIsInstalled(bool unownedDrive)
     {
         WorkshopResponse? formed = null;
         var journal = new WorkshopDiagnostics();
         WorkshopActivationAnimationTests.NativeClient? transport = null;
-        void Start() => _ = new WorkshopActivationAnimationTests.NativeClient(diagnostics: journal, configureTransport: native =>
+        Task Start() => WorkshopActivationAnimationTests.NativeClient.CreateAsync(diagnostics: journal, configureTransport: native =>
         {
             transport = native;
             native.OnTerminal = response => formed = response;
@@ -477,12 +477,12 @@ public sealed class WorkshopObservationTests
         });
         if (unownedDrive)
         {
-            Assert.Equal(WireFaultReason.OutOfRange, Assert.Throws<WireFaultException>(Start).Reason);
+            Assert.Equal(WireFaultReason.OutOfRange, (await Assert.ThrowsAsync<WireFaultException>(Start)).Reason);
             Assert.Empty(transport!.CompletedAcknowledgements);
         }
         else
         {
-            Assert.Equal("The WebGPU simulation worker could not initialize.", Assert.Throws<InvalidOperationException>(Start).Message);
+            Assert.Equal("The WebGPU simulation worker could not initialize.", (await Assert.ThrowsAsync<InvalidOperationException>(Start)).Message);
             Assert.Equal(Assert.IsType<WorkshopResponse>(formed).Sequence, Assert.Single(transport!.CompletedAcknowledgements));
         }
         var response = Assert.IsType<WorkshopResponse>(formed);
@@ -524,7 +524,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task StepAtTheRunLimitCannotHaveProducedAnInvalidReadFault()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = transport.Schedule.Settings with { Simulation = SimulationCadence.Hz60 };
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings)).Applicable);
@@ -551,7 +551,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task PlaybackOperationExhaustionKeepsItsRunningPhaseAndReadOrder()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(initialOperation: new(ulong.MaxValue - 2));
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var reserved = 0;
@@ -616,7 +616,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ImpossibleSaveFaultRefusesWithoutPublishingOrCompletingItsOwnLease()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var prior = ReceiptAfter(client);
@@ -639,7 +639,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AFaultedAnswerMustNameTheNewestTickThePageHas()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
@@ -667,7 +667,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AnAnswerThatSaysTheResetFailedAfterALostTickStopsAtThatTick()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
@@ -687,7 +687,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task NonInstallingAppliedMustOwnItsOriginalRoute(bool forged)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var memory = (await client.Execute(WorkshopCommandKind.ObserveMemory)).Response.Memory;
         Assert.NotNull(memory);
@@ -728,7 +728,8 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task FutureReadCannotInstallWorkshopTopology()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldPreparation = true };
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+        transport.HoldPreparation = true;
         var client = transport.Client;
         var incumbent = Committed(client);
         WorkshopResponse terminal = default;
@@ -755,7 +756,7 @@ public sealed class WorkshopObservationTests
     public async Task InitialCommitOwnsTheFirstPhysicalRead()
     {
         var checkedBeforeCommit = false;
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(configureTransport: driver =>
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(configureTransport: driver =>
         {
             driver.BeforePrepareEndpoint = (endpoint, transition) =>
             {
@@ -786,7 +787,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ReadOwnershipAndResultAreCheckedWithoutAnEmbeddedScene()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var battery = PlacedParts.Battery(new(12), 3, 4, 0);
         var scene = Scene(new(2), new(18));
@@ -840,7 +841,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task EachPublicationOfTheSessionIsTakenOnceAndInOrder()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.AdvanceWithoutDelivery();
@@ -885,7 +886,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task RunningOperationExhaustionPublishesTheWorkerRefusalWithoutRestamping()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(initialOperation: new(ulong.MaxValue - 2));
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var seed = Committed(client);
@@ -907,7 +908,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task OrdinaryReadsCannotOpenOrCompleteInstalledPlayback()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var building = Committed(client);
         var start = AsRead(building) with { Phase = WorkshopSimulationPhase.Running };
@@ -949,7 +950,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task IdenticalAcknowledgementReadRequiresItsAdmittedSchedule()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True(client.TryRead(out var seeded));
         var valid = await client.Execute(WorkshopCommandKind.Resume);
@@ -970,7 +971,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task LateAcknowledgementHistoryRefusalDoesNotPublishOrComplete()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True(client.TryRead(out var seeded));
         var initial = ReceiptAfter(client);
@@ -993,7 +994,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ARunningMachineAdmitsAnEarlierAnswer()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
@@ -1040,7 +1041,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AnAppliedHeldAcknowledgementKeepsItsOwnResultAcrossResetAndConstruct()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         transport.HoldNextAcknowledgement = true;
         var construct = client.Execute(WorkshopCommandKind.Construct, Scene(new(2), new(18)));
@@ -1084,7 +1085,7 @@ public sealed class WorkshopObservationTests
     [InlineData(HeldOwner.OtherCompiledRead)]
     public async Task HeldAcknowledgementUsesTheReadOwnerAtArrival(HeldOwner owner)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var s0 = (await transport.Construct(Scene(new(2), new(20)))).Response;
         transport.HoldPreparation = true;
@@ -1131,7 +1132,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ScheduleCommitUsesItsPreparedCommandAndAuthoredScene()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Scene(new(2), new(22));
         await transport.Construct(incumbent);
@@ -1156,7 +1157,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AutonomousCompletionKeepsItsIncumbentSceneWhileAProposalWaits()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
         await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
@@ -1192,7 +1193,7 @@ public sealed class WorkshopObservationTests
     public async Task AnotherPreparedCommandCannotPublishAClaimedInvalidReadFault(
         WorkshopCommandKind installing, WorkshopCommandKind neighbor, bool forge)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         if (installing == WorkshopCommandKind.Pause) Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         var prior = ReceiptAfter(client);
@@ -1245,7 +1246,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task PreparedCommandRejectsEarlyAcknowledgementAndMatchingAbortAllowsLaterInstall(bool inject)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var initial = ReceiptAfter(client);
         var incumbent = Committed(client);
@@ -1292,7 +1293,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task CancelledCandidateNeverDelaysTheNextInstall()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
         var cadence = await CancelHeld(WorkshopCommandKind.ConfigureCadence, settings);
@@ -1322,7 +1323,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task CancelledResetLeavesTheRunToCompleteAutonomously()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
         await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
@@ -1356,7 +1357,7 @@ public sealed class WorkshopObservationTests
     [InlineData(InstalledReply.WrongPhase)]
     public async Task CommittedCommandAcceptsOnlyItsCoherentAppliedAcknowledgement(InstalledReply variant)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var initial = ReceiptAfter(client);
         transport.TransformNextAcknowledgement = response => Encode(variant switch
@@ -1398,7 +1399,7 @@ public sealed class WorkshopObservationTests
     [InlineData(RunProgress.InsufficientAuthority)]
     public async Task CommittedRunAcknowledgementCanCarryLaterProgressUnderItsOwnSchedule(RunProgress progress)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(1);
@@ -1453,7 +1454,7 @@ public sealed class WorkshopObservationTests
     [InlineData(OrdinaryProgress.ExtraAuthority, true)]
     public async Task ReadAndNonInstallingAcknowledgementShareScheduleProgress(OrdinaryProgress fault, bool acknowledgement)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var seed = (await client.Execute(WorkshopCommandKind.Run)).Response.Read;
         var owner = Committed(client);
@@ -1518,7 +1519,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task StepAcknowledgementCannotInventAnotherPhysicalCommit(bool changed)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         await client.Execute(WorkshopCommandKind.Pause);
@@ -1549,7 +1550,7 @@ public sealed class WorkshopObservationTests
     [InlineData(2)]
     public async Task AppliedSaveMustOwnExactlyItsNextRevision(int progress)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var prior = Committed(client);
         var receipt = ReceiptAfter(client);
@@ -1584,11 +1585,11 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task StoppedAcknowledgementCannotLeaveItsAdmittedAnchor()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var offAnchor = await transport.AdvanceWithoutDelivery();
-        using var paused = new WorkshopActivationAnimationTests.NativeClient();
+        await using var paused = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var subject = paused.Client;
         await subject.Execute(WorkshopCommandKind.Run);
         var pause = await subject.Execute(WorkshopCommandKind.Pause);
@@ -1611,7 +1612,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task SaveCannotPublishRunningUnderABuildingSchedule(bool nonNoneReason)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var initial = ReceiptAfter(client);
         transport.TransformNextAcknowledgement = response => Encode(nonNoneReason
@@ -1636,7 +1637,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task TransientWorkerRefusalsRetainTheirResultsWithoutChangingInstalledPlayback(bool stale)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         if (stale) await transport.AdvanceWithoutDelivery();
@@ -1660,7 +1661,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ResetAcknowledgementUsesOrderAtCommitAfterDrainingAnOlderRead()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(1);
@@ -1691,7 +1692,7 @@ public sealed class WorkshopObservationTests
     [InlineData(FaultNeighbour.AlreadyCommitted)]
     public async Task CommandsSentDuringAFailedTickAreRefusedOnceTheFaultIsShown(FaultNeighbour neighbour)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var running = Committed(client);
@@ -1769,7 +1770,7 @@ public sealed class WorkshopObservationTests
     [InlineData(WorkshopRejection.Capacity)]
     public async Task ExactCancellationOwnsOnlyTheTargetsCancelledReply(WorkshopRejection substituted)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var prepared = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var incumbent = Committed(client);
@@ -1814,7 +1815,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task UnsolicitedCancellationCannotSettleAnUnmarkedLease()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var before = Committed(client);
         var receipt = ReceiptAfter(client);
@@ -1846,7 +1847,7 @@ public sealed class WorkshopObservationTests
     [InlineData(CancelExhaustionForgery.MaximumAuthorityFault, true)]
     public async Task CancelExhaustionRequiresTheExactLiveOriginalTargetWithoutAbortingIt(CancelExhaustionForgery forgery, bool beforePrepare)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(initialOperation: new(ulong.MaxValue - 2));
         var heldCandidate = beforePrepare ? null : transport.HoldPreparedCandidate();
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1904,7 +1905,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ExactOuterTerminalSettlesTargetEvenWhenItsPayloadRefuses()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var before = Committed(client);
         var prior = ReceiptAfter(client);
@@ -1946,7 +1947,7 @@ public sealed class WorkshopObservationTests
     [InlineData(false, true, true)]
     public async Task AbortAfterCancelSendCannotSettleItsOwnTarget(bool forgedCancel, bool earlyTarget, bool consumedEarly)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var before = Committed(client);
@@ -2042,7 +2043,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task FailedEarlyAuthoredLeaseKeepsOwnershipUntilRealCommitOrRetirement(bool retire)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var initial = Committed(client);
@@ -2087,7 +2088,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task DiagnosticCallbackKeepsAnExactPreparedCommandLive()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var owed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var pending = client.Execute(WorkshopCommandKind.Construct, Scene(new(2), new(27)));
@@ -2109,7 +2110,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task AbortBeforeCancelSendAllowsOnlyTheExactRefusal(bool forgedApplied)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var before = Committed(client);
         var prior = ReceiptAfter(client);
@@ -2171,7 +2172,7 @@ public sealed class WorkshopObservationTests
     [InlineData(WorkshopCommandKind.Dispose, WorkshopCommandOutcome.Superseded, WorkshopRejection.None)]
     public async Task ImpossibleControlOutcomeCannotOpenItsLease(WorkshopCommandKind kind, WorkshopCommandOutcome outcome, WorkshopRejection reason)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var receipt = ReceiptAfter(client);
@@ -2204,7 +2205,8 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task StaleDisposeCannotClaimAnAppliedResult()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldPreparation = true };
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+        transport.HoldPreparation = true;
         var client = transport.Client;
         var before = Committed(client);
         var receipt = ReceiptAfter(client);
@@ -2246,7 +2248,7 @@ public sealed class WorkshopObservationTests
     [InlineData(WorkshopRejection.StaleGeneration)]
     public async Task ARefusalCannotBeTheFirstToTellOfAFault(WorkshopRejection reason)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         transport.TransformNextAcknowledgement = actual =>
@@ -2273,7 +2275,7 @@ public sealed class WorkshopObservationTests
     [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.StaleGeneration, ControlRefusalTiming.Faulted)]
     public async Task ImpossibleControlRefusalKeepsItsExactLease(WorkshopCommandKind kind, WorkshopRejection forged, ControlRefusalTiming timing)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var run = await client.Execute(WorkshopCommandKind.Run);
         var incumbent = Committed(client);
@@ -2331,7 +2333,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task SuccessfulPausePreparesOnlyAfterTheIncumbentTickPublishes()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(PlacedParts.Battery(new(12), 3, 4, 0))));
         await client.Execute(WorkshopCommandKind.Run);
@@ -2446,7 +2448,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task IncumbentPublicationFailureRetiresDrainingPauseBeforePrepareOrAcknowledgement()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var running = Committed(client);
@@ -2496,7 +2498,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task CurrentRunScheduleFailureUsesTheSameTerminalBoundary()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(1);
@@ -2529,7 +2531,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task ResetUsesTheExactOrderedAuthorityOfHeldSaveOrCancel(bool cancel)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var before = ReceiptAfter(client);
@@ -2575,7 +2577,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task ResetCannotBorrowAuthorityFromInvalidOrRejectedHeldReply(bool malformed)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var receipt = ReceiptAfter(client);
@@ -2611,7 +2613,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task ForgedWriterOrStoppedResetAcknowledgementCannotAdvanceAuthority(bool cancel)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var current = Committed(client);
         var before = ReceiptAfter(client);
@@ -2656,7 +2658,7 @@ public sealed class WorkshopObservationTests
     [InlineData(AbortDefect.Reserved)]
     public async Task AppliedCancelCannotCreditAuthorityBeforeItsLivePrepareAborts(AbortDefect defect)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var delayed = transport.HoldPreparedCandidate();
         var client = transport.Client;
         var incumbent = Committed(client);
@@ -2702,7 +2704,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AppliedCancelCannotTargetALaterLease()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var original = ReceiptAfter(client);
@@ -2742,7 +2744,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task GenuineCancelBeforeOrAfterPrepareDisqualifiesTheOriginalInstallation(bool prepared)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var delayStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2823,7 +2825,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ARunSentAfterTheAnswerToSaveCameIsNotStale()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var before = Committed(client).Read.Revision;
         var arrival = new TaskCompletionSource();
@@ -2844,7 +2846,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task SaveMakesARunThatWasSentBeforeItsAnswerCameStale()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var incumbent = Committed(client);
         var prior = ReceiptAfter(client);
@@ -2889,7 +2891,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AlreadyArrivedTargetCannotGiveAppliedCancelAnAuthorityCredit()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var incumbent = Committed(client);
@@ -2928,7 +2930,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task HeldPauseAcknowledgementCannotClearAFaultThatFollowsItsArrival()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         transport.HoldNextAcknowledgement = true;
@@ -2957,7 +2959,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task RelabelledMemoryAfterFaultCannotPublishPaused()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Pause)).Applicable);
@@ -2982,7 +2984,7 @@ public sealed class WorkshopObservationTests
     [InlineData(InvalidRunningResult.RejectedWithoutReason)]
     public async Task IncompatibleRunningAcknowledgementsKeepTheirLease(InvalidRunningResult invalid)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var before = Committed(client);
@@ -3016,7 +3018,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ObsoleteCancelCompletesItsOwnLeaseWhileResetPrepares()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var run = (await client.Execute(WorkshopCommandKind.Run)).Response;
         var obsolete = new WorkshopCommandIdentity(run.Sequence, run.Read.Epoch, run.Read.Revision, run.Cadence, run.Projection);
@@ -3047,7 +3049,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ActualStepFaultAndDisposalRetainTheirTerminalResults()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         await client.Execute(WorkshopCommandKind.Pause);
@@ -3080,9 +3082,9 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task PausedStepPrepareRefusesAnExactPauseImpostor()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
-        using var source = new WorkshopActivationAnimationTests.NativeClient();
+        await using var source = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         await source.Client.Execute(WorkshopCommandKind.Run);
         var skipped = await source.AdvanceWithoutDelivery(2);
         await client.Execute(WorkshopCommandKind.Run);
@@ -3120,7 +3122,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task CompletedStepKeepsItsCommandUntilItsCommitInstalls()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var trace = transport.EnableTrace();
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
@@ -3175,7 +3177,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task ResetOwnsTheConflictingCommandGuardUntilItsCommit(bool relabel)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var prior = ReceiptAfter(client);
         var before = Committed(client);
@@ -3225,7 +3227,8 @@ public sealed class WorkshopObservationTests
     [InlineData(true, false)]
     public async Task AnAnswerWithTheSameReadKeepsTheResetPresented(bool presentedBeforeAcknowledgement, bool reseedBeforePresentation)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient { HoldNextAcknowledgement = true };
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
+        transport.HoldNextAcknowledgement = true;
         var client = transport.Client;
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // The Reset terminal is held at ingress until the endpoint has been presented, as each case orders it.
@@ -3298,7 +3301,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AutonomousCompletionRequiresTheLastTickOfTheRun()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
         await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings);
@@ -3318,7 +3321,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task AutonomousCompletionRequiresExactTerminalContentAndAcceptsActualCancelAuthority()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 };
         var battery = PlacedParts.Battery(new(18), 3, 7, 0);
@@ -3393,7 +3396,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task SameSceneIdentityCannotAdmitDifferentCanonicalDeclarations()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var authored = Scene(new(2), new(18));
         var moved = Scene(new(2), new(18));
@@ -3431,7 +3434,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ActuatorReadsRequireDeclaredSlotsAndMotorPresence()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var hinge = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(22), 5f, 5f, 0f, 0, 0, 0, 1);
         var pusher = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("linear_pusher"), new(23), -5f, 5f, 0f, 0, 0, 0, 1);
@@ -3512,7 +3515,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ResetPrepareRequiresTheCanonicalAdmissionRead()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var scene = Scene(new(2), new(18));
         var battery = PlacedParts.Battery(new(12), 3, 4, 0);
@@ -3635,7 +3638,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task AnAnswerThatInstallsNothingNeitherCarriesNorNamesAScene(bool carries)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await transport.Construct(Scene(new(2), new(18)));
         var before = Committed(client);
@@ -3663,7 +3666,7 @@ public sealed class WorkshopObservationTests
     [InlineData(false)]
     public async Task SurfaceReadUsesInstalledSceneBeforePublication(bool missing)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await transport.Construct(SurfaceScene(new(1)));
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -3689,7 +3692,7 @@ public sealed class WorkshopObservationTests
     [InlineData(false)]
     public async Task MalformedSurfaceAcknowledgementIsRefusedAtOrderedArrival(bool missing)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         await transport.Construct(SurfaceScene(new(1)));
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
@@ -3740,7 +3743,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task HeldSurfaceAcknowledgementUsesItsCapturedScene(bool replaceFrame)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         GpuBodyId captured = new(1), replacement = new(2);
         await transport.Construct(SurfaceScene(captured));
@@ -3830,7 +3833,7 @@ public sealed class WorkshopObservationTests
     [InlineData(HeldStore.Drive, true)]
     public async Task HeldStoresRequireTheirDeclaredOwners(HeldStore store, bool foreign)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var motor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("motor"), new(13), 0, 4, 0, 0, 0, 0, 1,
             new([new(new("speed"), 6f), new(new("torque"), 20f)]));
@@ -3878,7 +3881,7 @@ public sealed class WorkshopObservationTests
     [InlineData(true)]
     public async Task HeldContactWorkReadRequiresItsProducingDeclaration(bool foreign)
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         static WorkshopConstruction SceneWithWork(ulong revision, ulong owner) =>
             new(new(revision), WorkshopCadenceSettings.Default(),
@@ -3940,9 +3943,9 @@ public sealed class WorkshopObservationTests
     private static byte[] Encode(WorkshopResponse response) => WorkshopWireFlatBuffers.EncodeResponse(response);
 
     [Fact]
-    public void ForeignUnknownClosedAndRetiredAccessHasTypedRefusals()
+    public async Task ForeignUnknownClosedAndRetiredAccessHasTypedRefusals()
     {
-        var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         Assert.Equal(WorkshopObservationRefusal.ForeignSession, port.Query(new(3, 4), WorkshopObservationQuery.Committed).Refusal);
         Assert.Equal(WorkshopObservationRefusal.UnknownQuery, port.Query(port.Session, (WorkshopObservationQuery)99).Refusal);
@@ -3954,7 +3957,7 @@ public sealed class WorkshopObservationTests
             Assert.Equal(WorkshopObservationRefusal.None, port.CloseEvents(cursor));
             Assert.Equal(WorkshopObservationRefusal.ClosedCursor, port.ReadEvents(cursor).Refusal);
         }
-        transport.Dispose();
+        await transport.DisposeAsync();
         Assert.Equal(WorkshopObservationRefusal.Retired, port.Query(port.Session, WorkshopObservationQuery.Committed).Refusal);
         Assert.Equal(WorkshopObservationRefusal.Retired, port.OpenEvents(port.Session).Refusal);
         Assert.NotNull(port.Terminal);
@@ -3962,9 +3965,9 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public void WorkerDiagnosticsAreDecodedBeforePublicationWithoutLosingFaultDetail()
+    public async Task WorkerDiagnosticsAreDecodedBeforePublicationWithoutLosingFaultDetail()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         Assert.Empty(port.Diagnostics(port.Session, default).Value!);
         WorkshopObservationOrdinal after = default;
@@ -3994,7 +3997,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task RealTraceCaptureCrossesTheTypedTransportAsDecodedBodiesAndTerminalStatus()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var construction = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(1f));
         await transport.Construct(construction);
         var port = transport.Client.Observation;
@@ -4029,7 +4032,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ForeignOrMalformedDiagnosticTransportRetiresOnlyObservationAndKeepsGameplayCommitted()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         var before = port.Query(port.Session, WorkshopObservationQuery.Committed).Value;
         var foreign = WorkshopWireFlatBuffers.EncodeObservations(new(new(9, 11), WorkshopRuntimeRole.Animation,
@@ -4049,7 +4052,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task TransportRetirementImmediatelyRefusesObservationAndKeepsTheFullTerminalExplanation()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         var cursor = port.OpenEvents(port.Session).Value;
         transport.RetireTransport("worker terminated: complete external reason");
@@ -4068,7 +4071,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ExplicitDisposalSettlesOnlyItsOwnAckWhenItOvertakesAnArrivedSave()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         transport.HoldNextDispatch = true;
         transport.HoldNextAcknowledgement = true;
@@ -4099,7 +4102,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task RetirementAfterArrivalPreservesTheExactUnresolvedLease()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         transport.HoldNextAcknowledgement = true;
@@ -4153,11 +4156,11 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public void EarlyDiscoveryHasNoTransportCursorUntilClientCreationCompletes()
+    public async Task EarlyDiscoveryHasNoTransportCursorUntilClientCreationCompletes()
     {
         var journal = new WorkshopDiagnostics();
         var port = new WorkshopObservation(RuntimeTestServices.Core, new(101, 206), journal);
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(port, journal, beforeReady: () =>
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(port, journal, beforeReady: () =>
             Assert.Equal(WorkshopObservationRefusal.NotCommitted, port.OpenEvents(port.Session).Refusal));
         Assert.Same(port, transport.Client.Observation);
         var opened = port.OpenEvents(port.Session);
@@ -4169,12 +4172,12 @@ public sealed class WorkshopObservationTests
     [InlineData(StartupFailure.Bootstrap)]
     [InlineData(StartupFailure.Qualification)]
     [InlineData(StartupFailure.Initialize)]
-    public void StartupFailureRetiresTheOriginalSessionWithReadableDetail(StartupFailure failure)
+    public async Task StartupFailureRetiresTheOriginalSessionWithReadableDetail(StartupFailure failure)
     {
         var diagnostics = new WorkshopDiagnostics();
         var port = new WorkshopObservation(RuntimeTestServices.Core, new(101, 206), diagnostics);
         Assert.Equal(WorkshopObservationRefusal.NotCommitted, port.Query(port.Session, WorkshopObservationQuery.Committed).Refusal);
-        var error = Record.Exception(() => new WorkshopActivationAnimationTests.NativeClient(port, diagnostics, failure));
+        var error = await Record.ExceptionAsync(() => WorkshopActivationAnimationTests.NativeClient.CreateAsync(port, diagnostics, failure));
         Assert.NotNull(error);
         Assert.Contains(error.Message, port.Terminal!.Value.Detail, StringComparison.Ordinal);
         Assert.Equal(WorkshopObservationRefusal.Retired, port.Query(port.Session, WorkshopObservationQuery.Committed).Refusal);
@@ -4184,7 +4187,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ARecoveredWorkerPublicationKeepsDroppedCaptureDetailVisibleWithoutFaultingGameplay()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var port = transport.Client.Observation;
         var construction = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(1f));
         await transport.Construct(construction);
@@ -4291,7 +4294,7 @@ public sealed class WorkshopObservationTests
     public async Task LocalJournalFailureReleasesEveryCursorAndPreservesGameplay()
     {
         var diagnostics = new WorkshopDiagnostics();
-        using var transport = new WorkshopActivationAnimationTests.NativeClient(diagnostics: diagnostics);
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(diagnostics: diagnostics);
         var port = transport.Client.Observation;
         var first = port.OpenEvents(port.Session).Value;
         port.OpenEvents(port.Session);
@@ -4307,7 +4310,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task TwoManagedCursorsObserveCausalImpactInEachAdmittedRun()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client; var port = client.Observation;
         await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(),
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
@@ -4343,7 +4346,7 @@ public sealed class WorkshopObservationTests
     [Fact]
     public async Task ProductionResponseAndDiagnosticProjectionPreserveObservedStateAndExactIdentities()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         await transport.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(1f)));
         var response = transport.Client.Observation.Query(transport.Client.Observation.Session, WorkshopObservationQuery.Committed).Value;
         // Story 11.1a: one prismatic and one revolute drive slot, the revolute with the lower identity (slots order by kind first).

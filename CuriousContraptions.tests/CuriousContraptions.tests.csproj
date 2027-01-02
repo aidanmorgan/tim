@@ -61,8 +61,9 @@
     </ItemGroup>
 
     <!-- One membership rule: every C# file directly in this directory is compiled (subdirectories are not), together
-         with the two native-boundary sources linked from their host projects. A new test file needs no entry here. -->
+         with the three sources linked from their host projects. A new test file needs no entry here. -->
     <ItemGroup>
+        <Compile Include="../CuriousContraptions.web/OwnedStart.cs" Link="OwnedStart.cs" />
         <Compile Include="../CuriousContraptions.Animation.Worker/RuntimeProviders.cs" Link="AnimationRuntimeProviders.cs" />
         <Compile Include="../CuriousContraptions.web/RuntimeProviders.cs" Link="WebRuntimeProviders.cs" />
         <Compile Include="*.cs" />

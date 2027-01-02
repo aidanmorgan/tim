@@ -76,7 +76,8 @@ public partial class SwipeList : ScrollContainer
                 if (_finger == Finger.Ignored && _landedOn is Slider && StillThere(press.Position))
                 {
                     // The slider has the finger from here until it lifts.
-                    HandOver(Lifted(press));
+                    using var lifted = Lifted(press);
+                    HandOver(lifted);
                     Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Inherited;
                     HandOver(press);
                     _finger = Finger.Away;
@@ -99,7 +100,8 @@ public partial class SwipeList : ScrollContainer
         if (taps)
         {
             HandOver(press);
-            HandOver(Lifted(press));
+            using var lifted = Lifted(press); // Made after the press was handed over: reading the press here holds it until then.
+            HandOver(lifted);
         }
         if (mine) GetViewport().SetInputAsHandled();
         _landedOn = null;

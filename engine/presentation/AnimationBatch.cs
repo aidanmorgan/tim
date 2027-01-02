@@ -64,7 +64,6 @@ public sealed class AnimationBatch : IAnimationBatch
     private PhysicalTime _presentationTime, _simulationTime;
     public AnimationGeneration Generation { get; private set; } = new(1);
     public int RegisteredCount => _slots.Length - _freeCount;
-    public int ScheduledCount => _activeCount;
     public ReadOnlySpan<AnimationSample> Samples => _samples.AsSpan(0, _sampleCount);
 
     public int Capacity => _slots.Length;
@@ -434,12 +433,6 @@ public sealed class AnimationBatch : IAnimationBatch
 
     public AnimationBinding Binding(IAnimationHandle handle) => _slots[Resolve(handle)].Binding;
 
-    /// <summary>Borrow the binding at an active batch position; valid until mutation.</summary>
-    public AnimationBinding ScheduledBindingAt(int index)
-    {
-        if (index < 0 || index >= _activeCount) throw new ArgumentOutOfRangeException(nameof(index));
-        return _slots[_active[index]].Binding;
-    }
 
     public AnimationRead Read(IAnimationHandle handle)
     {

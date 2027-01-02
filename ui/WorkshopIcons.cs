@@ -162,9 +162,10 @@ public partial class WorkshopButton : Button
         {
             if (value == Wanted) return;
             var (normal, hover) = _resting ?? (GetThemeStylebox("pressed"), GetThemeStylebox("pressed"));
-            _resting = value ? (GetThemeStylebox("normal"), GetThemeStylebox("hover")) : null;
+            if (value) _resting = (GetThemeStylebox("normal"), GetThemeStylebox("hover"));
             AddThemeStyleboxOverride("normal", normal);
             AddThemeStyleboxOverride("hover", hover);
+            if (!value) _resting = null; // Only now: nothing else holds the resting looks while they are put back.
         }
     }
 }

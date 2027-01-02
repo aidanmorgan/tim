@@ -34,7 +34,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreCommandCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreAnimationCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreScheduleCodec.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreCanonicalBodyCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeSessionCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeCodecs.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreSchedulingServices.cs" />

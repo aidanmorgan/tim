@@ -53,7 +53,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public AirflowSourceId Airflow;
         public CommittedRatePhase? RatePhase;
         public float DryRadius;
-        public IntegrityObservationId Integrity;
         public GpuEventSourceId EventSource;
         public GpuBodyId StoreOwner;
         public float StoreCapacity;
@@ -113,7 +112,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
                 CoordinateOwner = binding.Actuator is { } actuator ? ActuatorOwner(construction.Physics, actuator) : default,
                 SupplyNode = binding.SupplyNode, Network = construction.Activation, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
-                GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
+                GasStore = gasShape.Store, DryRadius = gasShape.DryRadius,
                 Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(time) : null,
                 StoreOwner = binding.Store == default ? default : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Owner,
                 StoreCapacity = binding.Store == default ? 0f : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Capacity.Value,

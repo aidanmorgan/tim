@@ -210,7 +210,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
     [Fact]
     public async Task AnAnimationRetirementRecordsOnePresentationFaultAndKeepsTheSession()
     {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = transport.Client;
         transport.RetireAnimation("Animation worker failed.");
         var fault = Assert.Single(client.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
@@ -243,7 +243,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
     public async Task InstalledBindingsDrawTheirFirstCommittedSample(FirstSamplePart kind, float value)
     {
         const float Radius = 1e-4f, Colour = .5f / 255f;
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        await using var transport = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var world = RuntimeTestServices.CreateWorld();
         world.Registry.Load();
         godot.Tree.Root.AddChild(world);
@@ -416,7 +416,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
     public async Task ACadenceChangePresentsItsNextFrameWithinOneNewPeriod(PresentationCadence before, PresentationCadence after)
     {
         const double FrameStepMilliseconds = 20;
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        await using var session = await WorkshopActivationAnimationTests.NativeClient.CreateAsync();
         var client = session.Client;
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(PlacedParts.Battery(new(1), 0, 1, 0))));
         var first = WorkshopCadenceSettings.Default() with

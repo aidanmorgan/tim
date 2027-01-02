@@ -42,7 +42,7 @@ public partial class Workshop
     private void KeepLevel()
     {
         _keeper.Open(World.Construction.Puzzle.Id);
-        _ = UnwaitedAsync(_keeper.WriteAsync);
+        Keep(UnwaitedAsync(_keeper.WriteAsync));
     }
 
     /// <summary>Puts another machine on the bench, and with it where that one is kept.</summary>
@@ -58,7 +58,8 @@ public partial class Workshop
         return sent;
     }
 
-    /// <summary>The boundary of what is asked of the browser's store while the page goes on.</summary>
+    /// <summary>The boundary of work whose failure nobody else hears: what is asked of the browser's store while the page goes on, and each
+    /// turn of the two lines.</summary>
     private async Task UnwaitedAsync(Func<Task> work)
     {
         try { await work(); }

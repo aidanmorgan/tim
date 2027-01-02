@@ -190,18 +190,6 @@ internal static partial class WorkshopCollisionKernels
         body.InvI.Y * (Vector3.Dot(a, body.PrincipalY) * Vector3.Dot(b, body.PrincipalY)) +
         body.InvI.Z * (Vector3.Dot(a, body.PrincipalZ) * Vector3.Dot(b, body.PrincipalZ));
 
-    public static void ApplyImpulse(SimBody b, Vector3 p, Vector3 r) =>
-        new ImpulseJacobian(b, p, Vector3.Cross(r, p)).ApplyContact(1f);
-
-    public static Vector3 PointVelocity(SimBody b, Vector3 r)
-    {
-        if (b.Motion != RigidMotionKind.Dynamic) return Vector3.Zero;
-        return new Vector3(
-            b.Vx + (b.Wy * r.Z - b.Wz * r.Y),
-            b.Vy + (b.Wz * r.X - b.Wx * r.Z),
-            b.Vz + (b.Wx * r.Y - b.Wy * r.X));
-    }
-
     public static void RefreshCollider(SimCollider c)
     {
         if (c.Extrusion is { } extrusion)

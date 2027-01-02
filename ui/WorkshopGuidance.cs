@@ -377,7 +377,10 @@ public partial class Workshop
         var radius = joined.Bore + SnapRingClearance;
         _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
-            _snapMarker.Mesh = WorkshopArtwork.RingMesh(radius, SnapRingThickness);
+        {
+            using var ring = WorkshopArtwork.RingMesh(radius, SnapRingThickness);
+            _snapMarker.Mesh = ring;
+        }
         _snapMarker.Name = "SnapSocketMarker";
         // The ring is symmetric: an axis pointing straight down needs no turn.
         var turn = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;

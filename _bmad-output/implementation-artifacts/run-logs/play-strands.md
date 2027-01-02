@@ -152,4 +152,8 @@ The informed review passed aab156e9. The blind review failed it on N1, and both 
 
 **Checks.** The ten page classes on 79604798: run `20270102T110646.0574860Z-597dc632`, Failed 0, Passed 1645, Skipped 0. In Chrome, a Release build of the same commit at 1280 × 720, the three sentences fit whole and the console stayed empty. The review passed it with two corrections: the Pulley of the list above, and two places of the player experience that still told of a strand coming back to a free hand. It stays in hand until the machine has answered.
 
+The corrections are 1de84d89: run `20270102T113233.8756810Z-ef5eedd4` of `PalettePlacementTests` and `WorkshopIntegrationHarnessTests`, Failed 0, Passed 1330, Skipped 0.
+
+**The merge with 4a412af6** (the C# rules) is on a branch of its own, `connect-easily-merged`. From there comes the line that keeps its tasks and answers every press whatever fails; from here come the presses that first put the strand down and hear whether they had to wait. So the command that stands behind a strand is kept like every other. The tests with a machine that answers late create and end it asynchronously.
+
 **The merge with 184ffe3e** (strand friction) came before this change, because the lane hook refuses edits in a clean lane that is behind. Only CAT-058 conflicted: any number of ropes at a tie is ours, the friction is main's.

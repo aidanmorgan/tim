@@ -18,12 +18,7 @@ internal static class NativeTestBoundary
     internal const string LogFile = "godot.log";
     internal const string CertificateEnvironment = "CURIOUS_NATIVE_TEST_CA_BUNDLE";
     internal const string MacOsCertificateBundle = "/etc/ssl/cert.pem";
-    internal const string CertificateSetting = "network/tls/certificate_bundle_override";
-    internal const string ResourceRoot = "res://";
     internal const string CampaignRelativePath = "content/puzzles.json";
-    internal const string ProjectResource = "res://project.godot";
-    internal const string CampaignResource = "res://content/puzzles.json";
-    internal const string WorkshopResource = "res://scenes/workshop.tscn";
     internal const string CertificateSection = "[network]";
     internal const string CertificateProperty = "tls/certificate_bundle_override";
     /// <summary>Every engine frame of a test lasts one sixtieth of a second, however long the computer takes for it. With real time the same
@@ -61,10 +56,8 @@ internal readonly record struct NativeTestPath
 /// </summary>
 internal sealed class NativeTestEnvironment
 {
-    internal NativeTestPath Source { get; }
     internal NativeTestPath Project { get; }
     internal NativeTestPath Log { get; }
-    internal NativeTestPath? CertificateBundle { get; }
     internal string[] Arguments =>
     [
         NativeTestBoundary.Argument(NativeStartupArgument.Headless),
@@ -73,13 +66,10 @@ internal sealed class NativeTestEnvironment
         NativeTestBoundary.Argument(NativeStartupArgument.LogFile), Log.Value
     ];
 
-    private NativeTestEnvironment(NativeTestPath source, NativeTestPath project,
-        NativeTestPath log, NativeTestPath? certificateBundle)
+    private NativeTestEnvironment(NativeTestPath project, NativeTestPath log)
     {
-        Source = source;
         Project = project;
         Log = log;
-        CertificateBundle = certificateBundle;
     }
 
     internal static NativeTestEnvironment Prepare()
@@ -121,8 +111,7 @@ internal sealed class NativeTestEnvironment
                 NativeTestBoundary.CertificateSection + Environment.NewLine +
                 NativeTestBoundary.CertificateProperty + "=" + quotedPath + Environment.NewLine);
         }
-        var environment = new NativeTestEnvironment(source, project,
-            run.Child(NativeTestBoundary.LogFile), certificateBundle);
+        var environment = new NativeTestEnvironment(project, run.Child(NativeTestBoundary.LogFile));
         Console.WriteLine("Native test project: " + environment.Project.Value);
         Console.WriteLine("Native test log: " + environment.Log.Value);
         Console.WriteLine("Native test CA bundle: " + (certificateBundle?.Value ?? "operating-system trust"));
@@ -149,11 +138,8 @@ internal sealed class NativeTestEnvironment
 
 public sealed class NativeSceneFixture : FixtureBase, IAsyncLifetime
 {
-    internal NativeTestEnvironment Environment { get; }
     private WorkshopIntegrationHarness? _startupHarness;
-    public NativeSceneFixture() : this(NativeTestEnvironment.Prepare()) { }
-    private NativeSceneFixture(NativeTestEnvironment environment) : base(environment.Arguments)
-        => Environment = environment;
+    public NativeSceneFixture() : base(NativeTestEnvironment.Prepare().Arguments) { }
 
     public async ValueTask InitializeAsync()
     {

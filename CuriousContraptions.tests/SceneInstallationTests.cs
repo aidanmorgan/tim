@@ -19,7 +19,7 @@ public sealed class SceneInstallationTests
     [InlineData(WorkshopRuntimeRole.Animation)]
     public async Task ARunItsPausesItsEndAndAResetNameTheInstalledSceneAndCarryNone(WorkshopRuntimeRole reader)
     {
-        using var session = new Session(reader);
+        await using var session = await Session.OpenAsync(reader);
         await session.Construct(2);
         var earlier = session.Native.InstalledScene.Identity;
         await session.Construct(3);
@@ -60,7 +60,7 @@ public sealed class SceneInstallationTests
     [InlineData(WorkshopRuntimeRole.Animation)]
     public async Task TheInstallationOfANewSceneCarriesItUnderItsOwnNewName(WorkshopRuntimeRole reader)
     {
-        using var session = new Session(reader);
+        await using var session = await Session.OpenAsync(reader);
         await session.Construct(2);
         var earlier = session.Native.InstalledScene.Identity;
         var asked = 0;
@@ -86,10 +86,10 @@ public sealed class SceneInstallationTests
     [Theory]
     [InlineData(WorkshopRuntimeRole.Browser)]
     [InlineData(WorkshopRuntimeRole.Animation)]
-    public void TheFirstInstallationOfASessionMustBringItsScene(WorkshopRuntimeRole reader)
+    public async Task TheFirstInstallationOfASessionMustBringItsScene(WorkshopRuntimeRole reader)
     {
         string? refusal = null;
-        using var session = new Session(reader, (native, control) => refusal ??= Session.Refusal(native, reader,
+        await using var session = await Session.OpenAsync(reader, (native, control) => refusal ??= Session.Refusal(native, reader,
             PrepareControl.Alter(control, PrepareControl.Endpoint(control) with { Scene = null }, ScheduleTransition.Reset)));
 
         Assert.Equal("Invalid initial schedule proposal.", refusal);
@@ -105,7 +105,7 @@ public sealed class SceneInstallationTests
     [InlineData(WorkshopRuntimeRole.Animation, false)]
     public async Task ALateAnswerToAnEarlierRunChangesNothing(WorkshopRuntimeRole reader, bool otherMachine)
     {
-        using var session = new Session(reader);
+        await using var session = await Session.OpenAsync(reader);
         await session.Construct(2);
         byte[]? late = null;
         session.Prepared = control => late = control;
@@ -135,7 +135,7 @@ public sealed class SceneInstallationTests
     [InlineData(WorkshopRuntimeRole.Animation)]
     public async Task AnAnswerOfAnEarlierSessionIsRefusedAlthoughItNamesTheSameNumber(WorkshopRuntimeRole reader)
     {
-        using var session = new Session(reader);
+        await using var session = await Session.OpenAsync(reader);
         await session.Construct(2);
         string? refusal = null;
         session.Prepared = control =>
@@ -154,15 +154,18 @@ public sealed class SceneInstallationTests
         settings with { RunLength = new(settings.RunLength.Seconds * 2) };
 
     /// <summary>One real page with its Simulation and Animation worker, seen at the entrance of one of the two readers.</summary>
-    private sealed class Session : IDisposable
+    private sealed class Session : IAsyncDisposable
     {
         private readonly WorkshopRuntimeRole _reader;
 
+        private Session(WorkshopRuntimeRole reader) => _reader = reader;
+
+        /// <param name="reader">The one whose entrance is watched.</param>
         /// <param name="first">Called with each Prepare from the start, before the reader takes it.</param>
-        public Session(WorkshopRuntimeRole reader, Action<WorkshopActivationAnimationTests.NativeClient, byte[]>? first = null)
+        public static async Task<Session> OpenAsync(WorkshopRuntimeRole reader, Action<WorkshopActivationAnimationTests.NativeClient, byte[]>? first = null)
         {
-            _reader = reader;
-            Native = new(configureTransport: native =>
+            var session = new Session(reader);
+            session.Native = await WorkshopActivationAnimationTests.NativeClient.CreateAsync(configureTransport: native =>
             {
                 if (reader == WorkshopRuntimeRole.Browser) native.BrowserScheduleOutput = control => Hear(native, control);
                 else native.AnimationScheduleDelivery = control =>
@@ -171,16 +174,17 @@ public sealed class SceneInstallationTests
                     native.DeliverAnimationControl(control);
                 };
             });
+            return session;
 
             void Hear(WorkshopActivationAnimationTests.NativeClient native, byte[] control)
             {
                 if (WorkshopScheduleWire.ReadHeader(control).Kind != ScheduleControlKind.Prepare) return;
                 first?.Invoke(native, control);
-                Prepared?.Invoke(control);
+                session.Prepared?.Invoke(control);
             }
         }
 
-        public WorkshopActivationAnimationTests.NativeClient Native { get; }
+        public WorkshopActivationAnimationTests.NativeClient Native { get; private set; } = null!; // OpenAsync sets it before it hands this out.
         public Action<byte[]>? Prepared { get; set; }
         public WorkshopResponse Committed =>
             Native.Client.Observation.Query(Native.Client.Observation.Session, WorkshopObservationQuery.Committed).Value;
@@ -200,6 +204,6 @@ public sealed class SceneInstallationTests
 
         public async Task Do(WorkshopCommandKind kind) => Assert.True((await Native.Client.Execute(kind)).Applicable);
 
-        public void Dispose() => Native.Dispose();
+        public ValueTask DisposeAsync() => Native.DisposeAsync();
     }
 }

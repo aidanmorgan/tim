@@ -2929,7 +2929,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var proxy = part.GetNode<MeshInstance3D>("col_visual_eye");
             proxy.Position += Vector3.One * 6f;
             proxy.Show();
-            var generated = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One * 8f } };
+            using var large = new BoxMesh { Size = Vector3.One * 8f };
+            var generated = new MeshInstance3D { Mesh = large };
             part.Visual.AddChild(generated);
             Assert.True(proxy.IsVisibleInTree() && proxy.GetBase().IsValid);
             Assert.True(generated.IsVisibleInTree() && generated.GetBase().IsValid);
@@ -3016,7 +3017,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             var body = new StaticBody3D { Name = "Physics" };
             var polygon = new CollisionPolygon3D { Name = "Polygon", Polygon = [new(0f, 0f), new(1f, 0f), new(0f, 1f)] };
-            var proxy = new MeshInstance3D { Name = "ProxyDecoration", Mesh = new BoxMesh(), Position = Vector3.Right * 6f };
+            using var box = new BoxMesh();
+            var proxy = new MeshInstance3D { Name = "ProxyDecoration", Mesh = box, Position = Vector3.Right * 6f };
             artwork.GetNode<Node3D>("Visual").AddChild(body);
             body.AddChild(polygon);
             polygon.AddChild(proxy);
@@ -3206,7 +3208,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var part = DirectPart(registry, entry);
         var holder = new Node3D();
         var material = new StandardMaterial3D { EmissionEnabled = false, Emission = new(.125f, .25f, .5f) };
-        var victim = new MeshInstance3D { Name = "Victim", Mesh = new BoxMesh(), MaterialOverride = material };
+        using var box = new BoxMesh();
+        var victim = new MeshInstance3D { Name = "Victim", Mesh = box, MaterialOverride = material };
         holder.AddChild(victim);
         holder.AddChild(part);
         try

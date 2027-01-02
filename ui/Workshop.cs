@@ -189,7 +189,7 @@ public partial class Workshop : Node3D
             GpuPending = false;
             unavailable = "INTERFACE UNAVAILABLE";
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers();
-            await AskToBuild(OpenLastAsync);
+            await AskToBuildAsync(OpenLastAsync);
             if (_workshopUiRemoved) return;
             Ticking = UnwaitedAsync(FetchTicksAsync);
             // Only a built interface is a started game: until here a failure still replaces the loading screen.
@@ -210,18 +210,15 @@ public partial class Workshop : Node3D
 
     private void MakeStage()
     {
-        var environment = new WorldEnvironment
+        using var air = new Godot.Environment
         {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Color,
-                BackgroundColor = new("#91cbed"),
-                AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = new("#fff5dd"), AmbientLightEnergy = .65f,
-                TonemapMode = Godot.Environment.ToneMapper.Linear
-            }
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new("#91cbed"),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new("#fff5dd"), AmbientLightEnergy = .65f,
+            TonemapMode = Godot.Environment.ToneMapper.Linear
         };
-        AddChild(environment);
+        AddChild(new WorldEnvironment { Environment = air });
         AddChild(new DirectionalLight3D
         {
             RotationDegrees = new(-38, -28, 0), LightColor = new("#fff0d6"),
@@ -233,7 +230,10 @@ public partial class Workshop : Node3D
         Workbench.Draw(stage);
         // Inside the bench, where nobody sees them.
         foreach (var (cull, glows) in PaleMaterials.Kinds)
-            WorkshopArtwork.Box(stage, Vector3.One * .1f, Colors.White, Workbench.Inside).MaterialOverride = PaleMaterials.OfKind(cull, glows);
+        {
+            using var pale = PaleMaterials.OfKind(cull, glows);
+            WorkshopArtwork.Box(stage, Vector3.One * .1f, Colors.White, Workbench.Inside).MaterialOverride = pale;
+        }
         _camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Near = .1f, Far = 100 };
         AddChild(_camera);
         UpdateCamera();
@@ -268,14 +268,15 @@ public partial class Workshop : Node3D
         button.AddThemeFontSizeOverride("font_size", 15);
         foreach (var words in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
             button.AddThemeColorOverride(words, Navy);
-        button.AddThemeStyleboxOverride("normal", Style(accent ? new("#f7cb52") : new("#ffffff00")));
-        button.AddThemeStyleboxOverride("hover", Style(accent ? new("#ffe38a") : new("#fff4d8")));
-        button.AddThemeStyleboxOverride("pressed", Style(accent ? new("#dbae38") : new("#cbbd9b")));
-        foreach (var state in new[] { "normal", "hover", "pressed" })
+        foreach (var (state, colour) in new[]
         {
-            var style = (StyleBoxFlat)button.GetThemeStylebox(state);
+            ("normal", accent ? "#f7cb52" : "#ffffff00"), ("hover", accent ? "#ffe38a" : "#fff4d8"), ("pressed", accent ? "#dbae38" : "#cbbd9b")
+        })
+        {
+            using var style = Style(new(colour));
             style.ContentMarginLeft = style.ContentMarginRight = 10;
             style.SetBorderWidthAll(0);
+            button.AddThemeStyleboxOverride(state, style);
         }
         SwitchedOff.Dress(button);
         if (icon == null) WorkshopIcons.Apply(button, text);
@@ -294,7 +295,8 @@ public partial class Workshop : Node3D
     {
         // The wheel over a panel scrolls its list, and never goes on to zoom the bench.
         var panel = new PanelContainer { Name = name, MouseForcePassScrollEvents = false };
-        panel.AddThemeStyleboxOverride("panel", Style(new("#fff8e9eb"), new("#c5bca8")));
+        using var ground = Style(new("#fff8e9eb"), new("#c5bca8"));
+        panel.AddThemeStyleboxOverride("panel", ground);
         _canvas.AddChild(panel);
         var contents = new VBoxContainer();
         contents.AddThemeConstantOverride("separation", 10);
@@ -330,7 +332,8 @@ public partial class Workshop : Node3D
         _canvas = new CanvasLayer();
         AddChild(_canvas);
         _heading = Text("CURIOUS CONTRAPTIONS", 18);
-        _heading.AddThemeFontOverride("font", new FontVariation { BaseFont = _heading.GetThemeFont("font"), SpacingGlyph = -1 }); // It fits its place.
+        using var narrow = new FontVariation { BaseFont = _heading.GetThemeFont("font"), SpacingGlyph = -1 }; // It fits its place.
+        _heading.AddThemeFontOverride("font", narrow);
         _heading.VerticalAlignment = VerticalAlignment.Center;
         _canvas.AddChild(_heading);
         // Pointer-only: a picker that keeps the keyboard after a click opens its list again at the next Enter, without an outline to warn of it.
@@ -403,19 +406,21 @@ public partial class Workshop : Node3D
         _run.GuiInput += input => { if (input is InputEventMouseButton { DoubleClick: true }) _run.AcceptEvent(); };
         _mainActions.AddChild(_run);
         _undoButton = WordButton("↺ Undo", Undo);
-        _undoButton.AddThemeStyleboxOverride("normal", Style(new("#fff8e9eb"), new("#c5bca8")));
+        using var undoGround = Style(new("#fff8e9eb"), new("#c5bca8"));
+        _undoButton.AddThemeStyleboxOverride("normal", undoGround);
         _mainActions.AddChild(SwitchedOff.Dress(_undoButton));
         _mainActions.AddChild(_time = BesideRun("00.00 s"));
         _mainActions.AddChild(_paused = BesideRun("Paused"));
         _statusBox = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _statusBox.AddThemeStyleboxOverride("panel", HintGround());
+        using var hintGround = HintGround();
+        _statusBox.AddThemeStyleboxOverride("panel", hintGround);
         (_status, _buttonWords) = (HintLine<StatusLine>("WorkshopStatus"), HintLine<Label>("ButtonWords"));
         _status.IsNewer = IsNewerThanAsked;
         _buttonWords.Visible = false;
         _canvas.AddChild(_statusBox);
         _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 13, Muted, Vector2.Zero);
         _slowRun.Name = "WorkshopSlowRun";
-        _slowRun.AddThemeStyleboxOverride("normal", HintGround());
+        _slowRun.AddThemeStyleboxOverride("normal", hintGround);
         _slowRun.HorizontalAlignment = HorizontalAlignment.Center;
         _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
         _slowRun.Visible = false;
@@ -559,7 +564,7 @@ public partial class Workshop : Node3D
     private void Click(Vector2 screen)
     {
         var (aim, lifts, builds) = (AimAt(screen), _lifts, _tool is not null);
-        Ask(waited => ClickAsync(aim, lifts, builds, !waited)); // A drag that began before the answer moves no part.
+        Keep(Ask(waited => ClickAsync(aim, lifts, builds, !waited))); // A drag that began before the answer moves no part.
     }
     private async Task<bool> ClickAsync(BenchAim aim, int lifts, bool builds, bool atOnce)
     {
@@ -722,8 +727,8 @@ public partial class Workshop : Node3D
     private bool BuildsUnasked => Builds && !IsMachineShown;
     /// <summary>Whether Undo has something to take back, or may have it once what is under way is done.</summary>
     private bool TakesUndo => BuildsUnasked && (_undo.Count > 0 || !_line.IsEmpty || _tools.Hand is { Legs.IsEmpty: false });
-    private void Undo() => UndoAsync();
-    internal Task<bool> UndoAsync() => AskAfterStrand(ToBuild(new(nameof(Undo), _ => UndoLastAsync())));
+    private void Undo() => Keep(UndoAsync());
+    internal Task<bool> UndoAsync() => AskAfterStrandAsync(ToBuild(new(nameof(Undo), _ => UndoLastAsync())));
     private async Task<bool> UndoLastAsync()
     {
         CancelPosePreview();
@@ -978,11 +983,11 @@ public partial class Workshop : Node3D
         RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }
 
-    private void LoadSave() => Ask(press =>
+    private void LoadSave() => Keep(Ask(press =>
     {
         if (!CanEdit) { ShowBuildActionRefusal(LoadsInBuilding); return Task.FromResult(true); }
         CancelPosePreview();
-        _ = UnwaitedAsync(ShowSavesAsync);
+        Keep(UnwaitedAsync(ShowSavesAsync));
         return Task.FromResult(true);
-    });
+    }));
 }

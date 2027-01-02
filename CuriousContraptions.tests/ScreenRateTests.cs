@@ -24,7 +24,7 @@ public sealed class ScreenRateTests
     [InlineData(165f)]
     public async Task PicturesComeAtEvenDistances(float hertz)
     {
-        using var transport = await SleepingPageTests.Drawn();
+        await using var transport = await SleepingPageTests.Drawn();
         var jitter = new Random(1);
         // The page's clock goes ahead of the worker's, which then no longer moves it.
         transport.StallBrowser(1000);

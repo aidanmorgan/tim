@@ -64,7 +64,6 @@ public sealed class IdentityTests : IDisposable
 
     private sealed class SilentWatcher : IBundleWatcher
     {
-        public string? FirstChange => null;
         public event Action<string>? Changed { add { } remove { } }
         public void Dispose() { }
     }
@@ -72,13 +71,8 @@ public sealed class IdentityTests : IDisposable
     /// <summary>A watcher the test fires (a bundle change at a chosen moment).</summary>
     private sealed class FiredWatcher : IBundleWatcher
     {
-        public string? FirstChange { get; private set; }
         public event Action<string>? Changed;
-        public void Fire(string change)
-        {
-            FirstChange ??= change;
-            Changed?.Invoke(change);
-        }
+        public void Fire(string change) => Changed?.Invoke(change);
         public void Dispose() { }
     }
 
@@ -143,11 +137,12 @@ public sealed class IdentityTests : IDisposable
     /// <summary>A loopback HTTP server that answers its base URI and never answers any other path (a preview that hangs on its files),
     /// counting the file requests it receives. A failure with one client (IOException, ObjectDisposedException, cancellation) closes that
     /// client and does not end the accept loop, whose task never faults; disposing closes every client, including one accepted after.</summary>
-    private sealed class RootOnlyServer : IDisposable
+    private sealed class RootOnlyServer : IAsyncDisposable
     {
         private readonly TcpListener _listener;
         private readonly List<TcpClient> _held = [];
         private readonly CancellationTokenSource _stop = new();
+        private readonly Task _accepting;
         private bool _disposed;
         private int _fileRequests;
 
@@ -156,7 +151,7 @@ public sealed class IdentityTests : IDisposable
         {
             _listener = new TcpListener(IPAddress.Loopback, port);
             _listener.Start();
-            _ = AcceptAsync();
+            _accepting = AcceptAsync();
         }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -192,7 +187,7 @@ public sealed class IdentityTests : IDisposable
                     return;
                 }
             }
-            client.Dispose(); // accepted after Dispose began
+            client.Dispose(); // accepted after disposal began
         }
 
         private async Task<string> RequestPathAsync(TcpClient client)
@@ -209,7 +204,7 @@ public sealed class IdentityTests : IDisposable
             return requestLine.Length > 1 ? requestLine[1] : "";
         }
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
             lock (_held)
             {
@@ -217,8 +212,9 @@ public sealed class IdentityTests : IDisposable
                 foreach (var client in _held) client.Dispose();
                 _held.Clear();
             }
-            _stop.Cancel();
+            await _stop.CancelAsync();
             _listener.Dispose();
+            await _accepting;
             _stop.Dispose();
         }
     }
@@ -230,7 +226,7 @@ public sealed class IdentityTests : IDisposable
     public async Task APreviewThatDoesNotServeItsFilesInTimeIsStoppedAndRefused()
     {
         var token = TestContext.Current.CancellationToken;
-        using var server = new RootOnlyServer();
+        await using var server = new RootOnlyServer();
         var bundle = Bundle("unserved", "one");
         using var child = new FakeChild([RootAnswer.EndsAtCancel, RootAnswer.Exited], [OutputAnswer.Ended]);
         var launcher = new FakeLauncher(child, receiver => receiver.Write(OutputStream.Standard, "Workshop preview: ready\n"));
@@ -251,7 +247,7 @@ public sealed class IdentityTests : IDisposable
     public async Task AServedCheckOfAPreviewThatAnswersNothingEndsAtOneDeadline()
     {
         var token = TestContext.Current.CancellationToken;
-        using var server = new RootOnlyServer();
+        await using var server = new RootOnlyServer();
         var bundle = Bundle("many", "one");
         for (var file = 0; file < 18; file++)
             await File.WriteAllTextAsync(Path.Combine(bundle, "js", $"part-{file:D2}.js"), $"part {file}", token);
@@ -301,7 +297,7 @@ public sealed class IdentityTests : IDisposable
             Assert.StartsWith("preview not responding: ", summary.Header["servedCheck.end"], StringComparison.Ordinal);
             Assert.Single(_work.GetFiles("summary.json", SearchOption.AllDirectories));
         }
-        finally { unanswering?.Dispose(); }
+        finally { if (unanswering is not null) await unanswering.DisposeAsync(); }
     }
 
     // VG5-1: a served check against an unlistening loopback port returns ConnectionError naming "could not be fetched".
