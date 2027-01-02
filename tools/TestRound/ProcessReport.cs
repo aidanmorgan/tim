@@ -29,7 +29,7 @@ internal sealed class ProcessReport(string program)
         ["test-skipped"] = LineKind.TestResult, ["test-not-run"] = LineKind.TestResult,
         ["test-case-finished"] = LineKind.CaseFinished,
         ["test-assembly-finished"] = LineKind.AssemblyFinished,
-        ["error-message"] = LineKind.Error,
+        ["error"] = LineKind.Error,
         ["test-assembly-cleanup-failure"] = LineKind.Error, ["test-collection-cleanup-failure"] = LineKind.Error,
         ["test-class-cleanup-failure"] = LineKind.Error, ["test-method-cleanup-failure"] = LineKind.Error,
         ["test-case-cleanup-failure"] = LineKind.Error, ["test-cleanup-failure"] = LineKind.Error,
