@@ -41,8 +41,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="2dog.engine" Version="$(TwoDogVersion)"/>
-        <PackageReference Include="2dog.browser-wasm" Version="[$(TwoDogNativesVersion)]"/>
+        <PackageReference Include="2dog.engine"/>
+        <PackageReference Include="2dog.browser-wasm"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../CuriousContraptions.csproj"/>

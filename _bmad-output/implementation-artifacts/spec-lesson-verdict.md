@@ -89,6 +89,7 @@ Pause stops the machine's time, so it keeps the state. "Told" still waits until 
 | V2 | A failed machine is told 0.25 s after its rest, on a fast and a slow page and after a Pause | 0 s, or a wait counted in frames or by the wall clock | `AMachineThatHasFailedIsToldSoonAfterItsRest` |
 | V3 | A verdict goes, with ring and names, when the machine moves on, and comes back at the next rest | the sentence stands while the machine moves | `AReasonIsTakenBackWhenTheMachineMovesOn` |
 | V4 | Between two signals of a running clock there is no verdict; at the end of the Run there is | the verdict about 3 s before the signal | `AClockThatWillStillTickHoldsTheReasonBack` |
+| V5 | A verdict that the machine overtook while the page spoke of a long wait does not return with the answer | the covered verdict stands over a moving machine | `AReasonThatTheMachineHasOvertakenDoesNotComeBackAfterAWait` |
 | A1 | Every lesson has the air it declares and refuses the other; the Free workshop admits both | "A change of lift" solves itself in a vacuum | `ALessonHasTheAirThatItDeclares` |
 | A2 | A kept lesson machine in the other air does not shut the lesson; the line says why it is fresh | the lesson does not open | `ALevelOpensWhateverTheBrowserKeeps` |
 | A3 | The Free workshop keeps its own air across lessons and Undo; no lesson shows the control or gets that air | the other air comes into a lesson | `TheAirOfTheFreeWorkshopStaysThere` |

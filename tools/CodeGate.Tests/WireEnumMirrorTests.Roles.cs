@@ -174,6 +174,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.BenchTarget",
         "CuriousContraptions.DeleteAnswer",
         "CuriousContraptions.KeptState",
+        "CuriousContraptions.LineKind",
         "CuriousContraptions.MarkLook",
         "CuriousContraptions.PartHandles",
         "CuriousContraptions.PartPanelForm",

@@ -98,8 +98,8 @@ public partial class Workshop
         SayWhatCanBeDone();
     });
 
-    /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>
-    private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit focused && focused.IsEditing();
+    /// <summary>Whether a field shows that it is active. The keys that write then belong to it.</summary>
+    private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit;
 
     /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)

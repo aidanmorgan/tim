@@ -448,14 +448,7 @@ public sealed partial class FallenPartTests
     /// 60 m, which is taut after about 3.5 s and pulls the Balloon along that lies on the bench. failure: the line, the mark and the name go on saying
     /// that the machine has failed while it moves. Once the Balloon is gone too, the reason is told again.</summary>
     [Fact]
-    public Task AReasonIsTakenBackWhenTheMachineMovesOn() => PlayLesson("first_principles", static lesson =>
-        {
-            Allow(lesson, "ball", "balloon", "weight");
-            lesson["placements"]![0]!["instance"]!["cell"] = new JsonArray(-64, 2, 0); // The goal's ball rests long before the rope is taut.
-        },
-        static lesson => With(Unbuilt(lesson), [PlayRun.Part("ball", 201, new(-7, 0, 0)), PlayRun.Part("balloon", 202, new(8, 0, 0), set: [("buoyancy", 0)]),
-            PlayRun.Part("weight", 203, new(10, 2, 0))], Rope(202, 203, 60)),
-        async page =>
+    public Task AReasonIsTakenBackWhenTheMachineMovesOn() => PlayWithALateWeight(async page =>
     {
         var goal = page.Scene.World.Construction.Puzzle.Goal;
         var clock = new StoppedClock();
@@ -479,7 +472,45 @@ public sealed partial class FallenPartTests
         }
     });
 
-    /// <summary>V4. Nothing moves and no timer counts, but a Repeating clock with power sends its next signal after 5 s. failure: about 3 s before
+    /// <summary>V5. The reason stands, the player sets a motor's speed, and the answer takes long. The page's words about the wait cover
+    /// the reason, and meanwhile the rope pulls the Balloon along. failure: with the answer the reason comes back over a machine that moves.</summary>
+    [Fact]
+    public Task AReasonThatTheMachineHasOvertakenDoesNotComeBackAfterAWait() => PlayWithALateWeight(async page =>
+    {
+        await page.Run();
+        page.Choose(Motor);
+        await page.Until(() => page.Status.StartsWith(NotSolved, StringComparison.Ordinal));
+        page.Transport.HoldNextAcknowledgement = true;
+        page.Speed.Text = "7";
+        page.Speed.EmitSignal(LineEdit.SignalName.TextSubmitted, "7");
+        page.Transport.AnswerOverdue = true;
+        await page.Until(() => page.Status.StartsWith("This takes longer than usual.", StringComparison.Ordinal));
+        await page.Until(() => !StandsStill(page));
+
+        page.Transport.AnswerOverdue = false;
+        page.Transport.ReleaseAcknowledgement();
+        await page.Until(() => !page.Status.StartsWith("This takes longer than usual.", StringComparison.Ordinal));
+        Assert.False(StandsStill(page), "precondition: the Balloon is still on its way when the answer comes");
+        await page.Until(() =>
+        {
+            if (!StandsStill(page)) Assert.DoesNotContain(NotSolved, page.Status, StringComparison.Ordinal);
+            return page.Status.Contains("fell off the bench", StringComparison.Ordinal);
+        });
+    });
+
+    private static readonly GpuBodyId Motor = new(204);
+
+    /// <summary>A lesson that has failed and comes to rest, until a Weight that fell over the edge pulls its rope of 60 m taut and a Balloon along. A
+    /// motor without power hangs above.</summary>
+    private Task PlayWithALateWeight(Func<Page, Task> play) => PlayLesson("first_principles", static lesson =>
+        {
+            Allow(lesson, "ball", "balloon", "weight", "motor");
+            lesson["placements"]![0]!["instance"]!["cell"] = new JsonArray(-64, 2, 0); // The goal's ball rests long before the rope is taut.
+        },
+        static lesson => With(Unbuilt(lesson), [PlayRun.Part("ball", 201, new(-7, 0, 0)), PlayRun.Part("balloon", 202, new(8, 0, 0), set: [("buoyancy", 0)]),
+            PlayRun.Part("weight", 203, new(10, 2, 0)), PlayRun.Part("motor", Motor.Value, new(0, 7, 0))], Rope(202, 203, 60)), play);
+
+    /// <summary>V4.Nothing moves and no timer counts, but a Repeating clock with power sends its next signal after 5 s. failure: about 3 s before
     /// that the line says that the machine has failed. Control: the Run is over, so nothing can happen any more, and the line says it.</summary>
     [Fact]
     public Task AClockThatWillStillTickHoldsTheReasonBack() => PlayLesson("first_principles", static lesson =>

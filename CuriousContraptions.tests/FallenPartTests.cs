@@ -116,6 +116,21 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         Assert.Equal((WorkshopSimulationPhase.Paused, Fell), (page.Phase, page.Status));
     });
 
+    // Defect: a number that the player himself dropped with Escape holds the sentence back, as a refusal does, until he presses something else.
+    [Fact]
+    public Task ADroppedNumberDoesNotHoldTheSentenceBack() => Play(PlayRun.Scene(
+        PlayRun.Part("ball", 101, new(9.5f, 3, 0)), PlayRun.Part("motor", 102, new(0, 3, 0))), async page =>
+    {
+        await page.Run();
+        page.Choose(new(102));
+        await page.Until(() => page.Speed is { Editable: true } speed && speed.IsVisibleInTree());
+        page.TypeSpeedAndDropIt();
+        Assert.Equal("The typed number is not taken.", page.Status);
+        Assert.True(page.Height(101) > 0, "the ball fell before the number was dropped");
+        await page.Until(() => page.Height(101) < -10);
+        Assert.Equal(Fell, page.Status);
+    });
+
     // Defect: the sentence takes the place of a refusal that the page itself gives. Save is refused while the ball is still in the air.
     [Fact]
     public Task WhyAMachineThatRunsIsNotSavedStandsBeforeTheSentence() => Play(PlayRun.Scene(PlayRun.Part("ball", 101, new(9.5f, 3, 0))), async page =>
@@ -276,6 +291,23 @@ public sealed partial class FallenPartTests(NativeSceneFixture godot)
         }
 
         public void Press(string label) => Button(label).EmitSignal(BaseButton.SignalName.Pressed);
+
+        /// <summary>The field for the speed of the chosen part.</summary>
+        public LineEdit Speed => Assert.Single(All<LineEdit>(), number => number.Name == "speed");
+
+        /// <summary>Types a digit for the speed of the chosen part and then presses Escape, both as the game gets its keys.</summary>
+        public void TypeSpeedAndDropIt()
+        {
+            Speed.GrabFocus();
+            Assert.True(Speed.HasFocus(), "the field does not take the keyboard");
+            Speed.Edit();
+            foreach (var key in new[] { Key.Key9, Key.Escape })
+            {
+                using var press = new InputEventKey { Keycode = key, Unicode = key == Key.Key9 ? '9' : 0, Pressed = true };
+                Godot.Input.ParseInputEvent(press);
+                Godot.Input.FlushBufferedEvents();
+            }
+        }
 
         /// <summary>Moves the mouse to the middle of a button, where it stays.</summary>
         public void Rest(string label)

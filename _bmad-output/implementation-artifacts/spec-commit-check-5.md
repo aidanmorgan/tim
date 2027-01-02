@@ -67,6 +67,12 @@ In `d66e1aae` the two order cases failed on the old check only because of its wo
 
 **Third review, of `bcda0d99`.** Both reviews, informed and blind, gave a Pass without findings.
 
-**The merge for the push** takes two sources in one commit: main `5adf51d4`, the random machines, and `f783cc4e`, the [removal of the ownership audit](spec-ownership-tool.md). Neither had a conflict. `complexity-list.json` and `deferred-work.md` were changed by both, in different places, and keep both changes. The merge also adds the results of `0a523e17` to [the record of the lint rules](spec-remaining-lint-rules.md). On the merge run, with new compiler logs: the six gate classes, `CurrentOwnerMembershipTests` and the coupling. Their totals follow in the record of the next push. `CommitHooksTests` and `CheckCommandTests` are not repeated, because neither source changes the hook, the code of the check, TestRound or these tests. The one new lint rule has its own test, which the commit check runs.
+**The merge for the push** takes two sources in one commit: main `5adf51d4`, the random machines, and `f783cc4e`, the [removal of the ownership audit](spec-ownership-tool.md). Neither had a conflict. `complexity-list.json` and `deferred-work.md` were changed by both, in different places, and keep both changes. The merge also adds the results of `0a523e17` to [the record of the lint rules](spec-remaining-lint-rules.md). It is `5412e302`, pushed on 2 January 2027 at 13:02 with an informed SnapshotApproval. On it, all with 0 failed and 0 skipped:
+
+- **The six gate classes:** 396 passed, run `20270102T042522.0109800Z-4eda27bc`, with new compiler logs.
+- **All of `Coverage.Tests`,** with `CurrentOwnerMembershipTests`: 156 passed, run `20270102T050016.0309220Z-29bfed4e`.
+- **Coupling:** contract 6881, model 9, intrusive 0, no violation.
+
+The game tests are not repeated: the full round on `8341a526`, run `20270102T022831.3630460Z-4328832a`, passed with 13,876 tests, 0 failed and 0 skipped, and since then only a comment in the project file of the game's tests has changed. `CommitHooksTests` and `CheckCommandTests` are not repeated, because neither source changes the hook, the code of the check, TestRound or these tests. The one new lint rule has its own test, which the commit check runs.
 
 **Live playtest:** not needed. Only the commit check, its tests and documents change.

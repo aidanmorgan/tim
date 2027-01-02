@@ -51,3 +51,18 @@ The blind review passed. The informed review failed the slice on the first two p
 - **Rest between two frames:** the page receives no tick of the last movement. The limit stands in the contract, under rule 1.
 
 Red run on `bac28bef` with the new tests, of `FallenPartTests`, `LaunchLessonSolveTests` and `PalettePlacementTests`: 1,317 passed, 2 failed, 0 skipped. The two are A5 and the missing field of A4.
+
+Recorded run 20270102T061412.5602170Z-0d3e59cf on `a7600fed`, with the compiler logs: 4,498 passed, 0 failed, 0 skipped.
+
+| Project | Passed | Failed | Skipped |
+| :--- | ---: | ---: | ---: |
+| `CuriousContraptions.tests`, 58 classes | 3,918 | 0 | 0 |
+| `tools/CodeGate.Tests`, 5 classes | 394 | 0 | 0 |
+| `tools/Coverage.Tests`, 2 classes | 40 | 0 | 0 |
+| `tools/E2eRunner.Tests`, 4 classes | 146 | 0 | 0 |
+
+It was built with `ImportDirectoryPackagesProps=false`, because the primary checkout already had its `Directory.Packages.props` and this lane did not.
+
+## R7 Main `6d17d89f`
+
+The sentence of the status line, and the exact package versions. One conflict, at the end of `TellGoal`: the verdict is said as the merged line says it, and the field `_reasonStands` is gone, because whether the verdict stands is read from the line. V5 is new: the words about a long wait cover a verdict, and the line must not bring it back once the machine has moved on.

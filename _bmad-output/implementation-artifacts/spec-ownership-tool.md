@@ -99,11 +99,11 @@ Two independent reviews of 0d0b674f (the slice 017b0279, merged with main 1b39ec
 - the README now says that a heading with an unknown prefix is ignored without a message;
 - the two lists of document names are one, as described above. `EngineDocument` and `ConsumersDocument`, which 017b0279 had deleted, are back for it.
 
-Both reviewers then gave `f783cc4e`, which holds these repairs, a Pass. The approval depends on its test totals: 0 failed and 0 skipped, before the push.
+Both reviewers then gave `f783cc4e`, which holds these repairs, a Pass. Its test totals, in the run log below, have 0 failed and 0 skipped.
 
 # Run log
 
 SDK 10.0.403, Node 26.12.1, two processors, one test process.
 
 - `CurrentOwnerMembershipTests` with the moved cases, before the deletion: 32 passed, 0 failed, 0 skipped. 16 of them are new. After the deletion, which takes the one test of `CountDeclaredHeadings` too: 31 passed, 0 failed, 0 skipped. Both ran on uncommitted files, so neither is recorded as a pass; the second ran on the code that became 017b0279.
-- Running on `f783cc4e`, the commit with the repairs of the review, when it was merged with main `5adf51d4` and commit-check-5: the five builds with their logs, all of `tools/Coverage.Tests` with the 31 cases above and the new one, all CodeGate classes, the registration and source-scan classes, the coupling and the anvil policy check. The results follow here with the next push. No pack check: the slice changes no file that asks for one.
+- On `f783cc4e`, the commit with the repairs of the review: the five builds with their logs, 0 warnings. All of `tools/Coverage.Tests` with the 31 cases above and the new one, all CodeGate classes, and the registration and source-scan classes: 50 classes, 3,487 passed, 0 failed, 0 skipped, run `20270102T033048.5961220Z-83d7218d`. The coupling has no violation. The anvil policy check: 78 passed, 0 failed. It was pushed in the merge `5412e302`; what ran on that is in [the record of commit-check-5](spec-commit-check-5.md). No pack check: the slice changes no file that asks for one.

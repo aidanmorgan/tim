@@ -58,6 +58,10 @@ public partial class NumberRow : HBoxContainer
     private float _last;
     /// <summary>The player has typed since the typing last ended, perhaps the number that stood there.</summary>
     private bool _touched;
+    /// <summary>The last press of the mouse on the number was the second of a double click.</summary>
+    private bool _doubleClicked;
+    /// <summary>The left button is down. A field that becomes active meanwhile was clicked.</summary>
+    private bool _pressed;
 
     /// <summary>The number that the machine has.</summary>
     private float Accepted
@@ -82,6 +86,8 @@ public partial class NumberRow : HBoxContainer
     public event Action? Unreadable;
     /// <summary>What was typed is a number, perhaps the one that the row had.</summary>
     public event Action? Read;
+    /// <summary>The player has given up what was typed. The row shows its number again.</summary>
+    public event Action? Dropped;
     /// <summary>A finger has tapped the number.</summary>
     public event Action? Tapped;
     /// <summary>The keyboard has gone to another control.</summary>
@@ -93,7 +99,7 @@ public partial class NumberRow : HBoxContainer
         _field = new LineEdit
         {
             CustomMinimumSize = new(72, 44), SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = HorizontalAlignment.Center,
-            VirtualKeyboardEnabled = false
+            VirtualKeyboardEnabled = false, KeepEditingOnTextSubmit = true
         };
         Dress();
         (_less, _more) = (Step(" −", -1), Step(" +", 1));
@@ -102,13 +108,28 @@ public partial class NumberRow : HBoxContainer
         AddChild(_more);
         _field.TextSubmitted += _ => { _touched = true; End(); };
         _field.FocusExited += () => Left?.Invoke();
+        _field.FocusEntered += () => { if (!_pressed) MarkForTyping(); };
         _field.GuiInput += input =>
         {
+            if (input is InputEventKey { Pressed: true, Keycode: Key.Escape })
+            {
+                _field.AcceptEvent(); // The page would go a step back.
+                DropTyping();
+                _field.ReleaseFocus();
+                return;
+            }
             // A Mac sends the letter along with Ctrl or Command. The field would write it. Alt with Ctrl types on other keyboards.
             if (input is InputEventKey { AltPressed: false } key && (key.CtrlPressed || key.MetaPressed)) key.Unicode = 0;
+            if (input is InputEventKey { Pressed: true } ofPage && Workshop.BelongsToThePage(ofPage))
+            {
+                GiveWayTo(ofPage);
+                return;
+            }
+            if (input is InputEventKey { Keycode: Key.Space } run) run.Unicode = 0; // Space is Run, and no number has one.
             // The field reports a new text only at the end of the frame, when the typing may be over.
             _touched |= input is InputEventKey { Pressed: true, Unicode: not 0 };
-            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger) return;
+            if (!IsFinger(finger)) { MarkWhole(finger); return; }
             _field.AcceptEvent(); // The field would open the keyboard for it.
             if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
         };
@@ -129,6 +150,53 @@ public partial class NumberRow : HBoxContainer
         }
     }
 
+    /// <summary>A double click marks the whole number. The field would take the point for the end of a word and mark only the digits on one
+    /// side of it. It marks them at the press, so the rest follows at the lift.</summary>
+    private void MarkWhole(InputEventMouseButton click)
+    {
+        if (click.Pressed) _doubleClicked = click.DoubleClick;
+        else if (_doubleClicked) _field.SelectAll();
+    }
+
+    /// <summary>A key has led here: what is typed takes the place of the number.</summary>
+    private void MarkForTyping()
+    {
+        if (!_field.IsEditing()) _field.Edit();
+        _field.SelectAll();
+    }
+
+    /// <summary>Shows the number that holds. What was typed and not given is dropped.</summary>
+    private void DropTyping()
+    {
+        var typed = IsTyping;
+        _touched = false;
+        _field.Text = Words(Value);
+        if (typed) Dropped?.Invoke();
+    }
+
+    /// <summary>A key that belongs to the page has come. Undo drops what is typed and goes no further. Before any other the typed number is
+    /// given, and then the page hears the key.</summary>
+    private void GiveWayTo(InputEventKey key)
+    {
+        if (Workshop.IsUndoShortcut(key) && IsTyping)
+        {
+            _field.AcceptEvent();
+            DropTyping();
+        }
+        else EndTyping();
+        _field.SelectAll();
+    }
+
+    /// <summary>Writes another number into the field. Where the old one was marked the new one is, so what is typed takes its place.</summary>
+    private void Write(float value)
+    {
+        var words = Words(value);
+        if (_field.Text == words) return; // Writing the same again would take the mark away.
+        var marked = _field.HasSelection();
+        _field.Text = words;
+        if (marked) _field.SelectAll();
+    }
+
     /// <summary>The engine reports a finger as a mouse with this device.</summary>
     private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
 
@@ -137,9 +205,11 @@ public partial class NumberRow : HBoxContainer
     /// page does that (<see cref="LeaveFor"/>): it hears of the press after this row, and must know of it before the typing ends.</summary>
     public override void _Input(InputEvent @event)
     {
-        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) return;
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } press) return;
+        _pressed = press.Pressed;
+        if (!press.Pressed) return;
         if (_field.HasFocus() && !HasNumberAt(press.Position)) return;
-        _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+        _field.FocusMode = IsFinger(press) || !Editable ? FocusModeEnum.None : FocusModeEnum.All;
     }
 
     /// <summary>Gives the keyboard back when the player presses elsewhere.</summary>
@@ -202,7 +272,13 @@ public partial class NumberRow : HBoxContainer
     public bool Editable
     {
         get => _field.Editable;
-        set => (_field.Editable, _less.Disabled, _more.Disabled) = (value, !value, !value);
+        set
+        {
+            if (Editable == value) return;
+            (_field.Editable, _less.Disabled, _more.Disabled) = (value, !value, !value);
+            // A field that is off would keep the page's keys from it.
+            _field.FocusMode = value ? FocusModeEnum.All : FocusModeEnum.None;
+        }
     }
     /// <summary>What stands in the field while it is typed.</summary>
     public string Typed
@@ -226,13 +302,15 @@ public partial class NumberRow : HBoxContainer
     {
         var touched = _touched || IsTyping;
         _touched = false;
+        var readable = true;
         if (IsTyping)
         {
-            var readable = TryRead(_field.Text, out var typed);
+            readable = TryRead(_field.Text, out var typed);
             if (readable) Value = typed;
             _field.Text = Words(Value);
-            if (!readable) { Unreadable?.Invoke(); return; }
         }
+        if (touched && _field.HasFocus()) _field.SelectAll(); // The next number takes its place.
+        if (!readable) { Unreadable?.Invoke(); return; }
         if (touched) Read?.Invoke();
         if (Value == _last) return;
         _last = Value;
@@ -250,7 +328,7 @@ public partial class NumberRow : HBoxContainer
     public void Show(float value)
     {
         Value = _last = Accepted = value;
-        _field.Text = Words(value);
+        Write(value);
     }
 
     /// <summary>The machine has taken or refused <paramref name="sent"/> and now has <paramref name="accepted"/>. A number that the player
@@ -277,7 +355,7 @@ public partial class NumberRow : HBoxContainer
     {
         var typing = IsTyping;
         Value = value;
-        if (!typing) _field.Text = Words(value);
+        if (!typing) Write(value);
     }
 
     /// <summary>A browser that shows another page never reports the lift. The change waits until every control has heard of it.</summary>
@@ -315,6 +393,7 @@ public partial class Workshop
         var row = NumberRow.Of(name, value, range, (label, words.Words));
         row.Unreadable += () => { _numberRefused = true; SayOfATypedNumber(new(words.Between(range), row, UntilTyped: true)); };
         row.Read += () => { if (_numberWords is { UntilTyped: true }) TakeBackWordsOf(row); };
+        row.Dropped += () => _status.Say("The typed number is not taken."); // It confirms what the player did, and holds no news back.
         row.Changed += () => TakeBackWordsOf(row);
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
@@ -326,8 +405,8 @@ public partial class Workshop
     /// read.</summary>
     private sealed record NumberWords(string Words, NumberRow? Row, bool UntilTyped)
     {
-        /// <summary>How much the status line had said with them.</summary>
-        public int Said { get; set; }
+        /// <summary>The sentence that says them on the line.</summary>
+        public LineSentence? Sentence { get; set; }
     }
 
     /// <summary>The last words about a number, as long as they hold.</summary>
@@ -339,15 +418,15 @@ public partial class Workshop
         if (_workshopUiRemoved) return;
         _numberWords = words;
         SayNotDone(words.Words);
-        words.Said = _status.Said;
+        words.Sentence = _status.Sentence;
     }
 
     /// <summary>Adds to a refusal that what waited is not done. Behind words about a number it goes with them.</summary>
     private void SayWaitingDropped()
     {
-        var ofNumber = _numberWords?.Said == _status.Said ? _numberWords : null;
+        var ofNumber = _numberWords?.Sentence == _status.Sentence ? _numberWords : null;
         ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
-        ofNumber?.Said = _status.Said;
+        ofNumber?.Sentence = _status.Sentence;
     }
 
     /// <summary>Says it at the typing, and if it still holds again when what is under way then has written its own words.</summary>
@@ -357,7 +436,7 @@ public partial class Workshop
         if (_workshopUiRemoved || _line.IsEmpty) return;
         Join(new(nameof(SayOfATypedNumber), () =>
         {
-            if (ReferenceEquals(words, _numberWords)) SayOfANumber(words);
+            if (ReferenceEquals(words, _numberWords) && words.Sentence is { } said) _status.PutBack(said);
             return Task.FromResult(true);
         }, OnlyWords: true));
     }
@@ -367,7 +446,8 @@ public partial class Workshop
     {
         if (_numberWords is not { } told || told.Row != row) return;
         _numberWords = null;
-        if (!_workshopUiRemoved && told.Said == _status.Said) SayWhereThingsStand();
+        _status.Forget(told.Sentence);
+        if (!_workshopUiRemoved && told.Sentence == _status.Sentence) SayWhereThingsStand();
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>

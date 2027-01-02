@@ -61,7 +61,7 @@ public partial class Workshop
         {
             if (!waitsForWords && _solvedTold == World.WorkshopRead.Epoch) return;
             _solvedTold = World.WorkshopRead.Epoch;
-            _status.Text = NextLesson is null ? SolvedLast : SolvedWords;
+            _status.Say(NextLesson is null ? SolvedLast : SolvedWords);
             return;
         }
         var stands = _reasonSaid == _status.Said;
@@ -77,7 +77,7 @@ public partial class Workshop
         if (!givesWay && KeepingClock.GetElapsedTime(_stands.Since) < ReadingTime) return;
         if (ReasonOf(goal.Kind)(this, goal) is not { } reason) return;
         var words = $"Not solved yet: {reason.Words}. Press Back to building to change the machine.";
-        if (_status.Text != words) _status.Text = words;
+        if (_status.Text != words) _status.Say(words);
         (_reasonSaid, _marked) = (_status.Said, Array.FindAll(reason.Named, IsMarked));
     }
 
