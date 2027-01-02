@@ -10,6 +10,7 @@ import type { ConsoleMessage } from 'playwright';
 import { PartMode, ToolKind, WorkshopDriver } from './workshop-driver.ts';
 import type { WorkshopBodyPose } from './workshop-driver.ts';
 import { lastOf } from './last-of.ts';
+import { present } from '../present.ts';
 import { reportsNaN } from '../workshop-console.ts';
 
 const BENCH_Y = -0.46;
@@ -86,7 +87,7 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
     });
 
     after(async () => {
-        if (driver) await driver.closeAfterSuite();
+        await WorkshopDriver.closeAfterSuite(driver);
     });
 
     test('1. Negative control: an upright Domino alone on the bench stands still for 3 s within the rest tolerances', { timeout: 120000 }, async () => {
@@ -99,8 +100,8 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
         assert.equal(tiltDegrees(first), 0, 'The placed tile is exactly upright');
         await driver.page.waitForTimeout(3000);
         await assertUprightRest(driver, 'after 3 s');
-        const pose = await driver.readLatestPose();
-        assert.equal(pose!.bodies.length, 1, 'No other body is published: nothing can tilt the tile');
+        const pose = present(await driver.readLatestPose(), 'the latest pose');
+        assert.equal(pose.bodies.length, 1, 'No other body is published: nothing can tilt the tile');
         await driver.reset(500);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
@@ -164,8 +165,8 @@ describe('CAT-023a: Dynamic box rigid body & upright stability (Domino)', () => 
         await driver.run();
         const loaded = await sampleUntil(driver, DOMINO_ID, () => true, 5000);
         assert.ok(loaded, 'The loaded Domino publishes on Run');
-        const pose = await driver.readLatestPose();
-        assert.deepEqual(pose!.bodies.map(b => b.id).toSorted(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
+        const pose = present(await driver.readLatestPose(), 'the latest pose');
+        assert.deepEqual(pose.bodies.map(b => b.id).toSorted(), [DOMINO_ID, BALL_ID], 'Load restores both the Domino and the Basketball');
         assert.deepEqual([loaded.qx, loaded.qy, loaded.qz, loaded.qw], [0, 0, 0, 1], 'Loaded Domino keeps its upright orientation');
         assert.deepEqual([loaded.px, loaded.pz], [0, 0], 'Loaded Domino keeps its placed x/z');
         assert.ok(loaded.py > BENCH_Y + HALF_HEIGHT - 0.01 && loaded.py < 0.3, `Loaded Domino keeps its placed height (got py=${loaded.py.toFixed(3)})`);

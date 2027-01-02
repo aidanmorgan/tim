@@ -2,6 +2,7 @@
 // Encapsulates browser interaction, canvas placement, UI actions, and pose ring reading via Playwright.
 // Waits are condition waits on signals the page already exposes (read-only observation, never control): rendered animation frames,
 // the CCGPU command acknowledgement console line, pose-ring publications, the IndexedDB save slot and the CCGOAL_SOLVED console line.
+import { present } from '../present.ts';
 import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
 import { chromium } from 'playwright';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
@@ -26,6 +27,11 @@ export interface WorkshopBodyPose {
     vy: number;
     vz: number;
     flags: number;
+}
+
+/** The pose of one body in a read, by its id; a body that is not published fails the suite. */
+export function poseOf(poses: ReadonlyMap<string, WorkshopBodyPose>, id: string): WorkshopBodyPose {
+    return present(poses.get(id), `the pose of body ${id}`);
 }
 
 export interface WorkshopPoseSlot {
@@ -487,14 +493,10 @@ export class WorkshopDriver {
     }
 
     /** For a suite's `after` hook only: nothing is in flight there to mask, so the findings fail this suite at once and
-     *  node reports them against it (Murdoch-2 R2-F6), not against the file-level catch-all. */
-    async closeAfterSuite(): Promise<void> {
-        raiseCloseFindings(await this.shutdown(), 'after the suite');
-    }
-
-    /** The same for a driver whose launch may have failed in `before`: then there is none to close. */
+     *  node reports them against it (Murdoch-2 R2-F6), not against the file-level catch-all. The launch may have failed in
+     *  `before`: then there is no driver to close. */
     static async closeAfterSuite(driver: WorkshopDriver | undefined): Promise<void> {
-        await driver?.closeAfterSuite();
+        if (driver) raiseCloseFindings(await driver.shutdown(), 'after the suite');
     }
 
     private async shutdown(): Promise<Error[]> {

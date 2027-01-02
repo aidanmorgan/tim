@@ -43,7 +43,10 @@ export async function clipOf(spare: Page, frames: readonly Frame[], { width, hei
         recorder.stop(); await stopped;
         const reader = new FileReader();
         const read = await new Promise<string>((resolve, reject) => {
-            reader.addEventListener('load', () => { resolve(String(reader.result)); });
+            reader.addEventListener('load', () => {
+                if (typeof reader.result === 'string') resolve(reader.result);
+                else reject(new Error('The recorded clip was not read as text.'));
+            });
             reader.addEventListener('error', () => { reject(new Error('Cannot read the recorded clip.')); });
             reader.readAsDataURL(new Blob(pieces));
         });
