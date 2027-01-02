@@ -14,11 +14,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <ProjectReference Include="../Coverage/Coverage.csproj" />
   </ItemGroup>
-  <!-- OwnershipPolicyTests looks the members up in the source with the SDK's own Roslyn (as tools/Ownership does). -->
-  <ItemGroup>
-    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
-    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
-  </ItemGroup>
   <!-- The committed current-input documents the parser and rule tests read instead of the repository's documents (CurrentInputsFixture). -->
   <ItemGroup>
     <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
