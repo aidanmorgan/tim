@@ -26,7 +26,7 @@
   summary: **ENGINE-STRAND-LOSS.** A Weight that swings on a rope hardly loses any swing and never comes to rest, so it keeps its machine awake for the whole Run. Nothing in the engine takes energy from a strand that bends where it is held, and the Weight declares no drag.
   evidence: A native probe on `cc025215`, a Weight on a straight rope of 1.8 m, 300 s, the longest Run. Swing to one side in the first and the last 10 s. Started at 0.5 rad with 4 kg, 0.863 m and 0.674 m, 22 % less; at 0.5 rad with 0.25 kg, 0.863 m and 0.711 m, 18 % less; at 0.05 rad with 4 kg, 0.090 m and 0.089 m, 1 % less. None of the three slept in 300 s. Control: a Weight of 4 kg hung at rest did not move and slept from about 0.5 s on. With the law of ENGINE-ROPE-WHEEL-PLANE a rope is free to swing out of the wheel's own plane, so more Weights show it: a Weight of 4 kg tied 0.06 m out of the plane goes on swaying over 0.021 m for 120 s, where it hung still before. One hung 0.18 m further out sways over 0.37 to 0.44 m, before 0.36 falling to 0.30 m. No swing gained energy.
   destination: a slice of its own, not part of ENGINE-ROPE-WHEEL-PLANE. Direction (coordinator, 30 December 2026): a general loss where a strand is held, so that free falls keep their speed; no extra drag on bodies.
-  status: open.
+  status: closed by [ENGINE-STRAND-LOSS](spec-strand-loss.md), 2 January 2027. A taut strand now rubs where it is held, so a Weight's tipping and spinning about its knot die down. The swing in line stays on purpose, for puzzles are built on it, and so such a Weight still keeps its machine awake.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-named-el-239.md`
   summary: Coverage source sequence-task-530 has no exact proof-owner role; current owner-relation planning owns an explicit grant or disposition, not package registration.
@@ -1504,6 +1504,7 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
   - a ball held on a loose plate on a 2° ramp is turned across the ramp;
   - walls of thirty Dominoes stand 5 to 36 mm out of their plane a second after they land, and a wall of flat boxes 2.4 mm. Another 0.75 mm of the flat boxes came from the landing itself and stayed with the repair.
   - The tests for these came with `45f80d48` and left with it; the patch holds them. They are `ABoxPushedAlongXGetsNoSpeedAlongZ`, the 135° row of `AStackOnARampWithinItsFrictionAngleDoesNotCreep`, `ABallHeldByItsRollingResistanceOnALoosePlateIsNotTurnedAcrossTheRamp` and `AWallOfDominoesDoesNotLeaveItsPlaneWhileItLands`.
+  - The friction rows of a taut strand's ends (`StrandFriction`, 2 January 2027) choose their two directions in the same way, so this touches them too.
 - **tried in the solver, all three dropped** (figures in R10 and R11):
   - *Attempt 1:* never drop such a part. Bridges: 3.4 stalls in 1,000, and seed 3 sleeps at tick 188.
   - *Attempt 2:* the same, and rank measured by the row's own norm. Bridges: none, and all 30 sleep.
@@ -1902,16 +1903,27 @@ Each is outside the pass-6 repair and breaks no rule, required-now criterion or 
 ### A Weight that swings in from far out can take the rope off the wheel (ROPE-LINED-UP, 1 January 2027)
 
 - **source:** the implementer's measurement, [E10](run-logs/spec-rope-lined-up.md).
-- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Of 60 such machines 56 keep the rope for 30 s in line, 51 with the Weight 2 cm aside and 52 with it 5 cm aside. Without a groove it was 60, 0 and 0. The others lose the rope after 5 to 28 s.
+- **summary:** a Weight of .5 to 8 kg starts 1.2 to 1.8 m out, level with the wheel, the Hook level too. Since [ENGINE-STRAND-LOSS](spec-strand-loss.md) (2 January 2027) 60 of 60 such machines keep the rope for 30 s in line, 59 with the Weight 2 cm aside and 60 with it 5 cm aside. The one that loses it is a Weight of 8 kg, 1.8 m out and 2 cm aside, after 8.5 s, and after 5.6 s without the friction; it was not traced. Before that slice it was 56, 51 and 52, and the others lost the rope after 5 to 28 s; without a groove 60, 0 and 0.
 - **cause, as far as traced:** before the review's repair and with lower flanks it was 58, 53 and 55 ([E11](run-logs/spec-rope-lined-up.md)). In the two that were lost in line then the first sideways speed comes from a contact, not from the rope: .914 m/s from a hit on the Hook, the same as without a groove, and .022 m/s from touching both flanks at once with nearly equal impulses. How that grows until the rope is off, and the cases with the Weight aside, were not traced.
 - **status:** a known limit, decided by the coordinator, 1 January 2027. The flanks stay solid, because what is seen is solid. The push from the two flanks has [an entry of its own](#two-equal-contacts-push-aside).
+
+<a id="harness-past-the-end-of-a-run"></a>
+
+### The test harness names the wrong fault when a test asks for a tick after the Run's end (ENGINE-STRAND-LOSS, 2 January 2027)
+
+- **source:** a cost probe that asked for 13,200 ticks of a 30 s Run.
+- **summary:** the harness ends with "The incumbent physical publication failed after the tick settled", which sounds like a fault of the engine. The engine is right: `WorkshopSimulation.AdvanceCore` refuses a tick after `RunTickLimit` with `WrongPhase`. `WorkshopIntegrationHarness.AdvanceOne` publishes that refusal as if it were a tick, and `ClassifyPhysicalPublication` does not know it.
+- **evidence:** one Weight on a Hook. A Run of 30 s settles 3,600 ticks and refuses the next one; a Run of 120 s settles 13,200. The limit counts ticks of the Run's own length, so a busy machine does not reach it sooner.
+- **observable in the game:** nothing, by reading. The worker's loop (`WorkshopTickLoop.Run`) asks for the limit before each tick and ends the Run there, and the last Step ends it too.
+- **destination:** the next slice that changes the harness: let `Advance` say that the Run is over.
+- **status:** open, tests only.
 
 <a id="guide-on-a-moving-body-gets-no-pull"></a>
 
 ### A guide on a moving body gets no force or torque from its rope (ROPE-LINED-UP, 1 January 2027)
 
 - **source:** the review of d45016b4, recorded as latent.
-- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it.
+- **summary:** the rope's row pulls on its two ends only. A wheel on a body that can move would not be pulled by the rope that lies on it. Since 2 January 2027 such a wheel would get the force of the strand's friction, but still no tension.
 - **observable today:** nothing. The body of every part with a guide port stands still.
 - **design:** [Dynamic Guides](../../docs/design/constraints-drives-and-transmissions.md#rope-over-guides) asks for that pull.
 - **destination:** the slice that gives the first moving body a guide port.

@@ -152,7 +152,7 @@ internal sealed partial class WorkshopPhysicsEngine
                     _revoluteJoints[slot].Impulses[(int)RevoluteRowKind.Drive] = impulses[r];
                     _revoluteJoints[slot].Work += DriveWork(r);
                     break;
-                case RowSourceTable.Spans:
+                case RowSourceTable.Spans when key.Family == RowFamily.TensileSpan:
                     _tensile[slot].Impulse = impulses[r];
                     break;
                 case RowSourceTable.Couplings when key.Family == RowFamily.RatioRow:
@@ -161,8 +161,8 @@ internal sealed partial class WorkshopPhysicsEngine
                         ? -impulses[r] : impulses[r];
                     break;
                 // No owner reads the impulse of these rows.
-                case RowSourceTable.Couplings or RowSourceTable.Actuators or RowSourceTable.ContactWorks or RowSourceTable.AirflowSources or
-                    RowSourceTable.ElectricalSources or RowSourceTable.Blades or RowSourceTable.Surfaces or RowSourceTable.ContactPairs or
+                case RowSourceTable.Couplings or RowSourceTable.Spans or RowSourceTable.Actuators or RowSourceTable.ContactWorks or
+                    RowSourceTable.AirflowSources or RowSourceTable.ElectricalSources or RowSourceTable.Blades or RowSourceTable.Surfaces or RowSourceTable.ContactPairs or
                     RowSourceTable.RowSources:
                     break;
                 default:
