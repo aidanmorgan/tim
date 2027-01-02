@@ -520,8 +520,8 @@ internal sealed partial class LawScene
     /// <paramref name="consumeUnnamedDrives"/> is false, each drive no explicit <see cref="Consumer"/> names gets one, without a route,
     /// on its joint's base (engine-direct tests then close its slot through <see cref="LawWorld.Step"/>'s supplied flag).</summary>
     private readonly List<TensileSpanDeclaration> _tensileSpans = [];
-    public void Tensile(GpuBodyId a, GpuBodyId b, float maximum) =>
-        _tensileSpans.Add(new(new(_next++), new(_next++), 0, a, Vector3.Zero, b, Vector3.Zero, maximum, true));
+    public void Tensile(GpuBodyId a, GpuBodyId b, float maximum, float holdA = 0f, float holdB = 0f) =>
+        _tensileSpans.Add(new(new(_next++), new(_next++), 0, a, Vector3.Zero, b, Vector3.Zero, maximum, true, HoldA: holdA, HoldB: holdB));
 
     public LawWorld Admit(SimulationCadence cadence = SimulationCadence.Hz120, bool consumeUnnamedDrives = true)
     {

@@ -119,8 +119,8 @@ internal sealed class CouplingRowAssembly
     }
 
     /// <summary>A span route's row: taut (length at or beyond its maximum) a `Soft(60 Hz, ζ = 10)` unilateral row with error
-    /// C = maximum − length; slack within reach a `Speculative` row with target −s/h; slack beyond reach, cut or incomplete, none.</summary>
-    public static void Span(RowTable table, SimTensileRoute route, int slot, float step)
+    /// C = maximum − length, with its friction rows (<see cref="StrandFriction"/>); slack within reach a `Speculative` row with target −s/h; slack beyond reach, cut or incomplete, none.</summary>
+    public static void Span(RowTable table, SimTensileRoute route, int slot, float step, ref int nextBlock)
     {
         if (!route.Complete || route.Cut) return;
         if (!BodyEntries.IsDynamic(route.A) && !BodyEntries.IsDynamic(route.B)) return;
@@ -149,6 +149,7 @@ internal sealed class CouplingRowAssembly
         table.Stiffness[r] = SpanFrequency; table.Damping[r] = SpanDampingRatio;
         table.PushCap[r] = RowAssembly.PushSpeed;
         table.TargetPush[r] = RowAssembly.PushTarget(slack, SpanFrequency, SpanDampingRatio, step, 0f);
+        StrandFriction.Add(table, route, slot, r, evaluated, ref nextBlock);
     }
 
     /// <summary>The shaft-paid row (Physics Core §5.5; Multi-Domain §4, Airflow source; ENGINE-SUPPLY-SHAFT-SOURCE S4): a resisting

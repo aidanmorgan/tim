@@ -24,6 +24,7 @@ public static partial class WorkshopWireFlatBuffers
         W.TensileSpanRecord.AddGuideRadius(b, value.GuideRadius);
         W.TensileSpanRecord.AddGuideOffset(b, W.Vec3f.CreateVec3f(b, value.GuideOffset.X, value.GuideOffset.Y, value.GuideOffset.Z));
         W.TensileSpanRecord.AddGuideGroove(b, EncodeGroove(b, value.GuideGroove));
+        W.TensileSpanRecord.AddHoldA(b, value.HoldA); W.TensileSpanRecord.AddHoldB(b, value.HoldB);
         return W.TensileSpanRecord.EndTensileSpanRecord(b);
     }
 
@@ -43,7 +44,7 @@ public static partial class WorkshopWireFlatBuffers
         var guideOffset = offset.HasValue ? new Vector3(offset.Value.X, offset.Value.Y, offset.Value.Z) : Vector3.Zero;
         return new(new(row.Id), new(row.Route), row.Order, new(row.BodyA), new(a.X, a.Y, a.Z),
             new(row.BodyB), new(b.X, b.Y, b.Z), row.MaximumLength, row.Complete, row.GuideRadius, guideOffset, new(row.Guide),
-            DecodeGroove(Required(row.GuideGroove, "tensile guide groove")));
+            DecodeGroove(Required(row.GuideGroove, "tensile guide groove")), row.HoldA, row.HoldB);
     }
 
     private static Offset<W.CapabilityRopeGuideRecord> EncodeRopeGuide(FlatBufferBuilder b, RopeGuideDeclaration value)
